@@ -4,7 +4,6 @@
 
 use crate::check::{is_file, real_dir, yaml, Ck};
 use crate::sh::{self, json_s, lines, put, B};
-use crate::task_w::fallback;
 use std::path::{Path, PathBuf};
 
 fn cat(a: &[&[u8]]) -> B {
@@ -295,13 +294,16 @@ pub fn tab_main(sub: &[u8], a: &[B]) -> i32 {
     let get = |key: &[u8]| tget(&d, key);
     let (ver, api) = crate::tabs::version_api();
     let mut ck = Ck::from_env();
-    let Ok(acct) = ck.wanted() else { return fallback("tab-odd") };
+    let bad = |ck: &Ck| die(json, "bad_yaml", &cat(&[&ck.bad(), "（這次什麼都沒改）".as_bytes()]));
+    let Ok(acct) = ck.wanted() else { return bad(&ck) };
     let dir = get(b"dir");
-    let Some(fo) = tab_folder(&dir) else { return fallback("tab-odd") };
+    let Some(fo) = tab_folder(&dir) else {
+        return die(json, "error", &cat(&["分頁 ".as_bytes(), id, " 記的資料夾不是完整路徑：".as_bytes(), &dir, "（tab.tsv 寫壞了？）".as_bytes()]));
+    };
     let fi = if fo.is_empty() { Vec::new() } else {
         match dir_items(&mut ck, &k.conf, &fo) {
             Some(v) => v,
-            None => return fallback("tab-odd"),
+            None => return bad(&ck),
         }
     };
     put(true, &std::mem::take(&mut ck.err)); // (a source's yaml error: said, the rest shown)
@@ -481,13 +483,13 @@ pub fn tab_bind_main(a: &[B]) -> i32 {
     let found = if sh::valid_name(ag) {
         match ck.find_item(b"agent", ag) {
             Ok(f) => f.is_some(),
-            Err(_) => return fallback("tab-odd"),
+            Err(_) => return die(false, "bad_yaml", &cat(&[&ck.bad(), "（這次什麼都沒改）".as_bytes()])),
         }
     } else {
         false
     };
     if !ck.err.is_empty() {
-        return fallback("tab-odd");
+        return die(false, "bad_yaml", &cat(&[&ck.bad(), "（這次什麼都沒改）".as_bytes()]));
     }
     if !found {
         return die(false, "no_agent", &cat(&["找不到 agent ".as_bytes(), ag, "（打 kit agents 看有哪些）".as_bytes()]));
@@ -505,8 +507,8 @@ pub fn tab_bind_main(a: &[B]) -> i32 {
             }
         }
     }
-    if sets.iter().any(|(_, v)| v.contains(&b'\n')) {
-        return fallback("tab-odd");
+    if let Some((k, v)) = sets.iter().find(|(_, v)| v.contains(&b'\n')) {
+        return die(false, "error", &cat(&["這個 agent 的 ".as_bytes(), k, " 有換行：".as_bytes(), &sh::esc(v), "；tab.tsv 一行記一個值，記不進去：換個沒有換行的資料夾再開（這次什麼都沒改）".as_bytes()]));
     }
     let sh0 = sh::Sh::new(k.conf.clone());
     let t = sh0.tab_dir(&id);

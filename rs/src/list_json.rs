@@ -1,6 +1,6 @@
 //! kit list --json worked out (#291): unix/kit's cmd_list_json and what it leans on (ver_list_prep with ver_scan's versions,
 //! tool_cache, needs_json, packages_json, parts_json, mcp_list_json, desc_zh_fill, sign_json), byte for byte as bash prints it,
-//! for a miss of list_cached (list.rs keeps it as bash did). None: what it cannot read (a [list-json] case of tests/rs-todo.txt).
+//! for a miss of list_cached (list.rs keeps it as bash did). None: what it cannot read (list.rs says which).
 use crate::card::B;
 use crate::check::{glob, is_file, yaml, Ck};
 use std::collections::{HashMap, HashSet};

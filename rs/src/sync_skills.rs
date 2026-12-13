@@ -269,7 +269,7 @@ fn copy_deps(l: &Path, target: &Path) {
 pub fn main(a: &[B]) -> i32 {
     match run(a) {
         Ok(()) => 0,
-        Err(c) => crate::task_w::fallback(c),
+        Err(c) => crate::task_w::refuse_code(c),
     }
 }
 

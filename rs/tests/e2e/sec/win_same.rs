@@ -4,7 +4,8 @@
 use crate::ctx::{Ctx, Out2};
 use std::path::Path;
 
-/// O's exit code, both streams (each on its own: their order is the pipes'; CR LF as LF, tests/rs-todo.txt [win-crlf]) and AFTER; this process's id and this run's times out
+/// O's exit code, both streams (each on its own: their order is the pipes'; CR LF as LF: kit-rs.exe ends a line with CR LF where it writes
+/// through sh::put or main.rs's out, LF where a command writes its own; nothing reads the line ends) and AFTER; this process's id and this run's times out
 pub fn shown(t: &Ctx, o: &Out2, after: &str) -> String {
     let pid = std::process::id().to_string();
     // (paths first: the section's folder has this process's id in its name)

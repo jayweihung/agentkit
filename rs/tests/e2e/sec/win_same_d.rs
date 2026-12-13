@@ -24,9 +24,6 @@ pub fn this_commit(t: &mut Ctx) {
     let h = t.git(&repo, &["rev-parse", "HEAD"]);
     t.check("kit-rs.exe of this commit there (KIT_RS)", !h.is_empty() && o.text() == h, &[&o, &h]);
 }
-fn odd(o: &Out, code: &str) -> bool {
-    o.rc == 1 && o.has(&format!("看不懂這個輸入（{code}），什麼都沒改"))
-}
 
 pub fn run(t: &mut Ctx) {
     if !t.win() {
@@ -168,7 +165,7 @@ pub fn run(t: &mut Ctx) {
     let ok = o.rc == 1 && o.text() == "{\"error\": {\"code\": \"not_found\", \"message\": \"沒有收過 nope（來源的 third_party.lock 裡沒有它）\"}}";
     own(t, "outdated --diff --json of one never collected", &o, ok);
     let o = t.kit(&["outdated", "--diff", "a\\b"]);
-    own(t, "outdated --diff: a \\ in the name, not taken", &o, odd(&o, "outdated-odd"));
+    own(t, "outdated --diff: a \\ in the name taken as it is (looked for, not found)", &o, o.rc == 1 && o.text() == "kit: 沒有收過 a\\b（來源的 third_party.lock 裡沒有它）");
 
     // ---------- channel: words it does not take ----------
     let o = t.kit(&["channel", "show"]);

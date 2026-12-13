@@ -306,7 +306,11 @@ fn work_out(k: &crate::Kit, f: &Path, here: &[B; 3]) -> Result<B, i32> {
     let mut ck = crate::check::Ck::from_env();
     let Some(o) = crate::list_json::work(&mut ck, k.now as i64 * 1000, here) else {
         let _ = std::fs::remove_file(&at);
-        return Err(crate::task_w::fallback("list-json"));
+        return Err(if ck.src_dirs().is_err() {
+            crate::task_w::refuse_code("check-odd")
+        } else {
+            crate::task_w::refuse("error", "kit list 讀不完整：找不到 kit 的 lib 資料夾，或建不了暫存資料夾：先跑  kit self-update  再試".as_bytes())
+        });
     };
     let un = k.conf.join("unsent.tsv");
     let _ = unsent_write(&un, k.now as i64 * 1000, &o.un_old, &o.un_new);

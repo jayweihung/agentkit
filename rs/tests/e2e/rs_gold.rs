@@ -59,9 +59,6 @@ pub fn cmd(t: &Ctx, prog: impl AsRef<OsStr>) -> Command {
         c.env(k, v);
     }
     c.env("KIT_PROC_TOP", std::process::id().to_string());
-    if let Some(v) = t.getenv("KIT_RS_LOG") {
-        c.env("KIT_RS_LOG", v); // (tests/run.sh's: the inputs kit-rs does not take, counted against tests/rs-todo.txt)
-    }
     c
 }
 /// DIRS then PATH as cmd gives it

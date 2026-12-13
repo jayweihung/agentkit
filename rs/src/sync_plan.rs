@@ -30,7 +30,7 @@ fn here_short(here: &[u8], p: &[u8], home: &[u8]) -> B {
 
 /// kit-rs sync-plan [--hash]: kit sync --dry-run's words, or (--hash) plan_hash's number
 pub fn main(a: &[B]) -> i32 {
-    let odd = || crate::task_w::fallback("sync-odd");
+    let odd = crate::task_w::refuse_code;
     let hash = match a {
         [] => false,
         [x] if x == b"--hash" => true,
@@ -69,25 +69,35 @@ pub fn main(a: &[B]) -> i32 {
         if !crate::sync_files::is_dir(&d) {
             continue;
         }
-        let Ok(items) = crate::sync_dirs::dir_items(&mut ck, &conf, &d) else { return odd() };
+        let items = match crate::sync_dirs::dir_items(&mut ck, &conf, &d) {
+            Ok(v) => v,
+            Err(c) => return odd(c),
+        };
         said(&mut ck);
         let sk = skills_of(&items);
-        if plan_in(&mut ck, &crate::sh::join(&d, b".claude/skills"), &cat(&[b"dir:", &d, b":skill"]), &sk).is_err() {
-            return odd();
+        if let Err(c) = plan_in(&mut ck, &crate::sh::join(&d, b".claude/skills"), &cat(&[b"dir:", &d, b":skill"]), &sk) {
+            return odd(c);
         }
         let kd = cat(&[b"dir:", &d, b":skill.agents"]);
-        if (p.has_codex() || p.has_omp() || !st.list(&kd).is_empty()) && plan_in(&mut ck, &crate::sh::join(&d, b".agents/skills"), &kd, &sk).is_err() {
-            return odd();
+        if p.has_codex() || p.has_omp() || !st.list(&kd).is_empty() {
+            if let Err(c) = plan_in(&mut ck, &crate::sh::join(&d, b".agents/skills"), &kd, &sk) {
+                return odd(c);
+            }
         }
     }
-    let Ok(w) = ck.wanted() else { return odd() };
+    let w = match ck.wanted() {
+        Ok(v) => v,
+        Err(c) => return odd(c),
+    };
     said(&mut ck);
     let sk = skills_of(&w);
-    if plan_in(&mut ck, &crate::sh::join(&p.claude_dir, b"skills"), b"skill", &sk).is_err() {
-        return odd();
+    if let Err(c) = plan_in(&mut ck, &crate::sh::join(&p.claude_dir, b"skills"), b"skill", &sk) {
+        return odd(c);
     }
-    if (p.has_codex() || p.has_omp()) && plan_in(&mut ck, &crate::sh::join(&p.home, b".agents/skills"), b"skill.agents", &sk).is_err() {
-        return odd();
+    if p.has_codex() || p.has_omp() {
+        if let Err(c) = plan_in(&mut ck, &crate::sh::join(&p.home, b".agents/skills"), b"skill.agents", &sk) {
+            return odd(c);
+        }
     }
     let text: B = rows.iter().map(|(d, a, n, s)| cat(&[d, b"\t", a.as_bytes(), b"\t", n, b"\t", s])).collect::<Vec<B>>().join(&b'\n');
     // (Windows: kit.ps1's Plan-Hash, the first 4 bytes of the SHA-256 as a UInt32 (little end first); each kit checks its own)
@@ -125,7 +135,10 @@ pub fn main(a: &[B]) -> i32 {
             "takeover" => "不是 kit 放的：先備份，再換成 kit 的",
             "held" => {
                 // (typed kit sync: only the held ones the source has a newer one of; find_item's errors said)
-                let Ok(f) = ck.find_item(b"skill", n) else { return odd() };
+                let f = match ck.find_item(b"skill", n) {
+                    Ok(f) => f,
+                    Err(c) => return odd(c),
+                };
                 said(&mut ck);
                 let f = f.unwrap_or_default();
                 let dn = match f.iter().rposition(|&c| c == b'/' || (cfg!(windows) && c == b'\\')) { Some(0) => b"/".to_vec(), Some(i) => f[..i].to_vec(), None => b".".to_vec() };

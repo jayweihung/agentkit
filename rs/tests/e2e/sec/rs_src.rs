@@ -662,10 +662,5 @@ pub fn run(c: &mut Ctx) {
         st(&x, ".1") && !u.h.join("agentkit/Z").exists() && c.read(&m) == dnm,
         &[&x],
     );
-    // (the runner's count of what kit-rs does not take, tests/rs-todo.txt: this section's too)
-    if let Some(l) = c.getenv("KIT_RS_LOG") {
-        use std::io::Write;
-        let _ = std::fs::OpenOptions::new().create(true).append(true).open(l).and_then(|mut f| f.write_all(c.read(&u.fall).as_bytes()));
-    }
     chmod_u(&t, 0o700);
 }

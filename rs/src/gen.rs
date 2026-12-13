@@ -5,7 +5,6 @@
 use crate::check::{is_file, yaml, Ck};
 use crate::items::item_path;
 use crate::sh::{self, put, B};
-use crate::task_w::fallback;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
@@ -37,10 +36,6 @@ fn say(m: &[u8]) {
 }
 fn warn(m: &[u8]) {
     put(true, &cat(&[b"kit: ", m, b"\n"]));
-}
-/// a word bash's for x in $(…) would split or glob
-fn odd_word(x: &[u8]) -> bool {
-    x.iter().any(|c| b" \t\n*?[".contains(c))
 }
 fn base(p: &[u8]) -> &[u8] {
     p.rsplit(|&c| c == b'/' || (cfg!(windows) && c == b'\\')).next().unwrap_or(p) // (Windows: Split-Path -Leaf, kit.ps1's)
@@ -1343,7 +1338,8 @@ impl Outd {
         }
         c.output().ok()
     }
-    /// collect_allowed URL DIR : the URL is (inside) one of collect_sources; None: a source it cannot read
+    /// collect_allowed URL DIR : the URL is (inside) one of collect_sources (a folder's name and an entry taken as they are,
+    /// never split or globbed); None: a source it cannot read (ck.bad() says which)
     fn allowed(&mut self, url: &[u8], d: &[u8]) -> Option<bool> {
         let id = url_id(url);
         let mut ds = vec![d.to_vec()];
@@ -1351,17 +1347,11 @@ impl Outd {
             ds.extend(self.ck.src_dirs_pub().ok()?);
         }
         for d in ds {
-            if odd_word(&d) {
-                return None;
-            }
             let es = self.ck.yget(&cat(&[&d, b"/kit.yaml"]), b"collect_sources");
             if !self.ck.err.is_empty() {
                 return None;
             }
             for e in es.join(&b'\n').split(|c| b" \t\n".contains(c)).filter(|x| !x.is_empty()) {
-                if e.iter().any(|c| b"*?[".contains(c)) {
-                    return None;
-                }
                 let e = url_id(e);
                 if id == e || id.starts_with(&cat(&[&e, b"/"])) {
                     return Some(true);
@@ -1566,17 +1556,17 @@ pub fn outdated_main(a: &[B]) -> i32 {
     let target = |ck: &mut Ck, to: &[u8]| -> Result<B, i32> {
         let machine = ck.machine.is_file();
         if !to.is_empty() {
-            let srcs = if machine { ck.src_dirs_pub().map_err(|_| 3)? } else { Vec::new() };
-            if !ck.err.is_empty() {
-                return Err(3);
-            }
+            let srcs = match if machine { ck.src_dirs_pub() } else { Ok(Vec::new()) } {
+                Ok(s) if ck.err.is_empty() => s,
+                _ => return Err(die_j(json, "bad_yaml", &ck.bad(), b"")),
+            };
             if let Some(d) = srcs.into_iter().find(|d| !d.is_empty() && base(d) == to) {
                 return Ok(d);
             }
             if !std::fs::metadata(bp(to)).is_ok_and(|m| m.is_dir()) {
                 return Err(die(&cat(&["找不到 --to ".as_bytes(), to, "（要是來源名字或資料夾）".as_bytes()])));
             }
-            return crate::check::real_dir(to).ok_or(3);
+            return crate::check::real_dir(to).ok_or_else(|| die(&cat(&["進不了資料夾 ".as_bytes(), to])));
         }
         if is_file(b"./kit.yaml") {
             return Ok(here());
@@ -1585,19 +1575,21 @@ pub fn outdated_main(a: &[B]) -> i32 {
             return Err(die("還沒設定：先打  kit init <網址或資料夾>".as_bytes()));
         }
         match ck.src_dirs_pub() {
-            Ok(s) if ck.err.is_empty() && s.first().is_some_and(|d| !d.is_empty()) => Ok(s[0].clone()),
-            _ => Err(3),
+            Ok(s) if ck.err.is_empty() => match s.into_iter().next() {
+                Some(d) => Ok(d),
+                None => Err(die("還沒有來源：先打  kit init <網址或資料夾>，或用 --to 說放哪個資料夾".as_bytes())),
+            },
+            _ => Err(die(&ck.bad())),
         }
     };
     let one = if json && to.is_empty() { None } else {
         match target(&mut ck, &to) {
             Ok(d) => Some(d),
-            Err(3) => return fallback("outdated-odd"),
             Err(c) => return c,
         }
     };
     let ssh = env("GIT_SSH_COMMAND").is_empty() && Command::new("git").args(["config", "core.sshCommand"]).stderr(Stdio::null()).output().map(|o| o.stdout.is_empty()).unwrap_or(true);
-    let Some(tmp) = crate::os::mktemp_d("kit-outd") else { return fallback("outdated-odd") };
+    let Some(tmp) = crate::os::mktemp_d("kit-outd") else { return die_j(json, "error", "沒辦法建暫存資料夾（暫存的地方滿了，或不能寫？）".as_bytes(), b"") };
     let mut o = Outd { ck, tmp: tmp.clone(), shas: std::collections::HashMap::new(), ssh };
     let r = if json { outdated_json(&mut o, one) } else { outdated_text(&mut o, &one.unwrap_or_default()) };
     let _ = std::fs::remove_dir_all(&tmp);
@@ -1611,7 +1603,7 @@ fn outdated_text(o: &mut Outd, dir: &[u8]) -> i32 {
         return die("只有維護者能用 collect／outdated（kit.yaml 的 maintainers）".as_bytes());
     }
     if !o.ck.err.is_empty() {
-        return fallback("outdated-odd");
+        return die(&o.ck.bad());
     }
     let lf = cat(&[dir, b"/third_party.lock"]);
     if !is_file(&lf) {
@@ -1626,12 +1618,12 @@ fn outdated_text(o: &mut Outd, dir: &[u8]) -> i32 {
         if n.is_empty() || n[0] == b'#' {
             continue;
         }
-        let Some(ok) = o.allowed(url, dir) else { return fallback("outdated-odd") };
+        let Some(ok) = o.allowed(url, dir) else { return die(&o.ck.bad()) };
         if !ok {
             err.extend_from_slice(&cat(&[b"kit: ", n, "：".as_bytes(), &url_id(url), " 已經不在 collect_sources，不檢查\n".as_bytes()]));
             continue;
         }
-        let Some(ok) = o.ok(url, sha, dir) else { return fallback("outdated-odd") };
+        let Some(ok) = o.ok(url, sha, dir) else { return die(&o.ck.bad()) };
         if !ok {
             err.extend_from_slice(&cat(&[b"kit: ", n, "：third_party.lock 的網址或 commit 不能用（以 - 開頭，或主機不在允許的清單），不檢查\n".as_bytes()]));
             continue;
@@ -1664,7 +1656,7 @@ fn outdated_json(o: &mut Outd, one: Option<B>) -> i32 {
         Some(d) => vec![d],
         None => match lock_dirs(&mut o.ck) {
             Some(u) => u,
-            None => return fallback("outdated-odd"),
+            None => return die_j(true, "bad_yaml", &o.ck.bad(), b""),
         },
     };
     let (ver, api) = crate::tabs::version_api();
@@ -1688,7 +1680,7 @@ fn outdated_json(o: &mut Outd, one: Option<B>) -> i32 {
                 x => x,
             };
             let st: &[u8] = match ok {
-                None => return fallback("outdated-odd"),
+                None => return die_j(true, "bad_yaml", &o.ck.bad(), b""),
                 Some(false) => b"skipped",
                 Some(true) => {
                     now = o.remote(url, rr);
@@ -1712,7 +1704,7 @@ fn outdated_json(o: &mut Outd, one: Option<B>) -> i32 {
         }
     }
     if !o.ck.err.is_empty() {
-        return fallback("outdated-odd");
+        return die_j(true, "bad_yaml", &o.ck.bad(), b"");
     }
     out.extend_from_slice(if first { b"]\n}\n" } else { b"\n  ]\n}\n" });
     put(false, &out);
@@ -1771,23 +1763,26 @@ fn rm_rf(p: &[u8]) {
     }
 }
 fn outdated_diff(name: &[u8], to: &[u8], file: &[u8], json: bool) -> i32 {
-    if name.contains(&b'\\') {
-        return fallback("outdated-odd");
-    }
+    // (--json: JSON is UTF-8; a word that is not: said, not sent half right)
     let utf8 = |x: &[u8]| std::str::from_utf8(x).is_ok();
-    let va = Some(if json { crate::tabs::version_api() } else { (B::new(), B::new()) });
-    let Some((ver, api)) = va.filter(|(v, a)| !json || (utf8(v) && utf8(a) && utf8(name) && utf8(file))) else { return fallback("outdated-odd") };
+    let not8 = |what: &[u8]| die_j(json, "not_utf8", &cat(&[what, " 不是 UTF-8，--json 輸出不了：不加 --json 再打一次".as_bytes()]), b"");
+    let (ver, api) = if json { crate::tabs::version_api() } else { (B::new(), B::new()) };
+    if json && !(utf8(&ver) && utf8(&api)) {
+        return not8("kit 的版本（VERSION）".as_bytes());
+    }
+    if json && !(utf8(name) && utf8(file)) {
+        return not8("名字或 --file".as_bytes());
+    }
     let mut ck = Ck::from_env();
     let dirs = if !to.is_empty() {
         match target_dir(&mut ck, to, json) {
             Ok(d) => vec![d],
-            Err(3) => return fallback("outdated-odd"),
             Err(c) => return c,
         }
     } else {
         match lock_dirs(&mut ck) {
             Some(u) if ck.err.is_empty() => u,
-            _ => return fallback("outdated-odd"),
+            _ => return die_j(json, "bad_yaml", &ck.bad(), b""),
         }
     };
     // the lock's first line whose first field (to its first tab) is NAME (awk -F'\t' '$1 == n')
@@ -1799,7 +1794,7 @@ fn outdated_diff(name: &[u8], to: &[u8], file: &[u8], json: bool) -> i32 {
         }
         let t = std::fs::read(bp(&lf)).unwrap_or_default();
         if t.contains(&0) {
-            return fallback("outdated-odd");
+            return die_j(json, "bad_lock", &cat(&[&lf, " 裡有 NUL 位元組（不是文字檔？）：kit 讀不懂，修好再試".as_bytes()]), b"");
         }
         let l = sh::lines(&t).find(|l| l.split(|&c| c == b'\t').next() == Some(name)).map(|l| cat(&[l, b"\n"]));
         if let Some(l) = l {
@@ -1812,18 +1807,18 @@ fn outdated_diff(name: &[u8], to: &[u8], file: &[u8], json: bool) -> i32 {
     let (url, path, sha) = (f[1].clone(), f[2].clone(), f[4].clone());
     let rf: B = if f[3] == b"-" { B::new() } else { f[3].clone() };
     if json && ![&url, &path, &rf, &sha, &d].iter().all(|x| utf8(x)) {
-        return fallback("outdated-odd");
+        return not8(&cat(&[&d, "/third_party.lock 裡 ".as_bytes(), name, " 那一行（或它的資料夾名字）".as_bytes()]));
     }
     let ssh = env("GIT_SSH_COMMAND").is_empty() && Command::new("git").args(["config", "core.sshCommand"]).stderr(Stdio::null()).output().map(|o| o.stdout.is_empty()).unwrap_or(true);
     let conf = crate::Kit::from_env().conf;
     let mut o = Outd { ck, tmp: PathBuf::new(), shas: std::collections::HashMap::new(), ssh };
     match o.allowed(&url, &d) {
-        None => return fallback("outdated-odd"),
+        None => return die_j(json, "bad_yaml", &o.ck.bad(), b""),
         Some(false) => return die_j(json, "not_allowed", &cat(&[&url_id(&url), " 已經不在 ".as_bytes(), base(&d), " 的 collect_sources".as_bytes()]), b""),
         Some(true) => {}
     }
     match o.ok(&url, &sha, &d) {
-        None => return fallback("outdated-odd"),
+        None => return die_j(json, "bad_yaml", &o.ck.bad(), b""),
         Some(false) => return die_j(json, "not_allowed", &cat(&[base(&d), " 的 third_party.lock 裡 ".as_bytes(), name, " 的網址或 commit 不能用（以 - 開頭，或主機不在允許的清單）".as_bytes()]), b""),
         Some(true) => {}
     }

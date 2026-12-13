@@ -211,7 +211,7 @@ fn say_out(out: &mut Vec<(bool, B)>) {
 pub fn main(a: &[B]) -> i32 {
     match run(a) {
         Ok(()) => 0,
-        Err(c) => crate::task_w::fallback(c),
+        Err(c) => crate::task_w::refuse_code(c),
     }
 }
 

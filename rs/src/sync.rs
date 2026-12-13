@@ -245,7 +245,10 @@ fn start_bg(k: &crate::Kit) {
 /// kit-rs sync-want : unix/kit's wanted (required, then added but not removed), a line each
 pub fn want_main() -> i32 {
     let mut ck = crate::check::Ck::from_env();
-    let Ok(v) = ck.wanted() else { return crate::task_w::fallback("sync-odd") };
+    let v = match ck.wanted() {
+        Ok(v) => v,
+        Err(c) => return crate::task_w::refuse_code(c),
+    };
     crate::sync_files::said(&mut ck);
     let o: B = v.iter().flat_map(|x| [x.as_slice(), b"\n"].concat()).collect();
     crate::sh::put(false, &o);
@@ -255,7 +258,10 @@ pub fn want_main() -> i32 {
 /// kit-rs sync-compact : unix/kit's team_compact (kit.yaml compact: N, the first source that has one, 1 to 99; another value said)
 pub fn compact_main() -> i32 {
     let mut ck = crate::check::Ck::from_env();
-    let Ok(ds) = ck.src_dirs_pub() else { return crate::task_w::fallback("sync-odd") };
+    let ds = match ck.src_dirs_pub() {
+        Ok(v) => v,
+        Err(c) => return crate::task_w::refuse_code(c),
+    };
     let mut v: Option<B> = None;
     for d in ds {
         for x in ck.yget(&[d.as_slice(), b"/kit.yaml"].concat(), b"compact") {

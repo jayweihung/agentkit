@@ -634,6 +634,11 @@ pub fn date_at(t: i64, fmt: &str) -> Option<String> {
 }
 
 /// json_s : a JSON string (\ " TAB LF CR escaped, other control bytes dropped).
+/// X for words to a person: a new line, a tab or another control character, \ and quotes as \n, \t, \u{..}, \\, \" (bytes
+/// not UTF-8: U+FFFD)
+pub fn esc(x: &[u8]) -> B {
+    String::from_utf8_lossy(x).escape_debug().to_string().into_bytes()
+}
 pub fn json_s(x: &[u8]) -> B {
     let mut o = vec![b'"'];
     // (bytes that are no UTF-8, a character cut in two: U+FFFD, the JSON stays valid)

@@ -161,7 +161,7 @@ pub(crate) fn prune_deny(ed: &Edit) -> R<()> {
 pub fn settings_main() -> i32 {
     match run() {
         Ok(()) => 0,
-        Err(c) => crate::task_w::fallback(c),
+        Err(c) => crate::task_w::refuse_code(c),
     }
 }
 

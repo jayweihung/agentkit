@@ -1,6 +1,6 @@
 //! kit push [--to SOURCE] [--dry-run] [--json] (unix/kit's cmd_push and push_direct, #291): what it sends and says, the
 //! same git and curl calls with the same arguments, its progress file (kit push --status), in bash's order. A
-//! file name that is not UTF-8 or has a control character is refused before anything is written ([push-odd]).
+//! file name that is not UTF-8 or has a control character is refused, said, before anything is written (odd_said).
 //! The Gitea token: read where bash reads it (KIT_GITEA_TOKEN, else <conf>/gitea-token), only into a 600 file in a 700
 //! folder curl reads it from (-H @file), never printed; sent only where bash sends it (KIT_GITEA_API, or origin's host
 //! when the source's own kit.yaml lists it in allowed_hosts).
@@ -323,12 +323,12 @@ impl Push {
         }
         std::process::exit(rc)
     }
-    /// what kit does not take, found after the progress file was written: the lock let go, said
-    fn give_back(&mut self) -> i32 {
+    /// a name kit does not take, found after the progress file was written: the lock let go, said
+    fn give_back(&mut self, n: &[u8]) -> i32 {
         if let Some(l) = self.lock.take() {
             crate::agents::lock_free(&l);
         }
-        crate::task_w::fallback("push-odd")
+        crate::task_w::stop(self.json, "bad_name", &odd_said(n))
     }
     fn intr(&mut self) {
         if INT.load(Ordering::SeqCst) {
@@ -760,6 +760,10 @@ impl Push {
 fn odd_name(n: &[u8]) -> bool {
     std::str::from_utf8(n).is_err() || n.iter().any(|&c| c < 0x20 || c == 0x7f)
 }
+/// the words for a file name kit push does not take (odd_name)
+fn odd_said(n: &[u8]) -> B {
+    cat(&["檔名「".as_bytes(), &crate::sh::esc(n), "」有控制字元（tab、換行…）或不是 UTF-8：kit push 不送這種名字，改名或移走再 kit push（什麼都沒送）".as_bytes()])
+}
 
 /// kit push [--to SOURCE] [--dry-run] [--json], once its words are read (push::main)
 /// a kit push killed (SIGKILL: no clean-up) leaves its temp folder, the Gitea token in it: TMPDIR's kit-push.* folders of
@@ -793,7 +797,6 @@ fn clear_stale() {
 }
 
 pub fn send(to: &[u8], dry: bool, json: bool) -> i32 {
-    let odd = || crate::task_w::fallback("push-odd");
     clear_stale();
     let lw = env("KIT_LOCK_WAIT");
     let max: i64 = if lw.is_empty() { 60 } else {
@@ -891,28 +894,10 @@ pub fn send(to: &[u8], dry: bool, json: bool) -> i32 {
     p.push_dir = here.clone();
     p.pj_dir = dir.clone();
     p.pj_mode = p.push_mode();
-    // what bash reads in its own way, looked at before anything is written: the names git gives, the branch's (cut -c
-    // counts bytes on Linux, characters on macOS), kit check's
+    // a name git gives that is not UTF-8 or has a control character, looked at before anything is written
     let probe = if cfg!(windows) { Vec::new() } else { p.changed(Err::Null) }; // (Windows: kit.ps1 reads every name its own way)
-    if probe.iter().any(|n| odd_name(n)) {
-        return odd();
-    }
-    let names: B = {
-        let mut seen: Vec<B> = Vec::new();
-        for f in probe.iter().filter(|f| item_file(f)) {
-            if let Some((kn, _)) = item_of(f) {
-                if !seen.contains(&kn) {
-                    seen.push(kn);
-                }
-            }
-        }
-        seen.iter().map(|kn| kn[kn.iter().position(|&c| c == b':').map_or(0, |i| i + 1)..].to_vec()).collect::<Vec<B>>().join(&b'-')
-    };
-    if names.len() > 40 && !names.is_ascii() {
-        return odd();
-    }
-    if !cfg!(windows) && Ck::from_env().check_dirs(&[here.clone()]).is_err() {
-        return odd();
+    if let Some(n) = probe.iter().find(|n| odd_name(n)) {
+        return crate::task_w::stop(json, "bad_name", &odd_said(n));
     }
     p.unhold();
 
@@ -925,8 +910,8 @@ pub fn send(to: &[u8], dry: bool, json: bool) -> i32 {
 
     // what changed: only item files are sent
     let all = p.changed(if cfg!(windows) { Err::Null } else { Err::Show }); // (kit.ps1's Git-Q: git's words dropped)
-    if !cfg!(windows) && all.iter().any(|n| odd_name(n)) {
-        return p.give_back(); // (a name changed since it was looked at)
+    if let Some(n) = all.iter().find(|n| !cfg!(windows) && odd_name(n)) {
+        return p.give_back(&n.clone()); // (a name changed since it was looked at)
     }
     let mut files: Vec<B> = all.iter().filter(|f| item_file(f)).cloned().collect();
     let mut other: Vec<B> = all.iter().filter(|l| !files.contains(l) && nf(l)).cloned().collect();
@@ -966,9 +951,6 @@ pub fn send(to: &[u8], dry: bool, json: bool) -> i32 {
     let r = ck.check_dirs(&[p.push_dir.clone()]);
     let e = std::mem::take(&mut ck.err);
     p.err(&e);
-    if r.is_err() && !cfg!(windows) {
-        return p.give_back(); // (kit check's odd case, found only now: a name changed since it was looked at)
-    }
     if ck.probs > 0 || r.is_err() {
         p.die("check_failed", "kit check 有問題，什麼都沒送（改好再 kit push）".as_bytes());
     }
@@ -1027,7 +1009,8 @@ pub fn send(to: &[u8], dry: bool, json: bool) -> i32 {
                 n = String::from_utf16_lossy(&u[..40]).into_bytes();
             }
         } else {
-            n.truncate(40); // (ASCII here, or 40 bytes at most: looked at above)
+            // (cut -c1-40: its first 40 characters, as macOS's; UTF-8 here, odd_name)
+            n = String::from_utf8_lossy(&n).chars().take(40).collect::<String>().into_bytes();
         }
         while n.last() == Some(&b'-') {
             n.pop();

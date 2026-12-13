@@ -177,7 +177,7 @@ pub(crate) fn seen_all(st: &State, avail: &[B]) {
 pub fn main() -> i32 {
     match run() {
         Ok(()) => 0,
-        Err(c) => crate::task_w::fallback(c),
+        Err(c) => crate::task_w::refuse_code(c),
     }
 }
 

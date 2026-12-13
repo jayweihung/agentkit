@@ -105,7 +105,7 @@ pub(crate) fn market(st: &State, r: &[u8], names: &[B]) -> bool {
 pub fn main() -> i32 {
     match run() {
         Ok(()) => 0,
-        Err(c) => crate::task_w::fallback(c),
+        Err(c) => crate::task_w::refuse_code(c),
     }
 }
 

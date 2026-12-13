@@ -460,6 +460,6 @@ const NO_TMP: &str = "no-tmp";
 pub fn main() -> i32 {
     match record() {
         Ok(()) | Err(NO_TMP) => 0,
-        Err(c) => crate::task_w::fallback(c),
+        Err(c) => crate::task_w::refuse_code(c),
     }
 }

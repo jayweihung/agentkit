@@ -508,10 +508,13 @@ fn lines_in(v: &[B]) -> B {
 pub(crate) fn odd(ck: &mut Ck, conf: &[u8], st: &State, d: &[u8]) -> R<(Vec<B>, Vec<B>)> {
     let named = |x: &B| x[x.iter().position(|&c| c == b':').map_or(0, |i| i + 1)..].iter().any(|c| !b" \t".contains(c));
     let want = dir_items(ck, conf, d)?.into_iter().partition(named);
+    if bad_name(st, d).is_none() { Ok(want) } else { Err("sync-odd") }
+}
+/// the first of state.tsv's lines for folder D whose name is empty or has a blank in it (kit writes none): its kind and name
+pub(crate) fn bad_name(st: &State, d: &[u8]) -> Option<(B, B)> {
     let kinds: [&[u8]; 9] = [b"skill", b"skill.agents", b"mcp", b"mcp.claude", b"allow", b"off", b"plugin.claude", b"plugin.omp", b"plugin.codex"];
     let plain = |n: &[u8]| !n.is_empty() && !n.iter().any(|c| b" \t\n".contains(c));
-    let names_ok = kinds.iter().all(|k| st.list(&dk(d, k)).iter().all(|n| plain(n)));
-    if names_ok { Ok(want) } else { Err("sync-odd") }
+    kinds.iter().find_map(|k| st.list(&dk(d, k)).into_iter().find(|n| !plain(n)).map(|n| (dk(d, k), n)))
 }
 
 /// dir_unplace DIR (WANT: dir_items DIR): a folder kit place made becomes a plain one, what it had kept as its own (kit sync,
@@ -644,6 +647,6 @@ pub fn dir_main(a: &[B]) -> i32 {
     }
     match apply_dir(d) {
         Ok(()) => 0,
-        Err(c) => crate::task_w::fallback(c),
+        Err(c) => crate::task_w::refuse_code(c),
     }
 }

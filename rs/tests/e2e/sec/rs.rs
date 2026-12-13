@@ -2129,7 +2129,7 @@ mod e {
         not_taken(s, t);
     }
 
-    // ---------- what kit does not take (tests/rs-todo.txt's [code] lines; push-odd: rs-push): said with its code (--json: an
+    // ---------- what kit does not take: said with its reason (the value, or the file and line kit cannot read; --json: an
     // error JSON too), exit 1, nothing written ----------
     fn not_taken(s: &mut S, t: &mut Ctx) {
         let ox = s.p("ox");
@@ -2137,47 +2137,60 @@ mod e {
             md(&ox.join(d));
         }
         wr(&ox.join("src/rules/r.md"), "r\n");
-        let (fall, err) = (s.p("ox.fall"), s.p("ox.err"));
-        wr(&fall, "");
+        let err = s.p("ox.err");
         wr(&ox.join("conf/tabs/t1/tab.tsv"), "tool\tclaude\npid\t0\n");
-        let (h, c, f, ef) = (ps(&ox.join("home")), ps(&ox.join("conf")), ps(&fall), ps(&err));
+        let (h, c, ef) = (ps(&ox.join("home")), ps(&ox.join("conf")), ps(&err));
         let tt = s.t.clone();
-        // ox ARGS: ( cd T && HOME AGENTKIT_CONFIG KIT_RS_LOG kit ARGS 2>ox.err; echo ".$?" )
+        // ox ARGS: ( cd T && HOME AGENTKIT_CONFIG kit ARGS 2>ox.err; echo ".$?" )
         let oxr = |s: &mut S, a: &[&str]| -> String {
             let (kit, rs) = (ps(&s.kit.join("unix/kit")), ps(&s.rs));
             let mut v = vec!["-c", "f=$KIT_TEST_ERRF; unset KIT_TEST_ERRF; exec \"$0\" \"$@\" 2>\"$f\"", kit.as_str()];
             v.extend_from_slice(a);
-            lossy(&s.x(Path::new("/bin/sh"), &tt, &[("KIT_RS", rs.as_str()), ("HOME", &h), ("AGENTKIT_CONFIG", &c), ("KIT_RS_LOG", &f), ("KIT_TEST_ERRF", &ef)], &v, How::Out, None).dot_rc())
+            lossy(&s.x(Path::new("/bin/sh"), &tt, &[("KIT_RS", rs.as_str()), ("HOME", &h), ("AGENTKIT_CONFIG", &c), ("KIT_TEST_ERRF", &ef)], &v, How::Out, None).dot_rc())
         };
         let mut bad = String::new();
-        // oxc CODE ARGS: refused with CODE, nothing in OX changed
-        let oxc = |s: &mut S, bad: &mut String, code: &str, a: &[&str]| {
+        // oxc NAME CODE WORDS ARGS: exit 1, WORDS said (each), nothing in OX changed; --json: the error JSON with CODE
+        let oxc = |s: &mut S, bad: &mut String, name: &str, code: &str, words: &[&str], a: &[&str]| {
             let g = s.gtree(&ox);
             let x = oxr(s, a);
-            if !(x.ends_with(".1") && rds(&err).contains(&format!("看不懂這個輸入（{code}）")) && s.gtree(&ox) == g) {
-                *bad += &format!(" {code}");
+            let e = rds(&err);
+            if !(x.ends_with(".1") && words.iter().all(|w| e.contains(w)) && s.gtree(&ox) == g) {
+                *bad += &format!(" {name}: {e}");
             }
-            if a.contains(&"--json") && !x.starts_with("{\"error\": {\"code\": \"") {
-                *bad += &format!(" {code}(json)");
+            if a.contains(&"--json") && !x.starts_with(&format!("{{\"error\": {{\"code\": \"{code}\"")) {
+                *bad += &format!(" {name}(json): {x}");
             }
         };
         let my = format!("sources:\n  - {}\n", ps(&ox.join("src")));
         wr(&ox.join("conf/machine.yaml"), &my);
-        oxc(s, &mut bad, "init-odd", &["init", "a\nb"]);
-        oxc(s, &mut bad, "addrm-odd", &["add", "rule", "r\nx", "--json"]);
-        oxc(s, &mut bad, "outdated-odd", &["outdated", "--diff", "a\\b", "--json"]);
+        oxc(s, &mut bad, "init", "", &["kit: 來源和參數不能有換行：a\\nb"], &["init", "a\nb"]);
+        oxc(s, &mut bad, "add", "bad_name", &["kit: 名字和參數不能有換行：r\\nx"], &["add", "rule", "r\nx", "--json"]);
+        // (a \\ in the name taken as it is: looked for, not found)
+        oxc(s, &mut bad, "outdated-diff", "not_found", &["kit: 沒有收過 a\\b（"], &["outdated", "--diff", "a\\b", "--json"]);
         wr(&ox.join("conf/dirs"), format!("{}\n", ps(&ox.join("d"))));
         wr(&ox.join("conf/state.tsv"), format!("dir:{}:skill\t\tx\n", ps(&ox.join("d"))));
-        oxc(s, &mut bad, "sync-odd", &["sync", "--json"]);
+        let st = format!("/state.tsv 有一行 kit 不會寫的：種類 dir:{}:skill 的名字「」是空的或有空白", ps(&ox.join("d")));
+        oxc(s, &mut bad, "sync-state", "bad_state", &[&st], &["sync", "--json"]);
         rm(&ox.join("conf/dirs"));
         rm(&ox.join("conf/state.tsv"));
+        wr(&ox.join("src/kit.yaml"), "name: x\nnope\n");
+        let ky = format!("有一份 yaml 寫壞了，先修好再試：yaml: {}/kit.yaml:2: expected key: value", ps(&ox.join("src")));
+        oxc(s, &mut bad, "add-yaml", "bad_yaml", &[&ky], &["add", "rule", "r", "--json"]);
+        oxc(s, &mut bad, "outdated-yaml", "", &[&ky], &["outdated"]);
+        rm(&ox.join("src/kit.yaml"));
+        wr(&ox.join("conf/tabs/t1/tab.tsv"), "tool\tclaude\npid\t0\ndir\trel/x\n");
+        oxc(s, &mut bad, "tab-dir", "error", &["kit: 分頁 t1 記的資料夾不是完整路徑：rel/x（tab.tsv 寫壞了？）"], &["tab", "show", "t1", "--json"]);
+        wr(&ox.join("conf/tabs/t1/tab.tsv"), "tool\tclaude\npid\t0\n");
         wr(&ox.join("conf/machine.yaml"), "sources:\n  - \"\"\n");
-        oxc(s, &mut bad, "tab-odd", &["tab", "show", "t1", "--json"]);
+        oxc(s, &mut bad, "tab-source", "bad_yaml", &["kit: machine.yaml 的 sources 有空的一行"], &["tab", "show", "t1", "--json"]);
+        md(&ox.join("conf/cache")); // (kit list's own folder for its cache, made before it reads anything)
+        oxc(s, &mut bad, "list-source", "bad_yaml", &["kit: machine.yaml 的 sources 有空的一行"], &["list", "--json"]);
+        oxc(s, &mut bad, "office-scan", "", &["kit: kit office scan 沒有 nope 這一種"], &["office", "scan", "nope"]);
         let x = oxr(s, &["sync", "--json"]);
         if !(x.starts_with("{\"error\": {\"code\": \"bad_yaml\", \"message\": \"machine.yaml 的 sources 有空的一行") && x.ends_with(".1")) {
             bad += " empty-source";
         }
-        t.check(&format!("what kit does not take: said with its code (--json: an error JSON too), exit 1, nothing written{}", if bad.is_empty() { String::new() } else { format!(":{bad}") }), bad.is_empty(), &[&x, &rds(&err)]);
+        t.check(&format!("what kit does not take: said with its reason (--json: an error JSON too), exit 1, nothing written{}", if bad.is_empty() { String::new() } else { format!(":{bad}") }), bad.is_empty(), &[&x, &rds(&err)]);
     }
 
     // ---------- kit sync's only-through-kit (rs/src/sync_blocks.rs) ----------
@@ -2489,7 +2502,6 @@ mod e {
                 let words = if cc == "sync-blocks" { has(&x, "沒辦法更新 W/home/.claude/settings.json") && last_line(&x) == b".1" } else { has(&x, "disabledExtensions，請自己把 skill:fo 加進去") };
                 last_line(&x) == last_line(&y) && trim(&fbn(&f)) == trim(&fbn(&yf)) && !fall_has(&fall, "sync-blocks") && words
             };
-            to_log(t, &fall);
             if !ok {
                 er += 1;
                 why += &format!("\n  kit sync {cc}: {}\n{}\n---\n{}\n  files:\n{}\n---\n{}", rds(&fall), lossy(&x), lossy(&y), lossy(&f), lossy(&yf));
@@ -3466,20 +3478,6 @@ pub fn run(t: &mut Ctx) {
     }
     if only.contains('e') {
         e::run(&mut s, t);
-    }
-    for f in ["lsw/ls.fall", "ps.fall", "pa.fall", "sy.fall", "lt.fall", "cs.fall", "sm.fall", "sk.fall", "ru.fall", "cx.fall", "hx.fall", "px.fall", "bx.fall", "qx.fall", "tx.fall", "cp.fall", "vr.fall", "dr.fall", "sw.fall", "ox.fall"] {
-        to_log(t, &s.p(f));
-    }
-}
-
-/// [ -z "${KIT_RS_LOG:-}" ] || cat F >> "$KIT_RS_LOG": the inputs kit-rs did not take (a code a line), for the runner's count
-/// against tests/rs-todo.txt
-pub fn to_log(t: &Ctx, f: &Path) {
-    use std::io::Write;
-    if let Some(l) = t.getenv("KIT_RS_LOG") {
-        if let Ok(mut o) = std::fs::OpenOptions::new().create(true).append(true).open(l) {
-            let _ = o.write_all(&rd(f));
-        }
     }
 }
 

@@ -482,7 +482,7 @@ pub(crate) fn rules_body(ck: &mut Ck, st: &State, conf: &[u8], rules: &[B], impo
 pub fn rules_main() -> i32 {
     match rules_run() {
         Ok(()) => 0,
-        Err(c) => crate::task_w::fallback(c),
+        Err(c) => crate::task_w::refuse_code(c),
     }
 }
 

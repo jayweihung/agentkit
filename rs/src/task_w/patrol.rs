@@ -181,7 +181,7 @@ fn part<'a>(sh: &'a Sh, r: &mut Run<'a>, name: &[u8], a1: &[u8], inp: Option<&[u
             0
         }
         Some(b"nudge") => nudge(r, n10(a1), &stdin_all()),
-        _ => fallback("office-usage"),
+        _ => stop(false, "usage", &bb!("kit office patrol 沒有 ", name, " 這一步（kit 自己用的）")),
     }
 }
 

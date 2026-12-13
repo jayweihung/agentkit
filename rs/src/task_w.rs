@@ -27,23 +27,21 @@ pub enum Stop {
     /// done, its words said already: that exit code (the cards' machine's own error, task_far)
     Exit(i32),
 }
-/// an input or a setting kit does not take: said (with --json, --look: as JSON on stdout too), exit 1; CODE and the command on a
-/// line of KIT_RS_LOG, when set (the test runner counts them, #291)
-pub fn fallback(code: &str) -> i32 {
-    let arg = |i: usize| std::env::args_os().nth(i).map(|x| x.to_string_lossy().into_owned()).unwrap_or_default();
-    let cmd = if code == "office-usage" { format!("{} {}", arg(1), arg(2)) } else { arg(1) };
-    if let Some(f) = std::env::var_os("KIT_RS_LOG").filter(|v| !v.is_empty()) {
-        use std::io::Write;
-        if let Ok(mut o) = std::fs::OpenOptions::new().create(true).append(true).open(f) {
-            let _ = writeln!(o, "{code}\t{}", format!("{} {}", arg(1), arg(2)).replace(['\n', '\r'], " "));
-        }
-    }
-    let m = format!("kit {cmd} 看不懂這個輸入（{code}），什麼都沒改：名字或參數裡有換行、反斜線、萬用字元，或 machine.yaml、來源的 kit.yaml、讀到的檔案有 kit 讀不懂的地方（先打  kit check  看看）");
-    put(true, format!("kit: {m}\n").as_bytes());
-    if std::env::args_os().any(|x| x == "--json" || x == "--look") {
-        put(false, &bb!("{\"error\": {\"code\": \"odd\", \"message\": ", json_s(m.as_bytes()), "}}\n"));
-    }
-    1
+/// an input or a setting kit does not take, found before anything is written: M said (with --json, --look: as JSON on stdout
+/// too, its CODE), exit 1
+pub fn refuse(code: &str, m: &[u8]) -> i32 {
+    stop(std::env::args_os().any(|x| x == "--json" || x == "--look"), code, m)
+}
+/// refuse with the words of an inner part's Err CODE (check.rs, items.rs, sync_*.rs)
+pub fn refuse_code(code: &str) -> i32 {
+    let (j, m) = match code {
+        "check-odd" if crate::check::Ck::from_env().src_dirs_pub().is_err() => ("bad_yaml", "machine.yaml 的 sources 有空的一行：拿掉它再試（這次什麼都沒改）".to_string()),
+        "check-odd" => ("no_lib", "找不到 kit 的 lib 資料夾（kit 沒裝完整）：先跑  kit self-update  再試（這次什麼都沒改）".to_string()),
+        "sync-odd" => ("bad_state", "state.tsv 有一行 kit 不會寫的（資料夾的項目名字是空的或有空白）：打  kit sync  會說是哪一行，刪掉它再試（這次什麼都沒改）".to_string()),
+        "sync-blocks" => ("bad_state", "blocked.tsv 有一行 kit 讀不懂，或它指到的設定檔（JSON、yaml）寫壞了：修好再試（這次沒擋也沒放回）".to_string()),
+        c => ("error", format!("kit-rs 裡的一步回了 kit 不認得的錯（{c}）：這次什麼都沒改，請回報")),
+    };
+    refuse(j, m.as_bytes())
 }
 pub(crate) type R<T> = Result<T, Stop>;
 /// kit's error words M (JSON: the error on stdout too), exit code 1 (bash's die_c)

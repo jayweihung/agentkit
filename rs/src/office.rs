@@ -326,8 +326,7 @@ fn die_c(json: bool, code: &str, m: &[u8]) -> i32 {
     }
     1
 }
-/// kit office mine [--clear ID | --cleared] [--json]: 0 done, else fallback's 3 (a word it does not take, a --clear past ASCII:
-/// bash's; Windows: none, kit-rs.exe says the usage)
+/// kit office mine [--clear ID | --cleared] [--json]: 0 done, 1 a word it does not take (its usage said)
 pub fn mine_main(a: &[&str]) -> i32 {
     // (json_mode: any --json before a --, a --clear's value too)
     let json = a.iter().take_while(|x| **x != "--").any(|x| *x == "--json");

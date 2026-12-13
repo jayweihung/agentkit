@@ -1,15 +1,14 @@
 //! kit sync (#291), handed over at the top of unix/kit (kit sync --hook: sync.rs): unix/kit's sync) case and cmd_sync, each
 //! part this kit-rs again as unix/kit's rs_sync runs it (addrm.rs Parts): the words, kit's lock, need_init, the sources
 //! (sync-fetch; --dry-run: in a copy, dry_sources), --dry-run's list and --expect's hash (sync-plan), each folder with its own
-//! (sync-dir, apply_dirs' list), apply_claude, the end (sync-tail), then tell_after. [sync-odd]: what kit does not take
-//! (tests/rs-todo.txt); 4: a part crashed or could not write (main.rs's own says so). sync --hook-run: the sync kit sync
+//! (sync-dir, apply_dirs' list), apply_claude, the end (sync-tail), then tell_after. odd: what kit does not take, said
+//! with its file and line; 4: a part crashed or could not write (main.rs's own says so). sync --hook-run: the sync kit sync
 //! --hook started in the background (sync.rs), its lock taken there: given back at the end.
 use crate::addrm::{die, lock, tell_after, tell_ver, Parts};
 use crate::card::B;
 use crate::check::{is_url, real_dir, src_name, Ck};
 use crate::items::State;
 use crate::sync_files::{is_dir, records};
-use crate::task_w::fallback;
 use std::process::Command;
 
 fn cat(a: &[&[u8]]) -> B {
@@ -31,7 +30,8 @@ fn odd(json: bool, conf: &[u8], machine: &[u8]) -> Option<i32> {
         return Some(die(json, "bad_yaml", "machine.yaml 的 sources 有空的一行：拿掉它再 kit sync（這次什麼都沒改）".as_bytes()));
     }
     let st = State::from_conf(&p(conf));
-    crate::sync_dirs::dirs_registered(conf).iter().any(|d| crate::sync_dirs::odd(&mut ck, conf, &st, d).is_err()).then(|| fallback("sync-odd"))
+    let (k, n) = crate::sync_dirs::dirs_registered(conf).iter().find_map(|d| crate::sync_dirs::bad_name(&st, d))?;
+    Some(die(json, "bad_state", &cat(&[conf, "/state.tsv 有一行 kit 不會寫的：種類 ".as_bytes(), &k, " 的名字「".as_bytes(), &crate::sh::esc(&n), "」是空的或有空白；把那一行刪掉再 kit sync（這次什麼都沒改）".as_bytes()])))
 }
 
 /// kit-rs sync ARGS
@@ -242,7 +242,7 @@ pub(crate) fn apply_dirs(parts: &Parts, conf: &[u8]) -> Result<(), i32> {
         match crate::sync_dirs::dir_items(&mut Ck::from_env(), conf, &d) {
             Ok(v) if v.is_empty() => dirs_rm(parts.json, conf, &d)?,
             Ok(_) => {}
-            Err(c) => return Err(fallback(c)),
+            Err(c) => return Err(crate::task_w::refuse_code(c)),
         }
     }
     Ok(())

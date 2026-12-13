@@ -349,7 +349,7 @@ pub(crate) fn keep(f: &[u8], last: Option<&[u8]>, new: &[u8]) -> Option<B> {
 pub fn main() -> i32 {
     match run() {
         Ok(()) => 0,
-        Err(c) => crate::task_w::fallback(c),
+        Err(c) => crate::task_w::refuse_code(c),
     }
 }
 

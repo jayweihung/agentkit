@@ -1204,7 +1204,7 @@ pub fn dirs_main(a: &[B]) -> i32 {
             put(format!("{}\n", c.probs).as_bytes(), &c.err);
             0
         }
-        Err(code) => crate::task_w::fallback(code),
+        Err(code) => crate::task_w::refuse_code(code),
     }
 }
 
@@ -1240,7 +1240,7 @@ pub fn main(a: &[B]) -> i32 {
         }
     }
     if let Err(code) = c.check_dirs(&dirs) {
-        return crate::task_w::fallback(code);
+        return crate::task_w::refuse_code(code);
     }
     if c.probs == 0 {
         let quiet = std::env::var_os("QUIET").is_some_and(|v| !v.is_empty());

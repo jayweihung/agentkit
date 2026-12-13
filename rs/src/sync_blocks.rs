@@ -1009,7 +1009,7 @@ fn still_there(p: &[u8], n: &[u8]) -> bool {
 pub fn sync_main() -> i32 {
     match sync_run() {
         Ok(()) => 0,
-        Err(c) => crate::task_w::fallback(c),
+        Err(c) => crate::task_w::refuse_code(c),
     }
 }
 

@@ -138,7 +138,6 @@ impl U<'_> {
             format!("TMPDIR={}", self.ps("tmp")),
             format!("FAKE_LOG={}", self.ps("curl.log")),
             format!("KIT_RS={}", s(&self.c.kit_rs())),
-            format!("KIT_RS_LOG={}", s(&self.t.join("push.fall"))),
         ];
         e.extend(env.iter().map(|x| x.to_string()));
         let mut l = String::from("exec env");
@@ -355,7 +354,6 @@ pub fn run(c: &mut Ctx) {
     let u = U { c, t: t.clone(), w: p.join("work"), o: p.join("remote/acme/team.git"), cf: p.join("conf"), p, day: day.clone(), extra: Cell::new(false) };
     let r = t.join("pres");
     let _ = std::fs::create_dir_all(&r);
-    c.w(&t.join("push.fall"), "");
     let (mut n_case, mut bad) = (0, String::new());
     let api = "KIT_GITEA_API=http://gitea.example/api/v1";
     let tok = "KIT_GITEA_TOKEN=fake-tok-123";
@@ -461,12 +459,11 @@ pub fn run(c: &mut Ctx) {
         has_line(&rd("stale-rs"), "== tmp kit-push.new other.old ") && has_line(&rd("stale-gold"), "== tmp kit-push.new other.old "),
         &[&rd("stale-rs")],
     );
-    let fall = c.read(&t.join("push.fall"));
-    c.check("kit push: a name kit does not take (push-odd): said, nothing sent", fall.lines().any(|l| l.starts_with("push-odd\tpush --dry-run")), &[&fall]);
-    // (the runner's count of what kit-rs does not take, tests/rs-todo.txt: this section's too)
-    if let Some(l) = c.getenv("KIT_RS_LOG") {
-        use std::io::Write;
-        let _ = std::fs::OpenOptions::new().create(true).append(true).open(l).and_then(|mut f| f.write_all(fall.as_bytes()));
-    }
+    let o = rd("odd-rs");
+    c.check(
+        "kit push: a file name with a control character: which one said, exit 1, nothing sent",
+        o.lines().any(|l| l == "== rc 1") && o.contains("kit: 檔名「rules/a\\tb.md」有控制字元") && !o.contains("refs/heads/kit/"),
+        &[&o],
+    );
     chmod_u(&t, 0o700);
 }

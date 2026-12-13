@@ -221,11 +221,6 @@ fn suite(repo: &Path, kit_rs: &Path, all: &BTreeMap<String, Sec>, run: &[String]
             }
         }
     }
-    if !cfg!(windows) {
-        let (p, f) = fallbacks(repo, all, run, &o);
-        pass += p;
-        fail += f;
-    }
     let mut top: Vec<(u64, String)> = secs.into_inner().unwrap().into_iter().map(|(s, t)| (t, s)).collect();
     top.sort_by(|a, b| b.cmp(a));
     let top: Vec<String> = top.iter().take(5).map(|(t, s)| format!("{s} {t}s")).collect();
@@ -252,9 +247,6 @@ fn run_rust(s: &str, f: Sec, repo: &Path, kit_rs: &Path, o: &Path, opt: &Opt) {
     let text = match ctx::Ctx::new(s, repo, kit_rs, opt.steps) {
         Err(e) => format!("FAIL: section's folder not made: {e}\n"),
         Ok(mut t) => {
-            if logs_refusals(s) {
-                t.env("KIT_RS_LOG", o.join(format!("{s}.rsfall")));
-            }
             if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(&mut t))).is_err() {
                 t.fail_one(&format!("section stopped before its end: {}", PANIC.with(|p| p.borrow().replace('\n', " "))));
             }
@@ -314,48 +306,4 @@ fn keep_dir(repo: &Path, kit_rs: &Path) -> Option<PathBuf> {
     let mut h = std::collections::hash_map::DefaultHasher::new();
     std::hash::Hash::hash(&std::fs::read(kit_rs).ok()?, &mut h);
     Some(base.join(format!("{tree}-rs-{:016x}-{}", std::hash::Hasher::finish(&h), if ps { "ps" } else { "nops" })))
-}
-
-/// the sections whose kit-rs logs the inputs it does not take (KIT_RS_LOG)
-fn logs_refusals(s: &str) -> bool {
-    matches!(s, "rs" | "rs-write" | "rs-office" | "rs-hooks" | "rs-push" | "rs-src" | "rs-sec" | "rs-uni" | "rs-tool" | "rs-col" | "rs-upd" | "rs-gen" | "rs-addrm" | "rs-run" | "mech" | "list-json" | "api")
-        || s.strip_prefix("task").is_some_and(|d| d.is_empty() || d.starts_with(|c: char| c.is_ascii_digit()))
-}
-
-/// kit-rs's fallbacks to bash (exit 3, KIT_RS_LOG: "code TAB command"), when every section that logs them ran: each code a
-/// [code] line of tests/rs-todo.txt, and each [code] line fell back at least once (tests/run.sh's, #291); (passed, failed)
-fn fallbacks(repo: &Path, all: &BTreeMap<String, Sec>, run: &[String], o: &Path) -> (u32, u32) {
-    let rf = |s: &str| {
-        matches!(s, "rs" | "rs-write" | "rs-office" | "rs-push" | "rs-src" | "rs-sec" | "rs-uni" | "rs-tool" | "rs-col" | "rs-upd" | "rs-gen" | "rs-addrm" | "rs-run" | "list-json" | "api")
-            || s.strip_prefix("task").is_some_and(|d| d.bytes().all(|c| c.is_ascii_digit()))
-    };
-    // (macOS: most of them have no gold there)
-    if cfg!(target_os = "macos") || run.iter().filter(|s| rf(s)).count() != all.keys().filter(|s| rf(s)).count() {
-        return (0, 0);
-    }
-    let mut n = BTreeMap::<String, u32>::new();
-    for s in run {
-        for l in std::fs::read_to_string(o.join(format!("{s}.rsfall"))).unwrap_or_default().lines() {
-            *n.entry(l.split('\t').next().unwrap_or("").to_string()).or_default() += 1;
-        }
-    }
-    n.remove("");
-    let said: Vec<String> = n.iter().map(|(c, k)| format!("{c} {k} 次")).collect();
-    println!("kit-rs: 退給 bash 的 {} 種：{}", n.len(), said.join("、"));
-    let todo = std::fs::read_to_string(repo.join("tests/rs-todo.txt")).unwrap_or_default();
-    let codes: std::collections::BTreeSet<&str> = todo.lines().filter_map(|l| l.strip_prefix('[')?.split_once("] ").map(|(c, _)| c)).filter(|c| c.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')).collect();
-    let nt: Vec<&str> = n.keys().map(String::as_str).filter(|c| !codes.contains(c)).collect();
-    let ng: Vec<&str> = codes.iter().copied().filter(|c| !n.contains_key(*c)).collect();
-    if nt.is_empty() && ng.is_empty() {
-        return (1, 0);
-    }
-    let mut w = Vec::new();
-    if !nt.is_empty() {
-        w.push(format!("not in rs-todo: {}", nt.join(" ")));
-    }
-    if !ng.is_empty() {
-        w.push(format!("in rs-todo, never fell back (done in Rust: take the line out): {}", ng.join(" ")));
-    }
-    println!("FAIL: [run] kit-rs fallbacks and tests/rs-todo.txt: {}", w.join("; "));
-    (0, 1)
 }

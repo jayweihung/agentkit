@@ -88,8 +88,7 @@ fn rk(t: &mut Ctx, out: bool, a: &[&str]) -> Out {
     t.set_home("home");
     o
 }
-/// rk, through unix/kit (bash): kit-rs gives these back to bash (exit 3; tests/rs-todo.txt [addrm-odd], [init-odd]); Windows'
-/// kit-rs.exe says its own words. shortcut: bash runs them until kit-rs does, then rk
+/// rk, through unix/kit (it starts kit-rs); Windows' kit-rs.exe says its own words
 fn rk_sh(t: &mut Ctx, a: &[&str]) -> Out {
     t.set_home("roothome");
     let k = t.repo().join("unix/kit").to_string_lossy().into_owned();

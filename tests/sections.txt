@@ -34,4 +34,3 @@ authoring push push-direct push-auto collect rs-upd win-same-d win-same-d2b : rs
 office mech level win-same-d2b : rs/src/task_w/office_w.rs
 signed plugins codex hook export-self rs-sec win-own win-same-a : rs/src/approve.rs
 export-self hook install list-json versions signed api frozen mech rs rs-sec rs-tool win-own win-same-d win-same-d2b win-install : VERSION
-rs : tests/rs-todo.txt

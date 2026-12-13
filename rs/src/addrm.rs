@@ -1,13 +1,11 @@
 //! kit init (#291): the bytes, files and exit codes of unix/kit's cmd_init, handed over at the top of unix/kit. kit sync's
 //! apply_claude here too (apply): each of its parts run as unix/kit's rs_sync runs it, this kit-rs again, one process each.
-//! Exit 3: not done here, nothing written or said yet (unix/kit does it; a [code] of tests/rs-todo.txt). Exit 4: begun, a
-//! part of kit sync not done by kit-rs (it said 3, or crashed): unix/kit does the whole command again (each part is done the
-//! same way twice: what kit-rs finished is found as it is).
+//! Exit 1: what kit does not take (a name with a new line, a yaml kit cannot read…), said, nothing written. Exit 4: begun, a
+//! part of kit sync that crashed or could not write.
 use crate::check::{is_url, real_dir, Ck};
 use crate::items::State;
-use crate::sh::{put, B};
+use crate::sh::{esc, put, B};
 use crate::sync_files::Paths;
-use crate::task_w::fallback;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
@@ -186,8 +184,8 @@ fn signers_path(sg: &[u8]) -> Option<B> {
 }
 /// kit init SOURCE... [--approvals REPO --signers FILE] : 0, 1 (said), 4 (a part crashed)
 pub fn init_main(a: &[B]) -> i32 {
-    if a.iter().any(|x| x.contains(&b'\n')) {
-        return fallback("init-odd"); // (a source of two lines)
+    if let Some(x) = a.iter().find(|x| x.contains(&b'\n')) {
+        return die(false, "bad_name", &cat(&["來源和參數不能有換行：".as_bytes(), &esc(x)]));
     }
     // the words as bash's loop takes them (--approvals --signers: the second its value); its die after the lock
     let (mut ap, mut sg, mut args, mut bad): (B, B, Vec<B>, Option<&str>) = (B::new(), B::new(), Vec::new(), None);
@@ -401,9 +399,10 @@ pub fn add_rm_main(cmd: &[u8], raw: &[B]) -> i32 {
     let a: Vec<B> = raw.iter().filter(|x| *x != b"--json" && *x != b"--no-tell").cloned().collect();
     crate::sh::json_out(json);
     // ---- what kit does not take: before anything is written
-    let odd = || fallback("addrm-odd");
-    if a.iter().any(|x| x.contains(&b'\n')) {
-        return odd();
+    // (machine.yaml or a source's kit.yaml kit cannot read whole: which file, which line)
+    let odd = |ck: &Ck| die(json, "bad_yaml", &cat(&[&ck.bad(), "（這次什麼都沒改）".as_bytes()]));
+    if let Some(x) = a.iter().find(|x| x.contains(&b'\n')) {
+        return die(json, "bad_name", &cat(&["名字和參數不能有換行：".as_bytes(), &esc(x)]));
     }
     let conf = crate::sh::pb(&crate::Kit::from_env().conf);
     let store = crate::sh::join(&conf, b"store");
@@ -423,7 +422,7 @@ pub fn add_rm_main(cmd: &[u8], raw: &[B]) -> i32 {
             for n in names.iter().filter(|n| n.starts_with(&pre)) {
                 let f = cat(&[&sd, b"/", n]);
                 if std::fs::symlink_metadata(crate::sh::p(&f)).is_ok_and(|m| m.is_dir()) {
-                    return odd(); // (rm's own words)
+                    return die(json, "error", &cat(&["kit 的 store 裡 ".as_bytes(), &f, " 是資料夾，不是 kit 的檔：先把它移走再試（這次什麼都沒改）".as_bytes()]));
                 }
                 gone.push(f);
             }
@@ -438,11 +437,11 @@ pub fn add_rm_main(cmd: &[u8], raw: &[B]) -> i32 {
     let mut ck = Ck::from_env();
     let machine = crate::sh::join(&conf, b"machine.yaml");
     if crate::check::is_file(&machine) && (ck.src_dirs().is_err() || ck.wanted().is_err() || !ck.err.is_empty()) {
-        let _ = std::io::Write::write_all(&mut std::io::stderr().lock(), &ck.err); // (the yaml's error, then why it stops)
         if crate::sync_files::approvals_broken(&machine, &chomp(ck.yget(&machine, b"approvals").join(&b'\n'))) {
+            let _ = std::io::Write::write_all(&mut std::io::stderr().lock(), &ck.err); // (the yaml's error, then why it stops)
             return die(json, "error", crate::sync_files::APPROVALS_BROKEN_W.as_bytes());
         }
-        return odd();
+        return odd(&ck);
     }
     // (--tab) the tab's folder: none kept (no folder below it, only the account's), one not a whole path (tab.tsv written
     // wrong: said, nothing written)
@@ -451,11 +450,11 @@ pub fn add_rm_main(cmd: &[u8], raw: &[B]) -> i32 {
             let td = tab_get(&d, b"dir");
             match if td.is_empty() { Some(B::new()) } else { crate::agents::tab_folder(&td) } {
                 None => return die(json, "error", &cat(&["分頁 ".as_bytes(), id, " 記的資料夾不是完整路徑：".as_bytes(), &td, "（tab.tsv 寫壞了？）；kit 不知道它開在哪，這次沒加".as_bytes()])),
-                Some(fo) if !fo.is_empty() && crate::agents::dir_items(&mut ck, &crate::sh::p(&conf), &fo).is_none() => return odd(),
+                Some(fo) if !fo.is_empty() && crate::agents::dir_items(&mut ck, &crate::sh::p(&conf), &fo).is_none() => return odd(&ck),
                 _ => {}
             }
             if !ck.err.is_empty() {
-                return odd();
+                return odd(&ck);
             }
         }
     }
@@ -465,14 +464,14 @@ pub fn add_rm_main(cmd: &[u8], raw: &[B]) -> i32 {
             root = dir_root(d);
             if let Some(r) = &root {
                 if crate::sync_dirs::dir_items(&mut ck, &conf, r).is_err() {
-                    return odd();
+                    return odd(&ck);
                 }
             }
         }
     } else if verb == b"rm" {
         for d in crate::sync_dirs::dirs_registered(&conf) {
             if is_dir(&d) && crate::sync_dirs::dir_items(&mut ck, &conf, &d).is_err() {
-                return odd();
+                return odd(&ck);
             }
         }
     }
