@@ -193,6 +193,28 @@ pub fn run(t: &mut Ctx) {
         &[&e1, &e2, &e3, &e4, &e5],
     );
 
+    // ---------- (#300-7) jay's decision: a tab's --replaces refused (answered, defaulted, said in jay's terminal); jay's own: kept ----------
+    let o1 = at(t, "t7", &["task", "say", &c, "--decision", "--replaces", "4", "--kind", "notice", "改成不用編譯機"]);
+    let o2 = at(t, "t8", &["task", "say", &c, "--decision", "--replaces", "6", "改排法"]);
+    let o3 = t.kit(&["task", "say", &c, "--decision", "--replaces", "4", "--to", "t7", "改用 Mac 的編譯機"]);
+    let o4 = at(t, "t7", &["task", "say", &c, "--decision", "--replaces", "8", "--kind", "notice", "再改回 home"]);
+    let o5 = at(t, "t7", &["task", "say", &c, "--decision", "--replaces", "7", "--kind", "notice", "格自己的可以換"]);
+    t.check(
+        "--replaces jay's decision (an answer, a default, said in jay's terminal) from a tab: refused, nothing written; jay replaces it; a tab's own: replaced",
+        o1.rc == 1
+            && o1.has("決定 #4 是站長定的，只有站長能取代")
+            && o1.has(&format!("kit pending add --task {c}"))
+            && o2.rc == 1
+            && o2.has("決定 #6 是站長定的")
+            && o3.rc == 0
+            && mark(t, &x, &c, "reply") == "decision 4"
+            && o4.rc == 1
+            && o4.has("決定 #8 是站長定的")
+            && o5.rc == 0
+            && count_in(&x.card(&c), "改成不用編譯機") + count_in(&x.card(&c), "改排法") + count_in(&x.card(&c), "再改回 home") == 0,
+        &[&o1, &o2, &o3, &o4, &o5],
+    );
+
     // a card with none: decisions [], health null; the words of show unchanged
     let z = new_id(t, &["沒有決定的卡"]);
     let jz = show(t, &z);

@@ -827,6 +827,11 @@ impl Card {
     pub fn decisions(&self) -> &[Dec] {
         &self.dc
     }
+    /// (#300-7) decision D is jay's: an answer to a question on the card, or said in jay's own terminal (no agent, no tab)
+    pub fn dec_owner(&self, d: &Dec) -> bool {
+        let l = self.l(d.i);
+        l.k == b"answer" || (l.a.is_empty() && l.b.is_empty() && (l.k == b"reply" || l.k == b"fyi"))
+    }
     /// (#300) decision K in words for people: the answer's question with it
     fn dec_text(&self, d: &Dec) -> B {
         let l = self.l(d.i);

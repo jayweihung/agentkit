@@ -3044,6 +3044,11 @@ impl<'a> Run<'a> {
             None => die("not_found", bb!("任務 #", self.tn, " 沒有決定 #", self.rpl, "（有 ", n(d.len()), " 則；kit task show ", self.tn, " 看）")),
             Some(x) if x.by > 0 => die("usage", bb!("決定 #", self.rpl, " 已經被 #", n(x.by), " 取代了：要改就 --replaces ", n(x.by))),
             Some(x) if x.undone => die("usage", bb!("決定 #", self.rpl, " 是站長的回答，已經收回了：不用取代")),
+            // (#300-7) jay's decision: only jay replaces it (a tab asks again: a question on the card, jay's answer the new one)
+            Some(x) if (!self.hagent.is_empty() || !self.htab.is_empty()) && c.dec_owner(x) => die(
+                "usage",
+                bb!("決定 #", self.rpl, " 是站長定的，只有站長能取代：要改就掛題問他（kit pending add --task ", self.tn, " \"要你決定：…\" --choice …），他答了就是新的決定"),
+            ),
             Some(_) => Ok((bb!("decision ", self.rpl), (k.clone(), bb!("【決定 #", k, "，取代 #", self.rpl, "】"), bb!("，是決定 #", k, "（取代 #", self.rpl, "）")))),
         }
     }
