@@ -94,10 +94,14 @@ pub fn run(t: &mut Ctx) {
     let p15 = fc.join("notes/tasks/15.tsv");
     std::fs::write(&p15, rd(&p15).lines().map(|l| format!("{}\n", l.replacen("\tnew\t\tt1\t", "\tnew\t\t\t", 1))).collect::<String>()).unwrap();
     x.log_clear();
-    for l in t.kit(&["office", "patrol"]).lines().filter(|l| l.contains("自動收")) {
+    let p1 = t.kit(&["office", "patrol"]).text().to_string();
+    for l in p1.lines().filter(|l| l.contains("自動收")) {
         b.s(l);
     }
     let fyhc = hc_text(t);
+    // (#150 action 22) the ones autodone leaves: the taker told to close it, once
+    let p2 = t.kit(&["office", "patrol"]).text().to_string();
+    let cu: String = (12..=15).map(|f| format!("#{f} {}\n", rd(&fc.join(format!("notes/tasks/{f}.tsv"))).matches("巡邏：行動都做完 2 小時了").count())).collect();
     for f in 11..=15 {
         let j = jp(&t.kit_out(&["task", "show", &f.to_string(), "--json"]));
         b.s(&format!("#{f} {} {}", py(j.at("state")), py(j.at("proof"))));
@@ -127,6 +131,16 @@ pub fn run(t: &mut Ctx) {
             && fy1.lines().any(|l| l == "done\t內部卡做完自動收\t")
             && !fyhc.contains("#11"),
         &[&fy1, &fyhc],
+    );
+    t.check(
+        "patrol: a doing card every action done 2 hours but kept (驗證, jay opened it): its taker told to close it once; not with an open question or done an hour ago (#150 action 22)",
+        has_line(&p1, "任務 #12 行動都做完 2 小時：叫 t1 收卡")
+            && has_line(&p1, "任務 #15 行動都做完 2 小時：叫 t1 收卡")
+            && !p1.contains("任務 #13 行動") && !p1.contains("任務 #14 行動")
+            && !p2.contains("行動都做完 2 小時：叫")
+            && cu == "#12 1\n#13 0\n#14 0\n#15 1\n"
+            && rd(&fc.join("notes/tasks/12.tsv")).contains("做完了就收卡（kit task done 12 "),
+        &[&p1, &p2, &cu],
     );
 
     // ---------- #234 screenshots on a card ----------

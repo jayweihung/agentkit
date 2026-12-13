@@ -37,6 +37,8 @@ impl Line {
 }
 
 const PATROL: &[u8] = "巡邏：".as_bytes();
+/// (#150 action 22) how the patrol's 「close it」 to the taker starts: once after the last action done
+pub const CLOSEUP: &str = "巡邏：行動都做完 2 小時了";
 fn patrol(x: &[u8]) -> bool {
     starts(x, PATROL)
 }
@@ -1514,6 +1516,24 @@ impl Card {
             x.extend_from_slice(&cc(self.dp.get(&j).map_or(&[][..], |v| v), 60));
         }
         (c.now - b >= 7200.0).then(|| cat(&[&self.id, b"\x1f", &cc(&cat(&["自動收：行動都做完 2 小時，".as_bytes(), &x]), 95)]))
+    }
+
+    /// (#150 action 22) a doing card autodone leaves (its 驗證, jay opened it): every action done 2 hours, no question
+    /// waiting, not told since the last one: "id US whom" (its taker on it now; none: empty).
+    pub fn closeup(&self, c: &Ctx) -> Option<B> {
+        if self.lines.is_empty() || self.since.is_empty() || self.st != b"doing" || self.ci.is_empty() || self.autodone(c).is_some() {
+            return None;
+        }
+        if self.state(c).nk > 0 {
+            return None;
+        }
+        let b = (1..=self.ci.len() as i64).map(|j| self.dn.get(&j).copied()).try_fold(0f64, |m, t| t.map(|t| m.max(t)))?;
+        let told = self.lines.iter().any(|l| l.tn() > b && starts(&l.x, CLOSEUP.as_bytes()));
+        if c.now - b < 7200.0 || told {
+            return None;
+        }
+        let who = self.ord.iter().find(|k| self.on.contains_key(*k)).map_or(&[][..], |k| k.strip_prefix(b"@").unwrap_or(k));
+        Some(cat(&[&self.id, b"\x1f", who]))
     }
 
     /// its level (kit task set N level, kit task new --level; #300, #355): 緊急, 優先, 一般 (none set) or 不急

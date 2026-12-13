@@ -241,6 +241,19 @@ impl Kit {
         o
     }
 
+    /// Card::closeup over every card (kit office patrol, #150 action 22): "id US whom" lines.
+    pub fn task_closeup(&self) -> B {
+        let c = self.ctx();
+        let mut o = B::new();
+        for (n, d) in self.task_files() {
+            if let Some(l) = Card::from_bytes(&n, &d).closeup(&c) {
+                o.extend_from_slice(&l);
+                o.push(b'\n');
+            }
+        }
+        o
+    }
+
     /// kit task show N --json (N: the card's number, as task_n made it); none: no such card.
     pub fn task_show(&self, n: &[u8]) -> Option<B> {
         let p = self.task_dir().join(format!("{}.tsv", String::from_utf8_lossy(n)));

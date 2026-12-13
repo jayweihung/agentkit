@@ -141,6 +141,23 @@ fn part<'a>(sh: &'a Sh, r: &mut Run<'a>, name: &[u8], a1: &[u8], inp: Option<&[u
                     r.say(bb!("任務 #", f[0], " 自動收了：", f[1]));
                 }
             }
+            // (#150 action 22) one autodone leaves (its 驗證, jay opened it): its taker told once to close it
+            let (ob, bok) = r.sh.boss();
+            for l in lines(&crate::Kit::from_env().task_closeup()) {
+                let f = rd(l, 2);
+                if !digits(&f[0]) {
+                    continue;
+                }
+                let to = if !f[1].is_empty() { f[1].clone() } else if bok { ob.clone() } else { B::new() };
+                let w = bb!(crate::card::CLOSEUP, "，卡還在做：做完了就收卡（kit task done ", f[0], " \"下次怎麼改\" --proof …），還差什麼就在卡上說（kit task say ", f[0], " …）");
+                let mut a: Vec<&[u8]> = vec![&f[0][..], &w[..]];
+                if !to.is_empty() {
+                    a.splice(1..1, [&b"--to"[..], &to[..]]);
+                }
+                if r.say_sub(&bb!("task:", f[0], ":patrol"), &a, false) == 0 {
+                    r.say(bb!("任務 #", f[0], " 行動都做完 2 小時：叫 ", if to.is_empty() { "接卡的".as_bytes() } else { &to }, " 收卡"));
+                }
+            }
             0
         }
         Some(b"pend-expire") => pend_expire(sh, r, false),
