@@ -245,8 +245,8 @@ impl<'a> Run<'a> {
     }
 
     /// event_card KIND KEY TASK NOTE : the card an event no action waited for is about: TASK, else the "Task: N" in NOTE, else the
-    /// newest card that ever waited for KIND:KEY or was opened for it
-    fn event_card(&self, kd: &[u8], key: &[u8], tk: &[u8], note: &[u8]) -> Option<B> {
+    /// newest card that ever waited for KIND:KEY or was opened for it, else the newest whose action not done names the commit or PR PN
+    fn event_card(&self, kd: &[u8], key: &[u8], tk: &[u8], note: &[u8], pn: &[u8]) -> Option<B> {
         for c in [tk.to_vec(), task_in(note)] {
             if !digits(&c) || c.len() > 9 {
                 continue;
@@ -266,7 +266,14 @@ impl<'a> Run<'a> {
                 return Some(id);
             }
         }
-        None
+        if !matches!(kd, b"ci" | b"scratch" | b"pr" | b"deploy") || !env("KIT_RS_AS_BASH").is_empty() {
+            return None;
+        }
+        // (#365 action 11) #N in an action is the PR only where no card here has that number
+        let w = if matches!(kd, b"pr" | b"deploy") { key } else if !pn.is_empty() { pn } else { note.strip_prefix(b"#").map_or(&b""[..], |r| &r[..r.iter().take_while(|c| c.is_ascii_digit()).count()]) };
+        let w = if digits(w) && !self.td.join(format!("{}.tsv", s(w))).is_file() { w } else { b"" };
+        let sha = if matches!(kd, b"ci" | b"scratch") { key } else { b"" };
+        crate::Kit::from_env().task_files().iter().find(|(id, d)| Card::from_bytes(id, d).names(w, sha)).map(|x| x.0.clone())
     }
 
     /// event_close : this card, opened for an event (its set "kind:key" event lines), not done: its PR merged or deployed, or its
@@ -840,7 +847,7 @@ impl<'a> Run<'a> {
             if !tk.is_empty() && !std::fs::metadata(self.td.join(format!("{}.tsv", n10(&tk)))).is_ok_and(|m| m.len() > 0) {
                 self.warn(bb!("沒有任務 #", n(n10(&tk)), "，改找別的"));
             }
-            if let Some(id) = self.event_card(&kd, &wkey, &tk, &note) {
+            if let Some(id) = self.event_card(&kd, &wkey, &tk, &note, &pn) {
                 self.tn = id.clone();
                 self.tf = self.td.join(format!("{}.tsv", s(&id)));
                 self.notice(&x, b"")?;

@@ -55,6 +55,13 @@ pub fn run(t: &mut Ctx) {
         let (id, q) = (format!("v{i}"), format!("驗收：第 {i} 張"));
         kt(t, "t1", &["pending", "add", "--keep", "--id", &id, "--task", &i.to_string(), &q, "--choice", "通過", "--choice", "要改"]);
     }
+    // (#365 action 10) jay's 驗收 not answered yet: kit task done refuses, the card and the question stay
+    let dv = t.kit(&["task", "done", "2", "下次一樣", "--proof", "#4 過"]);
+    t.check(
+        "task done with jay's 驗收 still open: refused, says which question",
+        dv.rc == 1 && dv.has("的驗收題站長還沒答：v2") && !rd(&cc.join("notes/tasks/2.tsv")).contains("\tdone\t") && cc.join("notes/pending/v2").is_file(),
+        &[&dv],
+    );
     x.log_clear();
     b.o(&t.kit(&["pending", "answer", "v1", "通過", "--from", "desktop"]));
     b.o(&t.kit(&["pending", "answer", "v2", "通過"]));

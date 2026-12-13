@@ -55,6 +55,8 @@ pub struct Sh {
     has: RefCell<String>,
     tell_old: Cell<bool>,
     moves: OnceCell<Vec<(B, B)>>,
+    host: OnceCell<B>,
+    listed: OnceCell<Vec<(B, B)>>,
 }
 
 /// the channels office.conf says went into another (channel.OLD.to=NEW, kit channel set OLD --to NEW; #385): OLD -> NEW
@@ -84,6 +86,8 @@ impl Sh {
             has: RefCell::new(std::env::var("HC_HAS").unwrap_or_default()),
             tell_old: Cell::new(std::env::var("TELL_HC").is_ok_and(|v| v == "old")),
             moves: OnceCell::new(),
+            host: OnceCell::new(),
+            listed: OnceCell::new(),
         }
     }
 
@@ -131,11 +135,55 @@ impl Sh {
             .clone()
     }
 
-    /// addr_here A[,B...] : each <this machine>/<tab> as <tab>.
+    /// addr_here A[,B...] : each <this machine>/<tab> as <tab>; its host name is this machine too (#385: hc elsewhere calls it so,
+    /// office.conf's machine= another: one tab had two addresses).
     pub fn addr_here(&self, a: &[u8]) -> B {
-        let m = cat(&[&self.this_machine(), b"/"]);
-        let v: Vec<B> = a.split(|&c| c == b',').map(|x| if x.starts_with(&m) && x.len() > m.len() { x[m.len()..].to_vec() } else { x.to_vec() }).collect();
+        let m = self.this_machine();
+        let here = |n: &[u8]| !n.is_empty() && (n == m.as_slice() || n.eq_ignore_ascii_case(self.host.get_or_init(crate::pending::host)));
+        let v: Vec<B> = a
+            .split(|&c| c == b',')
+            .map(|x| match x.iter().position(|&c| c == b'/') {
+                Some(i) if i + 1 < x.len() && here(&x[..i]) => x[i + 1..].to_vec(),
+                _ => x.to_vec(),
+            })
+            .collect();
         v.join(&b","[..])
+    }
+
+    /// (#385) the tab of AGENT when the list of who may approve (office.conf approvers=, as task_w.rs not_approver last read it)
+    /// names that role: what the list says, whatever tab calls itself so (kit tab bind takes any name)
+    fn listed(&self, a: &[u8]) -> Option<B> {
+        let v = self.listed.get_or_init(|| {
+            let at = self.office_get("approvers");
+            if at.is_empty() {
+                return Vec::new();
+            }
+            let f = match at.iter().position(|&c| c == b':') {
+                Some(i) if at[..i] != self.this_machine()[..] => self.conf.join("cache/approvers"),
+                Some(i) => p(&at[i + 1..]),
+                None => p(&at),
+            };
+            let d = std::fs::read(f).unwrap_or_default();
+            lines(&d).map(crate::awk::words).filter(|w| w.len() >= 3 && !w[0].starts_with(b"#")).map(|w| (w[1].to_vec(), self.addr_here(w[0]))).collect()
+        });
+        v.iter().find(|x| x.0 == a).map(|x| x.1.clone())
+    }
+
+    /// (#385) tabs/.far : (address, agent, state) of the tabs on the other machines as kit office patrol last read them
+    /// (patrol.rs far_read): run, stop (its tool ended) or gone (no longer there: what is addressed to it goes to its agent's)
+    pub fn far(&self) -> Vec<(B, B, B)> {
+        let d = std::fs::read(self.conf.join("tabs/.far")).unwrap_or_default();
+        lines(&d)
+            .filter_map(|l| {
+                let f: Vec<&[u8]> = l.split(|&c| c == b'\t').collect();
+                (f.len() == 3 && far_tab(f[0]) && valid_name(f[1])).then(|| (f[0].to_vec(), f[1].to_vec(), f[2].to_vec()))
+            })
+            .collect()
+    }
+    /// the far tab AGENT (or <machine>/AGENT) runs in, else one of it that is there
+    fn far_of(far: &[(B, B, B)], a: &[u8]) -> Option<B> {
+        let is = |x: &(B, B, B)| x.1 == a || x.0.iter().position(|&c| c == b'/').is_some_and(|i| a.len() > i && a[..=i] == x.0[..=i] && a[i + 1..] == x.1[..]);
+        [&b"run"[..], b"stop"].iter().find_map(|s| far.iter().find(|x| x.2 == *s && is(x))).map(|x| x.0.clone())
     }
 
     pub fn tab_dir(&self, t: &[u8]) -> PathBuf {
@@ -244,9 +292,20 @@ impl Sh {
                     Some((t, a, run))
                 })
                 .collect();
-            let to = |a: &[u8], run: Option<bool>| tabs.iter().find(|x| x.1 == a && x.2 == run).map(|x| x.0.clone());
-            let mut v: Vec<(B, B)> = tabs.iter().filter(|x| x.2 == Some(false)).filter_map(|x| Some((x.0.clone(), to(&x.1, Some(true))?))).filter(|x| self.ended(&x.0)).collect();
-            v.extend(self.was().into_iter().filter_map(|(t, a)| Some((t, to(&a, Some(true)).or_else(|| to(&a, None))?))));
+            // (#385: a role on the approvers' list: where the list says, or nowhere)
+            let to = |a: &[u8], run: Option<bool>| match self.listed(a) {
+                None => tabs.iter().find(|x| x.1 == a && x.2 == run).map(|x| x.0.clone()),
+                t => t,
+            };
+            let mut v: Vec<(B, B)> = tabs.iter().filter(|x| x.2 == Some(false)).filter_map(|x| Some((x.0.clone(), to(&x.1, Some(true))?))).filter(|x| x.0 != x.1 && self.ended(&x.0)).collect();
+            v.extend(self.was().into_iter().filter_map(|(t, a)| Some((t, to(&a, Some(true)).or_else(|| to(&a, None))?))).filter(|x| x.0 != x.1));
+            // (#385) another machine's, on that machine
+            let far = self.far();
+            v.extend(far.iter().filter(|x| x.2 != b"run").filter_map(|x| {
+                let i = x.0.iter().position(|&c| c == b'/')?;
+                let n = self.listed(&x.1).or_else(|| Self::far_of(&far, &cat(&[&x.0[..=i], &x.1])))?;
+                (n != x.0 && (x.2 == b"gone" || (far.iter().any(|y| y.0 == n && y.2 == b"run") && self.ended(&x.0)))).then(|| (x.0.clone(), n))
+            }));
             v
         })
     }
@@ -309,6 +368,9 @@ impl Sh {
             return None;
         }
         let a = self.addr_here(a0);
+        if let Some(t) = self.listed(&a) {
+            return Some(t);
+        }
         for d in self.tab_names() {
             let f = self.conf.join("tabs").join(p(&d)).join("tab.tsv");
             let Ok(x) = std::fs::read(&f) else { continue };
@@ -321,6 +383,10 @@ impl Sh {
         }
         if a != a0 || self.was().iter().any(|x| x.0 == a) {
             return Some(self.now_tab(&a));
+        }
+        // (#385) its tab on another machine: an agent's name, or <machine>/<agent>
+        if let Some(t) = (!self.tab_dir(&a).join("tab.tsv").is_file()).then(|| self.far()).filter(|f| !f.iter().any(|x| x.0 == a)).and_then(|f| Self::far_of(&f, &a)) {
+            return Some(t);
         }
         if far_tab(&a) || (!a.starts_with(b".") && !a.starts_with(b"-") && !a.is_empty() && a.iter().all(|&c| c.is_ascii_alphanumeric() || b"._-".contains(&c)) && self.tab_dir(&a).join("tab.tsv").is_file()) {
             return Some(self.now_tab(&a));

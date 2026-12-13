@@ -485,5 +485,96 @@ pub fn run(t: &mut Ctx) {
     let o5 = kt(t, "t3", &["task", "say", "1", "給重開中的", "--to", "t40"]);
     let s5 = sends(t);
     t.check("#386: a tab whose tool is starting again, its terminal open, another tab of the same agent: what is sent to it stays its own", to(&s5, "t40", "給重開中的") && !s5.contains(" t41 "), &[&o5, &s5]);
+
+    // ---------- #385: the tabs of another machine: an agent's name finds its tab there, and its new one when that tab is gone ----------
+    let fl = fh.join("far.json");
+    fake(t, &fh, &format!("#!/bin/sh\ncase \"$*\" in *--help) echo \"--ttl\"; exit 0;; \"machine ls --json\") echo '{{\"machines\": [{{\"name\": \"far\", \"state\": \"connected\"}}]}}'; exit 0;; \"exec --on far \"*\" kit tab list --json\") cat \"{}\"; exit 0;; esac\ncase \"$1\" in get) echo '{{\"finished_ms\":null}}'; exit 0;; ls) exit 0;; esac\nprintf '%s\\n' \"$*\" >> \"{}/log\"\necho '{{\"queued\":true}}'\n", fl.display(), fh.display()));
+    let list = |t: &Ctx, id: &str| {
+        t.w(&fl, format!("{{\"tabs\": [{{\"tab\": \"{id}\", \"agent\": \"reviewer\", \"live\": true}}, {{\"tab\": \"t2\", \"agent\": null, \"live\": false}}]}}\n"));
+        if let Ok(h) = std::fs::OpenOptions::new().append(true).open(c6.join("tabs/.far")) {
+            let _ = h.set_modified(std::time::UNIX_EPOCH); // (read again)
+        }
+        t.kit(&["office", "patrol"])
+    };
+    let p1 = list(t, "t1h");
+    sends(t);
+    let o6 = kt(t, "t30", &["task", "act", "1", "照角色派的", "--agent", "reviewer"]);
+    let s6 = sends(t);
+    let p2 = list(t, "t9");
+    sends(t);
+    let o7 = kt(t, "t30", &["task", "say", "1", "給遠端舊格", "--to", "far/t1h"]);
+    let s7 = sends(t);
+    let far = t.read(&c6.join("tabs/.far"));
+    t.check(
+        "#385: an action given to an agent's name whose tab is on another machine goes there; that tab gone and the agent in another one: what is sent to the old address goes to the new one",
+        to(&s6, "far/t1h", "照角色派的") && to(&s7, "far/t9", "給遠端舊格") && !s7.contains(" far/t1h ") && !far.contains("far/t2"),
+        &[&p1, &o6, &s6, &p2, &o7, &s7, &far],
+    );
+    // a role on the approvers' list: the list's tab, not one that calls itself so
+    t.w(&c6.join("office.conf"), format!("approvers={}\n", c6.join("roles").display()));
+    t.w(&c6.join("roles"), "# who\nfar/t5 auditor setup\n");
+    tab(t, "t50", "auditor", "0");
+    let o9 = kt(t, "t3", &["task", "act", "1", "給名單上的", "--agent", "auditor"]);
+    let s9 = sends(t);
+    t.check("#385: a role on the approvers' list: what is given to it goes to the tab the list names, not to another that bound the name", to(&s9, "far/t5", "給名單上的") && !s9.contains(" t50 "), &[&o9, &s9]);
+    let _ = std::fs::remove_file(c6.join("office.conf"));
+    let host = String::from_utf8_lossy(&std::process::Command::new("hostname").arg("-s").output().unwrap().stdout).to_string();
+    let o8 = kt(t, "t3", &["task", "say", "1", "用主機名叫", "--to", &format!("{}/t30", host.trim().to_lowercase())]);
+    let s8 = sends(t);
+    t.check("#385: <host name>/<tab> is this machine's tab, whatever office.conf's machine= calls it", to(&s8, "t30", "用主機名叫"), &[&o8, &s8]);
+
+    // ---------- #365 action 4: an on: no open action sends, a day old (here 0 s): its cell told once, with the ones it waits for ----------
+    kt(t, "t3", &["task", "act", "1", "睡著的", "--agent", "t41", "--wait", "on:never-comes"]);
+    kt(t, "t3", &["task", "act", "1", "做完跑 kit event on will-come done", "--agent", "t30"]);
+    kt(t, "t3", &["task", "act", "1", "等得到的", "--agent", "t41", "--wait", "on:will-come"]);
+    sends(t);
+    t.env("KIT_ON_STALE", "0");
+    let g1 = t.kit(&["office", "patrol"]);
+    let u1 = sends(t);
+    let g2 = t.kit(&["office", "patrol"]);
+    let u2 = sends(t);
+    t.unenv("KIT_ON_STALE");
+    let nag = |s: &str| s.lines().filter(|l| l.contains("never-comes") && l.contains(" t41 ")).count();
+    t.check("#365: on:<name> waited for a day that no open action sends: the cell that waits told once, not of one an action sends", nag(&u1) == 1 && nag(&u2) == 0 && !u1.contains("will-come"), &[&g1, &u1, &g2, &u2]);
+
+    // ---------- #385: the same review of the same cell asked once; the one asked does not wait for its own verdict ----------
+    kt(t, "t3", &["task", "new", "送審一次"]);
+    let sha = "abcdef1234567";
+    kt(t, "t3", &["task", "act", "2", "改好", "--wait", &format!("review:{sha}")]);
+    sends(t);
+    let r1 = kt(t, "t3", &["task", "act", "2", &format!("審 {sha}：第一次"), "--agent", "t30", "--wait", &format!("review:{sha}")]);
+    let q1 = sends(t);
+    let r2 = kt(t, "t3", &["task", "act", "2", &format!("審 {sha}，再派一次"), "--agent", "t30"]);
+    let r3 = kt(t, "t3", &["task", "act", "2", &format!("審 {sha}：第二個人也看"), "--agent", "t41"]);
+    let v = kt(t, "t30", &["task", "say", "2", &format!("{sha} 給過")]);
+    kt(t, "t30", &["task", "act", "2", "2", "done", "--proof", &format!("{sha} 給過")]);
+    let r4 = kt(t, "t3", &["task", "act", "2", &format!("再審 {sha}"), "--agent", "t30"]);
+    let r5 = kt(t, "t3", &["task", "act", "2", "審 9876543fedcba", "--agent", "t30"]);
+    t.check(
+        "#385: a review asked of a cell twice: refused while open, and once it said 給過 (another cell, another sha: taken); waiting review: on the action that asks for it: not written, the cell told at once",
+        r1.rc == 0 && r1.has("沒有記等待") && to(&q1, "t30", "第一次") && r2.rc != 0 && r2.has("已經請 t30 審") && r3.rc == 0 && v.has("記下審查") && r4.rc != 0 && r4.has("已經給過") && r5.rc == 0,
+        &[&r1, &q1, &r2, &r3, &v, &r4, &r5],
+    );
     back(t, &x);
+
+    // ---------- #365 action 11: an event no action waits for, its PR or commit named in an action not done: that card, no new one ----------
+    let en = t.dir().join("ev365n");
+    let (nc, nw) = (en.join("conf"), en.join("w"));
+    fresh(&en);
+    sub(t, &x, &nc, &nw, true);
+    kt(t, "t1", &["task", "new", "升級", "--channel", "ops"]);
+    kt(t, "t1", &["task", "act", "1", "#5820（checkout 6→7）跑完測試再合"]);
+    kt(t, "t1", &["task", "act", "1", "看 abcdef1 有沒有綠"]);
+    let n1 = t.kit(&["event", "ci", "5477d43", "fail", "--note", "#5820 CI 紅", "--channel", "ops"]);
+    let n2 = t.kit(&["event", "pr", "5820", "merged", "--channel", "ops"]);
+    let n3 = t.kit(&["event", "ci", "abcdef1234", "fail", "--channel", "ops"]);
+    let no = !nc.join("notes/tasks/2.tsv").exists();
+    let n4 = t.kit(&["event", "ci", "5477d44", "fail", "--note", "#582 CI 紅", "--channel", "ops"]); // (not #5820)
+    let two = nc.join("notes/tasks/2.tsv").exists();
+    back(t, &x);
+    t.check(
+        "#365: an event whose PR or commit an action not done names: on that card, no new card; another PR: a card as before",
+        [&n1, &n2, &n3].iter().all(|o| o.has("記在任務 #1")) && no && n4.has("開了任務 #2") && two,
+        &[&n1, &n2, &n3, &n4],
+    );
 }

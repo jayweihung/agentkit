@@ -1014,10 +1014,18 @@ fn unix(t: &mut Ctx) {
     );
     let m = now() - 700;
     app(t, &dcc.join("notes/channels/qt3.tsv"), &format!("{m}\tsay\t\t\t十一分鐘前問的\t\n{m}\tsay\tdev\tt7\t agent 問的\t\n"));
+    // (#365 action 4) an agent's words a day old: what asks no one is told only, never a question left; what asks is
+    let old = now() - 86400;
+    app(t, &dcc.join("notes/channels/qt4.tsv"), &format!("{old}\tsay\tdev\tt7\t突變測試先停，其他照常\t\n{old}\tsay\tdev\tt7\t（通知，不用回）分工改了？看規則\t\n{old}\tsay\tdev\tt7\t誰管這台\t\n"));
     let o1 = ojh(t, dk, &dh, &["office", "patrol", "--json"]);
     t.check(
         "office patrol: your channel question after 10 minutes (not --idle); an agent's: --idle",
         picks(&sel(&jp(o1.text())["stuck"], |x| x["why"].s() == "channel" && x["channel"].s() == "qt3"), &["msg"]) == jp("[[1]]"),
+        &[&o1],
+    );
+    t.check(
+        "office patrol: an agent's channel words that ask no one, or begin （通知: not stuck; a question: is",
+        picks(&sel(&jp(o1.text())["stuck"], |x| x["why"].s() == "channel" && x["channel"].s() == "qt4"), &["msg"]) == jp("[[3]]"),
         &[&o1],
     );
     t.w(&dl, "");
@@ -1263,6 +1271,25 @@ fn unix(t: &mut Ctx) {
             && !ac.join("notes/tasks/6.tsv").exists()
             && jp(r2.text())["stuck"].len() > 0,
         &[&r1, &c5.join("\n"), &rt, &r2],
+    );
+    // (#365 action 4 ③) a 緊急 card worked on: the quiet cards make way (not stuck, no root-cause card); it quiet itself: as before
+    let (ww, wc) = (tt.join("way/w"), tt.join("way/conf"));
+    mkd(&ww);
+    t.w(&wc.join("tabs/t3/tab.tsv"), "agent\tboss\n");
+    for n in 1..=3 {
+        t.w(&wc.join(format!("notes/tasks/{n}.tsv")), format!("{o}\tnew\t\t\t卡 {n}\tqt-app\n{o}\ttake\tdev\tt7\t\t\n"));
+    }
+    let up = |x: i64| format!("{x}\tnew\t\t\t急的\tweb\n{x}\tset\t\t\t緊急\tlevel\n{x}\ttake\tdev\tt7\t\t\n");
+    t.w(&wc.join("notes/tasks/4.tsv"), up(now()));
+    let wa = At { cwd: &ww, conf: &wc };
+    let w1 = okh(t, wa, &fhc, &["office", "patrol"]);
+    let n1 = wc.join("notes/tasks/5.tsv").exists();
+    t.w(&wc.join("notes/tasks/4.tsv"), up(o));
+    let w2 = okh(t, wa, &fhc, &["office", "patrol"]);
+    t.check(
+        "office patrol: a 緊急 card worked on: the cards only quiet make way, no root-cause card; that card quiet too: the cards are stuck as before",
+        w1.has("讓路給緊急的 #4：#3 #2 #1（") && !w1.has("找根因") && !n1 && !w2.has("讓路") && w2.has("開了任務 #5 找根因：#qt-app 3 張卡"),
+        &[&w1, &w2],
     );
     // patrol: a card not done that no tab took 4 hours after it was opened: the supervisor takes it and is told (#185)
     let bt = tt.join("bosstake");

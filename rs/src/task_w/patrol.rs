@@ -216,6 +216,25 @@ fn jay_close(k: &crate::Kit, jw: &[u8], now: f64) -> Vec<(B, B)> {
     o
 }
 
+/// (#365 action 4 ③) while a 緊急 card is being worked on (open, not itself quiet too long), the other cards that are only quiet
+/// (idle) make way for it: not stuck, not nudged, no root-cause card. What to say, "": none. A 緊急 card itself quiet counts for
+/// none, or a forgotten one would hide every other.
+fn make_way(k: &crate::Kit, out: &mut B) -> B {
+    let idle: Vec<B> = out.split(|&c| c == b'\n').map(|l| rd(l, 3)).filter(|f| f[1] == b"idle").map(|f| f[0].clone()).collect();
+    if idle.is_empty() {
+        return B::new();
+    }
+    let up: Vec<B> = k.task_files().iter().take_while(|(_, d)| crate::card::level_of(d) == 0).filter(|(n, d)| crate::card::Card::from_bytes(n, d).urgent()).map(|x| x.0.clone()).collect();
+    let on: Vec<&B> = up.iter().filter(|n| !idle.contains(n)).collect();
+    let way: Vec<&B> = idle.iter().filter(|n| !up.contains(n)).collect();
+    if on.is_empty() || way.is_empty() {
+        return B::new();
+    }
+    *out = out.split(|&c| c == b'\n').filter(|l| { let f = rd(l, 3); f[1] != b"idle" || up.contains(&f[0]) }).collect::<Vec<_>>().join(&b'\n');
+    let ids = |v: &[&B]| v.iter().map(|x| bb!("#", x)).collect::<Vec<_>>().join(&b' ');
+    bb!("讓路給緊急的 ", ids(&on), "：", ids(&way), "（很久沒有動靜，不算卡住、不催）")
+}
+
 fn pick(out: &[u8], kinds: &[&[u8]], not: bool) -> B {
     let mut o = B::new();
     for l in out.split(|&c| c == b'\n') {
@@ -238,6 +257,88 @@ fn chomp(mut b: B) -> B {
 
 /// kit office patrol [--nudge] [--idle MIN] [--json] (unix/kit's cmd_office patrol, all of it, handed over first; its usage too;
 /// Windows: kit.ps1's Cmd-Office patrol, all of it: no hc ls there, so not start_stuck, start_limit, the usage stall, review_fallback)
+/// (#365 action 4) an on:<name> waited for a day (KIT_ON_STALE) that no open action says it sends: the cell that waits is told,
+/// once for each wait, all of its in one notice (it slept on for good: the patrol's list was read by nobody)
+fn on_stale(r: &Run, w: Vec<crate::card::OnWait>) {
+    if !r.hc_here() {
+        return;
+    }
+    let f = r.td.join("on-stale.tsv");
+    let old = std::fs::read(&f).unwrap_or_default();
+    let old: Vec<&[u8]> = lines(&old).collect();
+    let (now, age) = (r.sh.now() as f64, num_env("KIT_ON_STALE", 86400) as f64);
+    let id = |x: &crate::card::OnWait| bb!(x.id, ":", x.j.to_string(), ":", x.key);
+    let mut keep: Vec<B> = w.iter().map(id).filter(|k| old.contains(&&k[..])).collect();
+    let mut by: std::collections::BTreeMap<B, Vec<&crate::card::OnWait>> = Default::default();
+    for x in w.iter().filter(|x| now - x.since >= age && !old.contains(&&id(x)[..])) {
+        let t = r.sh.agent_tab(&x.who.0).unwrap_or_else(|| x.who.1.clone());
+        if !t.is_empty() {
+            by.entry(t).or_default().push(x);
+        }
+    }
+    for (t, v) in by {
+        let l: Vec<B> = v.iter().take(8).map(|x| bb!("#", x.id, " 行動 ", x.j.to_string(), "（on:", x.key, "）")).collect();
+        let more = if v.len() > 8 { bb!("…共 ", n(v.len()), " 項") } else { B::new() };
+        let m = bb!("巡邏：這些行動等了一天以上，卡上沒有哪一項寫著會發那個事件，可能一直睡下去：", l.join("、".as_bytes()), more, "。事情已經好了就 kit event on <名字> done；別格要做的就派一項給它，寫「做完跑 kit event on <名字> done」；本來就要等很久的不用理，只提醒這一次");
+        if r.sh.tell_tier("digest", &t, &m, Some(b"on-stale"), None) {
+            keep.extend(v.into_iter().map(id));
+        }
+    }
+    let o: B = keep.iter().flat_map(|k| bb!(k, "\n")).collect();
+    let _ = std::fs::create_dir_all(&r.td);
+    let _ = std::fs::write(&f, o);
+}
+
+/// (#385) tabs/.far (Sh::far): which agent runs in which tab on each other machine, where the cards are, every 10 minutes; a
+/// machine that did not answer keeps its lines
+fn far_read(r: &Run) {
+    let sh = r.sh;
+    let f = sh.conf.join("tabs/.far");
+    let fresh = f.metadata().and_then(|m| m.modified()).is_ok_and(|t| t.elapsed().is_ok_and(|d| d.as_secs() < 600));
+    if fresh || !sh.office_get("tasks").is_empty() || sh.hc_path().is_none() {
+        return;
+    }
+    let mut v = sh.far();
+    for (m, st) in r.machines() {
+        if st != b"\"connected\"" {
+            continue;
+        }
+        let ask = |pre: &[&[u8]]| {
+            let mut a: Vec<&[u8]> = vec![b"exec", b"--on", &m, b"--timeout", b"20", b"--"];
+            a.extend_from_slice(pre);
+            a.extend_from_slice(&[b"kit", b"tab", b"list", b"--json"]);
+            sh.hc(&a)
+        };
+        let mut o = ask(&[]);
+        if !o.0 && [&o.1, &o.2].iter().any(|x| crate::sh::index_of(x, b"spawn_failed").is_some()) {
+            o = ask(&[b"cmd", b"/c"]); // (Windows: kit is kit.cmd, which hc does not start by its name)
+        }
+        if !o.0 || crate::sh::index_of(&o.1, b"\"tabs\"").is_none() {
+            continue;
+        }
+        let mut t: std::collections::BTreeMap<i64, [B; 3]> = Default::default();
+        for (p, x) in super::leaves(&o.1) {
+            if p.len() == 3 && p[0] == b"tabs" {
+                if let Some(i) = [&b"tab"[..], b"agent", b"live"].iter().position(|k| p[2] == *k) {
+                    t.entry(n10(&p[1])).or_default()[i] = x.iter().copied().filter(|&c| c != b'"').collect();
+                }
+            }
+        }
+        let pre = bb!(m, "/");
+        let now: Vec<(B, B, B)> = t.into_values().map(|[t, a, l]| (bb!(pre, t), a, if l == b"true" { b"run".to_vec() } else { b"stop".to_vec() })).collect();
+        v.retain(|x| !now.iter().any(|y| y.0 == x.0));
+        for x in v.iter_mut().filter(|x| x.0.starts_with(&pre)) {
+            x.2 = b"gone".to_vec();
+        }
+        v.extend(now.into_iter().filter(|x| !x.1.is_empty() && x.1 != b"null"));
+    }
+    let o: B = v.iter().flat_map(|x| bb!(x.0, "\t", x.1, "\t", x.2, "\n")).collect();
+    let n = sh.conf.join(format!("tabs/.far.{}", std::process::id()));
+    if std::fs::write(&n, o).is_ok() {
+        let _ = std::fs::rename(&n, &f);
+    }
+}
+
 pub fn patrol_main(args: &[B]) -> i32 {
     let (mut json, mut nudge, mut idle) = (false, false, 120i64);
     json |= args.iter().take_while(|a| *a != b"--").any(|a| a == b"--json");
@@ -311,6 +412,7 @@ pub fn patrol_main(args: &[B]) -> i32 {
         pend();
     }
     super::metrics::goals_check(&mut mk(quiet));
+    far_read(&mk(true));
     #[cfg(unix)]
     let (lim, acct) = {
         let ls = if sh.hc_path().is_some() { chomp(crate::office::hc_ls()) } else { B::new() };
@@ -375,6 +477,7 @@ pub fn patrol_main(args: &[B]) -> i32 {
         out = out.split(|&c| c == b'\n').filter(&keep).collect::<Vec<_>>().join(&b'\n');
         hd = hd.split(|&c| c == b'\n').filter(&keep).collect::<Vec<_>>().join(&b'\n');
     }
+    let yd = if env("KIT_RS_AS_BASH").is_empty() { make_way(&k, &mut out) } else { B::new() };
     let jy = jay_close(&k, &pick(&out, &[b"jaywait"], false), sh.now() as f64); // (#377 D)
     out = pick(&out, &[b"timeup", b"unwired", b"splitx", b"assigned", b"repeat", b"held", b"jaywait"], true);
     if !as_.is_empty() {
@@ -393,6 +496,7 @@ pub fn patrol_main(args: &[B]) -> i32 {
     let co = chomp(chan_scan(&mk(quiet), idle * 60));
     let r = mk(quiet);
     let onn = k.on_nobody(None); // (#377 B)
+    on_stale(&r, k.on_alone(None));
     if json {
         let mut js = B::new();
         for l in out.split(|&c| c == b'\n') {
@@ -453,6 +557,9 @@ pub fn patrol_main(args: &[B]) -> i32 {
         }
         if !acct.is_empty() {
             r.say(bb!("等站長：換帳號 ", acct.join("、".as_bytes()), "（Claude 停在選帳號的提示，掛了題給站長；不算卡住、不催）"));
+        }
+        if !yd.is_empty() {
+            r.say(yd);
         }
         if !jy.is_empty() {
             r.say("等站長答才能收的卡：".as_bytes().to_vec());
@@ -1522,7 +1629,7 @@ fn chan_scan(r: &Run, idle: i64) -> B {
             let by: &[u8] = if !fd(x, 2).is_empty() { fd(x, 2) } else { fd(x, 3) };
             let w = if by.is_empty() { 600.0 } else { idle as f64 };
             let t = awk::num(fd(x, 0));
-            if fd(x, 1) != b"say" || an.contains(&is) || now - t < w || index_of(&dc, &bb!(" ", card_no(fd(x, 4)), " ")).is_some() {
+            if fd(x, 1) != b"say" || an.contains(&is) || now - t < w || (!by.is_empty() && told_only(fd(x, 4))) || index_of(&dc, &bb!(" ", card_no(fd(x, 4)), " ")).is_some() {
                 continue;
             }
             let r1 = nl.get(&is).is_some_and(|&v| now - v < w);
@@ -1532,6 +1639,10 @@ fn chan_scan(r: &Run, idle: i64) -> B {
         }
     }
     o
+}
+/// (#365 action 4) an agent's words in a channel that ask no one anything: told, not a question left unanswered
+fn told_only(x: &[u8]) -> bool {
+    x.starts_with("（通知".as_bytes()) || !["？", "?", "嗎", "請", "誰", "幫", "麻煩", "要不要", "想問"].iter().any(|w| crate::sh::index_of(x, w.as_bytes()).is_some())
 }
 /// CHAN_AWK's cn: "[#ch #N] ..." its N, else -
 fn card_no(x: &[u8]) -> B {

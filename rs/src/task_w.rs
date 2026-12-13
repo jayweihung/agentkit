@@ -152,6 +152,10 @@ fn tell_tier_env() -> &'static str {
 fn as_bash() -> bool {
     std::env::var_os("KIT_RS_AS_BASH").is_some_and(|v| !v.is_empty())
 }
+/// an action's words that ask for a review: 審… or 再審…
+fn review_ask(x: &[u8]) -> bool {
+    ["審", "再審"].iter().any(|w| x.starts_with(w.as_bytes()))
+}
 fn cell_same(a: &[u8], b: &[u8]) -> bool {
     let cut = |x: &[u8]| -> B { after_slash(x).to_vec() };
     !a.is_empty() && !b.is_empty() && (a == b || cut(a) == b || a == cut(b).as_slice())
@@ -1637,7 +1641,7 @@ impl<'a> Run<'a> {
         Err(B::new())
     }
     /// hc machine ls --json: (name, raw state) of each, in its order
-    fn machines(&self) -> Vec<(B, B)> {
+    pub(crate) fn machines(&self) -> Vec<(B, B)> {
         let (_, o, _) = self.sh.hc(&[b"machine", b"ls", b"--json"]);
         let mut nm: std::collections::BTreeMap<i64, (B, B)> = Default::default();
         for (p, v) in leaves(&o) {
@@ -3023,7 +3027,7 @@ impl<'a> Run<'a> {
         let mut ok = vec![rv, self.sh.office_get("reviewer.backup")];
         let tabs: Vec<B> = ok.iter().filter_map(|x| self.sh.agent_tab(x)).collect();
         ok.extend(tabs);
-        ok.extend(self.task_open().into_iter().filter(|x| !x.2.starts_with(b"review:") && (x.3.starts_with("審".as_bytes()) || x.3.starts_with("再審".as_bytes()))).map(|x| x.1));
+        ok.extend(self.task_open().into_iter().filter(|x| !x.2.starts_with(b"review:") && review_ask(&x.3)).map(|x| x.1));
         ok.iter().any(|x| same(x))
     }
     /// (#385) why WHO's pass of K does not count by the list of who may approve what, office.conf approvers=[MACHINE:]FILE, each line
@@ -3354,6 +3358,23 @@ impl<'a> Run<'a> {
         }
         self.task_open().into_iter().find(|(j, o, w, _)| *j != k && auto.contains(j) && w.is_empty() && cell_same(o, to)).map(|x| x.0)
     }
+    /// (#385) the same review of the same cell asked twice (the first sha TX names): given 給過 already, or still open: refused,
+    /// which one said (#297, #329: the second read it all again)
+    fn review_twice(&self, tx: &[u8], to: &[u8]) -> R<()> {
+        let sha = |x: &[u8]| -> Option<B> { x.split(|c| !c.is_ascii_alphanumeric()).find(|w| (7..=64).contains(&w.len()) && w.iter().all(u8::is_ascii_hexdigit) && w.iter().any(u8::is_ascii_digit)).map(<[u8]>::to_ascii_lowercase) };
+        let Some(k) = sha(tx) else { return Ok(()) };
+        let same = |x: &[u8]| x.starts_with(&k) || (x.len() >= 7 && k.starts_with(x));
+        let to_tab = self.sh.agent_tab(to).unwrap_or_else(|| to.to_vec());
+        let d = self.data();
+        let k8 = &k[..k.len().min(8)];
+        if lines(&d).any(|l| matches!(fields(l), (f, true) if f[1] == b"set" && fd(&f, 5) == b"reviewed" && same(f[4]) && cell_same(f[3], &to_tab))) {
+            return die("usage", bb!(to, " 已經給過 ", k8, " 了，不用再審（沒有開新的行動）。改過內容就寫新的 sha；要它另外看別的，行動不要用「審」開頭"));
+        }
+        if let Some(x) = self.task_open().into_iter().find(|x| review_ask(&x.3) && (cell_same(&x.1, &to_tab) || x.1 == to) && sha(&x.3).is_some_and(|y| same(&y))) {
+            return die("usage", bb!("行動 #", n(x.0), " 已經請 ", to, " 審 ", k8, " 了（沒有開新的）；要補充就 kit task say ", self.tn, " \"…\" --to ", to));
+        }
+        Ok(())
+    }
     fn act_new(&mut self, nk: i64) -> R<()> {
         let (np, p2, dd) = (self.np, self.p2.clone(), self.dd);
         if np >= 3 && !dd && digits(&p2) && !(p2.len() > 9 || n10(&p2) < 1 || n10(&p2) > nk) {
@@ -3374,6 +3395,14 @@ impl<'a> Run<'a> {
             Self::who_or_die(&to)?;
             self.reach_or_die(&to, false)?;
             self.shell_or_die(&to)?;
+        }
+        if !as_bash() && !to.is_empty() && review_ask(&tx) {
+            self.review_twice(&tx, &to)?;
+            if self.wt.starts_with(b"review:") {
+                // (#314: it waited for its own verdict, so its cell never saw it as its turn)
+                self.warn(bb!("這項是請 ", to, " 審，不用等 review:（那是它自己要給的結果），沒有記等待；要等結果的是你自己那項"));
+                self.wt = B::new();
+            }
         }
         let mut k: Vec<i64> = Vec::new();
         for x in self.aft.clone() {
@@ -4244,6 +4273,18 @@ impl<'a> Run<'a> {
         }
         if !y.is_empty() && !self.flag("met") && !all {
             return die("usage", bb!("任務 #", self.tn, " 站長在卡上要求過：", y, "。每一項都做到了再收（--proof 寫怎麼驗的），再加 --met；還沒做到就加成行動（kit task act ", self.tn, " \"…\"）"));
+        }
+        // (#365 action 10) jay's 驗收 not answered yet: the card waits for it (closed before, the question stayed on his list for nothing)
+        if !all && env("KIT_RS_AS_BASH").is_empty() {
+            let v: Vec<B> = lines(&d)
+                .map(|l| l.split(|&c| c == b'\t').collect::<Vec<_>>())
+                .filter(|f| digits(fd(f, 0)) && fd(f, 1) == b"ask" && fd(f, 4).starts_with("驗收".as_bytes()))
+                .map(|f| fd(&f, 5).to_vec())
+                .filter(|k| !k.is_empty() && k.iter().all(|&c| c.is_ascii_alphanumeric() || b"._-".contains(&c)) && self.pd.join(p(k)).is_file())
+                .collect();
+            if !v.is_empty() {
+                return die("usage", bb!("任務 #", self.tn, " 的驗收題站長還沒答：", v.join("、".as_bytes()), "。他答通過（或時間到照預設）就自動收卡，現在不用收；不用他驗了，先收回那題（kit pending done ", v[0], "）再收"));
+            }
         }
         let (ha, ht) = (self.hagent.clone(), self.htab.clone());
         self.add(b"done", &tx, b"", Some((&ha, &ht)), &tpf)?;

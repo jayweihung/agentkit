@@ -74,6 +74,16 @@ struct Wait {
     prog: Option<(f64, B, B)>, // wp, wpr, wpn
 }
 
+/// An open action that waits for on:KEY: card ID's J, its words, since when, whom its wake goes to (wto: agent, tab)
+pub struct OnWait {
+    pub id: B,
+    pub j: usize,
+    pub key: B,
+    pub text: B,
+    pub since: f64,
+    pub who: (B, B),
+}
+
 /// The state of a card after its lines so far (TASK_AWK's first loop, but the asks: they depend on the questions now).
 #[derive(Clone, Debug)]
 pub struct Card {
@@ -762,8 +772,8 @@ impl Card {
         Some((self.ch.clone(), v))
     }
 
-    /// #377 B: (j, key, text) of each open action that waits for on:<key>, and the texts of the open actions that don't
-    pub fn on_waits(&self) -> (Vec<(usize, B, B)>, Vec<B>) {
+    /// #377 B: each open action that waits for on:<key>, and the texts of the open actions that don't
+    pub fn on_waits(&self) -> (Vec<OnWait>, Vec<B>) {
         let (mut w, mut t) = (Vec::new(), Vec::new());
         if self.since.is_empty() || self.st == b"done" {
             return (w, t);
@@ -774,11 +784,22 @@ impl Card {
             }
             let x = self.l(self.ci[j - 1]).x.clone();
             match self.wk.get(&(j as i64)).filter(|k| k.met.is_none() && wkd(&k.key) == b"on") {
-                Some(k) => w.push((j, wky(&k.key).to_vec(), x)),
+                Some(k) => w.push(OnWait { id: self.id.clone(), j, key: wky(&k.key).to_vec(), text: x, since: k.since, who: self.wto(self.ci[j - 1]) }),
                 None => t.push(x),
             }
         }
         (w, t)
+    }
+
+    /// (#365 action 11) an action not done whose text names PR #PN, or a sha (7 digits or more) KEY begins with; a done card: none
+    pub fn names(&self, pn: &[u8], key: &[u8]) -> bool {
+        if self.since.is_empty() || self.st == b"done" {
+            return false;
+        }
+        (1..=self.ci.len()).filter(|&j| !self.dn.contains_key(&(j as i64))).any(|j| {
+            let x = &self.l(self.ci[j - 1]).x;
+            x.split(|c| !c.is_ascii_alphanumeric() && *c != b'#').any(|w| (!pn.is_empty() && w.strip_prefix(b"#") == Some(pn)) || (w.len() >= 7 && key.starts_with(w)))
+        })
     }
 
     /// TASK_AWK's event (TASK_EVK, TASK_EVKEY), a card of many: some action not done waits for it, not met (a key not a sha: the
@@ -1562,6 +1583,11 @@ impl Card {
                 (j, ag, t, self.l(i).x.clone())
             })
             .collect()
+    }
+
+    /// 緊急 and being done (new or doing): what the other cards make way for (#365 action 4 ③)
+    pub fn urgent(&self) -> bool {
+        self.lvl == LEVELS[0].as_bytes() && matches!(&self.st[..], b"new" | b"doing")
     }
 
     /// The questions that still wait (asks) and each action now: what render, patrol and autodone all start from.
