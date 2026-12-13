@@ -235,11 +235,15 @@ impl<'a> Run<'a> {
             for j in 1..=k {
                 if let Some(x) = w.get(&j).filter(|x| !dd.contains(&j) && alike(x, name)) {
                     c += 1;
-                    if c <= 10 {
+                    // (#377-14) a few is a hint; a long list of near names helped no one
+                    if c <= 3 {
                         o.extend_from_slice(&bb!(if c > 1 { "、" } else { "" }, x, "（#", id, " 行動 ", n(j), "）"));
                     }
                 }
             }
+        }
+        if c > 3 {
+            o.extend_from_slice(&bb!("…共 ", n(c as i64), " 個"));
         }
         o
     }
