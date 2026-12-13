@@ -36,7 +36,8 @@ mod win {
     impl UserPath {
         fn keep(dir: &Path) -> Option<UserPath> {
             use std::os::windows::fs::OpenOptionsExt;
-            let f = std::env::temp_dir().join("kit-test-userpath.lock");
+            // in the account's own folder, not TEMP: CI's two slots each have their own TEMP (kit-tmp, kit-tmp.2) and both change this account's PATH
+            let f = std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(std::env::temp_dir).join("kit-test-userpath.lock");
             let lock = (0..1200).find_map(|_| {
                 let l = std::fs::OpenOptions::new().write(true).create(true).truncate(false).share_mode(0).open(&f).ok();
                 if l.is_none() {
