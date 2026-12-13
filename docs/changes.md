@@ -21,6 +21,7 @@
 - **等 `on:<名字>` 卻沒人會發，設的時候就提醒，巡邏也列（#377）**：`kit task act … --wait on:X` 時，所有卡上沒做完、自己沒在等 on:X 的行動都沒提到 X，就提醒「沒人會發」，並說給會做完那件事的格加一項「做完跑 kit event on X done」。`kit office patrol` 列出這種等待（`--json` 的 `on_nobody`）。
 - **新增行動時列出同卡字面相像、還沒做完的行動（#377）**：`kit task act N "…"` 的字跟同卡某項沒做完的行動很像（數字不同的不算），提醒是哪幾項，並給收掉新這項的指令；還是會記下。
 - **收掉行動時問「這項寫的事移到哪」（#377）**：`kit task act N K drop --why …` 的原因沒寫 `#編號` 時，提醒還要有人做就開一項給接手的格，或在卡上說移到哪一項。
+- **巡邏列出「等站長答才能收的卡」（#377）**：`kit office patrol` 多一段，列每張卡在等站長答的題、等了多久、有預設的話幾小時後自動照預設（沒有預設的寫「沒有期限：要站長本人答」）；`--json` 的 `jay_close`。
 - **Windows 的 kit 只剩新版 kit（kit-rs.exe），舊版 kit.ps1 拿掉了（#291）**：`kit.cmd` 和 Git Bash 的 `kit` 直接跑 `lib\kit-rs.exe`；它不在、壞了或不是裝的這一版，就說要跑 kit 自己留的那份 `lib\install.ps1`（帶 `-Repo`、`-Rev`，裝回同一版；clone 的可能比較舊）裝回來，結束碼 1（不再退回 PowerShell）。`install.ps1` 不再放 `kit.ps1`，舊的 `lib\kit.ps1` 由下一次 `kit sync` 改寫完 hook 後清掉；Git 的 commit 檢查、狀態列、Codex 的守門在少了 kit-rs.exe 時照 Mac／Linux 的做法（commit 放行、狀態列說怎麼裝回、有工具限制才先不准）；kit 已經裝著、這次又放不了 kit-rs.exe 時停下來，kit 維持原樣（`-Quiet`，也就是 `kit self-update` 跑的，照舊交給 self-update 放）。Codex、omp 的 hook 跟 Claude 一樣改叫 `kit.cmd`，下次 `kit sync` 會改寫。
 - **`kit self-update` 用要更新到的那一版自己的安裝程式（#291）**：不再用 clone 裡可能很舊的 `install.sh`／`install.ps1`。
 - **`kit export-self` 認 kit 原始碼改看 `unix/install.sh` 和 `rs/Cargo.toml`（#291、#372）**：不再靠 `windows/kit.ps1`、`unix/kit`。

@@ -195,6 +195,27 @@ pub(crate) fn pend_quiet(sh: &Sh) {
 }
 
 /// lines of OUT (fields US) whose second field is (or with NOT: is not) one of KINDS, as $(printf '%s\n' "$out" | awk ...)
+/// #377 D: the cards that close only once jay answers (the patrol's jaywait lines "id US jaywait US question US since"), each
+/// question with how long it has waited and when its default answers itself: (json, "#N 題名「…」（…）") per question
+fn jay_close(k: &crate::Kit, jw: &[u8], now: f64) -> Vec<(B, B)> {
+    let ps = crate::pending::read_all(&k.pend_dir());
+    let mut o = Vec::new();
+    for l in jw.split(|&c| c == b'\n').filter(|l| !l.is_empty()) {
+        let f = rd(l, 4);
+        let (id, q, since) = (&f[0], &f[2], awk::num(&f[3]));
+        let p = ps.iter().find(|p| p.id == *q);
+        let what: String = p.map(|p| String::from_utf8_lossy(&p.what).chars().take(30).collect()).unwrap_or_default();
+        let au = p.filter(|p| !p.def.is_empty() && digits(&p.auto)).map(|p| awk::num(&p.auto));
+        let dl = match au {
+            Some(a) => format!("，{} 小時後自動照預設「{}」", ((a - now) / 3600.0).ceil().max(0.0), s(&p.unwrap().def)),
+            None => "，沒有期限：要站長本人答".to_string(),
+        };
+        let js = bb!("{\"id\": ", id, ", \"question\": ", json_s(q), ", \"since\": ", awk::fmt(since), "000, \"auto_at\": ", au.map(|a| format!("{}000", awk::fmt(a))).unwrap_or("null".into()), "}");
+        o.push((js, bb!("#", id, " ", q, "「", what, "」（", crate::card::ago(now - since), "起", dl, "）")));
+    }
+    o
+}
+
 fn pick(out: &[u8], kinds: &[&[u8]], not: bool) -> B {
     let mut o = B::new();
     for l in out.split(|&c| c == b'\n') {
@@ -354,6 +375,7 @@ pub fn patrol_main(args: &[B]) -> i32 {
         out = out.split(|&c| c == b'\n').filter(&keep).collect::<Vec<_>>().join(&b'\n');
         hd = hd.split(|&c| c == b'\n').filter(&keep).collect::<Vec<_>>().join(&b'\n');
     }
+    let jy = jay_close(&k, &pick(&out, &[b"jaywait"], false), sh.now()); // (#377 D)
     out = pick(&out, &[b"timeup", b"unwired", b"splitx", b"assigned", b"repeat", b"held", b"jaywait"], true);
     if !as_.is_empty() {
         let h = sh.hc_learned();
@@ -406,7 +428,8 @@ pub fn patrol_main(args: &[B]) -> i32 {
         let us = if !lim.is_empty() { bb!(", \"usage\": [", lim.iter().map(|(a, t)| bb!("{\"cell\": ", json_s(a), ", \"resets\": ", json_s(t), "}")).collect::<Vec<_>>().join(&b", "[..]), "]") } else { B::new() };
         let ac = if acct.is_empty() { B::new() } else { bb!(", \"account\": [", acct.iter().map(|a| json_s(a)).collect::<Vec<_>>().join(&b", "[..]), "]") };
         let on = if onn.is_empty() { B::new() } else { bb!(", \"on_nobody\": [", onn.iter().map(|x| json_s(x)).collect::<Vec<_>>().join(&b", "[..]), "]") };
-        f3.put(&bb!("{\"stuck\": [", js, "], \"unwired\": ", ua, ", \"repeats\": [", rj, "]", us, ac, on, "}\n"));
+        let jw = if jy.is_empty() { B::new() } else { bb!(", \"jay_close\": [", jy.iter().map(|(j, _)| j.clone()).collect::<Vec<_>>().join(&b", "[..]), "]") };
+        f3.put(&bb!("{\"stuck\": [", js, "], \"unwired\": ", ua, ", \"repeats\": [", rj, "]", us, ac, on, jw, "}\n"));
     } else {
         if out.is_empty() && co.is_empty() {
             r.say("（沒有卡住的任務）".as_bytes().to_vec());
@@ -430,6 +453,12 @@ pub fn patrol_main(args: &[B]) -> i32 {
         }
         if !acct.is_empty() {
             r.say(bb!("等站長：換帳號 ", acct.join("、".as_bytes()), "（Claude 停在選帳號的提示，掛了題給站長；不算卡住、不催）"));
+        }
+        if !jy.is_empty() {
+            r.say("等站長答才能收的卡：".as_bytes().to_vec());
+            for (_, l) in &jy {
+                r.say(bb!("  ", l));
+            }
         }
         if !uw.is_empty() {
             r.say(bb!("還沒接上的事件：", uw.split(|&c| c == b'\n').collect::<Vec<_>>().join("、".as_bytes()), "（有行動在等，kit event 卻從沒收過這種）"));
