@@ -397,6 +397,8 @@ pub struct Run<'a> {
     tier: &'static str,
     /// kit task set N sent|reviewed|live's --from, --file, --read, --how, --machine, --tree
     so: ShaOpt,
+    /// kit task show --act K
+    sact: Option<usize>,
     /// --shot bytes sent from another machine (KIT_SHOT_IN=1): the folder they are put in, stdin's lines, how many taken
     shin: Option<(PathBuf, B)>,
     shn: usize,
@@ -1304,6 +1306,7 @@ impl<'a> Run<'a> {
             wok: false,
             tier: "",
             so: ShaOpt::default(),
+            sact: None,
             shin: None,
             shn: 0,
             ton: env("TASK_ON"),
@@ -1984,6 +1987,14 @@ impl<'a> Run<'a> {
                         self.flags.push("all");
                         continue;
                     }
+                    (b"show", b"--act") => {
+                        let v = arg(&mut it)?;
+                        match std::str::from_utf8(&v).ok().and_then(|x| x.trim_start_matches('#').parse::<usize>().ok()) {
+                            Some(k) => self.sact = Some(k),
+                            None => return die("usage", bb!("--act 要給行動號碼，例如 kit task show 377 --act 8：", v)),
+                        }
+                        continue;
+                    }
                     (b"list", b"--state" | b"--since" | b"--find") => {
                         let v = arg(&mut it)?;
                         match x.as_slice() {
@@ -2176,7 +2187,7 @@ impl<'a> Run<'a> {
                     put(false, &k.task_show(&self.tn).unwrap_or_default());
                 } else {
                     let h = crate::card::Here { mach: self.sh.office_get("machine"), ..Default::default() };
-                    put(false, &self.card().text(&crate::card::Ctx::new(k.now), &h, self.flag("all")).unwrap_or_default());
+                    put(false, &self.card().text(&crate::card::Ctx::new(k.now), &h, self.flag("all"), self.sact).unwrap_or_default());
                 }
                 Ok(())
             }

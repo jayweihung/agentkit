@@ -935,7 +935,12 @@ impl Card {
     }
 
     /// TASK_AWK's text (kit task show N): the card for people; ALL (--all, TASK_SHOWALL): the split meeting's replies too
-    pub fn text(&self, c: &Ctx, h: &Here, all: bool) -> Option<B> {
+    /// kit task show: a big card (over FOLD_DONE done actions, over FOLD_TALK thread lines) folds what is done and old unless
+    /// `all` (#377: 165–460 KB cards); `act` prints that one action only
+    pub fn text(&self, c: &Ctx, h: &Here, all: bool, act: Option<usize>) -> Option<B> {
+        const FOLD_DONE: usize = 10;
+        const FOLD_TALK: usize = 40;
+        const KEEP_TALK: usize = 30;
         let n = self.lines.len();
         if n == 0 || self.since.is_empty() {
             return None;
@@ -1023,8 +1028,17 @@ impl Card {
             let sh7 = |x: &[u8]| if x.is_empty() { u("—").to_vec() } else { substr(bare(x), 1, Some(7)).to_vec() };
             pl(&[u("送審："), &sh7(hs), u("　審查 OK："), &sh7(hr), u("　實際裝的："), or(&ltx, u("—")), &tail]);
         }
+        let fold = !all && act.is_none() && (1..=self.ci.len()).filter(|&j| self.dn.contains_key(&(j as i64))).count() > FOLD_DONE;
+        let mut folded = 0;
         for j in 1..=self.ci.len() {
             let jk = j as i64;
+            if act.is_some_and(|a| a != j) {
+                continue;
+            }
+            if fold && self.dn.contains_key(&jk) {
+                folded += 1;
+                continue;
+            }
             let li = self.l(self.ci[j - 1]);
             let a2: B = af(&li.e).iter().flat_map(|&ch| if ch == b',' { u("、#").to_vec() } else { vec![ch] }).collect();
             let ag = or(or(or(ax(&li.e), &li.a), &li.b), u("你"));
@@ -1057,6 +1071,15 @@ impl Card {
                 }
             }
             pl(&[&x]);
+        }
+        if folded > 0 {
+            pl(&[b"  ", folded.to_string().as_bytes(), u(" 個做完的行動沒列（kit task show "), &self.id, u(" --all 看全部，--act K 看一項）")]);
+        }
+        if let Some(a) = act {
+            if a == 0 || a > self.ci.len() {
+                pl(&[u("沒有行動 #"), a.to_string().as_bytes(), u("：這張卡有 "), self.ci.len().to_string().as_bytes(), u(" 項")]);
+            }
+            return Some(o);
         }
         // meetings: who replied (a reply of theirs before its end, not a patrol); a 分工 meeting's replies folded (MRL)
         let mut mrl: HashSet<usize> = HashSet::new();
@@ -1095,6 +1118,7 @@ impl Card {
         if !all && !mrl.is_empty() {
             pl(&[b"  ", mrl.len().to_string().as_bytes(), u(" 則分工會議回覆（kit task show "), &self.id, u(" --all 看全部）")]);
         }
+        let mut talk: Vec<B> = Vec::new();
         for i in 1..=n {
             if mrl.contains(&i) && !all {
                 continue;
@@ -1103,12 +1127,19 @@ impl Card {
             let ag = ago(now - l.tn());
             if l.k == b"reply" || l.k == b"fyi" || (l.k == b"notice" && !self.later(i)) {
                 let kd = if l.k == b"reply" { B::new() } else { cat(&[u("（"), &l.k, u("）")]) };
-                pl(&[b"  ", ag.as_bytes(), b" ", or(or(&l.a, &l.b), u("你")), &kd, u("："), &l.x]);
+                talk.push(cat(&[b"  ", ag.as_bytes(), b" ", or(or(&l.a, &l.b), u("你")), &kd, u("："), &l.x]));
             } else if l.k == b"hc" {
-                pl(&[b"  ", ag.as_bytes(), b" ", &l.e, u(" → "), or(&l.b, &l.a), u("（hc）："), &l.x]);
+                talk.push(cat(&[b"  ", ag.as_bytes(), b" ", &l.e, u(" → "), or(&l.b, &l.a), u("（hc）："), &l.x]));
             } else if l.k == b"shot" && index(&l.e, b"|") == 1 {
-                pl(&[u("    截圖："), &l.x]);
+                talk.push(cat(&[u("    截圖："), &l.x]));
             }
+        }
+        let skip = if !all && talk.len() > FOLD_TALK { talk.len() - KEEP_TALK } else { 0 };
+        if skip > 0 {
+            pl(&[b"  ", skip.to_string().as_bytes(), u(" 則較早的討論沒列（kit task show "), &self.id, u(" --all 看全部）")]);
+        }
+        for t in &talk[skip..] {
+            pl(&[t]);
         }
         Some(o)
     }

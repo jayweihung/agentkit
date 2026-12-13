@@ -492,6 +492,29 @@ fn sh(t: &mut Ctx, x: &Tk) {
         ["行動 #1：寫測試（qa，做完了，驗證過：測過#1）", "行動 #3：上線（dev，等 #1、#2，做完了，驗證過：測過#1）", "行動 #5：收尾（nobody，等 #3）"].iter().all(|w| out.lines().any(|l| l == *w)),
         &[&out],
     );
+    // a big card folds what is done and the old thread unless --all; --act K is that one action (#377)
+    let bn = jp(&tko(t, &["new", "大卡", "--json"])).at("id").n().to_string();
+    for k in 1..=12 {
+        tko(t, &["act", &bn, &format!("事 {k}"), "--agent", "qa"]);
+    }
+    for k in 1..=11 {
+        tko(t, &["act", &bn, &k.to_string(), "done", "--proof", "測過#1"]);
+    }
+    for k in 1..=41 {
+        tko(t, &["say", &bn, &format!("話 {k}")]);
+    }
+    let (sh, sa, s8, s99) = (tk(t, &["show", &bn]), tk(t, &["show", &bn, "--all"]), tk(t, &["show", &bn, "--act", "#8"]), tk(t, &["show", &bn, "--act", "99"]));
+    let has = |o: &Out, w: &str| o.lines().any(|l| l.contains(w));
+    let ends = |o: &Out, w: &str| o.lines().any(|l| l.ends_with(w));
+    t.check(
+        "task show on a big card: done actions and the old thread folded, --all shows all, --act K that one",
+        !has(&sh, "事 1（") && has(&sh, "行動 #12：事 12（qa）") && has(&sh, &format!("  11 個做完的行動沒列（kit task show {bn} --all 看全部，--act K 看一項）"))
+            && has(&sh, &format!("則較早的討論沒列（kit task show {bn} --all 看全部）")) && !ends(&sh, "：話 1") && ends(&sh, "：話 41")
+            && has(&sa, "行動 #1：事 1（qa，做完了") && ends(&sa, "：話 1") && !has(&sa, "沒列")
+            && has(&s8, "行動 #8：事 8（qa，做完了") && !has(&s8, "行動 #12") && !has(&s8, "：話")
+            && has(&s99, "沒有行動 #99：這張卡有 12 項"),
+        &[&sh, &s8, &s99],
+    );
     // ---------- meetings on a task (kit 0.27.0, kit api 1.32) ----------
     x.log_clear();
     t.hc_on();
