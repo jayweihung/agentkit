@@ -1,8 +1,11 @@
 //! kit list --json worked out (#291): unix/kit's cmd_list_json and what it leans on (ver_list_prep with ver_scan's versions,
 //! tool_cache, needs_json, packages_json, parts_json, mcp_list_json, desc_zh_fill, sign_json), byte for byte as bash prints it,
-//! for a miss of list_cached (list.rs keeps it as bash did). None: what it cannot read (list.rs says which).
+//! for a miss of list_cached (list.rs keeps it as bash did). None: what it cannot read (list.rs says which). Windows the same
+//! (#371): its paths and processes in list_os.rs.
 use crate::card::B;
 use crate::check::{glob, is_file, yaml, Ck};
+use crate::list_os::{base, dirname, is_sep, same};
+use crate::sh::join;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
@@ -14,9 +17,6 @@ fn bp(b: &[u8]) -> PathBuf {
 }
 fn is_dir(p: &[u8]) -> bool {
     std::fs::metadata(bp(p)).is_ok_and(|m| m.is_dir())
-}
-fn base(p: &[u8]) -> &[u8] {
-    p.rsplit(|&c| c == b'/').next().unwrap_or(p)
 }
 fn lines(d: &[u8]) -> Vec<&[u8]> {
     crate::sh::lines(d).collect()
@@ -73,35 +73,9 @@ fn fm_starts(f: &[u8]) -> bool {
     let l: B = d.split(|&c| c == b'\n').next().unwrap_or(b"").iter().copied().filter(|&c| c != b'\r' && c != 0).collect();
     !d.is_empty() && l == b"---"
 }
-/// git hash-object --no-filters --stdin-paths of these bytes (each a file of kit's own): a line each, as many as git gave
+/// git hash-object --no-filters of each (the blob's sha1, worked out here: no git needed)
 fn hashes(v: &[B]) -> Vec<B> {
-    if v.is_empty() {
-        return Vec::new();
-    }
-    let Some(t) = crate::os::mktemp_d("kit-verl") else { return Vec::new() };
-    let mut inp = B::new();
-    for (i, x) in v.iter().enumerate() {
-        let f = t.join(format!("d{}", i + 1));
-        let _ = std::fs::write(&f, x);
-        inp.extend_from_slice(&cat(&[f.as_os_str().as_encoded_bytes(), b"\n"]));
-    }
-    let o = std::process::Command::new("git")
-        .args(["hash-object", "--no-filters", "--stdin-paths"])
-        .stdin(std::process::Stdio::piped())
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::null())
-        .spawn()
-        .and_then(|mut c| {
-            if let Some(mut si) = c.stdin.take() {
-                use std::io::Write;
-                let _ = si.write_all(&inp);
-            }
-            c.wait_with_output()
-        })
-        .map(|o| o.stdout)
-        .unwrap_or_default();
-    let _ = std::fs::remove_dir_all(&t);
-    lines(&o).into_iter().map(|x| x.to_vec()).collect()
+    v.iter().map(|x| crate::sha::sha1(&cat(&[format!("blob {}\0", x.len()).as_bytes(), x])).iter().flat_map(|b| format!("{b:02x}").into_bytes()).collect()).collect()
 }
 
 // ---------- needs (skill_needs, needs_json) ----------
@@ -291,13 +265,13 @@ impl L<'_> {
     /// skill_needs DIR SOURCE (with KIT_FM, KIT_REQS as cmd_list_json has them)
     fn skill_needs(&mut self, d: &[u8], src: &[u8]) -> Vec<(B, B)> {
         let mut raw: Vec<B> = Vec::new();
-        let md = cat(&[d, b"/SKILL.md"]);
+        let md = join(d, b"SKILL.md");
         if is_file(&md) {
             let fm = self.fm.clone().unwrap_or_else(|| crate::agents::fm_of(&md).0);
             raw.extend(crate::agents::fm_val(&fm, b"requires"));
         }
         let v = base(d.strip_suffix(b"/").unwrap_or(d));
-        let key = cat(&[src, b"/kit.yaml:requires.", v]);
+        let key = cat(&[&join(src, b"kit.yaml"), b":requires.", v]);
         raw.extend(crate::agents::fm_val(&self.reqs, &key));
         if is_file(&md) {
             let (js, py) = runs(&std::fs::read(bp(&md)).unwrap_or_default());
@@ -308,7 +282,7 @@ impl L<'_> {
                 raw.push(b"python".to_vec());
             }
         }
-        let pj = cat(&[d, b"/package.json"]);
+        let pj = join(d, b"package.json");
         if is_file(&pj) {
             let g = std::fs::read(bp(&pj)).ok().and_then(|x| crate::json::Doc::parse(&x).ok()).and_then(|x| x.get(b"engines.node", b"")).unwrap_or_default();
             let g: B = g.into_iter().filter(|&c| c != b'"').collect();
@@ -317,7 +291,7 @@ impl L<'_> {
                 raw.push(cat(&[b"node>=", &v, b".min"]));
             }
         }
-        if is_file(&cat(&[d, b"/requirements.txt"])) || is_file(&cat(&[d, b"/pyproject.toml"])) {
+        if is_file(&join(d, b"requirements.txt")) || is_file(&join(d, b"pyproject.toml")) {
             raw.push(b"python".to_vec());
         }
         for h in glob(d, "hooks", ".json", "") {
@@ -362,19 +336,19 @@ impl L<'_> {
         let tf = |b: bool| -> &[u8] { if b { b"true" } else { b"false" } };
         let mut items: Vec<B> = Vec::new();
         if crate::deps::pkgs_need(d) {
-            let s = cat(&[&self.conf, b"/deps/", n]);
+            let s = join(&self.conf, &cat(&[b"deps/", n]));
             let ok = crate::deps::deps_fresh(d, &s);
-            let had = is_dir(&cat(&[&s, b"/node_modules"]));
+            let had = is_dir(&join(&s, b"node_modules"));
             let c = if crate::sh::in_path("npm").is_some() { crate::deps::pkgs_cmd(d).join(&b' ') } else { B::new() };
             let bad = if ok { B::new() } else { crate::deps::npm_bad(d) };
             items.push(cat(&[b"{\"kind\": \"npm\", \"ok\": ", tf(ok), b", \"had\": ", tf(had), b", \"install\": ", &bj(&c), b", \"bad\": ", &bj(&bad), b"}"]));
         }
         if crate::deps::pypkgs_need(d)? {
-            let s = cat(&[&self.conf, b"/pydeps/", n]);
+            let s = join(&self.conf, &cat(&[b"pydeps/", n]));
             let ok = crate::deps::pydeps_fresh(d, &s);
-            let had = is_dir(&cat(&[&s, b"/venv"]));
-            let c = if python3() { cat(&[b"python3 -m venv venv; venv/bin/python ", crate::deps::PIP_ARGS.as_bytes()]) } else { B::new() };
-            let bad = crate::deps::py_reqs_bad(&std::fs::read(bp(&cat(&[d, b"/requirements.txt"]))).unwrap_or_default());
+            let had = is_dir(&join(&s, b"venv"));
+            let c = if crate::list_os::python() { crate::list_os::pip_cmd() } else { B::new() };
+            let bad = crate::deps::py_reqs_bad(&std::fs::read(bp(&join(d, b"requirements.txt"))).unwrap_or_default());
             items.push(cat(&[b"{\"kind\": \"pip\", \"ok\": ", tf(ok), b", \"had\": ", tf(had), b", \"install\": ", &bj(&c), b", \"bad\": ", &bj(&bad), b"}"]));
         }
         Some(if items.is_empty() { B::new() } else { cat(&[b", \"packages\": [", &items.join(&b", "[..]), b"]"]) })
@@ -426,17 +400,17 @@ impl L<'_> {
         let mut bad: B = fl[6].iter().copied().filter(|&c| c != b'\t').collect(); // (tr '\t' US: json_s drops US)
         let mut out = B::new();
         if !kind.is_empty() {
-            let s = cat(&[&self.conf, b"/mcp-deps/", n]);
+            let s = join(&self.conf, &cat(&[b"mcp-deps/", n]));
             let conf = bp(&self.conf);
             let ok = crate::list::mcp_installed(&conf, &[n.to_vec(), kind.clone(), pkg.clone(), ver.clone(), bin.clone()]);
-            let had = is_dir(&cat(&[&s, b"/node_modules"])) || is_dir(&cat(&[&s, b"/venv"]));
+            let had = is_dir(&join(&s, b"node_modules")) || is_dir(&join(&s, b"venv"));
             if fl[6].is_empty() && ver.is_empty() {
                 bad = cat(&["沒有固定版本：kit 只裝固定的版本（寫成 ".as_bytes(), pkg, "@版本）".as_bytes()]);
             }
             let c: B = if kind == b"npm" {
                 if crate::sh::in_path("npm").is_some() { b"npm install --ignore-scripts --omit=dev --no-audit --no-fund".to_vec() } else { B::new() }
-            } else if python3() {
-                cat(&[b"python3 -m venv venv; venv/bin/python ", crate::deps::PIP_ARGS.as_bytes()])
+            } else if crate::list_os::python() {
+                crate::list_os::pip_cmd()
             } else {
                 B::new()
             };
@@ -447,10 +421,6 @@ impl L<'_> {
         Some(o)
     }
 }
-/// prog_path python3: on PATH, not the Mac's install stub
-fn python3() -> bool {
-    crate::sh::in_path("python3").is_some_and(|p| !crate::gen::clt_stub_pub(&crate::sh::pb(&p)))
-}
 /// parts_json DIR : {"skills", "commands", "agents", "mcp": [names], "hooks": bool}: what a plugin brings
 fn parts_json(d: &[u8]) -> B {
     let names = |sub: &str, suf: &str, rest: &str, cut: usize| -> B {
@@ -458,7 +428,7 @@ fn parts_json(d: &[u8]) -> B {
         v.sort();
         jarr(&v)
     };
-    let mcp = cat(&[d, b"/.mcp.json"]);
+    let mcp = join(d, b".mcp.json");
     let m = if is_file(&mcp) {
         let k = std::fs::read(bp(&mcp)).ok().and_then(|x| crate::json::Doc::parse(&x).ok()).and_then(|x| x.keys(b"mcpServers", b"\t")).unwrap_or_default();
         jarr(&lines(&k).into_iter().map(|x| x.to_vec()).collect::<Vec<_>>())
@@ -473,7 +443,7 @@ fn parts_json(d: &[u8]) -> B {
 /// sign_json : ',\n  "sign": …' the approvals repo this computer signs with (kit approve remembered it); nothing when none
 fn sign_json(st: &crate::items::State) -> B {
     let d = st.get(b"sign", b"approvals");
-    let f = cat(&[&d, b"/approved.txt"]);
+    let f = join(&d, b"approved.txt");
     if d.is_empty() || !is_file(&f) {
         return B::new();
     }
@@ -512,7 +482,7 @@ pub(crate) fn work(ck: &mut Ck, now_ms: i64, here: &[B; 3]) -> Option<Out> {
     let seen: HashSet<B> = rows.iter().filter(|r| r[0] == b"seen" && !f(r, 2).is_empty()).map(|r| f(r, 1)).collect();
     let mut reqs: Vec<B> = Vec::new();
     for d in &srcs {
-        let y = cat(&[d, b"/kit.yaml"]);
+        let y = join(d, b"kit.yaml");
         if !is_file(&y) {
             continue;
         }
@@ -548,7 +518,7 @@ pub(crate) fn work(ck: &mut Ck, now_ms: i64, here: &[B; 3]) -> Option<Out> {
     let mut lk: HashMap<(B, B), [B; 3]> = HashMap::new();
     let mut zh: HashMap<(B, B), B> = HashMap::new();
     for d in &srcs {
-        let t = std::fs::read(bp(&cat(&[d, b"/third_party.lock"]))).unwrap_or_default();
+        let t = std::fs::read(bp(&join(d, b"third_party.lock"))).unwrap_or_default();
         for l in lines(&t) {
             let l = l.strip_suffix(b"\r").unwrap_or(l);
             if l.is_empty() || l.starts_with(b"#") {
@@ -558,7 +528,7 @@ pub(crate) fn work(ck: &mut Ck, now_ms: i64, here: &[B; 3]) -> Option<Out> {
             let g = |i: usize| x.get(i).map(|y| y.to_vec()).unwrap_or_default();
             lk.insert((d.clone(), g(0)), [g(4), g(6), g(8)]);
         }
-        let z = cat(&[d, b"/descriptions-zh.txt"]);
+        let z = join(d, b"descriptions-zh.txt");
         if is_file(&z) {
             for l in lines(&std::fs::read(bp(&z)).unwrap_or_default()) {
                 let l: B = l.iter().copied().filter(|&c| c != b'\r').collect();
@@ -579,7 +549,7 @@ pub(crate) fn work(ck: &mut Ck, now_ms: i64, here: &[B; 3]) -> Option<Out> {
             _ => {}
         }
         if matches!(t.as_slice(), b"claude" | b"codex" | b"omp") {
-            ls = proc_epoch(pid);
+            ls = crate::list_os::proc_epoch(pid);
             let (p, q) = (cat(&[b"A", &t, b":skill:"]), cat(&[b"F", &t, b":skill:"]));
             let need = rows.iter().filter(|r| r[0] == b"ver" || r[0] == &fk[..]).any(|r| {
                 let k = cat(&[if r[0] == b"ver" { b"A" } else { b"F" }, &f(r, 1)]);
@@ -605,8 +575,8 @@ pub(crate) fn work(ck: &mut Ck, now_ms: i64, here: &[B; 3]) -> Option<Out> {
         let c = i.iter().position(|&c| c == b':').unwrap_or(0);
         let (kd, n) = (&i[..c], &i[c + 1..]);
         let Some(rel) = crate::items::item_path(b"", kd, n) else { continue };
-        let Some(d) = srcs.iter().find(|d| is_file(&cat(&[d, &rel]))) else { continue };
-        let p = cat(&[d, &rel]);
+        let Some(d) = srcs.iter().find(|d| is_file(&join(d, &rel[1..]))) else { continue };
+        let p = join(d, &rel[1..]);
         let v = ver.get(i).filter(|x| x.0 == *d).map(|x| &x.1);
         let mut o = B::new();
         let (vid, vdate, vn, vcm, vmsg, vdirty) = match v {
@@ -668,7 +638,7 @@ pub(crate) fn work(ck: &mut Ck, now_ms: i64, here: &[B; 3]) -> Option<Out> {
     }
     // the sources: what kit push would send from each, since when (unsent.tsv)
     let mut out = cat(&[b"{\n  \"kit\": ", &bj(&crate::items::kit_version(&ck.lib)), b",\n  \"sources\": ["]);
-    let mut chg: Vec<B> = Vec::new();
+    let mut chg: Vec<(B, Vec<B>)> = Vec::new(); // (a source's folder, what kit push would send from it: paths in it, with /)
     let un_old = {
         let mut x = std::fs::read(k.conf.join("unsent.tsv")).unwrap_or_default();
         while x.last() == Some(&b'\n') {
@@ -683,10 +653,10 @@ pub(crate) fn work(ck: &mut Ck, now_ms: i64, here: &[B; 3]) -> Option<Out> {
         if s.is_empty() {
             continue;
         }
-        let d0 = if crate::check::is_url(&s) { cat(&[&ck.src, b"/", crate::check::src_name(&s)]) } else { s.clone() };
+        let d0 = if crate::check::is_url(&s) { join(&ck.src, crate::check::src_name(&s)) } else { s.clone() };
         let d = crate::check::real_dir(&d0).unwrap_or(d0);
         let sf = if is_dir(&d) { crate::push::send_files(&d) } else { Vec::new() };
-        chg.extend(sf.iter().map(|x| cat(&[b"\t", &d, b"/", x, b"\n"])));
+        chg.push((d.clone(), sf.clone()));
         let n = crate::check::src_name(&s).to_vec();
         let mut since: B = b"null".to_vec();
         if !sf.is_empty() {
@@ -699,7 +669,7 @@ pub(crate) fn work(ck: &mut Ck, now_ms: i64, here: &[B; 3]) -> Option<Out> {
             un_new.extend_from_slice(&cat(&[&n, b"\t", &a, b"\t", &b, b"\n"]));
             since = a;
         }
-        let mut pm = ck.yget(&cat(&[&d, b"/kit.yaml"]), b"push").join(&b'\n');
+        let mut pm = ck.yget(&join(&d, b"kit.yaml"), b"push").join(&b'\n');
         while pm.last() == Some(&b'\n') {
             pm.pop();
         }
@@ -737,15 +707,13 @@ pub(crate) fn work(ck: &mut Ck, now_ms: i64, here: &[B; 3]) -> Option<Out> {
             status = b"agent";
         }
         let new: &[u8] = if seen.contains(&i) { b"false" } else { b"true" };
-        let rel = &p[d.len()..];
-        let has = |x: &[u8]| chg.iter().any(|y| crate::sh::index_of(y, x).is_some());
+        // changed: kit push would send a file of it (a skill's or plugin's folder: any file in it)
+        let rel = crate::items::item_path(b"", kd, n).unwrap_or_default();
+        let has = |x: &dyn Fn(&[u8]) -> bool| chg.iter().filter(|(c, _)| same(c, &d)).any(|(_, sf)| sf.iter().any(|f| x(f)));
         let changed = match kd {
-            b"skill" => {
-                let r = &rel[..rel.iter().rposition(|&c| c == b'/').unwrap_or(0)];
-                has(&cat(&[b"\t", &d, r, b"/"]))
-            }
-            b"plugin" => has(&cat(&[b"\t", &d, b"/plugins/", n, b"/"])),
-            _ => has(&cat(&[b"\t", &d, rel, b"\n"])),
+            b"skill" => has(&|f| f.starts_with(&cat(&[b"skills/", n, b"/"]))),
+            b"plugin" => has(&|f| f.starts_with(&cat(&[b"plugins/", n, b"/"]))),
+            _ => has(&|f| f == &rel[1..]),
         };
         let desc = if kd == b"skill" {
             let fm = crate::agents::fm_of(&p).0;
@@ -834,32 +802,26 @@ pub(crate) fn work(ck: &mut Ck, now_ms: i64, here: &[B; 3]) -> Option<Out> {
 // ---------- here (kit list --json --dir) ----------
 /// "$D"/SUB/*SUFFIX then REST, sorted bytewise (here_rows' LC_ALL=C), not .names; those that are files
 fn cglob(d: &[u8], sub: &str, suffix: &str, rest: &str) -> Vec<B> {
-    let dir = cat(&[d, b"/", sub.as_bytes()]);
+    let dir = join(d, sub.as_bytes());
     let mut v: Vec<B> = match std::fs::read_dir(bp(&dir)) {
         Ok(r) => r.filter_map(|e| e.ok()).map(|e| e.file_name().into_encoded_bytes()).filter(|n| n.first() != Some(&b'.') && n.ends_with(suffix.as_bytes())).collect(),
         Err(_) => Vec::new(),
     };
     v.sort();
-    v.into_iter().map(|n| cat(&[&dir, b"/", &n, rest.as_bytes()])).filter(|f| is_file(f)).collect()
-}
-fn dirname(a: &[u8]) -> B {
-    match a.iter().rposition(|&c| c == b'/') {
-        Some(0) => b"/".to_vec(),
-        Some(i) => a[..i].to_vec(),
-        None => b".".to_vec(),
-    }
+    v.into_iter().map(|n| join(&dir, &cat(&[&n, rest.as_bytes()]))).filter(|f| is_file(f)).collect()
 }
 /// [ -s F ]
 fn non_empty(f: &[u8]) -> bool {
     std::fs::metadata(bp(f)).is_ok_and(|m| m.len() > 0)
 }
-/// here_short DIR F : inside DIR relative to it, else with ~ for the home folder
+/// here_short DIR F : inside DIR relative to it, else with ~ for the home folder (~/x; Windows ~\x)
 fn here_short(dir: &[u8], f: &[u8], home: &[u8]) -> B {
-    if let Some(r) = f.strip_prefix(&cat(&[dir, b"/"])[..]) {
+    let sep = crate::list_os::SEP;
+    if let Some(r) = f.strip_prefix(&cat(&[dir, sep])[..]) {
         return r.to_vec();
     }
-    if let Some(r) = f.strip_prefix(&cat(&[home, b"/"])[..]) {
-        return cat(&[b"~/", r]);
+    if let Some(r) = f.strip_prefix(&cat(&[home, sep])[..]) {
+        return cat(&[b"~", sep, r]);
     }
     f.to_vec()
 }
@@ -883,23 +845,24 @@ fn kit_only(f: &[u8]) -> bool {
 }
 /// omp_levels DIR : the folders omp looks in for a folder's AGENTS.md / CLAUDE.md, DIR first
 fn omp_levels(dir: &[u8], home: &[u8]) -> Vec<B> {
-    let under = cat(&[dir, b"/"]).starts_with(&cat(&[home, b"/"]));
+    let under = crate::list_os::within(dir, home);
     let (mut a, mut git, mut v) = (dir.to_vec(), false, Vec::new());
     loop {
-        if under && a == home {
+        if under && same(&a, home) {
             if !git {
                 v.push(a.clone());
             }
             break;
         }
         v.push(a.clone());
-        if std::fs::symlink_metadata(bp(&cat(&[&a, b"/.git"]))).is_ok() && std::fs::metadata(bp(&cat(&[&a, b"/.git"]))).is_ok() {
+        let g = join(&a, b".git");
+        if std::fs::symlink_metadata(bp(&g)).is_ok() && std::fs::metadata(bp(&g)).is_ok() {
             git = true;
             if !under {
                 break;
             }
         }
-        if a == b"/" {
+        if crate::list_os::is_top(&a) {
             break;
         }
         a = dirname(&a);
@@ -909,8 +872,8 @@ fn omp_levels(dir: &[u8], home: &[u8]) -> Vec<B> {
 /// omp_nat DIR : the nearest folder (from DIR up) whose .omp has something in it (ls -A says something)
 fn omp_nat(lev: &[B], home: &[u8]) -> B {
     for d in lev {
-        let o = cat(&[d, b"/.omp"]);
-        if d.is_empty() || o == cat(&[home, b"/.omp"]) {
+        let o = join(d, b".omp");
+        if d.is_empty() || same(&o, &join(home, b".omp")) {
             continue;
         }
         let some = match std::fs::metadata(bp(&o)) {
@@ -927,11 +890,11 @@ fn omp_nat(lev: &[B], home: &[u8]) -> B {
 /// omp_pick FOLDER DIR NAT : the one file omp reads at FOLDER's level
 fn omp_pick(a: &[u8], dir: &[u8], nat: &[u8]) -> B {
     let c = [
-        if a == nat { cat(&[a, b"/.omp/AGENTS.md"]) } else { B::new() },
-        if a == dir { cat(&[a, b"/.claude/CLAUDE.md"]) } else { B::new() },
-        cat(&[a, b"/.agents/AGENTS.md"]),
-        cat(&[a, b"/AGENTS.md"]),
-        cat(&[a, b"/CLAUDE.md"]),
+        if a == nat { join(a, b".omp/AGENTS.md") } else { B::new() },
+        if a == dir { join(a, b".claude/CLAUDE.md") } else { B::new() },
+        join(a, b".agents/AGENTS.md"),
+        join(a, b"AGENTS.md"),
+        join(a, b"CLAUDE.md"),
     ];
     c.into_iter().find(|f| !f.is_empty() && non_empty(f)).unwrap_or_default()
 }
@@ -944,7 +907,7 @@ fn json_keys(f: &[u8], path: &[u8]) -> Vec<B> {
 fn here_rows(ck: &mut Ck, conf: &[u8], st: &crate::items::State, dir: &[u8]) -> Option<Vec<[B; 5]>> {
     let ps = crate::sync_files::Paths::from_env();
     let home = ps.home.clone();
-    let agents_skills = cat(&[&home, b"/.agents/skills"]);
+    let agents_skills = join(&home, b".agents/skills");
     let root = crate::addrm::dir_root(dir)?;
     let mine = crate::sync_dirs::dir_items(ck, conf, &root).ok()?;
     let lev = omp_levels(dir, &home);
@@ -960,45 +923,45 @@ fn here_rows(ck: &mut Ck, conf: &[u8], st: &crate::items::State, dir: &[u8]) -> 
             ow = omp_pick(&a, dir, &nat);
         }
         let also = |f: &[u8], t: &[u8]| -> B { cat(&[t, if f == &ow[..] { b" omp" } else { b"" }]) };
-        for x in [&b"/CLAUDE.md"[..], b"/CLAUDE.local.md", b"/.claude/CLAUDE.md"] {
-            let f = cat(&[&a, x]);
-            if is_file(&f) && f != cat(&[&ps.claude_dir, b"/CLAUDE.md"]) && !kit_only(&f) {
+        for x in [&b"CLAUDE.md"[..], b"CLAUDE.local.md", b".claude/CLAUDE.md"] {
+            let f = join(&a, x);
+            if is_file(&f) && !same(&f, &join(&ps.claude_dir, b"CLAUDE.md")) && !kit_only(&f) {
                 put(b"dir", b"rule", &here_short(dir, &f, &home), &f, &also(&f, b"claude"));
             }
         }
-        if cat(&[&a, b"/.claude"]) != ps.claude_dir {
+        if !same(&join(&a, b".claude"), &ps.claude_dir) {
             for f in cglob(&a, ".claude/rules", ".md", "") {
                 put(b"dir", b"rule", &here_short(dir, &f, &home), &f, b"claude");
             }
             for f in cglob(&a, ".claude/skills", "", "/SKILL.md") {
                 let n = sk(&f);
-                if a == root && mine.contains(&cat(&[b"skill:", &n])) {
+                if same(&a, &root) && mine.contains(&cat(&[b"skill:", &n])) {
                     continue;
                 }
                 put(b"dir", b"skill", &n, &f, &cat(&[b"claude", om]));
             }
         }
-        let f = cat(&[&a, b"/AGENTS.md"]);
+        let f = join(&a, b"AGENTS.md");
         if is_file(&f) && !kit_only(&f) {
             put(b"dir", b"rule", &here_short(dir, &f, &home), &f, &also(&f, b"codex"));
         }
-        if cat(&[&a, b"/.agents/skills"]) != agents_skills {
-            if cat(&[&a, b"/.agents/AGENTS.md"]) == ow {
+        if !same(&join(&a, b".agents/skills"), &agents_skills) {
+            if join(&a, b".agents/AGENTS.md") == ow {
                 put(b"dir", b"rule", &here_short(dir, &ow, &home), &ow, b"omp");
             }
             for f in cglob(&a, ".agents/skills", "", "/SKILL.md") {
                 let n = sk(&f);
-                if a == root && mine.contains(&cat(&[b"skill:", &n])) {
+                if same(&a, &root) && mine.contains(&cat(&[b"skill:", &n])) {
                     continue;
                 }
                 put(b"dir", b"skill", &n, &f, &cat(&[b"codex", om]));
             }
         }
         if !nat.is_empty() && a == nat {
-            if cat(&[&a, b"/.omp/AGENTS.md"]) == ow {
+            if join(&a, b".omp/AGENTS.md") == ow {
                 put(b"dir", b"rule", &here_short(dir, &ow, &home), &ow, b"omp");
             }
-            let r = cat(&[&a, b"/.omp/RULES.md"]);
+            let r = join(&a, b".omp/RULES.md");
             if non_empty(&r) {
                 put(b"dir", b"rule", &here_short(dir, &r, &home), &r, b"omp");
             }
@@ -1006,33 +969,38 @@ fn here_rows(ck: &mut Ck, conf: &[u8], st: &crate::items::State, dir: &[u8]) -> 
                 put(b"dir", b"skill", &sk(&f), &f, b"omp");
             }
         }
-        if a == b"/" {
+        if crate::list_os::is_top(&a) {
             break;
         }
         a = dirname(&a);
     }
-    for x in [&b"/.mcp.json"[..], b"/mcp.json", b"/.omp/mcp.json", b"/.claude/mcp.json", b"/.claude/.mcp.json"] {
-        let f = cat(&[dir, x]);
-        if !is_file(&f) || f == cat(&[&ps.omp_dir, b"/mcp.json"]) {
+    for x in [&b".mcp.json"[..], b"mcp.json", b".omp/mcp.json", b".claude/mcp.json", b".claude/.mcp.json"] {
+        let f = join(dir, x);
+        if !is_file(&f) || same(&f, &join(&ps.omp_dir, b"mcp.json")) {
             continue;
         }
-        let own = x == b"/.mcp.json";
+        let own = x == b".mcp.json";
         for n in json_keys(&f, b"mcpServers") {
-            if own && dir == &root[..] && mine.contains(&cat(&[b"mcp:", &n])) {
+            if own && same(dir, &root) && mine.contains(&cat(&[b"mcp:", &n])) {
                 continue;
             }
             put(b"dir", b"mcp", &n, &f, if own { b"claude omp" } else { b"omp" });
         }
     }
-    let cx = cat(&[dir, b"/.codex/config.toml"]);
-    if is_file(&cx) && cat(&[dir, b"/.codex"]) != ps.codex_dir {
+    let cx = join(dir, b".codex/config.toml");
+    if is_file(&cx) && !same(&join(dir, b".codex"), &ps.codex_dir) {
         for n in crate::sync_blocks::toml_mcp_names(&cx) {
             put(b"dir", b"mcp", &n, &cx, b"codex omp");
         }
     }
     if is_file(&ps.claude_json) {
-        for n in json_keys(&ps.claude_json, &cat(&[b"projects\t", dir, b"\tmcpServers"])) {
-            put(b"dir", b"mcp", &n, &ps.claude_json, b"claude");
+        let mut got: HashSet<B> = HashSet::new();
+        for k in crate::list_os::project_keys(dir) {
+            for n in json_keys(&ps.claude_json, &cat(&[b"projects\t", &k, b"\tmcpServers"])) {
+                if got.insert(n.clone()) {
+                    put(b"dir", b"mcp", &n, &ps.claude_json, b"claude");
+                }
+            }
         }
     }
     // ks: the skills kit put (state.tsv's first skill line of each name, its value not empty)
@@ -1066,11 +1034,11 @@ fn here_rows(ck: &mut Ck, conf: &[u8], st: &crate::items::State, dir: &[u8]) -> 
     for f in cglob(&ps.omp_dir, "skills", "", "/SKILL.md") {
         put(b"user", b"skill", &sk(&f), &f, b"omp");
     }
-    let r = cat(&[&ps.omp_dir, b"/RULES.md"]);
+    let r = join(&ps.omp_dir, b"RULES.md");
     if non_empty(&r) {
         put(b"user", b"rule", &here_short(dir, &r, &home), &r, b"omp");
     }
-    let om = cat(&[&ps.omp_dir, b"/mcp.json"]);
+    let om = join(&ps.omp_dir, b"mcp.json");
     if is_file(&om) {
         for n in json_keys(&om, b"mcpServers") {
             if st.get(b"mcp.omp", &n).is_empty() {
@@ -1127,45 +1095,9 @@ fn here_json(ck: &mut Ck, conf: &[u8], st: &crate::items::State, dir: &[u8], pid
 }
 
 // ---------- --pid (the agent: its tool, user, kit run's agent; what its conversation loaded) ----------
-fn out_of(c: &str, a: &[&str]) -> B {
-    std::process::Command::new(c).args(a).env("LC_ALL", "C").stdin(std::process::Stdio::null()).stderr(std::process::Stdio::null()).output().ok().filter(|o| o.status.success()).map(|o| o.stdout).unwrap_or_default()
-}
-/// proc_epoch PID : when the process started (seconds since 1970), or nothing (ps -o lstart=, read by date)
-fn proc_epoch(pid: &[u8]) -> B {
-    let p = String::from_utf8_lossy(pid).into_owned();
-    let mut s = B::new();
-    for &c in &out_of("ps", &["-o", "lstart=", "-p", &p]) {
-        if !(c == b' ' && s.last() == Some(&b' ')) {
-            s.push(c);
-        }
-    }
-    while s.last() == Some(&b'\n') {
-        s.pop();
-    }
-    let s = s.strip_prefix(b" ").unwrap_or(&s);
-    let s = String::from_utf8_lossy(s.strip_suffix(b" ").unwrap_or(s)).into_owned();
-    if s.is_empty() {
-        return B::new();
-    }
-    let mut e = out_of("date", &["-d", &s, "+%s"]);
-    if e.is_empty() {
-        e = out_of("date", &["-j", "-f", "%a %b %d %T %Y", &s, "+%s"]);
-    }
-    while e.last() == Some(&b'\n') {
-        e.pop();
-    }
-    e
-}
 /// pid_tree PID : PID and every process under it
 fn pid_tree(top: &[u8]) -> Vec<B> {
-    let o = out_of("ps", &["-A", "-o", "pid=", "-o", "ppid="]);
-    let mut p: HashMap<B, B> = HashMap::new();
-    for l in lines(&o) {
-        let w: Vec<&[u8]> = l.split(|c| b" \t".contains(c)).filter(|x| !x.is_empty()).collect();
-        if w.first().is_some_and(|x| x.iter().all(u8::is_ascii_digit)) {
-            p.insert(w[0].to_vec(), w.get(1).map(|x| x.to_vec()).unwrap_or_default());
-        }
-    }
+    let p: HashMap<B, B> = crate::list_os::procs().into_iter().collect();
     let mut v = vec![top.to_vec()];
     for x in p.keys() {
         let mut y = x.clone();
@@ -1187,7 +1119,7 @@ fn pid_tree(top: &[u8]) -> Vec<B> {
 /// run_agent PID : the agent kit run started at or under PID (its marker in $KIT_CONF/run), if any; the markers of kit runs
 /// that ended taken out
 fn run_agent(conf: &[u8], pid: &[u8]) -> B {
-    let d = cat(&[conf, b"/run"]);
+    let d = join(conf, b"run");
     if !is_dir(&d) {
         return B::new();
     }
@@ -1196,12 +1128,11 @@ fn run_agent(conf: &[u8], pid: &[u8]) -> B {
     crate::check::coll_sort(&mut fs);
     let mut found = B::new();
     for p in fs {
-        let f = cat(&[&d, b"/", &p]);
+        let f = join(&d, &p);
         if !is_file(&f) || p.is_empty() || !p.iter().all(u8::is_ascii_digit) {
             continue;
         }
-        let ps = String::from_utf8_lossy(&p).into_owned();
-        if !std::process::Command::new("ps").args(["-p", &ps]).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status().is_ok_and(|s| s.success()) {
+        if !crate::list_os::alive(&p) {
             let _ = std::fs::remove_file(bp(&f)); // (that kit run has ended)
             continue;
         }
@@ -1213,21 +1144,22 @@ fn run_agent(conf: &[u8], pid: &[u8]) -> B {
         return B::new();
     }
     let t = std::fs::read(bp(&found)).unwrap_or_default();
-    t.split(|&c| c == b'\n').next().unwrap_or(b"").to_vec()
+    let l = t.split(|&c| c == b'\n').next().unwrap_or(b"");
+    l.strip_suffix(b"\r").unwrap_or(l).to_vec()
 }
 /// agent_json NAME : {"name", "source", "rules", "skills", "mcp", "plugins"} of a kit agent; None: a source line kit cannot read
 fn agent_json(ck: &mut Ck, n: &[u8]) -> Option<B> {
     let (mut fm, mut src) = (Vec::new(), B::new());
     if let Some(f) = ck.find_item(b"agent", n).ok()? {
         fm = crate::agents::fm_of(&f).0;
-        let i = (0..f.len()).rev().find(|&i| f[i..].starts_with(b"/agents/")).unwrap_or(f.len());
+        let i = (0..f.len()).rev().find(|&i| is_sep(f[i]) && f[i + 1..].starts_with(b"agents") && f.get(i + 7).is_some_and(|&c| is_sep(c))).unwrap_or(f.len());
         src = base(&f[..i]).to_vec();
     }
     let a = |k: &[u8]| jarr(&crate::agents::fm_val(&fm, k));
     Some(cat(&[b"{\"name\": ", &bj(n), b", \"source\": ", &bj(&src), b", \"rules\": ", &a(b"rules"), b", \"skills\": ", &a(b"skills"), b", \"mcp\": ", &a(b"mcp"), b", \"plugins\": ", &a(b"plugins"), b"}"]))
 }
 /// USED_EP's ep: a time's digits (YYYYMMDDHHMMSS…) as seconds since 1970; None: too short, or all zeros
-fn ep(x: &[u8]) -> Option<f64> {
+pub(crate) fn ep(x: &[u8]) -> Option<f64> {
     let d: B = x.iter().copied().filter(u8::is_ascii_digit).collect();
     if d.len() < 14 || d.iter().all(|&c| c == b'0') {
         return None;
@@ -1251,7 +1183,7 @@ fn used_first(conf: &[u8], tool: &[u8], log: &[u8]) -> HashMap<B, f64> {
     if !is_file(log) {
         return all;
     }
-    let c = cat(&[conf, b"/cache/used"]);
+    let c = join(conf, b"cache/used");
     if std::fs::create_dir_all(bp(&c)).is_err() {
         return all;
     }
@@ -1273,7 +1205,7 @@ fn used_first(conf: &[u8], tool: &[u8], log: &[u8]) -> HashMap<B, f64> {
         }
         i += 1;
         let (ck, n) = crate::list::cksum(&f);
-        let cf = cat(&[&c, b"/", format!("{ck}-{n}").as_bytes()]);
+        let cf = join(&c, format!("{ck}-{n}").as_bytes());
         let old = std::fs::read(bp(&cf)).unwrap_or_default();
         let first = old.split(|&c| c == b'\n').next().unwrap_or(b"");
         let w: Vec<&[u8]> = first.split(|&c| c == b'\t').filter(|x| !x.is_empty()).collect();
@@ -1370,5 +1302,8 @@ mod t {
         assert_eq!(ep(b"00000000000000000"), None);
         assert_eq!(first_num(b"\">=18.2 <20\"\n"), b"18.2");
         assert_eq!(bj(b"a\"\\\t\x01\xff"), b"\"a\\\"\\\\\\t\xff\"");
+        // (git hash-object's: the blob's sha1)
+        let h = hashes(&[B::new(), b"upstream".to_vec()]);
+        assert_eq!((&h[0][..], &h[1][..]), (&b"e69de29bb2d1d6434b8b29ae775ad8c2e48c5391"[..], &b"2a767e25cb5716598ee67b64019031e1c8a8d5c5"[..]));
     }
 }

@@ -82,7 +82,6 @@ fn wtids(d: &[u8]) -> R<HashMap<B, B>> {
 /// ver_scan's line for an item: its id (v: the remote's, or the working tree's when dirty), wtid (w), and the last commit that
 /// changed it: date, n (how many changed it that day), commit (none when dirty), message
 #[derive(Default)]
-#[cfg_attr(not(unix), allow(dead_code))]
 pub(crate) struct Ver {
     pub v: B,
     pub w: B,

@@ -1141,7 +1141,6 @@ fn first_version(s: &[u8]) -> B {
 
 /// tool_cache's, for a program kit has a recipe for: its title (else its name), the version here (empty: none), kit's install
 /// and upgrade commands (tool_argv's words joined; empty: no way to install it here)
-#[cfg_attr(windows, allow(dead_code))] // (title, upg: list --json's, not on Windows)
 pub(crate) struct Tc {
     pub name: B,
     pub title: B,

@@ -1,6 +1,6 @@
 //! kit list --json (unix/kit's list_cached): the last one ($KIT_CONF/cache/list-<key>.json) when nothing it reads changed since,
 //! what a screen like the Kit panel asks every few minutes, else worked out (list_json.rs, cmd_list_json's) and kept for the next
-//! time; --fields too (list_fields of it).
+//! time; --fields too (list_fields of it). Windows the same (#371: list_os.rs has where it differs).
 use crate::card::B;
 use crate::os::MetadataExt;
 use std::collections::HashMap;
@@ -192,23 +192,13 @@ pub(crate) fn unsent_write(f: &Path, now: i64, old: &[u8], new: &[u8]) -> Option
 
 /// kit-rs list --json [--dir D] [--pid N] [--tool T] [--fields A,B]: the cached one, printed (--fields: list_fields of it)
 pub fn main(a: &[B]) -> i32 {
-    #[cfg(windows)]
-    {
-        // (Windows: kit.ps1's kit list --json, all of it, list_win.rs)
-        if a.first().map(|x| x.as_slice()) != Some(b"--json") {
-            use std::io::Write;
-            let _ = std::io::stderr().lock().write_all("kit: 用法：kit list [--json [--dir 資料夾] [--pid 程式編號]]\n".as_bytes());
-            return 1;
-        }
-        return crate::list_win::main(a);
-    }
-    #[allow(unreachable_code)]
     let use_ = || die_j("usage", "用法：kit list --json [--dir 資料夾] [--pid 程式編號] [--fields 區塊,…]".as_bytes());
     if a.first().map(|x| x.as_slice()) != Some(b"--json") {
         // (kit list WORD: a word it does not take; its usage, as bash's die_c)
         eprintln!("kit: 用法：kit list [--json [--dir 資料夾] [--pid 程式編號]]");
         return 1;
     }
+    crate::sh::json_out(true); // (Windows: the JSON on stdout as it is, LF)
     let mut here: [B; 3] = Default::default();
     let mut fl = B::new();
     let mut i = 1;
@@ -242,7 +232,6 @@ pub fn main(a: &[B]) -> i32 {
     let k = crate::Kit::from_env();
     let o = match hit(&k.conf, &here, k.now as i64) {
         Some(o) => o,
-        #[cfg(unix)]
         None if k.conf.join("machine.yaml").is_file() => match miss(&k, &here) {
             Ok(o) => o,
             Err(c) => return c,
@@ -259,7 +248,6 @@ pub fn main(a: &[B]) -> i32 {
 /// list_cached's miss: the one another kit is working out waited for (its lock, cache/list-<key>.json.lock: 5 minutes at
 /// most, or till its kit is gone), else cmd_list_json worked out here (list_json.rs) and kept with what it read (.watch);
 /// Err: kit's exit
-#[cfg(unix)]
 fn miss(k: &crate::Kit, here: &[B; 3]) -> Result<B, i32> {
     let f = cache_file(&k.conf, here);
     let _ = std::fs::create_dir_all(k.conf.join("cache"));
@@ -268,13 +256,13 @@ fn miss(k: &crate::Kit, here: &[B; 3]) -> Result<B, i32> {
     loop {
         match std::fs::create_dir(&lock) {
             Ok(()) => break,
-            // (the cache folder not writable: no lock to wait for, worked out here and not kept; Windows' list_win the same)
+            // (the cache folder not writable: no lock to wait for, worked out here and not kept)
             Err(e) if e.kind() != std::io::ErrorKind::AlreadyExists => return work_out(k, &f, here),
             Err(_) => {}
         }
         let x = std::fs::read(lock.join("pid")).unwrap_or_default();
         let x = String::from_utf8_lossy(&x).trim().to_string();
-        let gone = !x.is_empty() && !std::process::Command::new("kill").args(["-0", &x]).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success());
+        let gone = !x.is_empty() && !crate::list_os::alive(x.as_bytes());
         if a >= 300 || gone {
             if std::fs::remove_dir_all(&lock).is_err() {
                 return work_out(k, &f, here); // (a lock it cannot take away: not waited on for ever)
@@ -298,7 +286,6 @@ fn miss(k: &crate::Kit, here: &[B; 3]) -> Result<B, i32> {
 }
 /// (LIST_LOCKED) cmd_list_json into F.<pid>, F.watch: what it read (r: a file or a folder and what is in it, 0: itself only),
 /// the time of F its start (what changes while it runs, newer)
-#[cfg(unix)]
 fn work_out(k: &crate::Kit, f: &Path, here: &[B; 3]) -> Result<B, i32> {
     let t = PathBuf::from(format!("{}.{}", f.display(), std::process::id()));
     let at = PathBuf::from(format!("{}.at", t.display()));
@@ -325,59 +312,49 @@ fn work_out(k: &crate::Kit, f: &Path, here: &[B; 3]) -> Result<B, i32> {
     let conf = crate::sh::pb(&k.conf);
     let ps = crate::sync_files::Paths::from_env();
     let mut w = cat(&[&h_now(&k.conf), b"\n"]);
+    let j = crate::sh::join;
     let mut r = |x: &[u8]| w.extend_from_slice(&cat(&[b"r ", x, b"\n"]));
     r(&crate::hooks::kit_exe().into_encoded_bytes());
-    r(&cat(&[&ps.claude_dir, b"/skills"]));
-    r(&cat(&[&ps.home, b"/.agents/skills"]));
+    r(&j(&ps.claude_dir, b"skills"));
+    r(&j(&ps.home, b".agents/skills"));
     for x in ck.src_dirs().unwrap_or_default() {
-        for y in [&b""[..], b"/.git/HEAD", b"/.git/refs", b"/.git/packed-refs"] {
-            r(&cat(&[&x, y]));
+        r(&x);
+        for y in [&b".git/HEAD"[..], b".git/refs", b".git/packed-refs"] {
+            r(&j(&x, y));
         }
     }
     if !o.a_log.is_empty() {
         r(&o.a_log);
     }
-    for y in [&b"/.npmrc"[..]] {
-        r(&cat(&[&ps.home, y]));
+    r(&j(&ps.home, b".npmrc"));
+    for y in [&b"deps"[..], b"plugins", b"tools"] {
+        r(&j(&conf, y));
     }
-    for y in [&b"/deps"[..], b"/plugins", b"/tools"] {
-        r(&cat(&[&conf, y]));
-    }
-    let path = envb("PATH");
-    let mut seen: Vec<&[u8]> = Vec::new();
-    for x in path.split(|&c| c == b':') {
-        if x.iter().all(|c| b" \t".contains(c)) || seen.contains(&x) {
-            continue;
-        }
-        seen.push(x);
-        w.extend_from_slice(&cat(&[b"0 ", x, b"\n"]));
+    for x in crate::list_os::path_dirs() {
+        w.extend_from_slice(&cat(&[b"0 ", &x, b"\n"]));
     }
     // --dir: the folder's agent files and the folders above it
     let hd = &here[0];
     if !hd.is_empty() {
         let mut a = hd.clone();
         loop {
-            let h = a == ps.home;
+            let h = crate::list_os::same(&a, &ps.home);
             if !h {
-                w.extend_from_slice(&cat(&[b"0 ", &a, b"\n0 ", &a, b"/.claude\n"]));
+                w.extend_from_slice(&cat(&[b"0 ", &a, b"\n0 ", &j(&a, b".claude"), b"\n"]));
             }
             for x in ["CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", ".agentkit", ".mcp.json", "mcp.json", ".claude/CLAUDE.md", ".claude/mcp.json", ".claude/.mcp.json", ".claude/rules", ".agents/skills", ".agents/AGENTS.md", ".omp", ".codex/config.toml"] {
                 if h && (x.starts_with(".claude/") || x.starts_with(".agents/") || x == ".omp" || x.starts_with(".codex/")) {
                     continue;
                 }
-                w.extend_from_slice(&cat(&[b"r ", &a, b"/", x.as_bytes(), b"\n"]));
+                w.extend_from_slice(&cat(&[b"r ", &j(&a, x.as_bytes()), b"\n"]));
             }
             if !h {
-                w.extend_from_slice(&cat(&[b"r ", &a, b"/.claude/skills\n"]));
+                w.extend_from_slice(&cat(&[b"r ", &j(&a, b".claude/skills"), b"\n"]));
             }
-            if a == b"/" {
+            if crate::list_os::is_top(&a) {
                 break;
             }
-            a = match a.iter().rposition(|&c| c == b'/') {
-                Some(0) => b"/".to_vec(),
-                Some(i) => a[..i].to_vec(),
-                None => b".".to_vec(),
-            };
+            a = crate::list_os::dirname(&a);
         }
     }
     let tw = PathBuf::from(format!("{}.watch", t.display()));
@@ -545,7 +522,6 @@ fn list_fields(inp: &[u8], fl: &[u8]) -> B {
 }
 
 /// kit list --json stops: said, and as JSON on stdout (bash's die_c)
-#[cfg_attr(windows, allow(dead_code))]
 fn die_j(code: &str, m: &[u8]) -> i32 {
     let j = crate::sh::json_s;
     crate::sh::put(true, &cat(&[b"kit: ", m, b"\n"]));
@@ -746,5 +722,11 @@ mod t {
         assert_eq!(super::cksum(b"abc"), (1219131554, 3));
         assert_eq!(super::cksum(b""), (4294967295, 0));
         assert_eq!(super::cksum(b"hello world\n"), (3733384285, 12));
+    }
+    #[test]
+    fn fields() {
+        let j = b"{\n  \"kit\": \"1\",\n  \"tools\": [\"claude\"],\n  \"items\": [\n    {\"kind\": \"skill\", \"name\": \"a\", \"status\": \"used\", \"new\": true, \"needs\": [{\"tool\": \"node\"}], \"path\": \"x,y\"},\n    {\"kind\": \"rule\", \"name\": \"b\", \"status\": \"unused\", \"new\": false}\n  ],\n  \"blocked\": []\n}\n";
+        let o = super::list_fields(j, b"summary,items.name,items.needs");
+        assert_eq!(String::from_utf8_lossy(&o), "{\n  \"kit\": \"1\",\n  \"summary\": {\"user\": null, \"agent\": null, \"used\": {\"rule\": 0, \"skill\": 1, \"mcp\": 0}, \"new\": {\"rule\": 0, \"skill\": 1, \"mcp\": 0}},\n  \"items\": [\n    {\"name\": \"a\", \"needs\": [{\"tool\": \"node\"}]},\n    {\"name\": \"b\"}\n  ]\n}\n");
     }
 }

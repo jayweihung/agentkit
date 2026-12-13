@@ -963,7 +963,6 @@ fn files_rows(tool: &[u8], log: &Path, used: bool, mcps: &[B]) -> Vec<B> {
 
 /// (used_first's) the rows of a part of one log (FI: its number, MAIN: the conversation's own): only the lines U_PAT keeps, sorted
 /// as sort -t TAB -k1,1 -k2,2n -k3,3n
-#[cfg(unix)]
 pub(crate) fn used_chunk(tool: &[u8], body: &[u8], fi: usize, main: bool) -> Vec<B> {
     let mut rows: Vec<Row> = Vec::new();
     let mut sc = Scan { fi, main, used: true, r: 0, tn: 0, t: B::new(), last: B::new(), touched: false, rows: &mut rows, mcps: &[] };
