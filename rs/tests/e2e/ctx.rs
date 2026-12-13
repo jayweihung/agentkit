@@ -190,6 +190,11 @@ impl Ctx {
                 env.insert(OsString::from(k), v);
             }
         }
+        // git's first branch the same on every machine: the Mac's /usr/bin/git (Command Line Tools' own gitconfig) starts main, Linux's and
+        // Homebrew's master (12/14: signed red on the Mac only, origin's HEAD a main that never moved). Above every config file
+        for (k, v) in [("GIT_CONFIG_COUNT", "1"), ("GIT_CONFIG_KEY_0", "init.defaultBranch"), ("GIT_CONFIG_VALUE_0", "master")] {
+            env.insert(OsString::from(k), OsString::from(v));
+        }
         let mut t = Ctx { name: name.into(), repo: repo.into(), kit_rs: kit_rs.into(), home: dir.join("home"), cwd: dir.clone(), dir, env, steps, gold: RefCell::new(None), gold_new: RefCell::new(BTreeMap::new()), pass: Cell::new(0), fail: Cell::new(0), out: RefCell::new(String::new()), keep: Cell::new(false), path0: OsString::new() };
         let (bin, fakes) = (t.bin(), t.fakes());
         std::fs::create_dir_all(&bin)?;
