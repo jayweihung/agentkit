@@ -285,6 +285,10 @@ fn on_stale(r: &Run, w: Vec<crate::card::OnWait>) {
         }
     }
     let o: B = keep.iter().flat_map(|k| bb!(k, "\n")).collect();
+    if o.is_empty() {
+        let _ = std::fs::remove_file(&f); // (nothing told: no file left among the cards)
+        return;
+    }
     let _ = std::fs::create_dir_all(&r.td);
     let _ = std::fs::write(&f, o);
 }
