@@ -111,7 +111,7 @@ const STEPS: &[&str] = &[
     r#"KIT_TAB=t7|act|1|x|--wait|act:1#"#,
     r#"KIT_TAB=t7|act|1|審檔|--wait|review:審.html"#,
     r#"KIT_TAB=t7|act|1|審檔 2|--wait|review:nope.html"#,
-    r#"KIT_TAB=t8|say|7|{H8} 給過"#,
+    r#"KIT_TAB=t8|say|7|{H16} 給過"#,
     r#"KIT_TAB=t8|say|7|{H64} 給過"#,
     r#"KIT_TAB=t7|act|1|1|done|--proof|測過 deadbee1：CI 綠"#,
     r#"KIT_TAB=t7|act|1|晚到的|--wait|act:1#1"#,
@@ -738,7 +738,7 @@ pub fn run(t: &mut Ctx) {
     let b2000 = tt(2000);
     let steps: Vec<String> = STEPS
         .iter()
-        .map(|s| s.replace("{LONG}", &long).replace("{H8}", &h64[..8]).replace("{H64}", &h64).replace("{T}", &ts).replace("{SA}", &sa).replace("{SB}", &sb).replace("{B2000}", &b2000))
+        .map(|s| s.replace("{LONG}", &long).replace("{H16}", &h64[..16]).replace("{H64}", &h64).replace("{T}", &ts).replace("{SA}", &sa).replace("{SB}", &sb).replace("{B2000}", &b2000))
         .collect();
     let mut wgold = Vec::new();
     for (k, st) in steps.iter().enumerate() {
@@ -891,8 +891,9 @@ pub fn run(t: &mut Ctx) {
         grep(&evs, "	act	5#1	done	") && grep(&c1, "	met	.*設等待前就做完了：#1 行動 1 做完") && grep(&c1, "	met	.*設等待前就做完了：#1 行動 5 做完	.*|drop$"),
         &[&c1],
     );
-    // a 64-hex review key (a file's sha256): 7 hex do not meet it, 8 do (#275); a 給過 of another sha, or of the file changed since it
-    // was sent (its sent line says where it is, this machine's): refused, which is which said (kit-rs alone)
+    // a 64-hex review key (a file's sha256): 15 hex do not meet it, 16 do (#275); a 給過 of another sha, or of the file changed since it
+    // was sent (its sent line says where it is, this machine's): refused, which is which said; the reviewer's own 「審 abc1234」 done
+    // --proof "abc1234 給過" on that card: done, not a review, not refused (kit-rs alone)
     let p = td.join("wstate");
     g::rm_rf(&p);
     g::cp_r(&s0, &p);
@@ -902,24 +903,38 @@ pub fn run(t: &mut Ctx) {
     std::fs::write(&c7f, format!("{}{}\tset\tdev\tt7\t{h64}\tsent\trsm:{}\n", rd(&c7f), tt(68), files.join("審.html").display())).unwrap();
     let nrev = || grep_c(&rd(&p.join("notes/tasks/events.tsv")), "	review	");
     t.w(&files.join("審.html"), "y");
-    let ch = exec(&rs, &["task", "say", "7", &format!("{} 給過", &h64[..8])], &files, &e, None);
+    let ch = exec(&rs, &["task", "say", "7", &format!("{} 給過", &h64[..16])], &files, &e, None);
     let nch = nrev();
+    let ad = exec(&rs, &["task", "act", "7", "審 abc1234", "--agent", "t8"], &files, &e, None);
+    let ak = String::from_utf8_lossy(&ad.out).split("記下行動 #").nth(1).map(|x| x.chars().take_while(char::is_ascii_digit).collect::<String>()).unwrap_or_default();
+    let mv = exec(&rs, &["task", "act", "7", &ak, "done", "--proof", &format!("{} 給過", &h64[..16])], &files, &e, None);
+    let own = exec(&rs, &["task", "act", "7", &ak, "done", "--proof", "abc1234 給過"], &files, &e, None);
+    let (mvo, owo) = (String::from_utf8_lossy(&mv.out).to_string() + &String::from_utf8_lossy(&mv.err), String::from_utf8_lossy(&own.out).to_string());
+    let nown = nrev();
     t.w(&files.join("審.html"), "x");
     let wr = exec(&rs, &["task", "say", "7", "deadbeef12 給過"], &files, &e, None);
-    exec(&rs, &["task", "say", "7", &format!("{} 給過", &h64[..7])], &files, &e, None);
+    exec(&rs, &["task", "say", "7", &format!("{} 給過", &h64[..15])], &files, &e, None);
     let n7 = nrev();
-    exec(&rs, &["task", "say", "7", &format!("{} 給過", &h64[..8])], &files, &e, None);
+    exec(&rs, &["task", "say", "7", &format!("{} 給過", &h64[..16])], &files, &e, None);
     let (ev7, c7) = (rd(&p.join("notes/tasks/events.tsv")), rd(&c7f));
     let (cho, wro) = (String::from_utf8_lossy(&ch.out).to_string(), String::from_utf8_lossy(&wr.out).to_string());
     t.check(
-        "a review key of 64 (a file's sha256): 7 hex do not meet it, 8 do; a 給過 of another sha, or of the file changed since it was sent: refused, which sha is which said (#275)",
+        "a review key of 64 (a file's sha256): 15 hex do not meet it, 16 do; a 給過 of another sha, or of the file changed since it was sent: refused, which sha is which said; the reviewer's own 審 <commit> done --proof \"<commit> 給過\" there: done, no review (#275)",
         nch == 0
+            && !ak.is_empty()
+            && mv.rc != 0
+            && mvo.contains("送審後改過了")
+            && mvo.contains(&format!("（行動 #{ak} 沒標做完）"))
+            && own.rc == 0
+            && owo.contains(&format!("行動 #{ak} 做完了"))
+            && owo.contains("只標做完，沒記成審查")
+            && nown == 0
             && cho.contains(&format!("審.html 送審後改過了：送審時 sha256 {}…，現在 ", &h64[..8]))
             && wro.contains(&format!("給過的 deadbeef 對不上卡上在等審的 sha（行動 #1 等 {}，審.html 送審時的 sha256）", &h64[..8]))
             && n7 == 0
-            && grep(&ev7, &format!("	review	{h64}	ok	{} 給過	qa	t8	", &h64[..8]))
-            && grep(&c7, &format!("	met	qa	t8	{} 給過	1|ok$", &h64[..8])),
-        &[&cho, &wro, &ev7, &c7],
+            && grep(&ev7, &format!("	review	{h64}	ok	{} 給過	qa	t8	", &h64[..16]))
+            && grep(&c7, &format!("	met	qa	t8	{} 給過	1|ok$", &h64[..16])),
+        &[&cho, &wro, &mvo, &owo, &ev7, &c7],
     );
     t.check(
         "the shots copied, the proof warnings kept, the nested act from 等 home/t5 審",

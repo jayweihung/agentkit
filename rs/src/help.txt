@@ -76,7 +76,7 @@ kit - 管理 AI 寫程式工具的 rule、skill、MCP 和 agent
                                     ci:<sha>@next：CI 重跑同一個 sha，只等下一次結果（之前的紅綠不算）
                                     ci:pr/<號碼>@<sha>（或 ci:pr/<owner>/<repo>/<號碼>@<sha>；短的用這個資料夾的 GitHub repo）：GitHub 上那個 PR 的 checks 全綠（巡邏用 gh 去查）；
                                     有紅的記 fail、叫醒；PR 的 head 不是 <sha> 了：叫醒但繼續等
-                                    review:<檔案>：記下檔案的 sha256；審查格回「<前 8 碼以上> 給過」才算，sha 對不上或檔案送審後改了會擋下
+                                    review:<檔案>：記下檔案的 sha256；審查格回「<前 16 碼以上> 給過」才算，給過的是送審過的舊版或檔案送審後改了會擋下
   kit task act <編號> <行動編號> done --proof "跑了什麼、看到什麼" [--shot 圖檔]... [--json]
                                     行動做完了（--proof 一定要給，附證據）：等它的行動（沒有別的要等了）會被叫醒
   kit task act <編號> <行動編號> --text "新的文字" [--json]

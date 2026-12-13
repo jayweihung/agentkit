@@ -212,9 +212,10 @@ pub fn run(t: &mut Ctx) {
     // (#275: where the file is kept after it, this machine's)
     let set_sent = |l: &str| l.find("\tset\t").is_some_and(|i| l.contains(&format!("\t{h}\tsent\t")) && l.ends_with("/a.html") && l.find(&format!("\t{h}\t")).is_some_and(|j| j >= i + 5));
     b.s(&rd(&c3).lines().filter(|l| set_sent(l)).count().to_string());
-    b.s(&grep_c(&rd(&c3), &format!("回「{} 給過」", &h[..8])).to_string());
+    b.s(&grep_c(&rd(&c3), &format!("回「{} 給過」", &h[..16])).to_string());
     kt(t, "t9", &["task", "say", "3", "給過"]);
-    kt(t, "t9", &["task", "say", "3", &format!("{} 給過", &h[..8])]);
+    kt(t, "t9", &["task", "say", "3", &format!("{} 給過", &h[..8])]); // (#275: 8 of a file's sha256 too few)
+    kt(t, "t9", &["task", "say", "3", &format!("{} 給過", &h[..16])]);
     kt(t, "t9", &["task", "say", "3", &format!("{h} 給過")]);
     for l in met6(&c3, "3") {
         b.s(&l);
@@ -241,7 +242,7 @@ pub fn run(t: &mut Ctx) {
     let ea1 = b.get();
     let ea0 = "1\nreply: 0\n1 2|done\n2 1|done\nno card: refused\n2 1|done\n2 2|drop\n2 3|done\nno file: refused\n1\n1\n3 1|ok\nno msg ok ok ok ok ";
     t.check(
-        "--wait act:<card>#<action> (act:#K this card): 等 #N 行動 k 做完; a reply does not meet it, its done (done) or drop (drop) does, one done before the wait now; no such action: refused; --wait review:<file>: its whole sha256 sent on the card, a 給過 naming 8 or more of it passes (#275); 要你按 with only a page: refused, --by-hand, --step --open, choices, 要你看: posted",
+        "--wait act:<card>#<action> (act:#K this card): 等 #N 行動 k 做完; a reply does not meet it, its done (done) or drop (drop) does, one done before the wait now; no such action: refused; --wait review:<file>: its whole sha256 sent on the card, a 給過 naming 16 or more of it passes (#275); 要你按 with only a page: refused, --by-hand, --step --open, choices, 要你看: posted",
         same(&ea1, ea0),
         &[&ea1],
     );
