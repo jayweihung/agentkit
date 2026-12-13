@@ -486,6 +486,16 @@ pub fn run(t: &mut Ctx) {
         pw.len() == 8 && pw.iter().any(|l| l.split('\t').nth(4) == Some("測過") && l.contains("只寫一句話不算驗證")),
         &[&pwj],
     );
+    // KIT_AUTODONE (kit's own marks): let through, still counted as autodone (t1h on 55f90d1)
+    t.env("KIT_AUTODONE", "1");
+    let ad = t.kit(&["task", "act", &v, "1", "done", "--proof", "測過"]);
+    t.unenv("KIT_AUTODONE");
+    let pa: Vec<String> = file_lines(&td.join("proof-warn.tsv")).into_iter().filter(|l| l.split('\t').nth(1) == Some(v.as_str())).collect();
+    t.check(
+        "task act K done --proof short of evidence, KIT_AUTODONE=1: let through, still a line in proof-warn.tsv, its what autodone：…",
+        ad.rc == 0 && pa.len() == 9 && pa.last().is_some_and(|l| l.split('\t').nth(3).is_some_and(|w| w.starts_with("autodone：") && w.contains("只寫一句話不算驗證")) && l.ends_with("\t測過")),
+        &[&ad, &pa.join("\n")],
+    );
 
     // ---------- kit pending add --default C [--after 24h]: no one answers by then, kit answers it (from auto); patrol and stopcheck --hook look (kit 0.32.11, kit api 1.57) ----------
     let pd2 = x.conf.join("notes/pending");

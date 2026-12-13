@@ -21,6 +21,7 @@
 - **`kit run`、`kit open claude --agent`（沒有 `--tab`）不再問「要不要加這個資料夾」（#432）**：agent 的 skill 改放在開 Claude 的資料夾裡（`.kit-run.XXXXXX`，權限 0700，裡面的 `.gitignore` 讓 git 看不到它），Claude 已經信任那個資料夾，不會再跳「Adding a new directory」；Claude 結束就刪掉。提示和 MCP 設定（可能有 token）照舊放在 `$TMPDIR`，不會進專案資料夾（專案在雲端同步的資料夾裡也不會被傳上去）。在家目錄開、或那個資料夾寫不進去時，照舊放在 `$TMPDIR`。Codex、omp 照舊。
 - **`kit tab rm` 把 kit 給 `~/agents/<分頁>` 的信任收回（#425）**：分頁清掉時（`kit tab rm`、`kit tab keep`），`~/.claude.json` 裡 kit 替這個資料夾加的信任改回原來的樣子（原本沒有就拿掉）；資料夾還在時 kit 記的「這是 kit 建的」留著，同名再開會再給信任，資料夾不在了才清掉；你自己設的別的資料夾不動。Windows 沒有權限和擁有者可以比，只看是不是 kit 建的、不是捷徑。
 - **`--proof` 證據不夠，改成擋下（#79）**：`kit task act N K done`、`kit task done N` 的 `--proof` 只寫一句話、寫到的檔案找不到、寫到的 commit CI 是紅的或還在跑，原本只印「提醒（之後會擋下）」還是記成做完；現在直接擋下（`usage`，結束碼 1），沒記成做完，照它說的補上證據再標。被擋的照樣記一行到 `notes/tasks/proof-warn.tsv`。kit 自己標的做完（巡邏自動收卡、目標數字回到上限內自動結卡、站長驗收通過、CI 全綠標掉行動）不擋。別台的檔寫在機器名字後面就好（`home ~/x`、`home 的 ~/x`、`home /x`、`home:~/x`，機器是 kit 認得的：`hc machine ls`、別台的格），這台不再去找它。
+- **kit 自己標做完時證據不夠也記一筆（#79）**：`KIT_AUTODONE=1`（巡邏、站長驗收、CI 綠的自動標記）照舊不擋，但在 `notes/tasks/proof-warn.tsv` 記一行，原因前面寫 `autodone：`，有人拿這個環境變數繞過證據檢查看得到。
 
 ## 0.32.53（2026-12-14）
 

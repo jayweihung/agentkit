@@ -2636,18 +2636,20 @@ impl<'a> Run<'a> {
     fn proof_no(&self, m: B) -> R<()> {
         // shortcut: kit's own marks (patrol autodone, a goal back under, jay's 驗收, CI green for an action) say what kit saw, not
         // an agent's claim: not refused; an env anyone can set, move it in-process if agents start using it
-        if env("KIT_AUTODONE") == b"1" {
-            return Ok(());
-        }
+        // (t1h on 55f90d1) still counted, as autodone: who gets by with it is seen
+        let auto = env("KIT_AUTODONE") == b"1";
         let mut tab = env("KIT_TAB");
         if tab.is_empty() {
             tab = env("HC_TERMINAL_ID");
         }
         let tn = if self.tn.is_empty() { self.p1.clone() } else { self.tn.clone() };
         let pl: B = self.pf.iter().map(|&c| if c == b'\t' || c == b'\n' { b' ' } else { c }).collect();
-        let l: B = bb!(n(self.sh.now()), "\t", tn, "\t", tab, "\t", m, "\t", pl, "\n").into_iter().filter(|&c| c != b'\r').collect();
+        let l: B = bb!(n(self.sh.now()), "\t", tn, "\t", tab, "\t", if auto { "autodone：" } else { "" }, m, "\t", pl, "\n").into_iter().filter(|&c| c != b'\r').collect();
         use std::io::Write as _;
         let _ = std::fs::OpenOptions::new().append(true).create(true).open(self.td.join("proof-warn.tsv")).and_then(|mut f| f.write_all(&l));
+        if auto {
+            return Ok(());
+        }
         die("usage", m)
     }
     /// far_machine W : W is another machine kit knows (tabs/.far's, hc machine ls): a path after it is that machine's file (#79)
