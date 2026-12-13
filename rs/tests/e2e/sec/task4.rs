@@ -335,7 +335,7 @@ pub fn run(t: &mut Ctx) {
     );
     let (ca, cb) = (new_id(t, &["收卡留題甲"]), new_id(t, &["收卡留題乙"]));
     t.kit(&["pending", "add", "--keep", "--id", "c377a", "--task", &ca, "要你同意：放行"]);
-    t.kit(&["pending", "add", "--keep", "--id", "c377b", "--task", &ca, "要你同意：別的"]);
+    t.kit(&["pending", "add", "--keep", "--id", "c377b", "--task", &ca, "要你決定：別的"]);
     tk(t, &["act", &cb, "等放行", "--wait", "ask:c377a"]);
     let d3 = tk(t, &["done", &ca, "x", "--proof", "#1"]);
     t.check(
