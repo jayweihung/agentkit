@@ -988,6 +988,24 @@ pub fn run(t: &mut Ctx) {
         oc.lines().any(|l| l == "== rc 0") && oc.contains("kit：已更新到 0.1.1") && oc.lines().any(|l| l == " M unix/install.sh") && !x.kl.join("install.new.sh").exists(),
         &[&oc],
     );
+    // (#370) self_update_approvals／self_update_signers: kit itself only from signed versions (the sources as they are)
+    fn self_only(x: &Sec) {
+        edit_lines(&x.c.join("machine.yaml"), |l| if l.starts_with("approvals: ") || l.starts_with("signers: ") { format!("self_update_{l}") } else { l.to_string() });
+    }
+    fn self_signed(x: &mut Sec, t: &Ctx) {
+        signed(x, t);
+        self_only(x);
+    }
+    fn self_forged(x: &mut Sec, t: &Ctx) {
+        forged(x, t);
+        self_only(x);
+    }
+    let (ss, sf) = (String::from_utf8_lossy(&x.side(t, self_signed)).into_owned(), String::from_utf8_lossy(&x.side(t, self_forged)).into_owned());
+    t.check(
+        "#370: self_update_approvals: self-update goes to the signed commit, its kit-rs checked by the record; a forged list: not updated, exit 1",
+        ss.lines().any(|l| l == "== rc 0") && ss.contains("sha256 對過核准紀錄") && ss.lines().any(|l| l == x.k2) && sf.lines().any(|l| l == "== rc 1") && sf.contains("簽章不對"),
+        &[&ss, &sf],
+    );
     let r = |n: &str| rs.get(n).cloned().unwrap_or_default();
     let has = |n: &str, s: &str| r(n).contains(s);
     let line = |n: &str, s: &str| r(n).lines().any(|l| l == s);

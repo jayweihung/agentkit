@@ -306,6 +306,12 @@ pub fn main() -> i32 {
     if ck.machine.is_file() {
         appr = chomp(ck.yget(&m, b"approvals").join(&b'\n'));
         sign = chomp(ck.yget(&m, b"signers").join(&b'\n'));
+        // (#370) kit itself only from signed versions, its rules' and skills' sources as they are: a name of its own, so an older
+        // kit does not take it for approvals (which holds every source to signed commits)
+        if appr.is_empty() {
+            appr = chomp(ck.yget(&m, b"self_update_approvals").join(&b'\n'));
+            sign = chomp(ck.yget(&m, b"self_update_signers").join(&b'\n'));
+        }
         if ck.src_dirs_pub().is_err() || !ck.err.is_empty() {
             return odd();
         }

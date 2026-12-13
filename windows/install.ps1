@@ -75,10 +75,11 @@ if ($onWindows -and $rsC) {
     $ErrorActionPreference = 'Stop'
 }
 if (-not $Quiet -and $onWindows -and $rsC) {
-    $conf = if ($env:AGENTKIT_CONFIG) { $env:AGENTKIT_CONFIG } else { Join-Path $h '.config\agentkit' }; $my = Join-Path $conf 'machine.yaml'; $ap = ''; $sg = ''
-    if (Test-Path -LiteralPath $my -PathType Leaf) { foreach ($l in [IO.File]::ReadAllLines($my)) { if ($l -cmatch '^[^A-Za-z0-9#]*(approvals|signers)["'']?\s*:(.*)\z') { # (indented, quoted, a space before the colon too; a value not plain or in quotes: not read, stopped)
+    $conf = if ($env:AGENTKIT_CONFIG) { $env:AGENTKIT_CONFIG } else { Join-Path $h '.config\agentkit' }; $my = Join-Path $conf 'machine.yaml'; $ap = ''; $sg = ''; $sap = ''; $ssg = ''
+    if (Test-Path -LiteralPath $my -PathType Leaf) { foreach ($l in [IO.File]::ReadAllLines($my)) { if ($l -cmatch '^[^A-Za-z0-9#]*((?:self_update_)?(?:approvals|signers))["'']?\s*:(.*)\z') { # (indented, quoted, a space before the colon too; a value not plain or in quotes: not read, stopped)
         $k = $Matches[1]; $x = $Matches[2] -replace '\s+#.*\z', ''; $x = $x.Trim(); if ($x -match '^"([^"]*)"\z' -or $x -match "^'([^']*)'\z") { $x = $Matches[1] } elseif ($x -match '^[\[{"''|>&*]') { $x = '' }
-        if (-not $x) { Stop-Rs "machine.yaml 的 $k 讀不出值（那一行寫壞了？）" }; if ($k -ceq 'approvals') { $ap = $x } else { $sg = $x } } } }
+        if (-not $x) { Stop-Rs "machine.yaml 的 $k 讀不出值（那一行寫壞了？）" }; if ($k -ceq 'approvals') { $ap = $x } elseif ($k -ceq 'signers') { $sg = $x } elseif ($k -ceq 'self_update_approvals') { $sap = $x } else { $ssg = $x } } } }
+    if (-not $ap) { $ap = $sap; $sg = $ssg }   # (#370) kit itself only from signed versions, the sources as they are
     $ErrorActionPreference = 'Continue'
     $has = "$(git "--git-dir=$g" show refs/heads/kit-rs:COMMIT 2>$null)".Trim()
     if ($env:PROCESSOR_ARCHITECTURE -cne 'AMD64' -and $env:PROCESSOR_ARCHITEW6432 -cne 'AMD64') { $rsWhy = "這台（Windows $($env:PROCESSOR_ARCHITECTURE)）沒有 kit-rs" }

@@ -11,6 +11,7 @@
 - **等站長卻沒掛題的行動，巡邏提醒去掛題（#365）**：行動等 `on:jay-…`、或寫著「等站長」卻不是等一個題，站長的清單上看不到。`kit office patrol` 告訴那一格一次：`kit pending add "要你同意：…" --task <卡>`，行動改 `--wait ask:<題>`。
 - **行動做完了、它等的題還掛著，巡邏提醒一次（#365）**：卡上的行動做完了，它 `--wait ask:<題>` 等的題還在站長的清單上、也沒有別的行動在等，`kit office patrol` 告訴那一格一次（同一格的合成一則）：不用答了就 `kit pending done <題>`。
 - **沒設核准名單時，審查、資安、root 也不照格自己綁的角色派（#385）**：`office.conf` 沒有 `approvers=` 時，`--agent reviewer|security|server-root` 一樣不送給自己綁了這個名字的格，說「沒設核准名單」，要給就寫那格的位址。
+- **kit 本身只換到簽過的版本，規則和技能照常同步（#370）**：`machine.yaml` 寫 `self_update_approvals: <核准紀錄>` 和 `self_update_signers: <allowed_signers 檔>`，`kit self-update`、`install.sh`、`install.ps1` 只裝核准紀錄裡、簽章對、序號沒變舊的那一版，kit-rs 的 sha256 也照紀錄核；抓不到紀錄就維持原版、結束碼 1。跟 `approvals:` 不同，規則、技能的來源照舊跟 git 走，各格 `kit push` 的規則不用簽也同步得到。用另一個名字，舊版 kit 讀到不會當成整套核准。
 - **機器人開的 PR 紅了、沒人在等，交給那個頻道的管線格（#365）**：`kit event … fail --by <開 PR 的帳號>`，帳號結尾是 `[bot]`、`office.conf` 有 `channel.<頻道>.pipeline=<格>` 時，開的卡交給那一格，不給主管；沒寫或是人開的照舊給主管。
 - **事件沒人等時，名字很像的只列 3 個（#377）**：`kit event on <名字>` 沒有行動在等時，列出名字很像、正在等的最多 3 個，再寫共幾個，不再一長串。
 - **Mac 上擋編譯和長測試時，說小測試也要包（#377）**：hook 看不出一個測試跑多久，幾秒的也要包 `lockf … taskpolicy -b`；說明裡補一句，鎖被占著就加 `-t 60`。
