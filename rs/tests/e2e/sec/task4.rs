@@ -333,6 +333,16 @@ pub fn run(t: &mut Ctx) {
         d1.rc != 0 && d1.has("站長在卡上要求過：「帳務也要對好」") && e1 && d2.rc == 0 && d2.has("跟著收了：c152a") && !gp.join("c152a").exists() && gp.join("c152v").exists(),
         &[&d1, &d2],
     );
+    let (ca, cb) = (new_id(t, &["收卡留題甲"]), new_id(t, &["收卡留題乙"]));
+    t.kit(&["pending", "add", "--keep", "--id", "c377a", "--task", &ca, "要你同意：放行"]);
+    t.kit(&["pending", "add", "--keep", "--id", "c377b", "--task", &ca, "要你同意：別的"]);
+    tk(t, &["act", &cb, "等放行", "--wait", "ask:c377a"]);
+    let d3 = tk(t, &["done", &ca, "x", "--proof", "#1"]);
+    t.check(
+        "task done: a question another open card's action waits for (--wait ask:K) stays, said; the rest go (#377 action 49: #152's close took allow-agentkit-library from #377)",
+        d3.rc == 0 && d3.has(&format!("別張卡還在等的題留著：c377a（#{cb} 在等）")) && d3.has("跟著收了：c377b") && gp.join("c377a").exists() && !gp.join("c377b").exists(),
+        &[&d3],
+    );
     t.kit(&["pending", "add", "--no-task", "t", "--keep", "--id", "a152a", "要你同意：甲"]);
     t.env("KIT_TAB", "t77");
     let a1 = t.kit(&["pending", "add", "--no-task", "t", "--keep", "--id", "a152b", "要你同意：乙"]);

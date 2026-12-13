@@ -4301,8 +4301,37 @@ impl<'a> Run<'a> {
         asks.sort();
         asks.dedup();
         let mut yq: Vec<B> = Vec::new();
+        // (#377 action 49) a question another open card's action still waits for stays (#152's close took allow-agentkit-library from #377)
+        let waited: Vec<(B, B)> = if env("KIT_RS_AS_BASH").is_empty() {
+            let mut v = Vec::new();
+            for (id, data) in (crate::Kit { conf: self.sh.conf.clone(), now: 0.0 }).task_files() {
+                if id == self.tn || lines(&data).any(|l| l.split(|&c| c == b'\t').nth(1) == Some(b"done")) {
+                    continue;
+                }
+                let mut last: Vec<(B, B)> = Vec::new(); // action → its latest wait
+                for l in lines(&data) {
+                    let f: Vec<&[u8]> = l.split(|&c| c == b'\t').collect();
+                    if fd(&f, 1) == b"wait" {
+                        let a = fd(&f, 5).split(|&c| c == b'|').next().unwrap_or_default().to_vec();
+                        last.retain(|(x, _)| *x != a);
+                        last.push((a, fd(&f, 4).to_vec()));
+                    } else if fd(&f, 1) == b"actdone" {
+                        last.retain(|(x, _)| x != fd(&f, 5));
+                    }
+                }
+                v.extend(last.into_iter().filter_map(|(_, w)| w.strip_prefix(b"ask:").map(|k| (k.to_vec(), id.clone()))));
+            }
+            v
+        } else {
+            Vec::new()
+        };
+        let mut kept: Vec<B> = Vec::new();
         for k in asks {
             if k.iter().any(|&c| !(c.is_ascii_alphanumeric() || b"._-".contains(&c))) || !self.pd.join(p(&k)).is_file() {
+                continue;
+            }
+            if let Some((_, t)) = waited.iter().find(|(w, _)| *w == k) {
+                kept.push(bb!(k, "（#", t, " 在等）"));
                 continue;
             }
             if Run::new(self.sh, true, true).pending_done(std::slice::from_ref(&k)).is_ok() {
@@ -4338,6 +4367,9 @@ impl<'a> Run<'a> {
         }
         if !yq.is_empty() {
             self.say(bb!("卡上還沒回的題跟著收了：", yq.join("、".as_bytes())));
+        }
+        if !kept.is_empty() {
+            self.say(bb!("別張卡還在等的題留著：", kept.join("、".as_bytes())));
         }
         Ok(())
     }

@@ -8,6 +8,7 @@
 
 更新後要做：`kit self-update`、`kit sync`（Mac、Linux、Windows）。Windows 上開著的 Codex、omp 要關掉重開（它們的 hook 還叫舊的 `lib\kit.ps1`，`kit sync` 改寫後才叫 `kit.cmd`），Codex 會再問一次要不要信任 kit 的 hook（在 Codex 裡 `/hooks` 按信任）。
 
+- **收卡不再收掉別張卡在等的題（#377）**：`kit task done` 收卡時，卡上沒回的題如果還有別張開著的卡有行動在等（`--wait ask:<題>`），那題留著，並說是哪張卡在等；其他沒回的題照舊跟著收。
 - **審查、資安、root 的角色只照核准名單派（#385）**：`--agent reviewer|security|server-root` 只送到 home 上 root 管的核准名單寫的那一格；名單上沒有、讀不到名單，不改送給自己綁了這個角色的格；名單上同一個角色有兩格也不送。三種都會說為什麼，要給就寫那格的位址。
 - **照角色找得到別台的格（#385）**：`kit office patrol` 每 10 分鐘記下別台每一格是哪個 agent（`tabs/.far`）。之後 `--agent reviewer`、`--to home/reviewer` 這種寫角色名字的，會送到它現在那格；別台的格關掉、同一個 agent 開在新的一格時，寫著舊位址的行動和訊息也送到新的。要先在那一格跑過 `kit tab bind <agent>`（`kit open --agent` 開的本來就有）。核准名單（`approvers=`）上有的角色例外：只送到名單寫的那一格，別格自稱也不算。
 - **同一格不再有兩個位址（#385）**：`<主機名>/<格>` 和 `office.conf` 的 `<machine=>/<格>` 都算這台的那一格。
