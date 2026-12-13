@@ -9,6 +9,7 @@
 更新後要做：`kit self-update`、`kit sync`（Mac、Linux、Windows）。Windows 上開著的 Codex、omp 要關掉重開（它們的 hook 還叫舊的 `lib\kit.ps1`，`kit sync` 改寫後才叫 `kit.cmd`），Codex 會再問一次要不要信任 kit 的 hook（在 Codex 裡 `/hooks` 按信任）。
 
 - **格關掉、換了位址重開，寄到舊位址的也送得到（#386）**：`kit tab keep`、`kit tab rm` 收掉一格時記下它是哪個 agent（`tabs/.was`）；之後寫著舊格號的行動、等的事、`kit task say --to <舊格>`、`kit task stopcheck` 都算這個 agent 現在的格，`kit tab show <舊格> --json` 也答現在那格。沒有別格接手時不再排進結束的格裡等：說「沒送到」，並改送主管請他改派。這一版裝上以前就收掉的格沒有記到，要自己在 `tabs/.was` 補一行（`<舊格>`、tab、`<agent>`）。只限同一台：別台的卡上寫的 `<機器>/<舊格>` 不會轉。說明頁的資料夾搬到新格後，任務和等你的題目給的說明頁路徑（`--json` 的 `pages`）也跟著指到現在的位置。
+- **誰能核准什麼，照清單比（#385）**：`office.conf` 設 `approvers=[<機器>:]<檔>` 後，kit 記卡上的「<sha> 給過」前先看那份清單（每行 `<機器>/<格> <角色> <能核准什麼>,…`；能核准的是卡的頻道，整份檔的 64 碼 sha 算 `setup`）。清單上沒有的格、沒列那個頻道的格、跟送審的格同一個角色、或別的審查格在同一個行動說過要改還沒收掉，都不算，並說是哪一點。沒人列的頻道照舊；沒設 `approvers=` 的照舊。清單在別台時用 `hc file read` 讀，讀不到就用上次的副本。只防認錯，不防冒充：格的位址是自己報的。
 - **頻道併進另一個，舊名字還能用（#385）**：`kit channel set <舊頻道> --to <頻道>`（`office.conf` 的 `channel.<舊>.to=`）。之後 `kit task new --channel`、`kit task set N channel`、`kit channel say`／`join`／`leave` 寫舊名字都算新的，並說一句；`kit channel list` 和 `kit status` 的 `channels` 不再列舊的，它做完的任務數算在新的。舊頻道還有沒做完的任務時不給併；`--to -` 取消。`kit channel show <舊>` 照舊看得到以前的訊息。
 - **`tests/run.sh` 拿掉了（#372）**：kit 的測試直接跑 Rust 寫的 runner：`cd rs && cargo test -r --test e2e -- [參數]`（`--changed`、`--list`、段名、`-j N` 照舊）；CI 已經直接叫它。
 - **`kit sync`、`add`、`rm` 從 agent 的格裡跑時，`/reload-plugins` 真的會執行（#377）**：以前它用那一格的身分送，Herdr 把它包成「某格傳來的訊息」，收到的 agent 只看到一段文字、不會重新載入，每格還多一輪對話。現在照 Kit 面板的做法、不帶格的身分送，直接打進輸入列。

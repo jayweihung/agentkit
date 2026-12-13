@@ -2927,6 +2927,12 @@ impl<'a> Run<'a> {
         if !self.reviewer_ok(who, &k, &o) {
             return bb!("沒記成審查：", speaker, " 不是審查的格（office.conf 的 reviewer=、reviewer.backup=，或卡上「審…」的行動派給的格），或是在等這個審查的人");
         }
+        if res == b"ok" {
+            let no = self.not_approver(who, &k, &o);
+            if !no.is_empty() {
+                return bb!("沒記成審查：", no);
+            }
+        }
         if !self.event(&[b"review", &k, res, b"--note", &office_cut(tx, 200)], &[("QUIET", b"1"), ("KIT_EVENT_CARD", &self.tn), ("KIT_EVENT_FROM", speaker)]) {
             return B::new();
         }
@@ -2957,6 +2963,68 @@ impl<'a> Run<'a> {
         ok.extend(tabs);
         ok.extend(self.task_open().into_iter().filter(|x| !x.2.starts_with(b"review:") && (x.3.starts_with("審".as_bytes()) || x.3.starts_with("再審".as_bytes()))).map(|x| x.1));
         ok.iter().any(|x| same(x))
+    }
+    /// (#385) why WHO's pass of K does not count by the list of who may approve what, office.conf approvers=[MACHINE:]FILE, each line
+    /// 「<machine>/<tab> <role> <what>,<what>」: what = a card's channel, or setup (a file's whole sha256). Not set, or nobody listed
+    /// for what this is: "", as before. Keeps a wrong cell out by mistake, not one that lies about its name (a cell names itself).
+    fn not_approver(&self, who: &[B], k: &[u8], o: &[(i64, B, B, B)]) -> B {
+        let at = self.sh.office_get("approvers");
+        if at.is_empty() {
+            return B::new();
+        }
+        let copy = self.sh.conf.join("cache/approvers");
+        let (m, f) = match at.iter().position(|&c| c == b':') {
+            Some(p) => (&at[..p], &at[p + 1..]),
+            None => (&b""[..], &at[..]),
+        };
+        let mine = self.sh.this_machine();
+        let d = if m.is_empty() || m == mine.as_slice() {
+            std::fs::read(std::path::Path::new(&*s(f))).ok()
+        } else {
+            let (ok, out, _) = self.sh.hc(&[b"file", b"read", b"--on", m, f]);
+            if ok && !out.is_empty() {
+                let _ = std::fs::create_dir_all(self.sh.conf.join("cache"));
+                let _ = std::fs::write(&copy, &out);
+                Some(out)
+            } else {
+                std::fs::read(&copy).ok()
+            }
+        };
+        let Some(d) = d else {
+            return bb!("讀不到核准清單 ", at, "，也沒有上次的副本：等讀得到再說一次「", &k[..k.len().min(8)], " 給過」");
+        };
+        let rows: Vec<Vec<&[u8]>> = lines(&d).map(crate::awk::words).filter(|w| w.len() >= 3 && !w[0].starts_with(b"#")).collect();
+        let what = if k.len() == 64 { b"setup".to_vec() } else { self.chan() };
+        let may = |w: &[&[u8]]| w[2].split(|&c| c == b',').any(|x| x == what.as_slice());
+        if what.is_empty() || !rows.iter().any(|w| may(w)) {
+            return B::new();
+        }
+        // the whole 「machine/tab」, never the name or a part of it
+        let full = |x: &B| if x.is_empty() || far_tab(x) { x.clone() } else { bb!(mine, "/", self.sh.agent_tab(x).unwrap_or_else(|| x.clone())) };
+        let me = who.iter().find(|x| !x.is_empty()).map(full).unwrap_or_default();
+        let Some(r) = rows.iter().find(|w| w[0] == me.as_slice()) else {
+            return bb!(me, " 不在核准清單（", at, "）上");
+        };
+        if !may(r) {
+            return bb!(me, " 在核准清單上只能核准 ", r[2], "，這件是 ", what);
+        }
+        let rk = bb!("review:", k);
+        let d = self.data();
+        for x in o.iter().filter(|x| x.2 == rk) {
+            let by = full(&x.1);
+            if rows.iter().any(|w| w[0] == by.as_slice() && w[1] == r[1]) {
+                return bb!("送審的 ", by, " 跟 ", me, " 是同一個角色（", r[1], "），要別的角色審");
+            }
+            // a listed cell's 要改 on this action stands until that cell passes it
+            let last = lines(&d).map(|l| fields(l).0).filter(|f| fd(f, 1) == b"met" && fd(f, 5).split(|&c| c == b'|').next() == Some(&n(x.0)[..])).last();
+            if let Some(f) = last.filter(|f| fd(f, 5).ends_with(b"|fail")) {
+                let by = full(&fd(&f, 3).to_vec());
+                if by != me && rows.iter().any(|w| w[0] == by.as_slice()) {
+                    return bb!(by, " 在行動 ", n(x.0), " 說過要改，還沒收掉：要它自己說給過");
+                }
+            }
+        }
+        B::new()
     }
     /// task_say_act : what was said waits for or asks a cell (等 <它> 審|回、請 <它>、給 <它> 審) with no open action here: an action for it
     fn say_act(&self, tx: &[u8]) -> Option<(B, i64)> {

@@ -200,6 +200,51 @@ pub fn run(t: &mut Ctx) {
         &[&n1, &n2],
     );
 
+    // #385: office.conf approvers= (who may approve what): a pass counts only from a cell listed for the card's channel (a file's
+    // sha256: setup), not from its author's role, not over another listed cell's 要改; a channel nobody is listed for: as before
+    fresh(t, &rv);
+    let list = rv.join("conf/approvers.txt");
+    t.w(&list, "# who role what\nm1/t6 reviewer setup,herdr\nm1/t7 security setup,herdr\nm1/t8 reviewer qt-app\nm1/t9 reviewer herdr\n");
+    t.w(&rv.join("conf/office.conf"), &format!("machine=m1\nreviewer=t6\napprovers={}\nchannel.herdr.agents=t3\nchannel.qt-app.agents=t3\nchannel.jay.agents=t3\n", list.display()));
+    let file = "ab".repeat(32);
+    for (i, (ch, w, by)) in [("herdr", "abcdef1234", "t3"), ("herdr", "abcdef1234", "t9"), ("qt-app", &file, "t3"), ("jay", "abcdef1234", "t3"), ("herdr", "abcdef1234", "t3")].into_iter().enumerate() {
+        let i = (i + 1).to_string();
+        as_(t, "KIT_TAB", by, &["task", "new", &format!("單 {i}"), "--channel", ch]);
+        as_(t, "KIT_TAB", by, &["task", "act", &i, "送審", "--wait", &format!("review:{w}")]);
+        for c in ["t4", "t7", "t8"] {
+            as_(t, "KIT_TAB", by, &["task", "act", &i, "審", "--agent", c]);
+        }
+    }
+    let mut ap: Vec<String> = Vec::new();
+    for (c, i, x) in [
+        ("t4", "1", "abcdef12 給過"),
+        ("t8", "1", "abcdef12 給過"),
+        ("t6", "2", "abcdef12 給過"),
+        ("t8", "3", &format!("{file} 給過")),
+        ("t4", "4", "abcdef12 給過"),
+        ("t7", "1", "abcdef12 要改：少一個測試"),
+    ] {
+        ap.push(both(t, c, &["task", "say", i, x]));
+    }
+    as_(t, "KIT_TAB", "t3", &["task", "act", "1", "1", "--wait", "review:bbbbbb1234"]);
+    ap.push(both(t, "t6", &["task", "say", "1", "bbbbbb12 給過"]));
+    ap.push(both(t, "t7", &["task", "say", "1", "bbbbbb12 給過"]));
+    std::fs::remove_file(&list).unwrap();
+    ap.push(both(t, "t6", &["task", "say", "5", "abcdef12 給過"]));
+    let ap: Vec<String> = ap.iter().flat_map(|o| o.lines()).filter(|l| l.contains("記成審查") || l.starts_with("記下審查")).map(str::to_string).collect();
+    let want = [
+        format!("沒記成審查：m1/t4 不在核准清單（{}）上", list.display()),
+        "沒記成審查：m1/t8 在核准清單上只能核准 qt-app，這件是 herdr".into(),
+        "沒記成審查：送審的 m1/t9 跟 m1/t6 是同一個角色（reviewer），要別的角色審".into(),
+        "沒記成審查：m1/t8 在核准清單上只能核准 qt-app，這件是 setup".into(),
+        "記下審查：abcdef12 給過 → 叫醒 t3（行動 1）".into(),
+        "記下審查：abcdef12 要改 → 叫醒 t3（行動 1）".into(),
+        "沒記成審查：m1/t7 在行動 1 說過要改，還沒收掉：要它自己說給過".into(),
+        "記下審查：bbbbbb12 給過 → 叫醒 t3（行動 1）".into(),
+        format!("沒記成審查：讀不到核准清單 {}，也沒有上次的副本：等讀得到再說一次「abcdef12 給過」", list.display()),
+    ];
+    t.check("approvers= : who may approve what; not the author's role, not over another's 要改 (#385)", ap == want, &[&ap.join("\n")]);
+
     // 「<sha> 給過（…），對。不過請確認」 ok (#305: 不過 is "but"); 「<sha> 看了，還不過」 fail; a question, waited for, asked for, 給過前, 不會給過: no verdict
     fresh(t, &rv);
     for i in 1..=8 {
