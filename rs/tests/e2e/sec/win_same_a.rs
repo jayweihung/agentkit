@@ -18,6 +18,19 @@ fn digits_out(s: &str, key: &str) -> String {
     }
     r + s
 }
+/// the days in every "N 天前" out: they grow a day each day (decisions.log's times are fixed, signed)
+fn days_out(s: &str) -> String {
+    let v: Vec<&str> = s.split(" 天前").collect();
+    let mut r = String::new();
+    for (i, p) in v.iter().enumerate() {
+        let k = p.trim_end_matches(|c: char| c.is_ascii_digit());
+        r += k;
+        if i + 1 < v.len() {
+            r += if k.len() < p.len() { "N 天前" } else { " 天前" };
+        }
+    }
+    r
+}
 /// kit status --json: when, the hash of it all (its paths are this run's) out
 fn status(t: &mut Ctx, label: &str, args: &[&str]) {
     let mut o = t.kit2(args);
@@ -168,13 +181,17 @@ pub fn run(t: &mut Ctx) {
     let cwd = d.join("cwd");
     std::fs::create_dir_all(&cwd).unwrap();
     t.cd(&cwd);
-    go(t, "decisions verify --pub", &[v[0], v[1], "--pub", spub]);
+    let mut o = t.kit2(&[v[0], v[1], "--pub", spub]);
+    o.out = days_out(&o.out);
+    same(t, "decisions verify --pub", &o, "");
     go(t, "decisions verify --pub --json", &[v[0], v[1], "--pub", spub, "--json"]);
     go(t, "decisions verify: no key", &v);
     let pf = h.join(".config/herdr-app/sign/pub.txt");
     t.w(&pf, format!("{spub}\r\n"));
     go(t, "decisions verify: pub.txt (not pinned)", &[v[0], v[1], "--json"]);
-    go(t, "decisions verify --pub @file", &[v[0], v[1], "--pub", &format!("@{}", s(&pf))]);
+    let mut o = t.kit2(&[v[0], v[1], "--pub", &format!("@{}", s(&pf))]);
+    o.out = days_out(&o.out);
+    same(t, "decisions verify --pub @file", &o, "");
     go(t, "decisions verify: a key not on the curve", &[v[0], v[1], "--pub", &format!("B{}=", "A".repeat(86)), "--json"]);
     for w in [&["decisions"][..], &["decisions", "x"], &["decisions", "verify", "--bogus"], &["decisions", "verify", "--pub"], &["decisions", "verify", "--pub", "xyz", "--json"], &["decisions", "verify", "--pub", "@nofile", "--json"], &["decisions", "verify", "--pub", "B*"]] {
         go(t, &format!("decisions: {}", w.join(" ")), w);

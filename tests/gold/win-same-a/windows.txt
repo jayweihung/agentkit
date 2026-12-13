@@ -221,13 +221,13 @@ kit: 沒有這個指令：approve（打 kit help）
 -- after
 
 
-@@gold same: decisions verify --pub 296
+@@gold same: decisions verify --pub 288
 rc 1
 -- out
-簽章不對：s2（371 天前，mac1）q2 → 不買
-沒有簽章：s3（371 天前，mac1）q3 → 好
-簽章不對：s4（371 天前，mac1）q4 → 好
-簽章不對：s5（371 天前，mac1）q5 → 好
+簽章不對：s2（N 天前，mac1）q2 → 不買
+沒有簽章：s3（N 天前，mac1）q3 → 好
+簽章不對：s4（N 天前，mac1）q4 → 好
+簽章不對：s5（N 天前，mac1）q5 → 好
 簽過的決定 5 筆：對 1 筆，不對或沒簽 4 筆
 
 -- err
@@ -245,13 +245,13 @@ rc 1
 -- after
 
 
-@@gold same: decisions verify --pub @file 296
+@@gold same: decisions verify --pub @file 288
 rc 1
 -- out
-簽章不對：s2（371 天前，mac1）q2 → 不買
-沒有簽章：s3（371 天前，mac1）q3 → 好
-簽章不對：s4（371 天前，mac1）q4 → 好
-簽章不對：s5（371 天前，mac1）q5 → 好
+簽章不對：s2（N 天前，mac1）q2 → 不買
+沒有簽章：s3（N 天前，mac1）q3 → 好
+簽章不對：s4（N 天前，mac1）q4 → 好
+簽章不對：s5（N 天前，mac1）q5 → 好
 簽過的決定 5 筆：對 1 筆，不對或沒簽 4 筆
 
 -- err
