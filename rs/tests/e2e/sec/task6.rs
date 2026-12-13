@@ -248,12 +248,22 @@ pub fn run(t: &mut Ctx) {
     // the list's old channel name (channel.X.to=) counts as the new one, as the routing reads it (t10v on 596a2b7)
     fresh(t, &rv);
     t.w(&list, "m1/t6 reviewer setup,herdr\nm1/t8 reviewer orderline\n");
-    t.w(&rv.join("conf/office.conf"), &format!("machine=m1\napprovers={}\nchannel.qt-app.agents=t3\nchannel.orderline.to=qt-app\n", list.display()));
+    t.w(&rv.join("conf/office.conf"), &format!("machine=m1\napprovers={}\nchannel.qt-app.agents=t3\nchannel.orderline.to=qt-app\nchannel.setup.to=qt-app\n", list.display()));
     as_(t, "KIT_TAB", "t3", &["task", "new", "單 1", "--channel", "qt-app"]);
     as_(t, "KIT_TAB", "t3", &["task", "act", "1", "送審", "--wait", "review:abcdef1234"]);
     as_(t, "KIT_TAB", "t3", &["task", "act", "1", "審", "--agent", "t8"]);
     let mv = both(t, "t8", &["task", "say", "1", "abcdef12 給過"]);
-    t.check("approvers= : a list line with the old channel name passes the new channel's card (#385)", mv.lines().any(|l| l == "記下審查：abcdef12 給過 → 叫醒 t3（行動 1）"), &[&mv]);
+    // setup is not a channel: channel.setup.to= moves nothing (t1h on f53a890)
+    let fs = "cd".repeat(32);
+    as_(t, "KIT_TAB", "t3", &["task", "new", "單 2", "--channel", "qt-app"]);
+    as_(t, "KIT_TAB", "t3", &["task", "act", "2", "送審", "--wait", &format!("review:{fs}")]);
+    as_(t, "KIT_TAB", "t3", &["task", "act", "2", "審", "--agent", "t8"]);
+    let su = both(t, "t8", &["task", "say", "2", &format!("{fs} 給過")]);
+    t.check(
+        "approvers= : a list line with the old channel name passes the new channel's card; setup is never moved (#385)",
+        mv.lines().any(|l| l == "記下審查：abcdef12 給過 → 叫醒 t3（行動 1）") && su.lines().any(|l| l == "沒記成審查：m1/t8 在核准清單上只能核准 orderline，這件是 setup"),
+        &[&mv, &su],
+    );
 
     // 「<sha> 給過（…），對。不過請確認」 ok (#305: 不過 is "but"); 「<sha> 看了，還不過」 fail; a question, waited for, asked for, 給過前, 不會給過: no verdict
     fresh(t, &rv);

@@ -3433,7 +3433,7 @@ impl<'a> Run<'a> {
         let rows: Vec<Vec<&[u8]>> = lines(&d).map(crate::awk::words).filter(|w| w.len() >= 3 && !w[0].starts_with(b"#")).collect();
         // old channel names (channel.X.to=) read as the new one on both sides, as the routing does (t10v on 596a2b7)
         let mv = crate::sh::chan_moves(&self.sh.conf);
-        let now = |c: &[u8]| mv.get(c).cloned().unwrap_or_else(|| c.to_vec());
+        let now = |c: &[u8]| crate::sh::chan_now(&mv, c);
         let what = if k.len() == 64 { b"setup".to_vec() } else { now(&self.chan()) };
         let may = |w: &[&[u8]]| w[2].split(|&c| c == b',').any(|x| now(x) == what);
         if what.is_empty() || !rows.iter().any(|w| may(w)) {

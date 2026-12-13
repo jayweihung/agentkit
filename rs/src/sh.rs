@@ -71,6 +71,13 @@ struct Role {
     may: Vec<B>,
 }
 
+/// C as the channel's name now (channel.C.to=); setup is not a channel: never moved, and nothing moved to it (t1h on f53a890)
+pub fn chan_now(mv: &std::collections::BTreeMap<B, B>, c: &[u8]) -> B {
+    match mv.get(c) {
+        Some(t) if c != b"setup" && t.as_slice() != b"setup" => t.clone(),
+        _ => c.to_vec(),
+    }
+}
 /// the channels office.conf says went into another (channel.OLD.to=NEW, kit channel set OLD --to NEW; #385): OLD -> NEW
 pub fn chan_moves(conf: &Path) -> std::collections::BTreeMap<B, B> {
     let d = std::fs::read(conf.join("office.conf")).unwrap_or_default();
@@ -199,7 +206,7 @@ impl Sh {
     }
     /// a channel's name as it is now (one that went into another: that one; channel.OLD.to=NEW)
     fn chan_to(&self, c: &[u8]) -> B {
-        chan_moves(&self.conf).remove(c).unwrap_or_else(|| c.to_vec())
+        chan_now(&chan_moves(&self.conf), c)
     }
     /// role A is on the approvers' list for more than one tab: which one depends on the card's channel
     pub fn many_tabs(&self, a: &[u8]) -> bool {
@@ -227,7 +234,7 @@ impl Sh {
                         role: w[1].to_vec(),
                         tab: self.addr_here(w[0]),
                         at: w[0].to_vec(),
-                        may: w[2].split(|&c| c == b',').filter(|x| !x.is_empty()).map(|x| mv.get(x).cloned().unwrap_or_else(|| x.to_vec())).collect(),
+                        may: w[2].split(|&c| c == b',').filter(|x| !x.is_empty()).map(|x| chan_now(&mv, x)).collect(),
                     })
                     .collect(),
             )
