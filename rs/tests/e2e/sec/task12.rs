@@ -358,4 +358,65 @@ pub fn run(t: &mut Ctx) {
         cn == "set: 0\nempty: refused\nslash: refused\nanother repo: 0\nno --repo: 0\nrunning: 0\n1|ok\npr --repo: refused",
         &[&cn],
     );
+
+    // ---------- #386: a tab closed, its agent opened again in another: what is addressed to the old one goes to the new one ----------
+    let e6 = t.dir().join("ev386");
+    fresh(&e6);
+    let (c6, fh) = (e6.join("conf"), e6.join("hc"));
+    let tab = |t: &Ctx, n: &str, a: &str, pid: &str| t.w(&c6.join("tabs").join(n).join("tab.tsv"), format!("agent\t{a}\npid\t{pid}\n"));
+    t.w(&c6.join("machine.yaml"), "name: here\n");
+    tab(t, "t3", "boss", "0"); // (pid 0: runs, 999999999: not)
+    tab(t, "t20", "dev", "0");
+    tab(t, "t21", "qa", "0");
+    // hc get: t20 and t21 finished; send: logged, queued (a finished one's too, as the real hc does)
+    fake(t, &fh, &format!("#!/bin/sh\ncase \"$*\" in *--help) echo \"--ttl\"; exit 0;; esac\ncase \"$1 $2\" in \"get t20\"|\"get t21\") echo '{{\"finished_ms\":179}}'; exit 0;; \"get \"*) echo '{{\"finished_ms\":null}}'; exit 0;; esac\nprintf '%s\\n' \"$*\" >> \"{}/log\"\necho '{{\"queued\":true}}'\n", fh.display()));
+    sub(t, &x, &c6, &e6.join("w"), false);
+    t.path_first(&[&fh]);
+    kt(t, "t20", &["task", "new", "換格"]);
+    kt(t, "t20", &["task", "take", "1"]);
+    // its page, and its question's: the tab's pages folder is moved to the new tab's below
+    let pd = t.home().join(".config/herdr-app/mods/agent-page/.pages");
+    let pg = pd.join("t20").join("1213-0000-搬家頁.html");
+    t.w(&pg, "<html></html>\n");
+    kt(t, "t20", &["task", "say", "1", "設計稿", "--page", &pg.display().to_string()]);
+    let pa = kt(t, "t20", &["pending", "add", "看稿", "--id", "moved386", "--page", &pg.display().to_string()]);
+    kt(t, "t20", &["task", "act", "1", "自己寫的", "--wait", "on:go386"]);
+    kt(t, "t20", &["task", "act", "1", "寫格號的", "--agent", "t20", "--wait", "on:go386"]);
+    kt(t, "t20", &["task", "act", "1", "沒人接的", "--agent", "t21", "--wait", "on:go386"]);
+    tab(t, "t20", "dev", "999999999");
+    tab(t, "t21", "qa", "999999999");
+    let k1 = t.kit(&["tab", "keep"]);
+    tab(t, "t30", "dev", "0"); // dev again, in t30
+    let sends = |t: &Ctx| -> String { let l = t.read(&fh.join("log")); t.w(&fh.join("log"), ""); l.lines().filter(|l| l.starts_with("send ")).collect::<Vec<_>>().join("\n") };
+    let left = kt(t, "t30", &["task", "stopcheck"]);
+    sends(t);
+    let ev = t.kit(&["event", "on", "go386", "done"]);
+    let s1 = sends(t);
+    let to = |s: &str, tb: &str, w: &str| s.lines().any(|l| l.contains(&format!(" {tb} ")) && l.contains(w));
+    t.check(
+        "#386: the tab closed (kit tab keep), its agent in another: an event wakes the actions it wrote and those given to the old tab id in the new one; one no tab took over: not sent there, said, and told to the supervisor",
+        k1.rc == 0 && to(&s1, "t30", "自己寫的") && to(&s1, "t30", "寫格號的") && !s1.contains(" t20 ") && !s1.contains(" t21 [") && to(&s1, "t3", "沒人接的") && ev.has("沒送到 t21"),
+        &[&k1, &ev, &s1],
+    );
+    let o1 = kt(t, "t3", &["task", "say", "1", "給舊格", "--to", "t20"]);
+    let s2 = sends(t);
+    let o2 = kt(t, "t3", &["task", "say", "1", "給沒人接的", "--to", "t21"]);
+    let s3 = sends(t);
+    let o3 = kt(t, "t30", &["task", "say", "1", "我自己說的"]);
+    let s4 = sends(t);
+    t.check(
+        "#386: kit task say --to <the old tab>: the new one gets it (and is named); no tab took over: not sent, said; the new tab's own words do not come back to it",
+        to(&s2, "t30", "給舊格") && o1.has("送給 t30") && !s2.contains(" t20 ") && o2.has("沒送到 t21") && !to(&s3, "t21", "給沒人接的") && !to(&s4, "t30", "我自己說的") && !s4.contains(" t20 "),
+        &[&o1, &s2, &o2, &s3, &o3, &s4],
+    );
+    let left2 = kt(t, "t30", &["task", "stopcheck"]);
+    t.check("#386: kit task stopcheck in the new tab: the actions of the old one are its own", left2.has("寫格號的") && left2.has("自己寫的"), &[&left, &left2]);
+    let before = kt(t, "t30", &["task", "show", "1", "--json"]);
+    let _ = std::fs::rename(pd.join("t20"), pd.join("t30"));
+    let (shown, asked) = (kt(t, "t30", &["task", "show", "1", "--json"]), kt(t, "t30", &["pending", "--json"]));
+    let mv = "t30/1213-0000-搬家頁.html";
+    t.check("#386: a tab's pages folder moved: the card's and the question's page say where the file is now", pa.rc == 0 && before.has("t20/1213-0000-搬家頁.html") && shown.has(mv) && asked.has(mv), &[&pa, &before, &shown, &asked]);
+    let (sh1, sh2) = (t.kit(&["tab", "show", "t20", "--json"]), t.kit(&["tab", "show", "t21", "--json"]));
+    t.check("#386: kit tab show <the old tab> --json: the tab its agent is in now; none took over: no_tab", sh1.rc == 0 && sh1.has("\"tab\": \"t30\"") && sh2.rc == 1 && sh2.has("no_tab"), &[&sh1, &sh2]);
+    back(t, &x);
 }

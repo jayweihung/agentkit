@@ -38,6 +38,7 @@ pub struct Sh {
     hc: OnceCell<Option<PathBuf>>,
     has: RefCell<String>,
     tell_old: Cell<bool>,
+    moves: OnceCell<Vec<(B, B)>>,
 }
 
 impl Sh {
@@ -49,6 +50,7 @@ impl Sh {
             hc: OnceCell::new(),
             has: RefCell::new(std::env::var("HC_HAS").unwrap_or_default()),
             tell_old: Cell::new(std::env::var("TELL_HC").is_ok_and(|v| v == "old")),
+            moves: OnceCell::new(),
         }
     }
 
@@ -173,7 +175,92 @@ impl Sh {
         v
     }
 
-    /// task_agent_tab AGENT : the first tab (by name) bound to that agent; none: AGENT itself when it is a tab.
+    /// (#386) tab_was TAB TSV : kit tab rm, keep took TAB away: whose it was kept, so what is addressed to it finds its agent's tab now
+    pub fn tab_was(&self, t: &[u8], tsv: &[u8]) {
+        // shortcut: a line for each tab taken away, never trimmed (some 20 bytes; a few a day), trim when the file is slow to read
+        if let Ok(mut h) = std::fs::OpenOptions::new().append(true).create(true).open(self.conf.join("tabs/.was")) {
+            let _ = h.write_all(&cat(&[t, b"\t", &agent_of(tsv).unwrap_or_default(), b"\n"]));
+        }
+    }
+    /// .was's: (tab, its agent) of each tab taken away and not back, its last line
+    fn was(&self) -> Vec<(B, B)> {
+        let d = std::fs::read(self.conf.join("tabs/.was")).unwrap_or_default();
+        let mut v: Vec<(B, B)> = Vec::new();
+        for l in lines(&d) {
+            let mut f = l.splitn(2, |&c| c == b'\t');
+            let (t, a) = (f.next().unwrap_or(b"").to_vec(), f.next().unwrap_or(b"").to_vec());
+            v.retain(|x| x.0 != t);
+            if !t.is_empty() && !self.tab_dir(&t).join("tab.tsv").is_file() {
+                v.push((t, a));
+            }
+        }
+        v
+    }
+    /// (#386) moves : (a tab that ended, the tab its agent runs in now) of each: taken away (.was), or its tool ended and
+    /// another tab of its agent runs
+    fn moves(&self) -> &[(B, B)] {
+        self.moves.get_or_init(|| {
+            // (tab, agent, whether its tool runs: None, no pid known)
+            let tabs: Vec<(B, B, Option<bool>)> = self
+                .tab_names()
+                .into_iter()
+                .filter_map(|t| {
+                    let d = std::fs::read(self.tab_dir(&t).join("tab.tsv")).ok()?;
+                    let a = agent_of(&d).filter(|a| !a.is_empty())?;
+                    let run = lines(&d).any(|l| l.starts_with(b"pid\t") && l.len() > 4).then(|| crate::agents::tab_alive(&d));
+                    Some((t, a, run))
+                })
+                .collect();
+            let to = |a: &[u8], run: Option<bool>| tabs.iter().find(|x| x.1 == a && x.2 == run).map(|x| x.0.clone());
+            let mut v: Vec<(B, B)> = tabs.iter().filter(|x| x.2 == Some(false)).filter_map(|x| Some((x.0.clone(), to(&x.1, Some(true))?))).collect();
+            v.extend(self.was().into_iter().filter_map(|(t, a)| Some((t, to(&a, Some(true)).or_else(|| to(&a, None))?))));
+            v
+        })
+    }
+    /// (#386) now_tab TAB : the tab to send to for TAB: its agent's now when TAB ended (moves), else TAB
+    pub fn now_tab(&self, t: &[u8]) -> B {
+        let a = self.addr_here(t);
+        self.moves().iter().find(|x| x.0 == a).map_or_else(|| t.to_vec(), |x| x.1.clone())
+    }
+    /// (#386) tab_gone TAB : TAB here ended and no tab took over: hc would still queue what is sent to it, for no one
+    pub fn tab_gone(&self, t: &[u8]) -> bool {
+        let a = self.addr_here(t);
+        if far_tab(&a) || self.now_tab(&a) != a {
+            return false;
+        }
+        let d = std::fs::read(self.tab_dir(&a).join("tab.tsv")).unwrap_or_default();
+        if !self.was().iter().any(|x| x.0 == a) && (!lines(&d).any(|l| l.starts_with(b"pid\t")) || crate::agents::tab_alive(&d)) {
+            return false;
+        }
+        let (ok, o, _) = self.hc(&[b"get", &a, b"--json"]);
+        let k = b"\"finished_ms\":";
+        !ok || index_of(&o, k).is_some_and(|i| o[i + k.len()..].iter().find(|c| **c != b' ').is_some_and(u8::is_ascii_digit))
+    }
+    /// (#386) moved CARD : a card's lines, each tab that ended (who wrote it, whom an action is for) as its agent's tab now
+    pub fn moved(&self, d: B) -> B {
+        if self.moves().is_empty() {
+            return d;
+        }
+        let o: Vec<B> = d
+            .split(|&c| c == b'\n')
+            .map(|l| {
+                let mut f: Vec<B> = l.split(|&c| c == b'\t').map(|x| x.to_vec()).collect();
+                if f.len() >= 4 && !f[3].is_empty() {
+                    f[3] = self.now_tab(&f[3]);
+                }
+                if f.len() >= 6 && (f[1] == b"act" || f[1] == b"give") {
+                    if let Some(i) = f[5].iter().position(|&c| c == b'|') {
+                        f[5] = cat(&[&f[5][..=i], &self.now_tab(&f[5][i + 1..])]);
+                    }
+                }
+                f.join(&b'\t')
+            })
+            .collect();
+        o.join(&b'\n')
+    }
+
+    /// task_agent_tab AGENT : the first tab (by name) bound to that agent, one whose tool runs before one that ended (#386); none:
+    /// AGENT itself when it is a tab (ended: its agent's now).
     pub fn agent_tab(&self, a0: &[u8]) -> Option<B> {
         if a0.is_empty() {
             return None;
@@ -186,14 +273,14 @@ impl Sh {
                 continue;
             }
             if agent_of(&x).is_some_and(|v| v == a) {
-                return Some(d);
+                return Some(self.now_tab(&d));
             }
         }
-        if a != a0 {
-            return Some(a);
+        if a != a0 || self.was().iter().any(|x| x.0 == a) {
+            return Some(self.now_tab(&a));
         }
         if far_tab(&a) || (!a.starts_with(b".") && !a.starts_with(b"-") && !a.is_empty() && a.iter().all(|&c| c.is_ascii_alphanumeric() || b"._-".contains(&c)) && self.tab_dir(&a).join("tab.tsv").is_file()) {
-            return Some(a);
+            return Some(self.now_tab(&a));
         }
         None
     }
@@ -312,6 +399,10 @@ impl Sh {
     }
     /// tell_send in a tier (#305, an hc with tiers; bash's TELL_TIER): digest, a notice in at its turn's end; now, typed now; "": queued
     pub fn tell_tier(&self, tier: &str, to: &[u8], text: &[u8], key: Option<&[u8]>, ttl: Option<&str>) -> bool {
+        let to = &self.now_tab(to)[..];
+        if self.tab_gone(to) {
+            return false;
+        }
         let k: B = if text == b"/reload-plugins" { b"reload".to_vec() } else { key.map(|k| k.to_vec()).filter(|k| !k.is_empty()).unwrap_or_else(|| cat(&[b"reload:", text])) };
         let m: B = match key.filter(|k| !k.is_empty()) {
             Some(_) => cat(&[date(&["+%H:%M"]).unwrap_or_default().as_bytes(), b" ", text]),
@@ -549,6 +640,22 @@ pub fn lines(d: &[u8]) -> impl Iterator<Item = &[u8]> {
     let d = d.strip_suffix(b"\n").unwrap_or(d);
     let e = d.is_empty();
     d.split(|&c| c == b'\n').filter(move |_| !e)
+}
+
+/// (#386) page_here PATH : an agent-page page whose tab's folder was moved (its agent runs in another tab now): where the
+/// file of that name is now; else PATH as it is
+pub fn page_here(x: &[u8]) -> B {
+    let f = p(x);
+    if let (false, Some(nm), Some(all)) = (f.exists(), f.file_name(), f.parent().and_then(|d| d.parent())) {
+        if all.ends_with("agent-page/.pages") || all.ends_with("agent-page/pages") {
+            let mut at = std::fs::read_dir(all).into_iter().flatten().flatten().map(|e| e.path().join(nm)).filter(|q| q.is_file());
+            // one only: two tabs' pages of one name are not guessed between
+            if let (Some(q), None) = (at.next(), at.next()) {
+                return pb(&q);
+            }
+        }
+    }
+    x.to_vec()
 }
 
 pub fn index_of(s: &[u8], t: &[u8]) -> Option<usize> {

@@ -553,7 +553,9 @@ impl Card {
                         o.extend_from_slice(b"null, \"url\": ");
                         q(o, x);
                     } else {
-                        q(o, x);
+                        // (another machine's: as it was said)
+                        let here = if e.is_empty() { crate::sh::page_here(x) } else { x.to_vec() };
+                        q(o, &here);
                         o.extend_from_slice(b", \"url\": null");
                     }
                     o.extend_from_slice(b", \"title\": ");

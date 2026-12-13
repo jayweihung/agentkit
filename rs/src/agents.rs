@@ -245,6 +245,7 @@ pub fn tab_main(sub: &[u8], a: &[B]) -> i32 {
         return die(json, "not_init", NOT_INIT.as_bytes());
     }
     let tabs = k.conf.join("tabs");
+    let sh0 = sh::Sh::new(k.conf.clone());
     match sub {
         b"show" => {}
         b"rm" => {
@@ -254,7 +255,9 @@ pub fn tab_main(sub: &[u8], a: &[B]) -> i32 {
             let mut n = 0;
             for id in ids {
                 let t = tabs.join(bp(id));
+                let d = std::fs::read(t.join("tab.tsv"));
                 if t.is_dir() && std::fs::remove_dir_all(&t).is_ok() {
+                    d.iter().for_each(|d| sh0.tab_was(id, d));
                     n += 1;
                 }
             }
@@ -268,10 +271,12 @@ pub fn tab_main(sub: &[u8], a: &[B]) -> i32 {
             let mut n = 0;
             for id in v {
                 let t = tabs.join(bp(&id));
-                if !t.is_dir() || ids.iter().any(|x| **x == id) || tab_alive(&std::fs::read(t.join("tab.tsv")).unwrap_or_default()) {
+                let d = std::fs::read(t.join("tab.tsv"));
+                if !t.is_dir() || ids.iter().any(|x| **x == id) || d.as_ref().is_ok_and(|d| tab_alive(d)) {
                     continue;
                 }
                 if std::fs::remove_dir_all(&t).is_ok() {
+                    d.iter().for_each(|d| sh0.tab_was(&id, d));
                     n += 1;
                 }
             }
@@ -283,7 +288,8 @@ pub fn tab_main(sub: &[u8], a: &[B]) -> i32 {
     if ids.len() != 1 {
         return die(json, "usage", TUSE.as_bytes());
     }
-    let id = ids[0];
+    // (#386: one that ended: the tab its agent runs in now, whose "tab" says which: CI's notices ask so)
+    let id = &sh0.now_tab(ids[0]);
     let td = tabs.join(bp(id));
     let Ok(d) = std::fs::read(td.join("tab.tsv")) else {
         if td.join("tab.tsv").is_file() {

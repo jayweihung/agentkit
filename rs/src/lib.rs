@@ -108,11 +108,12 @@ impl Kit {
             Err(_) => Vec::new(),
         };
         ids.sort_by(|a, b| (b.len(), b).cmp(&(a.len(), a)));
+        let sh = sh::Sh::new(self.conf.clone());
         let mut v: Vec<(B, B)> = ids
             .into_iter()
             .filter_map(|n| {
                 let p = d.join(format!("{}.tsv", String::from_utf8_lossy(&n)));
-                std::fs::read(p).ok().map(|data| (n, data))
+                std::fs::read(p).ok().map(|data| (n, sh.moved(data)))
             })
             .collect();
         v.sort_by_key(|(_, d)| card::level_of(d)); // (#300, #355: 緊急 first, 不急 last; the same level newest first, as before)
@@ -192,6 +193,7 @@ impl Kit {
     pub fn task_show(&self, n: &[u8]) -> Option<B> {
         let p = self.task_dir().join(format!("{}.tsv", String::from_utf8_lossy(n)));
         let d = std::fs::read(p).ok().filter(|d| !d.is_empty())?;
+        let d = sh::Sh::new(self.conf.clone()).moved(d);
         let c = self.ctx();
         Some(Card::from_bytes(n, &d).render(&c, Mode::Show).unwrap_or_default())
     }

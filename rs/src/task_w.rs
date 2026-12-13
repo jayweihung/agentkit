@@ -1330,10 +1330,10 @@ impl<'a> Run<'a> {
 
     // ---------- the card ----------
     fn card(&self) -> Card {
-        Card::from_bytes(&self.tn, &std::fs::read(&self.tf).unwrap_or_default())
+        Card::from_bytes(&self.tn, &self.data())
     }
     fn data(&self) -> B {
-        std::fs::read(&self.tf).unwrap_or_default()
+        self.sh.moved(std::fs::read(&self.tf).unwrap_or_default())
     }
     /// task_cards tabs : the channel, (tab, agent) of each that has it
     pub(crate) fn tabs(&self) -> (B, Vec<(B, B)>) {
@@ -1851,7 +1851,7 @@ impl<'a> Run<'a> {
     }
     /// task_wake1 AGENT TAB NOTICE MESSAGE KEY : a notice line, then the message over hc (6 hours at most); wtab, wok
     fn wake1(&mut self, ag: &[u8], t: &[u8], nt: &[u8], msg: &[u8], key: &[u8]) -> R<()> {
-        self.wtab = t.to_vec();
+        self.wtab = self.sh.now_tab(t);
         self.wok = false;
         if self.wtab.is_empty() && !ag.is_empty() {
             self.wtab = self.sh.agent_tab(ag).unwrap_or_default();
@@ -1862,6 +1862,19 @@ impl<'a> Run<'a> {
                 self.wok = true;
             } else {
                 self.warn(bb!("沒送到 ", self.wtab, "（已經記在任務 #", self.tn, " 了）"));
+                self.to_boss(&self.wtab.clone(), msg, key)?;
+            }
+        }
+        Ok(())
+    }
+    /// (#386) what TAB did not get: it ended and no tab took over, told to the supervisor to give it to another
+    fn to_boss(&mut self, t: &[u8], msg: &[u8], key: &[u8]) -> R<()> {
+        let (ob, ok) = self.sh.boss();
+        let Some(b) = ok.then(|| self.sh.agent_tab(&ob)).flatten().filter(|b| b != t) else { return Ok(()) };
+        if self.hc_here() && self.sh.tab_gone(t) {
+            let m = bb!("沒送到 ", t, "：那格結束了，沒有別格接它的 agent。請改派（kit task act ", self.tn, " <行動> --agent <格>）或轉給人。原文：", msg);
+            if self.sh.tell_tier("now", &b, &m, Some(&bb!(key, ":boss")), None) {
+                self.notice(&bb!("沒送到 ", t, "（那格結束了），改送主管 ", ob, "（", b, "）"), &ob)?;
             }
         }
         Ok(())
@@ -2562,6 +2575,9 @@ impl<'a> Run<'a> {
                 } else {
                     fail = true;
                     self.warn(bb!("沒送到 ", t, "（話已經記在任務 #", self.tn, " 了）"));
+                    if !uq {
+                        self.to_boss(&t, &bb!(self.tag(&ch), " ", x), &key)?;
+                    }
                 }
             }
             if uq && sent.is_empty() {

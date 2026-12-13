@@ -341,7 +341,8 @@ pub fn page_json(o: &mut B, lines: &[&[u8]]) {
             t = &t[..t.len() - 4];
         }
         o.extend_from_slice(b"{\"path\": ");
-        qp(o, p);
+        // (#386: its tab's folder moved; another machine's: as it was said)
+        qp(o, &if m.is_none() { crate::sh::page_here(p) } else { p.to_vec() });
         o.extend_from_slice(b", \"url\": null, \"title\": ");
         qp(o, t);
         o.extend_from_slice(b", \"machine\": ");
