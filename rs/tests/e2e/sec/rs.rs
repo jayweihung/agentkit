@@ -3513,7 +3513,12 @@ pub fn rsconf(s: &S) -> PathBuf {
     let (td, pd) = (c.join("notes/tasks"), c.join("notes/pending"));
     md(&td);
     md(&pd);
-    exe(&s.p("fakedate/date"), "#!/bin/sh\nif [ \"$1\" = +%s ] && [ -n \"$KIT_RS_NOW\" ]; then echo \"$KIT_RS_NOW\"; else exec /bin/date \"$@\"; fi\n");
+    // ( +%s: KIT_RS_NOW; the day, and yesterday: those of 2026-12-12 20:00 UTC, when bash made the gold (kit office patrol's
+    // office-metrics.tsv), whatever day it runs: red from the next one else)
+    exe(
+        &s.p("fakedate/date"),
+        "#!/bin/sh\n[ -n \"$KIT_RS_NOW\" ] || exec /bin/date \"$@\"\ncase \"$1\" in +%s) echo \"$KIT_RS_NOW\";; +*) exec /bin/date -d @1797105600 \"$@\";; -d) [ \"$2\" = yesterday ] || exec /bin/date \"$@\"; shift 2; exec /bin/date -d @1797019200 \"$@\";; *) exec /bin/date \"$@\";; esac\n",
+    );
     let t = tm;
     let mut c1 = String::new();
     for l in [
