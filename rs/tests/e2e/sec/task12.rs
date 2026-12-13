@@ -517,6 +517,22 @@ pub fn run(t: &mut Ctx) {
     let o9 = kt(t, "t3", &["task", "act", "1", "給名單上的", "--agent", "auditor"]);
     let s9 = sends(t);
     t.check("#385: a role on the approvers' list: what is given to it goes to the tab the list names, not to another that bound the name", to(&s9, "far/t5", "給名單上的") && !s9.contains(" t50 "), &[&o9, &s9]);
+    // (t10v) the roles that approve or hold root only where the list says: not on it, twice on it, the list unreadable: no one
+    tab(t, "t51", "reviewer", "0");
+    let h1 = kt(t, "t3", &["task", "act", "1", "給不在名單的審查", "--agent", "reviewer"]);
+    let sh1 = sends(t);
+    t.w(&c6.join("roles"), "far/t5 auditor setup\nfar/t6 auditor setup\n");
+    let h2 = kt(t, "t3", &["task", "act", "1", "給兩格的", "--agent", "auditor"]);
+    let sh2 = sends(t);
+    let _ = std::fs::remove_file(c6.join("roles"));
+    tab(t, "t52", "security", "0");
+    let h3 = kt(t, "t3", &["task", "act", "1", "名單讀不到", "--agent", "security"]);
+    let sh3 = sends(t);
+    t.check(
+        "#385 (t10v): reviewer, security, server-root go only where the approvers' list says: not on it, or the list unreadable, not to the tab that bound the name; a role twice on the list: to neither; each says why",
+        !sh1.contains(" t51 ") && h1.has("reviewer 不在核准名單上") && !sh2.contains("給兩格的") && h2.has("核准名單上 auditor 有 2 格") && !sh3.contains(" t52 ") && h3.has("讀不到核准名單"),
+        &[&h1, &sh1, &h2, &sh2, &h3, &sh3],
+    );
     let _ = std::fs::remove_file(c6.join("office.conf"));
     let host = String::from_utf8_lossy(&std::process::Command::new("hostname").arg("-s").output().unwrap().stdout).to_string();
     let o8 = kt(t, "t3", &["task", "say", "1", "用主機名叫", "--to", &format!("{}/t30", host.trim().to_lowercase())]);

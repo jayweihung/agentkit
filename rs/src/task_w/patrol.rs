@@ -412,7 +412,9 @@ pub fn patrol_main(args: &[B]) -> i32 {
         pend();
     }
     super::metrics::goals_check(&mut mk(quiet));
-    far_read(&mk(true));
+    if env("KIT_RS_AS_BASH").is_empty() {
+        far_read(&mk(true));
+    }
     #[cfg(unix)]
     let (lim, acct) = {
         let ls = if sh.hc_path().is_some() { chomp(crate::office::hc_ls()) } else { B::new() };
@@ -496,7 +498,9 @@ pub fn patrol_main(args: &[B]) -> i32 {
     let co = chomp(chan_scan(&mk(quiet), idle * 60));
     let r = mk(quiet);
     let onn = k.on_nobody(None); // (#377 B)
-    on_stale(&r, k.on_alone(None));
+    if env("KIT_RS_AS_BASH").is_empty() {
+        on_stale(&r, k.on_alone(None));
+    }
     if json {
         let mut js = B::new();
         for l in out.split(|&c| c == b'\n') {
@@ -1629,7 +1633,7 @@ fn chan_scan(r: &Run, idle: i64) -> B {
             let by: &[u8] = if !fd(x, 2).is_empty() { fd(x, 2) } else { fd(x, 3) };
             let w = if by.is_empty() { 600.0 } else { idle as f64 };
             let t = awk::num(fd(x, 0));
-            if fd(x, 1) != b"say" || an.contains(&is) || now - t < w || (!by.is_empty() && told_only(fd(x, 4))) || index_of(&dc, &bb!(" ", card_no(fd(x, 4)), " ")).is_some() {
+            if fd(x, 1) != b"say" || an.contains(&is) || now - t < w || (!by.is_empty() && env("KIT_RS_AS_BASH").is_empty() && told_only(fd(x, 4))) || index_of(&dc, &bb!(" ", card_no(fd(x, 4)), " ")).is_some() {
                 continue;
             }
             let r1 = nl.get(&is).is_some_and(|&v| now - v < w);

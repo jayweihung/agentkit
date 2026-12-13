@@ -327,7 +327,7 @@ pub fn run(t: &mut Ctx) {
     append(&gtd.join(format!("{cq}.tsv")), format!("{}\treply\t\t\t帳務也要對好\t\n", now()).as_bytes());
     let d1 = tk(t, &["done", &cq, "x", "--proof", "#1"]);
     let e1 = gp.join("c152a").exists();
-    let d2 = tk(t, &["done", &cq, "x", "--proof", "#1 對帳過", "--met"]);
+    let d2 = tk(t, &["done", &cq, "x", "--proof", "#1 對帳過", "--met", "--keep-ask"]);
     t.check(
         "task done: jay's own 也要 on the card listed, refused without --met (#152: 帳務也要對好 left out of 完成條件); with it: done, its open questions go with it, its 驗收 stays",
         d1.rc != 0 && d1.has("站長在卡上要求過：「帳務也要對好」") && e1 && d2.rc == 0 && d2.has("跟著收了：c152a") && !gp.join("c152a").exists() && gp.join("c152v").exists(),
@@ -625,7 +625,7 @@ pub fn run(t: &mut Ctx) {
     let cd1 = new_id(t, &["做完的"]);
     let cd2 = new_id(t, &["還沒做完"]);
     tk(t, &["done", &cd1, "好", "--proof", "測過 #1"]);
-    t.w(&x.conf.join("notes/channels/oldch.tsv"), format!("1000\tsay\tboss\tt4\t[#oldch #{cd1}] 開工：做完的\t\n1001\tsay\tboss\tt4\t[#oldch #{cd2}] 開工：還沒做完\t\n"));
+    t.w(&x.conf.join("notes/channels/oldch.tsv"), format!("1000\tsay\tboss\tt4\t[#oldch #{cd1}] 開工：做完的，誰接？\t\n1001\tsay\tboss\tt4\t[#oldch #{cd2}] 開工：還沒做完，誰接？\t\n"));
     let pj = t.kit_out(&["office", "patrol", "--json"]);
     let c: Vec<J> = jp(&pj).at("stuck").arr().iter().filter(|x| x.at("why").is_s("channel") && x.at("channel").is_s("oldch")).map(|x| x.at("msg").clone()).collect();
     t.check("patrol: a channel post of a card done: not stuck; of one not done: stuck", J::Arr(c).is("[2]"), &[&pj]);

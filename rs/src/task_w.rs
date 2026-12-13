@@ -2116,8 +2116,8 @@ impl<'a> Run<'a> {
                         }
                         continue;
                     }
-                    (b"new", b"--private") | (b"new", b"--by-owner") | (b"take", b"--off") | (b"done", b"--all") | (b"done", b"--met") => {
-                        self.flags.push(match x.as_slice() { b"--private" => "priv", b"--by-owner" => "bown", b"--off" => "off", b"--all" => "all", _ => "met" });
+                    (b"new", b"--private") | (b"new", b"--by-owner") | (b"take", b"--off") | (b"done", b"--all") | (b"done", b"--met") | (b"done", b"--keep-ask") => {
+                        self.flags.push(match x.as_slice() { b"--private" => "priv", b"--by-owner" => "bown", b"--off" => "off", b"--all" => "all", b"--keep-ask" => "keep-ask", _ => "met" });
                         continue;
                     }
                     (b"set", b"--from" | b"--file" | b"--read" | b"--how" | b"--machine" | b"--tree") => {
@@ -4275,7 +4275,7 @@ impl<'a> Run<'a> {
             return die("usage", bb!("任務 #", self.tn, " 站長在卡上要求過：", y, "。每一項都做到了再收（--proof 寫怎麼驗的），再加 --met；還沒做到就加成行動（kit task act ", self.tn, " \"…\"）"));
         }
         // (#365 action 10) jay's 驗收 not answered yet: the card waits for it (closed before, the question stayed on his list for nothing)
-        if !all && env("KIT_RS_AS_BASH").is_empty() {
+        if !all && !self.flag("keep-ask") && env("KIT_RS_AS_BASH").is_empty() {
             let v: Vec<B> = lines(&d)
                 .map(|l| l.split(|&c| c == b'\t').collect::<Vec<_>>())
                 .filter(|f| digits(fd(f, 0)) && fd(f, 1) == b"ask" && fd(f, 4).starts_with("驗收".as_bytes()))
@@ -4283,7 +4283,7 @@ impl<'a> Run<'a> {
                 .filter(|k| !k.is_empty() && k.iter().all(|&c| c.is_ascii_alphanumeric() || b"._-".contains(&c)) && self.pd.join(p(k)).is_file())
                 .collect();
             if !v.is_empty() {
-                return die("usage", bb!("任務 #", self.tn, " 的驗收題站長還沒答：", v.join("、".as_bytes()), "。他答通過（或時間到照預設）就自動收卡，現在不用收；不用他驗了，先收回那題（kit pending done ", v[0], "）再收"));
+                return die("usage", bb!("任務 #", self.tn, " 的驗收題站長還沒答：", v.join("、".as_bytes()), "。他答通過（或時間到照預設）就自動收卡，現在不用收；不用他驗了，先收回那題（kit pending done ", v[0], "）再收；收了卡還要留著那題，加 --keep-ask"));
             }
         }
         let (ha, ht) = (self.hagent.clone(), self.htab.clone());

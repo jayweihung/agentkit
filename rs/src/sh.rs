@@ -56,7 +56,7 @@ pub struct Sh {
     tell_old: Cell<bool>,
     moves: OnceCell<Vec<(B, B)>>,
     host: OnceCell<B>,
-    listed: OnceCell<Vec<(B, B)>>,
+    listed: OnceCell<Option<Vec<(B, B)>>>,
 }
 
 /// the channels office.conf says went into another (channel.OLD.to=NEW, kit channel set OLD --to NEW; #385): OLD -> NEW
@@ -153,20 +153,41 @@ impl Sh {
     /// (#385) the tab of AGENT when the list of who may approve (office.conf approvers=, as task_w.rs not_approver last read it)
     /// names that role: what the list says, whatever tab calls itself so (kit tab bind takes any name)
     fn listed(&self, a: &[u8]) -> Option<B> {
-        let v = self.listed.get_or_init(|| {
+        let m: Vec<&(B, B)> = self.roles().iter().flatten().filter(|x| x.0 == a).collect();
+        (m.len() == 1).then(|| m[0].1.clone())
+    }
+    /// the approvers' list as (role, tab) lines; None: office.conf names one that can't be read (or is empty)
+    fn roles(&self) -> &Option<Vec<(B, B)>> {
+        self.listed.get_or_init(|| {
             let at = self.office_get("approvers");
             if at.is_empty() {
-                return Vec::new();
+                return Some(Vec::new());
             }
             let f = match at.iter().position(|&c| c == b':') {
                 Some(i) if at[..i] != self.this_machine()[..] => self.conf.join("cache/approvers"),
                 Some(i) => p(&at[i + 1..]),
                 None => p(&at),
             };
-            let d = std::fs::read(f).unwrap_or_default();
-            lines(&d).map(crate::awk::words).filter(|w| w.len() >= 3 && !w[0].starts_with(b"#")).map(|w| (w[1].to_vec(), self.addr_here(w[0]))).collect()
-        });
-        v.iter().find(|x| x.0 == a).map(|x| x.1.clone())
+            let d = std::fs::read(f).ok().filter(|d| !d.is_empty())?;
+            Some(lines(&d).map(crate::awk::words).filter(|w| w.len() >= 3 && !w[0].starts_with(b"#")).map(|w| (w[1].to_vec(), self.addr_here(w[0]))).collect())
+        })
+    }
+    /// (#385, t10v) why AGENT is not given to whatever tab bound its name: with an approvers' list, a role on it named for
+    /// more than one tab, or one of the roles that approve or hold root (HELD) not on it or the list unreadable. Only the list
+    /// says where those go: a tab can bind any name.
+    pub fn held(&self, a: &[u8]) -> Option<B> {
+        const HELD: [&[u8]; 3] = [b"reviewer", b"security", b"server-root"];
+        if self.office_get("approvers").is_empty() {
+            return None;
+        }
+        let Some(v) = self.roles() else {
+            return HELD.contains(&a).then(|| cat(&["讀不到核准名單（office.conf 的 approvers=），".as_bytes(), a, " 只照名單派，不改照格自己綁的角色；請 home/t2 看名單".as_bytes()]));
+        };
+        match v.iter().filter(|x| x.0 == a).count() {
+            0 if HELD.contains(&a) => Some(cat(&[a, " 不在核准名單上，不照格自己綁的角色派；要給它就寫那格的位址（像 home/t1h）".as_bytes()])),
+            0 | 1 => None,
+            n => Some(cat(&["核准名單上 ".as_bytes(), a, format!(" 有 {n} 格，不知道給哪一格；請 t10v 在名單上留一格").as_bytes()])),
+        }
     }
 
     /// (#385) tabs/.far : (address, agent, state) of the tabs on the other machines as kit office patrol last read them
@@ -294,7 +315,7 @@ impl Sh {
                 .collect();
             // (#385: a role on the approvers' list: where the list says, or nowhere)
             let to = |a: &[u8], run: Option<bool>| match self.listed(a) {
-                None => tabs.iter().find(|x| x.1 == a && x.2 == run).map(|x| x.0.clone()),
+                None if self.held(a).is_none() => tabs.iter().find(|x| x.1 == a && x.2 == run).map(|x| x.0.clone()),
                 t => t,
             };
             let mut v: Vec<(B, B)> = tabs.iter().filter(|x| x.2 == Some(false)).filter_map(|x| Some((x.0.clone(), to(&x.1, Some(true))?))).filter(|x| x.0 != x.1 && self.ended(&x.0)).collect();
@@ -303,7 +324,7 @@ impl Sh {
             let far = self.far();
             v.extend(far.iter().filter(|x| x.2 != b"run").filter_map(|x| {
                 let i = x.0.iter().position(|&c| c == b'/')?;
-                let n = self.listed(&x.1).or_else(|| Self::far_of(&far, &cat(&[&x.0[..=i], &x.1])))?;
+                let n = self.listed(&x.1).or_else(|| self.held(&x.1).is_none().then(|| Self::far_of(&far, &cat(&[&x.0[..=i], &x.1]))).flatten())?;
                 (n != x.0 && (x.2 == b"gone" || (far.iter().any(|y| y.0 == n && y.2 == b"run") && self.ended(&x.0)))).then(|| (x.0.clone(), n))
             }));
             v
@@ -370,6 +391,11 @@ impl Sh {
         let a = self.addr_here(a0);
         if let Some(t) = self.listed(&a) {
             return Some(t);
+        }
+        if let Some(why) = self.held(&a) {
+            use std::io::Write;
+            let _ = writeln!(std::io::stderr(), "kit: {}", s(&why));
+            return None;
         }
         for d in self.tab_names() {
             let f = self.conf.join("tabs").join(p(&d)).join("tab.tsv");
