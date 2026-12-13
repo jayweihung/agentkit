@@ -125,7 +125,9 @@ pub fn run(t: &mut Ctx) {
     t.check("run passes --tools", l.contains(&"Read,Grep,Glob"), &[&o]);
     t.check("run passes deny", l.contains(&"mcp__gerrit__submit_change"), &[&o]);
     t.check("run keeps user args", l.contains(&"sonnet"), &[&o]);
-    t.check("run skill in temp dir", tmp.join(".claude/skills/gerrit-review/SKILL.md").is_file(), &[&o]);
+    // (#432) the skills in the folder --add-dir names (.kit-run.X where kit run is, or TMPDIR's); the prompt and mcp.json in TMPDIR's
+    let sk = PathBuf::from(l.iter().skip_while(|x| **x != "--add-dir").nth(1).copied().unwrap_or(""));
+    t.check("run skill in temp dir", sk.join(".claude/skills/gerrit-review/SKILL.md").is_file(), &[&o]);
     let p = t.read(&tmp.join("prompt.md"));
     t.check("run prompt has rule and body", p.contains("Only comment") && p.contains("Gerrit helper") && !p.lines().any(|l| l.starts_with("name:")), &[&p]);
     let m = t.read(&tmp.join("mcp.json"));
