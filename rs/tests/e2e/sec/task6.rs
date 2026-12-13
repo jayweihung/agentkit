@@ -187,6 +187,17 @@ pub fn run(t: &mut Ctx) {
         &[&rr],
     );
 
+    // (#377 痛點 8) the reviewer's line not taken: which check it missed
+    as_(t, "KIT_TAB", "t3", &["task", "new", "PR 3"]);
+    as_(t, "KIT_TAB", "t3", &["task", "act", "3", "送審", "--wait", "review:fedcba9876"]);
+    let (n1, n2) = (both(t, "t6", &["task", "say", "3", "1234567 給過"]), both(t, "t6", &["task", "say", "3", "fedcba98 可以合嗎"]));
+    t.check(
+        "a reviewer's line not taken as a review (#377): the sha not one waited for / a question: said which, how to write it",
+        n1.lines().any(|l| l == "沒記成審查：話裡沒有卡上在等審的 sha（在等的：fedcba98）；寫成「<sha> 給過」或「<sha> 要改：…」")
+            && n2.lines().any(|l| l == "沒記成審查：認出 fedcba98，但是問句（有「嗎」或問號）；寫成「fedcba98 給過」或「fedcba98 要改：…」"),
+        &[&n1, &n2],
+    );
+
     // 「<sha> 給過（…），對。不過請確認」 ok (#305: 不過 is "but"); 「<sha> 看了，還不過」 fail; a question, waited for, asked for, 給過前, 不會給過: no verdict
     fresh(t, &rv);
     for i in 1..=8 {

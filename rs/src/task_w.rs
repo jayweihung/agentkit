@@ -2864,7 +2864,14 @@ impl<'a> Run<'a> {
                 }
             }
         }
+        // (#377 痛點 8) a reviewer's line not taken as a review: which check it missed (others: nothing said, as before)
+        let verdict = ["給過", "通過", "可以", "要改", "沒過", "不給過"].iter().any(|f| has(tx, f.as_bytes())) || tx.windows(4).any(|w| w.eq_ignore_ascii_case(b"lgtm"));
         if kk.len() != 1 {
+            let w0 = o[0].2.get(7..).unwrap_or(b"").to_vec();
+            if verdict && self.reviewer_ok(who, &w0, &o) {
+                let all: Vec<&[u8]> = ws.iter().map(|w| &w[..w.len().min(8)]).collect();
+                return bb!("沒記成審查：", if kk.is_empty() { "話裡沒有卡上在等審的 sha" } else { "話裡的 sha 對到不只一個" }, "（在等的：", all.join("、".as_bytes()), "）；寫成「<sha> 給過」或「<sha> 要改：…」");
+            }
             return B::new();
         }
         let k = kk.remove(0);
@@ -2884,6 +2891,9 @@ impl<'a> Run<'a> {
         } else if !q && (["給過", "通過", "可以"].iter().any(|f| clean_word(tx, f.as_bytes())) || tx.windows(4).any(|w| w.eq_ignore_ascii_case(b"lgtm"))) {
             b"ok"
         } else {
+            if self.reviewer_ok(who, &k, &o) {
+                return bb!("沒記成審查：認出 ", &k[..k.len().min(8)], "，但", if q { "是問句（有「嗎」或問號）" } else { "沒看到「給過」或「要改」" }, "；寫成「", &k[..k.len().min(8)], " 給過」或「", &k[..k.len().min(8)], " 要改：…」");
+            }
             return B::new();
         };
         let d = self.data();

@@ -964,12 +964,21 @@ fn codex_pct(u: i64, w: i64) -> i64 {
 }
 
 /// card_nudge : the user's own words in a kit tab, once an hour: a new thing gets its own card
+/// the words after a leading "HH:MM " (a kit wake's time)
+fn no_hhmm(p: &[u8]) -> &[u8] {
+    match p.iter().position(|&c| c == b' ') {
+        Some(i) if (4..=5).contains(&i) && p[i - 3] == b':' && p[..i].iter().filter(|c| c.is_ascii_digit()).count() == i - 1 => &p[i + 1..],
+        _ => p,
+    }
+}
+
 fn card_nudge(inp: &[u8], sh: &Sh) -> B {
     let id = env("HC_TERMINAL_ID");
     if id.is_empty() || id[0] == b'.' || id[0] == b'-' || !id.iter().all(|&c| c.is_ascii_alphanumeric() || b"._-".contains(&c)) {
         return B::new();
     }
     let pr = str_of(b"prompt", inp);
+    let pr = no_hhmm(&pr).to_vec(); // (#377 痛點 7: kit's wakes start "HH:MM [#ch #N]": not the user typing)
     if pr.is_empty() || pr.starts_with(b"<") || pr.starts_with("（".as_bytes()) || pr.starts_with(b"[") || pr.starts_with(b"/") {
         return B::new();
     }
@@ -2029,6 +2038,10 @@ mod t {
     use super::*;
     #[test]
     fn small() {
+        assert_eq!(no_hhmm("13:44 [#herdr #377] 等的事到了".as_bytes()), "[#herdr #377] 等的事到了".as_bytes());
+        assert_eq!(no_hhmm("9:05 [#x] y".as_bytes()), "[#x] y".as_bytes());
+        assert_eq!(no_hhmm("幫我看 13:44 的".as_bytes()), "幫我看 13:44 的".as_bytes());
+        assert_eq!(no_hhmm(b"2026 plan"), b"2026 plan");
         let j = br#"{"model": {"id": "m1"}, "x": {"model" : "m2", "id":"i2"}, "used_percentage": 12.5, "n": 7}"#;
         assert_eq!(after(j, b"model"), &br#""m2", "id":"i2"}, "used_percentage": 12.5, "n": 7}"#[..]);
         assert_eq!(str_(after(j, b"model"), b"id"), b"i2".to_vec());
