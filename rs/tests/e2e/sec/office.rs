@@ -343,18 +343,18 @@ fn unix(t: &mut Ctx) {
     let p = oj(t, at, &["office", "patrol", "--json"]);
     t.check(
         "office patrol --json: taken and quiet 2h (idle), an action whose after are done 2h (act); not new, done or lively ones, nor one asked of jay 1h ago (#335: it waits on jay)",
-        p.rc == 0 && jp(p.text()) == jr(r#"{"stuck":[{"id":7,"why":"idle","since":@O@000,"text":"卡住的","nudged":0,"escalated":false},{"id":7,"why":"act","since":@O@000,"text":"二","nudged":0,"escalated":false}],"unwired":[],"repeats":[]}"#, &oo),
+        p.rc == 0 && jp(p.text()) == jr(r#"{"stuck":[{"id":7,"why":"idle","since":@O@000,"text":"卡住的","nudged":0,"escalated":false},{"id":7,"why":"act","since":@O@000,"text":"二","nudged":0,"escalated":false}],"unwired":[],"repeats":[],"jay_close":[{"id":7,"question":"q1","since":@O@000,"auto_at":null}]}"#, &oo),
         &[&p],
     );
     let p = ok(t, at, &["office", "patrol"]);
-    t.check("office patrol: one line each", p.text() == "#7 很久沒有動靜（3 小時前起）：卡住的\n#7 等的行動都做完了還沒開始（3 小時前起）：二", &[&p]);
+    t.check("office patrol: one line each", p.text() == "#7 很久沒有動靜（3 小時前起）：卡住的\n#7 等的行動都做完了還沒開始（3 小時前起）：二\n等站長答才能收的卡：\n  #7 q1「要你決定」（3 小時前起，沒有期限：要站長本人答）", &[&p]);
     // #286: patrol did not run for ~3 h (the Mac down): that time is not counted, nothing is stuck; the gap is kept in down.tsv
     t.w(&conf.join("patrol.beat"), format!("{}\n", o + 60));
     let p = ok(t, at, &["office", "patrol"]);
     let dw = cat(t, &conf.join("down.tsv"));
     t.check(
         "office patrol: the 3 hours patrol did not run (patrol.beat older than KIT_DOWN_GAP) are not counted: nothing stuck; down.tsv has the gap",
-        p.text() == "（沒有卡住的任務）" && dw.lines().map(|x| cut(x, &[1])).collect::<Vec<_>>().join("\n") == (o + 60).to_string(),
+        p.text() == "（沒有卡住的任務）\n等站長答才能收的卡：\n  #7 q1「要你決定」（3 小時前起，沒有期限：要站長本人答）" && dw.lines().map(|x| cut(x, &[1])).collect::<Vec<_>>().join("\n") == (o + 60).to_string(),
         &[&p, &dw],
     );
     let _ = std::fs::remove_file(conf.join("down.tsv"));
