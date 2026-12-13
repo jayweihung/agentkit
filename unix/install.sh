@@ -70,7 +70,10 @@ if [ -z "$QUIET" ] && [ -n "$C" ]; then
         # (a key written some way y does not read: indented, quoted, UTF-16: never taken as none)
         [ -n "$A" ] || ! LC_ALL=C tr -d '\000' < "$CONF/machine.yaml" | LC_ALL=C grep -qE '^[^A-Za-z0-9#]*approvals["'"'"']?[[:space:]]*:' || stop "machine.yaml 的 approvals 讀不出值（那一行寫壞了？）"
         # (#370) self_update_approvals: kit itself only from signed versions, the sources as they are (kit self-update's rule)
-        [ -n "$A" ] || { A=$(y self_update_approvals); S=$(y self_update_signers); }
+        [ -n "$A" ] || { A=$(y self_update_approvals); S=$(y self_update_signers)
+            for k in self_update_approvals self_update_signers; do
+                [ -n "$(y $k)" ] || ! LC_ALL=C tr -d '\000' < "$CONF/machine.yaml" | LC_ALL=C grep -qE "^[^A-Za-z0-9#]*$k[\"']?[[:space:]]*:" || stop "machine.yaml 的 $k 讀不出值（那一行寫壞了？）"
+            done; }
     fi
     if [ -z "$why" ]; then
         for x in refs/heads/kit-rs "refs/tags/kit-rs-$C"; do

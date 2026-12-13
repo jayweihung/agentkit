@@ -331,12 +331,15 @@ pub(crate) fn read_in(part: &str, si: &mut B) {
 /// approvals (the sources' newest then, unsigned); bash's too. The line as install.sh finds it (NULs out, for UTF-16):
 /// ^[^A-Za-z0-9#]*approvals["']?[[:space:]]*: (a BOM, indented, quoted, a space before the colon)
 pub(crate) fn approvals_broken(machine: &[u8], approvals: &[u8]) -> bool {
-    approvals.is_empty()
-        && std::fs::read(bp(machine)).is_ok_and(|d| {
+    approvals.is_empty() && key_broken(machine, b"approvals")
+}
+/// machine.yaml has a KEY: line (indented, quoted, a space before the colon, UTF-16) whether or not yget read its value
+pub(crate) fn key_broken(machine: &[u8], key: &[u8]) -> bool {
+    std::fs::read(bp(machine)).is_ok_and(|d| {
             let d: B = d.into_iter().filter(|&c| c != 0).collect();
             d.split(|&c| c == b'\n').any(|l| {
                 let l = &l[l.iter().position(|c| c.is_ascii_alphanumeric() || *c == b'#').unwrap_or(l.len())..];
-                l.strip_prefix(b"approvals").is_some_and(|r| {
+                l.strip_prefix(key).is_some_and(|r| {
                     let r = r.strip_prefix(b"\"").or_else(|| r.strip_prefix(b"'")).unwrap_or(r);
                     r.iter().find(|c| !b" \t\r\x0b\x0c".contains(c)) == Some(&b':')
                 })

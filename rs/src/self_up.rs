@@ -308,9 +308,15 @@ pub fn main() -> i32 {
         sign = chomp(ck.yget(&m, b"signers").join(&b'\n'));
         // (#370) kit itself only from signed versions, its rules' and skills' sources as they are: a name of its own, so an older
         // kit does not take it for approvals (which holds every source to signed commits)
-        if appr.is_empty() {
+        // (a line there whose value is not read, approvals: below: stopped, never taken as none)
+        if appr.is_empty() && !crate::sync_files::key_broken(&m, b"approvals") {
             appr = chomp(ck.yget(&m, b"self_update_approvals").join(&b'\n'));
             sign = chomp(ck.yget(&m, b"self_update_signers").join(&b'\n'));
+            for (k, v) in [(&b"self_update_approvals"[..], &appr), (b"self_update_signers", &sign)] {
+                if v.is_empty() && crate::sync_files::key_broken(&m, k) {
+                    die(&cat(&["machine.yaml 的 ".as_bytes(), k, " 讀不出值（那一行寫壞了？）：不更新 kit；修好 machine.yaml 再 kit self-update".as_bytes()]));
+                }
+            }
         }
         if ck.src_dirs_pub().is_err() || !ck.err.is_empty() {
             return odd();

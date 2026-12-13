@@ -1006,6 +1006,29 @@ pub fn run(t: &mut Ctx) {
         ss.lines().any(|l| l == "== rc 0") && ss.contains("sha256 對過核准紀錄") && ss.lines().any(|l| l == x.k2) && sf.lines().any(|l| l == "== rc 1") && sf.contains("簽章不對"),
         &[&ss, &sf],
     );
+    // a self_update_ line kit does not read (indented, quoted), or approvals: written wrong next to them: stopped, never "none"
+    fn self_indent(x: &mut Sec, t: &Ctx) {
+        self_signed(x, t);
+        edit_lines(&x.c.join("machine.yaml"), |l| if l.starts_with("self_update_approvals:") { format!("x:\n  {l}") } else { l.to_string() });
+    }
+    fn self_nosigners(x: &mut Sec, t: &Ctx) {
+        self_signed(x, t);
+        edit_lines(&x.c.join("machine.yaml"), |l| match l.strip_prefix("self_update_signers:") {
+            Some(r) => format!("\"self_update_signers\":{r}"),
+            None => l.to_string(),
+        });
+    }
+    fn self_appr_broken(x: &mut Sec, t: &Ctx) {
+        self_signed(x, t);
+        edit_lines(&x.c.join("machine.yaml"), |l| if l.starts_with("self_update_approvals:") { format!("{l}\nx:\n  approvals: ~/x") } else { l.to_string() });
+    }
+    let bad: Vec<String> = [self_indent as fn(&mut Sec, &Ctx), self_nosigners, self_appr_broken].into_iter().map(|f| String::from_utf8_lossy(&x.side(t, f)).into_owned()).collect();
+    let stopped = |o: &str, k: &str| o.lines().any(|l| l == "== rc 1") && o.contains(&format!("{k} 讀不出值")) && !o.lines().any(|l| l == x.k2);
+    t.check(
+        "#370: self_update_approvals indented, self_update_signers quoted, approvals: indented next to them: not updated, exit 1",
+        stopped(&bad[0], "self_update_approvals") && stopped(&bad[1], "self_update_signers") && stopped(&bad[2], "的 approvals"),
+        &[&bad[0], &bad[1], &bad[2]],
+    );
     let r = |n: &str| rs.get(n).cloned().unwrap_or_default();
     let has = |n: &str, s: &str| r(n).contains(s);
     let line = |n: &str, s: &str| r(n).lines().any(|l| l == s);
