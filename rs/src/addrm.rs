@@ -247,6 +247,10 @@ pub fn init_main(a: &[B]) -> i32 {
     let k = crate::Kit::from_env();
     let conf = crate::sh::pb(&k.conf);
     let machine = crate::sh::join(&conf, b"machine.yaml");
+    // (#370) its self_update_approvals and self_update_signers kept: one not read stops it, the file as it was
+    if let Err(k) = crate::sync_src::self_update_kept(&machine) {
+        return die(false, "error", &crate::sync_src::self_update_broken_w(k));
+    }
     if !crate::sync_src::write_machine(&conf, &machine, &srcs, &[], &[], &ap, &sg) {
         return die(false, "error", &cat(&["沒辦法寫 ".as_bytes(), &machine]));
     }
@@ -551,6 +555,9 @@ fn acct_add_rm(json: bool, parts: &Parts, ck: &mut Ck, verb: &[u8], conf: &[u8],
     let ap = chomp(ck.yget(machine, b"approvals").join(&b'\n'));
     if crate::sync_files::approvals_broken(machine, &ap) {
         return die(json, "error", crate::sync_files::APPROVALS_BROKEN_W.as_bytes());
+    }
+    if let Err(k) = crate::sync_src::self_update_kept(machine) {
+        return die(json, "error", &crate::sync_src::self_update_broken_w(k));
     }
     let mut added = ck.yget(machine, b"added");
     let mut removed = ck.yget(machine, b"removed");

@@ -454,6 +454,10 @@ impl Src {
             let _ = self.die("error", crate::sync_files::APPROVALS_BROKEN_W.as_bytes());
             return;
         }
+        if let Err(k) = self_update_kept(&self.machine) {
+            let _ = self.die("error", &self_update_broken_w(k));
+            return;
+        }
         if !write_machine(&self.conf, &self.machine, src, added, removed, &self.approvals, &self.signers) {
             let _ = self.die("error", &cat(&["沒辦法寫 ".as_bytes(), &self.machine]));
         }
@@ -511,8 +515,45 @@ pub(crate) fn approved_for(approvals: B, signers: B, name: &[u8]) -> Option<B> {
     })
 }
 
-/// write_machine SOURCES ADDED REMOVED (unix/kit's, M_APPROVALS and M_SIGNERS given): false, not written
+/// (#370) kit itself only from signed versions, the sources as they are (self_up.rs reads them): machine.yaml written again
+/// keeps them as they are (kit add, kit rm, a source's include: once dropped them, self-update then unsigned)
+pub(crate) const SELF_UPDATE_KEYS: [&[u8]; 2] = [b"self_update_approvals", b"self_update_signers"];
+/// YAML lines (yaml.awk's) KEY's values, as $(yget F KEY)
+fn yaml_val(lines: &[B], key: &[u8]) -> B {
+    let k2 = cat(&[key, b"[]"]);
+    let v: Vec<B> = lines
+        .iter()
+        .filter_map(|l| {
+            let t = l.iter().position(|&c| c == b'\t')?;
+            (l[..t] == *key || l[..t] == *k2).then(|| l[t + 1..].to_vec())
+        })
+        .collect();
+    chomp(v.join(&b'\n'))
+}
+/// machine.yaml's self_update_approvals and self_update_signers (none: empty); Err(KEY): a line of KEY there whose value kit
+/// cannot read (indented, quoted, UTF-16): never rewritten then (the line would be lost, self-update unsigned from then on)
+pub(crate) fn self_update_kept(machine: &[u8]) -> Result<[B; 2], &'static [u8]> {
+    let data = std::fs::read(bp(machine)).unwrap_or_default();
+    let (lines, _) = crate::check::yaml(machine, &data, false);
+    let mut out: [B; 2] = Default::default();
+    for (i, k) in SELF_UPDATE_KEYS.iter().enumerate() {
+        out[i] = yaml_val(&lines, k);
+        if out[i].is_empty() && crate::sync_files::key_broken(machine, k) {
+            return Err(*k);
+        }
+    }
+    Ok(out)
+}
+/// the words when it stops: machine.yaml not written, as APPROVALS_BROKEN_W
+pub(crate) fn self_update_broken_w(key: &[u8]) -> B {
+    cat(&["machine.yaml 的 ".as_bytes(), key, " 讀不出值（那一行寫壞了？）：先不改 machine.yaml（重寫會弄丟那一行）；修好它再試".as_bytes()])
+}
+
+/// write_machine SOURCES ADDED REMOVED (unix/kit's, M_APPROVALS and M_SIGNERS given; self_update_approvals and
+/// self_update_signers kept from the machine.yaml there): false, not written (one of those two not read, or not read back
+/// the same from what would be written)
 pub(crate) fn write_machine(conf: &[u8], machine: &[u8], src: &[B], added: &[B], removed: &[B], approvals: &[u8], signers: &[u8]) -> bool {
+    let Ok(su) = self_update_kept(machine) else { return false };
     let list = |v: &[B]| -> B { v.iter().filter(|l| nf(l)).cloned().collect::<Vec<B>>().join(&b',').iter().flat_map(|&c| if c == b',' { b", ".to_vec() } else { vec![c] }).collect() };
     let mut o = b"# written by kit - use kit add / kit rm instead of editing\nsources:            # earlier sources win when names repeat\n".to_vec();
     for l in src.iter().filter(|l| nf(l)) {
@@ -521,6 +562,19 @@ pub(crate) fn write_machine(conf: &[u8], machine: &[u8], src: &[B], added: &[B],
     o.extend_from_slice(&cat(&[b"added: [", &list(added), b"]\nremoved: [", &list(removed), b"]    # kit rm; sync will not add these back\n"]));
     if !approvals.is_empty() {
         o.extend_from_slice(&cat(&[b"# only signed, approved versions of the sources are used (kit approve)\napprovals: ", approvals, b"\nsigners: ", signers, b"\n"]));
+    }
+    if su.iter().any(|v| !v.is_empty()) {
+        o.extend_from_slice(b"# kit itself only from signed, approved versions (kit self-update); the sources as they are\n");
+        for (k, v) in SELF_UPDATE_KEYS.iter().zip(&su) {
+            if !v.is_empty() {
+                o.extend_from_slice(&cat(&[k, b": ", v, b"\n"]));
+            }
+        }
+        // (a value that would not read back the same, e.g. two lines or a " #" in it: not written, never changed)
+        let (lines, _) = crate::check::yaml(machine, &o, false);
+        if SELF_UPDATE_KEYS.iter().zip(&su).any(|(k, v)| yaml_val(&lines, k) != *v) {
+            return false;
+        }
     }
     let _ = std::fs::create_dir_all(bp(conf));
     let t = bp(&cat(&[machine, format!(".rs{}", std::process::id()).as_bytes()]));
@@ -591,5 +645,46 @@ mod t {
         assert_eq!(url_safe(b"ssh://u:pw@h.io"), b"ssh://h.io");
         assert_eq!(git_err(b"fatal: https://u:p@ss@h.io/x: no\n"), b"    fatal: https://h.io/x: no\n");
         assert_eq!(git_err(b"fatal: https://u:p@h/x\n"), b"    fatal: https://h/x\n");
+    }
+    /// (#370) machine.yaml written again (kit add, kit rm, an include added): self_update_approvals and self_update_signers kept
+    #[test]
+    fn keeps_self_update() {
+        let d = std::env::temp_dir().join(format!("kit-rs-wm-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let conf = crate::sh::pb(&d);
+        let m = crate::sh::join(&conf, b"machine.yaml");
+        let read = || String::from_utf8(std::fs::read(bp(&m)).unwrap()).unwrap();
+        let src = [b"/s/team".to_vec()];
+        // none: as before, no line of them
+        std::fs::write(bp(&m), "sources:\n  - /s/team\n").unwrap();
+        assert!(write_machine(&conf, &m, &src, &[], &[], b"", b""));
+        assert!(!read().contains("self_update"), "{}", read());
+        // kit add, then kit rm: both lines still there, the values as they were (a quoted one, a comment after one)
+        std::fs::write(bp(&m), "sources:\n  - /s/team\nself_update_approvals: \"/a/appr\"\nself_update_signers: /a/signers   # the key\n").unwrap();
+        assert!(write_machine(&conf, &m, &src, &[b"rule:r1".to_vec()], &[], b"", b""));
+        assert!(write_machine(&conf, &m, &src, &[], &[b"rule:r1".to_vec()], b"", b""));
+        let x = read();
+        assert!(x.lines().any(|l| l == "self_update_approvals: /a/appr") && x.lines().any(|l| l == "self_update_signers: /a/signers"), "{x}");
+        assert!(x.lines().any(|l| l.starts_with("removed: [rule:r1]")), "{x}");
+        assert_eq!(self_update_kept(&m), Ok([b"/a/appr".to_vec(), b"/a/signers".to_vec()]));
+        // next to approvals: both kept
+        assert!(write_machine(&conf, &m, &src, &[], &[], b"/a/all", b"/a/s2"));
+        let x = read();
+        assert!(x.lines().any(|l| l == "approvals: /a/all") && x.lines().any(|l| l == "self_update_approvals: /a/appr") && x.lines().any(|l| l == "self_update_signers: /a/signers"), "{x}");
+        // a line kit cannot read (indented, quoted): Err, not written, the file as it was
+        for (y, k) in [("x:\n  self_update_approvals: /a/appr\nself_update_signers: /a/s\n", &b"self_update_approvals"[..]), ("self_update_approvals: /a/appr\n'self_update_signers': /a/s\n", b"self_update_signers")] {
+            let y = format!("sources:\n  - /s/team\n{y}");
+            std::fs::write(bp(&m), &y).unwrap();
+            assert_eq!(self_update_kept(&m), Err(k));
+            assert!(!write_machine(&conf, &m, &src, &[], &[], b"", b""));
+            assert_eq!(read(), y);
+        }
+        // a value that would not read back the same (a list of two): not written
+        let y = "sources:\n  - /s/team\nself_update_approvals: [/a, /b]\nself_update_signers: /a/s\n";
+        std::fs::write(bp(&m), y).unwrap();
+        assert!(!write_machine(&conf, &m, &src, &[], &[], b"", b""));
+        assert_eq!(read(), y);
+        let _ = std::fs::remove_dir_all(&d);
     }
 }

@@ -1008,6 +1008,7 @@ kit 不附任何畫面程式，那些程式的裝法看它們自己的說明。
   - `serial`：本機那份 `approved.txt` 的 serial（沒有檔案或不是數字是 `null`）。
   - `used`：kit 上次換版本時用的 serial（還沒換過是 `null`）。
   - `valid`：`approved.txt` 的簽章是對的（用 signers 檔驗，跟 `kit sync` 一樣）。檔案不在、簽章不對都是 `false`。只看簽章：`serial` 比 `used` 小的清單 kit 也不會用，畫面程式要自己比。
+- `self_update_approvals`、`self_update_signers`（放在 `approvals` 後面）：`machine.yaml` 有寫這兩行其中一行（只核 kit 本身，見「只更新 kit 本身時核簽章」）才有，值照 `machine.yaml` 寫的，讀不出值是 `null`。沒寫就沒有這兩欄；`approvals` 的意思不變。
 - `pending`（1.6 起）：在等人處理的事，沒有就是 `[]`。現在只有一種：
   - `kind` 是 `"sign"`：用核准紀錄的帳號，某個來源（或 kit 本身）上次 `kit sync` 抓到的遠端最新 commit，比 `approved.txt` 核准的新，在等簽核的人簽。`name`：來源名字（`approved.txt` 用的）；`what`：給人看的一句話；`commits`：還沒核准的 commit 數；`head`：遠端最新的 commit；`since`：最早那個還沒核准的 commit 的時間（Unix 毫秒）；`machine`：這台的主機名稱。從來沒核准過的來源，`what` 是「X 還沒核准過」。
   - 只在核准清單有效（`valid` 是 `true`）時算；跟其他欄位一樣不連網，看的是上次 `kit sync` 抓到的。簽章還是在簽核的電腦上親手做（`kit approve`），畫面程式只顯示。
@@ -1125,6 +1126,18 @@ kit 會記住這次用的核准紀錄和金鑰（0.6.8 起），之後只要給�
 （目前只有 Linux／Mac 版有這個功能。）
 
 看一個帳號現在用的是不是核准的版本（不連網、不改東西）：`kit status --json`，比每個 `commit` 和 `approved`（見「給程式讀的介面」）。
+
+### 只更新 kit 本身時核簽章（`self_update_approvals`）
+
+只想讓 `kit self-update`（和 `install.sh`、`install.ps1`）只裝核准過的 kit，規則、技能的來源照舊跟 git 走的帳號，在 `machine.yaml` 寫這兩行（跟 `approvals`、`signers` 一樣的值，換個名字）：
+
+    self_update_approvals: <核准紀錄的 repo>
+    self_update_signers: <allowed_signers 檔>
+
+- 同時有 `approvals:` 時看 `approvals:`（整套都核）。
+- `kit add`、`kit rm`、`kit init`、`kit sync` 重寫 `machine.yaml` 時照原值寫回這兩行。有寫、kit 卻讀不出值（縮排、加引號）時，`kit self-update` 不更新，`kit add`、`kit rm` 這些也不改 `machine.yaml`（重寫會弄丟那一行），都是結束碼 1：修好那一行再試。
+- `kit status --json` 在 `approvals` 後面多 `"self_update_approvals"`、`"self_update_signers"`：`machine.yaml` 有其中一行才有，值照寫的（讀不出值是 `null`）。
+- 核准模式下 `kit self-update` 把 kit 的 clone（`~/src/agentkit`）切到核准的那個 commit（detached HEAD）。要退回不核簽章的舊版，兩步：先把 `machine.yaml` 換回沒有這兩行的備份、`git -C ~/src/agentkit checkout master`（回到有 upstream 的分支），再用那個 clone 的 `unix/install.sh --rev <舊版>`。只做第二步的話，舊版 kit 不認得這兩行，clone 又停在 detached HEAD 沒有 upstream，之後的 `kit self-update` 會一直停在那一版。
 
 ## 測試
 

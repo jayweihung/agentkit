@@ -454,4 +454,39 @@ esac
         srd("home/victim.txt").trim_end_matches('\n') == "v" && !sr.join("home/made.txt").exists() && codes.lines().filter(|l| l.starts_with("1 LINK=")).count() == 4,
         &[&codes],
     );
+    // (#370) self_update_approvals／self_update_signers: kit add and kit rm write machine.yaml again and keep both lines as
+    // they are (they once dropped them: self-update unsigned from then on); kit status --json names them
+    let m = sr.join("conf/machine.yaml");
+    let (sa, sg) = (format!("self_update_approvals: {ps}/appr"), format!("self_update_signers: {ps}/appr/as"));
+    c.w(&m, c.read(&m) + &format!("{sa}\n{sg}\n"));
+    let kept = |x: &str| has_line(x, &sa) && has_line(x, &sg);
+    u.runk("-", &v(&["add", "rule", "r3"]));
+    let (ac, am) = (rd("c.r"), rd("s.r/conf/machine.yaml"));
+    rm_rf(sr);
+    let _ = std::fs::rename(t.join("s.r"), sr);
+    u.runk("-", &v(&["rm", "rule", "r3"]));
+    let (rc, rm) = (rd("c.r"), rd("s.r/conf/machine.yaml"));
+    c.check(
+        "#370: kit add, then kit rm: machine.yaml written again, self_update_approvals and self_update_signers still there",
+        ac == "0\n" && kept(&am) && has_start(&am, "added: [") && rc == "0\n" && kept(&rm) && has_start(&rm, "removed: [") && rm.contains("rule:r3"),
+        &[&am, &rm, &rd("e.r")],
+    );
+    rm_rf(sr);
+    let _ = std::fs::rename(t.join("s.r"), sr);
+    u.runk("-", &v(&["status", "--json", "--fields", "approvals"]));
+    let so = rd("o.r");
+    c.check(
+        "#370: kit status --json: self_update_approvals and self_update_signers, as machine.yaml has them",
+        rd("c.r") == "0\n" && so.contains(&format!("\"self_update_approvals\": \"{ps}/appr\"")) && so.contains(&format!("\"self_update_signers\": \"{ps}/appr/as\"")),
+        &[&so, &rd("e.r")],
+    );
+    // one of them written so kit cannot read it (quoted): not written again, said, exit 1 (never the line lost)
+    let quoted = c.read(&m).replace(&sg, &format!("\"self_update_signers\": {ps}/appr/as"));
+    c.w(&m, &quoted);
+    u.runk("-", &v(&["add", "rule", "r3"]));
+    c.check(
+        "#370: kit add, self_update_signers quoted (not read): stopped, exit 1, machine.yaml as it was",
+        rd("c.r") == "1\n" && rd("e.r").contains("self_update_signers 讀不出值") && rd("s.r/conf/machine.yaml") == quoted,
+        &[&rd("e.r"), &rd("s.r/conf/machine.yaml")],
+    );
 }

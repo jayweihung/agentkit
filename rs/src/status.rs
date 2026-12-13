@@ -510,6 +510,15 @@ impl St {
         }
         if self.want("approvals") {
             o.extend_from_slice(&cat(&[b",\n  \"approvals\": ", &aj]));
+            // (#370) kit itself only from signed versions: machine.yaml's self_update_approvals and self_update_signers, as
+            // written there; only when it has either line (a line whose value is not read: null)
+            let m = pb(&self.kit.conf.join("machine.yaml"));
+            if crate::sync_src::SELF_UPDATE_KEYS.iter().any(|k| crate::sync_files::key_broken(&m, k)) {
+                for k in crate::sync_src::SELF_UPDATE_KEYS {
+                    let v = chomp(self.yget(k).0);
+                    o.extend_from_slice(&cat(&[b",\n  \"", k, b"\": ", &or_null(&v)]));
+                }
+            }
         }
         if self.want("pending") {
             pend.extend_from_slice(&self.kit.pending_lines());
