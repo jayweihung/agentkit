@@ -619,7 +619,7 @@ kit check: rules/web.md:1: 網址 gh.example 不在 content_hosts
 kit check: mcp/s.yaml:2: 有不該公開的字
 kit check: rules/web.md:2: 有不該公開的字
 kit check: secretword-notes.md: 檔名有不該公開的字
-kit check：34 個問題
+kit check：35 個問題
 
 @@gold ckr.2 2494
 .1
@@ -662,7 +662,7 @@ kit check: mcp/s.yaml:2: 有不該公開的字
 kit check: rules/web.md:2: 有不該公開的字
 kit check: secretword-notes.md: 檔名有不該公開的字
 kit check: commit 7e834f9: 作者 email 不是公司網域
-kit check：33 個問題
+kit check：34 個問題
 
 @@gold ckr.3 2365
 .1
@@ -704,7 +704,7 @@ kit check: rules/web.md:1: 網址 gh.example 不在 content_hosts
 kit check: mcp/s.yaml:2: 有不該公開的字
 kit check: rules/web.md:2: 有不該公開的字
 kit check: secretword-notes.md: 檔名有不該公開的字
-kit check：34 個問題
+kit check：35 個問題
 
 @@gold ckr.4 1220
 .1
@@ -775,7 +775,7 @@ kit check: mcp/s.yaml:2: 有不該公開的字
 kit check: rules/web.md:2: 有不該公開的字
 kit check: secretword-notes.md: 檔名有不該公開的字
 kit check: 找不到資料夾 @T@/none
-kit check：35 個問題
+kit check：36 個問題
 
 @@gold ckr.7 21
 .1
@@ -822,7 +822,7 @@ kit check: mcp/s.yaml:2: 有不該公開的字
 kit check: rules/web.md:2: 有不該公開的字
 kit check: secretword-notes.md: 檔名有不該公開的字
 kit check: commit 7e834f9: 作者 email 不是公司網域
-kit check：33 個問題
+kit check：34 個問題
 
 @@gold cpf.1 60
 == conf/cxtrust

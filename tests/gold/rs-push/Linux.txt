@@ -1130,14 +1130,9 @@ refs/heads/main
 refs/heads/main da5800018f8605a9e5c72a6afb1c0e15ebcda58c
 == curl
 
-@@gold case.38 1559
-== rc 0
+@@gold case.38 1424
+== rc 1
 == stdout
-要送的檔案（work）：
-  skills/pfoo/SKILL.md
-分支：kit/pfoo-@DAY@（PR 到 main）
-commit：kit: add skill:pfoo
-（--dry-run：沒有 commit，沒有送）
 == stderr
 yaml: ./kit.yaml:5: expected key: value
 kit: 這些不是 rule、skill、mcp、agent，不會送：kit.yaml
@@ -1153,11 +1148,10 @@ yaml: @T@/pc/work/kit.yaml:5: expected key: value
 yaml: @T@/pc/work/kit.yaml:5: expected key: value
 yaml: @T@/pc/work/kit.yaml:5: expected key: value
 yaml: @T@/pc/work/kit.yaml:5: expected key: value
-yaml: ./kit.yaml:5: expected key: value
-yaml: ./kit.yaml:5: expected key: value
+kit: kit check 有問題，什麼都沒送（改好再 kit push）
 == progress
 work.json
-{"source": "work", "dry_run": true, "step": 3, "of": 6, "text": "試跑完（沒有送）", "started": T, "beat": T, "pid": P, "done": true, "result": {"sent": false, "pr_url": null, "error": null}}
+{"source": "work", "dry_run": true, "step": 2, "of": 6, "text": "沒送出", "started": T, "beat": T, "pid": P, "done": true, "result": {"sent": false, "pr_url": null, "error": "kit check 有問題，什麼都沒送（改好再 kit push）"}}
 == lock 
 == tmp 
 == @T@/pc/work

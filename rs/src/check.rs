@@ -364,6 +364,8 @@ pub struct Ck {
     tag: B,
     pub err: B,
     pub probs: usize,
+    /// the yaml files a yaml error was said for, each counted once a problem (kit check, push: never "沒問題" past one)
+    ybad: Vec<B>,
 }
 
 /// unix/kit's test for its folder: kit itself there (not ~/.local/bin's link to it)
@@ -411,6 +413,7 @@ impl Ck {
             tag: env("PROBLEM_TAG").unwrap_or_else(|| b"kit check".to_vec()),
             err: B::new(),
             probs: 0,
+            ybad: Vec::new(),
         }
     }
     fn problem(&mut self, m: &[u8]) {
@@ -420,6 +423,15 @@ impl Ck {
     fn warn(&mut self, m: &[u8]) {
         self.err.extend_from_slice(&cat(&[b"kit: ", m, b"\n"]));
     }
+    /// F's yaml error (or F unreadable), said already: one problem, however many times F is read
+    fn yaml_bad(&mut self, f: &[u8]) {
+        // (./kit.yaml and its whole path: the same file)
+        let k = std::fs::canonicalize(bp(f)).map(|x| pb(&x)).unwrap_or_else(|_| f.to_vec());
+        if !self.ybad.contains(&k) {
+            self.ybad.push(k);
+            self.probs += 1;
+        }
+    }
     /// yget FILE KEY (its yaml error said, each time, as bash's; a file that is there but cannot be read: an error too)
     pub(crate) fn yget(&mut self, f: &[u8], key: &[u8]) -> Vec<B> {
         let data = match crate::hooks::there(&bp(f)) {
@@ -427,12 +439,14 @@ impl Ck {
             Ok(None) => return Vec::new(),
             Err(()) => {
                 self.err.extend_from_slice(&cat(&[b"yaml: ", f, "：讀不到（權限？）\n".as_bytes()]));
+                self.yaml_bad(f);
                 return Vec::new();
             }
         };
         let (lines, e) = yaml(f, &data, false);
         if let Some(e) = e {
             self.err.extend_from_slice(&e);
+            self.yaml_bad(f);
         }
         let k2 = cat(&[key, b"[]"]);
         lines

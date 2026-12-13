@@ -97,6 +97,11 @@ pub fn run(t: &mut Ctx) {
     t.w(&a("agents/bot.md"), "---\nname: bot\ndescription: b\nskills: [foo]\n---\nhi\n");
     let o = t.kit(&["check"]);
     t.check("check passes on clean content", o.rc == 0, &[&o]);
+    let ky0 = t.read(&a("kit.yaml"));
+    t.w(&a("kit.yaml"), format!("{ky0}not a key\n"));
+    let o = t.kit(&["check"]);
+    t.check("check: a kit.yaml written wrong is one problem, not 沒問題 (#373)", o.rc != 0 && o.has("yaml: ") && o.has("kit check：1 個問題") && !o.has("沒問題"), &[&o]);
+    t.w(&a("kit.yaml"), ky0);
     t.w(&a("skills/foo/scripts/__pycache__/x.cpython-314.pyc"), [0u8, 1, 2]);
     t.w(&a("skills/foo/z.pyo"), [0u8, 1, 2]);
     let o = t.kit(&["check"]);

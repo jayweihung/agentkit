@@ -12,6 +12,7 @@
 - **`kit self-update` 用要更新到的那一版自己的安裝程式（#291）**：不再用 clone 裡可能很舊的 `install.sh`／`install.ps1`。
 - **`kit export-self` 認 kit 原始碼改看 `unix/kit` 和 `rs/Cargo.toml`（#291）**：不再靠 `windows/kit.ps1`。
 - **Mac、Linux 的 kit 不再帶 awk 腳本（#372）**：`json.awk`、`yaml.awk`、`mcp.awk` 拿掉了，讀 JSON、YAML 和 `kit new mcp --config` 的貼上都由 kit-rs 自己做（跟 Windows 一樣）。`install.sh` 不再放這三個檔，舊版留在 `~/.local/share/agentkit` 的會順手刪掉；`unix/kit` 認自己的資料夾改看裡面有沒有 `kit` 本身。輸出不變。
+- **來源的 `kit.yaml` 寫壞時，`kit check` 算一個問題、`kit push` 停下來不送（#373）**：以前印了 yaml 錯誤卻說「沒問題」、結束碼 0，`kit push` 照送（那時讀不到 `content_hosts`，網址檢查等於沒開）。讀不到的 yaml 檔（權限）也一樣；同一個檔讀幾次都只算一個問題。
 - **kit 不再說「看不懂這個輸入」（#372）**：以前留給 bash 接手的怪輸入，現在 kit 自己處理或說清楚是哪裡不行：yaml 寫壞了說是哪個檔第幾行、錯在哪；名字或參數有換行、`kit push` 的檔名有控制字元（tab、換行）或不是 UTF-8，說是哪個值；`state.tsv` 有 kit 不會寫的行，說是哪一行；分頁的 `tab.tsv` 記的資料夾不是完整路徑，說是哪個分頁。`kit outdated --diff` 的名字有 `\` 照字面找，`collect_sources` 的來源資料夾有空白也照常檢查；`kit push` 分支名字超過 40 字的取前 40 個字（不切壞中文字）。都是結束碼 1、什麼都沒改，`--json` 的錯誤碼改成 `bad_yaml`、`bad_name`、`bad_state` 這類（不再是 `odd`）。
 - **kit 自己的測試只剩 Rust 寫的（#368）**：舊的 bash／PowerShell 測試（`tests/sh`、`tests/ps`、`tests/lib.sh`、`tests/lib.ps1`）拿掉了；`tests/run.sh`、`tests/run.ps1` 都是編 `rs/tests/e2e` 的 runner 再交給它跑（Windows 沒有 cargo 時用 `KIT_E2E` 給編好的 runner，兩樣都沒有就直接紅）。bash 比對用的金檔搬到 `tests/gold/<段>/`。只影響改 kit 的人，用 kit 的不用做什麼。
 

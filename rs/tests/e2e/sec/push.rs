@@ -153,6 +153,13 @@ pub fn run(t: &mut Ctx) {
         &[&o],
     );
     t.w(&w.join("skills/pfoo/SKILL.md"), "---\nname: pfoo\ndescription: p\n---\nok\n");
+    // a kit.yaml written wrong: its content_hosts unknown, so the URL check is off: kit check's problem, nothing sent (#373)
+    let ky0 = t.read(&w.join("kit.yaml"));
+    t.w(&w.join("kit.yaml"), format!("{ky0}not a key\n"));
+    let o = t.kit(&["push"]);
+    let (kbr, rh) = (kb(t), heads(t));
+    t.check("push: a kit.yaml written wrong stops it, nothing sent", o.rc != 0 && o.has("yaml: ") && o.has("什麼都沒送") && kbr.is_empty() && rh == "main", &[&o, &kbr, &rh]);
+    t.w(&w.join("kit.yaml"), ky0);
     t.git(&w, &["config", "user.email", "me@home.example"]);
     let o = t.kit(&["push"]);
     let rh = heads(t);
