@@ -18,7 +18,6 @@ struct U<'a> {
     cf: PathBuf,
     s: PathBuf,
     l: PathBuf,
-    fall: PathBuf,
 }
 
 /// what a case's setup changes of the run: where it runs (CWD), more environment (ENV)
@@ -117,7 +116,6 @@ impl U<'_> {
         setup(self, &mut r);
         let mut env = r.env;
         env.extend(self.envs());
-        env.push(format!("KIT_RS_LOG={}", s(&self.fall)));
         let mut a = vec![s(&self.c.kit_rs())];
         a.extend(args.iter().cloned());
         let rc = run_in(self.c, r.cwd.as_ref().unwrap_or(&self.s), &env, &a, None, &self.p.join("o"), &self.p.join("e"));
@@ -265,8 +263,7 @@ pub fn run(c: &mut Ctx) {
     let t = c.dir();
     let p = t.join("upd");
     let h = p.join("home");
-    let u = U { c, cf: h.join(".config/agentkit"), h, s: p.join("src"), l: p.join("lib"), fall: t.join("upd.fall"), p };
-    c.w(&u.fall, "");
+    let u = U { c, cf: h.join(".config/agentkit"), h, s: p.join("src"), l: p.join("lib"), p };
     let (l, sp) = (s(&u.l), s(&u.s));
     let lf = |x: &str| format!("{l}/{x}");
     let root = c.run("id", &["-u"]).text() == "0";
@@ -332,13 +329,10 @@ pub fn run(c: &mut Ctx) {
         c.say("skip: root (every file readable and writable to it)");
     }
     let (mut rs, mut bash): (HashMap<&str, String>, HashMap<&str, String>) = (HashMap::new(), HashMap::new());
-    let (mut bad, mut did, mut n_case) = (String::new(), String::new(), 0);
+    let (mut bad, mut n_case) = (String::new(), 0);
     for (name, setup, args) in &cases {
         let want = g.next("case");
-        let (rc, got) = u.side(*setup, args);
-        if rc == 3 {
-            did += &format!(" {name}({rc})");
-        }
+        let (_, got) = u.side(*setup, args);
         n_case += 1;
         if want != got {
             bad += &format!(" {name}");
@@ -347,9 +341,7 @@ pub fn run(c: &mut Ctx) {
         rs.insert(name, String::from_utf8_lossy(&got).into_owned());
         bash.insert(name, String::from_utf8_lossy(&want).into_owned());
     }
-    let fall = c.read(&u.fall);
     c.check(&format!("kit diff, update: kit-rs the same as bash in all {n_case} cases (words, exit code, the source, state.tsv, TMPDIR, outside)"), bad.is_empty(), &[&bad]);
-    c.check(&format!("kit diff, update: kit-rs did each itself (none 3){did}"), did.is_empty() && fall.is_empty(), &[&fall]);
     let r = |n: &str| rs.get(n).cloned().unwrap_or_default();
     let rc_is = |x: &str, n: i32| x.lines().any(|l| l == format!("== rc {n}"));
     // the source and state.tsv as after B

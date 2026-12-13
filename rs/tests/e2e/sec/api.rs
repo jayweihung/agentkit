@@ -27,7 +27,6 @@ pub fn run(t: &mut Ctx) {
     t.check("api: one line, major.minor (1.69)", o.rc == 0 && o.text() == "1.69", &[&o]);
     // errors of the commands programs read: JSON on stdout, the words on stderr, exit not 0
     t.env("AGENTKIT_CONFIG", t.dir().join("noconf"));
-    // (kit list --json: through unix/kit, as before: kit-rs gives these back to bash, tests/rs-todo.txt [list-json])
     let (o, all) = (t.kit_out(&["list", "--json"]), t.kit(&["list", "--json"]));
     let o2 = t.kit_out(&["agents", "--json"]);
     t.unenv("AGENTKIT_CONFIG");

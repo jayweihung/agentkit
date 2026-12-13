@@ -1,6 +1,5 @@
 //! Claude's status line and hooks by kit-rs (tests/sh/rs-hooks.sh; #291: kit statusline, handoff-hook, subagent-hook, context,
-//! note, hold, status --json, codex-guard). Each step through unix/kit with kit-rs (a wrapper that logs its exit code: what it
-//! left to bash, 3), under a process named claude, at a fixed time (a fake date, KIT_RS_NOW). Its stdout, stderr, exit code and
+//! note, hold, status --json, codex-guard). Each step by kit-rs (a wrapper that logs its exit code), under a process named claude, at a fixed time (a fake date, KIT_RS_NOW). Its stdout, stderr, exit code and
 //! the whole state folder (the Claude process's pid made P) as a sha256 each, against tests/sh/rs-hooks-gold.txt (kept when bash
 //! alone and kit-rs were the same byte for byte); handoff-hook on omp sessions against bash's kept output (tests/gold/rs-hooks).
 use crate::ctx::{json, Ctx};
@@ -206,7 +205,7 @@ impl H<'_> {
 
 pub fn run(c: &mut Ctx) {
     if c.win() {
-        return c.skip("Claude's status line and hooks by kit-rs through unix/kit: Linux's and macOS'");
+        return c.skip("Claude's status line and hooks by kit-rs: Linux's and macOS'");
     }
     umask022();
     c.env("KIT_RS_AS_BASH", "1"); // (tests/run.sh --one's for rs-hooks: kit-rs as bash's, as the gold was kept)
@@ -438,16 +437,15 @@ pub fn run(c: &mut Ctx) {
         let w: Vec<&str> = l.split_whitespace().collect();
         w.first() == Some(&"0") && w.get(1).is_some_and(|x| ["statusline", "handoff-hook", "subagent-hook", "status"].contains(x))
     }).count();
-    let nb = rx.lines().filter(|l| l.split_whitespace().next() == Some("3")).count();
-    c.say(&format!("kit-rs hooks: {} steps, {nc} against the bytes bash left, {nd} differ; kit-rs did {nrs}, left {nb} to bash (exit 3)", steps.len()));
+    c.say(&format!("kit-rs hooks: {} steps, {nc} against the bytes bash left, {nd} differ; kit-rs did {nrs}", steps.len()));
     c.check(
         &format!("statusline, handoff-hook, subagent-hook: kit-rs the bytes bash left: out, err, exit code, the state folder (rs-hooks-gold.txt; {nc} steps, {nd} differ)"),
         !rg.is_empty() && gd.is_empty() && nc >= 70,
         &[&gd.join("\n")],
     );
     c.check(
-        "kit-rs did them all itself (an omp session's handoff-hook, codex-guard with no required-deny.txt too), words it does not take (status, context) said by it too",
-        nrs >= 44 && nb == 0 && cnt("0 codex-guard") == 7 && cnt("1 status") == 3 && cnt("1 context") == 1 && cnt("0 context") == 8 && cnt("0 note") >= 15 && cnt("0 subagent-hook") == 7,
+        "kit-rs's exit codes (an omp session's handoff-hook, codex-guard with no required-deny.txt too), words it does not take (status, context) said",
+        nrs >= 44 && cnt("0 codex-guard") == 7 && cnt("1 status") == 3 && cnt("1 context") == 1 && cnt("0 context") == 8 && cnt("0 note") >= 15 && cnt("0 subagent-hook") == 7,
         &[&rx],
     );
     // $(cat "$T"/out.*): each step's out, in the names' order
@@ -675,10 +673,9 @@ pub fn run(c: &mut Ctx) {
             c.say(&format!("  {x}:\n{}", first_diff(y.as_bytes(), z.as_bytes())));
         }
     }
-    let rx = c.read(&t.join("rs-exit"));
     c.check(
-        "handoff-hook, omp sessions (usage and what came after, a snapshot less a rewrite, compacted): kit-rs the bytes bash printed, none left to bash",
-        od.is_empty() && !rx.lines().any(|l| l.starts_with("3 handoff-hook")),
+        "handoff-hook, omp sessions (usage and what came after, a snapshot less a rewrite, compacted): kit-rs the bytes bash printed",
+        od.is_empty(),
         &[&od],
     );
 }

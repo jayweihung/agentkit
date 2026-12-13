@@ -1,6 +1,6 @@
 //! kit collect in kit-rs (tests/sh/rs-col.sh; #291, rs/src/collect.rs): cmd_collect, collect_dates, collect_plugin. Each case is
-//! set up from nothing (local repos play the authors, fixed commit dates: the same commits), then kit collect run by kit-rs
-//! (unix/kit hands it over at its top, as the old section's kit-rs side); its exit code, stdout, stderr (the temp folder's random
+//! set up from nothing (local repos play the authors, fixed commit dates: the same commits), then kit collect run by kit-rs;
+//! its exit code, stdout, stderr (the temp folder's random
 //! name taken out), the source folder (each file's mode and cksum), the lock, the kept downloads and what is left in TMPDIR
 //! compared with bash's, kept in tests/gold/rs-col/ (#357). Every way it stops, what it takes, --look's JSON, --allow, a page's
 //! address, collecting again, plugins, --dates, and what bash read its own way. Never the network: file:// and insteadOf only.
@@ -29,9 +29,6 @@ struct Col {
     s: PathBuf,
     u: PathBuf,
     rs: PathBuf,
-    wr: PathBuf,
-    codes: PathBuf,
-    fall: PathBuf,
     kit: PathBuf,
     day: String,
     me: String,
@@ -184,21 +181,19 @@ impl Col {
         o.extend((errs + &there).into_bytes());
         o
     }
-    /// one case: set up from nothing, SETUP, kit collect ARGS (kit-rs, through unix/kit), its state
+    /// one case: set up from nothing, SETUP, kit collect ARGS (kit-rs), its state
     fn side(&mut self, t: &Ctx, setup: &dyn Fn(&mut Col, &Ctx), args: &[&str]) -> Vec<u8> {
         rm_rf(&self.p);
         mkdir(&self.p);
         self.cwd = None;
         self.base(t);
         setup(self, t);
-        w(&self.codes, "");
         let mut c = cmd(t, &self.kit);
         c.envs(GENV.iter().copied())
             .env("HOME", &self.h)
             .env("AGENTKIT_CONFIG", &self.c)
             .env("TMPDIR", self.p.join("tmp"))
-            .env("KIT_RS", &self.wr)
-            .env("KIT_RS_LOG", &self.fall)
+            .env("KIT_RS", &self.rs)
             .arg("collect")
             .args(args)
             .current_dir(self.cwd.clone().unwrap_or_else(|| self.s.clone()));
@@ -274,8 +269,6 @@ pub fn run(t: &mut Ctx) {
     let me = gd.subs.iter().find(|(n, _)| n == "U").map(|x| x.1.clone()).unwrap_or_default();
     let p = td.join("col");
     let rdir = td.join("colres");
-    let fall = td.join("col.fall");
-    w(&fall, "");
     mkdir(&rdir);
     let h = p.join("home");
     let mut col = Col {
@@ -286,31 +279,21 @@ pub fn run(t: &mut Ctx) {
         h,
         p: p.clone(),
         rs: t.kit_rs(),
-        wr: td.join("colrs"),
-        codes: td.join("col.codes"),
-        fall: fall.clone(),
         kit: t.kit_sh(),
         day,
         me: me.clone(),
         cwd: None,
     };
-    // kit-rs, its exit code of each kit collect kept (3: it gave it to bash)
-    w(&col.wr, format!("#!/bin/sh\n\"{}\" \"$@\"; c=$?\n[ \"$1\" != collect ] || echo \"$c\" >> \"{}\"\nexit $c\n", s(&col.rs), s(&col.codes)));
-    chmod(&col.wr, 0o755);
     let (u, pp) = (s(&col.u), s(&p));
     let fu = |r: &str| format!("file://{u}/{r}");
     let fp = |r: &str| format!("file://{pp}/{r}");
 
     let mut rs: BTreeMap<String, String> = BTreeMap::new();
     let mut bash: BTreeMap<String, String> = BTreeMap::new();
-    let (mut n_case, mut bad, mut did) = (0, String::new(), String::new());
+    let (mut n_case, mut bad) = (0, String::new());
     let mut case_ = |col: &mut Col, t: &Ctx, name: &str, setup: Setup, args: &[&str]| {
         let gold = gd.next("case");
         let got = col.side(t, &setup, args);
-        let c = rds(&col.codes);
-        if c.is_empty() || c.contains('3') {
-            did += &format!(" {name}({})", c.trim_end_matches('\n').replace('\n', " "));
-        }
         n_case += 1;
         if gold != got {
             bad += &format!(" {name}");
@@ -757,8 +740,6 @@ pub fn run(t: &mut Ctx) {
     }
 
     t.check(&format!("kit collect: kit-rs the same as bash in all {n_case} cases (words, exit code, the files, the lock, kept downloads, TMPDIR)"), bad.is_empty(), &[&bad]);
-    let fall_s = rds(&fall);
-    t.check(&format!("kit collect: kit-rs did each itself (none 3){did}"), did.is_empty() && fall_s.is_empty(), &[&did, &fall_s]);
     let r = |n: &str| rs.get(n).cloned().unwrap_or_default();
     let has = |n: &str, x: &str| r(n).contains(x);
     let line = |n: &str, x: &str| r(n).lines().any(|l| l == x);

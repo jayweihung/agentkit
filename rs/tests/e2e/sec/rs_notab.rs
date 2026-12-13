@@ -1,6 +1,6 @@
 //! kit-rs with no tab in its environment (tests/sh/rs-notab.sh; #291): KIT_TAB, HC_TERMINAL_ID unset (ssh, cron, CI, sudo, su).
 //! kit-rs finds a parent's tab itself (tab_of_parents: the nearest parent on a terminal with KIT_TAB or HC_TERMINAL_ID), none:
-//! written as no tab, never exit 3. kit task say, new, stopcheck --json, kit pending add, done, kit event; kit pending and kit
+//! written as no tab. kit task say, new, stopcheck --json, kit pending add, done, kit event; kit pending and kit
 //! note with the questions and cards on another machine (office.conf tasks=): forwarded by kit-rs over hc exec. A fake parent:
 //! a shell on a terminal (script(1)'s pty) whose environment has the tab, kit-rs's not.
 use crate::ctx::Ctx;
@@ -74,9 +74,7 @@ pub fn run(c: &mut Ctx) {
         c.unenv(k);
     }
     let t = c.dir();
-    let (fall, cf, hclog) = (t.join("fall"), t.join("conf"), t.join("hc.log"));
-    c.env("KIT_RS_LOG", &fall);
-    c.w(&fall, "");
+    let (cf, hclog) = (t.join("conf"), t.join("hc.log"));
     // ---------- the state: a tab t7 (agent dev), a channel, a fake hc that logs (exec: the cards' machine answers) ----------
     c.env("AGENTKIT_CONFIG", &cf);
     let _ = std::fs::create_dir_all(cf.join("notes/tasks"));
@@ -134,7 +132,6 @@ pub fn run(c: &mut Ctx) {
     c.check("pending done, no tab anywhere: taken out", rc == 0 && !pend.join("q8").exists(), &[&rc]);
     let (o, e, rc) = n.notab(&t, &[], &a(&["event", "ci", "abc1234", "pass"]));
     c.check("event, no tab anywhere: done", rc == 0, &[&rc, &o, &e]);
-    c.check("kit-rs said 3 to none of them", c.read(&fall).is_empty(), &[&c.read(&fall)]);
 
     // ---------- the questions on another machine (tasks=): kit-rs forwards pending add, done itself (pend_far) ----------
     c.w(&cf.join("office.conf"), "machine=rsm\ntasks=far\n");
@@ -227,7 +224,6 @@ pub fn run(c: &mut Ctx) {
     c.check("note --task, tasks=far: not looked for here, sent there", rc == 0 && l.lines().any(|x| x.ends_with("-- kit task say 7 --kind note -- 換一張卡")), &[&rc, &l]);
     let _ = sp.kill();
     let _ = sp.wait();
-    c.check("kit-rs said 3 to none of them (tasks=)", c.read(&fall).is_empty(), &[&c.read(&fall)]);
 
     // ---------- kit list WORD: its usage, said by kit-rs ----------
     let (o, e, rc) = n.notab(&t, &[], &a(&["list", "bogus"]));

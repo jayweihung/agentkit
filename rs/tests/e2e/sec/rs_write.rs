@@ -803,11 +803,7 @@ pub fn run(t: &mut Ctx) {
         t.say(&format!("  step {n} ({}): {x}", STEPS.get(n.wrapping_sub(1)).unwrap_or(&"")));
     }
     let rsx: Vec<String> = rd(&rsx_f).lines().map(String::from).collect();
-    let nrs = rsx.iter().filter(|x| !x.starts_with("3 ") && !x.contains(" event ")).count();
-    let nb = rsx.iter().filter(|x| x.starts_with("3 ")).count();
-    let nev = STEPS.iter().filter(|s| s.split('|').nth(1) == Some("event")).count();
-    let nre = rsx.iter().filter(|x| !x.starts_with("3 ") && x.split(' ').nth(1) == Some("event")).count();
-    t.say(&format!("kit-rs writes: {} steps, {nc} against the bytes bash left, {nd} differ; kit-rs did {nrs}, said 3 to {nb}", STEPS.len()));
+    t.say(&format!("kit-rs writes: {} steps, {nc} against the bytes bash left, {nd} differ", STEPS.len()));
     let gsj = gs.join(" ");
     let gsn = if gsj.is_empty() { String::new() } else { format!(", the same as the gold now: {gsj}") };
     let gdv = gd.join("\n");
@@ -822,17 +818,15 @@ pub fn run(t: &mut Ctx) {
     let t6 = rd(&sr.join("tabs/t6/tab.tsv"));
     t.check(
         "stopcheck --hook by kit-rs, all of it: what is left blocks once, commits with no card block (2: one naming this tab, one with none), said_nudge (its last words) blocks",
-        hk_o.contains("這格還有任務上的事沒做完：") && hk_o.contains("這一輪 commit 了 2 個") && hk_o.contains("要站長做的事掛成題目") && grep(&rsxt, "^0 task stopcheck") && !grep(&rsxt, "^[34] task stopcheck") && grep(&t6, "^stopat	"),
+        hk_o.contains("這格還有任務上的事沒做完：") && hk_o.contains("這一輪 commit 了 2 個") && hk_o.contains("要站長做的事掛成題目") && grep(&rsxt, "^0 task stopcheck") && !grep(&rsxt, "^4 task stopcheck") && grep(&t6, "^stopat	"),
         &[&hk_o, &rsxt, &t6],
     );
-    t.check("kit-rs did them itself (a parent's tab, a 驗收 passed whose actions move to a new card: bash)", nrs + nev + 8 >= STEPS.len() && nb <= 3, &[&rsxt]);
     let sends = rd(&sr.join("office-sends.tsv"));
     t.check(
-        "kit task sendcheck, check-commit by kit-rs (none left to bash): the hc sends logged, one with a card put in front, one sent with kit task say refused",
-        !grep(&rsxt, "^3 task sendcheck") && grep(&rsxt, "^0 task check-commit") && grep(&sends, "	t4	auto$") && sc_o.contains("updatedInput") && sc_o.contains("已經用卡片送到了"),
+        "kit task sendcheck, check-commit by kit-rs: the hc sends logged, one with a card put in front, one sent with kit task say refused",
+        grep(&rsxt, "^0 task check-commit") && grep(&sends, "	t4	auto$") && sc_o.contains("updatedInput") && sc_o.contains("已經用卡片送到了"),
         &[&rsxt, &sends, &sc_o],
     );
-    t.check(&format!("kit-rs did every kit event step itself ({nev} steps, {nre} by kit-rs, none left to bash)"), nre >= nev && !grep(&rsxt, "^3 event"), &[&rsxt]);
     let evs = rd(&tk.join("events.tsv"));
     let c1219: String = (12..=19).map(|n| rd(&tk.join(format!("{n}.tsv")))).collect();
     t.check(

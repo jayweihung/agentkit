@@ -1,6 +1,6 @@
 //! kit push's sending in kit-rs (tests/sh/rs-push.sh; #291, rs/src/push_send.rs) against what bash's cmd_push did, kept in
 //! tests/gold/rs-push (lib.sh's gold, #357; the day in a branch's name as @DAY@). Each case is set up from nothing (fixed commit
-//! dates: the same commits), then kit push run once with kit-rs (through unix/kit, KIT_RS=kit-rs): its stdout, stderr and exit
+//! dates: the same commits), then kit push run once with kit-rs (KIT_RS=kit-rs): its stdout, stderr and exit
 //! code, its progress file (times and pid taken out), the refs and status of the work repo and of its remotes, the lock, the
 //! temp folders, and what the fake curl was asked (its arguments, the header's and the body's bytes) compared.
 use crate::ctx::Ctx;
@@ -124,7 +124,7 @@ impl U<'_> {
         o.extend(bytes(&p.join("curl.log")));
         o
     }
-    /// one case: set up from nothing, kit push ARGS by kit-rs (through unix/kit) in W (CD: there) with ENV more; its state.
+    /// one case: set up from nothing, kit push ARGS by kit-rs in W (CD: there) with ENV more; its state.
     /// (run from a script of its own: no shell above kit has kit-rs or unix/kit in its words, the fake curl's INT stops at it)
     fn side(&self, setup: Setup, args: &[&str], env: &[&str], cd: Option<&Path>, path: &str) -> Vec<u8> {
         rm_rf(&self.p);

@@ -217,8 +217,7 @@ impl Ctx {
             t.env.insert(k.into(), v.into());
         }
         t.env.insert("KIT_PROC_TOP".into(), std::process::id().to_string().into());
-        // tests/run.sh exports it (herdr-ci.ps1 for tests/run.ps1): kit-rs's own calls back to kit (kit task goal, task done…)
-        // find this kit-rs (hooks.rs kit_exe). run.sh's KIT_RS_CHECK, KIT_RS_LOG are a few old sections' only
+        // kit-rs's own calls back to kit (kit task goal, task done…) find this kit-rs (hooks.rs kit_exe)
         t.env.insert("KIT_RS".into(), kit_rs.into());
         // run.sh's KIT_RS_AS_BASH for these (kit-rs as bash's: what only kit-rs does left out where the two were compared)
         if matches!(name, "rs" | "rs-write" | "rs-office" | "rs-hooks" | "rs-gen" | "rs-addrm" | "rs-run") {
@@ -509,7 +508,7 @@ impl Ctx {
     pub fn kit2_in(&self, input: &[u8], args: &[&str]) -> Out2 {
         let mut c = self.kit_cmd(None, args);
         c.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
-        let o = match c.spawn() {
+        match c.spawn() {
             Ok(mut ch) => {
                 if let Some(mut si) = ch.stdin.take() {
                     let i = input.to_vec();
@@ -522,11 +521,7 @@ impl Ctx {
             }
             Err(e) => Err(e),
         }
-        .unwrap_or_else(|e| Out2 { rc: -1, out: String::new(), err: format!("(not started: {e})") });
-        if o.rc == 3 {
-            self.fail_one(&format!("kit-rs said 3 (left it to bash or kit.ps1): kit {}", args.join(" ")));
-        }
-        o
+        .unwrap_or_else(|e| Out2 { rc: -1, out: String::new(), err: format!("(not started: {e})") })
     }
     /// kit ARGS with PATH only DIRS, bin() and the fake hc's folder (a program not found)
     pub fn kit_path(&self, dirs: &[&Path], args: &[&str]) -> Out {
@@ -539,11 +534,7 @@ impl Ctx {
         self.kit_with(Some(p), None, false, args)
     }
     fn kit_with(&self, path: Option<OsString>, input: Option<&str>, err: bool, args: &[&str]) -> Out {
-        let o = run(self.kit_cmd(path, args), input, err);
-        if o.rc == 3 {
-            self.fail_one(&format!("kit-rs said 3 (left it to bash or kit.ps1): kit {}", args.join(" ")));
-        }
-        o
+        run(self.kit_cmd(path, args), input, err)
     }
     fn kit_cmd(&self, path: Option<OsString>, args: &[&str]) -> Command {
         // kit-rs straight, as ~/.local/bin/kit runs it (Windows: as lib.ps1's Rs-Run ran it, kit.cmd's environment: below)

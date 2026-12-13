@@ -1,5 +1,5 @@
-//! kit run, kit open by kit-rs (tests/sh/rs-run.sh; #291) leave the very bytes bash leaves. Each step run through unix/kit with
-//! kit-rs (the inputs it does not take: its KIT_RS_LOG) on a copy of the state, with only the environment set here (env -i):
+//! kit run, kit open by kit-rs (tests/sh/rs-run.sh; #291) leave the very bytes bash leaves. Each step run on a copy of the
+//! state, with only the environment set here (env -i):
 //! stdout, stderr, exit code, the whole state (kit's own, the sources, the home the tools read, TMPDIR's kit-run folders; gtree's
 //! sha256s) and what the tool got (fake claude, codex, omp first on PATH: their arguments, environment, the files and folders
 //! the arguments name) against bash's, kept in tests/gold/rs-run (lib.sh's gold, #357). Pids, kit-run.XXXXXX, the tab's made and
@@ -113,8 +113,7 @@ struct R<'a> {
 }
 
 impl R<'_> {
-    /// one step on a copy of SR at P (kit-rs through unix/kit), its out, err, code in T/o.r, e.r, c.r, its state T/s.r; what
-    /// kit-rs gave back to bash: its KIT_RS_LOG (T/fall)
+    /// one step on a copy of SR at P (kit-rs), its out, err, code in T/o.r, e.r, c.r, its state T/s.r
     fn runk(&self, e: &str, args: &[String]) {
         let (c, p, t) = (self.c, &self.p, &self.t);
         let ps = s(p);
@@ -138,7 +137,6 @@ impl R<'_> {
                 _ => ee.push(x.to_string()),
             }
         }
-        c.w(&t.join("fall"), "");
         let mut env = vec!["-i".to_string()];
         env.extend(self.kenv.iter().cloned());
         env.extend(ee);
@@ -152,7 +150,6 @@ impl R<'_> {
             format!("TMPDIR={ps}/tmp"),
             format!("TOOL_LOG={ps}/tool.log"),
             format!("PATH={path}"),
-            format!("KIT_RS_LOG={}", s(&t.join("fall"))),
             format!("KIT_RS={}", s(&c.kit_rs())),
         ]);
         let mut a = vec![s(&c.kit_sh())];
@@ -206,11 +203,6 @@ pub fn run(c: &mut Ctx) {
     let t = c.dir();
     let pid = std::process::id().to_string(); // (lib.sh's $$: KIT_PROC_TOP, kit-run.live1's .kit-pid; in the state as @PID@)
     g.add("PID", &pid);
-    let rs = s(&c.kit_rs());
-    let rev = match c.read(&c.repo().join("unix/.rev")).trim() {
-        "" => c.git(&c.repo(), &["rev-parse", "HEAD"]),
-        x => x.to_string(),
-    };
 
     // the fake tools: what they got, pids and kit-run.XXXXXX made the same
     let (fb, noc) = (t.join("rbin"), t.join("rbin2"));
@@ -219,7 +211,7 @@ pub fn run(c: &mut Ctx) {
 { echo "== ${0##*/} $#"
   for a in "$@"; do printf 'arg: %s\n' "$a"; done
   case " $* " in *" --append-system-prompt"*|*" developer_instructions="*)   # (kit sync's own calls, --version, plugin …: their arguments only)
-      env | LC_ALL=C sort | grep -v -e '^KIT_RS=' -e '^KIT_RS_LOG=';; esac
+      env | LC_ALL=C sort | grep -v -e '^KIT_RS=';; esac
   for a in "$@"; do
       if [ -f "$a" ]; then echo "-- file $a"; cat "$a"; echo "--"
       elif [ -d "$a" ]; then echo "-- dir $a"; ( cd "$a" && find . | LC_ALL=C sort | while IFS= read -r f; do printf '%s %s\n' "$(ls -ld "$f" | cut -c1-10)" "$f"; done ); fi
@@ -360,7 +352,7 @@ exit ${FAKE_RC:-0}
     let kenv = vec!["KIT_RS_AS_BASH=1".to_string(), "KIT_TAB_PARENTS=0".into(), "KIT_TRANSCRIPT_CHECK=0".into(), format!("KIT_PROC_TOP={pid}"), "KIT_PUSH_AUTO=0".into()];
     let u0 = c.run("id", &["-un"]).text().to_string();
     let r = R { c, t: t.clone(), p, sr: sr.clone(), fb, noc, sysp: format!("{}:/usr/local/bin:/usr/bin:/bin", s(&t.join("stubhc"))), kenv, u0 };
-    let (mut nd, mut nf, mut fall_all) = (0, 0, String::new());
+    let mut nd = 0;
     let mut per: Vec<(String, String, String)> = vec![Default::default()];
     for (i, st) in steps.iter().enumerate() {
         let i = i + 1;
@@ -368,11 +360,6 @@ exit ${FAKE_RC:-0}
         let e = a.remove(0);
         let yb = g.next("step");
         r.runk(&e, &a);
-        let fall = c.read(&t.join("fall"));
-        if !fall.is_empty() {
-            nf += 1;
-        }
-        fall_all += &fall;
         let yr = r.rpack(&g);
         g.got(&yr);
         if yb != yr {
@@ -401,27 +388,9 @@ exit ${FAKE_RC:-0}
         rm_rf(&sr);
         let _ = std::fs::rename(&sx, &sr);
     }
-    let mut kinds: Vec<String> = fall_all.lines().map(|l| l.split('\t').next().unwrap_or("").to_string()).collect();
-    kinds.sort();
-    let mut counts: Vec<(String, usize)> = vec![];
-    for k in kinds {
-        match counts.last_mut() {
-            Some((x, n)) if *x == k => *n += 1,
-            _ => counts.push((k, 1)),
-        }
-    }
     let n = steps.len();
-    c.say(&format!(
-        "kit-rs run, open: {n} steps against bash's (read), {nd} differ; not taken: {nf} ({})",
-        counts.iter().map(|(k, n)| format!("{k} {n}")).collect::<Vec<_>>().join(", ")
-    ));
+    c.say(&format!("kit-rs run, open: {n} steps against bash's (read), {nd} differ"));
     c.check(&format!("kit run, open: kit-rs the bytes bash leaves (out, err, exit, the state, what the tool got; {n} steps, {nd} differ)"), nd == 0, &[]);
-    let commit = c.run(&rs, &["--commit"]).text().to_string();
-    c.check(
-        "kit-rs did them itself (a name with a wildcard, --tab-env of an unset variable, no claude on PATH too)",
-        nf == 0 && commit == rev,
-        &[&fall_all, &commit, &rev],
-    );
     let tl = c.read(&sr.join("tool.log"));
     let tmp = sr.join("tmp");
     c.check(

@@ -1,6 +1,6 @@
 //! kit sync's sources in kit-rs (tests/sh/rs-src.sh; #291, rs/src/sync_src.rs): fetch_source, the signed approvals,
 //! add_includes. Each case is set up from nothing (fixed commit dates: the same commits), then kit sync run once with kit-rs
-//! (through unix/kit, KIT_RS=kit-rs): its stdout, stderr and exit code, machine.yaml, state.tsv's approvals line and each clone's
+//! (KIT_RS=kit-rs): its stdout, stderr and exit code, machine.yaml, state.tsv's approvals line and each clone's
 //! commit and status compared with what bash did, kept in tests/gold/rs-src (lib.sh's gold, #357): this run's commits and the
 //! plan's hash in it as @Cn@, @PLANn@. A case's kit sync and kit approve before it: kit-rs's.
 use crate::ctx::Ctx;
@@ -11,10 +11,9 @@ use util::*;
 
 struct S<'a> {
     c: &'a Ctx,
-    /// the case's folder (sc), the states (sres), kit-rs's exit 3 log, the keys
+    /// the case's folder (sc), the states (sres), the keys
     p: PathBuf,
     r: PathBuf,
-    fall: PathBuf,
     k: PathBuf,
     h: PathBuf,
     cf: PathBuf,
@@ -85,15 +84,15 @@ impl S<'_> {
         self.c.w(&self.p.join("localC/rules/r-c.md"), "Rule C.\n");
         self.machine(&[&self.a_url()], None);
     }
-    /// kit (unix/kit) with KIT_RS=RS, HOME the case's, in P: its exit code, stdout and stderr in P/o, P/e
+    /// kit with KIT_RS=RS, HOME the case's, in P: its exit code, stdout and stderr in P/o, P/e
     fn ks(&self, rs: &str, env: &[String], args: &[&str], o: &str, e: &str) -> i32 {
-        let mut en = vec![format!("HOME={}", s(&self.h)), format!("KIT_RS={rs}"), format!("KIT_RS_LOG={}", s(&self.fall))];
+        let mut en = vec![format!("HOME={}", s(&self.h)), format!("KIT_RS={rs}")];
         en.extend(env.iter().cloned());
         let mut a = vec![self.kit.clone(), "sync".into()];
         a.extend(args.iter().map(|x| x.to_string()));
         run_in(self.c, &self.p, &en, &a, None, &self.p.join(o), &self.p.join(e))
     }
-    /// kit-rs (through unix/kit) ARGS for a setup, its words not kept
+    /// kit-rs ARGS for a setup, its words not kept
     fn kb(&self, home: bool, args: &[&str]) {
         let mut en = vec![format!("KIT_RS={}", self.rs)];
         if home {
@@ -403,9 +402,8 @@ pub fn run(c: &mut Ctx) {
     c.w(&k.join("allowed_signers"), format!("jay namespaces=\"agentkit\" {}\n", c.read(&k.join("key.pub")).trim_end_matches('\n')));
     let p = t.join("sc");
     let h = p.join("home");
-    let u = S { c, cf: h.join(".config/agentkit"), h, r: t.join("sres"), fall: t.join("src.fall"), k, kit: s(&c.kit_sh()), rs: s(&c.kit_rs()), p };
+    let u = S { c, cf: h.join(".config/agentkit"), h, r: t.join("sres"), k, kit: s(&c.kit_sh()), rs: s(&c.kit_rs()), p };
     let _ = std::fs::create_dir_all(&u.r);
-    c.w(&u.fall, "");
     let gs0 = g.subs.clone();
     let (mut n_case, mut bad) = (0, String::new());
     let mut case = |name: &str, setup: Setup, args: &[&str], env: &[&str], xc: bool, g: &mut Gold| {
@@ -538,15 +536,13 @@ pub fn run(c: &mut Ctx) {
     case("badmachine", badmachine, &["--dry-run"], &[], true, &mut g);
     drop(case);
     c.check(&format!("kit sync's sources: kit-rs the same as bash in all {n_case} cases (fetched, the approved commits, the includes added, its words)"), bad.is_empty(), &[&bad]);
-    let fall = c.read(&u.fall);
-    let nfall = |k: &str| fall.lines().filter(|l| l.starts_with(k)).count();
     let ps = s(&u.p);
     c.check(
-        "kit sync's sources: kit-rs did them all (the includes' chain added, the approved commit taken; a serial not a number, machine.yaml with an error or an empty source line: its own words, bash's exit code and files), never bash's",
-        r("first-rs").contains(&format!("加了來源 file://{ps}/up/E.git")) && r("signed-rs").contains("換到核准的版本") && nfall("sync-src") == 0,
-        &[&r("first-rs"), &fall],
+        "kit sync's sources: kit-rs did them all (the includes' chain added, the approved commit taken; a serial not a number, machine.yaml with an error or an empty source line: its own words, bash's exit code and files)",
+        r("first-rs").contains(&format!("加了來源 file://{ps}/up/E.git")) && r("signed-rs").contains("換到核准的版本"),
+        &[&r("first-rs")],
     );
-    // kit-rs sync-fetch run by itself (no KIT_RS_MACHINE, KIT_RS_SRC, KIT_RS_APPROVALS from unix/kit): machine.yaml's as kit sync
+    // kit-rs sync-fetch run by itself (no KIT_RS_MACHINE, KIT_RS_SRC, KIT_RS_APPROVALS): machine.yaml's as kit sync
     // writes it
     rm_rf(&u.p);
     let _ = std::fs::create_dir_all(&u.p);
@@ -559,7 +555,7 @@ pub fn run(c: &mut Ctx) {
     let rc = run_in(c, &u.p, &[format!("HOME={}", s(&u.h))], &[u.rs.clone(), "sync-fetch".into()], None, &u.p.join("o"), &u.p.join("e"));
     let m = c.read(&u.cf.join("machine.yaml"));
     c.check(
-        "kit-rs sync-fetch with nothing from unix/kit: the sources fetched and the includes added as kit sync does",
+        "kit-rs sync-fetch run by itself: the sources fetched and the includes added as kit sync does",
         rc == 0 && !m_bash.is_empty() && m == m_bash && u.h.join("agentkit/E/.git").is_dir(),
         &[&rc, &m, &m_bash, &c.read(&u.p.join("e"))],
     );
@@ -575,12 +571,11 @@ pub fn run(c: &mut Ctx) {
         && r("expect-rs").lines().any(|l| l.starts_with("== rc 0"))
         && r("expect-bad-json-rs").contains("plan-changed")
         && r("regdir2-rs").contains("proj/.claude/skills/sa")
-        && r("oddnames-rs").contains("/x：來源裡找不到")
-        && nfall("sync-plan") == 0;
+        && r("oddnames-rs").contains("/x：來源裡找不到");
     c.check(
-        "kit sync --dry-run and --expect: kit-rs's list and hash (a skill you changed, one held, one not wanted any more, a folder of its own, names split and globbed, machine.yaml with an error), never bash's",
+        "kit sync --dry-run and --expect: kit-rs's list and hash (a skill you changed, one held, one not wanted any more, a folder of its own, names split and globbed, machine.yaml with an error)",
         ok,
-        &[&r("modified-rs"), &r("held-rs"), &r("gone-rs"), &fall],
+        &[&r("modified-rs"), &r("held-rs"), &r("gone-rs")],
     );
     c.check(
         "kit sync's sources: a forged list and another key refused by kit-rs too (the source stays)",
@@ -605,12 +600,12 @@ pub fn run(c: &mut Ctx) {
             .map(|f| std::fs::read(u.h.join(f)).map(|b| String::from_utf8_lossy(&b).into_owned()).unwrap_or_else(|_| format!("cat: {f}: none\n")))
             .collect::<String>()
     };
-    // kit sync ARGS (kit-rs, through unix/kit) 2>&1, then ".rc"
+    // kit sync ARGS (kit-rs) 2>&1, then ".rc"
     let s1 = |args: &[&str]| {
         let o = u.p.join(".s1");
         let mut a = vec!["sh".to_string(), "-c".into(), "\"$0\" sync \"$@\" 2>&1; echo \".$?\"".into(), u.kit.clone()];
         a.extend(args.iter().map(|x| x.to_string()));
-        run_in(c, &u.p, &[format!("HOME={}", s(&u.h)), format!("KIT_RS={}", u.rs), format!("KIT_RS_LOG={}", s(&u.fall))], &a, None, &o, &o);
+        run_in(c, &u.p, &[format!("HOME={}", s(&u.h)), format!("KIT_RS={}", u.rs)], &a, None, &o, &o);
         c.read(&o).trim_end_matches('\n').to_string()
     };
     let st = |x: &str, rc: &str| x.ends_with(rc);

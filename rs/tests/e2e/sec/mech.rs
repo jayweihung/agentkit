@@ -337,7 +337,6 @@ rc=1
     let sw = t.kit_out(&["status", "--json", "--fields", "tasks", "--lite", "--with", "patrol,mine"]);
     let h = t.kit_out(&["status", "--json", "--fields", "tasks", "--with", "patrol,mine", "--since-hash", ""]).json("hash");
     let o2 = t.kit_out(&["status", "--json", "--fields", "tasks", "--with", "patrol,mine", "--since-hash", &h]);
-    // (through unix/kit, as before: kit-rs gives a wrong --with back to bash, tests/rs-todo.txt [status-usage])
     let o3 = t.kit(&["status", "--json", "--with", "nope"]);
     back(&mut *t);
     let keys = json_keys(sw.text(), "");

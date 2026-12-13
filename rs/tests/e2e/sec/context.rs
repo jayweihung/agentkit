@@ -535,7 +535,7 @@ done
     let full = r#"{"tool": "claude", "used": 250000, "window": 200000, "pct": 100, "source": "transcript", "model": "claude-sonnet-4-5"}"#;
     let out = cx(t, &["--pid", "1", "--tool", "claude", "--dir", &p8s]);
     t.check("context: past the window -> 100 %", out == full, &[&out]);
-    let o = t.run_capped(10, &ps(&t.kit_sh()), &["context", "--pid"]); // (words kit-rs does not take: bash, rs-todo [context-other])
+    let o = t.run_capped(10, &ps(&t.kit_sh()), &["context", "--pid"]);
     t.check("context: --pid with nothing after it -> how to use it (not a hang)", o.rc == 1 && o.has("用法：kit context"), &[&o]);
     let gone = kctx.join("claude-999999.json");
     t.w(&gone, "{}\n");

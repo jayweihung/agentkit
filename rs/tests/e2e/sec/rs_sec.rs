@@ -87,7 +87,6 @@ struct Sec {
     wr: PathBuf,
     sk: PathBuf,
     fu: PathBuf,
-    fall: PathBuf,
     // the case's (lib.sh's globals)
     k1: String,
     k2: String,
@@ -298,7 +297,6 @@ impl Sec {
             .env("AGENTKIT_CONFIG", &self.c)
             .env("AGENTKIT_SOURCES", self.h.join("agentkit"))
             .env("KIT_RS", &self.wr)
-            .env("KIT_RS_LOG", &self.fall)
             .env("KIT_HOLD_OK", if self.hold_ok { "1" } else { "" });
         if self.xpath {
             c.env("PATH", path_with(t, &[&self.fu, &self.sk]));
@@ -324,8 +322,7 @@ impl Sec {
             .env("HOME", &self.h)
             .env("AGENTKIT_CONFIG", &self.c)
             .env("AGENTKIT_SOURCES", self.h.join("agentkit"))
-            .env("KIT_RS", &self.wr)
-            .env("KIT_RS_LOG", &self.fall);
+            .env("KIT_RS", &self.wr);
         let mkdirp = self.td.join(".o");
         mkdir(&mkdirp);
         let f = mkdirp.join(".st");
@@ -373,7 +370,7 @@ impl Sec {
     /// kit approve ARGS (KIT_RS: kit-rs; ctx.rs kit_sh) as akit runs it
     fn akit(&self, t: &Ctx, args: &[&str]) -> Command {
         let mut c = self.c(t, t.kit_sh());
-        c.env("HOME", &self.ah).env("AGENTKIT_CONFIG", &self.ac).env("KIT_RS_LOG", &self.fall).env("KIT_RS", &self.rs).arg("approve").args(args).current_dir(&self.ap);
+        c.env("HOME", &self.ah).env("AGENTKIT_CONFIG", &self.ac).env("KIT_RS", &self.rs).arg("approve").args(args).current_dir(&self.ap);
         c
     }
     fn once(&self, t: &Ctx) {
@@ -488,7 +485,7 @@ impl Sec {
             Err(_) => self.gout(t, &kd, &["rev-parse", "HEAD"]),
         };
         let mut c = self.c(t, &self.ew);
-        c.arg("export-self").args(args).current_dir(&self.ep).env("HOME", &self.eh).env("KIT_RS", &self.ew).env("KIT_RS_LIB", &kd).env("EXPECT_C", ec).env("KIT_RS_LOG", &self.fall);
+        c.arg("export-self").args(args).current_dir(&self.ep).env("HOME", &self.eh).env("KIT_RS", &self.ew).env("KIT_RS_LIB", &kd).env("EXPECT_C", ec);
         if cdpath {
             c.env("CDPATH", &self.ep);
         }
@@ -853,8 +850,6 @@ pub fn run(t: &mut Ctx) {
     let td = t.dir();
     let p = td.join("su");
     let h = p.join("home");
-    let fall = td.join("su.fall");
-    w(&fall, "");
     let mut x = Sec {
         td: td.clone(),
         repo: t.repo(),
@@ -869,7 +864,6 @@ pub fn run(t: &mut Ctx) {
         wr: td.join("rswrap"),
         sk: td.join("swapbin"),
         fu: td.join("fakeuname"),
-        fall: fall.clone(),
         k1: String::new(),
         k2: String::new(),
         ks: String::new(),
@@ -1065,8 +1059,6 @@ pub fn run(t: &mut Ctx) {
     );
     let lk: Vec<String> = ["newer", "held", "host", "host_rewrite", "norepo"].iter().filter(|c| lock.get(**c).is_none_or(|l| !l.is_empty())).map(|c| format!("{c}: {}", lock.get(*c).cloned().unwrap_or_default())).collect();
     t.check("kit self-update by kit-rs: kit's lock (sync.lock, sync.lock.rs) given back however it ends: updated, held, a host not allowed (Src::die, t1h on 785bca2), no clone", lk.is_empty(), &[&lk.join("; ")]);
-    let fl = rds(&fall);
-    t.check("kit self-update: none refused as an input kit does not take (machine.yaml with an error, a serial kept that is not a number: done, or said why)", fl.is_empty(), &[&fl]);
     // kit-rs crashing (a panic) in kit self-update: said, with how to have a newer kit without it, which then does; kit as it was till then
     x.reset();
     x.base(t);
@@ -1163,11 +1155,11 @@ pub fn run(t: &mut Ctx) {
             How::Plain => x.akit(t, args),
             How::Setsid => {
                 let mut c = x.c(t, "setsid");
-                c.args(["-w", "bash", "-c", "HOME=$0 AGENTKIT_CONFIG=$1 KIT_RS_LOG=$2 \"$3\" approve \"${@:4}\""]).arg(&x.ah).arg(&x.ac).arg(&x.fall).arg(t.kit_sh()).args(args);
+                c.args(["-w", "bash", "-c", "HOME=$0 AGENTKIT_CONFIG=$1 \"$2\" approve \"${@:3}\""]).arg(&x.ah).arg(&x.ac).arg(t.kit_sh()).args(args);
                 c
             }
             How::Tty(_) => {
-                let mut w_ = vec!["env".to_string(), format!("HOME={}", s(&x.ah)), format!("AGENTKIT_CONFIG={}", s(&x.ac)), format!("KIT_RS_LOG={}", s(&x.fall)), s(&t.kit_sh()), "approve".into()];
+                let mut w_ = vec!["env".to_string(), format!("HOME={}", s(&x.ah)), format!("AGENTKIT_CONFIG={}", s(&x.ac)), s(&t.kit_sh()), "approve".into()];
                 w_.extend(args.iter().map(|a| a.to_string()));
                 let line: String = w_.iter().map(|a| format!("{} ", q(a))).collect();
                 let mut c = x.c(t, "script");
@@ -1396,19 +1388,17 @@ pub fn run(t: &mut Ctx) {
             && ahas("unpushed", "還沒 push 到任何遠端"),
         &[&sbad.join(" "), &ar("readonly"), &ar("dirty")],
     );
-    let fl = rds(&fall);
     let nbad: Vec<&str> = ["s08", "sx", "crlf", "num"].into_iter().filter(|c| !(arc1(c) && aline(c, "== sig  "))).collect();
     t.check(
-        "kit approve: kit-rs did it all itself (CDPATH changes nothing); a serial it cannot read (08, x7, a CR after it), a clone named like a number: said, exit 1, approved.txt as it was, nothing signed",
-        !fl.lines().any(|l| l.starts_with("approve-odd"))
-            && goodsig("cdpath")
+        "kit approve: CDPATH changes nothing; a serial it cannot read (08, x7, a CR after it), a clone named like a number: said, exit 1, approved.txt as it was, nothing signed",
+        goodsig("cdpath")
             && ahas("s08", "的 serial 看不懂：08；沒有簽")
             && aline("s08", "serial: 08")
             && ahas("sx", "的 serial 看不懂：x7；沒有簽")
             && aline("sx", "serial: x7")
             && ahas("num", "kit: 資料夾名字 2024 有反斜線或像數字")
             && nbad.is_empty(),
-        &[&nbad.join(" "), &fl, &ar("s08"), &ar("num")],
+        &[&nbad.join(" "), &ar("s08"), &ar("num")],
     );
 
     // ---------- kit export-self (rs/src/export_self.rs): a fake kit repo (unix/kit, windows/kit.cmd and rs/Cargo.toml in it), export-self by
@@ -1462,7 +1452,7 @@ pub fn run(t: &mut Ctx) {
     x.ebase(t);
     e_emptysrc(&mut x, t);
     let mut c = x.c(t, &x.rs);
-    c.args(["export-self", &out]).current_dir(&x.ep).env("HOME", &x.eh).env("KIT_RS_LOG", &fall).env("KIT_RS_LIB", x.fk.join("unix"));
+    c.args(["export-self", &out]).current_dir(&x.ep).env("HOME", &x.eh).env("KIT_RS_LIB", x.fk.join("unix"));
     let erc = quiet(c);
     t.check("kit export-self by kit-rs: private words it cannot work out: stopped before the folder is made (none left)", erc == 1 && std::fs::symlink_metadata(x.ep.join("out")).is_err(), &[&erc]);
     t.check(&format!("kit export-self: kit-rs the same as bash in all {ne} cases (words, exit code, the folder: each file and its mode)"), ebad.is_empty(), &[&ebad]);
@@ -1494,11 +1484,10 @@ pub fn run(t: &mut Ctx) {
             && refused.is_empty(),
         &[&refused.join(" "), &xr("ok"), &xr("ghword"), &xr("private")],
     );
-    let fl = rds(&fall);
     t.check(
-        "kit export-self: kit-rs did it all itself (CDPATH changes nothing); a version past ASCII, private words it cannot work out: said, exit 1, no folder",
-        !fl.lines().any(|l| l.starts_with("export-odd")) && xh("odd-cdpath", "kit：已匯出 ") && xrc1("odd-ver") && xh("odd-ver", "kit: 版本只能用英文、數字和 . + - _：版") && xrc1("odd-emptysrc") && xh("odd-emptysrc", "私人字眼讀不完整"),
-        &[&fl, &xr("odd-ver"), &xr("odd-emptysrc")],
+        "kit export-self: CDPATH changes nothing; a version past ASCII, private words it cannot work out: said, exit 1, no folder",
+        xh("odd-cdpath", "kit：已匯出 ") && xrc1("odd-ver") && xh("odd-ver", "kit: 版本只能用英文、數字和 . + - _：版") && xrc1("odd-emptysrc") && xh("odd-emptysrc", "私人字眼讀不完整"),
+        &[&xr("odd-ver"), &xr("odd-emptysrc")],
     );
     rm_rf(&p);
     rm_rf(&x.ap);

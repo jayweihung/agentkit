@@ -55,9 +55,7 @@ fn kit_any(t: &mut Ctx, args: &[&str]) -> Out {
     t.unenv("AGENTKIT_CONFIG");
     o
 }
-/// kit install-deps and kit run through unix/kit (Linux, macOS): kit run gives what it leaves to bash back to it (exec,
-/// KIT_RS_BACK: a tool not on PATH); kit install-deps: kit-rs ends a done install 4 (or 6), unix/kit does kit sync's part and lets
-/// the lock go (kit-rs alone: sync.lock left, the next kit waits for it)
+/// kit install-deps and kit run as ~/.local/bin/kit runs them (Linux, macOS)
 fn kd(t: &Ctx, args: &[&str]) -> Out {
     t.run(&t.kit_sh().display().to_string(), args)
 }

@@ -1,5 +1,5 @@
-//! kit describe, new, tools, files, used, outdated, list by kit-rs (tests/sh/rs-gen.sh; #291): each step from the same state,
-//! through unix/kit (it hands them to kit-rs, a fake kit-rs in front logging its exit codes), its stdout, stderr, exit code and
+//! kit describe, new, tools, files, used, outdated, list by kit-rs (tests/sh/rs-gen.sh; #291): each step from the same state
+//! (a shell in front of kit-rs, as the gold was kept), its stdout, stderr, exit code and
 //! what it changed in the state folder (kit's own and the sources in it; gtree's lines, git's own folders and outdated --diff's
 //! download left out) compared with bash's, kept in tests/gold/rs-gen/ (#357). The next step goes on from kit-rs's state.
 #[path = "../rs_gold.rs"]
@@ -243,9 +243,8 @@ pub fn run(t: &mut Ctx) {
     umask022();
     let td = t.dir();
     let (f, fb) = (td.join("gfake"), td.join("gbin"));
-    let rs_exit = td.join("rs-exit");
-    // ---------- the fakes: kit-rs that logs its exit code; programs kit tools looks at ----------
-    script(&f.join("kit-rs"), &format!("#!/bin/sh\n\"{}\" \"$@\"; s=$?\n[ \"$1\" = --commit ] || echo \"$s $1 $2\" >> \"{}\"\nexit $s\n", s(&t.kit_rs()), s(&rs_exit)));
+    // ---------- the fakes: kit-rs one process below a shell (as the gold was kept); programs kit tools looks at ----------
+    script(&f.join("kit-rs"), &format!("#!/bin/sh\n\"{}\" \"$@\"; exit $?\n", s(&t.kit_rs())));
     script(&fb.join("frob"), "#!/bin/sh\necho \"frob version 1.2.3 (build 7.8)\"\n");
     script(&fb.join("plainv"), "#!/bin/sh\necho \"no number here\" >&2\n");
     script(&fb.join("twol"), "#!/bin/sh\necho \"first 2\nthen v3.4.5-rc1\"\n");
@@ -253,8 +252,7 @@ pub fn run(t: &mut Ctx) {
     script(&f.join("nulv"), "#!/bin/sh\nprintf \"a\\0b 1.2\\n\"\n");
     let da = if cfg!(target_os = "linux") { "-d @$KIT_RS_NOW" } else { "-r $KIT_RS_NOW" };
     script(&f.join("date"), &format!("#!/bin/sh\ncase \"$1\" in +*) [ -n \"$KIT_RS_NOW\" ] && exec /bin/date {da} \"$@\";; esac\nexec /bin/date \"$@\"\n"));
-    w(&rs_exit, "");
-    // kit tools' node, git and python: fakes of their own (git's --version only: unix/kit asks git for its own commit)
+    // kit tools' node, git and python: fakes of their own (git's --version only)
     let tfb = td.join("gtools");
     for (n, v) in [("node", "v22.1.0"), ("python3", "Python 3.11.2"), ("python", "Python 3.11.2")] {
         script(&tfb.join(n), &format!("#!/bin/sh\necho \"{v}\"\n"));
@@ -635,7 +633,6 @@ pub fn run(t: &mut Ctx) {
         let i = i + 1;
         let g0 = gen.gt(&gd, &sr);
         let ra = gd.next("side");
-        let k0 = rds(&rs_exit).lines().count();
         let (o, er, c) = gen.runk(t, e, a);
         let sr_r = td.join("s.r");
         let mut rb = o;
@@ -644,15 +641,6 @@ pub fn run(t: &mut Ctx) {
         rb.extend(format!("\n@@rc {c}\n@@state\n").into_bytes());
         rb.extend(diff_full(t, g0.trim_end_matches('\n').to_string() + "\n", gen.gt(&gd, &sr_r)));
         let st_s = format!("{e}|{}", a.join("|"));
-        let tail: Vec<String> = rds(&rs_exit).lines().skip(k0).map(String::from).collect();
-        let mine = tail.iter().any(|l| {
-            let mut it = l.splitn(3, ' ');
-            let (n, c1) = (it.next().unwrap_or(""), it.next().unwrap_or(""));
-            !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()) && c1 == a[0]
-        });
-        if !mine {
-            t.say(&format!("  step {i} ({st_s}): not kit-rs's"));
-        }
         let (ra, rb) = (trim_nl(&ra), trim_nl(&rb));
         if ra != rb {
             nd += 1;
@@ -685,23 +673,8 @@ pub fn run(t: &mut Ctx) {
         let _ = std::fs::rename(&sr_r, &sr);
     }
     let n = steps.len();
-    let ex = rds(&rs_exit);
-    let nb = ex.lines().filter(|l| l.split(' ').next() == Some("3")).count();
-    t.say(&format!("kit-rs describe, new, tools, files, used, outdated, list: {n} steps against bash, {nd} differ; kit-rs said 3 to {nb}"));
+    t.say(&format!("kit-rs describe, new, tools, files, used, outdated, list: {n} steps against bash, {nd} differ"));
     t.check(&format!("kit describe, new, tools, files, used, outdated, list: kit-rs the bytes bash leaves (out, err, exit, the state; {n} steps, {nd} differ)"), nd == 0, &[&nd.to_string()]);
-    let ours = ex
-        .lines()
-        .filter(|l| {
-            let mut it = l.splitn(3, ' ');
-            let (c0, c1) = (it.next().unwrap_or(""), it.next().unwrap_or(""));
-            !c0.is_empty() && c0.bytes().all(|b| b.is_ascii_digit()) && ["describe", "new", "tools", "files", "used", "outdated", "list"].contains(&c1)
-        })
-        .count();
-    t.check(
-        "kit-rs did them itself (files of omp, a Claude the daemon knows, list's --pid of an omp too)",
-        nb == 0 && ours == n,
-        &[&ex],
-    );
     let dz = rds(sr.join("src/team/descriptions-zh.txt"));
     let dz_t = dz.trim_end_matches('\n');
     let mut sorted: Vec<&str> = dz_t.lines().collect();

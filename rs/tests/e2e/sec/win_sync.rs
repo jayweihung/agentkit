@@ -1,6 +1,5 @@
 //! kit init, sync, add, rm on Windows (tests/ps/win-sync.ps1; #291), each from the same home (and folder with its own): what
 //! kit-rs.exe says, its exit code and every line of a file there that came or went are the gold (a ver line's time, a backup's name and line ends aside).
-//! KIT_RS_LOG: what it would have given back to kit.ps1 (nothing).
 use super::win_same::{no_num, shown};
 use crate::ctx::Ctx;
 use std::cell::Cell;
@@ -71,17 +70,10 @@ impl Base {
         }
         x
     }
-    fn same(&self, t: &mut Ctx, back: &mut Vec<String>, label: &str, args: &[&str]) {
+    fn same(&self, t: &mut Ctx, label: &str, args: &[&str]) {
         self.fresh(t);
         let y = self.files(t);
-        let log = t.dir().join("rs.log");
-        let _ = std::fs::remove_file(&log);
-        t.env("KIT_RS_LOG", &log);
         let o = t.kit2(args);
-        t.unenv("KIT_RS_LOG");
-        if o.rc == 3 || log.exists() {
-            back.push(format!("{label} {}", t.read(&log).replace('\n', " | ")));
-        }
         let (x, y) = (self.files(t), y);
         let (a, b): (HashSet<&str>, HashSet<&str>) = (y.lines().collect(), x.lines().collect());
         let gone = y.lines().filter(|l| !b.contains(l)).map(|l| format!("- {l}\n"));
@@ -98,14 +90,13 @@ pub fn run(t: &mut Ctx) {
     let (d, h, team) = (t.dir(), t.home(), t.team());
     let s = |p: &Path| p.display().to_string();
     let at = |n: &str| d.join(n);
-    let mut back = vec![];
     let keep = |t: &mut Ctx, n: &str| {
         copy(&t.home(), &at(n));
         Base { home: at(n), own: None, first: Cell::new(true) }
     };
     let b = keep(t, "home0");
-    b.same(t, &mut back, "init", &["init", &team]);
-    b.same(t, &mut back, "init: no such folder", &["init", &s(&at("nope"))]);
+    b.same(t, "init", &["init", &team]);
+    b.same(t, "init: no such folder", &["init", &s(&at("nope"))]);
     b.fresh(t);
     let o = t.kit(&["init"]);
     t.check("init: usage (kit-rs.exe)", o.rc == 1 && o.text() == "kit: 用法：kit init <網址或資料夾> [更多來源...] [--approvals <repo> --signers <檔>]", &[&o]);
@@ -127,13 +118,13 @@ pub fn run(t: &mut Ctx) {
         ("sync --only: none", &["sync", "--only", "skill:nope"]),
         ("sync: usage", &["sync", "--bogus"]),
     ] {
-        b1.same(t, &mut back, label, args);
+        b1.same(t, label, args);
     }
     let f = b1.home.join(".claude/skills/gerrit-workflow/SKILL.md");
     let x = t.read(&f) + "my change\n";
     t.w(&f, &x);
-    b1.same(t, &mut back, "sync: a hand edit kept", &["sync"]);
-    b1.same(t, &mut back, "sync --force: a hand edit backed up", &["sync", "--force"]);
+    b1.same(t, "sync: a hand edit kept", &["sync"]);
+    b1.same(t, "sync --force: a hand edit backed up", &["sync", "--force"]);
 
     // Codex and omp here too, and a folder with its own (kit add --dir)
     b.fresh(t);
@@ -152,7 +143,7 @@ pub fn run(t: &mut Ctx) {
         ("add --dir mcp", &["add", "--dir", &fs, "mcp", "gerrit"]),
         ("add --dir: the home", &["add", "--dir", &hs, "skill", "gerrit-review"]),
     ] {
-        b2.same(t, &mut back, label, args);
+        b2.same(t, label, args);
     }
 
     // machine.yaml with approvals, a UTF-8 BOM before them (PowerShell 5's Set-Content -Encoding UTF8) or the word quoted, and a
@@ -177,6 +168,4 @@ pub fn run(t: &mut Ctx) {
     b4.fresh(t);
     let o = t.kit(&["sync"]);
     t.check("sync by kit-rs.exe: approvals quoted: stopped (approvals not read), not as if there were none", o.rc == 1 && o.has("approvals 讀不出值"), &[&o]);
-    let b = back.join(", ");
-    t.check("kit-rs.exe did every one itself (none said 3, none given back to kit.ps1)", back.is_empty(), &[&b]);
 }

@@ -130,17 +130,11 @@ fn tail_bytes(f: &str, n: usize) -> usize {
 }
 
 /// kit files ARGS 2>/dev/null, kit used ARGS 2>/dev/null
-/// (omp's log: bash's, rs-todo [files-other], through unix/kit)
 fn kf(t: &Ctx, a: &[&str]) -> crate::ctx::Out {
-    let a = [&["files"], a].concat();
-    if omp(&a) { t.kit_out(&a) } else { t.kit_out(&a) }
+    t.kit_out(&[&["files"], a].concat())
 }
 fn ku(t: &Ctx, a: &[&str]) -> crate::ctx::Out {
-    let a = [&["used"], a].concat();
-    if omp(&a) { t.kit_out(&a) } else { t.kit_out(&a) }
-}
-fn omp(a: &[&str]) -> bool {
-    !cfg!(windows) && a.windows(2).any(|w| w[0] == "--tool" && (w[1] == "omp" || w[1] == "pi"))
+    t.kit_out(&[&["used"], a].concat())
 }
 
 fn unix(t: &mut Ctx) {

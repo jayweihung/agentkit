@@ -78,8 +78,7 @@ fn strs(x: &BTreeMap<String, String>, key: &str) -> Option<Vec<String>> {
 fn line(s: &str, l: &str) -> bool {
     s.split('\n').any(|x| x == l)
 }
-/// KIT_DRY_RUN=1 kit ARGS (Linux, Mac: through unix/kit, as before: kit-rs gives an open or run here back to bash,
-/// tests/rs-todo.txt [open-odd])
+/// KIT_DRY_RUN=1 kit ARGS
 fn dry(t: &mut Ctx, args: &[&str]) -> Out {
     t.env("KIT_DRY_RUN", "1");
     let o = t.kit(args);

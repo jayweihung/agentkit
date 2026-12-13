@@ -1,5 +1,5 @@
-//! kit init, kit add, kit rm by kit-rs (tests/sh/rs-addrm.sh; #291) leave the very bytes bash leaves. Each step run through
-//! unix/kit with kit-rs (a fake kit-rs in front logs its exit code: a few steps it says 3 or 4 to, bash's then) on a copy of
+//! kit init, kit add, kit rm by kit-rs (tests/sh/rs-addrm.sh; #291) leave the very bytes bash leaves. Each step run (a fake
+//! kit-rs in front logs its exit code: 4, a part of kit sync that crashed) on a copy of
 //! the state: its stdout, stderr, exit code and the whole state folder (kit's own, the sources, the home the tools read; gtree's
 //! sha256s, state.tsv's times aside, the kit pending questions left out) against bash's, kept in tests/gold/rs-addrm (lib.sh's
 //! gold, #357). The next step goes on from kit-rs's state (its pending taken out).
@@ -112,7 +112,6 @@ impl A<'_> {
         env.extend(ev.iter().filter(|x| !["RM=", "CD=", "HC=", "PLACED=", "DEPS=", "SNAP=", "LINK=", "TAB="].iter().any(|k| x.starts_with(k))).map(|x| x.to_string()));
         env.extend([
             "KIT_RS_AS_BASH=1".to_string(), // (tests/run.sh's for this section)
-            format!("KIT_RS_LOG={}", s(&self.t.join("rsfall"))),
             format!("HC_P={ps}"),
             format!("HC_FP={}", self.pid),
             format!("HOME={ps}/home"),
@@ -325,7 +324,6 @@ esac
         let i = i + 1;
         let mut a: Vec<String> = st.split('|').map(String::from).collect();
         let e = a.remove(0);
-        let k0 = c.read(&rsx).lines().count();
         let yr = u.side(&g, &e, &a);
         codes += &format!("{} {st}\n", c.read(&t.join("c.r")).trim_end());
         let mut yb = trim_nl(g.next("step"));
@@ -335,15 +333,6 @@ esac
         }
         if c.read(&t.join("o.r")).contains("\"code\": \"bad_name\"") {
             bad += &format!("{st}\n");
-        }
-        let a0 = a.first().cloned().unwrap_or_default();
-        let mine = c.read(&rsx).lines().skip(k0).any(|l| {
-            let mut w = l.splitn(3, ' ');
-            let (x, y) = (w.next().unwrap_or(""), w.next());
-            !x.is_empty() && x.bytes().all(|b| b.is_ascii_digit()) && y == Some(a0.as_str())
-        });
-        if !mine {
-            c.say(&format!("  step {i} ({st}): not kit-rs's"));
         }
         if yb != yr {
             nd += 1;
@@ -377,22 +366,11 @@ esac
         }
     }
     let rx = c.read(&rsx);
-    let kinds = ["init", "add", "rm", "remove"];
-    let w = |l: &str| -> (String, String, String) {
-        let v: Vec<&str> = l.split(' ').collect();
-        (v.first().unwrap_or(&"").to_string(), v.get(1).unwrap_or(&"").to_string(), v.get(2).unwrap_or(&"").to_string())
-    };
-    let n3l: Vec<String> = rx.lines().map(w).filter(|(x, y, _)| (x == "3" || x == "4") && kinds.contains(&y.as_str())).map(|(x, y, z)| format!("{x} {y} {z}")).collect();
-    let n3 = n3l.len();
-    c.say(&format!("kit-rs init, add, rm: {n} steps against bash, {nd} differ; kit-rs said 3 or 4 to {n3}: {}", n3l.join(", ")));
+    c.say(&format!("kit-rs init, add, rm: {n} steps against bash, {nd} differ"));
     c.check(&format!("kit init, add, rm: kit-rs the bytes bash leaves (out, err, exit, the state and the home; {n} steps, {nd} differ)"), nd == 0, &[]);
-    let ours = rx.lines().filter(|l| {
-        let (x, y, _) = w(l);
-        !x.is_empty() && x.bytes().all(|b| b.is_ascii_digit()) && kinds.contains(&y.as_str())
-    }).count();
     c.check(
-        "kit-rs did them itself (--approvals not a folder, kit place's folder, a kind with a blank too), none of kit sync's parts crashed",
-        n3 == 0 && !rx.lines().any(|l| l.starts_with("4 ")) && ours == n,
+        "kit init, add, rm (--approvals not a folder, kit place's folder, a kind with a blank too): none of kit sync's parts crashed (4)",
+        !rx.lines().any(|l| l.starts_with("4 ")),
         &[&rx],
     );
     // kit add --tab, the tab's folder not kept or not a whole path: kit-rs's own (not bash's, whose cd "" or cd work read the

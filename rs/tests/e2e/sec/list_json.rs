@@ -190,7 +190,7 @@ fn unix(t: &mut Ctx) {
         lf.rc == 0 && J::parse(lf.text()).is_some() && sum_ok && short == ni && J::parse(lf.text()).and_then(|j| j.get("kit").cloned()) == J::parse(&lj).and_then(|j| j.get("kit").cloned()) && !lf.has("\"sources\""),
         &[&lf, &ru, &su, &ni, &short],
     );
-    let o = t.kit(&["list", "--json", "--fields", "items,nope"]); // (rs-todo [list-json]: words bash says no to)
+    let o = t.kit(&["list", "--json", "--fields", "items,nope"]);
     t.check("list --json --fields: a block not known: usage", o.rc != 0 && o.has("沒有這一塊：nope"), &[&o]);
     t.w(&team.join("rules/zz-cache.md"), "# 快取\n");
     let a = count(t.kit_out(&["list", "--json"]).text(), &["\"name\": \"zz-cache\""]);
@@ -264,7 +264,7 @@ fn unix(t: &mut Ctx) {
         o.rc == 0 && hl("  \"sources\": [],") && hl("  \"answered\": [],") && hl("  \"relaunch\": [],") && hl("  \"compact\": []") && hl("  \"approvals\": null,") && !d.join("noconf").exists(),
         &[&o],
     );
-    let o = t.kit_out(&["status"]); // (rs-todo [status-usage])
+    let o = t.kit_out(&["status"]);
     t.check("status without --json: usage error as JSON", o.rc != 0 && o.text() == STATUS_USAGE, &[&o]);
     let add = |f: &str, x: &str| t.w(&team.join(f), t.read(&team.join(f)) + x);
     add("skills/quote/SKILL.md", "more\n");
@@ -370,7 +370,7 @@ fn unix(t: &mut Ctx) {
         o.has(&format!("\"here\": {{\"dir\": \"{}\", \"user\": null, \"agent\": null, \"error\": \"找不到這個資料夾\", \"items\": []}}", s(&d.join("nope")))),
         &[&o],
     );
-    let o = t.kit(&["list", "--json", "--pid", "x"]); // (rs-todo [list-json])
+    let o = t.kit(&["list", "--json", "--pid", "x"]);
     t.check("list --json --pid: numbers only", o.rc != 0 && o.has("數字"), &[&o]);
     let rund = home.join(".config/agentkit/run");
     t.w(&rund.join(&me), "gerrit\n");
@@ -404,9 +404,9 @@ fn unix(t: &mut Ctx) {
     let fb = d.join("fakebin");
     wx(t, &fb.join("claude"), "#!/bin/sh\n\"$FAKE_KIT\" list --json --dir \"$PWD\" --pid $PPID > \"$FAKE_OUT\" 2>&1\n");
     t.env("PATH", with(&fb));
-    t.env("FAKE_KIT", t.kit_sh()); // (the old one's $KIT: --pid of a Claude is bash's, rs-todo [list-json])
+    t.env("FAKE_KIT", t.kit_sh());
     t.env("FAKE_OUT", d.join("fake.json"));
-    let o = t.kit(&["run", "gerrit"]); // (rs-todo [open-odd])
+    let o = t.kit(&["run", "gerrit"]);
     t.env("PATH", &path0);
     t.unenv("FAKE_KIT");
     t.unenv("FAKE_OUT");

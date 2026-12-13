@@ -1,6 +1,5 @@
 //! kit install-tool and kit install-deps in kit-rs (tests/sh/rs-tool.sh; #291, rs/src/tool.rs, rs/src/deps.rs). Each case is set
-//! up from nothing, then run by kit-rs (unix/kit hands it over at its top, as the old section's kit-rs side: install-deps' 4 and
-//! 6 leave kit sync's part to bash); stdout, stderr, the exit code, the programs run (fake brew, apt-get, winget, scoop, npm,
+//! up from nothing, then run by kit-rs (install-deps then does kit sync's part itself); stdout, stderr, the exit code, the programs run (fake brew, apt-get, winget, scoop, npm,
 //! python3, id, uname, xcode-select, the venv's python: each says what it was asked in calls.log, none installs anything real),
 //! the fake programs there afterwards (install-tool) or every file under the home, a folder with its own and TMPDIR
 //! (install-deps) compared with bash's, kept in tests/gold/rs-tool/ (#357). PATH: the fakes, then the system's programs but the
@@ -34,7 +33,6 @@ struct Tl {
     sys: PathBuf,
     kit: PathBuf,
     rs: PathBuf,
-    fall: PathBuf,
     id: String,
     vpy: PathBuf,
     xenv: Vec<(String, String)>,
@@ -77,10 +75,10 @@ impl Tl {
             "case \"$1 $2\" in\n  *bad*|*\"$FAIL\"*) exit 1;;\n  \"upgrade node\"|\"install node\") [ -n \"$NOOP\" ] || { printf '#!/bin/sh\\necho v26.1.0\\n' > \"$FB/node\"; chmod +x \"$FB/node\"; };;\n  \"install frob\") printf '#!/bin/sh\\necho frob 1.2.3\\n' > \"$FB/frob\"; chmod +x \"$FB/frob\";;\nesac\nexit 0\n",
         );
     }
-    /// kit ARGS (through unix/kit, kit-rs: SIDE) with the case's environment: install-tool's (DEPS false) or install-deps'
+    /// kit ARGS (kit-rs: SIDE) with the case's environment: install-tool's (DEPS false) or install-deps'
     fn kit_cmd(&self, t: &Ctx, side: &Path, deps: bool, xenv: &[(String, String)], args: &[&str]) -> Command {
         let mut c = cmd(t, &self.kit);
-        c.env("HOME", &self.h).env("AGENTKIT_CONFIG", &self.c).env("AGENTKIT_SOURCES", self.h.join("agentkit")).env("KIT_RS", side).env("KIT_RS_LOG", &self.fall).env("LOG", self.p.join("calls.log")).env("FB", &self.fb);
+        c.env("HOME", &self.h).env("AGENTKIT_CONFIG", &self.c).env("AGENTKIT_SOURCES", self.h.join("agentkit")).env("KIT_RS", side).env("LOG", self.p.join("calls.log")).env("FB", &self.fb);
         if deps {
             c.env("P", &self.p).env("TMPDIR", self.p.join("tmp"));
             for k in ["FAIL", "NOBIN", "PIPFAIL", "VENVFAIL", "SLEEPER"] {
@@ -731,8 +729,6 @@ pub fn run(t: &mut Ctx) {
     gd.subs.push(("GITV".into(), gitv));
     let p = td.join("tl");
     let rdir = td.join("tlres");
-    let fall = td.join("tl.fall");
-    w(&fall, "");
     mkdir(&rdir);
     let h = p.join("home");
     let id = {
@@ -751,7 +747,6 @@ pub fn run(t: &mut Ctx) {
         sys: td.join("sys"),
         kit: t.kit_sh(),
         rs: t.kit_rs(),
-        fall: fall.clone(),
         id,
         vpy: td.join("venv-python"),
         xenv: Vec::new(),
@@ -881,16 +876,14 @@ pub fn run(t: &mut Ctx) {
         &[&r("late"), &r("slow"), &r("clt_ok"), &r("uname")],
     );
     t.check("kit install-tool by kit-rs: stopped (TERM) while it installs: exit 130, nothing more said", starts("term", "== rc 130") && !has("term", "用 brew 裝失敗"), &[&r("term")]);
-    let fl = rds(&fall);
     let odd: Vec<&str> = ["oddwait", "oddyaml", "oddmachine"].into_iter().filter(|c| !(starts(c, "== rc 1") && !starts(c, "brew "))).collect();
     t.check(
-        "kit install-tool: kit-rs did it all itself; a KIT_PROBE_WAIT that is no number, a yaml error: said, exit 1, nothing installed",
-        !fl.lines().any(|l| l.starts_with("tool-odd\t"))
-            && odd.is_empty()
+        "kit install-tool: a KIT_PROBE_WAIT that is no number, a yaml error: said, exit 1, nothing installed",
+        odd.is_empty()
             && has("oddwait", "kit: KIT_PROBE_WAIT 要是秒數")
             && has("oddyaml", "kit: 有一份 yaml 寫壞了，先修好再試：yaml: ")
             && has("oddmachine", "kit: 有一份 yaml 寫壞了"),
-        &[&fl, &odd.join(" "), &r("oddwait"), &r("oddyaml")],
+        &[&odd.join(" "), &r("oddwait"), &r("oddyaml")],
     );
 
     // ---------- install-deps ----------
@@ -1068,13 +1061,12 @@ pub fn run(t: &mut Ctx) {
             && has("m_nobin", "裝好了，但找不到 mcp-thing 要跑的程式（package.json 的 bin）"),
         &[&r("m_npm"), &r("m_pip"), &r("m_nobin")],
     );
-    let fl = rds(&fall);
     let oc: Vec<&str> = ["o_wait", "o_py", "o_yaml", "o_mcp"].into_iter().filter(|c| !(starts(c, "== rc 1") && !r(c).lines().any(|l| l.starts_with("npm ") || l.contains("venv-python")))).collect();
     let od: Vec<&str> = ["o_name", "o_cdpath", "o_dir"].into_iter().filter(|c| !starts(c, "== rc 0")).collect();
     t.check(
         "kit install-deps: what kit does not take said, nothing installed (KIT_LOCK_WAIT not a number, a requirements.txt not UTF-8, a yaml error in machine.yaml or the MCP's); a name of digits, CDPATH, a folder with a backslash: done",
-        fl.is_empty() && has("o_wait", "KIT_LOCK_WAIT 要是秒數（只有數字）") && oc.is_empty() && od.is_empty(),
-        &[&fl, &oc.join(" "), &od.join(" ")],
+        has("o_wait", "KIT_LOCK_WAIT 要是秒數（只有數字）") && oc.is_empty() && od.is_empty(),
+        &[&oc.join(" "), &od.join(" ")],
     );
     rm_rf(&p);
 }

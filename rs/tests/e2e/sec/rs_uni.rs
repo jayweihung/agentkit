@@ -2,7 +2,7 @@
 //! (lib.sh's gold, #357). Each case is set up once (kit init and kit add as a user would; then what the case needs), copied, and
 //! kit uninstall run: stdout, stderr, exit code, what it asked of claude, codex and omp (fake ones, logged), and every file left
 //! in HOME (its type, mode, cksum, a link's target; the main ones in full) compared. The user's own must be what is left. What
-//! bash read its own way: said, nothing taken out. Last, unix/kit's own part: kit-rs dead holding kit's lock.
+//! bash read its own way: said, nothing taken out. Last, kit-rs dead holding kit's lock.
 use crate::ctx::Ctx;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -17,7 +17,6 @@ struct U<'a> {
     h: PathBuf,
     cf: PathBuf,
     fb: PathBuf,
-    fall: PathBuf,
     kd: String,
     /// KIT_LOCK_WAIT of the case
     lw: std::cell::Cell<u32>,
@@ -29,7 +28,7 @@ impl U<'_> {
     fn path(&self) -> String {
         format!("PATH={}:{}:{}:{}", s(&self.fb), s(&self.c.bin()), s(&self.c.fakes()), std::env::var("PATH").unwrap_or_default())
     }
-    /// kit as the user runs it in the case's folder (unix/kit, kit-rs its), the fake tools first
+    /// kit as the user runs it in the case's folder, the fake tools first
     fn kh(&self, args: &[&str]) {
         let mut a = vec![s(&self.c.kit_sh())];
         a.extend(args.iter().map(|x| x.to_string()));
@@ -184,7 +183,7 @@ impl U<'_> {
         }
         let mut a = vec![s(&self.c.kit_rs()), "uninstall".into()];
         a.extend(args.iter().map(|x| x.to_string()));
-        let env = [format!("HOME={}", s(&self.h)), format!("KIT_RS_LOG={}", s(&self.fall)), format!("KIT_LOCK_WAIT={}", self.lw.get()), self.path()];
+        let env = [format!("HOME={}", s(&self.h)), format!("KIT_LOCK_WAIT={}", self.lw.get()), self.path()];
         let rc = run_in(self.c, &self.p, &env, &a, None, &self.p.join("o"), &self.p.join("e"));
         chmod_u(&codex, 0o200);
         (rc, self.dump(rc))
@@ -365,8 +364,7 @@ pub fn run(c: &mut Ctx) {
     let t = c.dir();
     let p = t.join("un");
     let h = p.join("home");
-    let u = U { c, tpl: t.join("untpl"), cf: h.join(".config/agentkit"), fb: p.join("bin"), h, fall: t.join("un.fall"), kd: s(&c.repo()), lw: std::cell::Cell::new(60), p };
-    c.w(&u.fall, "");
+    let u = U { c, tpl: t.join("untpl"), cf: h.join(".config/agentkit"), fb: p.join("bin"), h, kd: s(&c.repo()), lw: std::cell::Cell::new(60), p };
     let root = c.run("id", &["-u"]).text() == "0";
     let mut cases: Vec<(&str, &str, Setup, Vec<&str>)> = vec![];
     for (n, f) in [
@@ -557,11 +555,10 @@ pub fn run(c: &mut Ctx) {
             !(rc_is(&x, 1) && x.contains("什麼都沒拿掉；修好後再打一次  kit uninstall") && starts(&x, "D home/.claude/skills/gerrit-review ") && x.contains("agentkit/state.tsv") && tools(n).is_empty())
         })
         .collect();
-    let fall = c.read(&u.fall);
     c.check(
-        "kit uninstall: what it cannot read or write (a JSON file, a name, omp yaml, blocked.tsv, NUL, a folder): said, exit 1, nothing taken out, no tool asked; none left to bash",
-        badodd.is_empty() && !fall.lines().any(|l| l.starts_with("uninstall-odd")),
-        &[&badodd.join(" "), &fall],
+        "kit uninstall: what it cannot read or write (a JSON file, a name, omp yaml, blocked.tsv, NUL, a folder): said, exit 1, nothing taken out, no tool asked",
+        badodd.is_empty(),
+        &[&badodd.join(" ")],
     );
     // kit-rs killed (SIGKILL: nothing let go) while it holds kit's lock (KIT_RS_TEST_PANIC_AFTER: after its first write): the
     // lock and its sync.lock.rs (the dead kit's pid) left; the next kit takes them away (lock_dead), not busy for 10 minutes.

@@ -277,8 +277,7 @@ fn unix(t: &mut Ctx) {
     );
     let sf = oj(t, att, &["status", "--json", "--fields", "tasks,channels,pending"]);
     let fj = jp(sf.text());
-    // rs-todo [status-usage]: kit-rs hands a block it does not have to bash (exit 3), so this one goes through unix/kit, as
-    // the old section's did; its stderr alone (2>&1 >/dev/null)
+    // a block not known: its stderr alone (2>&1 >/dev/null)
     t.env("AGENTKIT_CONFIG", &conf);
     let uk = t.kit_sh().to_string_lossy().into_owned();
     let e1 = jv::run_in(t, &tt, "sh", &["-c", "\"$0\" \"$@\" 2>&1 >/dev/null", &uk, "status", "--json", "--fields", "tasks,nope"]).text().to_string();

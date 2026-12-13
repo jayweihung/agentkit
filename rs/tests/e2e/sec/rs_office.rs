@@ -2,9 +2,8 @@
 //! agent (tests/sh/rs-office.sh; #291): the very bytes bash leaves. Each step from the state the one before left, at a fixed time
 //! (KIT_RS_NOW) in one of three time zones, a fake hc that logs what it is asked: its stdout, stderr, exit code, hc's log and what it
 //! changed in the state folder (each file's sha256) against bash's, kept in tests/gold/rs-office/Linux.txt (#357; @NAME@: this
-//! run's folder, kit's, the machine's name, the user, kit's version). Each step through unix/kit, as the old section's kit-rs side
-//! (kit-rs's exit codes logged by a wrapper: two steps it leaves to bash, a report's text with a NUL or a wide space at a line's
-//! end, rs-todo report-odd). Then what kit-rs's own say. Where there is bash's gold for (Linux).
+//! run's folder, kit's, the machine's name, the user, kit's version). Each step by kit-rs (its exit codes logged by a wrapper).
+//! Then what kit-rs's own say. Where there is bash's gold for (Linux).
 use crate::ctx::Ctx;
 use std::path::Path;
 #[path = "../rs_gold.rs"]
@@ -397,7 +396,7 @@ pub fn run(t: &mut Ctx) {
         let ev: Vec<&str> = if e == "NOTAB" { Vec::new() } else { e.split(';').collect() };
         let mut now = B0 + 1000 + i as i64 * 37;
         let mut cl = false;
-        // the step on a copy of the state at P, through unix/kit (kit-rs: the wrapper)
+        // the step on a copy of the state at P (kit-rs: the wrapper)
         let run1 = |now: i64, cl: bool| -> Ran {
             g::rm_rf(&p);
             g::cp_r(&sr, &p);
@@ -442,15 +441,11 @@ pub fn run(t: &mut Ctx) {
                 t.w(&ctr.join("sess-1.jsonl"), "");
             }
         }
-        let k0 = rd(&rsx_f).lines().count();
         let r = run1(now, cl);
         for x in &ev {
             if let Some(d) = x.strip_prefix("MKDIR=") {
                 let _ = std::fs::remove_dir(p.join(d)); // (not left for the next steps)
             }
-        }
-        if !rd(&rsx_f).lines().skip(k0).any(|l| l.split(' ').nth(1) == Some(a[0])) {
-            t.say(&format!("  step {i} ({st}): not kit-rs's"));
         }
         let hc: String = text_lines(&rd(&hcr)).filter(|l| *l != "send --help").map(|l| format!("{l}\n")).collect();
         let now_t = stree(&gold, &p);
@@ -478,18 +473,11 @@ pub fn run(t: &mut Ctx) {
     for l in diffs.lines().take(48) {
         t.say(l);
     }
-    let rsx = rd(&rsx_f);
-    let n3 = grep_c(&rsx, "^3 ");
-    t.say(&format!("kit-rs office, channel, tab, agents: {} steps against bash, {nd} differ; kit-rs said 3 to {n3}", STEPS.len()));
+    t.say(&format!("kit-rs office, channel, tab, agents: {} steps against bash, {nd} differ", STEPS.len()));
     t.check(
         &format!("kit office say, report, metrics, kit channel set, join, leave, say, kit tab show --json, kit agents --json, kit agent: kit-rs the bytes bash leaves (out, err, exit, hc's log, the state; {} steps, {nd} differ)", STEPS.len()),
         nd == 0,
         &[&diffs],
-    );
-    t.check(
-        "kit-rs did them itself (a report's text with a NUL, a wide space at a line's end too)",
-        n3 == 0 && text_lines(&rsx).filter(|l| rx("^[0-9]+ (office (say|report|metrics)|channel (set|join|leave|say)|tab.*|agents .*|agent .*)$", l, true, true)).count() == STEPS.len(),
-        &[&rsx],
     );
     let (rep, com, met) = (rd(&sr.join("notes/tasks/report.txt")), sr.join("notes/tasks/commits-2026-12-07.tsv"), rd(&sr.join("office-metrics.tsv")));
     t.check(
