@@ -8,6 +8,7 @@
 
 更新後要做：`kit self-update`、`kit sync`（Mac、Linux、Windows）。Windows 上開著的 Codex、omp 要關掉重開（它們的 hook 還叫舊的 `lib\kit.ps1`，`kit sync` 改寫後才叫 `kit.cmd`），Codex 會再問一次要不要信任 kit 的 hook（在 Codex 裡 `/hooks` 按信任）。
 
+- **「已有 N 個沒做完的行動」少跳（#377）**：長卡做完一項又加一項、在門檻上下來回時，同一張卡一天只提醒一次（記在任務資料夾的 `<N>.many`）。
 - **等 GitHub PR 的 CI 全綠（#274）**：`kit task act N K --wait ci:pr/<號碼>@<sha>`（或 `ci:pr/<owner>/<repo>/<號碼>@<sha>`；短的在那一格的資料夾用 `gh` 解出 repo 存起來）。巡邏每輪用 `gh pr view` 查一次：已回報的 checks 全綠（SUCCESS、NEUTRAL、SKIPPED）、head 還是那個 sha 才算到（還沒登記的 check，例如 workflow_run 觸發的，看不到，可能提早算綠）；有紅的記紅、說哪個 check；head 換了叫醒你一次、繼續等。gh 查不到這輪略過。紅了之後在 GitHub 重跑同一個 sha，照樣 `--wait` 同一個鍵：不看之前記的紅，巡邏一輪內照 GitHub 現況判。不用再自己寫背景迴圈等 PR。
 - **設計稿釘在卡最上面，別台的格也拿得到（#371）**：`kit task say N … --page <檔>` 附的檔（2 MB 以內），在放卡那台存一份到任務資料夾的 `<N>.pages/<檔名>`；卡在別台時檔案跟著指令一起送過去。同名再附一次就是新版。超過 2 MB 照舊只記路徑，並說一聲；只存 html、htm、md、txt、pdf、svg 和圖（png、jpg、gif、webp），其他的（例如附錯的 `.env`）只記路徑、說一聲。從別台送來的只存跟著指令送來的內容，不讀放卡那台同名路徑的檔。`kit task design N` 印最新那份的標題（html 的 `<title>`，沒有就是檔名）和路徑，`--path` 只印路徑，`--cat` 印內容；卡在別台時一樣能用。`kit task show N --json` 和 `kit status --json` 的每張卡多了 `design`（`title`、`path`、`url`、`machine`、`at`，沒附過頁是 `null`），電腦版和手機可以在卡最上面畫「設計稿：<標題> ›」。很多格在做（4 格以上，或 8 項以上行動）、還沒做完卻沒附任何頁的卡，`kit office patrol` 一天提醒接卡的格一次去附。
 - **`--proof` 少誤判（#79）**：CI 只查證據裡說「綠、全過、都過、green、pass」的那個 commit（同一句裡的；審過、讀過的 sha 不查），看它現在的狀態（紅了又重跑算還在跑；試跑 scratch 綠也算綠）。`home：/路徑`（全形冒號）當成別台的檔，不在這台找。7 碼以上的十六進位都算證據（sha256 的 64 碼、全是數字的 sha 也算）。卡上附過的檔（`--page`、`--shot`）寫到檔名（有沒有副檔名都行）也算；卡在別台時由放卡那台看。還是只提醒、不擋。

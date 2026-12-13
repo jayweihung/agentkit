@@ -620,11 +620,16 @@ pub fn run(t: &mut Ctx) {
     tk(t, &["act", &yc, "4", "done", "--proof", "x: #1"]);
     t.env("TASK_ACTMANY", "3");
     let (_, w3) = err(t, &["task", "act", &yc, "事 4"]);
+    // (#377) down under it and past it again the same day: not said again
+    t.env("TASK_ACTMANY", "1000");
+    tk(t, &["act", &yc, "2", "done", "--proof", "x: #1"]);
+    t.env("TASK_ACTMANY", "2");
+    let (_, w5) = err(t, &["task", "act", &yc, "事 5"]);
     t.env("TASK_ACTMANY", "1000");
     t.check(
-        "task act: more open actions than TASK_ACTMANY: reminded once to open a new card; a done one not counted",
-        w2.contains("已有 3 個沒做完的行動；跟這張卡不同的事，請 kit task new") && w4.is_empty() && w3.is_empty(),
-        &[&w2, &w3, &w4],
+        "task act: more open actions than TASK_ACTMANY: reminded once to open a new card; a done one not counted; past it again the same day: once a day",
+        w2.contains("已有 3 個沒做完的行動；跟這張卡不同的事，請 kit task new") && w4.is_empty() && w3.is_empty() && w5.is_empty(),
+        &[&w2, &w3, &w4, &w5],
     );
 
     // a question kept with --task answered: the card's takers and the ones with an action on it hear the answer and where it was given, not only the one who asked (home/t2, #95)

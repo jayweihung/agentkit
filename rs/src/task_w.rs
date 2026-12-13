@@ -3650,8 +3650,19 @@ impl<'a> Run<'a> {
         }
         let no = self.open_count();
         let many: usize = s(&env("TASK_ACTMANY")).parse().unwrap_or(8);
-        // said when it goes past MANY, not with every one after
-        if no == many + 1 || (as_bash() && no > many) {
+        // said when it goes past MANY, not with every one after; a long card going up and down past it (one done, one added)
+        // said once a day (<N>.many: the day it was said; #377)
+        let mk = self.td.join(format!("{}.many", s(&self.tn)));
+        let said_today = || {
+            let d = crate::sh::date(&["+%Y-%m-%d"]).map(|x| x.trim_end().as_bytes().to_vec()).unwrap_or_default();
+            let was = std::fs::read(&mk).unwrap_or_default();
+            if !d.is_empty() && was.trim_ascii() == d.as_slice() {
+                return true;
+            }
+            let _ = std::fs::write(&mk, cat(&[&d, b"\n"]));
+            false
+        };
+        if as_bash() && no > many || !as_bash() && no == many + 1 && !said_today() {
             self.warn(bb!("提醒：任務 #", self.tn, " 已有 ", n(no), " 個沒做完的行動；跟這張卡不同的事，請 kit task new 另開一張（一件事一張卡，#90）"));
         }
         // the taker hands a piece out: its open split-work meeting (task_split) is settled
