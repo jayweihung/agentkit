@@ -791,16 +791,19 @@ fn open_temp(k: &crate::Kit, tool: &str, name: &[u8], rest: &[B]) -> i32 {
         return die(&cat(&["找不到 agent ".as_bytes(), name, "（打 kit list 看有哪些）".as_bytes()])); // (gone with the sync)
     }
     put(true, &std::mem::take(&mut ck.err)); // (a source's yaml error: said, the tool opened all the same)
+    // (#432) Claude's folder (its skills, given with --add-dir) in the folder it opens in, which Claude trusts already: no
+    // "Adding a new directory" to answer. The home folder, or one kit cannot write in: TMPDIR's, as before
+    let here = std::env::current_dir().ok().filter(|h| tool == "claude" && !same_dir(&pb(h), &home()));
     // the folders of runs that were killed (their kit is gone); not a link, not another account's (as bash, #291)
-    let base = pb(&crate::os::tmp());
-    if let Ok(rd) = std::fs::read_dir(p(&base)) {
+    for (base, pre) in [(pb(&crate::os::tmp()), &b"kit-run."[..]), (here.as_deref().map(pb).unwrap_or_default(), b".kit-run.")] {
+        let Ok(rd) = std::fs::read_dir(p(&base)) else { continue };
         #[cfg(unix)]
         let me = unsafe { geteuid() };
         #[cfg(windows)]
         let me = u32::MAX; // (os.rs's uid there: no owner to compare)
         for e in rd.flatten() {
             let n = e.file_name().into_encoded_bytes();
-            if !n.starts_with(b"kit-run.") {
+            if !n.starts_with(pre) {
                 continue;
             }
             let d = cat(&[&base, b"/", &n]);
@@ -817,14 +820,21 @@ fn open_temp(k: &crate::Kit, tool: &str, name: &[u8], rest: &[B]) -> i32 {
     }
     // (t1h S4: os::mktemp_d, the one place temp folders are made; ${TMPDIR:-/tmp}/kit-run.XXXXXX as base above)
     let Some(tmp) = crate::os::mktemp_d("kit-run").map(|d| d.into_os_string().into_encoded_bytes()) else { return back() };
+    // (#432) Claude's skills alone (the folder --add-dir names) in HERE/.kit-run.XXXXXX, which Claude trusts already; the prompt
+    // and mcp.json (an MCP's headers and env: tokens) stay in TMPDIR's, not in a project a cloud may sync. Its .gitignore "*": git
+    // does not see it, a git add -A in the repo does not take it
+    let skr = here.and_then(|h| crate::os::mktemp_in(&h, ".kit-run")).inspect(|d| drop(std::fs::write(d.join(".gitignore"), "*\n"))).map(|d| d.into_os_string().into_encoded_bytes());
     let dry = !env("KIT_DRY_RUN").is_empty();
     let gone = |t: &[u8]| {
         if !dry {
             rm_rf(&p(t));
+            skr.iter().for_each(|d| rm_rf(&p(d)));
         }
     };
     if !dry {
-        let _ = std::fs::write(p(&cat(&[&tmp, b"/.kit-pid"])), format!("{}\n", std::process::id()));
+        for d in std::iter::once(&tmp).chain(&skr) {
+            let _ = std::fs::write(p(&cat(&[d, b"/.kit-pid"])), format!("{}\n", std::process::id()));
+        }
     }
     let mut l = L::default();
     if let Some(ag) = &ag {
@@ -835,7 +845,8 @@ fn open_temp(k: &crate::Kit, tool: &str, name: &[u8], rest: &[B]) -> i32 {
         l.body = ag.f.clone();
     }
     // (Windows: \ between its parts, as kit.ps1's Join-Path: the skill paths it puts in the prompt and omp.yml)
-    let skdir = if cfg!(windows) { crate::sh::join(&tmp, if tool == "claude" { b".claude\\skills" } else { b"skills" }) } else { cat(&[&tmp, if tool == "claude" { &b"/.claude/skills"[..] } else { b"/skills" }]) };
+    let sb = skr.as_deref().unwrap_or(&tmp);
+    let skdir = if cfg!(windows) { crate::sh::join(sb, if tool == "claude" { b".claude\\skills" } else { b"skills" }) } else { cat(&[sb, if tool == "claude" { &b"/.claude/skills"[..] } else { b"/skills" }]) };
     let _ = std::fs::create_dir_all(p(&skdir));
     if let Some(ag) = &ag {
         for kd in [&b"skill"[..], b"rule", b"mcp", b"plugin"] {
@@ -901,6 +912,7 @@ fn open_temp(k: &crate::Kit, tool: &str, name: &[u8], rest: &[B]) -> i32 {
     };
     traps(on_stop as *const () as usize);
     rm_rf(&p(&tmp));
+    skr.iter().for_each(|d| rm_rf(&p(d)));
     if let Some(m) = mk {
         let _ = std::fs::remove_file(m);
     }
@@ -1104,6 +1116,14 @@ fn open_tab(k: &crate::Kit, tool: &str, agent: &[u8], id: &[u8], rest: &[B]) -> 
         rc
     }
 }
+/// the home folder
+fn home() -> B {
+    let h = env("HOME");
+    if cfg!(windows) && h.is_empty() {
+        return env("USERPROFILE"); // (kit.cmd sets HOME from it; kit-rs.exe started some other way)
+    }
+    h
+}
 /// (#296) A and B the same folder (both there, links resolved; Windows: letters' case aside)
 fn same_dir(a: &[u8], b: &[u8]) -> bool {
     let c = |x: &[u8]| if x.is_empty() { None } else { std::fs::canonicalize(p(x)).ok() };
@@ -1144,10 +1164,7 @@ fn own_dir(d: &[u8]) -> Result<bool, B> {
 /// the folder tab.tsv has, when that is ~/agents/ID; else the home folder as before. Ok(None): stay in HERE;
 /// Ok(Some((folder, what to say)))
 fn home_move(tool: &str, id: &[u8], here: &[u8], kept: &[u8], rest: &[B]) -> Result<Option<(B, B)>, B> {
-    let mut home = env("HOME");
-    if cfg!(windows) && home.is_empty() {
-        home = env("USERPROFILE"); // (kit.cmd sets HOME from it; kit-rs.exe started some other way)
-    }
+    let home = home();
     if !same_dir(here, &home) {
         return Ok(None);
     }

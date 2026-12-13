@@ -56,6 +56,10 @@ fn kit_any(t: &mut Ctx, args: &[&str]) -> Out {
     o
 }
 /// kit install-deps and kit run as ~/.local/bin/kit runs them (Linux, macOS)
+/// a dry run's argument after A (one a line)
+fn after(o: &Out, a: &str) -> PathBuf {
+    PathBuf::from(o.lines().map(|l| l.trim_end_matches('\r')).skip_while(|l| *l != a).nth(1).unwrap_or(""))
+}
 fn kd(t: &Ctx, args: &[&str]) -> Out {
     t.run(&t.kit_sh().display().to_string(), args)
 }
@@ -292,20 +296,31 @@ pub fn run(t: &mut Ctx) {
     t.env("KIT_DRY_RUN", "1");
     let o = kd(t, &["run", "packer"]);
     t.unenv("KIT_DRY_RUN");
-    let rt = PathBuf::from(o.lines().filter_map(|l| l.strip_prefix("tmp=")).last().unwrap_or(""));
+    let (rt, ra) = (PathBuf::from(o.lines().filter_map(|l| l.strip_prefix("tmp=")).last().unwrap_or("")), after(&o, "--add-dir"));
     t.check(
         "run, dry run: the agent's folder to look at, without kit's links",
-        rt.join(".claude/skills/packed/SKILL.md").is_file() && !rt.join(".claude/skills/packed/node_modules").exists() && !rt.join(".kit-pid").exists(),
+        ra.join(".claude/skills/packed/SKILL.md").is_file() && !ra.join(".claude/skills/packed/node_modules").exists() && !rt.join(".kit-pid").exists() && !ra.join(".kit-pid").exists(),
         &[&o],
     );
-    if !rt.as_os_str().is_empty() {
-        let _ = std::fs::remove_dir_all(&rt);
+    // (#432) only the skills (--add-dir) in the folder Claude opens in; the prompt and mcp.json (an MCP's tokens) in TMPDIR's
+    t.check(
+        "run (#432), dry run: the prompt and mcp.json in TMPDIR, not in the folder Claude opens in",
+        rt.parent() == Some(tmp.as_path()) && after(&o, "--mcp-config") == rt.join("mcp.json") && after(&o, "--append-system-prompt-file") == rt.join("prompt.md") && rt.join("mcp.json").is_file() && !ra.join("mcp.json").exists(),
+        &[&o],
+    );
+    for d in [&rt, &ra] {
+        if !d.as_os_str().is_empty() {
+            let _ = std::fs::remove_dir_all(d);
+        }
     }
     let sr = tmp.join(format!("kit-run.kittest{}", std::process::id()));
     std::fs::create_dir_all(sr.join("x")).unwrap();
     t.w(&sr.join(".kit-pid"), "999999\n");
     #[cfg(unix)]
     std::os::unix::fs::symlink(s6.join("node_modules"), sr.join("x/node_modules")).unwrap();
+    // (#432) a killed run's folder in the folder Claude opened in goes too
+    let sh = tt.join(format!(".kit-run.kittest{}", std::process::id()));
+    t.w(&sh.join(".kit-pid"), "999999\n");
     wx(t, &fb.join("claude"), &format!("#!/bin/sh\necho \"$*\" > \"{ts}/claude.args\"\n[ -L \"$2/.claude/skills/packed/node_modules\" ] || exit 4\nexit 3\n"));
     let o = kit_any(t, &["run", "packer"]);
     let ca = t.read(&tt.join("claude.args"));
@@ -316,6 +331,22 @@ pub fn run(t: &mut Ctx) {
         &[&o, &ca],
     );
     t.check("run: the folder of a run that was killed goes (its links only)", !sr.exists() && s6.join("node_modules/left-pad/index.js").is_file(), &[]);
+    t.check(
+        "run (#432): Claude's folder (--add-dir) in the folder it opens in, not TMPDIR (Claude trusts it already: nothing to answer); a killed run's there goes",
+        Path::new(&rt).parent().and_then(|x| std::fs::canonicalize(x).ok()) == std::fs::canonicalize(&tt).ok() && rt.contains("/.kit-run.") && !sh.exists(),
+        &[&ca],
+    );
+    let back = t.dir();
+    t.cd(t.home());
+    t.env("KIT_DRY_RUN", "1");
+    let o = kd(t, &["run", "packer"]);
+    t.unenv("KIT_DRY_RUN");
+    t.cd(back);
+    let rh = PathBuf::from(o.lines().filter_map(|l| l.strip_prefix("tmp=")).last().unwrap_or(""));
+    t.check("run (#432): from the home folder: Claude's folder in TMPDIR, as before", rh.parent() == Some(tmp.as_path()) && after(&o, "--add-dir") == rh, &[&o]);
+    if !rh.as_os_str().is_empty() {
+        let _ = std::fs::remove_dir_all(&rh);
+    }
     let _ = std::fs::remove_file(fb.join("claude"));
     let _ = std::fs::remove_file(nt.join("agents/packer.md"));
     wx(t, &fb.join("npm"), "#!/bin/sh\nexit 3\n");
@@ -557,14 +588,16 @@ fn win(t: &mut Ctx) {
     t.env("KIT_DRY_RUN", "1");
     let o = t.kit(&["run", "packer"]);
     t.unenv("KIT_DRY_RUN");
-    let rt = PathBuf::from(o.lines().find_map(|l| l.strip_prefix("tmp=")).unwrap_or("").trim_end_matches('\r'));
+    let (rt, ra) = (PathBuf::from(o.lines().find_map(|l| l.strip_prefix("tmp=")).unwrap_or("").trim_end_matches('\r')), after(&o, "--add-dir"));
     t.check(
         "run, dry run: the agent's folder to look at, without kit's links",
-        rt.join(".claude/skills/packed/SKILL.md").exists() && !rt.join(".claude/skills/packed/node_modules").exists() && !rt.join(".kit-pid").exists(),
+        ra.join(".claude/skills/packed/SKILL.md").exists() && !ra.join(".claude/skills/packed/node_modules").exists() && !rt.join(".kit-pid").exists() && !ra.join(".kit-pid").exists(),
         &[&o],
     );
-    if !rt.as_os_str().is_empty() {
-        let _ = std::fs::remove_dir_all(&rt);
+    for d in [&rt, &ra] {
+        if !d.as_os_str().is_empty() {
+            let _ = std::fs::remove_dir_all(d);
+        }
     }
     let tmp = tt.join("tmp");
     let sr = tmp.join(format!("kit-run.kittest{}", std::process::id()));

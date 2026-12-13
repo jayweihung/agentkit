@@ -86,15 +86,19 @@ fn norm(c: &Ctx, d: &Path) {
             rm_rf(&tmp.join(&f));
         }
     }
-    for f in ls_a(&tmp) {
-        let p = tmp.join(&f);
-        if !f.strip_prefix("kit-run.").is_some_and(|r| r.chars().count() == 6) || !p.exists() {
-            continue;
-        }
-        if tmp.join("kit-run.X").exists() {
-            rm_rf(&p);
-        } else {
-            let _ = std::fs::rename(&p, tmp.join("kit-run.X"));
+    // (#432: Claude's in the folder it opens in, .kit-run.XXXXXX)
+    for (tmp, pre) in [(tmp, "kit-run."), (d.to_path_buf(), ".kit-run."), (d.join("work/w1"), ".kit-run.")] {
+        for f in ls_a(&tmp) {
+            let p = tmp.join(&f);
+            if !f.strip_prefix(pre).is_some_and(|r| r.chars().count() == 6) || !p.exists() {
+                continue;
+            }
+            let x = tmp.join(format!("{pre}X"));
+            if x.exists() {
+                rm_rf(&p);
+            } else {
+                let _ = std::fs::rename(&p, x);
+            }
         }
     }
     st_times(c, &d.join("conf/state.tsv"));
@@ -235,7 +239,8 @@ exit ${FAKE_RC:-0}
     for d in ["rules", "skills/s1/__pycache__", "skills/s2", "mcp", "agents", "plugins/p1/.claude-plugin"] {
         let _ = std::fs::create_dir_all(ts.join(d));
     }
-    for d in ["conf", "home/.claude", "home/.codex", "home/.omp/agent", "work/w1", "tmp/kit-run.dead1", "tmp/kit-run.live1", "tmp/real1", "elsewhere"] {
+    // (tmp/kit-run.X there from the start: a dry run's folder after it goes (norm), Codex's has its random name in its prompt)
+    for d in ["conf", "home/.claude", "home/.codex", "home/.omp/agent", "work/w1", "tmp/kit-run.dead1", "tmp/kit-run.live1", "tmp/real1", "tmp/kit-run.X", "elsewhere"] {
         let _ = std::fs::create_dir_all(p.join(d));
     }
     let w = |f: &str, x: &str| c.w(&ts.join(f), x);

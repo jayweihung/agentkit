@@ -42,7 +42,9 @@ pub fn run(t: &mut Ctx) {
     let o = t.kit(&["run", "gerrit"]);
     // (a dry run keeps its folder to look at, without .kit-pid)
     let kr = o.lines().last().and_then(|l| l.strip_prefix("tmp=")).unwrap_or("").to_string();
-    let ours = kr.starts_with(&*tmp.to_string_lossy()) && kr.contains("kit-run.");
+    // (#432) Claude's skills (--add-dir) in the folder it opens in (Claude trusts it already); the prompt and mcp.json in TMPDIR's
+    let ka = o.lines().skip_while(|l| *l != "--add-dir").nth(1).unwrap_or("").to_string();
+    let ours = kr.starts_with(&*tmp.to_string_lossy()) && kr.contains("kit-run.") && Path::new(&ka).parent().and_then(|x| std::fs::canonicalize(x).ok()) == std::fs::canonicalize(t.dir()).ok() && ka.contains(".kit-run.");
     t.check(
         "own: run AGENT (dry run): claude, its prompt file, MCP, tools.only and deny, its own temp folder",
         o.rc == 0 && o.lines().next() == Some("claude") && ["--append-system-prompt-file", "--mcp-config", "Read,Grep,Glob", "mcp__gerrit__submit_change"].iter().all(|a| arg(&o, a)) && ours,
@@ -52,7 +54,7 @@ pub fn run(t: &mut Ctx) {
     let (p, m) = (t.read(&kr.join("prompt.md")), t.read(&kr.join("mcp.json")));
     t.check(
         "own: run (dry run): the skill copied, the rule and the agent in its prompt, the MCP in mcp.json",
-        kr.join(".claude/skills/gerrit-review/SKILL.md").exists() && p.contains("Only comment, never submit") && p.contains("You are the Gerrit helper") && m.contains("\"gerrit\":{\"command\":\"uvx\""),
+        Path::new(&ka).join(".claude/skills/gerrit-review/SKILL.md").exists() && p.contains("Only comment, never submit") && p.contains("You are the Gerrit helper") && m.contains("\"gerrit\":{\"command\":\"uvx\""),
         &[&p, &m],
     );
     let o = t.kit(&["run", "gerrit", "--tool", "codex"]);
@@ -81,7 +83,7 @@ pub fn run(t: &mut Ctx) {
     t.unenv("KIT_DRY_RUN");
     let o = t.kit(&["run", "gerrit"]);
     let a = t.read(&args);
-    let left = names(&tmp, "kit-run.").iter().filter(|n| tmp.join(n).join(".kit-pid").exists()).count();
+    let left = names(&tmp, "kit-run.").iter().filter(|n| tmp.join(n).join(".kit-pid").exists()).count() + names(&t.dir(), ".kit-run.").iter().filter(|n| t.dir().join(n).join(".kit-pid").exists()).count();
     t.check(
         "own: run AGENT: the tool waited for, its exit code back; its temp folder and marker gone",
         o.rc == 7 && a.contains("--append-system-prompt-file") && left == 0 && names(&kc.join("run"), "").is_empty(),

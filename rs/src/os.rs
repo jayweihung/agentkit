@@ -31,15 +31,19 @@ pub fn tmp() -> std::path::PathBuf {
     let d = if cfg!(windows) { std::env::temp_dir() } else { "/tmp".into() };
     std::env::var_os("TMPDIR").filter(|v| !v.is_empty()).map_or(d, Into::into)
 }
-/// mktemp -d "${TMPDIR:-/tmp}/PRE.XXXXXX": a folder that was not there, 0700 (none: it could not). What keeps it ours is that
-/// create fails on a name already there, a link too; the name only has to be free
+/// mktemp -d "${TMPDIR:-/tmp}/PRE.XXXXXX"
 pub fn mktemp_d(pre: &str) -> Option<std::path::PathBuf> {
+    mktemp_in(&tmp(), pre)
+}
+/// mktemp -d "BASE/PRE.XXXXXX": a folder that was not there, 0700 (none: it could not). What keeps it ours is that create
+/// fails on a name already there, a link too; the name only has to be free
+pub fn mktemp_in(base: &std::path::Path, pre: &str) -> Option<std::path::PathBuf> {
     let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.subsec_nanos()) as u64 ^ ((std::process::id() as u64) << 20);
     const AL: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
     (0..100u64).find_map(|n| {
         let mut x = seed.wrapping_add(n.wrapping_mul(0x9e3779b97f4a7c15)).wrapping_mul(6364136223846793005);
         // (Windows: Join-Path's \, as kit.ps1 names its temporary folders; elsewhere mktemp's TMPDIR/PRE as it is)
-        let mut d = if cfg!(windows) { tmp().join(format!("{pre}.")).into_os_string() } else { tmp().into_os_string() };
+        let mut d = if cfg!(windows) { base.join(format!("{pre}.")).into_os_string() } else { base.as_os_str().to_owned() };
         if !cfg!(windows) {
             d.push(format!("/{pre}."));
         }
