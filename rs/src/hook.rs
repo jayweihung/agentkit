@@ -790,7 +790,14 @@ pub fn check_commit_main(args: &[B]) -> i32 {
         let _ = std::fs::OpenOptions::new().append(true).create(true).open(kit.conf.join("kit-ci.log")).and_then(|mut o| o.write_all(&l));
         return 0;
     }
-    let n = match task_line(&d) {
+    let tl = task_line(&d);
+    // what the commit adds, for Windows (#431): a merge's or revert's is the other branch's or old code, checked where it was
+    // made; a fixup!, squash!, amend! is checked (t1h: autosquashed into the main line)
+    let other = msg_lines(&d).into_iter().map(|(raw, _)| raw).find(|r| r.iter().any(|&c| !matches!(c, b' ' | b'\t'))).is_some_and(|r| r.starts_with(b"Merge ") || r.starts_with(b"Revert "));
+    if !other && crate::winlint::staged() > 0 {
+        return die("上面這些寫法到 Windows 會壞（#431）：改好再 commit；只看這次新增的行".as_bytes());
+    }
+    let n = match tl {
         TaskLine::Merge => return 0,
         TaskLine::Bad(b) => return die(&cat(&["「".as_bytes(), &b, "」寫錯了：要寫成 Task: N（只有卡號），放在最後一段（跟 Co-Authored-By 同一段，中間不要空行）".as_bytes()])),
         TaskLine::None => {

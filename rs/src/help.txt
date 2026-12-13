@@ -151,6 +151,7 @@ kit - 管理 AI 寫程式工具的 rule、skill、MCP 和 agent
   kit diff  [種類] <名字> --from 本機資料夾   比較
   kit update [種類] <名字> --from 本機資料夾   更新；別人改過會停下來（--force 硬蓋）
   kit check [--ci] [資料夾...]      檢查格式、引用、名字重複、網址、不該公開的字
+  kit check --diff [--cached|<base>]  這次新增的行有沒有到 Windows 會壞的寫法（.ps1 的 BOM、PS7 語法、-Encoding，.cmd 的 CRLF，tests/gold 裡這台的路徑和名字）；commit 時 kit 的 commit-msg 鉤子也會擋
   kit describe --todo               還沒有中文說明的（一行一個：種類:名字 TAB 原本的說明）
   kit describe <種類> <名字> "<中文>"  寫中文說明，只給面板看（agent 還是讀原本的）；原本的說明改了要再翻
 

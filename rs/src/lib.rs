@@ -59,6 +59,7 @@ pub mod sync_skills;
 pub mod sync_tail;
 pub mod task_w;
 pub mod uninstall;
+pub mod winlint;
 pub mod tool;
 
 use card::{Card, Ctx, Mode, B};

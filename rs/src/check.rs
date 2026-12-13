@@ -1196,8 +1196,11 @@ pub fn dirs_main(a: &[B]) -> i32 {
     }
 }
 
-/// kit-rs check [--ci] [DIR...] (cmd_check)
+/// kit-rs check [--ci] [DIR...] (cmd_check); kit check --diff [--cached | BASE]: what the change adds, for Windows (winlint.rs)
 pub fn main(a: &[B]) -> i32 {
+    if a.first().is_some_and(|x| x == b"--diff") {
+        return crate::winlint::main(&a[1..]);
+    }
     let mut c = Ck::from_env();
     let mut dirs: Vec<B> = Vec::new();
     for x in a {
