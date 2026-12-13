@@ -1,7 +1,7 @@
 //! --changed [BASE]: the sections that test what changed since BASE (tests/run.sh's and tests/run.ps1's, one code for both):
 //! one key per changed file (uncommitted and untracked ones too), per changed function in unix/kit and windows/kit.ps1
 //! ("FILE:" for code outside one), each looked up in tests/sections.txt. A file no line names, or what every section runs on
-//! (tests/lib.*, run.*, sections.txt, the runner's own files): every section.
+//! (run.*, sections.txt, the runner's own files): every section.
 use std::path::Path;
 use std::process::{Command, Stdio};
 
@@ -75,20 +75,16 @@ pub fn sections(repo: &Path, base: Option<&str>, all: &[String]) -> Result<Vec<S
         }
     };
     let mut every = String::new();
-    let (own, other) = if win { (("tests/ps/", ".ps1"), ["tests/sh/", "tests/lib.sh", "tests/run.sh"]) } else { (("tests/sh/", ".sh"), ["tests/ps/", "tests/lib.ps1", "tests/run.ps1"]) };
+    let other = if win { "tests/run.sh" } else { "tests/run.ps1" };
     for k in &keys {
-        if let Some(s) = k.strip_prefix(own.0).and_then(|x| x.strip_suffix(own.1)).filter(|s| !s.contains('/')) {
-            add(&mut pick, s, k);
-            continue;
-        }
         if let Some(s) = k.strip_prefix("rs/tests/e2e/sec/").and_then(|x| x.strip_suffix(".rs")).filter(|s| !s.contains('/')) {
             add(&mut pick, &s.replace('_', "-"), k);
             continue;
         }
-        if other.iter().any(|o| if o.ends_with('/') { k.starts_with(o) } else { k == o }) {
-            continue; // (the other OS's suite)
+        if k == other {
+            continue; // (the other OS's)
         }
-        if k.ends_with(':') || k.starts_with("rs/tests/e2e/") || ["tests/sections.txt", "tests/lib.sh", "tests/run.sh", "tests/lib.ps1", "tests/run.ps1"].iter().any(|x| k == x) {
+        if k.ends_with(':') || k.starts_with("rs/tests/e2e/") || ["tests/sections.txt", "tests/run.sh", "tests/run.ps1"].iter().any(|x| k == x) {
             if every.is_empty() {
                 every = k.clone();
             }
@@ -96,7 +92,7 @@ pub fn sections(repo: &Path, base: Option<&str>, all: &[String]) -> Result<Vec<S
         }
         let mut hit = false;
         for (p, secs) in &map {
-            // (Windows: rs/* names tests/sh's sections; kit-rs.exe does all of kit there, so a file of rs/ with no line of its own runs every section)
+            // (Windows: rs/* names Linux's sections; kit-rs.exe does all of kit there, so a file of rs/ with no line of its own runs every section)
             if p == "always" || (win && p == "rs/*") || !glob(p.as_bytes(), k.as_bytes()) {
                 continue;
             }

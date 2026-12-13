@@ -3772,7 +3772,7 @@ fn part_a(s: &mut S, t: &mut Ctx) {
             goldk(s, z, now, Some(""), None, &["task", "stopcheck", "--json"]);
         }
     }
-    let rg = s.kit.join("tests/sh/rs-gold.txt");
+    let rg = s.kit.join("tests/gold/rs/rs-gold.txt");
     let want = rds(&rg);
     let ng = lines.lines().count();
     let gd: Vec<String> = want.lines().zip(lines.lines()).filter(|(a, b)| a != b).take(10).map(|(a, b)| format!("< {a}\n> {b}")).collect();

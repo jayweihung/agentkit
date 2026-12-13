@@ -769,8 +769,8 @@ pub fn run(t: &mut Ctx) {
     }
     // (#305) the steps whose hc log changed on purpose since the gold (rs-write-gold-305.txt: kit's own sends there now --digest or
     // --now): their hc's sha256 left out, the rest compared; each has to differ from the gold still (else its line is stale)
-    let rg = rd(&t.repo().join("tests/sh/rs-write-gold.txt"));
-    let rx305: Vec<String> = rd(&t.repo().join("tests/sh/rs-write-gold-305.txt")).lines().filter_map(|l| l.split('\t').next().filter(|n| !n.is_empty() && n.bytes().all(|c| c.is_ascii_digit())).map(String::from)).collect();
+    let rg = rd(&t.repo().join("tests/gold/rs-write/rs-write-gold.txt"));
+    let rx305: Vec<String> = rd(&t.repo().join("tests/gold/rs-write/rs-write-gold-305.txt")).lines().filter_map(|l| l.split('\t').next().filter(|n| !n.is_empty() && n.bytes().all(|c| c.is_ascii_digit())).map(String::from)).collect();
     let gl: Vec<&str> = rg.lines().collect();
     let gm = |l: &str| -> String {
         let (n, rest) = l.split_once('\t').unwrap_or((l, ""));

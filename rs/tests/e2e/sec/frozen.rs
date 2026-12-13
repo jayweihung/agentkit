@@ -1,6 +1,5 @@
-//! the repo's own files (tests/sh/frozen.sh): unix/kit only starts kit-rs, tests/sections.txt well formed, the files of rs/ with
-//! a line of their own used by main.rs alone, no conflict markers. (Its bash-frozen step, no new cmd_ or Cmd-: gone with bash's
-//! kit and kit.ps1.) Linux and Mac only, as before.
+//! the repo's own files: unix/kit only starts kit-rs, tests/sections.txt well formed, the files of rs/ with
+//! a line of their own used by main.rs alone, no conflict markers. Linux and Mac only.
 use crate::ctx::Ctx;
 use std::path::{Path, PathBuf};
 
@@ -22,7 +21,7 @@ fn uses(s: &str, m: &str) -> bool {
 
 pub fn run(t: &mut Ctx) {
     if t.win() {
-        return t.skip("tests/sh only (Linux, Mac)");
+        return t.skip("Linux and Mac only");
     }
     let r = t.repo();
     // ---------- unix/kit only starts kit-rs (#357): nothing of kit comes back into bash ----------
@@ -78,7 +77,7 @@ pub fn run(t: &mut Ctx) {
     if t.git(&r, &["rev-parse", "--git-dir"]).is_empty() {
         return t.say("conflict markers: not a git checkout: not checked");
     }
-    let l = t.git(&r, &["grep", "-lE", "^(<<<<<<<|>>>>>>>)( |$)", "--", ".", ":!tests/sh/frozen.sh"]);
+    let l = t.git(&r, &["grep", "-lE", "^(<<<<<<<|>>>>>>>)( |$)", "--", "."]);
     let left: Vec<&str> = l.lines().take(5).collect();
     let left = left.iter().map(|x| format!("{x} ")).collect::<String>();
     let n = "no conflict markers left in the files git keeps";

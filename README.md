@@ -1130,7 +1130,7 @@ kit 會記住這次用的核准紀錄和金鑰（0.6.8 起），之後只要給�
     tests/run.sh          在暫時的 HOME 裡跑，不會動到你的設定
     powershell -NoProfile -ExecutionPolicy Bypass -File tests\run.ps1    （Windows 版）
 
-測試分成一段一段（section：`tests/sh/*.sh`、`tests/ps/*.ps1`），每段有自己的暫時 HOME，可以同時跑；不帶參數就是全部，同時跑的數量預設是 CPU 核心數（`-j N`／`-Jobs N` 改）。最後一行一定是 `kit: N passed, M failed`（Windows 版 `kit.ps1: …`，名字照舊：CI 讀這一行），失敗的會寫 `FAIL: [section] 名稱`。
+兩個都會先編測試的 runner（`rs/tests/e2e`，要 cargo；Windows 上也可以用 `KIT_E2E` 給一支已經編好的），再交給它跑。測試分成一段一段（section：`rs/tests/e2e/sec/*.rs`，段名把 `_` 換成 `-`），每段有自己的暫時 HOME，可以同時跑；不帶參數就是全部，同時跑的數量預設是 CPU 核心數（`-j N`／`-Jobs N` 改）。最後一行一定是 `kit: N passed, M failed`（Windows 版 `kit.ps1: …`，名字照舊：CI 讀這一行），失敗的會寫 `FAIL: [section] 名稱`。
 
 改程式的時候只跑跟改動有關的：
 
@@ -1139,4 +1139,4 @@ kit 會記住這次用的核准紀錄和金鑰（0.6.8 起），之後只要給�
     tests/run.sh context mcp          只跑這幾段（tests/run.sh --list 看有哪些）
     ... tests\run.ps1 -Changed [<base>]、tests\run.ps1 context mcp、-List   （Windows 版一樣）
 
-哪些改動對到哪些段寫在 `tests/sections.txt`；對不到的（共用的函式、json.awk、測試共用的 `tests/lib.sh`、`tests/lib.ps1`）就全部跑。全部跑一次留到最後、要送出之前。
+哪些改動對到哪些段寫在 `tests/sections.txt`；對不到的（共用的函式、json.awk、runner 本身 `rs/tests/e2e/` 底下段以外的檔）就全部跑。全部跑一次留到最後、要送出之前。

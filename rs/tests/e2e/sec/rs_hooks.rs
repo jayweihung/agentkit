@@ -420,7 +420,7 @@ pub fn run(c: &mut Ctx) {
             kept.insert(i, c.read(&sr.join("ctx/claude-P")));
         }
     }
-    let rg = c.read(&c.repo().join("tests/sh/rs-hooks-gold.txt"));
+    let rg = c.read(&c.repo().join("tests/gold/rs-hooks/rs-hooks-gold.txt"));
     let nc = hgold.lines().count();
     let (gl, hl): (Vec<&str>, Vec<&str>) = (rg.lines().collect(), hgold.lines().collect());
     let mut gd = vec![];

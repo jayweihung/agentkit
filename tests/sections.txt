@@ -5,7 +5,6 @@
 #   <sections> : <files, or FILE:FUNCTION; * and ? match anything>   (a line starting with a space goes on)
 #   "-" for no section; "always" for every change
 export-self code : always
-tabs hook tools mcp rs-run : tests/sh/tabs.sh
 - : tests/json_test.sh
 export-self : *.md docs/* LICENSE
 install hook : templates/gitea-kit-check.yaml
@@ -13,9 +12,8 @@ install review code rs-sec : unix/install.sh
 install code win-install : windows/install.ps1
 uninstall install only-kit kit-mcp plugins codex context crlf dir place review tools rs-uni win-own : rs/src/uninstall.rs
 rs rs-write rs-office rs-push rs-src rs-sec rs-uni rs-tool rs-col rs-upd rs-gen rs-addrm rs-run rs-notab level task task2 task3 task4 task5 task6 task7 task8 task9 task10 task11 task12 mech list-json api win-same-d2b : rs/*
-    tests/sh/rs.sh tests/sh/rs-write.sh tests/sh/rs-push.sh tests/sh/rs-src.sh tests/sh/rs-sec.sh tests/sh/rs-gold.txt
-    tests/sh/rs-write-gold.txt
-rs-hooks : tests/sh/rs-hooks-gold.txt
+rs-write : tests/gold/rs-write/*
+rs-hooks : tests/gold/rs-hooks/*
 rs : tests/gold/rs/*
 rs-push : tests/gold/rs-push/*
 rs-src : tests/gold/rs-src/*
@@ -27,7 +25,7 @@ rs-col : tests/gold/rs-col/*
 rs-uni : tests/gold/rs-uni/*
 rs-gen : tests/gold/rs-gen/*
 rs-run : tests/gold/rs-run/*
-# A file of rs/ no other module uses (only main.rs hands its command over; tests/sh/frozen.sh checks that): its own sections. On
+# A file of rs/ no other module uses (only main.rs hands its command over; the frozen section checks that): its own sections. On
 # Windows every other file of rs/ runs every section (run.ps1 passes rs/* over: kit-rs.exe does all of kit there)
 hold sync-why rs-sec : rs/src/hold.rs
 note context codex task task2 hook : rs/src/note.rs
@@ -35,7 +33,6 @@ install hook signed versions rs-sec win-same-d2b win-install : rs/src/self_up.rs
 export-self rs-sec win-own : rs/src/export_self.rs
 authoring push push-direct push-auto collect rs-upd win-same-d win-same-d2b : rs/src/diff_up.rs
 office mech level win-same-d2b : rs/src/task_w/office_w.rs
-signed plugins codex hook export-self rs-sec win-own win-guard : rs/src/approve.rs
+signed plugins codex hook export-self rs-sec win-own win-same-a : rs/src/approve.rs
 export-self hook install list-json versions signed api frozen mech rs rs-sec rs-tool win-own win-same-d win-same-d2b win-install : VERSION
 rs : tests/rs-todo.txt
-frozen : tests/bash-frozen.txt
