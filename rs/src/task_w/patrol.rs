@@ -116,6 +116,7 @@ fn part<'a>(sh: &'a Sh, r: &mut Run<'a>, name: &[u8], a1: &[u8], inp: Option<&[u
             }
             0
         }
+        Some(b"pr-checks") => pr_checks(r),
         Some(b"event-close") => {
             // an event card (not done) whose PR merged: closed first, not handed to the supervisor (#258)
             for id in lines(&crate::office::scan("event").unwrap_or_default()) {
@@ -183,6 +184,89 @@ fn part<'a>(sh: &'a Sh, r: &mut Run<'a>, name: &[u8], a1: &[u8], inp: Option<&[u
         Some(b"nudge") => nudge(r, n10(a1), &stdin_all()),
         _ => stop(false, "usage", &bb!("kit office patrol 沒有 ", name, " 這一步（kit 自己用的）")),
     }
+}
+
+/// (#274) what gh pr view --json headRefOid,statusCheckRollup (J) says to a ci:pr/ wait for SHA
+#[derive(Debug, PartialEq)]
+enum PrChecks {
+    /// no checks yet, or some not done
+    Wait,
+    /// all of them SUCCESS, NEUTRAL or SKIPPED, on SHA
+    Green,
+    /// the red ones: "name（CONCLUSION）"、…
+    Red(B),
+    /// the PR's head is not SHA now: the new head
+    Moved(B),
+}
+fn pr_state(j: &[u8], sha: &[u8]) -> Option<PrChecks> {
+    let lv = crate::json::Doc::parse(j).ok()?.leaves();
+    let uq = |v: &[u8]| -> B {
+        let v = v.strip_prefix(b"\"").and_then(|v| v.strip_suffix(b"\"")).unwrap_or(v);
+        if v == b"null" { B::new() } else { v.to_vec() }
+    };
+    let mut head = B::new();
+    // each check: (name, status: a CheckRun's, conclusion or a StatusContext's state)
+    let mut cs: std::collections::BTreeMap<i64, (B, B, B)> = Default::default();
+    for l in lines(&lv) {
+        match l.split(|&c| c == b'\t').collect::<Vec<_>>()[..] {
+            [b"headRefOid", v] => head = uq(v).to_ascii_lowercase(),
+            [b"statusCheckRollup", i, k, v] => {
+                let e = cs.entry(n10(i)).or_default();
+                match k {
+                    b"name" | b"context" => e.0 = uq(v),
+                    b"status" => e.1 = uq(v),
+                    b"conclusion" | b"state" => e.2 = uq(v),
+                    _ => {}
+                }
+            }
+            _ => {}
+        }
+    }
+    if head.len() < 7 {
+        return None;
+    }
+    if !head.starts_with(&sha.to_ascii_lowercase()) {
+        return Some(PrChecks::Moved(head));
+    }
+    let done = |c: &(B, B, B)| c.1.is_empty() || c.1 == b"COMPLETED";
+    let green = |c: &(B, B, B)| matches!(c.2.as_slice(), b"SUCCESS" | b"NEUTRAL" | b"SKIPPED");
+    let red: Vec<B> = cs.values().filter(|c| done(c) && !green(c) && !matches!(c.2.as_slice(), b"" | b"PENDING" | b"EXPECTED")).map(|c| bb!(c.0, "（", c.2, "）")).collect();
+    Some(if !red.is_empty() {
+        PrChecks::Red(red.join("、".as_bytes()))
+    } else if cs.is_empty() || !cs.values().all(|c| done(c) && green(c)) {
+        PrChecks::Wait
+    } else {
+        PrChecks::Green
+    })
+}
+/// (#274) each ci:pr/<owner>/<repo>/<n>@<sha> wait on the cards: its PR's checks asked of gh (a PR once a round; no gh, it
+/// failed or took 20 seconds: next round), then kit event ci KEY ok|fail as anyone sends it; the head moved: stale (who waits
+/// woken, the wait kept), once a head
+fn pr_checks(r: &Run) -> i32 {
+    let ev = std::fs::read(r.td.join("events.tsv")).unwrap_or_default();
+    let mut got: std::collections::HashMap<B, Option<B>> = Default::default();
+    for k in crate::Kit::from_env().open_waits(b"ci", b"pr/") {
+        let Some((repo, pn, sha)) = pr_key(&k) else { continue };
+        let j = got.entry(bb!(repo, "#", pn)).or_insert_with(|| gh_out(&["pr", "view", &s(pn), "--repo", &s(repo), "--json", "headRefOid,statusCheckRollup"]));
+        let Some(st) = j.as_deref().and_then(|j| pr_state(j, sha)) else { continue };
+        let (rs, note): (&[u8], B) = match st {
+            PrChecks::Wait => continue,
+            PrChecks::Green => (b"ok", "GitHub 上的 checks 全綠".into()),
+            PrChecks::Red(x) => (b"fail", bb!("紅的 check：", x)),
+            PrChecks::Moved(h) => {
+                let h7 = &h[..7];
+                if lines(&ev).any(|l| matches!(l.split(|&c| c == b'\t').collect::<Vec<_>>()[..], [_, b"ci", x, b"stale", nt, ..] if x == k.as_slice() && has(nt, h7))) {
+                    continue; // (told of this head already)
+                }
+                (b"stale", bb!("PR 的 head 換成 ", h7, "，不是等的 ", &sha[..7], "：要等新的就改 --wait ci:", &k[..k.len() - sha.len()], h))
+            }
+        };
+        let note = office_cut(&note, 280); // (kit event's --note: 300 bytes at most)
+        if r.kit_sub(&[b"event", b"ci", &k, rs, b"--note", &note], &[], false, false) == 0 {
+            r.say(bb!("ci:", super::ev::pr_short(&k), " ", event_word(rs), "：", note));
+        }
+    }
+    0
 }
 
 /// (kit task stopcheck --hook, every machine with an agent) pend_expire, pend_autocheck >/dev/null 2>&1
@@ -483,6 +567,9 @@ pub fn patrol_main(args: &[B]) -> i32 {
     let (lim, acct): (Vec<(B, B)>, Vec<B>) = Default::default();
     // (and those at Claude's which-account prompt: 等站長：換帳號)
     let stop: Vec<B> = lim.iter().map(|x| x.0.clone()).chain(acct.iter().cloned()).collect();
+    if env("KIT_RS_AS_BASH").is_empty() {
+        run(b"pr-checks", b"", None, quiet);
+    }
     run(b"event-close", b"", None, quiet);
     sub(b"autodone", None, quiet);
     let k = crate::Kit::from_env();
@@ -1822,6 +1909,40 @@ mod t {
         assert_eq!(rd(b"1\x1f\x1f", 2), vec![b"1".to_vec(), b"".to_vec()]);
         assert_eq!(card_no("[#ops #12] 開工：x".as_bytes()), b"12".to_vec());
         assert_eq!(card_no(b"[#ops] x"), b"-".to_vec());
+    }
+    #[test]
+    fn pr_checks_judged() {
+        let h = "3328e69aa0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5";
+        let run = |n: &str, st: &str, c: &str| format!(r#"{{"__typename":"CheckRun","completedAt":"","conclusion":"{c}","detailsUrl":"https://x/1","name":"{n}","startedAt":"","status":"{st}","workflowName":"CI"}}"#);
+        let ctx = |n: &str, st: &str| format!(r#"{{"__typename":"StatusContext","context":"{n}","startedAt":"","state":"{st}","targetUrl":""}}"#);
+        let j = |cs: &[String]| format!(r#"{{"headRefOid":"{h}","statusCheckRollup":[{}]}}"#, cs.join(",")).into_bytes();
+        let st = |cs: &[String], sha: &str| pr_state(&j(cs), sha.as_bytes());
+        // all green; SKIPPED and NEUTRAL count as green; a status that passed too
+        assert_eq!(st(&[run("build", "COMPLETED", "SUCCESS"), run("test", "COMPLETED", "SUCCESS")], "3328e69"), Some(PrChecks::Green));
+        assert_eq!(st(&[run("a", "COMPLETED", "SKIPPED"), run("b", "COMPLETED", "NEUTRAL"), ctx("c", "SUCCESS")], "3328E69AA"), Some(PrChecks::Green));
+        // one still running or queued, a status pending: not yet
+        assert_eq!(st(&[run("build", "COMPLETED", "SUCCESS"), run("test", "IN_PROGRESS", "")], "3328e69"), Some(PrChecks::Wait));
+        assert_eq!(st(&[run("test", "QUEUED", "")], "3328e69"), Some(PrChecks::Wait));
+        assert_eq!(st(&[ctx("ci", "PENDING")], "3328e69"), Some(PrChecks::Wait));
+        // no checks yet: not yet
+        assert_eq!(st(&[], "3328e69"), Some(PrChecks::Wait));
+        assert_eq!(pr_state(format!(r#"{{"headRefOid":"{h}"}}"#).as_bytes(), b"3328e69"), Some(PrChecks::Wait));
+        // a red one (others still running): red, named
+        assert_eq!(st(&[run("build", "COMPLETED", "FAILURE"), run("test", "IN_PROGRESS", "")], "3328e69"), Some(PrChecks::Red("build（FAILURE）".into())));
+        assert_eq!(st(&[run("a", "COMPLETED", "CANCELLED"), ctx("b", "ERROR")], "3328e69"), Some(PrChecks::Red("a（CANCELLED）、b（ERROR）".into())));
+        // the head moved: the new head, whatever the checks
+        assert_eq!(st(&[run("build", "COMPLETED", "SUCCESS")], "1234567"), Some(PrChecks::Moved(h.into())));
+        // not gh's JSON: nothing
+        assert_eq!(pr_state(b"error", b"3328e69"), None);
+        assert_eq!(pr_state(b"{}", b"3328e69"), None);
+    }
+    #[test]
+    fn pr_keys() {
+        assert_eq!(pr_key(b"pr/jay-w/agent.kit/12@3328e69"), Some((&b"jay-w/agent.kit"[..], &b"12"[..], &b"3328e69"[..])));
+        for k in [&b"pr/12@3328e69"[..], b"pr/o/r/012@3328e69", b"pr/o/r/12@332", b"pr/o/r/12@xyz1234", b"pr/o/r/x/12@3328e69", b"pr/o/.r/12@3328e69", b"pr/o/r/12", b"3328e69"] {
+            assert_eq!(pr_key(k), None, "{}", s(k));
+        }
+        assert_eq!(super::super::ev::pr_short(b"pr/o/r/12@3328e69aa0b1"), b"pr/o/r/12@3328e69".to_vec());
     }
     #[test]
     fn rca_not_on_jaywait_or_held() {

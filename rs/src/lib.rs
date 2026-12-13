@@ -210,6 +210,14 @@ impl Kit {
         self.task_files().into_iter().flat_map(|(n, d)| Card::from_bytes(&n, &d).jay_waits().into_iter().map(move |(j, t, w)| (n.clone(), j, t, w))).collect()
     }
 
+    /// (#274) the keys of every card's open waits KD:<key> beginning with PRE, each once
+    pub fn open_waits(&self, kd: &[u8], pre: &[u8]) -> Vec<B> {
+        let mut v: Vec<B> = self.task_files().into_iter().flat_map(|(n, d)| Card::from_bytes(&n, &d).open_waits(kd, pre)).collect();
+        v.sort();
+        v.dedup();
+        v
+    }
+
     /// TASK_AWK's autodone over every card (kit office patrol, #259): "id US proof" lines.
     pub fn task_autodone(&self) -> B {
         let c = self.ctx();

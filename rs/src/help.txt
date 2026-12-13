@@ -72,6 +72,8 @@ kit - 管理 AI 寫程式工具的 rule、skill、MCP 和 agent
   kit task act <編號> <行動編號> --wait 種類:鍵 [--eta 分鐘] [--json]
                                     這個行動在等什麼：ci:<sha>、pr:<號碼>、review:<sha 或檔案>、ask:<名字>、on:<名字>、act:<卡>#<行動>（那個行動做完）、time:<HH:MM、明天 HH:MM、12/10 15:30>；
                                     ci:<sha>@next：CI 重跑同一個 sha，只等下一次結果（之前的紅綠不算）
+                                    ci:pr/<號碼>@<sha>（或 ci:pr/<owner>/<repo>/<號碼>@<sha>；短的用這個資料夾的 GitHub repo）：GitHub 上那個 PR 的 checks 全綠（巡邏用 gh 去查）；
+                                    有紅的記 fail、叫醒；PR 的 head 不是 <sha> 了：叫醒但繼續等
   kit task act <編號> <行動編號> done --proof "跑了什麼、看到什麼" [--shot 圖檔]... [--json]
                                     行動做完了（--proof 一定要給，附證據）：等它的行動（沒有別的要等了）會被叫醒
   kit task act <編號> <行動編號> --text "新的文字" [--json]

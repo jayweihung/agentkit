@@ -74,7 +74,7 @@ pub(crate) fn short_use(sub: &[u8]) -> B {
     let mine: Vec<&String> = forms.iter().filter(|f| name(f) == sub).collect();
     if !mine.is_empty() {
         // (#377 痛點 3: each --wait kind with one example)
-        let ex = if mine.iter().any(|f| f.contains("--wait")) { "\n  --wait 例：ci:3328e69（CI 綠）、scratch:3328e69、review:3328e69、ci:next@agentkit、pr:12、deploy:12、ask:home/t1h 或題名、on:build-done、act:#3 或 act:291#5、time:15:30、time:明天 09:00" } else { "" };
+        let ex = if mine.iter().any(|f| f.contains("--wait")) { "\n  --wait 例：ci:3328e69（CI 綠）、scratch:3328e69、review:3328e69、ci:next@agentkit、ci:pr/12@3328e69（GitHub 上 PR 的 checks 全綠）、pr:12、deploy:12、ask:home/t1h 或題名、on:build-done、act:#3 或 act:291#5、time:15:30、time:明天 09:00" } else { "" };
         return format!("用法：{}{ex}", mine.iter().map(|f| f.trim()).collect::<Vec<_>>().join("\n  ")).into_bytes();
     }
     if sub.is_empty() || sub.starts_with('-') {
@@ -448,6 +448,39 @@ fn hhmm(x: &[u8]) -> Option<(i64, i64)> {
     };
     let mok = m.len() == 2 && (b'0'..=b'5').contains(&m[0]) && m[1].is_ascii_digit();
     (hok && mok).then(|| (n10(h), n10(m)))
+}
+
+/// (#274) a ci:pr/ key's "pr/<owner>/<repo>/<n>@<sha>": (owner/repo, n, sha); not one: none
+fn pr_key(k: &[u8]) -> Option<(&[u8], &[u8], &[u8])> {
+    let k = k.strip_prefix(b"pr/")?;
+    let a = k.iter().rposition(|&c| c == b'@')?;
+    let (l, sha) = (&k[..a], &k[a + 1..]);
+    let f: Vec<&[u8]> = l.split(|&c| c == b'/').collect();
+    let ok = |x: &[u8], m: usize, ext: &[u8]| !x.is_empty() && x.len() <= m && x[0] != b'.' && x.iter().all(|&c| c.is_ascii_alphanumeric() || c == b'-' || ext.contains(&c));
+    (f.len() == 3 && ok(f[0], 39, b"") && ok(f[1], 100, b"._") && digits(f[2]) && f[2][0] != b'0' && f[2].len() <= 9 && (7..=40).contains(&sha.len()) && sha.iter().all(u8::is_ascii_hexdigit))
+        .then(|| (&l[..l.len() - f[2].len() - 1], f[2], sha))
+}
+
+/// gh ARGS in this folder, its output (its last new lines off); none: no gh, it failed or 20 seconds went by (stopped)
+fn gh_out(a: &[&str]) -> Option<B> {
+    let mut c = Command::new("gh").args(a).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().ok()?;
+    let mut so = c.stdout.take()?;
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let mut v = B::new();
+        let _ = std::io::Read::read_to_end(&mut so, &mut v);
+        let _ = tx.send(v);
+    });
+    let v = rx.recv_timeout(std::time::Duration::from_secs(20));
+    if v.is_err() {
+        let _ = c.kill();
+    }
+    let ok = c.wait().is_ok_and(|s| s.success());
+    let mut v = v.ok().filter(|_| ok)?;
+    while v.last() == Some(&b'\n') {
+        v.pop();
+    }
+    Some(v)
 }
 
 pub struct Run<'a> {
@@ -2286,6 +2319,19 @@ impl<'a> Run<'a> {
                         if args[k] == b"--wait" {
                             args[k + 1] = self.wt.clone();
                         }
+                    }
+                }
+            }
+            if let Some(x) = self.wt.strip_prefix(b"ci:pr/").filter(|x| x.iter().position(|&c| c == b'@').is_some_and(|a| digits(&x[..a]))) {
+                // (#274) ci:pr/<n>@<sha>: this folder's GitHub repo, read here and kept in the key (the patrol asks gh with it)
+                let r = gh_out(&["repo", "view", "--json", "nameWithOwner", "--jq", ".nameWithOwner"]).unwrap_or_default();
+                if r.is_empty() || r.contains(&b'@') {
+                    return die("usage", bb!("這個資料夾查不到 GitHub 的 repo（gh repo view）：寫完整的 --wait ci:pr/<owner>/<repo>/", x));
+                }
+                self.wt = bb!("ci:pr/", r, "/", x); // (its sha: wait_key's)
+                for k in 0..args.len().saturating_sub(1) {
+                    if args[k] == b"--wait" {
+                        args[k + 1] = self.wt.clone();
                     }
                 }
             }
@@ -4462,7 +4508,7 @@ impl<'a> Run<'a> {
             w.truncate(w.len() - 5);
         }
         let Some(c) = w.iter().position(|&c| c == b':') else {
-            return die("usage", bb!("--wait 要寫成 種類:鍵（ci:<sha>、ci:next@<repo>、pr:<號碼>、deploy:<PR 號碼>、review:<sha>、ask:<名字>、on:<名字>、act:<卡>#<行動>、time:<HH:MM、明天 HH:MM、12/10 15:30>）：", w));
+            return die("usage", bb!("--wait 要寫成 種類:鍵（ci:<sha>、ci:next@<repo>、ci:pr/<號碼>@<sha>、pr:<號碼>、deploy:<PR 號碼>、review:<sha>、ask:<名字>、on:<名字>、act:<卡>#<行動>、time:<HH:MM、明天 HH:MM、12/10 15:30>）：", w));
         };
         self.wkind = w[..c].to_vec();
         let key = w[c + 1..].to_vec();
@@ -4490,7 +4536,7 @@ impl<'a> Run<'a> {
     /// wait_key KIND KEY : wkey, the key as kept
     fn wait_key(&mut self, key: &[u8]) -> R<()> {
         let kind = self.wkind.clone();
-        let bad = || die::<()>("usage", bb!("不對的鍵：", kind, ":", key, "（ci、scratch、review：7 到 40 位的 sha，或檔案的整串 sha256（64 位）；ci 還沒推：next@<repo>（英文字母、數字、. _ -）；pr、deploy：PR 號碼；ask：kit pending 的名字、agent、格子或 <機器>/<格>；on：小寫英文字母、數字、-，最多 40 個字；act：<卡>#<行動>（同一張卡 #<行動>）；time：HH:MM、明天 HH:MM、12/10 15:30、2026-12-10 15:30 或 Unix 秒）"));
+        let bad = || die::<()>("usage", bb!("不對的鍵：", kind, ":", key, "（ci、scratch、review：7 到 40 位的 sha，或檔案的整串 sha256（64 位）；ci 還沒推：next@<repo>（英文字母、數字、. _ -）；ci 等 GitHub PR 的 checks：pr/<owner>/<repo>/<號碼>@<sha>（這個資料夾的 repo 可寫 pr/<號碼>@<sha>）；pr、deploy：PR 號碼；ask：kit pending 的名字、agent、格子或 <機器>/<格>；on：小寫英文字母、數字、-，最多 40 個字；act：<卡>#<行動>（同一張卡 #<行動>）；time：HH:MM、明天 HH:MM、12/10 15:30、2026-12-10 15:30 或 Unix 秒）"));
         self.wkey = key.to_vec();
         match kind.as_slice() {
             b"ci" if key.starts_with(b"next@") => {
@@ -4498,6 +4544,11 @@ impl<'a> Run<'a> {
                 if r.is_empty() || r.len() > 64 || r[0] == b'.' || r.iter().any(|&c| !(c.is_ascii_alphanumeric() || b"._-".contains(&c))) {
                     return bad();
                 }
+            }
+            b"ci" if key.starts_with(b"pr/") => {
+                // (#274) that PR's checks on GitHub all green on that head (kit office patrol asks gh)
+                let Some((_, _, sha)) = pr_key(key) else { return bad() };
+                self.wkey = bb!(&key[..key.len() - sha.len()], sha.to_ascii_lowercase());
             }
             b"ci" | b"scratch" | b"review" => {
                 if key.is_empty() || !key.iter().all(u8::is_ascii_hexdigit) || key.len() < 7 || (key.len() > 40 && !(kind.as_slice() == b"review" && key.len() == 64)) {
@@ -4721,14 +4772,15 @@ impl<'a> Run<'a> {
         if r != b"ok" && r != b"fail" {
             return Ok(());
         }
-        let k7 = self.wkey[..self.wkey.len().min(7)].to_vec();
+        let pk = self.wkey.starts_with(b"pr/"); // (#274 ci:pr/…@<sha>: its sha's first 7; no @next)
+        let k7 = if pk { ev::pr_short(&self.wkey) } else { self.wkey[..self.wkey.len().min(7)].to_vec() };
         self.add(b"met", &bb!("設等待前就到了：", self.wkind, " ", k7, " ", event_word(&r), "（", wait_hm(&t), "）"), &bb!(n(k), "|", r), None, b"")?;
         if self.wkind == b"review" && r == b"ok" {
             let wk2 = self.wkey.clone();
             self.add(b"set", &bb!(wk2, tree(&wk2)), b"reviewed", None, b"")?;
         }
         self.wsay = bb!("；已經", event_word(&r), "了（", wait_hm(&t), "），不用等，現在就做");
-        if r == b"fail" && matches!(self.wkind.as_slice(), b"ci" | b"scratch") {
+        if r == b"fail" && matches!(self.wkind.as_slice(), b"ci" | b"scratch") && !pk {
             self.wsay = bb!(self.wsay, "（重跑同一個 sha：--wait ", self.wkind, ":", k7, "@next 等下一次結果）");
         }
         Ok(())

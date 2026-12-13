@@ -163,6 +163,10 @@ fn key_is(kd: &[u8], x: &[u8], y: &[u8]) -> bool {
 fn first7(x: &[u8]) -> &[u8] {
     &x[..x.len().min(7)]
 }
+/// (#274) a ci:pr/ key for people: its sha's first 7
+pub(super) fn pr_short(k: &[u8]) -> B {
+    k.iter().rposition(|&c| c == b'@').map_or_else(|| k.to_vec(), |a| bb!(&k[..=a], first7(&k[a + 1..])))
+}
 
 impl<'a> Run<'a> {
     /// task_ids with their bytes, newest first
@@ -631,7 +635,8 @@ impl<'a> Run<'a> {
         // CI's progress (queued, running, merged into another run): not the end; a verdict, an answer, red: woken now (#305)
         let pg = o.prog || (matches!(kd.as_slice(), b"ci" | b"scratch") && matches!(rs.as_slice(), b"queued" | b"running" | b"merged"));
         let et = if kd == b"review" || (kd == b"ask" && rs == b"answered") || (matches!(kd.as_slice(), b"ci" | b"scratch") && rs == b"fail") { "now" } else { "digest" };
-        let nd = kd == b"pr" && matches!(rs.as_slice(), b"blocked" | b"stale"); // a PR stuck: wake who waits, keep waiting
+        // a PR stuck (and a ci:pr/ wait whose PR's head moved, #274): wake who waits, keep waiting
+        let nd = (kd == b"pr" && matches!(rs.as_slice(), b"blocked" | b"stale")) || (kd == b"ci" && wkey.starts_with(b"pr/") && rs == b"stale");
         let ev = self.td.join("events.tsv");
         if std::fs::create_dir_all(&self.td).is_err() || !self.td.is_dir() {
             return die("no-write", bb!("寫不進 ", pb(&self.td)));
@@ -684,6 +689,7 @@ impl<'a> Run<'a> {
             out.extend(p);
         }
         let dk: B = match kd.as_slice() {
+            b"ci" if wkey.starts_with(b"pr/") => pr_short(&wkey),
             b"ci" | b"scratch" | b"review" => first7(&wkey).to_vec(),
             b"act" => {
                 let h = wkey.iter().position(|&c| c == b'#').unwrap_or(0);
