@@ -3348,6 +3348,13 @@ impl<'a> Run<'a> {
             let nm = name.iter().rev().find(|y| y.0 == k).map(|y| bb!("，", y.1, " 送審時的 sha256")).unwrap_or_default();
             w.push(bb!("行動 #", n(x.0), " 等 ", &k[..k.len().min(8)], nm));
         }
+        // (#275-8, t1h) 8 to 15 of a waited file's sha256: it is that file, too short to count; say so, not "nothing waits"
+        if g.len() < 16 {
+            if let Some(x) = o.iter().find(|x| x.2.get(7..).is_some_and(|k| k.len() == 64 && k.starts_with(g))) {
+                let k = x.2.get(7..).unwrap_or(b"");
+                return (bb!("沒記成審查：", g, " 是行動 #", n(x.0), " 等審的檔的 sha256 開頭，但檔案 sha 要 16 碼以上：說「", say_cut(k), " 給過」"), false);
+            }
+        }
         let k0 = o[0].2.get(7..).unwrap_or(b"");
         let k8 = &k0[..k0.len().min(8)];
         let was = old.iter().filter(|x| x.as_slice() != k0 && sha_hit(x, g)).map(|x| x.len() == 64).max();
@@ -3943,13 +3950,14 @@ impl<'a> Run<'a> {
         // on a card where others wait review:<file>): done as usual, a line that it was not taken as a review
         let rwho = [self.htab.clone(), self.hagent.clone()];
         let rsp = if self.hagent.is_empty() { self.htab.clone() } else { self.hagent.clone() };
-        let mut rnot = false;
+        let (mut rnot, mut rshort) = (false, None::<B>);
         if !drop {
             let (m, bad) = self.review_read(&self.pf, &rsp, &rwho, true);
             if bad {
                 return die("usage", bb!(m, "（行動 #", n(k), " 沒標做完）"));
             }
             rnot = m.starts_with("沒記成審查：給過的 ".as_bytes());
+            rshort = has(&m, "檔案 sha 要 16 碼以上".as_bytes()).then_some(m);
         }
         let tx = self.act_text(k);
         let (ha, ht) = (self.hagent.clone(), self.htab.clone());
@@ -4035,6 +4043,8 @@ impl<'a> Run<'a> {
                 // (only a review it recorded: the rest is for words said on the card)
                 if rmet.starts_with("記下審查".as_bytes()) {
                     self.say(rmet);
+                } else if let Some(m) = rshort {
+                    self.say(bb!("  （", m, "）"));
                 } else if rnot {
                     self.say("  （--proof 的 sha 卡上沒有行動在等審它：只標做完，沒記成審查）".as_bytes().to_vec());
                 }

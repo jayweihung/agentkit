@@ -913,7 +913,7 @@ pub fn run(t: &mut Ctx) {
     let nown = nrev();
     t.w(&files.join("審.html"), "x");
     let wr = exec(&rs, &["task", "say", "7", "deadbeef12 給過"], &files, &e, None);
-    exec(&rs, &["task", "say", "7", &format!("{} 給過", &h64[..15])], &files, &e, None);
+    let s15 = exec(&rs, &["task", "say", "7", &format!("{} 給過", &h64[..15])], &files, &e, None).all();
     let n7 = nrev();
     exec(&rs, &["task", "say", "7", &format!("{} 給過", &h64[..16])], &files, &e, None);
     let (ev7, c7) = (rd(&p.join("notes/tasks/events.tsv")), rd(&c7f));
@@ -932,9 +932,10 @@ pub fn run(t: &mut Ctx) {
             && cho.contains(&format!("審.html 送審後改過了：送審時 sha256 {}…，現在 ", &h64[..8]))
             && wro.contains(&format!("給過的 deadbeef 對不上卡上在等審的 sha（行動 #1 等 {}，審.html 送審時的 sha256）", &h64[..8]))
             && n7 == 0
+            && s15.contains(&format!("沒記成審查：{} 是行動 #1 等審的檔的 sha256 開頭，但檔案 sha 要 16 碼以上：說「{} 給過」", &h64[..15], &h64[..16]))
             && grep(&ev7, &format!("	review	{h64}	ok	{} 給過	qa	t8	", &h64[..16]))
             && grep(&c7, &format!("	met	qa	t8	{} 給過	1|ok$", &h64[..16])),
-        &[&cho, &wro, &mvo, &owo, &ev7, &c7],
+        &[&cho, &wro, &mvo, &owo, &s15, &ev7, &c7],
     );
     t.check(
         "the shots copied, the proof warnings kept, the nested act from 等 home/t5 審",
