@@ -56,6 +56,10 @@ kit - 管理 AI 寫程式工具的 rule、skill、MCP 和 agent
                                     還沒做完的任務（--all：做完的也列）、看一張和它的討論
   kit task say <編號> "話" [--kind reply|fyi|notice] [--answers 行動,行動] [--page 說明頁]... [--shot 圖檔]... [--to agent] [--on 機器] [--json]
                                     在任務上說一句：記在任務裡，再送給接了它的格子（notice：只記不送）
+  kit task say <編號> --decision "選 a：…，因為…" [--replaces 決定編號]
+                                    這一句是定了的事：卡頂「定了的事」列出來（決定 #1、#2…；站長答卡上的題也自動算）；--replaces：新的取代舊的那則
+  kit task say <編號> --update --health on-track|at-risk|off-track "進度…"
+                                    進度更新：卡頂「進度：正常／有風險／偏離」顯示最新一則（--json 的 health：green、yellow、red）
   kit task shot <編號> <截圖名> [--base64|--path]
                                     卡上的截圖（--shot 附的 png、jpg、webp、gif，一張最多 5 MB，存在放卡片那台）：印 base64（預設）或路徑。
                                     附圖前遮掉金鑰、帳號號碼、個資畫面；kit 不檢查圖的內容

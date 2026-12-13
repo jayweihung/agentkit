@@ -153,7 +153,7 @@ fn tell_tier_env() -> &'static str {
     }
 }
 /// KIT_RS_AS_BASH: what bash left is compared with, none of what kit-rs added
-fn as_bash() -> bool {
+pub(crate) fn as_bash() -> bool {
     std::env::var_os("KIT_RS_AS_BASH").is_some_and(|v| !v.is_empty())
 }
 /// an action's words that ask for a review: 審… or 再審…
@@ -553,6 +553,10 @@ pub struct Run<'a> {
     ton: B,
     /// what the cards' machine printed last (task_far's TFO)
     tfo: B,
+    /// (#300) kit task say --decision [--replaces K], --update --health H
+    dec: bool,
+    rpl: B,
+    hlt: B,
 }
 
 #[derive(Default)]
@@ -1464,6 +1468,9 @@ impl<'a> Run<'a> {
             pgin: Vec::new(),
             ton: env("TASK_ON"),
             tfo: B::new(),
+            dec: false,
+            rpl: B::new(),
+            hlt: B::new(),
         }
     }
 
@@ -2285,6 +2292,40 @@ impl<'a> Run<'a> {
                         self.wy = arg(&mut it)?;
                         continue;
                     }
+                    (b"say", b"--decision") => {
+                        self.dec = true;
+                        continue;
+                    }
+                    (b"say", b"--update") => {
+                        if self.hlt.is_empty() {
+                            self.hlt = b"?".to_vec(); // (its --health: below)
+                        }
+                        continue;
+                    }
+                    (b"say", b"--replaces") => {
+                        let v = arg(&mut it)?;
+                        let k = v.strip_prefix(b"#").unwrap_or(&v);
+                        if !digits(k) || k.len() > 6 || n10(k) < 1 {
+                            return die("usage", bb!("--replaces 要給卡上決定的編號（kit task show 的「決定 #K」）：", v));
+                        }
+                        self.dec = true;
+                        self.rpl = n(n10(k));
+                        continue;
+                    }
+                    (b"say", b"--health" | b"--on-track" | b"--at-risk" | b"--off-track") => {
+                        let v = if x == b"--health" { arg(&mut it)? } else { x[2..].to_vec() };
+                        let h: &[u8] = match v.as_slice() {
+                            b"on-track" | b"green" => b"on-track",
+                            b"at-risk" | b"yellow" => b"at-risk",
+                            b"off-track" | b"red" => b"off-track",
+                            x if x == "正常".as_bytes() => b"on-track",
+                            x if x == "有風險".as_bytes() => b"at-risk",
+                            x if x == "偏離".as_bytes() => b"off-track",
+                            _ => return die("usage", bb!("--health 只能是 on-track、at-risk、off-track（正常、有風險、偏離）：", v)),
+                        };
+                        self.hlt = h.to_vec();
+                        continue;
+                    }
                     (b"say", b"--page") => {
                         let v = arg(&mut it)?;
                         self.page_arg(&v)?;
@@ -2738,6 +2779,8 @@ impl<'a> Run<'a> {
         if !matches!(kind.as_slice(), b"reply" | b"fyi" | b"notice" | b"note" | b"hc") {
             return die("usage", bb!("--kind 只能是 reply、fyi、notice、note、hc：", kind));
         }
+        // (#300) a decision, or a progress update: the mark kept with the message (its 7th field), the card's top lists them
+        let (mark, dk) = self.say_mark()?;
         let mut tl: Vec<B> = Vec::new();
         for x in self.to.split(|&c| c == b',') {
             if !x.is_empty() && !tl.iter().any(|y| y == x) {
@@ -2763,7 +2806,7 @@ impl<'a> Run<'a> {
                 }
             }
         }
-        self.add(kx, &tx, &to, None, b"")?; // kept first: a send that fails keeps it
+        self.add(kx, &tx, &to, None, &mark)?; // kept first: a send that fails keeps it
         self.task_full(&bb!("上一則的全文：", sf), "1500")?;
         self.task_shots(b"say")?;
         if kx != b"notice" {
@@ -2866,9 +2909,9 @@ impl<'a> Run<'a> {
             let mut seen = std::collections::HashSet::new();
             tabs = tabs.into_iter().filter(|t| t.iter().any(|&c| !is_space(c)) && *t != self.htab && seen.insert(t.clone())).collect();
             for t in tabs.clone() {
-                let mut x = tx.clone();
+                let mut x = bb!(dk.1, tx);
                 if uq {
-                    x = bb!("站長問：", tx, "（回：kit task say ", self.tn, self.task_on(&t), " --kind reply '…'）");
+                    x = if self.dec { bb!("站長決定（決定 #", dk.0, "）：", tx) } else { bb!("站長問：", dk.1, tx, "（回：kit task say ", self.tn, self.task_on(&t), " --kind reply '…'）") };
                 }
                 if kx == b"fyi" && !(has(&x, "？".as_bytes()) || has(&x, b"?") || has(&x, "不用回".as_bytes())) {
                     x = bb!(x, "（通知，不用回）");
@@ -2935,10 +2978,12 @@ impl<'a> Run<'a> {
                 Some((a, k)) => bb!("{\"agent\": ", json_s(a), ", \"k\": ", n(k), "}"),
                 None => b"null".to_vec(),
             };
-            self.out_json(bb!("{\"id\": ", self.tn, ", \"kind\": ", json_s(kx), ", \"sent\": ", if !sent.is_empty() && !fail { "true" } else { "false" }, ", \"to\": ", to_arr, ", \"asked\": ", if uq { json_s(&to) } else { b"null".to_vec() }, ", \"auto_act\": ", aj, "}"));
+            // (#300) only when marked: decision (its number), health
+            let mk = if self.dec { bb!(", \"decision\": ", dk.0) } else if !self.hlt.is_empty() { bb!(", \"health\": ", json_s(&self.hlt)) } else { B::new() };
+            self.out_json(bb!("{\"id\": ", self.tn, ", \"kind\": ", json_s(kx), ", \"sent\": ", if !sent.is_empty() && !fail { "true" } else { "false" }, ", \"to\": ", to_arr, ", \"asked\": ", if uq { json_s(&to) } else { b"null".to_vec() }, ", \"auto_act\": ", aj, mk, "}"));
         } else if uq {
             let m = if !sent.is_empty() { bb!("送給 ", to, " 了，等 ", to, " 回") } else { bb!("沒送到 ", to, "（", if !tabs.is_empty() { "hc 沒收" } else { "它沒有格子" }, "）") };
-            self.say(bb!("記在任務 #", self.tn, " 了，", m, if fb.is_empty() { B::new() } else { bb!("，改送主管 ", fb) }));
+            self.say(bb!("記在任務 #", self.tn, " 了", dk.2, "，", m, if fb.is_empty() { B::new() } else { bb!("，改送主管 ", fb) }));
         } else {
             let m = if sys && kx != b"hc" && !to.is_empty() && !as_bash() {
                 bb!("（只記在卡上，沒有送給 ", to, "；要送用 --kind fyi）")
@@ -2947,7 +2992,7 @@ impl<'a> Run<'a> {
             } else {
                 bb!("（送給 ", sent.join("、".as_bytes()), "）")
             };
-            self.say(bb!("記在任務 #", self.tn, " 了", m));
+            self.say(bb!("記在任務 #", self.tn, " 了", dk.2, m));
         }
         if !self.json && !rv.is_empty() {
             self.say(rv);
@@ -2958,6 +3003,37 @@ impl<'a> Run<'a> {
             }
         }
         Ok(())
+    }
+    /// (#300) kit task say's mark: (the 7th field: "decision [K]" or "update <health>", empty: none; (this decision's number,
+    /// what the message sent says first, what is said here after 記在任務 #N 了)); --replaces K: a decision on this card that
+    /// still holds
+    fn say_mark(&self) -> R<(B, (B, B, B))> {
+        if self.hlt == b"?" {
+            return die("usage", "--update 要給 --health on-track|at-risk|off-track（正常、有風險、偏離）".into());
+        }
+        if self.dec && !self.hlt.is_empty() {
+            return die("usage", "一則話只能是決定（--decision）或進度更新（--update），不能兩個都是".into());
+        }
+        if !self.hlt.is_empty() {
+            let w = crate::card::health(&self.hlt).map_or("", |h| h.2);
+            return Ok((bb!("update ", self.hlt), (B::new(), bb!("【進度：", w, "】"), bb!("，是進度更新（", w, "）"))));
+        }
+        if !self.dec {
+            return Ok((B::new(), (B::new(), B::new(), B::new())));
+        }
+        let c = Card::from_bytes(&self.tn, &self.data());
+        let d = c.decisions();
+        let k = n(d.len() + 1);
+        if self.rpl.is_empty() {
+            return Ok((b"decision".to_vec(), (k.clone(), bb!("【決定 #", k, "】"), bb!("，是決定 #", k))));
+        }
+        let r = n10(&self.rpl) as usize;
+        match d.get(r.wrapping_sub(1)) {
+            None => die("not_found", bb!("任務 #", self.tn, " 沒有決定 #", self.rpl, "（有 ", n(d.len()), " 則；kit task show ", self.tn, " 看）")),
+            Some(x) if x.by > 0 => die("usage", bb!("決定 #", self.rpl, " 已經被 #", n(x.by), " 取代了：要改就 --replaces ", n(x.by))),
+            Some(x) if x.undone => die("usage", bb!("決定 #", self.rpl, " 是站長的回答，已經收回了：不用取代")),
+            Some(_) => Ok((bb!("decision ", self.rpl), (k.clone(), bb!("【決定 #", k, "，取代 #", self.rpl, "】"), bb!("，是決定 #", k, "（取代 #", self.rpl, "）")))),
+        }
     }
     /// task_on TAB : " --on <this machine>" for a tab on another machine
     fn task_on(&self, t: &[u8]) -> B {

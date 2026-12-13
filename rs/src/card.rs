@@ -74,6 +74,38 @@ struct Wait {
     prog: Option<(f64, B, B)>, // wp, wpr, wpn
 }
 
+/// (#300) a message marked a decision (kit task say --decision, or jay's answer to a question on the card): its line, the
+/// decision it replaces, the one that replaced it, taken back (kit pending undo), the question an answer answers
+#[derive(Clone, Debug, Default)]
+pub struct Dec {
+    pub i: usize,
+    pub rep: usize,
+    pub by: usize,
+    pub undone: bool,
+    pub q: B,
+    pub auto: bool,
+}
+impl Dec {
+    /// still holds: not replaced, not taken back
+    pub fn live(&self) -> bool {
+        self.by == 0 && !self.undone
+    }
+}
+
+/// (#300) the kinds a mark (the line's 7th field) is read on: what kit task say writes, and an answer
+fn markable(k: &[u8]) -> bool {
+    matches!(k, b"reply" | b"fyi" | b"notice" | b"note" | b"hc" | b"answer")
+}
+/// (#300) a progress update's health: (its name, its color, its words)
+pub fn health(h: &[u8]) -> Option<(&'static str, &'static str, &'static str)> {
+    match h {
+        b"on-track" => Some(("on-track", "green", "正常")),
+        b"at-risk" => Some(("at-risk", "yellow", "有風險")),
+        b"off-track" => Some(("off-track", "red", "偏離")),
+        _ => None,
+    }
+}
+
 /// An open action that waits for on:KEY: card ID's J, its words, since when, whom its wake goes to (wto: agent, tab)
 pub struct OnWait {
     pub id: B,
@@ -130,6 +162,9 @@ pub struct Card {
     mrc: HashMap<i64, f64>,
     wk: HashMap<i64, Wait>,
     asks: Vec<usize>,
+    /// (#300) the decisions, numbered from 1 in order; the last progress update's line (0: none)
+    dc: Vec<Dec>,
+    up: usize,
 }
 
 /// What kit office patrol gives TASK_AWK's patrol besides the time: TASK_IDLE, TASK_ACTIDLE, TASK_EVS (",kinds,"), the
@@ -506,6 +541,8 @@ impl Card {
             mrc: HashMap::new(),
             wk: HashMap::new(),
             asks: Vec::new(),
+            dc: Vec::new(),
+            up: 0,
         }
     }
 
@@ -741,6 +778,63 @@ impl Card {
             b"ask" => self.asks.push(i),
             _ => {}
         }
+        self.mark(i);
+    }
+
+    /// (#300) line i's mark: "decision [auto] [K]" (K: the decision it replaces), "update <health>"; an answer taken back
+    /// (收回：) takes back the decision its answer made
+    fn mark(&mut self, i: usize) {
+        let l = &self.lines[i - 1];
+        if !markable(&l.k) {
+            return;
+        }
+        if l.k == b"answer" && starts(&l.x, "收回：".as_bytes()) {
+            let id = l.e.clone();
+            let lines = &self.lines;
+            if let Some(d) = self.dc.iter_mut().rev().find(|d| !d.undone && lines[d.i - 1].k == b"answer" && lines[d.i - 1].e == id) {
+                d.undone = true;
+            }
+            return;
+        }
+        let w = awk::words(&l.pf);
+        match w.first().copied() {
+            Some(b"decision") => {
+                let mut d = Dec { i, ..Default::default() };
+                for x in &w[1..] {
+                    if *x == b"auto" {
+                        d.auto = true;
+                    } else if !x.is_empty() && x.iter().all(u8::is_ascii_digit) {
+                        d.rep = awk::num(x) as usize;
+                    }
+                }
+                if l.k == b"answer" {
+                    d.q = self.asks.iter().rev().map(|&j| &self.lines[j - 1]).find(|a| a.e == l.e).map(|a| a.x.clone()).unwrap_or_default();
+                }
+                let k = self.dc.len() + 1;
+                if d.rep >= 1 && d.rep < k && self.dc[d.rep - 1].by == 0 {
+                    self.dc[d.rep - 1].by = k;
+                } else {
+                    d.rep = 0;
+                }
+                self.dc.push(d);
+            }
+            Some(b"update") if w.get(1).is_some_and(|h| health(h).is_some()) => self.up = i,
+            _ => {}
+        }
+    }
+
+    /// (#300) the decisions (decision K: [K - 1])
+    pub fn decisions(&self) -> &[Dec] {
+        &self.dc
+    }
+    /// (#300) decision K in words for people: the answer's question with it
+    fn dec_text(&self, d: &Dec) -> B {
+        let l = self.l(d.i);
+        if l.k != b"answer" {
+            return l.x.clone();
+        }
+        let q: &[u8] = if d.q.is_empty() { &l.e } else { &d.q };
+        cat(&["站長答「".as_bytes(), q, "」：".as_bytes(), &l.x, if d.auto { "（時間到照預設）".as_bytes() } else { b"" }])
     }
 
     /// wdue(): when action J's wait is overdue: its eta; running (kit event progress): the eta window again from then, if later.
@@ -1141,6 +1235,12 @@ impl Card {
         pl(&[b"#", &self.id, b" ", &self.ti]);
         let chs = if self.ch.is_empty() { B::new() } else { cat(&[u("　頻道：#"), &self.ch]) };
         pl(&[u("狀態："), &self.st, &chs, u("　接的："), or(&agt, u("還沒有人"))]);
+        if self.up > 0 {
+            // (#300) the last progress update: its health in words, who and when, its line
+            let l = self.l(self.up);
+            let h = health(awk::words(&l.pf).get(1).copied().unwrap_or(b"")).map_or("", |h| h.2);
+            pl(&[u("進度："), u(h), u("（"), or(or(&l.a, &l.b), u("你")), u("，"), ago(now - l.tn()).as_bytes(), u("）："), &l.x]);
+        }
         if !self.go.is_empty() {
             pl(&[u("目標："), &self.go]);
         }
@@ -1150,6 +1250,33 @@ impl Card {
         for (v, w) in [(&self.wy, "為什麼："), (&self.bd, "邊界："), (&self.ve, "驗證："), (&self.ls, "下次怎麼改："), (&self.lp, "驗證過：")] {
             if !v.is_empty() {
                 pl(&[u(w), v]);
+            }
+        }
+        if !self.dc.is_empty() {
+            // (#300) what was decided: the ones that still hold (--all: the replaced and taken back too, so marked)
+            pl(&[u("定了的事：")]);
+            let mut gone = 0;
+            for (j, d) in self.dc.iter().enumerate() {
+                if !d.live() && !all {
+                    gone += 1;
+                    continue;
+                }
+                let l = self.l(d.i);
+                let who: &[u8] = if l.k == b"answer" { b"" } else { or(or(&l.a, &l.b), u("你")) };
+                let mut x = cat(&[u("  決定 #"), (j + 1).to_string().as_bytes(), u("："), &self.dec_text(d), u("（"), who, if who.is_empty() { b"" } else { u("，") }, ago(now - l.tn()).as_bytes()]);
+                if d.rep > 0 {
+                    x.extend_from_slice(&cat(&[u("；取代 #"), d.rep.to_string().as_bytes()]));
+                }
+                if d.by > 0 {
+                    x.extend_from_slice(&cat(&[u("；已被 #"), d.by.to_string().as_bytes(), u(" 取代")]));
+                } else if d.undone {
+                    x.extend_from_slice(u("；已收回"));
+                }
+                x.extend_from_slice(u("）"));
+                pl(&[&x]);
+            }
+            if gone > 0 {
+                pl(&[b"  ", gone.to_string().as_bytes(), u(" 則已取代或收回沒列（kit task show "), &self.id, u(" --all 看全部）")]);
             }
         }
         let [hs, hts, _] = &self.hs;
@@ -2321,7 +2448,56 @@ impl Card {
             }
             s(&mut o, "], \"shots\": [");
             o.extend_from_slice(&self.shj);
-            s(&mut o, "]");
+            s(&mut o, "], \"decisions\": [");
+            // (#300) every decision, the replaced and taken back too (replaced_by, withdrawn)
+            for (j, d) in self.dc.iter().enumerate() {
+                let l = self.l(d.i);
+                if j > 0 {
+                    s(&mut o, ", ");
+                }
+                s(&mut o, &format!("{{\"k\": {}, \"text\": ", j + 1));
+                q(&mut o, &l.x);
+                s(&mut o, ", \"kind\": ");
+                q(&mut o, &l.k);
+                s(&mut o, ", \"agent\": ");
+                qn(&mut o, &l.a);
+                s(&mut o, ", \"tab\": ");
+                qn(&mut o, &l.b);
+                s(&mut o, ", \"at\": ");
+                o.extend_from_slice(&l.t);
+                s(&mut o, "000, \"ask\": ");
+                qn(&mut o, if l.k == b"answer" { &l.e } else { b"" });
+                s(&mut o, ", \"question\": ");
+                qn(&mut o, &d.q);
+                s(&mut o, ", \"auto\": ");
+                s(&mut o, if d.auto { "true" } else { "false" });
+                s(&mut o, ", \"replaces\": ");
+                s(&mut o, &if d.rep > 0 { d.rep.to_string() } else { "null".into() });
+                s(&mut o, ", \"replaced_by\": ");
+                s(&mut o, &if d.by > 0 { d.by.to_string() } else { "null".into() });
+                s(&mut o, ", \"withdrawn\": ");
+                s(&mut o, if d.undone { "true" } else { "false" });
+                s(&mut o, ", \"live\": ");
+                s(&mut o, if d.live() { "true" } else { "false" });
+                s(&mut o, "}");
+            }
+            s(&mut o, "], \"health\": ");
+            // (#300) the last progress update: its health, color, words, line, who, when
+            match (self.up > 0).then(|| self.l(self.up)) {
+                Some(l) => {
+                    let (h, c, w) = health(awk::words(&l.pf).get(1).copied().unwrap_or(b"")).unwrap_or(("", "", ""));
+                    s(&mut o, &format!("{{\"state\": \"{h}\", \"color\": \"{c}\", \"label\": \"{w}\", \"text\": "));
+                    q(&mut o, &l.x);
+                    s(&mut o, ", \"agent\": ");
+                    qn(&mut o, &l.a);
+                    s(&mut o, ", \"tab\": ");
+                    qn(&mut o, &l.b);
+                    s(&mut o, ", \"at\": ");
+                    o.extend_from_slice(&l.t);
+                    s(&mut o, "000}");
+                }
+                None => s(&mut o, "null"),
+            }
         }
         s(&mut o, "}\n");
         Some(o)
@@ -2343,6 +2519,15 @@ impl Card {
         qn(o, &l.e);
         if self.uq.contains(&i) {
             o.extend_from_slice(if i < self.la { b", \"answered\": true" } else { b", \"answered\": false" });
+        }
+        // (#300) a decision's number, an update's health: only on the lines so marked
+        if let Some(k) = self.dc.iter().position(|d| d.i == i) {
+            o.extend_from_slice(format!(", \"decision\": {}", k + 1).as_bytes());
+        }
+        if markable(&l.k) && awk::words(&l.pf).first() == Some(&&b"update"[..]) {
+            if let Some((h, _, _)) = health(awk::words(&l.pf).get(1).copied().unwrap_or(b"")) {
+                o.extend_from_slice(format!(", \"health\": \"{h}\"").as_bytes());
+            }
         }
         o.push(b'}');
     }

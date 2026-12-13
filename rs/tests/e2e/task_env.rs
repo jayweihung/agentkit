@@ -10,7 +10,7 @@ pub const MEET: &[&str] = &["m", "topic", "with", "open", "at", "replies", "step
 pub const ACT: &[&str] = &["k", "text", "agent", "after", "done", "proof", "at", "wait", "now"];
 pub const EV: &[&str] = &["at", "kind", "agent", "tab", "text", "extra"];
 /// show --json: the card's fields, then these
-pub const SHOW: &[&str] = &["goal", "goal_card", "proof", "verify", "why", "bounds", "thread", "shots"];
+pub const SHOW: &[&str] = &["goal", "goal_card", "proof", "verify", "why", "bounds", "thread", "shots", "decisions", "health"];
 
 pub struct Tk {
     /// $TK

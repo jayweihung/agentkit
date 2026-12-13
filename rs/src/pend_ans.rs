@@ -5,7 +5,7 @@
 
 use crate::pending::{self, Item};
 use crate::sh::*;
-use crate::task_w::{die, json_or_null, norm, Run, Stop, R};
+use crate::task_w::{as_bash, die, json_or_null, norm, Run, Stop, R};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -282,7 +282,15 @@ fn answer(r: &mut Run, sm: bool, a: &[B]) -> R<()> {
         }
     }
     if on {
-        r.add(b"answer", &text, &id, None, b"")?;
+        // (#300) jay's answer: a decision on the card (the default when no one answered in time: so marked; kit's own check
+        // that a thing is done: not his)
+        let mark: &[u8] = match pfrom.as_slice() {
+            _ if as_bash() => b"", // (what only kit-rs does: left out where the two are compared)
+            b"check" => b"",
+            b"auto" => b"decision auto",
+            _ => b"decision",
+        };
+        r.add(b"answer", &text, &id, None, mark)?;
         if pfrom == b"auto" {
             r.notice(&bb!(id, " 沒人按，時間到照預設答「", text, "」"), b"")?;
         }

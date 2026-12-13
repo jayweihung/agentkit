@@ -373,7 +373,7 @@ fn sh(t: &mut Ctx, x: &Tk) {
     let pa: Vec<&J> = st.at("pending").arr().iter().filter(|p| p.at("id").is_s("a1")).map(|p| p.at("task")).collect();
     t.check(
         "pending answer: an answer line in the task; answered, done: not in asks; the same id again later: not that task",
-        o1.rc == 0 && file_lines(&c1).iter().any(|l| l.contains("\tanswer\t") && l.ends_with("\t好，上吧\ta1")) && j1.at("asks").is_arr() && j1.at("asks").arr().is_empty() && j3.at("asks").strs_are(&["a2"]) && pa.len() == 1 && pa[0].null(),
+        o1.rc == 0 && file_lines(&c1).iter().any(|l| l.contains("\tanswer\t") && l.ends_with("\t好，上吧\ta1\tdecision")) && j1.at("asks").is_arr() && j1.at("asks").arr().is_empty() && j3.at("asks").strs_are(&["a2"]) && pa.len() == 1 && pa[0].null(),
         &[&o1],
     );
     x.log_clear();

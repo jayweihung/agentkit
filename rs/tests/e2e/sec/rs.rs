@@ -3705,6 +3705,8 @@ fn part_a(s: &mut S, t: &mut Ctx) {
         for lv in ["緊急", "優先", "一般", "不急"] {
             x = rep(&x, format!(", \"level\": \"{lv}\"").as_bytes(), b"");
         }
+        // (#300: show --json's decisions and health, kit-rs's, bash never had them)
+        x = rep(&x, b", \"decisions\": [], \"health\": null", b"");
         lines += &format!("{z} {} tab={} {}\t{}\n", now - B0, tab.unwrap_or(""), args.join(" "), hex(&kit_rs::sha::sha256(&x)));
     };
     let (mut nc, mut nd) = (0u32, 0u32);

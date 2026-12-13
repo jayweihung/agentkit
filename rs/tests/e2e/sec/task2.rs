@@ -299,7 +299,7 @@ fn sh(t: &mut Ctx, x: &Tk) {
     t.check(
         "far pending answered on the tasks= machine: told to far1/t5 over hc there, on its card; gone from the list here; decisions.log there only",
         l.iter().any(|x| x.contains("far1/t5 [你的回答] 要你同意：遠端：好"))
-            && file_lines(&x.card(&pq)).iter().any(|l| l.contains("\tanswer\t") && l.ends_with("\t好\tfq1"))
+            && file_lines(&x.card(&pq)).iter().any(|l| l.contains("\tanswer\t") && l.ends_with("\t好\tfq1\tdecision"))
             && !j.at("pending").each("id").iter().any(|i| i.is_s("fq1"))
             && j.at("answered.0.id").is_s("fq1")
             && j.at("answered.0.tab").is_s("far1/t5")

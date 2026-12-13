@@ -1,0 +1,205 @@
+//! kit task say --decision / --update (#300): what was decided and the progress, listed at the card's top (kit task show,
+//! --json's decisions and health); jay's answer to a question on the card a decision of itself.
+#[path = "../task_env.rs"]
+mod task_env;
+use crate::ctx::Ctx;
+use task_env::*;
+
+/// the 7th field of the card's last line of KIND
+fn mark(t: &Ctx, x: &Tk, c: &str, kind: &str) -> String {
+    let _ = t;
+    kind_lines(&x.card(c), kind).last().map(|l| cut(l, &[7])).unwrap_or_default()
+}
+
+pub fn run(t: &mut Ctx) {
+    let x = task_setup(t);
+    let c = new_id(t, &["決定卡"]);
+    at(t, "t7", &["task", "take", &c]);
+
+    // ---------- a decision: marked on the message, sent with its number, said back ----------
+    x.log_clear();
+    t.hc_on();
+    let o1 = at_out(t, "t8", &["task", "say", &c, "--decision", "選 a：指紋通行證，因為不用記密碼", "--json"]);
+    t.hc_off();
+    let sent = t.hc_log();
+    let o2 = at(t, "t7", &["task", "say", &c, "--decision", "--kind", "notice", "部署在 home"]);
+    t.check(
+        "say --decision: the message's 7th field decision, --json's decision K, the words sent start 【決定 #K】, said back 是決定 #K",
+        jp(&o1).at("decision").is_n(1.0)
+            && mark(t, &x, &c, "reply") == "decision"
+            && sent.iter().any(|l| l.contains(" t7 ") && l.contains("【決定 #1】選 a：指紋通行證"))
+            && o2.rc == 0
+            && o2.text() == format!("記在任務 #{c} 了，是決定 #2")
+            && mark(t, &x, &c, "notice") == "decision",
+        &[&o1, &o2, &sent.join("\n")],
+    );
+
+    // ---------- a progress update: at-risk ----------
+    let u1 = at(t, "t7", &["task", "say", &c, "--update", "--health", "at-risk", "--kind", "notice", "測試機被占，可能晚一天"]);
+    let j = show(t, &c);
+    t.check(
+        "say --update --health at-risk: marked update at-risk; show --json's health {state, color yellow, label, text, agent, tab, at}",
+        u1.rc == 0
+            && u1.text() == format!("記在任務 #{c} 了，是進度更新（有風險）")
+            && mark(t, &x, &c, "notice") == "update at-risk"
+            && j.at("health").keys_are(&["state", "color", "label", "text", "agent", "tab", "at"])
+            && j.at("health.state").is_s("at-risk")
+            && j.at("health.color").is_s("yellow")
+            && j.at("health.label").is_s("有風險")
+            && j.at("health.text").is_s("測試機被占，可能晚一天")
+            && j.at("health.tab").is_s("t7")
+            && j.at("health.at").n() > 1e12,
+        &[&u1, &format!("{j:?}")],
+    );
+
+    // ---------- replaced: --replaces K; K replaced already, or not there: refused ----------
+    let r1 = at_out(t, "t7", &["task", "say", &c, "--decision", "--replaces", "1", "--kind", "notice", "改選 b：硬體金鑰", "--json"]);
+    let r2 = at(t, "t7", &["task", "say", &c, "--decision", "--replaces", "1", "--kind", "notice", "再改"]);
+    let r3 = at(t, "t7", &["task", "say", &c, "--decision", "--replaces", "9", "--kind", "notice", "沒有的"]);
+    let r4 = at(t, "t7", &["task", "say", &c, "--replaces", "x", "--kind", "notice", "壞的"]);
+    t.check(
+        "say --decision --replaces K: marked decision K, numbered next; K already replaced, no such K, not a number: refused, nothing written",
+        jp(&r1).at("decision").is_n(3.0)
+            && mark(t, &x, &c, "notice") == "decision 1"
+            && r2.rc == 1
+            && r2.has("決定 #1 已經被 #3 取代了：要改就 --replaces 3")
+            && r3.rc == 1
+            && r3.has(&format!("任務 #{c} 沒有決定 #9"))
+            && r4.rc == 1
+            && r4.has("--replaces 要給卡上決定的編號")
+            && count_in(&x.card(&c), "再改") == 0
+            && count_in(&x.card(&c), "沒有的") == 0,
+        &[&r1, &r2, &r3, &r4],
+    );
+
+    // ---------- jay's answers: a decision of themselves (the question with it); taken back: withdrawn; kit's check: not ----------
+    t.kit(&["pending", "add", "--keep", "--id", "d1", "--task", &c, "要你同意：用 home 的編譯機"]);
+    let a1 = t.kit(&["pending", "answer", "d1", "可以"]);
+    t.kit(&["pending", "add", "--keep", "--id", "d2", "--task", &c, "要你決定：週末上線嗎"]);
+    t.kit(&["pending", "answer", "d2", "不要"]);
+    let a2 = t.kit(&["pending", "undo", "d2"]);
+    t.kit(&["pending", "done", "d2"]);
+    t.kit(&["pending", "add", "--keep", "--id", "d3", "--task", &c, "要你選：卡頂排法"]);
+    t.kit(&["pending", "answer", "d3", "--from", "auto", "a"]);
+    t.kit(&["pending", "add", "--keep", "--id", "d4", "--task", &c, "要你按：信任資料夾"]);
+    t.kit(&["pending", "answer", "d4", "--from", "check", "做好了"]);
+    let ans: Vec<String> = kind_lines(&x.card(&c), "answer").iter().map(|l| cut(l, &[5, 6, 7])).collect();
+    let j = show(t, &c);
+    let d = j.at("decisions");
+    t.check(
+        "pending answer on the card: its answer line marked decision (auto: decision auto; --from check: none); show --json's decisions: the question with it; undo: withdrawn",
+        a1.rc == 0
+            && a2.rc == 0
+            && ans == ["可以\td1\tdecision", "不要\td2\tdecision", "收回：不要\td2", "a\td3\tdecision auto", "做好了\td4"]
+            && d.arr().len() == 6
+            && d.at("3").keys_are(&["k", "text", "kind", "agent", "tab", "at", "ask", "question", "auto", "replaces", "replaced_by", "withdrawn", "live"])
+            && d.at("3.kind").is_s("answer")
+            && d.at("3.ask").is_s("d1")
+            && d.at("3.question").is_s("要你同意：用 home 的編譯機")
+            && d.at("3.text").is_s("可以")
+            && d.at("3.live").t()
+            && d.at("4.withdrawn").t()
+            && d.at("4.live").f()
+            && d.at("5.auto").t()
+            && d.at("5.question").is_s("要你選：卡頂排法"),
+        &[&a1, &a2, &ans.join("\n"), &format!("{d:?}")],
+    );
+
+    // ---------- the rest of show --json's decisions; the thread's marked lines ----------
+    let th = j.at("thread");
+    let dec3 = th.arr().iter().find(|e| e.at("decision").is_n(3.0));
+    let hl = th.arr().iter().find(|e| e.at("health").there());
+    t.check(
+        "show --json decisions: k, text, replaces, replaced_by, live; the thread's decision line has decision K, the update's health (only those)",
+        d.ids("k") == [1, 2, 3, 4, 5, 6]
+            && d.at("0.text").is_s("選 a：指紋通行證，因為不用記密碼")
+            && d.at("0.kind").is_s("reply")
+            && d.at("0.agent").is_s("qa")
+            && d.at("0.ask").null()
+            && d.at("0.question").null()
+            && d.at("0.replaced_by").is_n(3.0)
+            && d.at("0.live").f()
+            && d.at("0.withdrawn").f()
+            && d.at("2.replaces").is_n(1.0)
+            && d.at("2.replaced_by").null()
+            && d.at("2.live").t()
+            && dec3.is_some_and(|e| e.at("text").is_s("改選 b：硬體金鑰"))
+            && hl.is_some_and(|e| e.at("health").is_s("at-risk"))
+            && th.arr().iter().filter(|e| e.at("decision").there()).count() == 6
+            && th.at("0").keys_are(EV),
+        &[&format!("{th:?}")],
+    );
+
+    // ---------- on-track, off-track: the newest one at the top ----------
+    at(t, "t7", &["task", "say", &c, "--on-track", "--kind", "notice", "編譯機回來了"]);
+    let g = show(t, &c);
+    let s1 = tko(t, &["show", &c]);
+    at(t, "t8", &["task", "say", &c, "--update", "--health", "偏離", "--kind", "notice", "金鑰廠商延後兩週"]);
+    let r = show(t, &c);
+    t.check(
+        "--on-track: green 正常; --health 偏離 (its words too): red off-track, the newest one shown",
+        g.at("health.state").is_s("on-track")
+            && g.at("health.color").is_s("green")
+            && s1.has("\n進度：正常（dev，剛剛）：編譯機回來了\n")
+            && r.at("health.state").is_s("off-track")
+            && r.at("health.color").is_s("red")
+            && r.at("health.label").is_s("偏離")
+            && r.at("health.agent").is_s("qa")
+            && r.at("health.text").is_s("金鑰廠商延後兩週")
+            && mark(t, &x, &c, "notice") == "update off-track",
+        &[&format!("{g:?}"), &s1, &format!("{r:?}")],
+    );
+
+    // ---------- the card's top in words: what holds; --all: the replaced and taken back too ----------
+    let s = tko(t, &["show", &c]);
+    let a = tko(t, &["show", &c, "--all"]);
+    let top: Vec<&str> = s.lines().skip(1).take_while(|l| !l.starts_with("  ") || l.starts_with("  決定") || l.contains("則已取代")).collect();
+    let want = [
+        "狀態：doing　頻道：#my-repo　接的：dev",
+        "進度：偏離（qa，剛剛）：金鑰廠商延後兩週",
+        "定了的事：",
+        "  決定 #2：部署在 home（dev，剛剛）",
+        "  決定 #3：改選 b：硬體金鑰（dev，剛剛；取代 #1）",
+        "  決定 #4：站長答「要你同意：用 home 的編譯機」：可以（剛剛）",
+        "  決定 #6：站長答「要你選：卡頂排法」：a（時間到照預設）（剛剛）",
+        &format!("  2 則已取代或收回沒列（kit task show {c} --all 看全部）"),
+    ];
+    t.check(
+        "show: 進度 under 狀態 (its health in words), 定了的事 the decisions that hold; --all: the replaced and taken back marked",
+        top == want
+            && a.has("\n  決定 #1：選 a：指紋通行證，因為不用記密碼（qa，剛剛；已被 #3 取代）\n")
+            && a.has("\n  決定 #5：站長答「要你決定：週末上線嗎」：不要（剛剛；已收回）\n")
+            && !a.has("則已取代或收回沒列"),
+        &[&s, &a],
+    );
+
+    // ---------- what is refused ----------
+    let e1 = at(t, "t7", &["task", "say", &c, "--update", "沒給健康"]);
+    let e2 = at(t, "t7", &["task", "say", &c, "--decision", "--health", "at-risk", "兩個都是"]);
+    let e3 = at(t, "t7", &["task", "say", &c, "--health", "blue", "壞的"]);
+    let e4 = at(t, "t7", &["task", "act", &c, "x", "--decision"]);
+    let e5 = at_out(t, "t7", &["task", "say", &c, "--decision", "--kind", "notice", "下一則", "--json"]);
+    t.check(
+        "--update without --health, --decision with --health, a health not known, --decision on act: usage, nothing written; the next decision: 7",
+        e1.rc == 1
+            && e1.has("--update 要給 --health on-track|at-risk|off-track")
+            && e2.rc == 1
+            && e2.has("不能兩個都是")
+            && e3.rc == 1
+            && e3.has("--health 只能是 on-track、at-risk、off-track")
+            && e4.rc == 1
+            && count_in(&x.card(&c), "沒給健康") + count_in(&x.card(&c), "兩個都是") + count_in(&x.card(&c), "壞的") == 0
+            && jp(&e5).at("decision").is_n(7.0),
+        &[&e1, &e2, &e3, &e4, &e5],
+    );
+
+    // a card with none: decisions [], health null; the words of show unchanged
+    let z = new_id(t, &["沒有決定的卡"]);
+    let jz = show(t, &z);
+    let sz = tko(t, &["show", &z]);
+    t.check(
+        "a card without decisions or updates: decisions [], health null, no 定了的事 or 進度 line",
+        jz.at("decisions").is_arr() && jz.at("decisions").arr().is_empty() && jz.at("health").null() && !sz.has("定了的事") && !sz.has("進度："),
+        &[&format!("{jz:?}"), &sz],
+    );
+}
