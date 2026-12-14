@@ -762,7 +762,7 @@ pub fn tab_resume_main(a: &[B]) -> i32 {
         return die(json, "live", &cat(&["分頁 ".as_bytes(), id, " 的 agent 還在跑：不用接回".as_bytes()]));
     }
     if st.ends_with(b"\tgone\n") {
-        return die(json, "not_found", &cat(&["Herdr 沒有分頁 ".as_bytes(), id, "（關掉了？）".as_bytes()]));
+        return die(json, "not_found", &cat(&["Herdr 沒有分頁 ".as_bytes(), id, "，或它的程式已結束、沒留下 shell：打不了字。要開新的一格接回這個對話：kit open claude -- --resume ".as_bytes(), &sid]));
     }
     let mut line = cat(&[b"kit open claude --tab-env HC_TERMINAL_ID -- --resume ", &sid]);
     let dir = tget(&d, b"dir");

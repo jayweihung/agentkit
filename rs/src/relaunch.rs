@@ -108,6 +108,7 @@ struct G {
     fname: B,
     cwd: Vec<B>,
     helpers: bool,
+    argv0: B,
 }
 fn get(sh: &Sh, a: &[u8]) -> Option<G> {
     let (ok, o, _) = sh.hc(&[b"get", a, b"--json"]);
@@ -125,6 +126,7 @@ fn get(sh: &Sh, a: &[u8]) -> Option<G> {
             [b"foreground", b"name"] => g.fname = uq(v),
             [b"cwd"] | [b"foreground", b"cwd"] => g.cwd.push(uq(v)),
             [b"records", _, b"state"] => g.helpers |= uq(v) == b"working",
+            [b"argv", _] if g.argv0.is_empty() => g.argv0 = uq(v),
             _ => {}
         }
     }
@@ -328,6 +330,12 @@ fn run(sh: &Sh, a: &[u8]) {
     let Some(g) = get(sh, a) else { return skip(&mut st, "讀不到這一格（hc get）") };
     if !g.live || g.fname.is_empty() || shell(&g.fname) {
         return skip(&mut st, "程式已經不在前面了");
+    }
+    // (#509) a tab running kit open itself (the Agents panel's way), not a shell: /exit ends the whole tab, no shell left to
+    // type the resume in (home/t21 12/15); not restarted here
+    let a0 = g.argv0.rsplit(|&c| c == b'/' || c == b'\\').next().unwrap_or(b"");
+    if !a0.is_empty() && !shell(a0) {
+        return skip(&mut st, "這格直接跑 kit open（Agents 面板開的），/exit 會把整格關掉、沒有 shell 打接回指令：不重開");
     }
     if !matches!(g.status.as_slice(), b"idle" | b"done") {
         return skip(&mut st, "等它停下來");
