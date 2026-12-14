@@ -972,7 +972,15 @@ impl<'a> Run<'a> {
                         let peer = env("HC_PEER");
                         let msg = bb!(self.tag(&ch), " 行動 #", k, " 被 ", peer, " 的 CI 結果標成做完（event ci ", first7(&wkey), " ok，哪一項是叫的那邊指定的）。不對的話在卡上說，再開一項接著做");
                         let ppl = crate::card::Card::from_bytes(&t, &cd).act_people(n10(k) as i64);
+                        let mut told: Vec<B> = Vec::new();
                         for (i, (ag, tb)) in ppl.iter().enumerate() {
+                            // the tab wake1 would send to: one told once, even when the card names it by agent once and by tab once
+                            let w = self.sh.now_tab(tb);
+                            let w = if w.is_empty() && !ag.is_empty() { self.atab(ag).unwrap_or_default() } else { w };
+                            if !w.is_empty() && told.contains(&w) {
+                                continue;
+                            }
+                            told.push(w);
                             let nt = if i == 0 { bb!("行動 #", k, " 由 ", peer, " 的 CI（event ci ", first7(&wkey), "）標成做完，通知派給的格和寫的格") } else { B::new() };
                             // (t10v ③) the action is done already: a notice not sent is not an error of the event
                             let _ = self.wake1(ag, tb, &nt, &msg, &bb!("task:", t, ":act:", k, ":cidone:", n(i as i64)));
