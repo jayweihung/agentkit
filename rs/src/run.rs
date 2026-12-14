@@ -1130,9 +1130,17 @@ fn open_tab(k: &crate::Kit, tool: &str, agent: &[u8], id: &[u8], rest: &[B]) -> 
     }
     #[cfg(unix)]
     {
+        use std::os::unix::process::CommandExt;
+        // (#509) a tab whose program is kit open itself (the Agents panel's), no shell under it: kit stays and waits for
+        // claude, so the patrol's restart (/exit after it left TAB/resume) comes back in the same tab; from a shell: exec
+        if tool == "claude" && !crate::relaunch::shell(&crate::sync::comm(crate::os::parent_id() as i64)) {
+            return wait_claude(&sh, id, &t, c, mk);
+        }
+        if !sh.tab_get(id, b"waits").is_empty() {
+            sh.tab_set(id, b"waits", b"");
+        }
         let _ = mk;
         traps(0); // (SIG_DFL: the tool's own)
-        use std::os::unix::process::CommandExt;
         let e = c.exec();
         warn(&cat(&[b"exec: ", tool.as_bytes(), b": ", e.to_string().as_bytes()]));
         127
@@ -1154,6 +1162,45 @@ fn open_tab(k: &crate::Kit, tool: &str, agent: &[u8], id: &[u8], rest: &[B]) -> 
         }
         rc
     }
+}
+/// (#509) kit open claude as a tab's own program: claude run and waited for (the tab's pid its, as with exec); after it, a
+/// resume note the patrol left (TAB/resume: the conversation id, 2 minutes at most) opens the same conversation again
+/// through a new kit open (the kit on PATH: an updated one's), else claude's exit is the tab's
+#[cfg(unix)]
+fn wait_claude(sh: &crate::sh::Sh, id: &[u8], t: &[u8], mut c: Command, mk: Option<PathBuf>) -> i32 {
+    use std::os::unix::process::CommandExt;
+    traps(on_later as *const () as usize);
+    let mut ch = match c.spawn() {
+        Ok(ch) => ch,
+        Err(e) => {
+            traps(0);
+            warn(&cat(&[b"claude: ", e.to_string().as_bytes()]));
+            return 127;
+        }
+    };
+    sh.tab_set(id, b"pid", ch.id().to_string().as_bytes());
+    sh.tab_set(id, b"waits", b"1");
+    let rc = match ch.wait() {
+        Ok(s) => s.code().unwrap_or_else(|| 128 + crate::os::ExitStatusExt::signal(&s).unwrap_or(0)),
+        Err(_) => 1,
+    };
+    traps(0);
+    if let Some(m) = mk {
+        let _ = std::fs::remove_file(m);
+    }
+    let rf = p(&cat(&[t, b"/resume"]));
+    let fresh = std::fs::metadata(&rf).and_then(|m| m.modified()).is_ok_and(|m| m.elapsed().is_ok_and(|e| e.as_secs() < 120));
+    let sid = chomp(std::fs::read(&rf).unwrap_or_default());
+    let _ = std::fs::remove_file(&rf);
+    if STOP.load(std::sync::atomic::Ordering::SeqCst) != 0 {
+        return 130;
+    }
+    if !fresh || sid.is_empty() || !sid.iter().all(|&x| x.is_ascii_hexdigit() || x == b'-') {
+        return rc;
+    }
+    let e = Command::new("kit").args(["open", "claude", "--tab"]).arg(os(id)).args(["--", "--resume"]).arg(os(&sid)).exec();
+    warn(&cat(&[b"exec: kit: ", e.to_string().as_bytes()]));
+    127
 }
 /// the home folder
 fn home() -> B {

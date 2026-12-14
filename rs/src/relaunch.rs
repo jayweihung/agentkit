@@ -133,7 +133,7 @@ fn get(sh: &Sh, a: &[u8]) -> Option<G> {
     Some(g)
 }
 /// a shell (its prompt back: the program ended), as context.js shellBack names them (Windows' too)
-fn shell(n: &[u8]) -> bool {
+pub(crate) fn shell(n: &[u8]) -> bool {
     let n = n.strip_prefix(b"-").unwrap_or(n).to_ascii_lowercase();
     let n = n.strip_suffix(b".exe").unwrap_or(&n);
     matches!(n, b"zsh" | b"bash" | b"sh" | b"dash" | b"fish" | b"ksh" | b"tcsh" | b"nu" | b"pwsh" | b"powershell" | b"cmd")
@@ -327,15 +327,18 @@ fn run(sh: &Sh, a: &[u8]) {
         save(sh, a, st);
     };
     // ---------- before: anything that says not now (not sure: not now) ----------
-    let Some(g) = get(sh, a) else { return skip(&mut st, "讀不到這一格（hc get）") };
+    let Some(g0) = get(sh, a) else { return skip(&mut st, "讀不到這一格（hc get）") };
+    let g = &g0;
     if !g.live || g.fname.is_empty() || shell(&g.fname) {
         return skip(&mut st, "程式已經不在前面了");
     }
-    // (#509) a tab running kit open itself (the Agents panel's way), not a shell: /exit ends the whole tab, no shell left to
-    // type the resume in (home/t21 12/15); not restarted here
+    // (#509) a tab running kit open itself (the Agents panel's way), not a shell: no shell to type the resume in; kit open
+    // (0.32.54 on) waits for claude there (waits 1) and opens the conversation again after a resume note; an older one execs
+    // claude and /exit ends the whole tab (home/t21 12/15): not restarted
     let a0 = g.argv0.rsplit(|&c| c == b'/' || c == b'\\').next().unwrap_or(b"");
-    if !a0.is_empty() && !shell(a0) {
-        return skip(&mut st, "這格直接跑 kit open（Agents 面板開的），/exit 會把整格關掉、沒有 shell 打接回指令：不重開");
+    let waits = !a0.is_empty() && !shell(a0);
+    if waits && sh.tab_get(a, b"waits") != b"1" {
+        return skip(&mut st, "這格直接跑 kit open（Agents 面板開的），是舊版 kit 開的：/exit 會把整格關掉。下次開這格後就能自動重開");
     }
     if !matches!(g.status.as_slice(), b"idle" | b"done") {
         return skip(&mut st, "等它停下來");
@@ -378,6 +381,14 @@ fn run(sh: &Sh, a: &[u8]) {
             }
         }
     };
+    let note = sh.tab_dir(a).join("resume");
+    if waits && std::fs::write(&note, &sid).is_err() {
+        return end(&mut st, "fail", "寫不了接回記號，沒有關");
+    }
+    let end = |st: &mut St, res: &str, w: &str| {
+        let _ = std::fs::remove_file(&note);
+        end(st, res, w)
+    };
     if !hc_anon(sh, &[b"send", a, b"/exit"]) {
         return end(&mut st, "fail", "/exit 沒送出去");
     }
@@ -386,14 +397,18 @@ fn run(sh: &Sh, a: &[u8]) {
     loop {
         std::thread::sleep(Duration::from_millis(500));
         let g = get(sh, a);
-        if g.as_ref().is_some_and(|g| shell(&g.fname)) {
+        // (#509) kit open waited: a new claude in the same tab (another pid, not kit between) is the conversation back
+        if waits && g.as_ref().is_some_and(|x| x.live && x.fpid != g0.fpid && !x.fname.is_empty() && !x.fname.starts_with(b"kit") && !shell(&x.fname)) {
+            return end(&mut st, "ok", "");
+        }
+        if !waits && g.as_ref().is_some_and(|g| shell(&g.fname)) {
             break;
         }
         if g.as_ref().is_some_and(|g| !g.live) {
             return end(&mut st, "fail", "關掉後那一格沒有留下 shell，沒有打接回指令");
         }
         // Claude's menu after /exit: its background work (Esc keeps it: not restarted), its feedback question (yours), else Enter
-        if !entered && t0.elapsed() >= Duration::from_millis(1500) {
+        if !entered && t0.elapsed() >= Duration::from_millis(1500) && g.as_ref().is_some_and(|x| x.fpid == g0.fpid) {
             let sc = screen(sh, a);
             if sc.contains("Background work is running") {
                 hc_anon(sh, &[b"keys", a, b"esc"]);
@@ -409,8 +424,8 @@ fn run(sh: &Sh, a: &[u8]) {
             hc_anon(sh, &[b"keys", a, b"enter"]);
             entered = true;
         }
-        if t0.elapsed() > Duration::from_secs(30) {
-            return end(&mut st, "fail", "打了 /exit，30 秒還沒關掉");
+        if t0.elapsed() > Duration::from_secs(if waits { 60 } else { 30 }) {
+            return end(&mut st, "fail", if waits { "打了 /exit，60 秒還沒在同一格接回" } else { "打了 /exit，30 秒還沒關掉" });
         }
     }
     match resume_id(&screen(sh, a)) {

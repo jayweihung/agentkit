@@ -15,7 +15,7 @@ fn bash_ppid() -> i64 {
     crate::os::parent_id() as i64
 }
 /// ps -o comm= -p P, its last part after /
-fn comm(p: i64) -> B {
+pub(crate) fn comm(p: i64) -> B {
     #[cfg(windows)]
     {
         // (kit.ps1's Proc-Name: Get-Process's name, no .exe)
