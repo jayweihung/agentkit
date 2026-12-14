@@ -370,6 +370,15 @@ pub fn run(t: &mut Ctx) {
         &[&g6, &m6, &t.read(&c6)],
     );
 
+    // (t1h e55cae3) this machine's name before the path: read here, the page the path itself
+    let oc = rv.join("conf/office.conf");
+    let o0 = t.read(&oc);
+    t.w(&oc, &format!("{o0}machine=m1\n"));
+    let g6b = k6(t, &["task", "say", "6", "再看一次", "--pass", &wr, "--record", &format!("m1:{rok}")]);
+    t.w(&oc, &o0);
+    let pages = file_lines(&c6).iter().filter(|l| l.split('\t').nth(1) == Some("page") && l.contains(&rok) && !l.contains("m1:")).count();
+    t.check("say --record m1:FILE on m1: this machine's file, its page the path without m1: (t1h e55cae3)", g6b.starts_with("0 ") && pages == 2, &[&g6b, &t.read(&c6)]);
+
     // (#150-38) the reviewer's own 審 done --proof "<8 of a whole sha waited for> 給過": done, told it is too short, nothing met
     let wq = "97531fdb".repeat(5);
     as_(t, "KIT_TAB", "t3", &["task", "new", "PR 7"]);

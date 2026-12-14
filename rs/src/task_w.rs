@@ -1914,7 +1914,8 @@ impl<'a> Run<'a> {
         };
         let here = self.sh.office_get("machine");
         let (m, f) = (before_colon(&v), after_colon(&v));
-        let named = f.len() < v.len() && !m.is_empty() && m.iter().all(|&c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-');
+        // (t1h e55cae3) a machine's name is 2 or more: c:… is a drive, not a machine called c
+        let named = f.len() < v.len() && m.len() >= 2 && m.iter().all(|&c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-');
         let far = named && m != here.as_slice() && (mach_path(&v) || f.starts_with(b"~"));
         // (t10v a2803e5 ①②) another machine's: its path whole from its first colon; a ~ there is not this one's home
         if far && !(f.starts_with(b"/") || f.get(1) == Some(&b':') && f[0].is_ascii_alphabetic()) {
