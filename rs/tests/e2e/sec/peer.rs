@@ -28,12 +28,12 @@ pub fn run(t: &mut Ctx) {
     // only what a far call or home's CI asks (a list of commands), each in plain words; home's bare ones need no tab
     let v1 = t.kit(&["--version"]);
     t.env("KIT_TAB", "far1/t3"); // (refused for what they are, not for a tab not said)
-    let refused: Vec<_> = [&["approve", "x", "y"][..], &["push"], &["collect", "https://example.com/r"], &["sync"], &["task", "check-commit", "/etc/hostname"], &["task", "sendcheck"], &["task", "stopcheck", "--hook"], &["task", "list", "--patrol"], &["task", "list", "--autodone"], &["task", "list", "--status"], &["channel", "join", "x"], &["office", "mine"], &["office", "report"], &["office", "say", "--by-owner", "--", "x"], &["event", "review", "abc", "ok"], &["tab", "bind", "t1"]]
+    let refused: Vec<_> = [&["approve", "x", "y"][..], &["push"], &["collect", "https://example.com/r"], &["sync", "--all"], &["task", "check-commit", "/etc/hostname"], &["task", "sendcheck"], &["task", "stopcheck", "--hook"], &["task", "list", "--patrol"], &["task", "list", "--autodone"], &["task", "list", "--status"], &["channel", "join", "x"], &["office", "mine"], &["office", "report"], &["office", "say", "--by-owner", "--", "x"], &["event", "review", "abc", "ok"], &["tab", "bind", "t1"]]
         .iter()
         .map(|a| t.kit(a))
         .collect();
     t.check(
-        "HC_PEER: --version taken without a tab; approve, push, collect, sync, task check-commit/sendcheck/stopcheck --hook, task list --patrol/--autodone/--status, channel join, office mine/report/say --by-owner, event review, tab bind refused",
+        "HC_PEER: --version taken without a tab; approve, push, collect, sync with words (bare sync is let through), task check-commit/sendcheck/stopcheck --hook, task list --patrol/--autodone/--status, channel join, office mine/report/say --by-owner, event review, tab bind refused",
         v1.rc == 0 && refused.len() == 16 && refused.iter().all(|o| o.rc == 1 && (o.has("這台不做") || o.has("別台叫的"))) && refused[0].has("「kit approve x」") && refused[4].has("「kit task check-commit」"),
         &[&v1, &refused.iter().map(|o| format!("{}: {}", o.rc, o.text())).collect::<Vec<_>>().join("\n")],
     );

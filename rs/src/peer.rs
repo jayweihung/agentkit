@@ -19,7 +19,8 @@ const AS_TAB: [(&str, &[&str]); 5] = [
     ("event", &["ci", "scratch", "pr", "deploy", "on"]),
 ];
 /// asked with no tab, these words exactly (tab show: any after it): home's CI (#297 771's exec list), the patrol's, metrics'
-const BARE: [&[&str]; 5] = [&["--version"], &["status", "--json"], &["self-update"], &["tab", "list", "--json"], &["office", "metrics", "--raw"]];
+// (t10v 15:1x, draft v4) kit sync bare only: 771 kit-versions calls it
+const BARE: [&[&str]; 6] = [&["--version"], &["status", "--json"], &["self-update"], &["sync"], &["tab", "list", "--json"], &["office", "metrics", "--raw"]];
 
 /// a tab's name after <machine>/ (far.rs: an hc terminal, a kit tab's name, or the user's name sanitized)
 fn tab_name_ok(n: &[u8]) -> bool {
@@ -56,7 +57,7 @@ pub fn guard(args: &[Vec<u8>]) -> Result<(), String> {
     let as_tab = AS_TAB.iter().any(|(c, subs)| w(0) == *c && subs.contains(&w(1)));
     if !bare && !as_tab {
         return Err(format!(
-            "{peer} 叫的 kit 這台不做「kit {}」：別台只能叫任務卡、題目（task、pending）、頻道的 list／show／say／reply、office say、event ci／scratch／pr／deploy／on、tab list --json／show，和 --version、status --json、self-update",
+            "{peer} 叫的 kit 這台不做「kit {}」：別台只能叫任務卡、題目（task、pending）、頻道的 list／show／say／reply、office say、event ci／scratch／pr／deploy／on、tab list --json／show，和 --version、status --json、self-update、不帶參數的 sync",
             [w(0), w(1)].join(" ").trim()
         ));
     }
