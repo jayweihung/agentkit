@@ -609,7 +609,7 @@ pub fn patrol_main(args: &[B]) -> i32 {
         cell_moved(&mut mk(quiet));
         let r = mk(quiet);
         for (id, d) in dir_gone(&sh.conf.join("tabs"), crate::list_os::alive) {
-            r.warn(bb!("格 ", id, " 開在 ", d, "，那個資料夾被刪了：已建回（空的）；那格重開時才會回到裡面"));
+            r.warn(bb!("格 ", id, " 開在 ", d, "，那個資料夾被刪了：已建回（空的）；那格要重開才會在裡面起來（程式本身還掛在已刪的那個）"));
         }
     }
     #[cfg(unix)]
