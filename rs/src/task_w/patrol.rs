@@ -568,6 +568,15 @@ pub fn patrol_main(args: &[B]) -> i32 {
     if std::env::var_os("KIT_RS_AS_BASH").is_none_or(|v| v.is_empty()) {
         crate::agents::resume_fail_clear(&sh); // (#348 action 2: a resume that worked is not one more in a row)
         crate::relaunch::patrol(&sh); // (#492 §5: this machine's agents a kit change needs restarted, relaunch.rs)
+        // (#492 action 41) this machine's cells, so also under --here (home's timer); said to the boss as a card from that cell,
+        // like relaunch's failed try: a warning in a timer's output nobody reads
+        for (id, d) in dir_gone(&sh.conf.join("tabs"), crate::list_os::alive) {
+            let m = bb!("格 ", id, " 開在 ", d, "，那個資料夾被刪了：巡邏已建回（空的）；那格要重開才會在裡面起來（程式本身還掛在已刪的那個）");
+            eprintln!("{}", String::from_utf8_lossy(&m));
+            if let Ok(k) = std::env::current_exe() {
+                let _ = std::process::Command::new(k).args(["office", "say"]).arg(p(&m)).arg("--tab").arg(p(&id)).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status();
+            }
+        }
     }
     // (#492 action 20) --here: only this machine's own upkeep (above), for a timer on a machine whose cards are elsewhere: the
     // cards' patrol stays the card machine's, not run again from each machine
@@ -607,10 +616,6 @@ pub fn patrol_main(args: &[B]) -> i32 {
     if env("KIT_RS_AS_BASH").is_empty() {
         far_read(&mk(true));
         cell_moved(&mut mk(quiet));
-        let r = mk(quiet);
-        for (id, d) in dir_gone(&sh.conf.join("tabs"), crate::list_os::alive) {
-            r.warn(bb!("格 ", id, " 開在 ", d, "，那個資料夾被刪了：已建回（空的）；那格要重開才會在裡面起來（程式本身還掛在已刪的那個）"));
-        }
     }
     #[cfg(unix)]
     let (lim, acct) = {
