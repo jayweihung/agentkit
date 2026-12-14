@@ -74,8 +74,7 @@ pub fn guard(args: &[Vec<u8>]) -> Result<(), String> {
     if w(0) == "task" && w(1) == "stopcheck" && !(args.len() == 2 || (args.len() == 3 && w(2) == "--json")) {
         return Err("別台叫的 kit task stopcheck 只收 --json：--hook、--mid 是這台的 agent 自己的 Stop hook 用的".into());
     }
-    // (after --: words, not flags)
-    let args = &args[..args.iter().position(|a| a == b"--").unwrap_or(args.len())];
+    // (t10v 2bba786) the whole line, -- too: a -- may be a flag's value (--then -- --check …), after it kit may read flags still
     for (i, a) in args.iter().enumerate() {
         // (--x=v too, though kit reads only --x v: whatever reads it later)
         let (f, v) = match a.iter().position(|&c| c == b'=').filter(|_| a.starts_with(b"--")) {

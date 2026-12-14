@@ -87,8 +87,17 @@ pub fn run(t: &mut Ctx) {
     t.unenv("KIT_SHOT_IN");
     let kept = pc.join(format!("notes/tasks/{cn}.pages/a.html"));
     t.check("HC_PEER: say --page far1:<path> kept as a copy in <N>.pages", g1.rc == 0 && t.read(&kept) == "<p>a</p>\n", &[&g1, &t.read(&kept)]);
-    let g2 = t.kit(&["task", "say", &cn, "--", "--check"]);
-    t.check("HC_PEER: --check after -- is words, taken", g2.rc == 0, &[&g2]);
+    // (t10v 2bba786) a -- is not where the check stops: it may be a flag's value
+    let g2 = [
+        t.kit(&["task", "say", &cn, "--", "--check"]),
+        t.kit(&["pending", "add", "要你同意：x", "--id", "g2", "--then", "--", "--check", "true"]),
+        t.kit(&["pending", "add", "要你同意：y", "--id", "g3", "--say", "--", "--page", "/etc/hosts"]),
+    ];
+    t.check(
+        "HC_PEER: --check, --page after a -- refused all the same (say -- --check, --then -- --check, --say -- --page), nothing kept",
+        g2[0].rc == 1 && g2[0].has("--check 會在這台用 sh 跑") && g2[1].rc == 1 && g2[1].has("--check 會在這台用 sh 跑") && g2[2].rc == 1 && g2[2].has("只收 https") && !pd.join("g2").exists() && !pd.join("g3").exists(),
+        &[&g2[0], &g2[1], &g2[2]],
+    );
     // what the caller says it answered from (--from, KIT_ANSWER_FROM): the terminal
     let a1 = t.kit_out(&["pending", "answer", "d2", "好", "--from", "desktop", "--json"]);
     t.env("KIT_ANSWER_FROM", "phone");
