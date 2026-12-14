@@ -24,6 +24,26 @@ pub fn run(t: &mut Ctx) {
     t.env("AGENTKIT_CONFIG", &pc);
     t.env("HC_PEER", "far1");
     let pd = pc.join("notes/pending");
+
+    // only what a far call or home's CI asks (a list of commands), each in plain words; home's bare ones need no tab
+    let v1 = t.kit(&["--version"]);
+    t.env("KIT_TAB", "far1/t3"); // (refused for what they are, not for a tab not said)
+    let refused: Vec<_> = [&["approve", "x", "y"][..], &["push"], &["collect", "https://example.com/r"], &["sync"], &["task", "check-commit", "/etc/hostname"], &["task", "sendcheck"], &["task", "stopcheck", "--hook"], &["task", "list", "--patrol"], &["task", "list", "--autodone"], &["task", "list", "--status"], &["channel", "join", "x"], &["office", "mine"], &["office", "report"], &["office", "say", "--by-owner", "--", "x"], &["event", "review", "abc", "ok"], &["tab", "bind", "t1"]]
+        .iter()
+        .map(|a| t.kit(a))
+        .collect();
+    t.check(
+        "HC_PEER: --version taken without a tab; approve, push, collect, sync, task check-commit/sendcheck/stopcheck --hook, task list --patrol/--autodone/--status, channel join, office mine/report/say --by-owner, event review, tab bind refused",
+        v1.rc == 0 && refused.len() == 16 && refused.iter().all(|o| o.rc == 1 && (o.has("這台不做") || o.has("別台叫的"))) && refused[0].has("「kit approve x」") && refused[4].has("「kit task check-commit」"),
+        &[&v1, &refused.iter().map(|o| format!("{}: {}", o.rc, o.text())).collect::<Vec<_>>().join("\n")],
+    );
+    t.unenv("KIT_TAB");
+    // no KIT_TAB: not this machine's tab it was started in (HC_TERMINAL_ID), refused
+    t.env("HC_TERMINAL_ID", "t5");
+    let e1 = t.kit(&["pending", "add", "要你同意：沒說哪格", "--id", "e1", "--no-task", "t", "--choice", "好"]);
+    t.unenv("HC_TERMINAL_ID");
+    t.check("HC_PEER: no KIT_TAB (a core started in a tab here) refused, nothing kept", e1.rc == 1 && e1.has("要說是 far1 的哪一格") && !pd.join("e1").exists(), &[&e1]);
+    t.env("KIT_TAB", "far1/t3");
     let add = |t: &Ctx, id: &str, more: &[&str]| {
         let mut a = vec!["pending", "add", "要你同意：別台問的", "--id", id, "--no-task", "t", "--choice", "好"];
         a.extend_from_slice(more);
@@ -35,10 +55,11 @@ pub fn run(t: &mut Ctx) {
     let c2 = add(t, "c2", &["--step", "開", "--open", &lp]);
     let c3 = add(t, "c3", &["--page", &sp]);
     let c4 = add(t, "c4", &["--page", &format!("cards1:{lp}")]);
+    let c4b = add(t, "c4b", &["--step", "開", "--open", "http://example.com/a"]);
     t.check(
-        "HC_PEER: --open / --page of a file here (a path, this machine's name:path) refused",
-        [&c2, &c3, &c4].iter().all(|o| o.rc == 1 && o.has("只收網址或 far1:<路徑>")) && !["c2", "c3", "c4"].iter().any(|x| pd.join(x).exists()),
-        &[&c2, &c3, &c4],
+        "HC_PEER: --open / --page of a file here (a path, this machine's name:path) or an http URL refused",
+        [&c2, &c3, &c4, &c4b].iter().all(|o| o.rc == 1 && o.has("只收 https 網址或 far1:<路徑>")) && !["c2", "c3", "c4", "c4b"].iter().any(|x| pd.join(x).exists()),
+        &[&c2, &c3, &c4, &c4b],
     );
     let c5 = add(t, "c5", &["--page", "far1:/x.html", "--page", "https://example.com/a"]);
     t.check("HC_PEER: --page far1:<path> and a URL taken", c5.rc == 0 && t.read(pd.join("c5")).contains("far1:/x.html") && t.read(pd.join("c5")).contains("https://example.com/a"), &[&c5]);
@@ -48,8 +69,11 @@ pub fn run(t: &mut Ctx) {
 
     t.env("KIT_TAB", "other1/t9");
     let d1 = add(t, "d1", &[]);
+    t.env("KIT_TAB", "far1/t 3");
+    let d1b = add(t, "d1b", &[]);
     t.env("KIT_TAB", "far1/t3");
     let d2 = add(t, "d2", &[]);
+    t.check("HC_PEER: KIT_TAB far1/<a name with a space> refused", d1b.rc == 1 && d1b.has("只能是 far1 的格") && !pd.join("d1b").exists(), &[&d1b]);
     t.check("HC_PEER: KIT_TAB of another machine refused, far1's own taken", d1.rc == 1 && d1.has("只能是 far1 的格") && !pd.join("d1").exists() && d2.rc == 0 && pd.join("d2").exists(), &[&d1, &d2]);
 
     let cn = json(t.kit_out(&["task", "new", "卡", "--json"]).text(), "id");
@@ -63,6 +87,8 @@ pub fn run(t: &mut Ctx) {
     t.unenv("KIT_SHOT_IN");
     let kept = pc.join(format!("notes/tasks/{cn}.pages/a.html"));
     t.check("HC_PEER: say --page far1:<path> kept as a copy in <N>.pages", g1.rc == 0 && t.read(&kept) == "<p>a</p>\n", &[&g1, &t.read(&kept)]);
+    let g2 = t.kit(&["task", "say", &cn, "--", "--check"]);
+    t.check("HC_PEER: --check after -- is words, taken", g2.rc == 0, &[&g2]);
     // what the caller says it answered from (--from, KIT_ANSWER_FROM): the terminal
     let a1 = t.kit_out(&["pending", "answer", "d2", "好", "--from", "desktop", "--json"]);
     t.env("KIT_ANSWER_FROM", "phone");
@@ -72,4 +98,14 @@ pub fn run(t: &mut Ctx) {
     let r1 = t.kit(&["channel", "say", "x", "--file", &lp, "--", "hi"]);
     let r2 = t.kit(&["task", "set", "1", "sent", "abc", "--file", &lp]);
     t.check("HC_PEER: --file (a file here read) refused", r1.rc == 1 && r1.has("--file、--read") && r2.rc == 1 && r2.has("--file、--read"), &[&r1, &r2]);
+
+    // a machine core names with _ (core's names: a-z 0-9 - _ .): taken, but its <name>:<path> is not a page (page_arg would read it
+    // as a path here); a name core would not give: refused
+    t.env("HC_PEER", "far_1");
+    t.env("KIT_TAB", "far_1/t3");
+    let u1 = add(t, "u1", &["--page", "far_1:/x.html"]);
+    let u2 = add(t, "u2", &["--page", "https://example.com/u"]);
+    t.env("HC_PEER", "Far1");
+    let u3 = t.kit(&["--version"]);
+    t.check("HC_PEER far_1: far_1:<path> refused, https taken; HC_PEER Far1 refused", u1.rc == 1 && u1.has("只收 https 網址或 far_1:") && u2.rc == 0 && u3.rc == 1 && u3.has("不是機器名稱"), &[&u1, &u2, &u3]);
 }

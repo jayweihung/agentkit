@@ -1,20 +1,41 @@
 //! HC_PEER (#297): another machine ran this kit through its core (hc exec). core sets HC_PEER=<that machine>, which the caller
 //! cannot, and passes on only the env names its [peers.X] env lists. Before anything here reads them: kit's other KIT_* out, the
-//! caller is one of that machine's tabs (KIT_TAB <peer>/…), and no flag runs a command, opens or reads a file of this machine.
+//! caller is one of that machine's tabs (KIT_TAB <peer>/…), only what a far call or home's CI asks is taken (a list, not the
+//! flags refused alone: one flag missed would be a way in), and no flag runs a command, opens or reads a file of this machine.
 //! (Its answers count as the terminal's: pend_ans.rs pend_from.)
 
 /// the KIT_* a far call sends (task_w/far.rs), and Windows kit.cmd's KIT_RS_PS1 (set by kit.cmd here after anything sent: where
 /// kit's lib\ is); every other one is this machine's own business
 const KEEP: [&str; 6] = ["KIT_TASKS_HERE", "KIT_SHOT_IN", "KIT_TAB", "KIT_AGENT", "KIT_TAB_TASK", "KIT_RS_PS1"];
 
+/// what another machine's tab may ask of the cards here (#297, t10v's and t1h's list): the first word, the second ("": none, "*":
+/// any); the flags checked below, a few forms more after it
+const AS_TAB: [(&str, &[&str]); 5] = [
+    ("task", &["say", "act", "new", "take", "set", "done", "list", "show", "goal", "shot", "design", "meet", "mine", "page", "stopcheck"]),
+    ("pending", &["", "--json", "list", "add", "done", "answer", "undo", "notify", "sign-message", "recheck"]),
+    ("channel", &["list", "show", "say", "reply"]),
+    ("office", &["say"]),
+    // (review, ask, act: --by says who, and could be anyone)
+    ("event", &["ci", "scratch", "pr", "deploy", "on"]),
+];
+/// asked with no tab, these words exactly (tab show: any after it): home's CI (#297 771's exec list), the patrol's, metrics'
+const BARE: [&[&str]; 5] = [&["--version"], &["status", "--json"], &["self-update"], &["tab", "list", "--json"], &["office", "metrics", "--raw"]];
+
+/// a tab's name after <machine>/ (far.rs: an hc terminal, a kit tab's name, or the user's name sanitized)
+fn tab_name_ok(n: &[u8]) -> bool {
+    !n.is_empty() && n.len() <= 64 && n[0] != b'.' && n[0] != b'-' && n.iter().all(|&c| c.is_ascii_alphanumeric() || b"._-".contains(&c))
+}
+
 /// HC_PEER set: the env made safe and ARGS checked; Err: why it is refused, in plain words
 pub fn guard(args: &[Vec<u8>]) -> Result<(), String> {
     let Some(peer) = std::env::var_os("HC_PEER").filter(|v| !v.is_empty()) else { return Ok(()) };
     let peer = String::from_utf8_lossy(peer.as_encoded_bytes()).into_owned();
-    // (a machine name as page_arg reads one in <machine>:<path>)
-    if !peer.bytes().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-') {
+    // (core's machine names: addr.rs check_name)
+    if !peer.starts_with(|c: char| c.is_ascii_lowercase() || c.is_ascii_digit()) || !peer.bytes().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || b"-_.".contains(&c)) {
         return Err(format!("HC_PEER 不是機器名稱（{peer}），不做"));
     }
+    // (page_arg reads <machine>:<path> only for [a-z0-9-] names: another one's would be read as a path here)
+    let peer_paths = peer.bytes().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-');
     let drop: Vec<_> = std::env::vars_os().map(|(k, _)| k).filter(|k| k.to_string_lossy().to_ascii_uppercase().starts_with("KIT_") && !KEEP.iter().any(|x| k.to_string_lossy().eq_ignore_ascii_case(x))).collect();
     for k in drop {
         std::env::remove_var(k);
@@ -24,10 +45,36 @@ pub fn guard(args: &[Vec<u8>]) -> Result<(), String> {
     // (KIT_SHOT_IN not forced: with it a --page <peer>:<path> reads stdin, which a call without hc exec -i may never close)
     let shot_in = std::env::var_os("KIT_SHOT_IN").is_some_and(|v| v == "1");
     let (tab_pre, path_pre) = (format!("{peer}/"), format!("{peer}:"));
+    // (who it is: KIT_TAB alone; a core started in one of this machine's tabs would have its HC_TERMINAL_ID)
+    std::env::remove_var("HC_TERMINAL_ID");
     let tab = std::env::var_os("KIT_TAB").unwrap_or_default();
-    if !tab.is_empty() && !tab.as_encoded_bytes().starts_with(tab_pre.as_bytes()) {
+    if !tab.is_empty() && !tab.as_encoded_bytes().strip_prefix(tab_pre.as_bytes()).is_some_and(tab_name_ok) {
         return Err(format!("{peer} 叫的 kit 只能是 {peer} 的格（KIT_TAB={}）：不能用別台的格的名義寫卡、答題", tab.to_string_lossy()));
     }
+    let w = |i: usize| args.get(i).map_or("", |a| std::str::from_utf8(a).unwrap_or("\u{fffd}"));
+    let bare = BARE.iter().any(|b| b.len() == args.len() && b.iter().enumerate().all(|(i, x)| w(i) == *x)) || (w(0) == "tab" && w(1) == "show");
+    let as_tab = AS_TAB.iter().any(|(c, subs)| w(0) == *c && subs.contains(&w(1)));
+    if !bare && !as_tab {
+        return Err(format!(
+            "{peer} 叫的 kit 這台不做「kit {}」：別台只能叫任務卡、題目（task、pending）、頻道的 list／show／say／reply、office say、event ci／scratch／pr／deploy／on、tab list --json／show，和 --version、status --json、self-update",
+            [w(0), w(1)].join(" ").trim()
+        ));
+    }
+    if as_tab && tab.is_empty() {
+        return Err(format!("{peer} 叫的 kit 要說是 {peer} 的哪一格（KIT_TAB={tab_pre}<格>）：沒說的不能寫卡、答題"));
+    }
+    if w(0) == "office" && args.iter().any(|a| a == b"--by-owner") {
+        return Err("kit office say --by-owner 是用負責人的名義說，別台叫的不做".into());
+    }
+    if w(0) == "task" && w(1) == "list" && args.iter().any(|a| a == b"--patrol" || a == b"--autodone" || a == b"--status") {
+        return Err("kit task list --patrol、--autodone、--status 是這台自己巡邏、狀態列用的，別台叫的不做".into());
+    }
+    // (far_stopcheck's two; --hook reads a Stop hook's JSON on stdin, its transcript_path a file here, and does its side actions)
+    if w(0) == "task" && w(1) == "stopcheck" && !(args.len() == 2 || (args.len() == 3 && w(2) == "--json")) {
+        return Err("別台叫的 kit task stopcheck 只收 --json：--hook、--mid 是這台的 agent 自己的 Stop hook 用的".into());
+    }
+    // (after --: words, not flags)
+    let args = &args[..args.iter().position(|a| a == b"--").unwrap_or(args.len())];
     for (i, a) in args.iter().enumerate() {
         // (--x=v too, though kit reads only --x v: whatever reads it later)
         let (f, v) = match a.iter().position(|&c| c == b'=').filter(|_| a.starts_with(b"--")) {
@@ -40,10 +87,11 @@ pub fn guard(args: &[Vec<u8>]) -> Result<(), String> {
             b"--pid" => "--pid 是這台的程式號碼，別台叫的用不到",
             b"--shot" if !shot_in => "--shot 只收跟著送來的圖（KIT_SHOT_IN=1，內容在 stdin）；這台的檔不讓別台叫的 kit 指定",
             b"--file" | b"--read" => "--file、--read 會讀這台的檔或 repo；別台叫的 kit 只收它自己送來的內容（在你那台算好再送）",
-            b"--page" | b"--open" if !(v.starts_with(b"http://") || v.starts_with(b"https://") || (v.starts_with(path_pre.as_bytes()) && v.len() > path_pre.len())) => {
-                return Err(format!("{} 只收網址或 {path_pre}<路徑>（你那台的檔，內容跟著送來）：這台的檔不讓別台叫的 kit 指定（{}）", String::from_utf8_lossy(f), String::from_utf8_lossy(v)));
+            // (https only: a link on jay's question from another machine, not a plain http one)
+            b"--page" | b"--open" if !(v.starts_with(b"https://") || (peer_paths && v.starts_with(path_pre.as_bytes()) && v.len() > path_pre.len())) => {
+                return Err(format!("{} 只收 https 網址或 {path_pre}<路徑>（你那台的檔，內容跟著送來）：這台的檔和 http 網址不讓別台叫的 kit 指定（{}）", String::from_utf8_lossy(f), String::from_utf8_lossy(v)));
             }
-            b"--in" | b"--tab" if !(v.starts_with(tab_pre.as_bytes()) && v.len() > tab_pre.len()) => {
+            b"--in" | b"--tab" if !v.strip_prefix(tab_pre.as_bytes()).is_some_and(tab_name_ok) => {
                 return Err(format!("{} 只能是 {tab_pre}<格>：{peer} 叫的 kit 不能指定別台的格（{}）", String::from_utf8_lossy(f), String::from_utf8_lossy(v)));
             }
             _ => continue,
