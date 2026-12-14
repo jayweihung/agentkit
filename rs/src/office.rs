@@ -663,6 +663,28 @@ fn qd(o: &mut B, s: &[u8]) {
 pub fn chan_list(k: &Kit, json: bool, who: &[u8]) -> Vec<B> {
     let sh = sh::Sh::new(k.conf.clone());
     let boss = sh.boss().0;
+    // (#492 action 2) members whose cell is no longer among hc's live terminals (here, or a connected machine): "ended", so a
+    // channel does not look staffed by a gone cell; hc not answering: none marked
+    let gone = {
+        let (ok, out, _) = sh.hc(&[b"ls", b"--json"]);
+        let (mut live, mut up) = (Vec::<B>::new(), Vec::<B>::new());
+        let mut mname = B::new();
+        for (p, v) in sh::leaves(&out) {
+            let v: B = v.into_iter().filter(|&c| c != b'"').collect();
+            match p.iter().map(|x| x.as_slice()).collect::<Vec<_>>().as_slice() {
+                [b"terminals", _, b"address"] => live.push(v),
+                [b"machines", _, b"name"] => mname = v,
+                [b"machines", _, b"state"] if v == b"connected" => up.push(mname.clone()),
+                _ => {}
+            }
+        }
+        let me = [&sh.this_machine()[..], b"/"].concat();
+        move |m: &[u8]| -> bool {
+            let a = m.strip_prefix(me.as_slice()).unwrap_or(m);
+            let (mach, t) = match a.iter().rposition(|&c| c == b'/') { Some(i) => (&a[..i], &a[i + 1..]), None => (&b""[..], a) };
+            ok && crate::card::is_tab(t) && (mach.is_empty() || up.iter().any(|u| u == mach)) && !live.iter().any(|l| l == a)
+        }
+    };
     let (mut conf, mv) = (chan_conf(k), sh::chan_moves(&k.conf));
     conf.retain(|c, _| !mv.contains_key(c));
     let first = |s: &[u8]| s.split(|&c| c == b',').next().unwrap_or(b"").to_vec();
@@ -726,6 +748,9 @@ pub fn chan_list(k: &Kit, json: bool, who: &[u8]) -> Vec<B> {
             o.extend_from_slice(&arr(&g[0], false));
             o.extend_from_slice(b", \"agents\": ");
             o.extend_from_slice(&arr(&g[1], false));
+            let ended: B = g[1].split(|&c| c == b',').filter(|x| !x.is_empty() && gone(x)).collect::<Vec<_>>().join(&b',');
+            o.extend_from_slice(b", \"ended\": ");
+            o.extend_from_slice(&arr(&ended, false));
             o.extend_from_slice(if cf.is_some() { b", \"configured\": true" } else { b", \"configured\": false" });
             o.extend_from_slice(b", \"tasks\": {");
             for (i, st) in sts.iter().enumerate() {
@@ -746,7 +771,8 @@ pub fn chan_list(k: &Kit, json: bool, who: &[u8]) -> Vec<B> {
                 o.extend_from_slice("　repo：".as_bytes());
                 o.extend_from_slice(&arr(&g[0], true));
                 o.extend_from_slice("　成員：".as_bytes());
-                o.extend_from_slice(&arr(&g[1], true));
+                let mk: B = g[1].split(|&c| c == b',').filter(|x| !x.is_empty()).map(|x| if gone(x) { [x, "（已結束）".as_bytes()].concat() } else { x.to_vec() }).collect::<Vec<_>>().join(&b',');
+                o.extend_from_slice(&arr(&mk, true));
             } else {
                 o.extend_from_slice("（還沒設定）".as_bytes());
             }
