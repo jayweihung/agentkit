@@ -121,6 +121,14 @@ pub fn run(t: &mut Ctx) {
     let r1 = t.kit(&["channel", "say", "x", "--file", &lp, "--", "hi"]);
     let r2 = t.kit(&["task", "set", "1", "sent", "abc", "--file", &lp]);
     t.check("HC_PEER: --file (a file here read) refused", r1.rc == 1 && r1.has("--file、--read") && r2.rc == 1 && r2.has("--file、--read"), &[&r1, &r2]);
+    // (#150 action 31 ②) --record reads a review record here: checked on the caller's machine and sent as its --page, never taken
+    let rr = t.kit(&["task", "say", &cn, "--pass", &"ab".repeat(20), "--record", &lp, "--", "紀錄帶來了"]);
+    let cf = pc.join(format!("notes/tasks/{cn}.tsv"));
+    t.check(
+        "HC_PEER: say --record (a record here read) refused, nothing kept",
+        rr.rc == 1 && rr.has("--record 在你那台核過紀錄、轉成 --page 送來") && !t.read(&cf).contains("紀錄帶來了"),
+        &[&rr, &t.read(&cf)],
+    );
 
     // (#297 action 289, t10v) relay.far1=far2 here: far2's tabs carried by far1, never this machine's (cards1, even listed) nor
     // an unlisted one's; a review a carried tab says not counted

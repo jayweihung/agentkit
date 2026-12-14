@@ -54,7 +54,7 @@ kit - 管理 AI 寫程式工具的 rule、skill、MCP 和 agent
                                     開一張任務卡（頻道預設：repos= 有這個資料夾的 git repo 的頻道，不然是 repo 名；--to：交給那個 agent）
   kit task list [--all] [--find 字] [--state new|doing|review|verify|done] [--since 2h] [--json] | kit task show <編號> [--all] [--act K] [--json]
                                     還沒做完的任務（--all：做完的也列）、看一張和它的討論
-  kit task say <編號> "話" [--kind reply|fyi|notice] [--answers 行動,行動] [--pass sha|--fail sha] [--page 說明頁]... [--shot 圖檔]... [--to agent] [--on 機器] [--json]
+  kit task say <編號> "話" [--kind reply|fyi|notice] [--answers 行動,行動] [--pass sha|--fail sha [--record 審查紀錄]] [--page 說明頁]... [--shot 圖檔]... [--to agent] [--on 機器] [--json]
                                     在任務上說一句：記在任務裡，再送給接了它的格子（notice：只記不送）
   kit task say <編號> --decision "選 a：…，因為…" [--replaces 決定編號]
                                     這一句是定了的事：卡頂「定了的事」列出來（決定 #1、#2…；站長答卡上的題也自動算）；--replaces：新的取代舊的那則

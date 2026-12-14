@@ -524,6 +524,8 @@ pub struct Run<'a> {
     ans: B,
     // (#150-29) say --pass|--fail <sha>: the review said in so many words, not read from the text
     rvsaid: Option<(B, bool)>,
+    // (#150 action 31 ②) say --record <[machine:]file>: the review record whose first line is checked against --pass／--fail
+    rec: B,
     aft: Vec<B>,
     wt: B,
     eta: B,
@@ -1547,6 +1549,7 @@ impl<'a> Run<'a> {
             kind: b"reply".to_vec(),
             ans: B::new(),
             rvsaid: None,
+            rec: B::new(),
             aft: Vec::new(),
             wt: B::new(),
             eta: B::new(),
@@ -1901,6 +1904,38 @@ impl<'a> Run<'a> {
         Ok(())
     }
 
+    /// (#150 action 31 ②, t10v) say --pass|--fail K --record [MACHINE:]FILE: the review record an install reads (setup-install:
+    /// ~/reviewer/*.txt), its first line 「給過 K」 (--fail: 「要改 K」), K whole and not more hex after it; then kept on the card as
+    /// a --page. Not that line, or not read: nothing said. Another machine's: read there (hc file read), its path whole (/…).
+    fn record_check(&mut self) -> R<()> {
+        let v = self.rec.clone();
+        let Some((k, ok)) = self.rvsaid.clone() else {
+            return die("usage", "--record 要跟 --pass 或 --fail <完整 sha> 一起用：核紀錄第一行是不是那句".into());
+        };
+        let here = self.sh.office_get("machine");
+        let far = mach_path(&v) && before_colon(&v).iter().all(|&c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-') && before_colon(&v) != here.as_slice();
+        let (d, pg) = if far {
+            let (m, f) = (before_colon(&v), after_colon(&v));
+            let (o, out, _) = self.sh.hc(&[b"file", b"read", b"--on", m, f]);
+            (o.then_some(out), v.clone())
+        } else {
+            let mut f = if mach_path(&v) && before_colon(&v) == here.as_slice() { after_colon(&v).to_vec() } else { v.clone() };
+            if f.starts_with(b"~/") {
+                f = bb!(env("HOME"), "/", &f[2..]);
+            }
+            (std::fs::read(p(&f)).ok(), f)
+        };
+        let Some(d) = d.filter(|d| !d.is_empty()) else {
+            return die("not_found", bb!("讀不到審查紀錄：", v, "（這台的檔，或 機器:/完整路徑）；沒記"));
+        };
+        let first = lines(&d).next().unwrap_or_default();
+        let want = bb!(if ok { "給過 " } else { "要改 " }, k);
+        if !(first.starts_with(&want) && first.get(want.len()).is_none_or(|c| !c.is_ascii_hexdigit())) {
+            let cut = String::from_utf8_lossy(first).chars().take(60).collect::<String>();
+            return die("usage", bb!("審查紀錄 ", v, " 的第一行不是「", want, "」開頭（是：", cut, "）：紀錄寫好再說；沒記"));
+        }
+        self.page_arg(&pg)
+    }
     /// page_arg FILE|URL
     fn page_arg(&mut self, v: &[u8]) -> R<()> {
         let mut pth = v.to_vec();
@@ -2461,6 +2496,14 @@ impl<'a> Run<'a> {
                         self.rvsaid = Some((v, x == b"--pass"));
                         continue;
                     }
+                    (b"say", b"--record") => {
+                        let v = arg(&mut it)?;
+                        if !self.rec.is_empty() || v.is_empty() {
+                            return die("usage", bb!("--record 只給一次，接審查紀錄的檔（別台的寫 機器:/路徑）：", v));
+                        }
+                        self.rec = v;
+                        continue;
+                    }
                     (b"say", b"--page") => {
                         let v = arg(&mut it)?;
                         self.page_arg(&v)?;
@@ -2588,6 +2631,24 @@ impl<'a> Run<'a> {
                         args[k + 1] = self.wt.clone();
                     }
                 }
+            }
+        }
+        if su == b"say" && !self.rec.is_empty() {
+            // checked here, on the reviewer's machine where the record is; the cards' machine gets it as a --page (never --record)
+            self.record_check()?;
+            let x = std::mem::take(&mut args);
+            let mut k = 0;
+            while k < x.len() {
+                if x[k] == b"--" {
+                    args.extend_from_slice(&x[k..]);
+                    break;
+                }
+                if x[k] == b"--record" {
+                    k += 2;
+                    continue;
+                }
+                args.push(x[k].clone());
+                k += 1;
             }
         }
         if far {
@@ -4189,7 +4250,7 @@ impl<'a> Run<'a> {
                 return die("usage", bb!(m, "（行動 #", n(k), " 沒標做完）"));
             }
             rnot = m.starts_with("沒記成審查：給過的 ".as_bytes());
-            rshort = has(&m, "檔案 sha 要 16 碼以上".as_bytes()).then_some(m);
+            rshort = has(&m, " 要 16 碼以上：說「".as_bytes()).then_some(m); // (a file's sha256 or a whole commit sha, #150-38)
         }
         let tx = self.act_text(k);
         let (ha, ht) = (self.hagent.clone(), self.htab.clone());
@@ -5554,8 +5615,8 @@ fn clean_at(tx: &[u8], p: usize, w: usize) -> bool {
 fn clean_word(tx: &[u8], w: &[u8]) -> bool {
     tx.windows(w.len()).enumerate().any(|(i, x)| x == w && clean_at(tx, i, w.len()))
 }
-/// (#275) W, a sha someone wrote, names X, one an action waits review:<it> for: a file's sha256 (all 64) by its first 8 or more,
-/// a commit's by a prefix either way (7 or more)
+/// (#275, #150-38) W, a sha someone wrote, names X, one an action waits review:<it> for: a whole one (a file's sha256, 64; a
+/// commit's, 40) by its first 16 or more; an old short wait (under 40) by a prefix either way (7 or more)
 fn sha_hit(x: &[u8], w: &[u8]) -> bool {
     // (#150 action 38, t1h, t10v on c78a13de) a whole commit sha too: 8 of 40 are made to collide in minutes
     if x.len() >= 40 {

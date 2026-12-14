@@ -314,6 +314,75 @@ pub fn run(t: &mut Ctx) {
     );
     t.check("an older kit's short review wait (review:1234567): met by a whole sha starting with it, not by another (#150-31)", o5.is_empty() && m5 == "5 1|ok", &[&o5, &m5]);
 
+    // (#150-31 ②, t10v) say --pass|--fail K --record FILE: the record's first line 「給過 K」 (--fail 「要改 K」), K whole, checked
+    // before anything is kept, the record then on the card as its page; a wrong first line, no file, no --pass, two --record: nothing
+    let wr = "13579bdf".repeat(5);
+    as_(t, "KIT_TAB", "t3", &["task", "new", "PR 6"]);
+    as_(t, "KIT_TAB", "t3", &["task", "act", "6", "送審", "--wait", &format!("review:{wr}")]);
+    let rec = |n: &str, l: &str| {
+        let f = rv.join(n);
+        std::fs::write(&f, format!("{l}\n審查紀錄的內文\n")).unwrap();
+        f.display().to_string()
+    };
+    let (rok, rlong, roth) = (rec("rec-ok.txt", &format!("給過 {wr}")), rec("rec-long.txt", &format!("給過 {wr}a")), rec("rec-oth.txt", &format!("給過 {other}")));
+    let rno = rv.join("rec-none.txt").display().to_string();
+    let k6 = |t: &mut Ctx, a: &[&str]| {
+        t.env("KIT_TAB", "t6");
+        let o = t.kit(a);
+        t.unenv("KIT_TAB");
+        format!("{} {}", o.rc, o.text())
+    };
+    let c6 = rv.join("conf/notes/tasks/6.tsv");
+    let bad = [
+        k6(t, &["task", "say", "6", "看過了", "--pass", &wr, "--record", &rlong]),
+        k6(t, &["task", "say", "6", "看過了", "--pass", &wr, "--record", &roth]),
+        k6(t, &["task", "say", "6", "看過了", "--fail", &wr, "--record", &rok]),
+        k6(t, &["task", "say", "6", "看過了", "--pass", &wr, "--record", &rno]),
+        k6(t, &["task", "say", "6", "看過了", "--record", &rok]),
+        k6(t, &["task", "say", "6", "看過了", "--pass", &wr, "--record", &rok, "--record", &rlong]),
+    ];
+    let (m6a, s6a) = (met(&c6, 6, "").join("\n"), file_lines(&c6).iter().filter(|l| l.contains("看過了")).count());
+    let want = [
+        format!("1 kit: 審查紀錄 {rlong} 的第一行不是「給過 {wr}」開頭（是：給過 {wr}a）：紀錄寫好再說；沒記"),
+        format!("1 kit: 審查紀錄 {roth} 的第一行不是「給過 {wr}」開頭（是：給過 {other}）：紀錄寫好再說；沒記"),
+        format!("1 kit: 審查紀錄 {rok} 的第一行不是「要改 {wr}」開頭（是：給過 {wr}）：紀錄寫好再說；沒記"),
+        format!("1 kit: 讀不到審查紀錄：{rno}（這台的檔，或 機器:/完整路徑）；沒記"),
+        "1 kit: --record 要跟 --pass 或 --fail <完整 sha> 一起用：核紀錄第一行是不是那句".to_string(),
+        format!("1 kit: --record 只給一次，接審查紀錄的檔（別台的寫 機器:/路徑）：{rlong}"),
+    ];
+    t.check(
+        "say --record: a first line with more hex after K, another sha, 給過 for --fail: usage; no file: not found; without --pass, twice: usage; nothing kept, nothing met (#150-31 ②)",
+        bad.iter().zip(&want).all(|(o, w)| o.trim_end() == w) && m6a.is_empty() && s6a == 0,
+        &[&bad.join("\n"), &m6a],
+    );
+    let g6 = k6(t, &["task", "say", "6", "看過了，紀錄在檔裡", "--pass", &wr, "--record", &rok]);
+    let m6 = met(&c6, 6, "").join("\n");
+    t.check(
+        "say --pass K --record FILE whose first line is 「給過 K」: the review kept (met), the record a page on the card (#150-31 ②)",
+        g6.starts_with("0 ") && g6.contains("記下審查：13579bdf 給過") && m6 == "6 1|ok"
+            && file_lines(&c6).iter().any(|l| l.split('\t').nth(1) == Some("reply") && l.contains("看過了，紀錄在檔裡"))
+            && file_lines(&c6).iter().any(|l| l.split('\t').nth(1) == Some("page") && l.contains(&rok)),
+        &[&g6, &m6, &t.read(&c6)],
+    );
+
+    // (#150-38) the reviewer's own 審 done --proof "<8 of a whole sha waited for> 給過": done, told it is too short, nothing met
+    let wq = "97531fdb".repeat(5);
+    as_(t, "KIT_TAB", "t3", &["task", "new", "PR 7"]);
+    as_(t, "KIT_TAB", "t3", &["task", "act", "7", "送審", "--wait", &format!("review:{wq}")]);
+    as_(t, "KIT_TAB", "t3", &["task", "act", "7", &format!("審 {wq}"), "--agent", "t6"]);
+    let d7 = k6(t, &["task", "act", "7", "2", "done", "--proof", &format!("{} 給過", &wq[..8])]);
+    let c7 = rv.join("conf/notes/tasks/7.tsv");
+    let m7d = met(&c7, 7, "").join("\n");
+    t.check(
+        "act K done --proof \"<8 of a whole commit sha> 給過\" by its reviewer: done, the 16 to say told, no review met (#150-38)",
+        d7.starts_with("0 ")
+            && d7.contains(&format!("任務 #7 的行動 #2 做完了：審 {wq}"))
+            && d7.lines().any(|l| l == format!("  （沒記成審查：{} 是行動 #1 等審的commit sha 開頭，但完整 sha 要 16 碼以上：說「{} 給過」）", &wq[..8], &wq[..16]))
+            && m7d.is_empty()
+            && file_lines(&c7).iter().any(|l| l.split('\t').nth(1) == Some("actdone")),
+        &[&d7, &t.read(&c7)],
+    );
+
     // #385: office.conf approvers= (who may approve what): a pass counts only from a cell listed for the card's channel (a file's
     // sha256: setup), not from its author's role, not over another listed cell's 要改; a channel nobody is listed for: as before
     fresh(t, &rv);

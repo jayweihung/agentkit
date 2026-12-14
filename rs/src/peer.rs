@@ -111,6 +111,8 @@ pub fn guard(args: &[Vec<u8>]) -> Result<(), String> {
             b"--check" => "--check 會在這台用 sh 跑那段指令；別台叫的 kit 不在這台跑指令（要偵測做好了沒，在你那台自己檢查再 kit pending done）",
             b"--pid" => "--pid 是這台的程式號碼，別台叫的用不到",
             b"--shot" if !shot_in => "--shot 只收跟著送來的圖（KIT_SHOT_IN=1，內容在 stdin）；這台的檔不讓別台叫的 kit 指定",
+            // (#150 action 31 ②) checked on the reviewer's machine, sent here as its --page
+            b"--record" => "--record 在你那台核過紀錄、轉成 --page 送來；別台叫的 kit 不收（不讀這台的檔）",
             b"--file" | b"--read" => "--file、--read 會讀這台的檔或 repo；別台叫的 kit 只收它自己送來的內容（在你那台算好再送）",
             // (https only: a link on jay's question from another machine, not a plain http one)
             b"--page" | b"--open" if !(v.starts_with(b"https://") || (peer_paths && v.starts_with(path_pre.as_bytes()) && v.len() > path_pre.len())) => {
