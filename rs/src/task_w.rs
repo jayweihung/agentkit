@@ -1173,7 +1173,8 @@ impl<'a> Run<'a> {
         // An agent's is refused; a script's (CI, setup: no agent: kit far gives one on another machine a tab, <machine>/<user>, but no agent) gets 知道了, not lost;
         // after the checks above, whose words name what is missing better
         if ch.is_empty() && !fyi && bh.is_empty() {
-            if !self.sh.here_tab().1.is_empty() {
+            // a signed 知道了 reads as a yes (t10v, t4yj 12/14): one to sign names what he signs (a prefix without --sign: refused below)
+            if !self.sh.here_tab().1.is_empty() || sign {
                 return tl("usage", "站長按不了：加 --choice 可以 --choice 先不要（他在 App 按一個）；只是告訴他的用 --fyi");
             }
             ch.push("知道了".into());

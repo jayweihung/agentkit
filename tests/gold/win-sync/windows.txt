@@ -718,7 +718,7 @@ kit: Codex 不會展開 env 裡的 ${…}：gerrit 的 GERRIT_CONFIG 照字面�
 + f /home/.omp/agent/mcp.json 16: 
 
 
-@@gold same: codex, omp: sync 27549
+@@gold same: codex, omp: sync 27616
 rc 0
 -- out
 
@@ -970,8 +970,9 @@ rc 0
 = f /home/.config/agentkit/notes/pending/codex-hooks 6: #
 = f /home/.config/agentkit/notes/pending/codex-hooks 7: 
 = f /home/.config/agentkit/notes/pending/codex-hooks 8: 
-= f /home/.config/agentkit/notes/pending/codex-hooks 9: 	notask	kit 這台自己的事
-= f /home/.config/agentkit/notes/pending/codex-hooks 10: 
+= f /home/.config/agentkit/notes/pending/codex-hooks 9: 知道了
+= f /home/.config/agentkit/notes/pending/codex-hooks 10: 	notask	kit 這台自己的事
+= f /home/.config/agentkit/notes/pending/codex-hooks 11: 
 = f /home/.config/agentkit/state.tsv 1: skill	gerrit-workflow	A4A2590141F4EC96
 = f /home/.config/agentkit/state.tsv 2: skill.agents	gerrit-workflow	A4A2590141F4EC96
 = f /home/.config/agentkit/state.tsv 3: made	@T@\x5Chome\x5C.codex\x5Chooks.json	1

@@ -393,6 +393,9 @@ pub fn run(t: &mut Ctx) {
     let o4 = k(t, &["pending", "add", "--no-task", "t", "--keep", "--id", "n3", "CI：要你同意：上線"]);
     // kit far runs another machine's script as KIT_TAB=<machine>/<user>, no KIT_AGENT: a script's still
     let o5 = run_in(t, &w, "env", &["KIT_TAB=m1/ci", kr.as_str(), "pending", "add", "--no-task", "t", "--keep", "--id", "n5", "CI：別台"]);
+    // one to sign (a prefix or --sign) with no choice: refused, a script's too (a signed 知道了 reads as a yes)
+    let o6 = k(t, &["pending", "add", "--no-task", "t", "--keep", "--id", "key-n6", "CI：換金鑰", "--sign"]);
+    let o7 = k(t, &["pending", "add", "--no-task", "t", "--keep", "--id", "n7", "CI：簽一下", "--sign"]);
     let st = jp(&so(&t.kit_out(&["status", "--json"])));
     t.check(
         "pending add (#467): a tab's with no --choice refused, not kept; --fyi, --by-hand: kept, no choices; no tab (a script's): 知道了",
@@ -408,8 +411,13 @@ pub fn run(t: &mut Ctx) {
             && item(&st, "n3")["choices"] == jp(r#"["知道了"]"#)
             && item(&st, "n3")["tab"].is_null()
             && o5.rc == 0
-            && item(&st, "n5")["choices"] == jp(r#"["知道了"]"#),
-        &[&o1, &o2, &o3, &o4, &o5],
+            && item(&st, "n5")["choices"] == jp(r#"["知道了"]"#)
+            && o6.rc == 1
+            && o6.has("站長按不了")
+            && !pd.join("key-n6").exists()
+            && o7.rc == 1
+            && !pd.join("n7").exists(),
+        &[&o1, &o2, &o3, &o4, &o5, &o6, &o7],
     );
     for x in ["n2", "n3", "n4", "n5"] {
         k(t, &["pending", "done", x]);
@@ -552,7 +560,7 @@ pub fn run(t: &mut Ctx) {
         dls += &format!("{a0}\ts1\t要你同意：買 100 股\t買\tmac1\tt7\t\t-\t{sig}\tterminal\t\n"); // (as kit keeps a signed answer: what verify reads)
         t.w(&dl, &dls);
         let tk2 = jp(&so(&ko(t, &["task", "new", "簽章測試", "--json"])))["id"].n().to_string();
-        k(t, &["pending", "add", "--keep", "--id", "s2", "--task", &tk2, "--sign", "要你同意：換金鑰"]);
+        k(t, &["pending", "add", "--keep", "--id", "s2", "--task", &tk2, "--sign", "要你同意：換金鑰", "--choice", "好"]);
         let st = jp(&so(&t.kit_out(&["status", "--json"])));
         let tn2 = match &item(&st, "s2")["task"] {
             J::Num(n) if *n != 0.0 => (*n as i64).to_string(),

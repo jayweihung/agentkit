@@ -534,7 +534,7 @@ pub fn run(t: &mut Ctx) {
     );
     // only jay himself answers these prefixes (home/t2, #95): real- key- secret- dbw- del- money- sec- need --sign
     let s1 = t.kit(&["pending", "add", "--no-task", "t", "換真券商", "--id", "real-broker", "--keep"]);
-    let z2 = t.kit(&["pending", "add", "--no-task", "t", "換真券商", "--id", "real-broker2", "--keep", "--sign"]).rc;
+    let z2 = t.kit(&["pending", "add", "--no-task", "t", "換真券商", "--id", "real-broker2", "--keep", "--sign", "--choice", "同意"]).rc;
     let z3 = t.kit(&["pending", "add", "--no-task", "t", "一般的", "--id", "realistic", "--keep"]).rc;
     t.check(
         "pending add: a real-/key-/…- id without --sign: usage (what the prefixes are); with --sign: kept; realistic (no dash): kept",
