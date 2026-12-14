@@ -442,12 +442,14 @@ fn ask_cell(r: &Run, v: Vec<(B, usize, B, f64)>) {
 
 /// (#492 action 55) a question on jay's list whose card is done waits for nothing now: taken off, its card told (12/15
 /// kill-hc-orphan stayed on after its processes were gone, sec-800v3 after a newer one replaced it); one only a signature answers
-/// stays (root takes those off)
+/// stays (root takes those off), and one an open action on any card still waits for (ask:<it>)
 fn ask_card_done(r: &Run, k: &crate::Kit) {
     let c = crate::pending::cards_index(&k.task_files());
+    // (a question filed under the wrong card, the asker's last one: still waited for by an open action somewhere, so kept)
+    let w = k.open_waits(b"ask", b"");
     for p in crate::pending::read_all(&r.pd) {
         let Some((_, n)) = c.asks.get(&p.id) else { continue };
-        if p.sign || crate::pending::needs_sign(&p.id) || !c.done.contains(n) || std::fs::remove_file(r.pd.join(s(&p.id))).is_err() {
+        if p.sign || crate::pending::needs_sign(&p.id) || !c.done.contains(n) || w.contains(&p.id) || std::fs::remove_file(r.pd.join(s(&p.id))).is_err() {
             continue;
         }
         let m = bb!("巡邏：卡已做完，題 ", p.id, " 收掉（不用再答）");

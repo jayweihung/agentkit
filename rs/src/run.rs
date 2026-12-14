@@ -1195,7 +1195,8 @@ fn wait_claude(sh: &crate::sh::Sh, id: &[u8], t: &[u8], mut c: Command, mk: Opti
     if STOP.load(std::sync::atomic::Ordering::SeqCst) != 0 {
         return 130;
     }
-    if !fresh || sid.is_empty() || !sid.iter().all(|&x| x.is_ascii_hexdigit() || x == b'-') {
+    // (t10v on a335a190) a uuid's shape only: hex and - and not starting with - (claude would take -d, -c as its options)
+    if !fresh || sid.len() < 8 || !sid[0].is_ascii_hexdigit() || !sid.iter().all(|&x| x.is_ascii_hexdigit() || x == b'-') {
         return rc;
     }
     let e = Command::new("kit").args(["open", "claude", "--tab"]).arg(os(id)).args(["--", "--resume"]).arg(os(&sid)).exec();
