@@ -383,7 +383,7 @@ kit: 用法：kit decisions verify [--pub <公鑰 base64|@檔案>] [--json]
 -- after
 
 
-@@gold same: hold rule --off 1103
+@@gold same: hold rule --off 1211
 rc 0
 -- out
 kit：rule security 不再固定，kit sync 會換成來源最新的
@@ -397,6 +397,7 @@ deny	mcp__gerrit__submit_change	1
 hook	SessionStart	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd sync --hook","timeout":10}]}
 hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd handoff-hook","timeout":5}]}
 hook	Stop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --hook","timeout":10}]}
+hook	PostToolUse	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd subagent-hook","timeout":10}]}
 ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
@@ -411,7 +412,7 @@ seen	agent:gerrit	1
 seen	skill:gerrit-workflow	1
 
 
-@@gold same: hold skill 1201
+@@gold same: hold skill 1309
 rc 0
 -- out
 kit：skill gerrit-workflow 固定在這台現在用的這一版：kit sync 也不換它；要換：kit sync --only skill:gerrit-workflow
@@ -425,6 +426,7 @@ deny	mcp__gerrit__submit_change	1
 hook	SessionStart	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd sync --hook","timeout":10}]}
 hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd handoff-hook","timeout":5}]}
 hook	Stop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --hook","timeout":10}]}
+hook	PostToolUse	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd subagent-hook","timeout":10}]}
 ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
@@ -440,7 +442,7 @@ seen	skill:gerrit-workflow	1
 held	skill:gerrit-workflow	T
 
 
-@@gold same: hold: hold 1096
+@@gold same: hold: hold 1204
 rc 1
 -- out
 
@@ -454,6 +456,7 @@ deny	mcp__gerrit__submit_change	1
 hook	SessionStart	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd sync --hook","timeout":10}]}
 hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd handoff-hook","timeout":5}]}
 hook	Stop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --hook","timeout":10}]}
+hook	PostToolUse	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd subagent-hook","timeout":10}]}
 ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
@@ -468,7 +471,7 @@ seen	agent:gerrit	1
 seen	skill:gerrit-workflow	1
 
 
-@@gold same: hold: hold skill 1096
+@@gold same: hold: hold skill 1204
 rc 1
 -- out
 
@@ -482,6 +485,7 @@ deny	mcp__gerrit__submit_change	1
 hook	SessionStart	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd sync --hook","timeout":10}]}
 hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd handoff-hook","timeout":5}]}
 hook	Stop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --hook","timeout":10}]}
+hook	PostToolUse	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd subagent-hook","timeout":10}]}
 ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
@@ -496,7 +500,7 @@ seen	agent:gerrit	1
 seen	skill:gerrit-workflow	1
 
 
-@@gold same: hold: hold skill  1096
+@@gold same: hold: hold skill  1204
 rc 1
 -- out
 
@@ -510,6 +514,7 @@ deny	mcp__gerrit__submit_change	1
 hook	SessionStart	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd sync --hook","timeout":10}]}
 hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd handoff-hook","timeout":5}]}
 hook	Stop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --hook","timeout":10}]}
+hook	PostToolUse	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd subagent-hook","timeout":10}]}
 ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
@@ -524,7 +529,7 @@ seen	agent:gerrit	1
 seen	skill:gerrit-workflow	1
 
 
-@@gold same: hold: hold skill ..\x 1094
+@@gold same: hold: hold skill ..\x 1202
 rc 1
 -- out
 
@@ -538,6 +543,7 @@ deny	mcp__gerrit__submit_change	1
 hook	SessionStart	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd sync --hook","timeout":10}]}
 hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd handoff-hook","timeout":5}]}
 hook	Stop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --hook","timeout":10}]}
+hook	PostToolUse	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd subagent-hook","timeout":10}]}
 ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
@@ -552,7 +558,7 @@ seen	agent:gerrit	1
 seen	skill:gerrit-workflow	1
 
 
-@@gold same: hold: hold skill gerrit-workflow. 1103
+@@gold same: hold: hold skill gerrit-workflow. 1211
 rc 1
 -- out
 
@@ -566,6 +572,7 @@ deny	mcp__gerrit__submit_change	1
 hook	SessionStart	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd sync --hook","timeout":10}]}
 hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd handoff-hook","timeout":5}]}
 hook	Stop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --hook","timeout":10}]}
+hook	PostToolUse	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd subagent-hook","timeout":10}]}
 ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
@@ -580,7 +587,7 @@ seen	agent:gerrit	1
 seen	skill:gerrit-workflow	1
 
 
-@@gold same: hold: hold skill nope 1091
+@@gold same: hold: hold skill nope 1199
 rc 1
 -- out
 
@@ -594,6 +601,7 @@ deny	mcp__gerrit__submit_change	1
 hook	SessionStart	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd sync --hook","timeout":10}]}
 hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd handoff-hook","timeout":5}]}
 hook	Stop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --hook","timeout":10}]}
+hook	PostToolUse	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd subagent-hook","timeout":10}]}
 ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
@@ -608,7 +616,7 @@ seen	agent:gerrit	1
 seen	skill:gerrit-workflow	1
 
 
-@@gold same: hold: hold skill x --of 1096
+@@gold same: hold: hold skill x --of 1204
 rc 1
 -- out
 
@@ -622,6 +630,7 @@ deny	mcp__gerrit__submit_change	1
 hook	SessionStart	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd sync --hook","timeout":10}]}
 hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd handoff-hook","timeout":5}]}
 hook	Stop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --hook","timeout":10}]}
+hook	PostToolUse	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd subagent-hook","timeout":10}]}
 ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
@@ -636,7 +645,7 @@ seen	agent:gerrit	1
 seen	skill:gerrit-workflow	1
 
 
-@@gold same: hold: hold thing x 1096
+@@gold same: hold: hold thing x 1204
 rc 1
 -- out
 
@@ -650,6 +659,7 @@ deny	mcp__gerrit__submit_change	1
 hook	SessionStart	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd sync --hook","timeout":10}]}
 hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd handoff-hook","timeout":5}]}
 hook	Stop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --hook","timeout":10}]}
+hook	PostToolUse	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd subagent-hook","timeout":10}]}
 ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
@@ -664,7 +674,7 @@ seen	agent:gerrit	1
 seen	skill:gerrit-workflow	1
 
 
-@@gold same: hold: no machine.yaml 1092
+@@gold same: hold: no machine.yaml 1200
 rc 1
 -- out
 
@@ -678,6 +688,7 @@ deny	mcp__gerrit__submit_change	1
 hook	SessionStart	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd sync --hook","timeout":10}]}
 hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd handoff-hook","timeout":5}]}
 hook	Stop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --hook","timeout":10}]}
+hook	PostToolUse	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd subagent-hook","timeout":10}]}
 ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
