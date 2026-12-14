@@ -108,7 +108,7 @@ kit - 管理 AI 寫程式工具的 rule、skill、MCP 和 agent
                                     丟一句話給主管：開一張任務卡，送給主管的格子（office.conf 的 boss=，預設 boss）；--tab：從哪一格開的
   kit office report ["早報" | --file 檔案] [--json]
                                     主管寫早報（辦公室右欄讀）；不給：印最新的一份
-  kit office patrol [--nudge] [--idle 分鐘] [--json]
+  kit office patrol [--nudge] [--idle 分鐘] [--here] [--json]
                                     巡邏：列出看起來卡住的任務和頻道裡沒人回的問題（--nudge：問接的格子卡在哪、提醒頻道的負責人；問了 2 次都沒動，第 3 次交給主管；會議：再問一次還沒回的）
                                     同一張卡上同一件事做了 3 次：給接的人加一個行動「做成機制：…」（一件事加一次）
   kit office metrics [--days 天數] [--json]

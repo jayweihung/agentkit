@@ -62,7 +62,7 @@ pub fn run(t: &mut Ctx) {
     own(t, "a command kit does not have", &o, o.rc == 1 && o.text() == "kit: 沒有這個指令：nosuchcmd（打 kit help）");
 
     // ---------- office, channel: no word, or one they do not take ----------
-    let ouse = "用法：kit office say \"一句話\" [--channel 頻道] [--tab 格子] [--by-owner] [--json] | kit office report [\"早報\" | --file 檔案] [--json] | kit office patrol [--nudge] [--idle 分鐘] [--json] | kit office metrics [--days 天數] [--json] | kit office mine [--clear 編號 | --cleared] [--json]";
+    let ouse = "用法：kit office say \"一句話\" [--channel 頻道] [--tab 格子] [--by-owner] [--json] | kit office report [\"早報\" | --file 檔案] [--json] | kit office patrol [--nudge] [--idle 分鐘] [--here] [--json] | kit office metrics [--days 天數] [--json] | kit office mine [--clear 編號 | --cleared] [--json]";
     let o = t.kit(&["office"]);
     own(t, "office (no word): its usage", &o, o.rc == 1 && o.text() == format!("kit: {ouse}"));
     let o = t.kit_out(&["office", "bogus", "--json"]);

@@ -169,10 +169,18 @@ pub fn run(t: &mut Ctx) {
     t.kit(&["pending", "answer", "fw1", "--from", "desktop", "--", "好"]);
     t.unenv("KIT_TASKS_HERE");
     t.kit(&["pending", "answer", "own1", "--from", "phone", "--", "好"]);
+    // (t1h on d37e76c3) a question a kit took to answer (.taking-ID) and died with, 20 minutes ago: the patrol puts it back
+    t.kit(&["pending", "add", "--no-task", "t", "答到一半的", "--id", "tk1", "--keep"]);
+    let tk = find_file(&pf.join("conf"), "tk1").map(|d| { let g = d.with_file_name(".taking-tk1"); std::fs::rename(&d, &g).unwrap(); std::fs::File::options().write(true).open(&g).unwrap().set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(1200)).unwrap(); d });
     t.env("KIT_TASKS_HERE", "1");
     let pt = t.kit(&["office", "patrol"]);
     t.unenv("KIT_TASKS_HERE");
     t.hc_off();
+    t.check(
+        "pending: a question left in .taking- by a kit that died half way is put back by the patrol after 10 minutes",
+        tk.as_ref().is_some_and(|d| d.is_file()) && pt.lines().any(|l| l == "tk1 上次答到一半就停了：題目放回去"),
+        &[&pt],
+    );
     let mut dl: Vec<String> = cut_file(&pf.join("conf/decisions.log"), &[2, 10]).lines().map(String::from).collect();
     dl.sort();
     if pt.lines().any(|l| l == "df1 沒人按，時間到照預設答「好」") && !pt.has("記下了你的回答") {

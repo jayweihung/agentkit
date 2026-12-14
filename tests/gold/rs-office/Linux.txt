@@ -96,29 +96,29 @@ kit: 格子只能是這台的格子編號或 機器/格子：.bad
 == hc
 == state
 
-@@gold step.10 342
+@@gold step.10 351
 == o
 == e
-kit: 用法：kit office say "一句話" [--channel 頻道] [--tab 格子] [--by-owner] [--json] | kit office report ["早報" | --file 檔案] [--json] | kit office patrol [--nudge] [--idle 分鐘] [--json] | kit office metrics [--days 天數] [--json] | kit office mine [--clear 編號 | --cleared] [--json]
+kit: 用法：kit office say "一句話" [--channel 頻道] [--tab 格子] [--by-owner] [--json] | kit office report ["早報" | --file 檔案] [--json] | kit office patrol [--nudge] [--idle 分鐘] [--here] [--json] | kit office metrics [--days 天數] [--json] | kit office mine [--clear 編號 | --cleared] [--json]
 == c
 1
 == hc
 == state
 
-@@gold step.11 706
+@@gold step.11 724
 == o
-{"error": {"code": "usage", "message": "用法：kit office say \x5C"一句話\x5C" [--channel 頻道] [--tab 格子] [--by-owner] [--json] | kit office report [\x5C"早報\x5C" | --file 檔案] [--json] | kit office patrol [--nudge] [--idle 分鐘] [--json] | kit office metrics [--days 天數] [--json] | kit office mine [--clear 編號 | --cleared] [--json]"}}
+{"error": {"code": "usage", "message": "用法：kit office say \x5C"一句話\x5C" [--channel 頻道] [--tab 格子] [--by-owner] [--json] | kit office report [\x5C"早報\x5C" | --file 檔案] [--json] | kit office patrol [--nudge] [--idle 分鐘] [--here] [--json] | kit office metrics [--days 天數] [--json] | kit office mine [--clear 編號 | --cleared] [--json]"}}
 == e
-kit: 用法：kit office say "一句話" [--channel 頻道] [--tab 格子] [--by-owner] [--json] | kit office report ["早報" | --file 檔案] [--json] | kit office patrol [--nudge] [--idle 分鐘] [--json] | kit office metrics [--days 天數] [--json] | kit office mine [--clear 編號 | --cleared] [--json]
+kit: 用法：kit office say "一句話" [--channel 頻道] [--tab 格子] [--by-owner] [--json] | kit office report ["早報" | --file 檔案] [--json] | kit office patrol [--nudge] [--idle 分鐘] [--here] [--json] | kit office metrics [--days 天數] [--json] | kit office mine [--clear 編號 | --cleared] [--json]
 == c
 1
 == hc
 == state
 
-@@gold step.12 342
+@@gold step.12 351
 == o
 == e
-kit: 用法：kit office say "一句話" [--channel 頻道] [--tab 格子] [--by-owner] [--json] | kit office report ["早報" | --file 檔案] [--json] | kit office patrol [--nudge] [--idle 分鐘] [--json] | kit office metrics [--days 天數] [--json] | kit office mine [--clear 編號 | --cleared] [--json]
+kit: 用法：kit office say "一句話" [--channel 頻道] [--tab 格子] [--by-owner] [--json] | kit office report ["早報" | --file 檔案] [--json] | kit office patrol [--nudge] [--idle 分鐘] [--here] [--json] | kit office metrics [--days 天數] [--json] | kit office mine [--clear 編號 | --cleared] [--json]
 == c
 1
 == hc
@@ -145,19 +145,19 @@ send --json --queue --key task:9:1796701518:3 tb 19:45 [#9] 新的一句話：-�
 == state
 > f notes/tasks/9.tsv a0a3242844bd1d4111e18df4b4843b265114519967f77186a3b03f153957f9ea
 
-@@gold step.15 342
+@@gold step.15 351
 == o
 == e
-kit: 用法：kit office say "一句話" [--channel 頻道] [--tab 格子] [--by-owner] [--json] | kit office report ["早報" | --file 檔案] [--json] | kit office patrol [--nudge] [--idle 分鐘] [--json] | kit office metrics [--days 天數] [--json] | kit office mine [--clear 編號 | --cleared] [--json]
+kit: 用法：kit office say "一句話" [--channel 頻道] [--tab 格子] [--by-owner] [--json] | kit office report ["早報" | --file 檔案] [--json] | kit office patrol [--nudge] [--idle 分鐘] [--here] [--json] | kit office metrics [--days 天數] [--json] | kit office mine [--clear 編號 | --cleared] [--json]
 == c
 1
 == hc
 == state
 
-@@gold step.16 342
+@@gold step.16 351
 == o
 == e
-kit: 用法：kit office say "一句話" [--channel 頻道] [--tab 格子] [--by-owner] [--json] | kit office report ["早報" | --file 檔案] [--json] | kit office patrol [--nudge] [--idle 分鐘] [--json] | kit office metrics [--days 天數] [--json] | kit office mine [--clear 編號 | --cleared] [--json]
+kit: 用法：kit office say "一句話" [--channel 頻道] [--tab 格子] [--by-owner] [--json] | kit office report ["早報" | --file 檔案] [--json] | kit office patrol [--nudge] [--idle 分鐘] [--here] [--json] | kit office metrics [--days 天數] [--json] | kit office mine [--clear 編號 | --cleared] [--json]
 == c
 1
 == hc
@@ -306,19 +306,19 @@ kit: 讀不到 nofile
 == hc
 == state
 
-@@gold step.28 342
+@@gold step.28 351
 == o
 == e
-kit: 用法：kit office say "一句話" [--channel 頻道] [--tab 格子] [--by-owner] [--json] | kit office report ["早報" | --file 檔案] [--json] | kit office patrol [--nudge] [--idle 分鐘] [--json] | kit office metrics [--days 天數] [--json] | kit office mine [--clear 編號 | --cleared] [--json]
+kit: 用法：kit office say "一句話" [--channel 頻道] [--tab 格子] [--by-owner] [--json] | kit office report ["早報" | --file 檔案] [--json] | kit office patrol [--nudge] [--idle 分鐘] [--here] [--json] | kit office metrics [--days 天數] [--json] | kit office mine [--clear 編號 | --cleared] [--json]
 == c
 1
 == hc
 == state
 
-@@gold step.29 342
+@@gold step.29 351
 == o
 == e
-kit: 用法：kit office say "一句話" [--channel 頻道] [--tab 格子] [--by-owner] [--json] | kit office report ["早報" | --file 檔案] [--json] | kit office patrol [--nudge] [--idle 分鐘] [--json] | kit office metrics [--days 天數] [--json] | kit office mine [--clear 編號 | --cleared] [--json]
+kit: 用法：kit office say "一句話" [--channel 頻道] [--tab 格子] [--by-owner] [--json] | kit office report ["早報" | --file 檔案] [--json] | kit office patrol [--nudge] [--idle 分鐘] [--here] [--json] | kit office metrics [--days 天數] [--json] | kit office mine [--clear 編號 | --cleared] [--json]
 == c
 1
 == hc
@@ -356,10 +356,10 @@ kit: 早報太長（最多 16000 bytes）
 < f notes/tasks/report.txt d45fe94b11117a9a3841665a586a76bc4205a95a21be1ed804f8cd9d85e4d045
 > f notes/tasks/report.txt ffa1af7b2a4cb0417c2cca172dfb07f2d25ce236f37f737d76b1aeb4d640d5a8
 
-@@gold step.33 342
+@@gold step.33 351
 == o
 == e
-kit: 用法：kit office say "一句話" [--channel 頻道] [--tab 格子] [--by-owner] [--json] | kit office report ["早報" | --file 檔案] [--json] | kit office patrol [--nudge] [--idle 分鐘] [--json] | kit office metrics [--days 天數] [--json] | kit office mine [--clear 編號 | --cleared] [--json]
+kit: 用法：kit office say "一句話" [--channel 頻道] [--tab 格子] [--by-owner] [--json] | kit office report ["早報" | --file 檔案] [--json] | kit office patrol [--nudge] [--idle 分鐘] [--here] [--json] | kit office metrics [--days 天數] [--json] | kit office mine [--clear 編號 | --cleared] [--json]
 == c
 1
 == hc
@@ -376,10 +376,10 @@ kit: 用法：kit office say "一句話" [--channel 頻道] [--tab 格子] [--by
 < f notes/tasks/report.txt ffa1af7b2a4cb0417c2cca172dfb07f2d25ce236f37f737d76b1aeb4d640d5a8
 > f notes/tasks/report.txt a6d1d59796e426c3fdc4cdb5ff96c913eb0f4da6d2c146f2a2c225b6266c271f
 
-@@gold step.35 342
+@@gold step.35 351
 == o
 == e
-kit: 用法：kit office say "一句話" [--channel 頻道] [--tab 格子] [--by-owner] [--json] | kit office report ["早報" | --file 檔案] [--json] | kit office patrol [--nudge] [--idle 分鐘] [--json] | kit office metrics [--days 天數] [--json] | kit office mine [--clear 編號 | --cleared] [--json]
+kit: 用法：kit office say "一句話" [--channel 頻道] [--tab 格子] [--by-owner] [--json] | kit office report ["早報" | --file 檔案] [--json] | kit office patrol [--nudge] [--idle 分鐘] [--here] [--json] | kit office metrics [--days 天數] [--json] | kit office mine [--clear 編號 | --cleared] [--json]
 == c
 1
 == hc
@@ -487,19 +487,19 @@ kit: --days 只能是 1 到 365：07
 == hc
 == state
 
-@@gold step.43 342
+@@gold step.43 351
 == o
 == e
-kit: 用法：kit office say "一句話" [--channel 頻道] [--tab 格子] [--by-owner] [--json] | kit office report ["早報" | --file 檔案] [--json] | kit office patrol [--nudge] [--idle 分鐘] [--json] | kit office metrics [--days 天數] [--json] | kit office mine [--clear 編號 | --cleared] [--json]
+kit: 用法：kit office say "一句話" [--channel 頻道] [--tab 格子] [--by-owner] [--json] | kit office report ["早報" | --file 檔案] [--json] | kit office patrol [--nudge] [--idle 分鐘] [--here] [--json] | kit office metrics [--days 天數] [--json] | kit office mine [--clear 編號 | --cleared] [--json]
 == c
 1
 == hc
 == state
 
-@@gold step.44 342
+@@gold step.44 351
 == o
 == e
-kit: 用法：kit office say "一句話" [--channel 頻道] [--tab 格子] [--by-owner] [--json] | kit office report ["早報" | --file 檔案] [--json] | kit office patrol [--nudge] [--idle 分鐘] [--json] | kit office metrics [--days 天數] [--json] | kit office mine [--clear 編號 | --cleared] [--json]
+kit: 用法：kit office say "一句話" [--channel 頻道] [--tab 格子] [--by-owner] [--json] | kit office report ["早報" | --file 檔案] [--json] | kit office patrol [--nudge] [--idle 分鐘] [--here] [--json] | kit office metrics [--days 天數] [--json] | kit office mine [--clear 編號 | --cleared] [--json]
 == c
 1
 == hc
@@ -625,10 +625,10 @@ exec --on far1 --timeout 60 --env KIT_TASKS_HERE=1 --env KIT_TAB=rsm/t7 --env KI
 第二行	
 == state
 
-@@gold step.53 342
+@@gold step.53 351
 == o
 == e
-kit: 用法：kit office say "一句話" [--channel 頻道] [--tab 格子] [--by-owner] [--json] | kit office report ["早報" | --file 檔案] [--json] | kit office patrol [--nudge] [--idle 分鐘] [--json] | kit office metrics [--days 天數] [--json] | kit office mine [--clear 編號 | --cleared] [--json]
+kit: 用法：kit office say "一句話" [--channel 頻道] [--tab 格子] [--by-owner] [--json] | kit office report ["早報" | --file 檔案] [--json] | kit office patrol [--nudge] [--idle 分鐘] [--here] [--json] | kit office metrics [--days 天數] [--json] | kit office mine [--clear 編號 | --cleared] [--json]
 == c
 1
 == hc

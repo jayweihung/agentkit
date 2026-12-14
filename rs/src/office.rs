@@ -317,7 +317,7 @@ fn heads(k: &Kit) -> HashMap<B, (B, B)> {
     m
 }
 
-pub(crate) const OUSE: &str = "用法：kit office say \"一句話\" [--channel 頻道] [--tab 格子] [--by-owner] [--json] | kit office report [\"早報\" | --file 檔案] [--json] | kit office patrol [--nudge] [--idle 分鐘] [--json] | kit office metrics [--days 天數] [--json] | kit office mine [--clear 編號 | --cleared] [--json]";
+pub(crate) const OUSE: &str = "用法：kit office say \"一句話\" [--channel 頻道] [--tab 格子] [--by-owner] [--json] | kit office report [\"早報\" | --file 檔案] [--json] | kit office patrol [--nudge] [--idle 分鐘] [--here] [--json] | kit office metrics [--days 天數] [--json] | kit office mine [--clear 編號 | --cleared] [--json]";
 /// die_c CODE M: "kit: M" on stderr, with json_mode its {"error": …} on stdout too; exit 1
 fn die_c(json: bool, code: &str, m: &[u8]) -> i32 {
     sh::put(true, &[b"kit: ", m, b"\n"].concat());

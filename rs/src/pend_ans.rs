@@ -300,9 +300,14 @@ fn answer(r: &mut Run, sm: bool, a: &[B]) -> R<()> {
             b"auto" => b"decision auto",
             _ => b"decision",
         };
-        r.add(b"answer", &text, &id, None, mark)?;
+        // (t1h on d37e76c3) not kept on the card: the question back, not lost in .taking- with its ask: never woken
+        if let Err(e) = r.add(b"answer", &text, &id, None, mark) {
+            let _ = std::fs::rename(&mine, r.pd.join(p(&id)));
+            return Err(e);
+        }
         if pfrom == b"auto" {
-            r.notice(&bb!(id, " 沒人按，時間到照預設答「", text, "」"), b"")?;
+            // (the answer is on the card already: a notice not written does not undo it)
+            let _ = r.notice(&bb!(id, " 沒人按，時間到照預設答「", text, "」"), b"");
         }
     }
     let _ = std::fs::create_dir_all(&r.sh.conf);

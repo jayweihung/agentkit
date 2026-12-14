@@ -139,13 +139,20 @@ fn shell(n: &[u8]) -> bool {
 fn screen(sh: &Sh, a: &[u8]) -> String {
     String::from_utf8_lossy(&sh.hc(&[b"read", a, b"--lines", b"60"]).1).replace('\r', "")
 }
+fn lines(sc: &str) -> Vec<String> {
+    sc.lines().map(|l| l.replace(['│', '┃'], "").trim().to_string()).filter(|l| !l.is_empty()).collect()
+}
+/// a permission, trust or other question at the bottom of the screen: only jay answers it (open-cells), never an Enter of ours
+fn asks(r: &[String]) -> bool {
+    r[r.len().saturating_sub(12)..].iter().any(|l| ["Enter to confirm", "Esc to cancel", "Do you trust", "Do you want to"].iter().any(|w| l.contains(w)))
+}
 /// why the screen S says it does not wait at an empty prompt (context.js screenWaits, questionOn), None: it does
 fn not_waiting(sc: &str) -> Option<&'static str> {
-    let r: Vec<String> = sc.lines().map(|l| l.replace(['│', '┃'], "").trim().to_string()).filter(|l| !l.is_empty()).collect();
+    let r = lines(sc);
     if sc.to_lowercase().contains("esc to interrupt") {
         return Some("它還在做事");
     }
-    if r[r.len().saturating_sub(12)..].iter().any(|l| ["Enter to confirm", "Esc to cancel", "Do you trust", "Do you want to"].iter().any(|w| l.contains(w))) {
+    if asks(&r) {
         return Some("停在提示上（權限、信任或問題），不重開");
     }
     let Some(i) = r.iter().rposition(|l| l.starts_with('❯')) else { return Some("畫面上看不到它的輸入框，不確定，不重開") };
@@ -354,6 +361,14 @@ fn run(sh: &Sh, a: &[u8]) {
     let end = |st: &mut St, res: &str, w: &str| {
         (st.res, st.rwhy) = (res.as_bytes().to_vec(), w.as_bytes().to_vec());
         save(sh, a, st);
+        // (t1h on d37e76c3) a failed try after /exit leaves the tab without its agent (a shell, a menu): said to the boss as a
+        // card from that tab (kit office say), not only red in kit status
+        if res == "fail" && w != "/exit 沒送出去" {
+            let msg = [a, " 自動重開沒接回：".as_bytes(), w.as_bytes(), "。對話紀錄還在，要到那一格接回（kit tab resume）或選完選單".as_bytes()].concat();
+            if let Ok(k) = std::env::current_exe() {
+                let _ = std::process::Command::new(k).args(["office", "say"]).arg(p(&msg)).arg("--tab").arg(p(a)).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status();
+            }
+        }
     };
     if !hc_anon(sh, &[b"send", a, b"/exit"]) {
         return end(&mut st, "fail", "/exit 沒送出去");
@@ -378,6 +393,10 @@ fn run(sh: &Sh, a: &[u8]) {
             }
             if sc.contains("Send feedback") && sc.contains("Not now") {
                 return end(&mut st, "fail", "停在 Claude 的問題回報選單：要人選");
+            }
+            // (t10v on d37e76c3) between the check and /exit it may have got a message and asked something: an Enter then is jay's Yes
+            if asks(&lines(&sc)) {
+                return end(&mut st, "fail", "打了 /exit 後停在權限、信任或問題提示上：要人選，沒有按 Enter");
             }
             hc_anon(sh, &[b"keys", a, b"enter"]);
             entered = true;
@@ -470,6 +489,11 @@ mod t {
         assert!(not_waiting("❯ \n  · 2 shells · ↓ to manage\n").is_some());
         assert!(not_waiting("✻ Working… (esc to interrupt)\n❯ \n").is_some());
         assert!(not_waiting("no prompt at all\n").is_some());
+        // after /exit: a permission prompt that came up meanwhile is never Entered; Claude's menu or its /exit still in the box is
+        let perm = "⏺ Bash(rm -rf build)\n Do you want to proceed?\n ❯ 1. Yes\n   2. No\n /exit\n Esc to cancel · Tab to amend\n";
+        assert!(super::asks(&super::lines(perm)));
+        assert!(super::asks(&super::lines("Do you trust the files in this folder?\n❯ 1. Yes, proceed\nEnter to confirm · Esc to exit\n")));
+        assert!(!super::asks(&super::lines("────\n❯ /exit\n────\n  /exit   Exit the REPL\n")));
         assert_eq!(resume_id("bye\nResume this session with:\nclaude --resume 67cdd347-0fe2-4414-8197-d53016595ccb\n$ \n").as_deref(), Some("67cdd347-0fe2-4414-8197-d53016595ccb"));
         assert_eq!(resume_id("claude --resume\n$ kit open claude\n"), None);
         assert!(super::shell(b"-zsh") && super::shell(b"pwsh.exe") && super::shell(b"bash") && !super::shell(b"claude"));

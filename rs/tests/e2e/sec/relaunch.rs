@@ -99,7 +99,7 @@ fn run_unix(t: &mut Ctx) {
     let patrol = |t: &mut Ctx, at: i64| {
         t.w(&log, "");
         t.env("KIT_RS_NOW", (now0 + at).to_string());
-        let o = t.kit_capped(240, &["office", "patrol"]);
+        let o = t.kit_capped(240, if at >= 3600 { &["office", "patrol", "--here"][..] } else { &["office", "patrol"][..] });
         (o, t.read(&log))
     };
     let st = |t: &Ctx, n: &str| t.read(conf.join(format!("relaunch/{n}")));
@@ -123,10 +123,12 @@ fn run_unix(t: &mut Ctx) {
             && st(t, "r6").contains("root"),
         &[&l1, &st(t, "r2"), &st(t, "r3"), &st(t, "r4"), &st(t, "r5"), &st(t, "r6")],
     );
+    // (t1h on d37e76c3) and said: a card from that tab for the boss (kit office say), not only red in kit status
+    let tl = t.kit(&["task", "list"]);
     t.check(
-        "relaunch: its printed resume line another conversation's (r7): nothing typed, the try failed",
-        exits(&l1, "r7") == 1 && !l1.contains("--force r7 ") && st(t, "r7").split('\t').nth(5) == Some("fail"),
-        &[&l1, &st(t, "r7")],
+        "relaunch: its printed resume line another conversation's (r7): nothing typed, the try failed, a card for the boss",
+        exits(&l1, "r7") == 1 && !l1.contains("--force r7 ") && st(t, "r7").split('\t').nth(5) == Some("fail") && tl.has("r7 自動重開沒接回"),
+        &[&l1, &st(t, "r7"), &tl],
     );
     t.check(
         "relaunch: another machine's tab (home/t6) and a Codex (r8, the Kit mod's) never asked",
@@ -159,8 +161,13 @@ fn run_unix(t: &mut Ctx) {
     t.w(&conf.join("relaunch.tsv"), tsv.lines().filter(|l| !l.starts_with("r1\t")).map(|l| format!("{l}\n")).collect::<String>());
     t.w(hs.join("get-r7"), get("idle", pid(6), "claude", "/x"));
     t.w(hs.join("read-r7"), IDLE);
-    let (_, l3) = patrol(t, 3700);
-    t.check("relaunch: a failed try is not tried again (r7, an hour on)", exits(&l3, "r7") == 0 && st(t, "r7").contains("上次重開失敗"), &[&l3, &st(t, "r7")]);
+    // (#492 action 20) as kit office patrol --here, a timer's on a machine whose cards are elsewhere: the same, the cards not patrolled
+    let (o3, l3) = patrol(t, 3700);
+    t.check(
+        "relaunch: a failed try is not tried again (r7, an hour on); patrol --here does this machine's restarts only, nothing else said",
+        o3.rc == 0 && o3.text().trim().is_empty() && exits(&l3, "r7") == 0 && st(t, "r7").contains("上次重開失敗"),
+        &[&o3, &l3, &st(t, "r7")],
+    );
     // only the patrol starts it (its lock), and not as bash
     let o4 = t.kit(&["office", "relaunch-run", "r3"]);
     t.check("relaunch: kit office relaunch-run without the patrol's lock: refused", o4.rc == 2 && o4.has("只由這台的 kit office patrol 叫"), &[&o4]);

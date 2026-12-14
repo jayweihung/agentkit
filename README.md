@@ -578,7 +578,7 @@ agent 停下來等你點頭（例如要你同意才能裝、才能上線）時�
 
     kit office say "一句話" [--channel 頻道] [--tab 格子] [--by-owner] [--json]   丟一句話給主管（--tab：從哪一格開成任務；0.32.0 起；--by-owner：0.32.36 起）
     kit office report ["早報" | --file 檔案] [--json]          主管寫早報；不給就讀最新的（0.32.0 起）
-    kit office patrol [--nudge] [--idle 分鐘] [--json]       巡邏：列出看起來卡住的任務、頻道裡沒人回的問題
+    kit office patrol [--nudge] [--idle 分鐘] [--here] [--json]       巡邏：列出看起來卡住的任務、頻道裡沒人回的問題
     kit office metrics [--days 天數] [--json]               有沒有照卡的規矩做：昨天的百分比、目標、誰沒做到、走勢（0.32.3 起）
     kit office mine [--clear 編號 | --cleared] [--json]      找我的：等你答的題、要你自己做的事、CI 紅、卡住的卡，一份清單（0.32.14 起）
 

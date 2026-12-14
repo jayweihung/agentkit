@@ -10276,9 +10276,9 @@ f tabs/t2/tab.tsv 73961558bfc091627c00fa4f9d176dcdbd4c613e31886320c15d0f2259bb76
 d tabs/t3
 f tabs/t3/tab.tsv 22e728c37c79b0383de9ba10a9a7e62a3943eee8ae51603c9295a0ecd92dc761
 
-@@gold pat.74 3259
-kit: 用法：kit office say "一句話" [--channel 頻道] [--tab 格子] [--by-owner] [--json] | kit office report ["早報" | --file 檔案] [--json] | kit office patrol [--nudge] [--idle 分鐘] [--json] | kit office metrics [--days 天數] [--json] | kit office mine [--clear 編號 | --cleared] [--json]
-{"error": {"code": "usage", "message": "用法：kit office say \x5C"一句話\x5C" [--channel 頻道] [--tab 格子] [--by-owner] [--json] | kit office report [\x5C"早報\x5C" | --file 檔案] [--json] | kit office patrol [--nudge] [--idle 分鐘] [--json] | kit office metrics [--days 天數] [--json] | kit office mine [--clear 編號 | --cleared] [--json]"}}
+@@gold pat.74 3277
+kit: 用法：kit office say "一句話" [--channel 頻道] [--tab 格子] [--by-owner] [--json] | kit office report ["早報" | --file 檔案] [--json] | kit office patrol [--nudge] [--idle 分鐘] [--here] [--json] | kit office metrics [--days 天數] [--json] | kit office mine [--clear 編號 | --cleared] [--json]
+{"error": {"code": "usage", "message": "用法：kit office say \x5C"一句話\x5C" [--channel 頻道] [--tab 格子] [--by-owner] [--json] | kit office report [\x5C"早報\x5C" | --file 檔案] [--json] | kit office patrol [--nudge] [--idle 分鐘] [--here] [--json] | kit office metrics [--days 天數] [--json] | kit office mine [--clear 編號 | --cleared] [--json]"}}
 .1
 f decisions.log b8c1f5616ffcf2ccba4863ec614d81714cfd4e74d9cb598d61a154047ec009d3
 d notes
@@ -10397,8 +10397,8 @@ f tabs/t2/tab.tsv 73961558bfc091627c00fa4f9d176dcdbd4c613e31886320c15d0f2259bb76
 d tabs/t3
 f tabs/t3/tab.tsv 22e728c37c79b0383de9ba10a9a7e62a3943eee8ae51603c9295a0ecd92dc761
 
-@@gold pat.77 2895
-kit: 用法：kit office say "一句話" [--channel 頻道] [--tab 格子] [--by-owner] [--json] | kit office report ["早報" | --file 檔案] [--json] | kit office patrol [--nudge] [--idle 分鐘] [--json] | kit office metrics [--days 天數] [--json] | kit office mine [--clear 編號 | --cleared] [--json]
+@@gold pat.77 2904
+kit: 用法：kit office say "一句話" [--channel 頻道] [--tab 格子] [--by-owner] [--json] | kit office report ["早報" | --file 檔案] [--json] | kit office patrol [--nudge] [--idle 分鐘] [--here] [--json] | kit office metrics [--days 天數] [--json] | kit office mine [--clear 編號 | --cleared] [--json]
 .1
 f decisions.log b8c1f5616ffcf2ccba4863ec614d81714cfd4e74d9cb598d61a154047ec009d3
 d notes
@@ -10437,9 +10437,9 @@ f tabs/t2/tab.tsv 73961558bfc091627c00fa4f9d176dcdbd4c613e31886320c15d0f2259bb76
 d tabs/t3
 f tabs/t3/tab.tsv 22e728c37c79b0383de9ba10a9a7e62a3943eee8ae51603c9295a0ecd92dc761
 
-@@gold pat.78 3259
-kit: 用法：kit office say "一句話" [--channel 頻道] [--tab 格子] [--by-owner] [--json] | kit office report ["早報" | --file 檔案] [--json] | kit office patrol [--nudge] [--idle 分鐘] [--json] | kit office metrics [--days 天數] [--json] | kit office mine [--clear 編號 | --cleared] [--json]
-{"error": {"code": "usage", "message": "用法：kit office say \x5C"一句話\x5C" [--channel 頻道] [--tab 格子] [--by-owner] [--json] | kit office report [\x5C"早報\x5C" | --file 檔案] [--json] | kit office patrol [--nudge] [--idle 分鐘] [--json] | kit office metrics [--days 天數] [--json] | kit office mine [--clear 編號 | --cleared] [--json]"}}
+@@gold pat.78 3277
+kit: 用法：kit office say "一句話" [--channel 頻道] [--tab 格子] [--by-owner] [--json] | kit office report ["早報" | --file 檔案] [--json] | kit office patrol [--nudge] [--idle 分鐘] [--here] [--json] | kit office metrics [--days 天數] [--json] | kit office mine [--clear 編號 | --cleared] [--json]
+{"error": {"code": "usage", "message": "用法：kit office say \x5C"一句話\x5C" [--channel 頻道] [--tab 格子] [--by-owner] [--json] | kit office report [\x5C"早報\x5C" | --file 檔案] [--json] | kit office patrol [--nudge] [--idle 分鐘] [--here] [--json] | kit office metrics [--days 天數] [--json] | kit office mine [--clear 編號 | --cleared] [--json]"}}
 .1
 f decisions.log b8c1f5616ffcf2ccba4863ec614d81714cfd4e74d9cb598d61a154047ec009d3
 d notes

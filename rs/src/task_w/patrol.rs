@@ -69,6 +69,15 @@ pub fn pend_expire_quiet(sh: &Sh) {
 fn pend_expire(sh: &Sh, r: &Run, direct: bool) -> i32 {
     let pd = r.pd.clone();
     let now = sh.now();
+    // (t1h on d37e76c3) a question taken to answer (.taking-ID) by a kit that died half way: back after 10 minutes
+    for e in std::fs::read_dir(&pd).into_iter().flatten().flatten() {
+        let n = e.file_name().into_encoded_bytes();
+        let Some(id) = n.strip_prefix(b".taking-".as_slice()) else { continue };
+        let old = e.metadata().ok().and_then(|m| m.modified().ok()).and_then(|t| t.elapsed().ok()).is_some_and(|d| d.as_secs() > 600);
+        if old && !id.is_empty() && !pd.join(s(id)).exists() && std::fs::rename(e.path(), pd.join(s(id))).is_ok() {
+            r.say(bb!(id, " 上次答到一半就停了：題目放回去"));
+        }
+    }
     for p in crate::pending::read_all(&pd) {
         let raw = std::fs::read(pd.join(s(&p.id))).unwrap_or_default();
         if !lines(&raw).any(|l| l.starts_with(b"\tauto\t")) || p.def.is_empty() {
@@ -507,7 +516,7 @@ fn far_read(r: &Run) {
 }
 
 pub fn patrol_main(args: &[B]) -> i32 {
-    let (mut json, mut nudge, mut idle) = (false, false, 120i64);
+    let (mut json, mut nudge, mut idle, mut here) = (false, false, 120i64, false);
     json |= args.iter().take_while(|a| *a != b"--").any(|a| a == b"--json");
     let pusage = |m: &[u8]| {
         put(true, &bb!("kit: ", m, "\n"));
@@ -521,6 +530,7 @@ pub fn patrol_main(args: &[B]) -> i32 {
         match args[i].as_slice() {
             b"--json" => {}
             b"--nudge" => nudge = true,
+            b"--here" => here = true,
             b"--idle" if i + 1 < args.len() => {
                 i += 1;
                 let v = &args[i];
@@ -549,6 +559,11 @@ pub fn patrol_main(args: &[B]) -> i32 {
     if std::env::var_os("KIT_RS_AS_BASH").is_none_or(|v| v.is_empty()) {
         crate::agents::resume_fail_clear(&sh); // (#348 action 2: a resume that worked is not one more in a row)
         crate::relaunch::patrol(&sh); // (#492 §5: this machine's agents a kit change needs restarted, relaunch.rs)
+    }
+    // (#492 action 20) --here: only this machine's own upkeep (above), for a timer on a machine whose cards are elsewhere: the
+    // cards' patrol stays the card machine's, not run again from each machine
+    if here {
+        return 0;
     }
     let mk = |q: bool| {
         let mut r = Run::new(&sh, q, false);

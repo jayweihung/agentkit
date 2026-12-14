@@ -41,7 +41,7 @@ fn say(m: &[u8]) {
 }
 
 /// kit office's words (unix/kit's cmd_office, kit.ps1's Cmd-Office $use)
-const OUSE: &str = "用法：kit office say \"一句話\" [--channel 頻道] [--tab 格子] [--by-owner] [--json] | kit office report [\"早報\" | --file 檔案] [--json] | kit office patrol [--nudge] [--idle 分鐘] [--json] | kit office metrics [--days 天數] [--json] | kit office mine [--clear 編號 | --cleared] [--json]";
+const OUSE: &str = "用法：kit office say \"一句話\" [--channel 頻道] [--tab 格子] [--by-owner] [--json] | kit office report [\"早報\" | --file 檔案] [--json] | kit office patrol [--nudge] [--idle 分鐘] [--here] [--json] | kit office metrics [--days 天數] [--json] | kit office mine [--clear 編號 | --cleared] [--json]";
 
 /// A: the command and its words (none: kit help; a command kit does not have: said, 1)
 pub fn main(a: &[B]) -> i32 {
