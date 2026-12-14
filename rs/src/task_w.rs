@@ -3529,7 +3529,8 @@ impl<'a> Run<'a> {
         let Some(d) = d else {
             return bb!("讀不到核准清單 ", at, "，也沒有上次的副本：等讀得到再說一次「", say_cut(k), " 給過」");
         };
-        let rows: Vec<Vec<&[u8]>> = lines(&d).map(crate::awk::words).filter(|w| w.len() >= 3 && !w[0].starts_with(b"#")).collect();
+        // server-root's third column is which channels' installs it takes (sh.rs routes by it), never what it may approve (#385)
+        let rows: Vec<Vec<&[u8]>> = lines(&d).map(crate::awk::words).filter(|w| w.len() >= 3 && !w[0].starts_with(b"#") && w[1] != b"server-root").collect();
         // old channel names (channel.X.to=) read as the new one on both sides, as the routing does (t10v on 596a2b7)
         let mv = crate::sh::chan_moves(&self.sh.conf);
         let now = |c: &[u8]| crate::sh::chan_now(&mv, c);
