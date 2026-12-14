@@ -228,6 +228,16 @@ fn sh(t: &mut Ctx, x: &Tk) {
             && file_lines(&t5).iter().any(|l| *l == format!("stopcheck\t{n}:act:1,{n}:act:2")),
         &[&o2, &o3, &h1, &h2],
     );
+    // (#453) its wait came: 先做 there too, first (it was dropped: the far tab never saw it)
+    tk(t, &["act", &n, "等 CI 這格做", "--agent", "far1/t5", "--wait", "on:far5"]);
+    t.kit(&["event", "on", "far5", "done"]); // (on: not ci: the patrol below counts ci as never sent)
+    let o5 = fk(t, &f, &[], |t| t.kit(&["task", "stopcheck"]));
+    tk(t, &["act", &n, "4", "drop", "--why", "測完"]);
+    t.check(
+        "far task stopcheck: an action whose wait came is there, first, 先做 (#453)",
+        o5.text() == format!("先做（等的到了）：任務 #{n} 還有：行動 #4 等 CI 這格做（等的 on:far5 到了：done）\n任務 #{n} 還有：行動 #1 給 dev5\n任務 #{n} 還有：行動 #2 給這格"),
+        &[&o5],
+    );
     let out = fk(t, &f, &[], |t| t.kit_out(&["task", "say", &n, "遠端的進度", "--json"]));
     let o4 = fk(t, &f, &[], |t| t.kit_out(&["task", "show", "999", "--json"]));
     let ll = last_line(&x.card(&n));

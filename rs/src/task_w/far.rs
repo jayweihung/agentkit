@@ -11,6 +11,17 @@ pub fn far_left(l: &[u8]) -> Option<B> {
     let chn = |x: &[u8]| x.iter().take_while(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || **c == b'-').count();
     let rfind = |x: &[u8], t: &[u8]| (0..=x.len().saturating_sub(t.len())).rev().find(|&i| x[i..].starts_with(t));
     let u = |s: &'static str| s.as_bytes();
+    // (#453) an action whose wait came: its （等的 … 到了…） back as the fifth part, so it is 先做 here too
+    if let Some(r) = l.strip_prefix(u("先做（等的到了）：任務 #")) {
+        let n = &r[..digs(r)];
+        let r = r[n.len()..].strip_prefix(u(" 還有：行動 #"))?;
+        let k = &r[..digs(r)];
+        let t = r[k.len()..].strip_prefix(b" ")?;
+        let tc = u("（等的時間到了）");
+        // shortcut: the first （等的  with 到了 after it is the suffix; an action text with （等的 X 到了 in it splits early (still 先做)
+        let i = if t.ends_with(tc) { Some(t.len() - tc.len()) } else { (0..t.len()).find(|&i| t[i..].starts_with(u("（等的 ")) && t[i..].windows(u(" 到了").len()).any(|w| w == u(" 到了"))) }?;
+        return Some(us(&[n, b"act", k, &t[..i], &t[i..]]));
+    }
     if let Some(r) = l.strip_prefix(u("任務 #")) {
         let n = &r[..digs(r)];
         let r = &r[n.len()..];
@@ -501,6 +512,9 @@ mod t {
         assert_eq!(far_left("任務 #5 站長問的話還沒回：a（回：kit task say x）b（回：kit task say 5 --kind reply '…'）".as_bytes()), Some(us("5|user|0|a（回：kit task say x）b")));
         assert_eq!(far_left("頻道 #c 站長問的還沒回（訊息 #7）：問（回：kit channel reply c 7 '…'）".as_bytes()), Some(us("c|chan|7|問")));
         assert_eq!(far_left("目標卡 #9 還沒達成：做到（期限 2026-12-10 18:00）".as_bytes()), Some(us("9|goal|0|做到|2026-12-10 18:00")));
+        // (#453) 先做: the wait's words back as the fifth part (stopcheck puts 先做 on it again)
         assert_eq!(far_left("先做（等的到了）：任務 #1 還有：行動 #1 x".as_bytes()), None);
+        assert_eq!(far_left("先做（等的到了）：任務 #385 還有：行動 #58 裝（等的 #385 行動 47 做完 到了：done，#385 行動 #47：開（等的 ci:x 到了）y）".as_bytes()), Some(us("385|act|58|裝|（等的 #385 行動 47 做完 到了：done，#385 行動 #47：開（等的 ci:x 到了）y）")));
+        assert_eq!(far_left("先做（等的到了）：任務 #3 還有：行動 #2 等到 9 點（等的時間到了）".as_bytes()), Some(us("3|act|2|等到 9 點|（等的時間到了）")));
     }
 }
