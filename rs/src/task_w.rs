@@ -1887,7 +1887,7 @@ impl<'a> Run<'a> {
         if self.hagent != b"boss" || !(mine || to == b"boss") || !["驗", "收卡", "結案", "verify"].iter().any(|w| has(tx, w)) {
             return Ok(());
         }
-        let other: Vec<B> = self.takers().into_iter().filter(|(t, a)| a != b"boss" && t != &self.htab).map(|(t, a)| if t.is_empty() { a } else { t }).collect();
+        let other: Vec<B> = self.takers().into_iter().filter(|(a, t)| a != b"boss" && t != &self.htab).map(|(a, t)| if t.is_empty() { a } else { t }).collect(); // takers: (agent, tab)
         if other.is_empty() {
             return Ok(());
         }
