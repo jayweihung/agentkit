@@ -144,6 +144,19 @@ pub fn run(t: &mut Ctx) {
     let e1 = t.kit(&["event", "ci", &"cd".repeat(20), "ok", "--task", &cn, "--action", "1"]);
     let e2 = t.kit(&["task", "show", &cn]);
     t.check("HC_PEER: event ci ok --task --action does not mark an action not its tab's done", e0.rc == 0 && e2.has("這台的事") && !e2.has("做完了"), &[&e0, &e1, &e2]);
+    // (#150, t10v) ci_from=home here: event ci／deploy from far1 refused, event pr still taken; far1 listed: taken
+    t.w(&pc.join("office.conf"), "machine=cards1\ntasks=cards1\nci_from=home, far9\n");
+    let c1 = t.kit(&["event", "ci", &"cd".repeat(20), "ok"]);
+    let c2 = t.kit(&["event", "deploy", &"cd".repeat(20), "ok"]);
+    let c3 = t.kit(&["event", "pr", "5", "merged"]);
+    t.w(&pc.join("office.conf"), "machine=cards1\ntasks=cards1\nci_from=home,far1\n");
+    let c4 = t.kit(&["event", "ci", &"cd".repeat(20), "ok"]);
+    t.w(&pc.join("office.conf"), "machine=cards1\ntasks=cards1\n");
+    t.check(
+        "HC_PEER: ci_from=home: event ci／deploy from far1 refused, event pr taken; ci_from listing far1: taken",
+        c1.rc == 1 && c1.has("只收 CI 那台發的") && c2.rc == 1 && c2.has("只收 CI 那台發的") && !c3.has("只收 CI") && c4.rc == 0,
+        &[&c1, &c2, &c3, &c4],
+    );
     let r1 = t.kit(&["channel", "say", "x", "--file", &lp, "--", "hi"]);
     let r2 = t.kit(&["task", "set", "1", "sent", "abc", "--file", &lp]);
     t.check("HC_PEER: --file (a file here read) refused", r1.rc == 1 && r1.has("--file、--read") && r2.rc == 1 && r2.has("--file、--read"), &[&r1, &r2]);
