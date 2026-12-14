@@ -482,6 +482,83 @@ pub fn run(t: &mut Ctx) {
             && o4.has("kit push"),
         &[&o1, &o2, &o3, &o4, &st],
     );
+    // kit agent OLD rename NEW (#476): git mv, name and was: written; this machine's tabs and memory on OLD follow
+    let mem = h.join(".config/agentkit/memory");
+    let mp = |x: &str| mem.join(x).display().to_string();
+    t.w(&s.join("agents/old1.md"), "---\nname: old1\ndescription: o\n---\nx\n");
+    t.git(&s, &["add", "agents/old1.md"]);
+    t.git(&s, &["-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "o"]);
+    t.w(&tb.join("r1/tab.tsv"), format!("agent\told1\nmemory\t{}\n", mp("old1")));
+    t.w(&tb.join("r2/tab.tsv"), "agent\thello\n");
+    t.w(&mem.join("old1/a.md"), "A");
+    let r1 = t.kit(&["agent", "old1", "rename", "new1"]);
+    let st = t.git(&s, &["status", "--porcelain"]);
+    t.check(
+        &format!("{tag}: agent rename: git mv, name: new, was: [old]; the tab on the old name and its memory moved, the other left"),
+        r1.rc == 0
+            && !s.join("agents/old1.md").exists()
+            && t.read(&s.join("agents/new1.md")) == "---\nname: new1\ndescription: o\nwas: [old1]\n---\nx\n"
+            && st.split('\n').any(|l| l.starts_with('R') && l.ends_with("agents/old1.md -> agents/new1.md"))
+            && tt(t, "r1") == format!("agent\tnew1\nmemory\t{}\n", mp("new1"))
+            && tt(t, "r2") == "agent\thello\n"
+            && t.read(&mem.join("new1/a.md")) == "A"
+            && !mem.join("old1").exists()
+            && r1.has("這台 1 格跟著改")
+            && r1.has("kit push"),
+        &[&r1, &st],
+    );
+    let r2 = t.kit(&["agent", "new1", "rename", "new2"]);
+    t.check(
+        &format!("{tag}: agent rename again: the old names kept in was (a list)"),
+        r2.rc == 0 && t.read(&s.join("agents/new2.md")) == "---\nname: new2\ndescription: o\nwas: [old1, new1]\n---\nx\n" && tt(t, "r1").starts_with("agent\tnew2\n"),
+        &[&r2],
+    );
+    t.w(&s.join("agents/taken.md"), "---\nname: taken\ndescription: t\n---\nx\n");
+    let qr = d.join(format!("qt-roles-{tag}"));
+    t.w(&qr, "# role name\nx\tqtguard\n#y\tnotlocked\n");
+    t.env("KIT_QT_ROLES", &qr);
+    let (n1, n2, n3, n4, n5) = (
+        t.kit(&["agent", "new2", "rename", "taken"]),
+        t.kit(&["agent", "server-root", "rename", "sr2"]),
+        t.kit(&["agent", "new2", "rename", "reviewer"]),
+        t.kit(&["agent", "qtguard", "rename", "qt2"]),
+        t.kit(&["agent", "nope", "rename", "nope2"]),
+    );
+    t.check(
+        &format!("{tag}: agent rename refused, nothing changed: the new name taken; a role approval lists match (server-root, reviewer, /etc/qt-roles' second field), from or to; none"),
+        n1.rc != 0 && n1.has("已經有 agent taken")
+            && n2.rc != 0 && n2.has("server-root 是核准清單認的角色名")
+            && n3.rc != 0 && n3.has("reviewer 是核准清單認的角色名")
+            && n4.rc != 0 && n4.has("qtguard 是核准清單認的角色名")
+            && n5.rc != 0 && n5.has("找不到 agent nope")
+            && s.join("agents/new2.md").is_file() && s.join("agents/taken.md").is_file() && tt(t, "r1").starts_with("agent\tnew2\n"),
+        &[&n1, &n2, &n3, &n4, &n5],
+    );
+    // kit sync on another machine: the source renamed there (was:), the tabs and memory here still on the old name
+    t.w(&s.join("agents/new3.md"), "---\nname: new3\ndescription: n\nwas: [far1]\n---\nx\n");
+    t.w(&s.join("agents/new4.md"), "---\nname: new4\ndescription: n\nwas: [qtguard]\n---\nx\n");
+    t.w(&tb.join("r3/tab.tsv"), format!("agent\tfar1\nmemory\t{}\n", mp("far1")));
+    t.w(&tb.join("r4/tab.tsv"), "agent\tqtguard\n");
+    t.w(&mem.join("far1/a.md"), "OLD");
+    t.w(&mem.join("far1/b.md"), "B");
+    t.w(&mem.join("new3/a.md"), "NEW");
+    let (y1, y2) = (t.kit(&["sync"]), t.kit(&["sync"]));
+    t.unenv("KIT_QT_ROLES");
+    t.check(
+        &format!("{tag}: kit sync follows was: the tab moved, memory merged (the new one's files win), the old gone; a role approval lists match: left, said; again: nothing"),
+        y1.rc == 0
+            && tt(t, "r3") == format!("agent\tnew3\nmemory\t{}\n", mp("new3"))
+            && t.read(&mem.join("new3/a.md")) == "NEW"
+            && t.read(&mem.join("new3/b.md")) == "B"
+            && !mem.join("far1").exists()
+            && y1.has("分頁 r3 的 agent far1 改名了，現在是 new3")
+            && tt(t, "r4") == "agent\tqtguard\n"
+            && y1.has("這台綁 qtguard 的格和記憶不搬")
+            && y2.rc == 0
+            && !y2.has("改名了"),
+        &[&y1, &y2],
+    );
+    t.kit(&["tab", "rm", "r1", "r2", "r3", "r4"]);
     t.cd(t.dir());
 }
 

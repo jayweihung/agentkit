@@ -221,6 +221,10 @@ fn cmd_sync(parts: &Parts, conf: &[u8], machine: &[u8], dry: bool, expect: Optio
             return die(json, "plan-changed", format!("skill 的清單跟 --dry-run 那時候不一樣了（來源更新了，或你改了某個 skill）：什麼都沒改。再打一次  kit sync{f} --dry-run  看新的清單").as_bytes());
         }
     }
+    // (#476) an agent renamed in the sources (was:): this machine's tabs and memory on its old name follow
+    for (t, o, n) in crate::agents::follow_was(&p(conf)) {
+        crate::sh::put(true, &cat(&["kit: 分頁 ".as_bytes(), &t, " 的 agent ".as_bytes(), &o, " 改名了，現在是 ".as_bytes(), &n, b"\n"]));
+    }
     if let Err(c) = apply_dirs(parts, conf) {
         return c;
     }

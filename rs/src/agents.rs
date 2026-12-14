@@ -459,6 +459,103 @@ fn copy_n(src: &Path, dst: &Path) {
     }
 }
 
+/// (#476) the roles whose names approval lists match (setup-install, app-ci): /etc/qt-roles' second field of each line not a
+/// comment (and KIT_QT_ROLES's file, more of them: tests), and always server-root, reviewer, security: the agent files are in a
+/// shared repo, a machine without qt-roles (the Mac) renaming one would rename it for home too
+pub(crate) fn locked_roles() -> Vec<B> {
+    let mut v: Vec<B> = [&b"server-root"[..], b"reviewer", b"security"].iter().map(|x| x.to_vec()).collect();
+    for f in [b"/etc/qt-roles".to_vec(), env("KIT_QT_ROLES")] {
+        if f.is_empty() {
+            continue;
+        }
+        for l in lines(&std::fs::read(bp(&f)).unwrap_or_default()) {
+            let mut w = l.split(|c| c.is_ascii_whitespace()).filter(|x| !x.is_empty());
+            if let (Some(a), Some(b)) = (w.next(), w.next()) {
+                if !a.starts_with(b"#") {
+                    v.push(b.to_vec());
+                }
+            }
+        }
+    }
+    v
+}
+/// every file under A is under B too (copy_n's merge took them all)
+fn covered(a: &Path, b: &Path) -> bool {
+    let Ok(rd) = std::fs::read_dir(a) else { return false };
+    rd.flatten().all(|e| {
+        let d = b.join(e.file_name());
+        if e.file_type().is_ok_and(|t| t.is_dir()) { covered(&e.path(), &d) } else { std::fs::symlink_metadata(&d).is_ok() }
+    })
+}
+/// (#476) the sources' agents renamed (an agents/<new>.md with was: [old, …]) followed on this machine: each tab bound to an old
+/// name bound to the new; memory/<old> moved to memory/<new> (merged when that is there: the new one's files win, the old gone
+/// once all are in), a tab's memory line on it pointed at the new. Again: nothing to do. Each tab moved: (tab, old, new)
+pub(crate) fn follow_was(conf: &Path) -> Vec<(B, B, B)> {
+    let mut ck = Ck::from_env();
+    let (mut map, mut have): (Vec<(B, B)>, Vec<B>) = (Vec::new(), Vec::new());
+    for d in ck.src_dirs().unwrap_or_default() {
+        for f in crate::check::glob(&d, "agents", ".md", "") {
+            let to = f.rsplit(|&c| c == b'/').next().and_then(|x| x.strip_suffix(b".md")).unwrap_or(b"").to_vec();
+            let (fm, ok) = fm_of(&f);
+            have.push(to.clone());
+            if !ok || !sh::valid_name(&to) {
+                continue;
+            }
+            for w in fm_val(&fm, b"was") {
+                // (the first source with an old name has it, as find_item)
+                if sh::valid_name(&w) && w != to && !map.iter().any(|x| x.0 == w) {
+                    map.push((w, to.clone()));
+                }
+            }
+        }
+    }
+    map.retain(|x| !have.contains(&x.0)); // (an agent made again under an old name keeps its tabs)
+    let locked = locked_roles();
+    map.retain(|(o, n)| {
+        let l = locked.contains(o) || locked.contains(n);
+        if l {
+            put(true, &cat(&["kit: agent ".as_bytes(), n, " 寫了 was: ".as_bytes(), o, "，但這是核准清單認的角色名（/etc/qt-roles）：這台綁 ".as_bytes(), o, " 的格和記憶不搬\n".as_bytes()]));
+        }
+        !l
+    });
+    let mut moved = Vec::new();
+    if map.is_empty() {
+        return moved;
+    }
+    let mem = conf.join("memory");
+    for (o, n) in &map {
+        let (mo, mn) = (mem.join(bp(o)), mem.join(bp(n)));
+        if !mo.is_dir() {
+            continue;
+        }
+        if !mn.exists() && std::fs::rename(&mo, &mn).is_ok() {
+            continue;
+        }
+        if mn.is_dir() {
+            copy_n(&mo, &mn);
+            if covered(&mo, &mn) {
+                let _ = std::fs::remove_dir_all(&mo);
+            }
+        }
+    }
+    let sh0 = sh::Sh::new(conf.to_path_buf());
+    let Ok(rd) = std::fs::read_dir(conf.join("tabs")) else { return moved };
+    for e in rd.flatten() {
+        let id = e.file_name().into_encoded_bytes();
+        let Ok(d) = std::fs::read(e.path().join("tab.tsv")) else { continue };
+        let (ag, m) = (tget(&d, b"agent"), tget(&d, b"memory"));
+        for (o, n) in &map {
+            if m == sh::pb(&mem.join(bp(o))) {
+                sh0.tab_set(&id, b"memory", &sh::pb(&mem.join(bp(n))));
+            }
+            if ag == *o && sh0.tab_set(&id, b"agent", n) {
+                moved.push((id.clone(), o.clone(), n.clone()));
+            }
+        }
+    }
+    moved
+}
+
 /// kit tab bind AGENT [--tab ID] : its exit code
 pub fn tab_bind_main(a: &[B]) -> i32 {
     let use_ = "用法：kit tab bind <agent> [--tab <分頁>]".as_bytes();
@@ -1119,8 +1216,65 @@ fn agent_run(k: &crate::Kit, a: &[B]) -> i32 {
         tail(&mut ck, &d, "刪");
         return 0;
     }
+    if a.len() == 3 && a[1] == b"rename" {
+        if let Some(c) = need() {
+            return c;
+        }
+        let (n, to) = (&a[0], &a[2]);
+        for x in [n, to] {
+            if !sh::valid_name(x) {
+                return die(false, "usage", &cat(&["名字只能用小寫英文、數字和 -：".as_bytes(), x]));
+            }
+        }
+        let locked = locked_roles();
+        if let Some(x) = [n, to].into_iter().find(|x| locked.contains(*x)) {
+            return die(false, "locked", &cat(&[x, " 是核准清單認的角色名（/etc/qt-roles；server-root、reviewer、security 每台都算：home 的 setup-install、app-ci、kit-root-wake 認這些名字），不能改名，也不能改成它（這次什麼都沒改）".as_bytes()]));
+        }
+        let Ok(f) = ck.find_item(b"agent", n) else { return die(false, "bad_yaml", &ck.bad()) };
+        let Some(f) = f.map(win) else { return die(false, "not_found", &cat(&["找不到 agent ".as_bytes(), n, "（打 kit agents 看有哪些）".as_bytes()])) };
+        let Ok(there) = ck.find_item(b"agent", to) else { return die(false, "bad_yaml", &ck.bad()) };
+        if !ck.err.is_empty() {
+            return die(false, "bad_yaml", &ck.bad());
+        }
+        if let Some(t) = there.map(win) {
+            return die(false, "exists", &cat(&["已經有 agent ".as_bytes(), to, "（".as_bytes(), &t, "）：換個名字，或先刪掉它（這次什麼都沒改）".as_bytes()]));
+        }
+        let (fm, ok) = fm_of(&f);
+        if !ok {
+            return die(false, "error", &cat(&[&f, " 開頭的 --- 區塊讀不懂，沒改（打 kit check 看哪裡錯）".as_bytes()]));
+        }
+        let d = src_of(&f);
+        let nf = cat(&[&d, SEP, b"agents", SEP, to, b".md"]);
+        let (rel, nrel) = (cat(&[b"agents/", n, b".md"]), cat(&[b"agents/", to, b".md"]));
+        let git = |x: &[&[u8]], quiet: bool| {
+            let mut c = std::process::Command::new("git");
+            c.arg("-C").arg(bp(&d)).args(x.iter().map(|y| bp(y))).stdin(std::process::Stdio::null());
+            if quiet {
+                c.stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
+            }
+            c.status().is_ok_and(|s| s.success())
+        };
+        let moved = if git(&[b"ls-files", b"--error-unmatch", &rel], true) { git(&[b"mv", b"--", &rel, &nrel], false) } else { std::fs::rename(bp(&f), bp(&nf)).is_ok() };
+        if !moved {
+            return die(false, "error", &cat(&["沒改成 ".as_bytes(), &f, " → ".as_bytes(), &nf]));
+        }
+        // was: the names it had before (a name it takes back leaves the list), each tab and memory still on one moves (follow_was)
+        let mut was: Vec<B> = Vec::new();
+        for x in fm_val(&fm, b"was").into_iter().chain([n.clone()]) {
+            if !x.is_empty() && x != *to && !was.contains(&x) {
+                was.push(x);
+            }
+        }
+        if fm_set(&nf, b"name", to).is_err() || fm_set_list(&nf, b"was", &was.join(&b", "[..])).is_err() {
+            return die(false, "error", &cat(&["改了檔名，但沒辦法改 ".as_bytes(), &nf, " 的 name、was".as_bytes()]));
+        }
+        let moved = follow_was(&k.conf);
+        say(&cat(&["agent ".as_bytes(), n, " 改名成 ".as_bytes(), to, "：".as_bytes(), &nf, format!("（這台 {} 格跟著改；別台 kit sync 時跟著改；還沒送出：打  kit push --to ", moved.len()).as_bytes(), &base(&d), "）".as_bytes()]));
+        tail(&mut ck, &d, "改");
+        return 0;
+    }
     if a.len() != 4 {
-        return die(false, "error", "用法：kit agent <名字> add|rm rule|skill|mcp|plugin <東西> | kit agent <名字> delete".as_bytes());
+        return die(false, "error", "用法：kit agent <名字> add|rm rule|skill|mcp|plugin <東西> | kit agent <名字> delete | kit agent <舊名> rename <新名>".as_bytes());
     }
     if let Some(c) = need() {
         return c;
@@ -1192,8 +1346,11 @@ fn agent_run(k: &crate::Kit, a: &[B]) -> i32 {
 
 /// fm_set_list FILE KEY "a, b" : KEY: [a, b] in the file's frontmatter (block lists replaced, added if missing); its mode as mktemp's
 fn fm_set_list(f: &[u8], key: &[u8], v: &[u8]) -> std::io::Result<()> {
+    fm_set(f, key, &cat(&[b"[", v, b"]"]))
+}
+/// fm_set FILE KEY VAL : KEY: VAL in the file's frontmatter, as fm_set_list
+fn fm_set(f: &[u8], key: &[u8], val: &[u8]) -> std::io::Result<()> {
     let d = std::fs::read(bp(f))?;
-    let val = cat(&[b"[", v, b"]"]);
     let kc = cat(&[key, b":"]);
     let (mut o, mut eol, mut infm, mut skip, mut done, mut held) = (B::new(), B::new(), false, false, false, B::new());
     let blank_c = |l: &[u8]| {

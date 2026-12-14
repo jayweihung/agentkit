@@ -529,8 +529,8 @@ fn unix(t: &mut Ctx) {
     let a = t.kit_out(&["api"]);
     let h = t.kit(&["help"]);
     t.check(
-        "api: 1.69; help has kit office",
-        a.text() == "1.69" && h.lines().any(|x| x.starts_with("  kit office say ")) && h.lines().any(|x| x.starts_with("  kit office patrol ")),
+        "api: 1.70; help has kit office",
+        a.text() == "1.70" && h.lines().any(|x| x.starts_with("  kit office say ")) && h.lines().any(|x| x.starts_with("  kit office patrol ")),
         &[&a],
     );
     t.w(&lg, "");
@@ -1584,7 +1584,7 @@ fn win(t: &mut Ctx) {
     let e2 = ok(t, at, &["office", "patrol", "extra"]);
     t.check("office patrol: --idle not digits, a word: refused", e1.rc != 0 && jp(e1.text())["error"]["code"].s() == "usage" && e2.rc != 0, &[&e1, &e2]);
     let a = ok(t, at, &["api"]);
-    t.check("api: 1.69", a.text() == "1.69", &[&a]);
+    t.check("api: 1.70", a.text() == "1.70", &[&a]);
     okh(t, at, &hb, &["office", "say", "登入頁改好了。"]);
     let lo = log(t).join("\n");
     t.check("office say: a sentence already ending in 。: no second 。", lo.contains("] 新的一句話：登入頁改好了。照辦公室流程："), &[&lo]);

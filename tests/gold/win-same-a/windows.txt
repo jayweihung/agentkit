@@ -787,7 +787,7 @@ rc 0
 -- out
 {
   "kit": "@VER@",
-  "api": "1.69",
+  "api": "1.70",
   "user": "@U@",
   "at": T,
   "self": null,
@@ -816,7 +816,7 @@ rc 0
 -- out
 {
   "kit": "@VER@",
-  "api": "1.69",
+  "api": "1.70",
   "user": "@U@",
   "at": T,
   "approvals": null,
@@ -836,7 +836,7 @@ rc 0
 -- out
 {
   "kit": "@VER@",
-  "api": "1.69",
+  "api": "1.70",
   "user": "@U@",
   "at": T,
   "self": null,
@@ -854,7 +854,7 @@ rc 0
 -- out
 {
   "kit": "@VER@",
-  "api": "1.69",
+  "api": "1.70",
   "user": "@U@",
   "at": T,
   "self": null,
@@ -871,7 +871,7 @@ rc 0
 -- out
 {
   "kit": "@VER@",
-  "api": "1.69",
+  "api": "1.70",
   "user": "@U@",
   "at": T,
   "self": null,
@@ -911,7 +911,7 @@ rc 0
 -- out
 {
   "kit": "@VER@",
-  "api": "1.69",
+  "api": "1.70",
   "user": "@U@",
   "at": T,
   "self": null,
@@ -940,7 +940,7 @@ rc 0
 -- out
 {
   "kit": "@VER@",
-  "api": "1.69",
+  "api": "1.70",
   "user": "@U@",
   "at": T,
   "self": null,
@@ -969,7 +969,7 @@ rc 0
 -- out
 {
   "kit": "@VER@",
-  "api": "1.69",
+  "api": "1.70",
   "user": "@U@",
   "at": T,
   "self": null,
@@ -998,7 +998,7 @@ rc 0
 -- out
 {
   "kit": "@VER@",
-  "api": "1.69",
+  "api": "1.70",
   "user": "@U@",
   "at": T,
   "hold": "00:00-23:59 1-7",
@@ -1015,7 +1015,7 @@ rc 0
 -- out
 {
   "kit": "@VER@",
-  "api": "1.69",
+  "api": "1.70",
   "user": "@U@",
   "at": T,
   "hold": "soon",
@@ -1032,7 +1032,7 @@ rc 0
 -- out
 {
   "kit": "@VER@",
-  "api": "1.69",
+  "api": "1.70",
   "user": "@U@",
   "at": T,
   "hold": null,

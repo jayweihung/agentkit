@@ -252,12 +252,12 @@ tools:
 You are the Gerrit helper.
 
 
-@@gold same: agent: usage 339
+@@gold same: agent: usage 376
 rc 1
 -- out
 
 -- err
-kit: 用法：kit agent <名字> add|rm rule|skill|mcp|plugin <東西> | kit agent <名字> delete
+kit: 用法：kit agent <名字> add|rm rule|skill|mcp|plugin <東西> | kit agent <名字> delete | kit agent <舊名> rename <新名>
 
 -- after
 ---
