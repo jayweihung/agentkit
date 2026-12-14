@@ -252,6 +252,17 @@ fn role_bg(cmd: &[u8]) -> bool {
     })
 }
 
+/// home_8765 CMD ON_HOME (#501): a connection to the 8765 entry from inside home or home-ci (ssh home …, ssh home-ci…, or a
+/// cell on home): setups 171a and 173 let only root and tailscaled reach it there, and every try is a security alarm
+fn home_8765(cmd: &[u8], on_home: bool) -> bool {
+    if index_of(cmd, b"8765").is_none() {
+        return false;
+    }
+    let v: Vec<&[u8]> = cmd.split(|&c| bl(c) || b"'\";&|()`".contains(&c)).filter(|x| !x.is_empty()).collect();
+    let net = index_of(cmd, b"/dev/tcp/").is_some() || v.iter().any(|w| [&b"curl"[..], b"wget", b"nc", b"ncat", b"socat", b"telnet", b"s_client"].contains(w));
+    net && (on_home || (v.contains(&&b"ssh"[..]) && v.iter().any(|w| *w == b"home" || w.starts_with(b"home-ci"))))
+}
+
 // ---------- HC_SEND_AT: does the command run hc send where a command starts (not in quotes, a heredoc or a comment) ----------
 
 /// /^((sudo|env|command|exec|then|do|else|[{])[ \t]+|[A-Za-z_][A-Za-z0-9_]*=("([^"\\]|\\.)*"|'[^']*'|[^ \t;&|()"']*)[ \t]+)/'s length (the longest)
@@ -616,6 +627,9 @@ pub(crate) fn sendcheck(kit: &Kit, sh: &Sh, claude: bool, hin: &[u8]) -> B {
     }
     if role_bg(&cmd) {
         return deny("角色格要開成視窗裡的分頁（跟 Agents 面板一樣，名字是角色、有角色頭像），不要在背景 kit open：在 Mac 跑 herdr-app do tab.new '{\"name\":\"<角色>\",\"space\":\"<機器>/<space id>\",\"argv\":[\"kit\",\"open\",\"claude\",\"--agent\",\"<角色>\",\"--tab-env\",\"HC_TERMINAL_ID\"],\"icon\":\"data/kit/bots/v2/<角色檔 bot:>.icon.svg\"}'（space id 看 herdr-app ls；回的 terminal 就是新格），不在 Mac 的請 mac-main 開。站長 12/14：t1y、t23、t24 背景開的，左欄看不出角色（規則 open-cells）".as_bytes());
+    }
+    if home_8765(&cmd, sh.office_get("machine") == b"home") {
+        return deny("不要從 home 或 home-ci 裡面連 8765 入口：setup 171a、173 只放 root 和 tailscaled，jay 連一次就是一次資安警報（#501，12/15 兩格各打了一次）。查入口改從 Mac 打 https://home.<tailnet>:8765/…，或在卡上請 home/t2 用 root 打".as_bytes());
     }
     if !runs_hc_send(&cmd) {
         return B::new();
@@ -1008,6 +1022,15 @@ mod t {
         for c in ["herdr-app do tab.new '{\"argv\":[\"kit\",\"open\",\"claude\",\"--agent\",\"reviewer\",\"--tab-env\",\"HC_TERMINAL_ID\"]}'", "kit open claude --agent reviewer --tab-env HC_TERMINAL_ID",
             "kit task say 3 \"hc run -- kit open claude --agent reviewer 不要這樣\"", "hc run --bg -- kit open claude", "grep -n 'kit open claude --agent' x", "hc run -- bash x.sh; echo --agent"] {
             assert!(!role_bg(c.as_bytes()), "{c}");
+        }
+        // #501: the 8765 entry reached from inside home or home-ci; from the Mac, or a mention, is not
+        for c in ["ssh home 'curl -sk https://entry.example:8765/herdr/status'", "ssh home 'ssh -o BatchMode=yes home-ci-appbuild \"curl -k https://10.0.0.1:8765/\"'",
+            "ssh -p 2 home \"nc -vz 127.0.0.1 8765\"", "ssh home-ci-qtdev 'exec 3<>/dev/tcp/127.0.0.1/8765'"] {
+            assert!(home_8765(c.as_bytes(), false), "{c}");
+        }
+        assert!(home_8765(b"curl -s http://127.0.0.1:8765/x", true));
+        for c in ["curl -sk https://entry.example:8765/herdr/status", "ssh home 'grep -n 8765 /etc/nftables.conf'", "ssh home 'curl http://127.0.0.1:8080/'"] {
+            assert!(!home_8765(c.as_bytes(), false), "{c}");
         }
         for (c, y) in [
             (&b"ssh home 'ssh -o BatchMode=yes home-ci-appbuild \"cd k && tests/run.sh -j 2\"'"[..], true),
