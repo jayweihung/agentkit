@@ -24,7 +24,10 @@ const AS_TAB: [(&str, &[&str]); 5] = [
 const BARE: [&[&str]; 7] = [&["--version"], &["--commit"], &["status", "--json"], &["self-update"], &["sync"], &["tab", "list", "--json"], &["office", "metrics", "--raw"]];
 
 /// the steps kit sync runs as kit again (sync_run.rs, addrm.rs, deps.rs, run.rs: parts.run)
-const SYNC_STEPS: [&str; 8] = ["sync-fetch", "sync-want", "sync-plan", "sync-tail", "sync-rules", "sync-dir", "sync-compact", "block-plan"];
+const SYNC_STEPS: [&str; 15] = [
+    "sync-fetch", "sync-want", "sync-plan", "sync-tail", "sync-rules", "sync-dir", "sync-compact", "block-plan", "sync-blocks",
+    "sync-skills", "sync-mcp-json", "sync-claude-mcp", "sync-codex", "sync-hooks", "sync-plugins",
+];
 
 /// a tab's name after <machine>/ (far.rs: an hc terminal, a kit tab's name, or the user's name sanitized)
 fn tab_name_ok(n: &[u8]) -> bool {
@@ -158,4 +161,22 @@ pub fn guard(args: &[Vec<u8>]) -> Result<(), String> {
     }
     std::env::set_var("HC_PEER_OK", raw);
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    /// every sync step main.rs runs as a command is one a remote kit sync's checked kit may run (#150: sync-skills was missed)
+    #[test]
+    fn sync_steps_cover_main() {
+        let main = include_str!("main.rs");
+        let mut n = 0;
+        for w in main.split("raw[0] == b\"").skip(1) {
+            let name = &w[..w.find('"').unwrap()];
+            if name.starts_with("sync-") || name.starts_with("block-") {
+                n += 1;
+                assert!(super::SYNC_STEPS.contains(&name), "{name} is not in SYNC_STEPS");
+            }
+        }
+        assert_eq!(n, super::SYNC_STEPS.len());
+    }
 }
