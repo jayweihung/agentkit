@@ -1038,7 +1038,7 @@ impl Card {
 
     /// (#150, t1h on 273ad38e) action J waits on one of these kinds (review, ask…) not met yet
     pub fn act_waits(&self, j: i64, kinds: &[&[u8]]) -> bool {
-        self.wk.get(&j).is_some_and(|w| w.met.is_none() && kinds.contains(&wkd(&w.key)))
+        self.wk.get(&j).is_some_and(|w| kinds.contains(&wkd(&w.key)))
     }
 
     /// (#150, t10v on 273ad38e) who action J is for and who wrote it: (agent, tab) each, once

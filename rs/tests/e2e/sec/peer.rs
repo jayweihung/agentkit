@@ -138,12 +138,17 @@ pub fn run(t: &mut Ctx) {
     t.unenv("KIT_TAB");
     t.env("KIT_TASKS_HERE", "1");
     let e0 = t.kit(&["task", "act", &cn, "這台的事"]);
+    // (t10v on d42f0ea5) one whose act: wait has arrived (#3 waits on #2, done): its turn to be reviewed, still not marked
+    let p0 = t.kit(&["task", "act", &cn, "先做"]);
+    let p1 = t.kit(&["task", "act", &cn, "等先做", "--wait", &format!("act:{cn}#2")]);
+    let p2 = t.kit(&["task", "act", &cn, "2", "done", "--proof", "跑了 tests/sh/peer.sh 看到全過 #2"]);
+    let pm = t.read(&pc.join(format!("notes/tasks/{cn}.tsv"))).lines().any(|l| l.split('\t').nth(1) == Some("met"));
     t.unenv("KIT_TASKS_HERE");
     t.env("HC_PEER", "far1");
     t.env("KIT_TAB", "far1/t3");
     let e1 = t.kit(&["event", "ci", &"cd".repeat(20), "ok", "--task", &cn, "--action", "1"]);
     let e2 = t.kit(&["task", "show", &cn]);
-    t.check("HC_PEER: event ci ok --task --action does not mark an action not its tab's done", e0.rc == 0 && e2.has("這台的事") && !e2.has("做完了"), &[&e0, &e1, &e2]);
+    t.check("HC_PEER: event ci ok --task --action does not mark an action not its tab's done", e0.rc == 0 && e2.text().lines().any(|l| l.contains("這台的事") && !l.contains("做完了")), &[&e0, &e1, &e2]);
     // (#150, t10v) ci_from=home here: event ci／deploy from far1 refused, event pr still taken; far1 listed: taken
     t.w(&pc.join("office.conf"), "machine=cards1\ntasks=cards1\nci_from=home, far9\n");
     let c1 = t.kit(&["event", "ci", &"cd".repeat(20), "ok"]);
@@ -153,13 +158,14 @@ pub fn run(t: &mut Ctx) {
     // (#150 action 70) a listed machine's green marks the action its --task --action names done (the CI's Action:)
     // (t1h on 273ad38e) but not one waiting on a review
     let c6 = t.kit(&["task", "act", &cn, "等人審", "--wait", &format!("review:{}", "ef".repeat(20))]);
-    let c4 = t.kit(&["event", "ci", &"ce".repeat(20), "ok", "--task", &cn, "--action", "1,2"]);
+    let c7 = t.kit(&["task", "act", &cn, "等題", "--wait", "ask:q150"]);
+    let c4 = t.kit(&["event", "ci", &"ce".repeat(20), "ok", "--task", &cn, "--action", "1,3,4,5"]);
     let c5 = t.kit(&["task", "show", &cn]);
     t.w(&pc.join("office.conf"), "machine=cards1\ntasks=cards1\n");
     t.check(
-        "HC_PEER: ci_from=home: event ci／deploy from far1 refused, event pr taken; ci_from listing far1: taken, its green marks the action done (its tabs told), not one waiting on a review",
-        c1.rc == 1 && c1.has("只收 CI 那台自己發的") && c2.rc == 1 && c2.has("只收 CI 那台自己發的") && !c3.has("只收 CI") && c4.rc == 0 && c5.text().lines().any(|l| l.contains("這台的事") && l.contains("做完了")) && c6.rc == 0 && c5.text().lines().any(|l| l.contains("等人審") && !l.contains("做完了")) && c5.has("由 far1 的 CI（event ci cecece") && c5.has("通知派給的格和寫的格"),
-        &[&c1, &c2, &c3, &c6, &c4, &c5],
+        "HC_PEER: ci_from=home: event ci／deploy from far1 refused, event pr taken; ci_from listing far1: taken, its green marks the action done (its tabs told), not one waiting on a review, an answer or another action (arrived or not)",
+        c1.rc == 1 && c1.has("只收 CI 那台自己發的") && c2.rc == 1 && c2.has("只收 CI 那台自己發的") && !c3.has("只收 CI") && c4.rc == 0 && c5.text().lines().any(|l| l.contains("這台的事") && l.contains("做完了")) && c6.rc == 0 && c7.rc == 0 && p0.rc == 0 && p1.rc == 0 && p2.rc == 0 && pm && ["等人審", "等題", "等先做"].iter().all(|w| c5.text().lines().any(|l| l.contains(w) && !l.contains("做完了"))) && c5.has("由 far1 的 CI（event ci cecece") && c5.has("通知派給的格和寫的格"),
+        &[&p0, &p1, &p2, &c1, &c2, &c3, &c6, &c7, &c4, &c5],
     );
     let r1 = t.kit(&["channel", "say", "x", "--file", &lp, "--", "hi"]);
     let r2 = t.kit(&["task", "set", "1", "sent", "abc", "--file", &lp]);
@@ -226,5 +232,37 @@ pub fn run(t: &mut Ctx) {
         "HC_PEER a core id: the machine this core's list names for it (far1), its tab taken; an id not on the list refused",
         i1.rc == 0 && pd.join("i1").exists() && i2.rc == 1 && i2.has("hc machine ls 沒有這一台") && !pd.join("i2").exists(),
         &[&i1, &i2],
+    );
+
+    // (#150, t1h C / t10v ③) a listed machine's green marking an action done: the tab it is for and the one who wrote it each
+    // told once (hc send, not only the line on the card); the two the same tab: once
+    for v in ["HC_PEER", "HC_PEER_CI", "KIT_TAB", "KIT_TASKS_HERE"] {
+        t.unenv(v);
+    }
+    t.task_setup();
+    let tc = t.task_dir().join("conf");
+    t.w(&tc.join("office.conf"), "machine=cards1\ntasks=cards1\nci_from=far1\n");
+    t.env("KIT_TASKS_HERE", "1");
+    let wn = json(t.kit_out(&["task", "new", "通知卡", "--json"]).text(), "id");
+    t.env("HC_TERMINAL_ID", "t8");
+    let w1 = t.kit(&["task", "act", &wn, "派給 dev 的事", "--agent", "dev"]);
+    t.env("HC_TERMINAL_ID", "t7");
+    let w2 = t.kit(&["task", "act", &wn, "dev 自己的事", "--agent", "dev"]);
+    t.unenv("HC_TERMINAL_ID");
+    t.unenv("KIT_TASKS_HERE");
+    t.w(&t.task_dir().join("fakehc").join("log"), "");
+    t.hc_on();
+    t.env("HC_PEER", "far1");
+    t.env("KIT_TAB", "far1/t3");
+    let w3 = t.kit(&["event", "ci", &"ab".repeat(20), "ok", "--task", &wn, "--action", "1,2"]);
+    t.hc_off();
+    t.unenv("HC_PEER");
+    t.unenv("KIT_TAB");
+    let sent = t.hc_log();
+    let told = |k: &str, tab: &str| sent.iter().filter(|l| l.starts_with("send") && l.contains(&format!(" {tab} ")) && l.contains(&format!("行動 #{k} 被 far1 的 CI 結果標成做完"))).count();
+    t.check(
+        "HC_PEER: a listed machine's green: the tab an action is for and the one who wrote it each sent one notice, one tab both: one",
+        w1.rc == 0 && w2.rc == 0 && w3.rc == 0 && told("1", "t7") == 1 && told("1", "t8") == 1 && told("2", "t7") == 1 && told("2", "t8") == 0,
+        &[&w1, &w2, &w3, &sent.join("\n")],
     );
 }

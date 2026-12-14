@@ -974,7 +974,8 @@ impl<'a> Run<'a> {
                         let ppl = crate::card::Card::from_bytes(&t, &cd).act_people(n10(k) as i64);
                         for (i, (ag, tb)) in ppl.iter().enumerate() {
                             let nt = if i == 0 { bb!("行動 #", k, " 由 ", peer, " 的 CI（event ci ", first7(&wkey), "）標成做完，通知派給的格和寫的格") } else { B::new() };
-                            self.wake1(ag, tb, &nt, &msg, &bb!("task:", t, ":act:", k, ":cidone:", n(i as i64)))?;
+                            // (t10v ③) the action is done already: a notice not sent is not an error of the event
+                            let _ = self.wake1(ag, tb, &nt, &msg, &bb!("task:", t, ":act:", k, ":cidone:", n(i as i64)));
                         }
                     }
                 }
