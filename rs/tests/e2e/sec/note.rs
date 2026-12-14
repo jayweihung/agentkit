@@ -422,6 +422,14 @@ pub fn run(t: &mut Ctx) {
     for x in ["n2", "n3", "n4", "n5"] {
         k(t, &["pending", "done", x]);
     }
+    // #459: the phone's own signature names, with or without --sign: refused (the phone refuses to sign them too)
+    let r1 = k(t, &["pending", "add", "--no-task", "t", "--keep", "--id", "root-connect", "要你簽：連 root", "--choice", "好", "--sign"]);
+    let r2 = k(t, &["pending", "add", "--no-task", "t", "--keep", "--id", "root-enroll", "要你同意：登錄", "--choice", "好"]);
+    t.check(
+        "pending add (#459): ids root-connect, root-enroll refused",
+        r1.rc == 1 && r1.has("不能拿來掛題") && !pd.join("root-connect").exists() && r2.rc == 1 && r2.has("不能拿來掛題") && !pd.join("root-enroll").exists(),
+        &[&r1, &r2],
+    );
     let dl = conf.join("decisions.log");
     let last = |p: &Path| std::fs::read_to_string(p).unwrap_or_default().lines().last().unwrap_or("").to_string();
     let o = kin_path_out(t, &w, &fh_path, &["pending", "answer", "q1", "正式站", "--json"]);

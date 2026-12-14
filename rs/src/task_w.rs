@@ -1179,6 +1179,10 @@ impl<'a> Run<'a> {
             }
             ch.push("知道了".into());
         }
+        // #459: the phone signs root-connect / root-enroll only from the root screen; a question by that name would get the same signature
+        if matches!(&id[..], b"root-connect" | b"root-enroll") {
+            return die("usage", bb!(id, " 是手機連 root、登錄手機用的簽章名字，不能拿來掛題（--sign 也不行）：換個 --id"));
+        }
         if let Some(pre) = crate::pending::sign_prefixes().iter().find(|x| id.starts_with(x)).filter(|_| !sign) {
             let pre = &pre[..pre.len() - 1];
             let root = if crate::pending::SIGN_BUILTIN.iter().any(|x| x.as_bytes() == bb!(pre, "-")) { B::new() } else { bb!("；", pre, "- 是 root 在 ", crate::pending::SIGN_LIST, " 加的") };
