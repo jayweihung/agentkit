@@ -112,12 +112,13 @@ pub fn guard(args: &[Vec<u8>]) -> Result<(), String> {
     if as_tab && tab.is_empty() {
         return Err(format!("{peer} 叫的 kit 要說是 {peer} 的哪一格（KIT_TAB={tab_pre}<格>）：沒說的不能寫卡、答題"));
     }
-    // (#150, t10v on f90ab023) kit event ci／deploy says a CI run's result and marks the commit's actions done: with ci_from=a,b
-    // in this machine's office.conf, only those machines' calls (its CI's); not set: any, as before
+    // (#150, t10v on f90ab023) kit event ci／deploy says a CI run's result and wakes the tabs waiting on it: with ci_from=a,b in
+    // this machine's office.conf, only those machines' own calls (its CI's; t1h: not one carried by them, relay.<peer>); not
+    // set: any, as before
     if w(0) == "event" && (w(1) == "ci" || w(1) == "deploy") {
         let ci = crate::sh::Sh::new(crate::Kit::from_env().conf).office_get("ci_from");
-        if !ci.trim_ascii().is_empty() && !ci.split(|&c| c == b',').any(|x| x.trim_ascii() == peer.as_bytes()) {
-            return Err(format!("kit event {} 只收 CI 那台發的（office.conf 的 ci_from={}）：{peer} 不在裡面", w(1), String::from_utf8_lossy(ci.trim_ascii())));
+        if !ci.trim_ascii().is_empty() && (carried.is_some() || !ci.split(|&c| c == b',').any(|x| x.trim_ascii() == peer.as_bytes())) {
+            return Err(format!("kit event {} 只收 CI 那台自己發的（office.conf 的 ci_from={}）：{peer} 不在裡面，或是經它轉送的別台", w(1), String::from_utf8_lossy(ci.trim_ascii())));
         }
     }
     if w(0) == "office" && args.iter().any(|a| a == b"--by-owner") {

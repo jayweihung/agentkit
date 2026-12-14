@@ -154,7 +154,7 @@ pub fn run(t: &mut Ctx) {
     t.w(&pc.join("office.conf"), "machine=cards1\ntasks=cards1\n");
     t.check(
         "HC_PEER: ci_from=home: event ci／deploy from far1 refused, event pr taken; ci_from listing far1: taken",
-        c1.rc == 1 && c1.has("只收 CI 那台發的") && c2.rc == 1 && c2.has("只收 CI 那台發的") && !c3.has("只收 CI") && c4.rc == 0,
+        c1.rc == 1 && c1.has("只收 CI 那台自己發的") && c2.rc == 1 && c2.has("只收 CI 那台自己發的") && !c3.has("只收 CI") && c4.rc == 0,
         &[&c1, &c2, &c3, &c4],
     );
     let r1 = t.kit(&["channel", "say", "x", "--file", &lp, "--", "hi"]);
@@ -186,6 +186,13 @@ pub fn run(t: &mut Ctx) {
         x0.rc == 0 && x1.rc == 0 && pd.join("x1").exists() && x4.has("代傳的格") && x2.rc == 1 && x2.has("只能是 far1 的格") && !pd.join("x2").exists() && x3.rc == 1 && !pd.join("x3").exists(),
         &[&x0, &x1, &x4, &x2, &x3],
     );
+    // (#150, t1h on c554af3e) ci_from=far1: a far2 tab far1 carries is not far1's CI
+    t.w(&pc.join("office.conf"), "machine=cards1\ntasks=cards1\nrelay.far1=far2\nci_from=far1\n");
+    t.env("KIT_TAB", "far2/t18");
+    let y1 = t.kit(&["event", "ci", &"cd".repeat(20), "ok"]);
+    t.env("KIT_TAB", "far1/t3");
+    let y2 = t.kit(&["event", "ci", &"cd".repeat(20), "ok"]);
+    t.check("HC_PEER ci_from=far1, relay.far1=far2: event ci of far2/<tab> refused, far1/<tab> taken", y1.rc == 1 && y1.has("經它轉送的別台") && y2.rc == 0, &[&y1, &y2]);
     t.w(&pc.join("office.conf"), "machine=cards1\ntasks=cards1\n");
 
     // a machine core names with _ (core's names: a-z 0-9 - _ .): taken, but its <name>:<path> is not a page (page_arg would read it
