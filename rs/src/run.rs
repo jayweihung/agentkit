@@ -993,6 +993,7 @@ fn open_tab(k: &crate::Kit, tool: &str, agent: &[u8], id: &[u8], rest: &[B]) -> 
             here = d;
         }
     }
+    place_cell(&sh);
     let mut ck = Ck::from_env();
     let Some(ag) = (if new { agent_of(&mut ck, agent) } else { Some(None) }) else { return back_ck(&ck) };
     let acct = ck.wanted().ok();
@@ -1255,6 +1256,52 @@ fn home_move(tool: &str, id: &[u8], here: &[u8], kept: &[u8], rest: &[B]) -> Res
     let made = own_dir(&d)?;
     trust_cell(&d, made);
     Ok(Some((d.clone(), cat(&["kit：這一格開在家目錄（".as_bytes(), here, "），改在 ".as_bytes(), &d, " 開：在家目錄 Claude 開起來會掃整個家目錄（Mac 會跳「想要取用其他 App 的資料」），也不記信任。接回舊對話（--resume）照舊在家目錄".as_bytes()]))))
+}
+/// (#385 行動 68) a cell started in the background (hc run --bg) has no pane: the person never sees it in the left column
+/// (home/t1y 12/14). Put it in the space most of this machine's placed agents are in: the app takes in a terminal labeled
+/// herdr.space. None placed: said, so whoever started it does it.
+fn place_cell(sh: &crate::sh::Sh) {
+    let me = env("HC_TERMINAL_ID");
+    if me.is_empty() || sh.hc_path().is_none() {
+        return;
+    }
+    let get = |j: &[u8], k: &[u8]| -> B {
+        crate::sh::leaves(j).into_iter().find(|(p, _)| p.join(&b'\t') == k).map(|(_, v)| crate::office::unq(&v)).unwrap_or_default()
+    };
+    let (ok, g, _) = sh.hc(&[b"get", &me, b"--json"]);
+    // a sub-agent (parent) shows under its parent; kept or labeled: the app places it already
+    if !ok || get(&g, b"keep") != b"false" || !get(&g, b"parent").is_empty() || !get(&g, b"labels\therdr.space").is_empty() {
+        return;
+    }
+    let (_, o, _) = sh.hc(&[b"ls", b"--json"]);
+    let mut rows: std::collections::BTreeMap<i64, [B; 2]> = std::collections::BTreeMap::new();
+    for (p, v) in crate::sh::leaves(&o) {
+        if p.len() == 3 && p[0] == b"terminals" && matches!(p[2].as_slice(), b"address" | b"where") {
+            rows.entry(crate::awk::num(&p[1]) as i64).or_default()[(p[2] == b"where") as usize] = crate::office::unq(&v);
+        }
+    }
+    // the space: what `where` says before " / " (its tab); the most agents in it, the first on a tie
+    let mut n: Vec<(B, usize, B)> = Vec::new();
+    for [a, w] in rows.into_values() {
+        if a.contains(&b'/') || a == me || w.is_empty() {
+            continue;
+        }
+        let sp = w.windows(3).position(|s| s == b" / ").map_or(w.clone(), |i| w[..i].to_vec());
+        match n.iter_mut().find(|x| x.0 == sp) {
+            Some(x) => x.1 += 1,
+            None => n.push((sp, 1, a)),
+        }
+    }
+    let best = n.iter().enumerate().max_by_key(|(i, x)| (x.1, std::cmp::Reverse(*i))).map(|(_, x)| x);
+    let sid = best.map(|x| get(&sh.hc(&[b"get", &x.2, b"--json"]).1, b"labels\therdr.space")).unwrap_or_default();
+    let (Some(x), false) = (best, sid.is_empty()) else {
+        put(true, "kit：這一格在背景開、沒有分頁，站長在左欄看不到：在 Herdr 開一個分頁跑它，或 hc label <格> herdr.space=<工作區>\n".as_bytes());
+        return;
+    };
+    let lab = cat(&[b"herdr.space=", &sid]);
+    if sh.hc(&[b"label", &me, &lab]).0 {
+        put(true, &cat(&["kit：這一格在背景開、沒有分頁，放進「".as_bytes(), &x.0, "」工作區（站長在左欄看得到）\n".as_bytes()]));
+    }
 }
 /// (#425) kit tab rm ID: the trust trust_cell gave ~/agents/ID taken back (what was there before put back), and kit's record
 /// of making it

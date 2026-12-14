@@ -405,7 +405,38 @@ pub fn run(t: &mut Ctx) {
         l8 == "send --force t9 kit open claude --tab-env HC_TERMINAL_ID -- --resume from-argv-1",
         &[&l8],
     );
-    t.kit(&["tab", "rm", "t7", "t8", "t9"]);
+    // (#385 行動 68) kit open in a terminal with no pane (hc run --bg): put in the space most of this machine's placed
+    // agents are in (the app takes in a terminal labeled herdr.space); kept, or none placed: not labeled (a fake hc)
+    let hp = d.join(format!("hcp-{tag}"));
+    let hq = hp.display().to_string();
+    t.w(&hp.join("hc"), format!("#!/bin/sh\ncase \"$1\" in get) if [ \"$2\" = \"$HC_TERMINAL_ID\" ]; then cat \"{hq}/me\"; else printf '{{\"labels\":{{\"herdr.space\":\"sp-%s\"}}}}' \"$2\"; fi;; ls) cat \"{hq}/ls\";; label) printf \"%s\\n\" \"$*\" >> \"{hq}/log\";; esac\n"));
+    t.run("chmod", &["755", &hp.join("hc").to_string_lossy()]);
+    t.w(&hp.join("ls"), "{\"terminals\":[{\"address\":\"t3\",\"where\":\"別處 / 1\"},{\"address\":\"t4\",\"where\":\"主機 / 1\"},{\"address\":\"m1/t6\",\"where\":\"x / 1\"},{\"address\":\"t5\",\"where\":\"主機 / 2\"},{\"address\":\"pc\"}]}");
+    t.w(&hp.join("log"), "");
+    t.path_first(&[hp.as_path()]);
+    t.env("HC_TERMINAL_ID", "pc");
+    let pc = |t: &mut Ctx, me: &str, tab: &str| -> (Out, String) {
+        t.w(&hp.join("me"), me);
+        t.w(&hp.join("log"), "");
+        let o = dry(t, &["open", "claude", "--tab", tab]);
+        (o, t.read(&hp.join("log")))
+    };
+    let (p1, l1) = pc(t, "{\"keep\":false,\"parent\":null,\"labels\":{}}", "pc1");
+    let (p2, l2) = pc(t, "{\"keep\":true,\"parent\":null,\"labels\":{\"where\":\"主機 / 6\"}}", "pc2");
+    let (p3, l3) = pc(t, "{\"keep\":false,\"parent\":\"t1\",\"labels\":{}}", "pc3");
+    t.w(&hp.join("ls"), "{\"terminals\":[{\"address\":\"pc\"}]}");
+    let (p4, l4) = pc(t, "{\"keep\":false,\"parent\":null,\"labels\":{}}", "pc4");
+    t.unenv("HC_TERMINAL_ID");
+    t.path_first(&[hd.as_path()]);
+    t.check(
+        &format!("{tag}: kit open in a background cell (#385): labeled into the space with the most of this machine's agents; kept or a sub-agent: left; none placed: said"),
+        p1.rc == 0 && l1 == "label pc herdr.space=sp-t4\n" && p1.has("放進「主機」工作區")
+            && p2.rc == 0 && l2.is_empty() && !p2.has("工作區")
+            && p3.rc == 0 && l3.is_empty()
+            && p4.rc == 0 && l4.is_empty() && p4.has("在背景開、沒有分頁"),
+        &[&p1, &p2, &p3, &p4, &l1],
+    );
+    t.kit(&["tab", "rm", "t7", "t8", "t9", "pc1", "pc2", "pc3", "pc4"]);
     home_dir(t, &tb, "sh: ");
     // kit agent NAME delete (kit 0.21.0): the file out of its source; git rm when git has it
     t.w(&s.join("agents/gone.md"), "---\nname: gone\ndescription: g\n---\nx\n");
