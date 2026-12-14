@@ -192,6 +192,15 @@ impl Sh {
             }
         }
     }
+    /// (#492 part 0) the tabs the approvers' list names for WHAT (a card's channel as it is now, or setup), any role but
+    /// server-root (its column is which installs it takes); no list, or none named: none
+    pub(crate) fn approvers_of(&self, what: &[u8]) -> Vec<B> {
+        if what.is_empty() {
+            return Vec::new();
+        }
+        let c = self.chan_to(what); // setup: never moved (chan_now)
+        self.roles().iter().flatten().filter(|r| r.role != b"server-root" && r.may.iter().any(|w| *w == c)).map(|r| r.tab.clone()).collect()
+    }
     /// (#385) A is root's: the role itself, or a tab the approvers' list names server-root
     pub fn root_cell(&self, a: &[u8]) -> bool {
         let a = self.addr_here(a);

@@ -177,7 +177,10 @@ pub fn run(t: &mut Ctx) {
     rr.push(both(t, "t3", &["task", "say", "1", "t6 給過 abcdef1234567890 新頭"]));
     both(t, "t5", &["task", "say", "1", "abcdef1234567890 給過"]);
     both(t, "t3", &["task", "act", "1", "審 abcdef1234567890", "--agent", "t4"]);
+    // (#492 part 0, t1h/t10v) bound as reviewer and given 「審…」: still not a reviewer (a role is for sending, not approving)
+    both(t, "t4", &["tab", "bind", "reviewer"]);
     rr.push(both(t, "t4", &["task", "say", "1", "abcdef1234567890 給過"]));
+    rr.push(both(t, "t6", &["task", "say", "1", "abcdef1234567890 給過"]));
     rr.push(both(t, "t6", &["task", "say", "2", "abcdef1234567890 要改"]));
     let td = rv.join("conf/notes/tasks");
     for i in 1..=2 {
@@ -186,8 +189,9 @@ pub fn run(t: &mut Ctx) {
     let rr = rr.join("\n");
     let ml: Vec<&str> = rr.lines().filter(|l| l.starts_with("1 ") || l.starts_with("2 ")).collect();
     t.check(
-        "reviewer= set: the author's 「t6 給過」 (it the backup too) and another cell's: not a verdict, said why; the cell given 「審…」 here, the reviewer: woken (#152)",
-        rr.lines().filter(|l| l.starts_with("沒記成審查：t3 自己的行動在等這個審查")).count() == 1 && ml.join("\n") == "1 1|ok\n2 1|fail" && rr.lines().any(|l| l == "記下審查：abcdef12 給過 → 叫醒 t3（行動 1）"),
+        "reviewer= set: the author's 「t6 給過」 (it the backup too) and another cell's: not a verdict, said why; a cell bound as reviewer and given 「審…」 here: not either (#492); the reviewer: woken (#152)",
+        rr.lines().filter(|l| l.starts_with("沒記成審查：t3 自己的行動在等這個審查")).count() == 1
+            && rr.lines().any(|l| l.starts_with("沒記成審查：t4") && l.contains("不是審查的格") && l.contains("綁成 reviewer 都不算")) && ml.join("\n") == "1 1|ok\n2 1|fail" && rr.lines().any(|l| l == "記下審查：abcdef12 給過 → 叫醒 t3（行動 1）"),
         &[&rr],
     );
     // (#385, t10v) reviewer= another machine's tab: a tab here with the same name after the / is not it (its 要改 not recorded)
@@ -448,14 +452,15 @@ pub fn run(t: &mut Ctx) {
         "沒記成審查：送審的 m1/t9 跟 m1/t6 是同一個角色（reviewer），要別的角色審".into(),
         format!("沒記成審查：m1/t5 不在核准清單（{}）上", list.display()),
         "沒記成審查：m1/t8 在核准清單上只能核准 qt-app，這件是 setup".into(),
-        "記下審查：abcdef12 給過 → 叫醒 t3（行動 1）".into(),
+        // (#492 part 0) a channel nobody is listed for (jay): a cell given 「審…」 there is not a reviewer either
+        "沒記成審查：t4 不是審查的格（office.conf 的 reviewer=、reviewer.backup=，或核准名單上這個頻道的格；派到「審…」、綁成 reviewer 都不算）".into(),
         "記下審查：abcdef12 要改 → 叫醒 t3（行動 1）".into(),
         "沒記成審查：m1/t7 在行動 1 說過要改，還沒收掉：要它自己說給過".into(),
         "記下審查：bbbbbb12 給過 → 叫醒 t3（行動 1）".into(),
         "記下審查：dddddd12 給過 → 叫醒 t3（行動 1）".into(),
         format!("沒記成審查：讀不到核准清單 {}，也沒有上次的副本：等讀得到再說一次「abcdef1234567890 給過」", list.display()),
     ];
-    t.check("approvers= : who may approve what; not the author's role, not over another's 要改, never server-root (#385)", ap == want, &[&ap.join("\n")]);
+    t.check("approvers= : who may approve what; not the author's role, not over another's 要改, never server-root (#385); not who a 審 is given to (#492)", ap == want, &[&ap.join("\n")]);
 
     // the list's old channel name (channel.X.to=) counts as the new one, as the routing reads it (t10v on 596a2b7)
     fresh(t, &rv);

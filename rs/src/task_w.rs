@@ -3590,6 +3590,11 @@ impl<'a> Run<'a> {
             return (bb!("沒記成審查：經 ", p.as_encoded_bytes(), " 代傳的格（", who.first().map_or(&b""[..], |w| w.as_slice()), "）說的不算審查（核准者要在自己那台或放卡那台說）"), false);
         }
         if !self.reviewer_ok(who, &k, &o) {
+            // (#492) a tab the list names for something else: which (as not_approver says it)
+            let no = self.not_approver(who, &k, &o);
+            if !no.is_empty() {
+                return (bb!("沒記成審查：", no), false);
+            }
             // (#385) which tab said it (a cell on another machine: its address, not only its agent's name), and which of the two
             let tab = who.first().filter(|w| !w.is_empty() && w.as_slice() != speaker);
             let sp = match tab { Some(t) => bb!(t, "（", speaker, "）"), None => speaker.to_vec() };
@@ -3598,7 +3603,7 @@ impl<'a> Run<'a> {
             return (if waits {
                 bb!("沒記成審查：", sp, " 自己的行動在等這個審查（--wait review: 要掛在送審那格的行動上，不是派給審查格的「審…」）")
             } else {
-                bb!("沒記成審查：", sp, " 不是審查的格（office.conf 的 reviewer=、reviewer.backup=、核准名單上這個頻道的 reviewer，或卡上「審…」的行動派給的格）")
+                bb!("沒記成審查：", sp, " 不是審查的格（office.conf 的 reviewer=、reviewer.backup=，或核准名單上這個頻道的格；派到「審…」、綁成 reviewer 都不算）")
             }, false);
         }
         if res == b"ok" {
@@ -3699,7 +3704,7 @@ impl<'a> Run<'a> {
         (m, was == Some(true))
     }
     /// (#152) who may say on the card that review K passed or not, once office.conf names a reviewer: it, reviewer.backup=, or
-    /// a cell given an open action here starting 審 or 再審 (one not waiting review: itself); never the one whose open action
+    /// a tab the approvers' list names for the card's channel (setup for a file's sha256); never the one whose open action
     /// waits for that review (its author, or one passing on another's word). No reviewer= set: anyone, as before.
     fn reviewer_ok(&self, who: &[B], k: &[u8], o: &[(i64, B, B, B)]) -> bool {
         // (#297 action 289, t10v) a tab another machine carried (peer.rs): no review of its counts
@@ -3719,9 +3724,9 @@ impl<'a> Run<'a> {
         let mut ok = vec![rv, self.sh.office_get("reviewer.backup")];
         let tabs: Vec<B> = ok.iter().filter_map(|x| self.atab(x)).collect();
         ok.extend(tabs);
-        // (#385) and the tab the approvers' list names reviewer for this card's channel (qt-app: home/t1y), not only reviewer='s
-        ok.extend(self.sh.listed_in(b"reviewer", &self.chan()));
-        ok.extend(self.task_open().into_iter().filter(|x| !x.2.starts_with(b"review:") && review_ask(&x.3)).map(|x| x.1));
+        // (#385, #492 part 0, t1h/t10v) and the tabs the approvers' list names for this card's channel (a file's sha256: setup), any
+        // role but server-root; never who a 「審…」 action is given to: a role (kit tab bind takes any name) is for sending, not approving
+        ok.extend(self.sh.approvers_of(&if k.len() == 64 { b"setup".to_vec() } else { self.chan() }));
         ok.iter().any(|x| same(x))
     }
     /// (#385) why WHO's pass of K does not count by the list of who may approve what, office.conf approvers=[MACHINE:]FILE, each line
