@@ -1012,6 +1012,17 @@ impl Card {
         (d, o)
     }
 
+    /// (#492 action 17) its open actions waiting for a cell's answer (ask:K, not met): (J, K, since when)
+    pub fn ask_open(&self) -> Vec<(usize, B, f64)> {
+        if self.since.is_empty() || self.st == b"done" {
+            return Vec::new();
+        }
+        (1..=self.ci.len())
+            .filter(|&j| !self.dn.contains_key(&(j as i64)))
+            .filter_map(|j| self.wk.get(&(j as i64)).filter(|k| k.met.is_none() && wkd(&k.key) == b"ask").map(|k| (j, wky(&k.key).to_vec(), k.since)))
+            .collect()
+    }
+
     /// (#365 action 6) its open actions that wait for jay's yes with no question on his list: on:jay-*, or 「等站長」 in its words and
     /// not waiting for an ask: (J, since when, whom its wake goes to)
     pub fn jay_waits(&self) -> Vec<(usize, f64, (B, B))> {
@@ -2736,6 +2747,13 @@ mod t {
         assert!(!is_tab(b"home/jay"));
         assert!(sc(b"home/t2", b"t2"));
         assert!(!sc(b"hometo2", b"t2"));
+    }
+    #[test]
+    fn ask_open_lists_a_cells_answer_not_come() {
+        let c = "100\tnew\tdev\tt2\t卡\tweb\n110\tact\tdev\tt2\t問 t9\t|t2\n120\twait\tdev\tt2\task:home/t9\t1|0\n130\tact\tdev\tt2\t問站長\t|t2\n140\twait\tdev\tt2\tci:abc\t2|0\n";
+        assert_eq!(Card::from_bytes(b"1", c.as_bytes()).ask_open(), vec![(1, b"home/t9".to_vec(), 120.0)]);
+        let c = format!("{c}150\tmet\t\thome/t9\t好\t1|ok\n");
+        assert_eq!(Card::from_bytes(b"1", c.as_bytes()).ask_open(), vec![]);
     }
     #[test]
     fn design() {

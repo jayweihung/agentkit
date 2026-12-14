@@ -428,6 +428,18 @@ fn jay_wait(r: &Run, v: Vec<(B, usize, f64, (B, B))>) {
     tell_once(r, "jay-wait", v, "巡邏：這些行動在等站長，可是沒有掛題，他的清單上看不到：", "。要他答就 kit pending add \"要你同意：…\" --task <卡>，行動改 --wait ask:<題>；不用等他就改等別的，只提醒這一次");
 }
 
+/// (#492 action 17) an action waiting 6 hours (KIT_ASK_CELL, seconds) for a cell's answer (ask:<格>, not a question on jay's list):
+/// that cell told once, with the line to type; a word without --answers does not meet the wait (9 stuck on 12/14 that way)
+fn ask_cell(r: &Run, v: Vec<(B, usize, B, f64)>) {
+    let (now, age) = (r.sh.now() as f64, num_env("KIT_ASK_CELL", 21600) as f64);
+    let v: Vec<(B, B, (B, B))> = v
+        .into_iter()
+        .filter(|x| now - x.3 >= age && !x.2.is_empty() && !r.pd.join(s(&x.2)).is_file())
+        .map(|x| (bb!(x.0, ":", x.1.to_string(), ":", x.2), bb!("#", x.0, " 行動 ", x.1.to_string(), "（kit task say ", x.0, " --kind reply --answers ", x.1.to_string(), " \"…\"）"), (x.2.clone(), x.2)))
+        .collect();
+    tell_once(r, "ask-cell", v, "巡邏：這些行動在等你回，等了 6 小時以上：", "。照括號裡那行回才算回到（只回進度、沒加 --answers 的不算）；回不了就在卡上說為什麼，只提醒這一次");
+}
+
 /// (#371) a card many work on (more than 3 on it, or 8 actions) with no page: its taker told once a day to pin a design on it
 fn no_design(r: &Run, v: Vec<(B, (B, B))>) {
     let day = n(r.sh.now() / 86400);
@@ -707,6 +719,7 @@ pub fn patrol_main(args: &[B]) -> i32 {
         on_stale(&r, k.on_alone(None));
         ask_left(&r, k.ask_left());
         jay_wait(&r, k.jay_waits());
+        ask_cell(&r, k.ask_open());
         no_design(&r, k.no_design());
         act_stale(&r, &k);
     }
