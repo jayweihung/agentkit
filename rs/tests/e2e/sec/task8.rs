@@ -252,6 +252,23 @@ pub fn run(t: &mut Ctx) {
     let l2 = t.kit2(&["pending", "recheck", "re433d", "--for", "10"]);
     let s7 = format!("{}|{}|{}|{}|{}|{}", l1.rc, l1.out.trim(), still, l2.rc, l2.out.trim(), pd.join(".recheck-re433d").exists());
     t.check("pending recheck --for: one loop per question (a live lock: not run; a past one: runs); answered meanwhile: stops, lock gone (#433)", s7 == "0|re433d 已經有一支在重查|true|0|re433d 已經答掉了，不再查|false", &[&s7]);
+    // #433: one he signs: recheck runs its check and keeps the progress, never answers it (he signs himself)
+    let f8 = x.tk.join("key433-flag");
+    t.kit(&["pending", "add", "--by-hand", "t", "--no-task", "t", "要你簽：三把金鑰", "--id", "key-re433", "--keep", "--sign", "--check", &format!("test -f '{}' && exit 0; echo 2/3 已到; exit 10", f8.display())]);
+    t.env("KIT_RECHECK_EVERY", "1");
+    let k1 = t.kit2(&["pending", "recheck", "key-re433"]);
+    let res = |t: &mut Ctx| jp(&t.kit_out(&["pending", "--json"])).at("pending").arr().iter().filter(|p| p.at("id").is_s("key-re433")).map(|p| format!("{}:{}", repr(p.at("check_result.state")), repr(p.at("check_result.why")))).collect::<Vec<_>>().join(",");
+    let p1 = res(t);
+    t.w(&f8, "");
+    let k2 = t.kit2(&["pending", "recheck", "key-re433"]);
+    let p2 = res(t);
+    t.kit(&["pending", "done", "key-re433"]);
+    let s8 = format!("{}|{}|{}|{}|{}|{}", k1.rc, k1.err.trim(), p1, k2.rc, k2.out.trim(), p2);
+    t.check(
+        "pending recheck on one he signs: its check run, progress kept (partial, then ok), never answered: the question stays (#433)",
+        s8 == "1|kit: 還沒好：2/3 已到|'partial':'2/3 已到'|0|key-re433 檢查過了：要站長自己簽章才收，沒替他答|'ok':None",
+        &[&s8],
+    );
     t.check("pending recheck: the check run now; not yet: 1 with why; passed: answered from check, 0, the question gone (#433)", s5 == "1|kit: 還沒好：還沒收到|0|re433 檢查過了（做好了）：當成站長答「做好了」|false", &[&s5]);
     t.check(
         "pending add --step/--copy/--note/--open/--check: steps and check in its JSON, 做好了 its choice (要你做／請你 too, not one with choices); 做好了 checked first: refused with why while not done; the patrol runs the check: passed, answered 做好了 from check, the waiting action woken; pending done (taken back, not answered) does not wake: still waiting (#198; 0.32.40)",

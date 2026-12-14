@@ -674,8 +674,8 @@ pub fn recheck_main(args: &[B]) -> i32 {
         put(true, &bb!("kit: 沒有 ", id, " 這題（答過了或題名打錯）\n"));
         return 1;
     };
-    if p.check.is_empty() || p.sign {
-        put(true, &bb!("kit: ", id, if p.sign { " 要站長簽章，不自動答" } else { " 沒有 --check，沒東西可查" }, "\n"));
+    if p.check.is_empty() {
+        put(true, &bb!("kit: ", id, " 沒有 --check，沒東西可查\n"));
         return 1;
     }
     let every = { let e = env("KIT_RECHECK_EVERY"); if digits(&e) { n10(&e).max(1) } else { 5 } };
@@ -691,7 +691,13 @@ pub fn recheck_main(args: &[B]) -> i32 {
         let _ = std::fs::write(&lock, end.to_string());
     }
     let rc = loop {
-        match patrol::check_answer(&mut r, &p) {
+        // (#433) one he signs: its check run and its progress (check_result) kept, never answered: he still signs it himself
+        let got = if p.sign { crate::pend_ans::pend_check(&r, &p).map(|_| B::new()) } else { patrol::check_answer(&mut r, &p) };
+        match got {
+            Ok(_) if p.sign => {
+                put(false, &bb!(id, " 檢查過了：要站長自己簽章才收，沒替他答\n"));
+                break 0;
+            }
             Ok(w) => {
                 put(false, &bb!(id, " 檢查過了（", w, "）：當成站長答「做好了」\n"));
                 break 0;
