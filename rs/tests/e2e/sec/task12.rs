@@ -394,6 +394,26 @@ pub fn run(t: &mut Ctx) {
         &[&eo1, &eo0],
     );
 
+    // ---------- #478 (站長 12/14 不要多繞一手): the boss can't give itself the checking or closing of a card another cell took ----------
+    sub(t, &x, &c63, &w63, false);
+    t.path_first(&[&e63.join("bin")]);
+    t.w(&c63.join("tabs").join("t3").join("tab.tsv"), "agent\tboss\n");
+    t.w(&c63.join("tabs").join("t1").join("tab.tsv"), "agent\tmac-main\n");
+    kt(t, "t3", &["task", "new", "接回修好"]);
+    kt(t, "t1", &["task", "take", "1"]);
+    let mut b = Buf::default();
+    for (who, to, what) in [("t3", "t3", "照 verify 收卡"), ("t3", "boss", "驗過了就收"), ("t3", "t3", "巡邏看它有沒有卡住"), ("t1", "t1", "驗過收卡")] {
+        let o = kt(t, who, &["task", "act", "1", what, "--agent", to]);
+        b.s(&format!("{who} {what} rc={}", o.rc));
+        if o.rc != 0 {
+            b.o(&o);
+        }
+    }
+    back(t, &x);
+    let eb1 = b.get();
+    let eb0 = "t3 照 verify 收卡 rc=1\nkit: 任務 #1 已經有負責的格（t1）：驗證和收卡由它自己做（站長 12/14：不要多繞一手），不用給自己加這項；它卡住了再找它\nt3 驗過了就收 rc=1\nkit: 任務 #1 已經有負責的格（t1）：驗證和收卡由它自己做（站長 12/14：不要多繞一手），不用給自己加這項；它卡住了再找它\nt3 巡邏看它有沒有卡住 rc=0\nt1 驗過收卡 rc=0";
+    t.check("the boss giving itself 驗 / 收卡 on a card t1 took: refused, the taker named; its other acts and the taker's own: kept (#478)", eb1 == eb0, &[&eb1, eb0]);
+
     // ---------- #152 action 54 (kit-rs): --wait ci:next@<repo>: met by the next ci result kit event gives with --repo <repo> ----------
     reset();
     sub(t, &x, &ac, &aw, false);

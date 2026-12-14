@@ -1878,6 +1878,21 @@ impl<'a> Run<'a> {
             Err(h) => die("usage", bb!("叫不到 ", x, "：這台的 hc 沒有這一格", h, "（別台的格子寫 機器/格子）")),
         }
     }
+    /// boss_hop_or_die TO TEXT : the boss giving itself the checking or closing of a card another cell took is the
+    /// detour jay said no to (12/14「不要多繞一手 除非找不到人」, #478: boss gave itself 照 verify 收卡 after t6q5's fix):
+    /// refused, the taker does it
+    fn boss_hop_or_die(&self, to: &[u8], tx: &[u8]) -> R<()> {
+        let has = |h: &[u8], n: &str| h.windows(n.len()).any(|w| w == n.as_bytes());
+        let mine = !self.htab.is_empty() && (to == self.htab.as_slice() || to.ends_with(&bb!("/", self.htab)));
+        if self.hagent != b"boss" || !(mine || to == b"boss") || !["驗", "收卡", "結案", "verify"].iter().any(|w| has(tx, w)) {
+            return Ok(());
+        }
+        let other: Vec<B> = self.takers().into_iter().filter(|(t, a)| a != b"boss" && t != &self.htab).map(|(t, a)| if t.is_empty() { a } else { t }).collect();
+        if other.is_empty() {
+            return Ok(());
+        }
+        die("usage", bb!("任務 #", self.tn, " 已經有負責的格（", other.join("、".as_bytes()), "）：驗證和收卡由它自己做（站長 12/14：不要多繞一手），不用給自己加這項；它卡住了再找它"))
+    }
     fn who_or_die(x: &[u8]) -> R<()> {
         if Self::task_who(x) {
             Ok(())
@@ -4072,6 +4087,7 @@ impl<'a> Run<'a> {
         let to = self.to.clone();
         if !to.is_empty() {
             self.owner_or_die(&to)?;
+            self.boss_hop_or_die(&to, &tx)?;
             Self::who_or_die(&to)?;
             self.reach_or_die(&to, false)?;
             self.shell_or_die(&to)?;
