@@ -2189,7 +2189,7 @@ impl<'a> Run<'a> {
         let hit = |x: &[u8], k2: &[u8], k3: &[u8]| {
             let c = x.iter().position(|&c| c == b':').unwrap_or(x.len());
             let (kd, y) = (&x[..c], if c < x.len() { &x[c + 1..] } else { &x[..0] });
-            k2 == kd && if matches!(kd, b"ci" | b"scratch" | b"review") { crate::awk::index(k3, y) == 1 || crate::awk::index(y, k3) == 1 } else { k3 == y }
+            k2 == kd && if matches!(kd, b"ci" | b"scratch" | b"review") { crate::awk::sha_hit(kd, y, k3) } else { k3 == y }
         };
         let e = std::fs::read(&ev).unwrap_or_default();
         let mut o = Vec::new();
@@ -3488,7 +3488,7 @@ impl<'a> Run<'a> {
         let mut m = bb!("記下審查：", &k[..k.len().min(8)], " ", if res == b"ok" { "給過" } else { "要改" }, " → 叫醒 ", w.join("、".as_bytes()));
         if res != b"ok" {
             // (#305) a 要改 read wrong: what puts it right
-            m.extend_from_slice(&bb!("\n（讀錯了、其實給過：被叫醒的格重新 kit task act ", self.tn, " <行動> --wait review:", &k[..k.len().min(8)], "，審查的格再說一次「", say_cut(&k), " 給過」）"));
+            m.extend_from_slice(&bb!("\n（讀錯了、其實給過：被叫醒的格重新 kit task act ", self.tn, " <行動> --wait review:", k, "，審查的格再說一次「", say_cut(&k), " 給過」）"));
         }
         (m, false)
     }
@@ -3562,7 +3562,7 @@ impl<'a> Run<'a> {
             if k0.len() == 64 {
                 bb!("審的是現在這版：看過再說「", say_cut(k0), " 給過」；給過的那版才對：送審的格把檔案弄回那版重送（kit task act ", self.tn, " ", j, " --wait review:<檔>）")
             } else {
-                bb!("審的是 ", k8, "：看過再說「", k8, " 給過」；要審的其實是 ", g8, "：送審的格重送（kit task act ", self.tn, " ", j, " --wait review:", g8, "）")
+                bb!("審的是 ", k8, "：看過再說「", k8, " 給過」；要審的其實是 ", g8, "：送審的格重送（kit task act ", self.tn, " ", j, " --wait review:", if g.len() == 40 { g.to_vec() } else { bb!("<", g8, " 的完整 sha>") }, "）")
             }
         );
         (m, was == Some(true))
@@ -5022,6 +5022,11 @@ impl<'a> Run<'a> {
         self.wkind = w[..c].to_vec();
         let key = w[c + 1..].to_vec();
         self.wait_key(&key)?;
+        // (#150 action 31, t10v, t1h) a review waited for by its whole sha (an 8-long prefix is made to collide in minutes); kit
+        // event review still takes a short one, for the old short waits on the cards
+        if self.wkind == b"review" && self.wkey.len() != 40 && self.wkey.len() != 64 {
+            return die("usage", bb!("--wait review: 要完整的 sha（commit 40 位：git rev-parse HEAD；或檔案路徑、檔案的整串 sha256 64 位）：", key));
+        }
         let e = self.eta.clone();
         self.weta = if e.is_empty() {
             match self.wkind.as_slice() {
@@ -5277,7 +5282,7 @@ impl<'a> Run<'a> {
         let (mut r, mut t) = (B::new(), B::new());
         for l in lines(&e) {
             let f: Vec<&[u8]> = l.split(|&c| c == b'\t').collect();
-            if fd(&f, 1) == self.wkind.as_slice() && (crate::awk::index(fd(&f, 2), &self.wkey) == 1 || crate::awk::index(&self.wkey, fd(&f, 2)) == 1) {
+            if fd(&f, 1) == self.wkind.as_slice() && crate::awk::sha_hit(&self.wkind, &self.wkey, fd(&f, 2)) {
                 r = fd(&f, 3).to_vec();
                 t = fd(&f, 0).to_vec();
             }

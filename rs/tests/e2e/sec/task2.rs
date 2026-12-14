@@ -459,12 +459,12 @@ fn sh(t: &mut Ctx, x: &Tk) {
     kt(t, "t6", &["pending", "add", "--no-task", "t", "--keep", "--id", "q9", "要不要上線"]);
     tt(t, "t6", &["act", &e, "等回答", "--wait", "ask:q9"]);
     tt(t, "t6", &["act", &e, "等 qa 看完"]);
-    tt(t, "t6", &["act", &e, "審查過了就發", "--wait", "review:ABCDEF1234567", "--eta", "30"]);
+    tt(t, "t6", &["act", &e, "審查過了就發", "--wait", &format!("review:ABCDEF1234567{}", "0".repeat(27)), "--eta", "30"]);
     let ws = kind_lines(&ce, "wait").iter().map(|l| cut(l, &[5])).collect::<Vec<_>>().join("\n");
     let wd = waits(&ce, false).join("\n");
     t.check(
         "task act --wait: a wait line (text kind:key, a sha in lowercase; extra k|eta: ci 40 minutes, --eta, ask none); K --wait on one there",
-        jp(&o1).is(&format!(r#"{{"id":{e},"k":1}}"#)) && o3.text() == format!("任務 #{e} 的行動 #2 等 pr:5550，預計 5 分鐘內") && ws == "ci:34f3ac7deadbeef\npr:5550\nask:q9\nreview:abcdef1234567" && wd == "1:2400\n2:300\n3:none\n5:1800",
+        jp(&o1).is(&format!(r#"{{"id":{e},"k":1}}"#)) && o3.text() == format!("任務 #{e} 的行動 #2 等 pr:5550，預計 5 分鐘內") && ws == format!("ci:34f3ac7deadbeef\npr:5550\nask:q9\nreview:abcdef1234567{}", "0".repeat(27)) && wd == "1:2400\n2:300\n3:none\n5:1800",
         &[&o1, &o3, &ws, &wd],
     );
     let out = tko(t, &["show", &e, "--json"]);
@@ -572,11 +572,11 @@ fn sh(t: &mut Ctx, x: &Tk) {
         &[&out, &met, &l.join("\n")],
     );
     t.hc_on();
-    let o1 = t.kit(&["event", "review", "abcdef1", "ok"]);
+    let o1 = t.kit(&["event", "review", &format!("abcdef1234567{}", "0".repeat(27)), "ok"]);
     t.hc_off();
     let o2 = t.kit_out(&["event", "pr", "9999", "merged", "--json"]);
     t.check(
-        "event: a shorter sha meets a longer wait (prefix either way); no match: kept, matched []",
+        "event: a review wait met by its whole sha (#150-31; ci: prefix either way); no match: kept, matched []",
         o1.text() == format!("記下事件：review abcdef1 綠\n  任務 #{e} 行動 #5（ci6）：審查過了就發（送給 t6）") && jp(&o2).at("matched").is("[]") && cut(&last_line(&evf), &[2, 3]) == "pr\t9999",
         &[&o1, &o2],
     );
@@ -999,13 +999,13 @@ fn ps(t: &mut Ctx, x: &Tk) {
     kt(t, "t6", &["pending", "add", "--no-task", "t", "--keep", "--id", "q9", "要不要上線"]);
     tk(t, &["act", &e, "等回答", "--wait", "ask:q9"]);
     tk(t, &["act", &e, "等 qa 看完"]);
-    tk(t, &["act", &e, "審查過了就發", "--wait", "review:ABCDEF1234567", "--eta", "30"]);
+    tk(t, &["act", &e, "審查過了就發", "--wait", &format!("review:ABCDEF1234567{}", "0".repeat(27)), "--eta", "30"]);
     let o3 = tk(t, &["stopcheck"]);
     t.unenv("HC_TERMINAL_ID");
     let wl = ps_waits(&ce, usize::MAX);
     t.check(
         "task act --wait: a wait line (a sha in lowercase; eta: ci 40 minutes, --eta, ask none); K --wait on one there; stopcheck: a wait still to come does not block, 等 without --wait: told",
-        j1.at("k").is_n(1.0) && o2.text() == format!("任務 #{e} 的行動 #2 等 pr:5550，預計 5 分鐘內") && wl == "ci:34f3ac7deadbeef 1:2400,pr:5550 2:300,ask:q9 3:none,review:abcdef1234567 5:1800" && o3.text() == format!("任務 #{e} 還有：行動 #4 等 qa 看完（要等什麼就用 kit task act {e} 4 --wait 種類:鍵 記下來，到了會叫醒你）"),
+        j1.at("k").is_n(1.0) && o2.text() == format!("任務 #{e} 的行動 #2 等 pr:5550，預計 5 分鐘內") && wl == format!("ci:34f3ac7deadbeef 1:2400,pr:5550 2:300,ask:q9 3:none,review:abcdef1234567{} 5:1800", "0".repeat(27)) && o3.text() == format!("任務 #{e} 還有：行動 #4 等 qa 看完（要等什麼就用 kit task act {e} 4 --wait 種類:鍵 記下來，到了會叫醒你）"),
         &[&o2, &wl, &o3],
     );
     let j = show(t, &e);
@@ -1074,7 +1074,7 @@ fn ps(t: &mut Ctx, x: &Tk) {
     x.log_clear();
     t.hc_on();
     let j = jp(&t.kit_out(&["event", "ci", "34F3AC7DEADBEEF0011", "ok", "--note", "全綠", "--json"]));
-    let o2 = t.kit(&["event", "review", "abcdef1", "ok"]);
+    let o2 = t.kit(&["event", "review", &format!("abcdef1234567{}", "0".repeat(27)), "ok"]);
     t.hc_off();
     let j3 = jp(&t.kit_out(&["event", "pr", "9999", "merged", "--json"]));
     let el = file_lines(&evf);
@@ -1082,7 +1082,7 @@ fn ps(t: &mut Ctx, x: &Tk) {
     let l = t.hc_log().join("\n");
     let m = j.at("matched");
     t.check(
-        "event: kept, the wait met (a met line, a notice), woken; a shorter sha meets a longer wait; no match: matched []",
+        "event: kept, the wait met (a met line, a notice), woken; a longer sha meets a shorter ci wait, a review wait its whole sha (#150-31); no match: matched []",
         j.at("key").is_s("34f3ac7deadbeef0011")
             && m.arr().len() == 1
             && m.at("0.id").is_n(e.parse().unwrap_or(0.0))

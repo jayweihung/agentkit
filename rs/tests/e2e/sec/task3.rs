@@ -332,15 +332,16 @@ fn sh(t: &mut Ctx, x: &Tk) {
             && o5.rc != 0,
         &[&o1, &format!("{o2:?}"), &o3, &o4, &o5],
     );
-    tt(t, "t7", &["act", &v, "等審查", "--wait", "review:abcdef12"]);
-    tk(t, &["set", &v, "live", "abcdef12"]);
-    t.kit(&["event", "review", "abcdef12", "ok"]);
+    let a = format!("abcdef12{}", "0".repeat(32)); // (#150-31: a review waited for by its whole sha)
+    tt(t, "t7", &["act", &v, "等審查", "--wait", &format!("review:{a}")]);
+    tk(t, &["set", &v, "live", &a]);
+    t.kit(&["event", "review", &a, "ok"]);
     let o1 = show(t, &v);
     let s = o1.at("shas");
     let same: Vec<bool> = s.at("live").arr().iter().filter(|l| l.at("machine").is_s(&hn)).map(|l| l.at("same").t()).collect();
     t.check(
         "task act --wait review:<sha>: the sha sent; kit event review <sha> ok: the sha reviewed (no tree when git here does not know it: the shas compared)",
-        s.at("sent").is_s("abcdef12") && s.at("sent_tree").null() && s.at("reviewed").is_s("abcdef12") && s.at("ok").t() && same == [true],
+        s.at("sent").is_s(&a) && s.at("sent_tree").null() && s.at("reviewed").is_s(&a) && s.at("ok").t() && same == [true],
         &[&format!("{s:?}")],
     );
     tt(t, "t7", &["meet", &v, "--with", "dev,qa", "A 還是 B？"]);

@@ -103,6 +103,16 @@ pub fn index(s: &[u8], t: &[u8]) -> usize {
     s.windows(t.len()).position(|w| w == t).map_or(0, |p| p + 1)
 }
 
+/// A ci, scratch or review wait W met by an event's sha E: ci and scratch either a prefix of the other; review the whole sha
+/// equal (#150 action 31, t10v: an 8-long prefix is made to collide in minutes), an old short wait the event that starts with it.
+pub fn sha_hit(kd: &[u8], w: &[u8], e: &[u8]) -> bool {
+    if kd == b"review" {
+        w == e || (w.len() < 40 && index(e, w) == 1)
+    } else {
+        index(w, e) == 1 || index(e, w) == 1
+    }
+}
+
 pub fn starts(s: &[u8], t: &[u8]) -> bool {
     s.starts_with(t)
 }

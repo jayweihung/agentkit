@@ -68,11 +68,12 @@ pub fn run(t: &mut Ctx) {
     kt(t, "t1", &["task", "take", "1"]);
     kt(t, "t1", &["task", "take", "2"]);
     kt(t, "t1", &["task", "take", "1", "--off"]);
-    kt(t, "t2", &["task", "act", "2", "審", "--wait", "review:abcdef1"]);
+    let rk = format!("abcdef1{}", "0".repeat(33)); // (#150-31: a review waited for by its whole sha)
+    kt(t, "t2", &["task", "act", "2", "審", "--wait", &format!("review:{rk}")]);
     kt(t, "t2", &["task", "act", "2", "等綠", "--wait", "ci:bcdef12"]);
     kt(t, "t3", &["task", "act", "2", "t3 寫的"]);
     kt(t, "t1", &["task", "act", "2", "3", "done", "--proof", "測過 #2"]);
-    t.kit(&["event", "review", "abcdef1", "ok"]);
+    t.kit(&["event", "review", &rk, "ok"]);
     t.kit(&["event", "ci", "bcdef12", "ok"]);
     kt(t, "t1", &["task", "done", "2", "下次早點", "--proof", "測過 #2", "--all"]);
     back(t, &x);
@@ -710,7 +711,7 @@ pub fn run(t: &mut Ctx) {
 
     // ---------- #385: the same review of the same cell asked once; the one asked does not wait for its own verdict ----------
     kt(t, "t3", &["task", "new", "送審一次"]);
-    let sha = "abcdef1234567";
+    let sha = format!("abcdef1234567{}", "0".repeat(27)); // (#150-31: a review waited for by its whole sha)
     kt(t, "t3", &["task", "act", "2", "改好", "--wait", &format!("review:{sha}")]);
     sends(t);
     let r1 = kt(t, "t3", &["task", "act", "2", &format!("審 {sha}：第一次"), "--agent", "t30", "--wait", &format!("review:{sha}")]);

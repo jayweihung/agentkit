@@ -985,7 +985,8 @@ pub fn run(t: &mut Ctx) {
     let rb = new_id(t, &["再送審二"]);
     at_hc(t, "t8", &["task", "act", &rb, "改好送審"]);
     at_hc(t, "t8", &["task", "act", &rb, &format!("審 {v1}：看看"), "--agent", "dev"]);
-    at_hc(t, "t8", &["task", "act", &rb, "1", "--wait", &format!("review:{}", &v1[..7])]);
+    // (#150-31: kit takes only the whole sha now; a wait on 7 letters is a card an older kit wrote)
+    append(&x.card(&rb), format!("{}\twait\t\tt8\treview:{}\t1|\n", now(), &v1[..7]).as_bytes());
     at_hc(t, "t8", &["task", "act", &rb, "1", "--wait", &format!("review:{v2}")]);
     let b2 = tk(t, &["show", &rb, "--act", "2"]);
     let be = t.kit(&["event", "review", &v2, "ok"]);

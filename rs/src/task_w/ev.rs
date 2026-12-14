@@ -180,10 +180,10 @@ fn card_done(d: &[u8]) -> bool {
     dn
 }
 
-/// a key KIND waits for, met by Y (ci, scratch, review: either one a prefix of the other)
+/// a key X KIND waits for, met by Y (ci, scratch: either one a prefix of the other; review: awk::sha_hit)
 fn key_is(kd: &[u8], x: &[u8], y: &[u8]) -> bool {
     if matches!(kd, b"ci" | b"scratch" | b"review") {
-        crate::awk::index(x, y) == 1 || crate::awk::index(y, x) == 1
+        crate::awk::sha_hit(kd, x, y)
     } else {
         x == y
     }
