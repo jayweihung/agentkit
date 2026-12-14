@@ -513,6 +513,17 @@ pub fn run(t: &mut Ctx) {
         evb.has("沒送到 t21") && !to(&sb, "t3", "又一件沒人接的"),
         &[&evb, &sb],
     );
+    kt(t, "t3", &["task", "say", "1", "問一下"]);
+    sends(t);
+    kt(t, "t30", &["task", "say", "1", "回你", "--kind", "reply"]);
+    let sr1 = sends(t);
+    kt(t, "t30", &["task", "say", "1", "另一件公告", "--kind", "reply"]);
+    let sr2 = sends(t);
+    t.check(
+        "#150: a word on the card goes to the last one who spoke there, only while this tab has not answered it yet",
+        to(&sr1, "t3", "回你") && !to(&sr2, "t3", "另一件公告"),
+        &[&sr1, &sr2],
+    );
     let o1 = kt(t, "t3", &["task", "say", "1", "給舊格", "--to", "t20"]);
     let s2 = sends(t);
     let o2 = kt(t, "t3", &["task", "say", "1", "給沒人接的", "--to", "t21"]);

@@ -3152,12 +3152,21 @@ impl<'a> Run<'a> {
             if to.is_empty() && kx == b"reply" && !tx.starts_with("巡邏：".as_bytes()) {
                 // the one who said something last on the card (not this tab)
                 let d = self.data();
-                let mut w: Option<(B, B)> = None;
+                let (mut w, mut mine): (Option<(B, B)>, usize) = (None, 0);
                 for l in lines(&d) {
                     let (f, ok) = fields(l);
-                    if ok && (f[1] == b"reply" || f[1] == b"fyi") && !(!self.htab.is_empty() && f[3] == self.htab.as_slice()) && !(self.htab.is_empty() && !self.hagent.is_empty() && f[2] == self.hagent.as_slice()) {
-                        w = Some((f[3].to_vec(), f[2].to_vec()));
+                    if ok && (f[1] == b"reply" || f[1] == b"fyi") {
+                        if (!self.htab.is_empty() && f[3] == self.htab.as_slice()) || (self.htab.is_empty() && !self.hagent.is_empty() && f[2] == self.hagent.as_slice()) {
+                            mine += 1;
+                        } else {
+                            (w, mine) = (Some((f[3].to_vec(), f[2].to_vec())), 0);
+                        }
                     }
+                }
+                // (#150, 12/14 #276: a reviewer of a setup there hours before got a page meant for the card) one this tab
+                // answered already (it spoke after it, before this word) is not told again
+                if mine > 1 {
+                    w = None;
                 }
                 let (wt, wa) = w.unwrap_or_default();
                 let t = if !wt.is_empty() { Some(wt) } else if !wa.is_empty() { self.atab(&wa) } else { None };
