@@ -285,6 +285,12 @@ fn answer(r: &mut Run, sm: bool, a: &[B]) -> R<()> {
             return die("check-failed", bb!("還沒好：", why, "（題目留著，好了再按一次）"));
         }
     }
+    // (#492) the question taken first, by a rename: two cells' patrols answering its default at once (#295: two decisions, two
+    // cards its actions moved to), or a tap and a patrol: only the one that took it goes on
+    let mine = r.pd.join(p(&bb!(".taking-", id)));
+    if std::fs::rename(r.pd.join(p(&id)), &mine).is_err() {
+        return die("not_found", bb!(id, " 剛剛已經有人答了（打 kit pending 看還有哪些）"));
+    }
     if on {
         // (#300) jay's answer: a decision on the card (the default when no one answered in time: so marked; kit's own check
         // that a thing is done: not his)
@@ -304,6 +310,7 @@ fn answer(r: &mut Run, sm: bool, a: &[B]) -> R<()> {
     l.extend_from_slice(&if sig.is_empty() { b"\t\t".to_vec() } else { bb!("\t", tn, "\t", sig) });
     l.extend_from_slice(&bb!("\t", pfrom, "\t", r.htab, "\n"));
     if !append(&decisions(r), &l) {
+        let _ = std::fs::rename(&mine, r.pd.join(p(&id))); // (not answered: the question back)
         return die("no-write", bb!("寫不進 ", decisions(r)));
     }
     let mut sent = false;
@@ -331,12 +338,12 @@ fn answer(r: &mut Run, sm: bool, a: &[B]) -> R<()> {
                 let _ = std::fs::remove_file(e.path());
             }
         }
-        let d = std::fs::read(r.pd.join(p(&id)));
+        let d = std::fs::read(&mine);
         if std::fs::write(ad.join(p(&id)), bb!(at, "\n", text, "\n", d.as_deref().unwrap_or_default())).is_ok() && d.is_ok() {
             undo_at = Some(n10(&at) + PEND_UNDO);
         }
     }
-    if rm_f(&r.pd.join(p(&id))).is_err() {
+    if rm_f(&mine).is_err() {
         return die("no-write", bb!("寫不進 ", r.pd.as_os_str().as_encoded_bytes()));
     }
     // an action waiting on it (--wait ask:ID): woken
@@ -491,16 +498,18 @@ fn pure_wait(t: &[u8], w: &[u8], id: &[u8]) -> bool {
     let close = ask && has("收卡");
     // (the words, 過了收卡 / 就收卡 taken out: one more thing to do if ， ； 就 or 再 is left; in （…） or (…), a thing to do too)
     let u = String::from_utf8_lossy(t).replace("，過了收卡", "").replace("過了收卡", "").replace("就收卡", "");
-    let (mut br, mut d) = (String::new(), 0);
+    let (mut br, mut out, mut d) = (String::new(), String::new(), 0);
     for c in u.chars() {
         match c {
             '（' | '(' => d += 1,
             '）' | ')' if d > 0 => d -= 1,
             _ if d > 0 => br.push(c),
-            _ => {}
+            _ => out.push(c),
         }
     }
-    let more = ['，', '；', '就', '再'].iter().any(|&c| u.contains(c))
+    // (#295: 「…回了就收卡（預設通過，24 小時）」 was moved) a ， in brackets is no next step; ； 就 再 there still are
+    let more = ['，', '；', '就', '再'].iter().any(|&c| out.contains(c))
+        || ['；', '就', '再'].iter().any(|&c| br.contains(c))
         || ["合", "推", "刪", "收回", "上線", "部署", "發", "改", "寫", "做", "跑", "送", "裝", "開"].iter().any(|x| br.contains(x));
     (st("等") || close) && !has("後") && !has("：") && !has(":") && !more && if ask { has("驗收") || st("等站長") || st("等jay") || st("等 jay") } else { w.is_empty() && has("驗收") }
 }
@@ -845,6 +854,8 @@ mod t {
             // (#456) 「…答了就收卡」 waiting for this question: done with the card; with more to do, or not this question: moved
             ("站長驗收題答了就收卡（24h 沒按算通過）", "ask:v1", true), ("站長驗收題答了就收卡，再發版", "ask:v1", false),
             ("站長驗收題答了就收卡", "ask:v2", false), ("站長驗收題答了就收卡（然後推 tag）", "ask:v1", false),
+            // (#295) a ， in brackets only
+            ("驗收題 v1 回了就收卡（預設通過，24 小時）", "ask:v1", true), ("等站長驗收（看完，再說）", "ask:v1", false),
         ] {
             assert_eq!(pure_wait(t.as_bytes(), w.as_bytes(), b"v1"), done, "{t} {w}");
         }
