@@ -881,6 +881,24 @@ impl Card {
         Some((self.ch.clone(), v))
     }
 
+    /// (#492) whom a word on the card goes to when it names no one: of the tabs that took it, the first (the one it is
+    /// with), each an open action is for, and each that said or took something on it since NOW-1 day (kit's notices not
+    /// counted). One that took it once, did its part and left the card is not told again.
+    pub fn say_to(&self, now: i64) -> Vec<(B, B)> {
+        let Some((_, took)) = self.tabs() else { return Vec::new() };
+        let open: Vec<(B, B)> = (1..=self.ci.len()).filter(|j| !self.dn.contains_key(&(*j as i64))).map(|j| self.wto(self.ci[j - 1])).collect();
+        let since = (now - 86400) as f64;
+        took.into_iter()
+            .enumerate()
+            .filter(|(i, (t, a))| {
+                // a line or an action is this tab's: its tab, or (one side without a tab) its agent
+                let me = |b: &[u8], x: &[u8]| (!t.is_empty() && b == t.as_slice()) || (!a.is_empty() && (t.is_empty() || b.is_empty()) && x == a.as_slice());
+                *i == 0 || open.iter().any(|(oa, ot)| me(ot, oa)) || self.lines.iter().any(|l| l.k != b"notice" && l.tn() >= since && me(&l.b, &l.a))
+            })
+            .map(|(_, x)| x)
+            .collect()
+    }
+
     /// TASK_AWK's wto: whom action line i wakes, (agent, tab): its own tab when no --agent, else the one its agent took it in.
     fn wto(&self, i: usize) -> (B, B) {
         let l = self.l(i);

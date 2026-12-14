@@ -3131,41 +3131,47 @@ impl<'a> Run<'a> {
                     }
                 }
             } else {
-                for (t, a) in &took {
+                // (#492) not every tab that ever took it: the ones still at it (Card::say_to)
+                for (t, a) in self.card().say_to(self.sh.now()) {
                     if !t.is_empty() {
-                        tabs.push(t.clone());
-                    } else if let Some(t) = self.atab(a) {
+                        tabs.push(t);
+                    } else if let Some(t) = self.atab(&a) {
                         tabs.push(t);
                     }
                 }
             }
-            if to.is_empty() && tabs.is_empty() {
+            // (#492) no one took it: the tab that opened it, never the supervisor (60 words in 3 days went to boss that way);
+            // the one who spoke is told to take it
+            if to.is_empty() && took.is_empty() {
                 let d = self.data();
                 let first = lines(&d).find_map(|l| {
                     let f: Vec<&[u8]> = l.split(|&c| c == b'\t').collect();
                     (digits(fd(&f, 0)) && fd(&f, 1) == b"new").then(|| fd(&f, 3).to_vec())
                 });
                 let t = first.unwrap_or_default();
-                if !t.is_empty() && t != self.htab {
+                if !t.is_empty() && t != self.htab && !self.sh.tab_gone(&t) {
                     tabs = vec![t];
                 } else {
-                    let (ob, ok) = self.sh.boss();
-                    tabs = if ok { self.sh.agent_tab(&ob).into_iter().collect() } else { vec![] };
+                    self.warn(bb!("沒人接任務 #", self.tn, "，這則只記在卡上、沒送給誰；要接就 kit task take ", self.tn, "，要給誰看就加 --to"));
                 }
             }
             if to.is_empty() && kx == b"reply" && !tx.starts_with("巡邏：".as_bytes()) {
                 // the one who said something last on the card (not this tab)
                 let d = self.data();
-                let (mut w, mut mine): (Option<(B, B)>, usize) = (None, 0);
+                let (mut w, mut mine, mut wat): (Option<(B, B)>, usize, i64) = (None, 0, 0);
                 for l in lines(&d) {
                     let (f, ok) = fields(l);
                     if ok && (f[1] == b"reply" || f[1] == b"fyi") {
                         if (!self.htab.is_empty() && f[3] == self.htab.as_slice()) || (self.htab.is_empty() && !self.hagent.is_empty() && f[2] == self.hagent.as_slice()) {
                             mine += 1;
                         } else {
-                            (w, mine) = (Some((f[3].to_vec(), f[2].to_vec())), 0);
+                            (w, mine, wat) = (Some((f[3].to_vec(), f[2].to_vec())), 0, crate::awk::num(f[0]) as i64);
                         }
                     }
+                }
+                // (#492) one who spoke more than a day ago is done with it (a reviewer of 12/13 got 12/14's words)
+                if wat < self.sh.now() - 86400 {
+                    w = None;
                 }
                 // (#150, 12/14 #276: a reviewer of a setup there hours before got a page meant for the card) one this tab
                 // answered already (it spoke after it, before this word) is not told again
@@ -3179,7 +3185,9 @@ impl<'a> Run<'a> {
                 }
             }
             let mut seen = std::collections::HashSet::new();
-            tabs = tabs.into_iter().filter(|t| t.iter().any(|&c| !is_space(c)) && *t != self.htab && seen.insert(t.clone())).collect();
+            // (#492) a tab that ended is not sent to (its words went on to boss); one named with --to still is (then it says it wasn't)
+            let named = !to.is_empty();
+            tabs = tabs.into_iter().filter(|t| t.iter().any(|&c| !is_space(c)) && *t != self.htab && (named || !self.sh.tab_gone(t)) && seen.insert(t.clone())).collect();
             for t in tabs.clone() {
                 let mut x = bb!(dk.1, tx);
                 if uq {

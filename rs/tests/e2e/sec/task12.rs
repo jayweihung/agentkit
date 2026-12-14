@@ -918,4 +918,70 @@ pub fn run(t: &mut Ctx) {
         &[&p1, &rq],
     );
     back(t, &x);
+
+    // ---------- #492: a word on a card goes to the tabs still at it, not every tab that ever took it, never boss for no one ----------
+    let e9 = t.dir().join("ev492");
+    fresh(&e9);
+    let (c9, f9) = (e9.join("conf"), e9.join("hc"));
+    let tab9 = |t: &Ctx, n: &str, a: &str, pid: &str| t.w(&c9.join("tabs").join(n).join("tab.tsv"), format!("agent\t{a}\npid\t{pid}\n"));
+    t.w(&c9.join("machine.yaml"), "name: here\n");
+    for (n, a) in [("t3", "boss"), ("t40", "dev"), ("t41", "qa"), ("t42", "rv"), ("t43", "ops"), ("t44", "doc")] {
+        tab9(t, n, a, "0");
+    }
+    fake(t, &f9, &format!("#!/bin/sh\ncase \"$*\" in *--help) echo \"--ttl\"; exit 0;; esac\ncase \"$1 $2\" in \"get t43\") echo '{{\"finished_ms\":179}}'; exit 0;; \"get \"*) echo '{{\"finished_ms\":null}}'; exit 0;; esac\nprintf '%s\\n' \"$*\" >> \"{}/log\"\necho '{{\"queued\":true}}'\n", f9.display()));
+    sub(t, &x, &c9, &e9.join("w"), false);
+    t.path_first(&[&f9]);
+    let sends9 = |t: &Ctx| -> String { let l = t.read(&f9.join("log")); t.w(&f9.join("log"), ""); l.lines().filter(|l| l.starts_with("send ")).collect::<Vec<_>>().join("\n") };
+    let to9 = |s: &str, tb: &str| s.lines().any(|l| l.contains(&format!(" {tb} ")));
+    // the lines of TABS on a card moved two days back
+    let old = |p: &Path, tabs: &[&str]| {
+        let back2 = (std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() - 2 * 86400).to_string();
+        let o: Vec<String> = rd(p)
+            .lines()
+            .map(|l| {
+                let mut f: Vec<&str> = l.split('\t').collect();
+                if f.len() > 3 && tabs.contains(&f[3]) {
+                    f[0] = &back2;
+                }
+                f.join("\t")
+            })
+            .collect();
+        std::fs::write(p, o.join("\n") + "\n").unwrap();
+    };
+    kt(t, "t40", &["task", "new", "亂送"]);
+    for n in ["t40", "t41", "t42", "t43", "t44"] {
+        kt(t, n, &["task", "take", "1"]);
+    }
+    kt(t, "t41", &["task", "act", "1", "qa 那段", "--agent", "t41"]);
+    kt(t, "t41", &["task", "act", "1", "1", "done", "--proof", "跑了 tests/a.sh，全過：/tmp/a.log"]);
+    kt(t, "t40", &["task", "act", "1", "文件那段", "--agent", "doc"]);
+    // t41 and t44 took it two days ago; t43's terminal ended
+    old(&c9.join("notes/tasks/1.tsv"), &["t41", "t44"]);
+    tab9(t, "t43", "ops", "999999999");
+    sends9(t);
+    let o1 = kt(t, "t40", &["task", "say", "1", "大家看", "--kind", "fyi"]);
+    let s1 = sends9(t);
+    t.check(
+        "#492: kit task say with no --to: the tabs still at the card (its first taker, one an open action is for, one that spoke in a day); not one that took it days ago and is done, nor one whose terminal ended",
+        o1.rc == 0 && to9(&s1, "t42") && to9(&s1, "t44") && !to9(&s1, "t41") && !to9(&s1, "t43") && !to9(&s1, "t3"),
+        &[&o1, &s1],
+    );
+    kt(t, "t43", &["task", "new", "沒人接"]);
+    sends9(t);
+    let o2 = kt(t, "t40", &["task", "say", "2", "這張誰的"]);
+    let s2 = sends9(t);
+    t.check(
+        "#492: a card no one took, opened by a tab that ended: the word is kept and not sent (not to boss); it says to take the card",
+        o2.has("沒人接任務 #2") && !to9(&s2, "t3") && !to9(&s2, "t43"),
+        &[&o2, &s2],
+    );
+    kt(t, "t40", &["task", "new", "回覆"]);
+    kt(t, "t40", &["task", "take", "3"]);
+    kt(t, "t42", &["task", "say", "3", "兩天前問的"]);
+    old(&c9.join("notes/tasks/3.tsv"), &["t42"]);
+    sends9(t);
+    let o3 = kt(t, "t40", &["task", "say", "3", "回很久以前的", "--kind", "reply"]);
+    let s3 = sends9(t);
+    t.check("#492: a reply does not go to one who spoke there more than a day ago", o3.rc == 0 && !to9(&s3, "t42"), &[&o3, &s3]);
+    back(t, &x);
 }
