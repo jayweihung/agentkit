@@ -538,6 +538,22 @@ fn num_of(r: &[u8], k: &[u8]) -> B {
     B::new()
 }
 /// the card not done (its new line there, no done after it)
+/// goal_card : the open card kit opened for this goal (its first line 目標超標：<label> …), "" none. A goal card closed by kit
+/// and opened again by an act added to it (#347: setup 753v2's act, 12/14) is watched again and closed once its number is back
+fn goal_card(td: &std::path::Path, lb: &[u8]) -> B {
+    let pre = bb!("目標超標：", lb, " ");
+    task_ids(td)
+        .into_iter()
+        .find(|c| {
+            card_open(td, c)
+                && lines(&std::fs::read(td.join(format!("{}.tsv", s(c)))).unwrap_or_default()).next().is_some_and(|l| {
+                    let f: Vec<&[u8]> = l.split(|&c| c == b'\t').collect();
+                    fd(&f, 1) == b"new" && fd(&f, 4).starts_with(&pre)
+                })
+        })
+        .unwrap_or_default()
+}
+
 fn card_open(td: &std::path::Path, c: &[u8]) -> bool {
     let d = std::fs::read(td.join(format!("{}.tsv", s(c)))).unwrap_or_default();
     let mut o = false;
@@ -588,6 +604,9 @@ pub(crate) fn goals_check(r: &mut Run) {
         let (mut s0, mut c, mut a) = (get(&ss), get(&cc), "");
         if !c.is_empty() && !card_open(&r.td, &c) {
             c.clear();
+        }
+        if c.is_empty() {
+            c = goal_card(&r.td, &lb);
         }
         let v;
         if raw.is_empty() {

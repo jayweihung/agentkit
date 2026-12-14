@@ -92,6 +92,16 @@ pub fn run(t: &mut Ctx) {
     gk(t, g0 + 8200, &["office", "patrol"], true);
     let n2 = read_dir_n(&gt);
     let g3 = cut_file(&gt.join("2.tsv"), &[2, 5, 6]);
+    // #347 (12/14): kit closed the goal card, then an act added to it opened it again: watched again, closed again, no third card
+    t.w(&gj, &format!("{{\"merge_min\": 12.5, \"reruns\": 0, \"at\": {}}}\n", g0 + 8600));
+    gk(t, g0 + 8600, &["office", "patrol"], true);
+    gk(t, g0 + 16000, &["office", "patrol"], true);
+    let r1 = cut(&last_line(&gt.join("2.tsv")), &[2]);
+    let ra = gk(t, g0 + 16100, &["task", "act", "2", "後來加的", "--agent", "dev"], true);
+    let r2 = cut(&last_line(&gt.join("2.tsv")), &[2]);
+    gk(t, g0 + 16500, &["office", "patrol"], true);
+    let r3 = cut(&last_line(&gt.join("2.tsv")), &[2]);
+    let n3 = read_dir_n(&gt);
     t.cd(&x.w);
     t.env("AGENTKIT_CONFIG", &x.conf);
     let (n1s, v1s) = (n1.to_string(), v1.clone());
@@ -122,6 +132,12 @@ pub fn run(t: &mut Ctx) {
         "goals: back at or under the max 2 hours (not sooner): kit marks the card done (--proof since HH:MM, now), the goals card off; over again: a new card",
         d1 != "done" && d2 == d2w && p2.has("任務 #1 做完了") && m2.at("goals.0.card").null() && m2.at("goals.0.ok").t() && n2 == 2 && g3.lines().next() == Some("new\t目標超標：合併到上線中位數（分） 31（上限 30）\tops"),
         &[&d1, &d2, &d2w, &p2, &g3],
+    );
+    let n3s = n3.to_string();
+    t.check(
+        "goals (#347): a goal card kit closed and an act opened again is found again by its title and closed once the number is back, no new card",
+        r1 == "done" && r2 != "done" && r3 == "done" && n3 == 2,
+        &[&r1, &ra, &r2, &r3, &n3s],
     );
 
     // ---------- an answer sent from another machine (KIT_TASKS_HERE on the cards' machine): its --from desktop/phone is whoever ran it there, kept as terminal; here: as given; kit's own --default: auto (#152 action 25) ----------
