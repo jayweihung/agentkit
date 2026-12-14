@@ -24,9 +24,9 @@ const AS_TAB: [(&str, &[&str]); 5] = [
 const BARE: [&[&str]; 7] = [&["--version"], &["--commit"], &["status", "--json"], &["self-update"], &["sync"], &["tab", "list", "--json"], &["office", "metrics", "--raw"]];
 
 /// the steps kit sync runs as kit again (sync_run.rs, addrm.rs, deps.rs, run.rs: parts.run)
-const SYNC_STEPS: [&str; 15] = [
+const SYNC_STEPS: [&str; 17] = [
     "sync-fetch", "sync-want", "sync-plan", "sync-tail", "sync-rules", "sync-dir", "sync-compact", "block-plan", "sync-blocks",
-    "sync-skills", "sync-mcp-json", "sync-claude-mcp", "sync-codex", "sync-hooks", "sync-plugins",
+    "sync-skills", "sync-mcp-json", "sync-claude-mcp", "sync-codex", "sync-hooks", "sync-plugins", "claude-settings", "ver-record",
 ];
 
 /// a tab's name after <machine>/ (far.rs: an hc terminal, a kit tab's name, or the user's name sanitized)
@@ -188,18 +188,18 @@ pub fn guard(args: &[Vec<u8>]) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
-    /// every sync step main.rs runs as a command is one a remote kit sync's checked kit may run (#150: sync-skills was missed)
+    /// every kit the sync runs again (go(&[b"…"]), run(&[b"…"]) in these files) is in SYNC_STEPS, and nothing else is (#150:
+    /// sync-skills, then claude-settings and ver-record were missed)
     #[test]
-    fn sync_steps_cover_main() {
-        let main = include_str!("main.rs");
-        let mut n = 0;
-        for w in main.split("raw[0] == b\"").skip(1) {
-            let name = &w[..w.find('"').unwrap()];
-            if name.starts_with("sync-") || name.starts_with("block-") {
-                n += 1;
-                assert!(super::SYNC_STEPS.contains(&name), "{name} is not in SYNC_STEPS");
+    fn sync_steps_are_the_ones_sync_runs() {
+        let src = [include_str!("addrm.rs"), include_str!("sync_run.rs"), include_str!("deps.rs"), include_str!("run.rs")].concat();
+        let mut seen = std::collections::BTreeSet::new();
+        for pre in ["go(&[b\"", "run(&[b\""] {
+            for w in src.split(pre).skip(1) {
+                seen.insert(&w[..w.find('"').unwrap()]);
             }
         }
-        assert_eq!(n, super::SYNC_STEPS.len());
+        let want: std::collections::BTreeSet<&str> = super::SYNC_STEPS.into_iter().collect();
+        assert_eq!(seen, want);
     }
 }
