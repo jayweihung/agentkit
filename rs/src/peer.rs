@@ -13,8 +13,9 @@ const KEEP: [&str; 6] = ["KIT_TASKS_HERE", "KIT_SHOT_IN", "KIT_TAB", "KIT_AGENT"
 const AS_TAB: [(&str, &[&str]); 5] = [
     ("task", &["say", "act", "new", "take", "set", "done", "list", "show", "goal", "shot", "design", "meet", "mine", "page", "stopcheck"]),
     ("pending", &["", "--json", "list", "add", "done", "answer", "undo", "notify", "sign-message", "recheck"]),
-    ("channel", &["list", "show", "say", "reply"]),
-    ("office", &["say"]),
+    // (t10v 15:38: join, leave only for KIT_TAB itself; office mine to read, not --clear)
+    ("channel", &["list", "show", "say", "reply", "join", "leave"]),
+    ("office", &["say", "mine"]),
     // (review, ask, act: --by says who, and could be anyone)
     ("event", &["ci", "scratch", "pr", "deploy", "on"]),
 ];
@@ -57,7 +58,7 @@ pub fn guard(args: &[Vec<u8>]) -> Result<(), String> {
     let as_tab = AS_TAB.iter().any(|(c, subs)| w(0) == *c && subs.contains(&w(1)));
     if !bare && !as_tab {
         return Err(format!(
-            "{peer} 叫的 kit 這台不做「kit {}」：別台只能叫任務卡、題目（task、pending）、頻道的 list／show／say／reply、office say、event ci／scratch／pr／deploy／on、tab list --json／show，和 --version、status --json、self-update、不帶參數的 sync",
+            "{peer} 叫的 kit 這台不做「kit {}」：別台只能叫任務卡、題目（task、pending）、頻道的 list／show／say／reply、自己 join／leave、office say、office mine（只看）、event ci／scratch／pr／deploy／on、tab list --json／show，和 --version、status --json、self-update、不帶參數的 sync",
             [w(0), w(1)].join(" ").trim()
         ));
     }
@@ -66,6 +67,17 @@ pub fn guard(args: &[Vec<u8>]) -> Result<(), String> {
     }
     if w(0) == "office" && args.iter().any(|a| a == b"--by-owner") {
         return Err("kit office say --by-owner 是用負責人的名義說，別台叫的不做".into());
+    }
+    // (office mine's cleared list is one for the office: a --clear here hides it from every tab)
+    if w(0) == "office" && w(1) == "mine" && args.iter().any(|a| a == b"--clear" || a.starts_with(b"--clear=")) {
+        return Err("kit office mine --clear 清的是全辦公室共用的清單（每格都看不到了），別台叫的只能看（--json、--cleared）".into());
+    }
+    if w(0) == "channel" && (w(1) == "join" || w(1) == "leave") {
+        let me = tab.as_encoded_bytes();
+        let ag = args.iter().enumerate().filter_map(|(i, a)| if a == b"--agent" { Some(args.get(i + 1).map_or(&b""[..], |v| v.as_slice())) } else { a.strip_prefix(b"--agent=") });
+        if ag.clone().any(|v| v != me) {
+            return Err(format!("別台（{peer}）叫的 kit channel {} 只能加減自己（--agent {}）：別格要它自己加，或在放卡那台加", w(1), tab.to_string_lossy()));
+        }
     }
     if w(0) == "task" && w(1) == "list" && args.iter().any(|a| a == b"--patrol" || a == b"--autodone" || a == b"--status") {
         return Err("kit task list --patrol、--autodone、--status 是這台自己巡邏、狀態列用的，別台叫的不做".into());
