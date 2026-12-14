@@ -615,14 +615,21 @@ fn home_dir(t: &mut Ctx, tb: &Path, p: &str) {
     let s1 = dry(t, &["open", "claude", "--tab", "hm9"]);
     t.cd(&a6);
     let s2 = dry(t, &["open", "claude", "--tab", "hm11"]);
+    // a project folder a running tab has (home's t1d and t1j both in ~/src/qt-app): opened there
+    let pj = h.join("src").join("pj-hm");
+    let _ = std::fs::create_dir_all(&pj);
+    t.w(&tb.join("hm12/tab.tsv"), format!("agent\t\nmade\t1\ntool\tclaude\ndir\t{}\npid\t{}\n", pj.display(), std::process::id()));
+    t.cd(&pj);
+    let s3 = dry(t, &["open", "claude", "--tab", "hm13"]);
     t.cd(&h);
     t.check(
-        &format!("{p}another tab's folder (#474): a running tab's: moves to ~/agents/<tab>, said; a gone tab's: opened there"),
+        &format!("{p}another tab's folder (#474): a running tab's ~/agents one: moves to ~/agents/<tab>, said; a gone tab's: opened there; a project folder: opened there"),
         s1.rc == 0 && s1.has("hm8") && s1.has("還在用") && dir_of(&tt(t, "hm9")) == sl(&ag.join("hm9"))
-            && s2.rc == 0 && !s2.has("還在用") && dir_of(&tt(t, "hm11")) == sl(&a6),
-        &[&s1, &s2, &tt(t, "hm9"), &tt(t, "hm11")],
+            && s2.rc == 0 && !s2.has("還在用") && dir_of(&tt(t, "hm11")) == sl(&a6)
+            && s3.rc == 0 && !s3.has("還在用") && dir_of(&tt(t, "hm13")) == sl(&pj),
+        &[&s1, &s2, &s3, &tt(t, "hm9"), &tt(t, "hm11"), &tt(t, "hm13")],
     );
-    t.kit(&["tab", "rm", "hm8", "hm9", "hm10", "hm11"]);
+    t.kit(&["tab", "rm", "hm8", "hm9", "hm10", "hm11", "hm12", "hm13"]);
     let el = t.dir().join("elsewhere-hm");
     let _ = std::fs::create_dir_all(&el);
     if !link_dir(t, &el, &ag.join("hm4")) {

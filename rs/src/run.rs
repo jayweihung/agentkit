@@ -982,7 +982,8 @@ fn open_tab(k: &crate::Kit, tool: &str, agent: &[u8], id: &[u8], rest: &[B]) -> 
     let new = !is_file(&cat(&[&t, b"/tab.tsv"])) || temp;
     let mut here = std::env::current_dir().map(|d| pb(&d)).unwrap_or_default();
     // (#296) not in the home folder: the tool goes where home_move says, before anything below reads the folder
-    let taken = taken_by(&sh, id, &here);
+    // (#474) only a cell's own ~/agents/<tab> folder moves when another running tab has it: two cells in one project folder is common
+    let taken = if crate::ctx_detail::under(&here, &crate::sh::join(&home(), b"agents")) { taken_by(&sh, id, &here) } else { None };
     match home_move(tool, id, &here, &sh.tab_get(id, b"dir"), rest, taken.as_deref()) {
         Err(m) => return die(&m),
         Ok(None) => {}
