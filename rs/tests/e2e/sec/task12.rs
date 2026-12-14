@@ -509,8 +509,9 @@ pub fn run(t: &mut Ctx) {
     kt(t, "t3", &["task", "meet", "1", "換格要不要搬", "--with", "t20,t21"]);
     let cf = c6.join("office.conf");
     t.w(&cf, format!("{}channel.c437.agents=t3,t20,t21,far/t1h\n", t.read(&cf)));
-    // (#385 行動 83) a root cell on root's own core (server-root on the list, a root- name): never in jay's hc, not gone
-    t.w(&c6.join("roles"), "far/root-x server-root c385\n");
+    // (#385 行動 83, 116) a root cell on root's own core (a root- name on another machine): never in jay's hc, not gone; by
+    // its name, the approvers' list not naming it (a patrol that could not read the list called it gone each round)
+    t.w(&c6.join("roles"), "far/t1h reviewer c385\n");
     t.w(&cf, format!("{}approvers={}\nchannel.c385.agents=t3,far/root-x\n", t.read(&cf), c6.join("roles").display()));
     let p1 = list(t, "t1h");
     let sp1 = sends(t);
@@ -529,7 +530,7 @@ pub fn run(t: &mut Ctx) {
         &[&p1, &sp1, &rp, &sh1, &card],
     );
     t.check(
-        "#385: a root cell on root's own core (server-root on the approvers' list, a root- name): the patrol does not call it gone, its channel kept",
+        "#385: a root cell on root's own core (a root- name on another machine, not on the approvers' list): the patrol does not call it gone, its channel kept",
         !card.contains("root-x") && !p1.has("root-x") && !gone1.contains("root-x") && gone1.contains("t21\t-") && t.read(&cf).contains("channel.c385.agents=t3,far/root-x\n"),
         &[&p1, &sp1, &card, &gone1],
     );
