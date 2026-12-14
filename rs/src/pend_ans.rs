@@ -477,15 +477,17 @@ fn moves(d: &[u8], id: &[u8]) -> (Vec<[B; 9]>, Vec<i64>) {
 
 /// pure_wait TEXT WAIT ID : an action that only waits for jay's 驗收 ID (t1h's reviews of 0cef8e1, 551d811, c5d8a73): its words
 /// start with 等, say nothing to do after it (no 後, no ：/:; no ，；就 再, in brackets or not, nor a thing to do in brackets: 合 推
-/// 刪 收回 …; 過了收卡 is fine), and it waits for this question (ask:ID: about jay or 驗收, 等站長…, 等 jay…) or for nothing (then
+/// 刪 收回 …; 過了收卡 / 就收卡 is fine; 「…答了就收卡」 waiting ask:ID need not start with 等), and it waits for this question (ask:ID: about jay or 驗收, 等站長…, 等 jay…) or for nothing (then
 /// 驗收 in it). 「站長驗收 X 通過後：做 Y」, 「驗收後合 main」, 「等站長驗收，過了就合 main」, 「等站長驗收（過了就合 main）」,
 /// 「等站長決定要不要加手機金鑰」: something to do, or not this question, moved
 fn pure_wait(t: &[u8], w: &[u8], id: &[u8]) -> bool {
     let has = |x: &str| crate::sh::index_of(t, x.as_bytes()).is_some();
     let st = |x: &str| t.starts_with(x.as_bytes());
     let ask = w == bb!("ask:", id);
-    // (the words, 過了收卡 taken out: one more thing to do if ， ； 就 or 再 is left; in （…） or (…), a thing to do too)
-    let u = String::from_utf8_lossy(t).replace("，過了收卡", "").replace("過了收卡", "");
+    // (#456) waiting for this question and saying the card closes then (「站長驗收題答了就收卡」): not starting with 等 is fine
+    let close = ask && has("收卡");
+    // (the words, 過了收卡 / 就收卡 taken out: one more thing to do if ， ； 就 or 再 is left; in （…） or (…), a thing to do too)
+    let u = String::from_utf8_lossy(t).replace("，過了收卡", "").replace("過了收卡", "").replace("就收卡", "");
     let (mut br, mut d) = (String::new(), 0);
     for c in u.chars() {
         match c {
@@ -497,7 +499,7 @@ fn pure_wait(t: &[u8], w: &[u8], id: &[u8]) -> bool {
     }
     let more = ['，', '；', '就', '再'].iter().any(|&c| u.contains(c))
         || ["合", "推", "刪", "收回", "上線", "部署", "發", "改", "寫", "做", "跑", "送", "裝", "開"].iter().any(|x| br.contains(x));
-    st("等") && !has("後") && !has("：") && !has(":") && !more && if ask { has("驗收") || st("等站長") || st("等jay") || st("等 jay") } else { w.is_empty() && has("驗收") }
+    (st("等") || close) && !has("後") && !has("：") && !has(":") && !more && if ask { has("驗收") || st("等站長") || st("等jay") || st("等 jay") } else { w.is_empty() && has("驗收") }
 }
 
 /// pend_accept : (#259) jay answered 通過 to card N's 驗收 question ID: its open actions not his move to a new card 「#N 的後續：
@@ -837,6 +839,9 @@ mod t {
             ("等站長驗收（過了就合 main）", "", false), ("等站長驗收（然後推 tag）", "ask:v1", false), ("等站長驗收（收回權限）", "", false),
             ("等站長驗收（手機上）", "ask:v1", true),
             ("等站長驗收；再發版", "ask:v1", false), ("等站長驗收再合", "", false),
+            // (#456) 「…答了就收卡」 waiting for this question: done with the card; with more to do, or not this question: moved
+            ("站長驗收題答了就收卡（24h 沒按算通過）", "ask:v1", true), ("站長驗收題答了就收卡，再發版", "ask:v1", false),
+            ("站長驗收題答了就收卡", "ask:v2", false), ("站長驗收題答了就收卡（然後推 tag）", "ask:v1", false),
         ] {
             assert_eq!(pure_wait(t.as_bytes(), w.as_bytes(), b"v1"), done, "{t} {w}");
         }
