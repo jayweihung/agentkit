@@ -2926,6 +2926,11 @@ impl<'a> Run<'a> {
         if !matches!(kind.as_slice(), b"reply" | b"fyi" | b"notice" | b"note" | b"hc") {
             return die("usage", bb!("--kind 只能是 reply、fyi、notice、note、hc：", kind));
         }
+        // (#150 action 31, t10v on 8d21ec0) --pass／--fail is a reviewing tab's own line: not kit's notice, a note, an hc copy or
+        // the patrol's (its key, or its 巡邏： as review_met reads it)
+        if self.rvsaid.is_some() && (matches!(kind.as_slice(), b"notice" | b"note" | b"hc") || env("TASK_KEY").ends_with(b":patrol") || tx.starts_with("巡邏：".as_bytes()) || (tx.starts_with(b"[") && has(&tx, "] 巡邏：".as_bytes()))) {
+            return die("usage", "--pass／--fail 只用在審查的格自己說的一句（--kind reply 或 fyi），不配 notice、note、hc，也不用在巡邏的話裡".as_bytes().to_vec());
+        }
         // (#300) a decision, or a progress update: the mark kept with the message (its 7th field), the card's top lists them
         let (mark, dk) = self.say_mark()?;
         let mut tl: Vec<B> = Vec::new();
@@ -3488,7 +3493,7 @@ impl<'a> Run<'a> {
         let mut m = bb!("記下審查：", &k[..k.len().min(8)], " ", if res == b"ok" { "給過" } else { "要改" }, " → 叫醒 ", w.join("、".as_bytes()));
         if res != b"ok" {
             // (#305) a 要改 read wrong: what puts it right
-            m.extend_from_slice(&bb!("\n（讀錯了、其實給過：被叫醒的格重新 kit task act ", self.tn, " <行動> --wait review:", k, "，審查的格再說一次「", say_cut(&k), " 給過」）"));
+            m.extend_from_slice(&bb!("\n（讀錯了、其實給過：被叫醒的格重新 kit task act ", self.tn, " <行動> --wait review:", if k.len() >= 40 { k.to_vec() } else { bb!("<", k, " 的完整 sha>") }, "，審查的格再說一次「", say_cut(&k), " 給過」）"));
         }
         (m, false)
     }
@@ -3545,11 +3550,12 @@ impl<'a> Run<'a> {
             let nm = name.iter().rev().find(|y| y.0 == k).map(|y| bb!("，", y.1, " 送審時的 sha256")).unwrap_or_default();
             w.push(bb!("行動 #", n(x.0), " 等 ", &k[..k.len().min(8)], nm));
         }
-        // (#275-8, t1h) 8 to 15 of a waited file's sha256: it is that file, too short to count; say so, not "nothing waits"
+        // (#275-8, t1h; #150-38) 8 to 15 of a waited full sha (file sha256 or commit): it is that one, too short to count; say so, not "nothing waits"
         if g.len() < 16 {
-            if let Some(x) = o.iter().find(|x| x.2.get(7..).is_some_and(|k| k.len() == 64 && k.starts_with(g))) {
+            if let Some(x) = o.iter().find(|x| x.2.get(7..).is_some_and(|k| k.len() >= 40 && k.starts_with(g))) {
                 let k = x.2.get(7..).unwrap_or(b"");
-                return (bb!("沒記成審查：", g, " 是行動 #", n(x.0), " 等審的檔的 sha256 開頭，但檔案 sha 要 16 碼以上：說「", say_cut(k), " 給過」"), false);
+                let what: &[u8] = if k.len() == 64 { "檔的 sha256 開頭，但檔案 sha".as_bytes() } else { "commit sha 開頭，但完整 sha".as_bytes() };
+                return (bb!("沒記成審查：", g, " 是行動 #", n(x.0), " 等審的", what, " 要 16 碼以上：說「", say_cut(k), " 給過」"), false);
             }
         }
         let k0 = o[0].2.get(7..).unwrap_or(b"");
@@ -3562,7 +3568,7 @@ impl<'a> Run<'a> {
             if k0.len() == 64 {
                 bb!("審的是現在這版：看過再說「", say_cut(k0), " 給過」；給過的那版才對：送審的格把檔案弄回那版重送（kit task act ", self.tn, " ", j, " --wait review:<檔>）")
             } else {
-                bb!("審的是 ", k8, "：看過再說「", k8, " 給過」；要審的其實是 ", g8, "：送審的格重送（kit task act ", self.tn, " ", j, " --wait review:", if g.len() == 40 { g.to_vec() } else { bb!("<", g8, " 的完整 sha>") }, "）")
+                bb!("審的是 ", k8, "：看過再說「", say_cut(k0), " 給過」；要審的其實是 ", g8, "：送審的格重送（kit task act ", self.tn, " ", j, " --wait review:", if g.len() == 40 { g.to_vec() } else { bb!("<", g8, " 的完整 sha>") }, "）")
             }
         );
         (m, was == Some(true))
@@ -5050,7 +5056,7 @@ impl<'a> Run<'a> {
     /// wait_key KIND KEY : wkey, the key as kept
     fn wait_key(&mut self, key: &[u8]) -> R<()> {
         let kind = self.wkind.clone();
-        let bad = || die::<()>("usage", bb!("不對的鍵：", kind, ":", key, "（ci、scratch、review：7 到 40 位的 sha，或檔案的整串 sha256（64 位）；ci 還沒推：next@<repo>（英文字母、數字、. _ -）；ci 等 GitHub PR 的 checks：pr/<owner>/<repo>/<號碼>@<sha>（這個資料夾的 repo 可寫 pr/<號碼>@<sha>）；pr、deploy：PR 號碼；ask：kit pending 的名字、agent、格子或 <機器>/<格>；on：小寫英文字母、數字、-，最多 40 個字；act：<卡>#<行動>（同一張卡 #<行動>）；time：HH:MM、明天 HH:MM、12/10 15:30、2026-12-10 15:30 或 Unix 秒）"));
+        let bad = || die::<()>("usage", bb!("不對的鍵：", kind, ":", key, "（ci、scratch：7 到 40 位的 sha；review：完整的 sha，commit 40 位或檔案的整串 sha256 64 位（kit event 還收舊的短等待用的前綴）；ci 還沒推：next@<repo>（英文字母、數字、. _ -）；ci 等 GitHub PR 的 checks：pr/<owner>/<repo>/<號碼>@<sha>（這個資料夾的 repo 可寫 pr/<號碼>@<sha>）；pr、deploy：PR 號碼；ask：kit pending 的名字、agent、格子或 <機器>/<格>；on：小寫英文字母、數字、-，最多 40 個字；act：<卡>#<行動>（同一張卡 #<行動>）；time：HH:MM、明天 HH:MM、12/10 15:30、2026-12-10 15:30 或 Unix 秒）"));
         self.wkey = key.to_vec();
         match kind.as_slice() {
             b"ci" if key.starts_with(b"next@") => {
@@ -5502,6 +5508,10 @@ mod t {
         assert!(!sha_hit(f, b"2d711642b726b04") && !sha_hit(f, b"2d711642") && !sha_hit(f, b"2d711642b726b045") && !sha_hit(f, &[&f[..], b"0"].concat()));
         assert_eq!((say_cut(f), say_cut(b"3328e69aa0")), (&b"2d711642b726b044"[..], &b"3328e69a"[..]));
         assert!(sha_hit(b"3328e69", b"3328e69aa0") && sha_hit(b"3328e69aa0", b"3328e69") && !sha_hit(b"3328e69", b"3328e6a"));
+        // (#150 action 38) a whole commit sha the same: 16 of its start or more, 8 not (a commit's 8 are ground in minutes)
+        let c = b"c78a13de17e04aa2b8a4381852950ba2c3dabd60";
+        assert!(sha_hit(c, b"c78a13de17e04aa2") && sha_hit(c, c) && !sha_hit(c, b"c78a13de") && !sha_hit(c, b"c78a13de17e04aa") && say_cut(c) == b"c78a13de17e04aa2");
+        assert!(explicit_ok("c78a13de17e04aa2 給過".as_bytes(), c) && !explicit_ok("c78a13de 給過".as_bytes(), c));
         // the shas said 給過 of, lower case: 「<sha> 給過」「給過 <sha>」, not one only near it, not one waited for or asked
         assert_eq!(ok_shas("t3：2D711642 給過，ci 5e51a0f 全綠".as_bytes()), vec![b"2d711642".to_vec()]);
         assert_eq!(ok_shas("給過 aaaa1111bbbb，再看 cccc2222dd".as_bytes()), vec![b"aaaa1111bbbb".to_vec()]);
@@ -5547,19 +5557,20 @@ fn clean_word(tx: &[u8], w: &[u8]) -> bool {
 /// (#275) W, a sha someone wrote, names X, one an action waits review:<it> for: a file's sha256 (all 64) by its first 8 or more,
 /// a commit's by a prefix either way (7 or more)
 fn sha_hit(x: &[u8], w: &[u8]) -> bool {
-    if x.len() == 64 {
+    // (#150 action 38, t1h, t10v on c78a13de) a whole commit sha too: 8 of 40 are made to collide in minutes
+    if x.len() >= 40 {
         w.len() >= 16 && x.starts_with(w)
     } else {
         x.starts_with(w) || w.starts_with(x)
     }
 }
-/// (#275) the part of K to say 「… 給過」 with: a file's sha256 its first 16 (sha_hit), a commit's its first 8
+/// (#275) the part of K to say 「… 給過」 with: a whole sha (a file's sha256, a commit's) its first 16 (sha_hit), an old short one its first 8
 fn say_cut(k: &[u8]) -> &[u8] {
-    &k[..k.len().min(if k.len() == 64 { 16 } else { 8 })]
+    &k[..k.len().min(if k.len() >= 40 { 16 } else { 8 })]
 }
 /// (#305) TX says 「<sha> 給過」 or 「給過 <sha>」 (spaces between allowed), that 給過 clean_at, of a sha that is K or a prefix either way
 fn explicit_ok(tx: &[u8], k: &[u8]) -> bool {
-    ok_shas(tx).iter().any(|w| k.starts_with(w) || w.starts_with(k))
+    ok_shas(tx).iter().any(|w| sha_hit(k, w))
 }
 /// (#275) the shas TX says 給過 of (explicit_ok's 「<sha> 給過」 or 「給過 <sha>」), lower case, as they come
 fn ok_shas(tx: &[u8]) -> Vec<B> {
