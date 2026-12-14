@@ -440,6 +440,23 @@ fn ask_cell(r: &Run, v: Vec<(B, usize, B, f64)>) {
     tell_once(r, "ask-cell", v, "巡邏：這些行動在等你回，等了 6 小時以上：", "。照括號裡那行回才算回到（只回進度、沒加 --answers 的不算）；回不了就在卡上說為什麼，只提醒這一次");
 }
 
+/// (#492 action 55) a question on jay's list whose card is done waits for nothing now: taken off, its card told (12/15
+/// kill-hc-orphan stayed on after its processes were gone, sec-800v3 after a newer one replaced it); one only a signature answers
+/// stays (root takes those off)
+fn ask_card_done(r: &Run, k: &crate::Kit) {
+    let c = crate::pending::cards_index(&k.task_files());
+    for p in crate::pending::read_all(&r.pd) {
+        let Some((_, n)) = c.asks.get(&p.id) else { continue };
+        if p.sign || crate::pending::needs_sign(&p.id) || !c.done.contains(n) || std::fs::remove_file(r.pd.join(s(&p.id))).is_err() {
+            continue;
+        }
+        let m = bb!("巡邏：卡已做完，題 ", p.id, " 收掉（不用再答）");
+        if let Ok(x) = std::env::current_exe() {
+            let _ = std::process::Command::new(x).args(["task", "say"]).arg(s(n)).arg(s(&m)).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status();
+        }
+    }
+}
+
 /// (#371) a card many work on (more than 3 on it, or 8 actions) with no page: its taker told once a day to pin a design on it
 fn no_design(r: &Run, v: Vec<(B, (B, B))>) {
     let day = n(r.sh.now() / 86400);
@@ -720,6 +737,7 @@ pub fn patrol_main(args: &[B]) -> i32 {
         ask_left(&r, k.ask_left());
         jay_wait(&r, k.jay_waits());
         ask_cell(&r, k.ask_open());
+        ask_card_done(&r, &k);
         no_design(&r, k.no_design());
         act_stale(&r, &k);
     }

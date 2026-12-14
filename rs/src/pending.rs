@@ -415,6 +415,8 @@ pub struct Cards {
     /// pend_index's PEND_CARDS: each card's title (its new line, a set title after it) and channel (new, set channel); a card with
     /// neither a new nor a set title line: none (#283)
     pub meta: HashMap<B, (B, B)>,
+    /// (#492 action 55) the cards done
+    pub done: std::collections::HashSet<B>,
 }
 
 /// From the task files (newest card first, as task_ids lists them): their bytes.
@@ -422,6 +424,7 @@ pub fn cards_index(files: &[(B, B)]) -> Cards {
     let mut asks: HashMap<B, (B, B)> = HashMap::new();
     let mut goal = std::collections::HashSet::new();
     let mut meta: HashMap<B, (B, B)> = HashMap::new();
+    let mut done = std::collections::HashSet::new();
     for (n, data) in files {
         let (mut g, mut d) = (false, false);
         let (mut ti, mut ch, mut has): (B, B, bool) = (B::new(), B::new(), false);
@@ -462,11 +465,14 @@ pub fn cards_index(files: &[(B, B)]) -> Cards {
         if g && !d {
             goal.insert(n.clone());
         }
+        if d {
+            done.insert(n.clone());
+        }
         if has {
             meta.insert(n.clone(), (ti, ch));
         }
     }
-    Cards { asks, goal, meta }
+    Cards { asks, goal, meta, done }
 }
 
 #[cfg(windows)]
@@ -778,6 +784,14 @@ pub fn answered(data: &[u8], now: f64) -> B {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn cards_done_and_asks() {
+        // (#492 action 55) a done card's question is what the patrol takes off: which card asked it, and that card done
+        let f = [(b"7".to_vec(), b"100\tnew\tt1\tdev\tfix it\therdr\n110\task\tt1\tdev\tq?\tq7\n120\tdone\tt1\tdev\n".to_vec()), (b"8".to_vec(), b"100\tnew\tt1\tdev\tother\therdr\n".to_vec())];
+        let c = super::cards_index(&f);
+        assert_eq!(c.asks.get(&b"q7".to_vec()).map(|x| x.1.clone()), Some(b"7".to_vec()));
+        assert!(c.done.contains(&b"7".to_vec()) && !c.done.contains(&b"8".to_vec()));
+    }
     #[test]
     fn sign_list_lines() {
         let v = super::sign_list_parse(b"# root's list\nprod-\n  ops_x- \nBad-\nno\n-\nrm -rf\nkey-\n");

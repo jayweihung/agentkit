@@ -1294,7 +1294,9 @@ impl<'a> Run<'a> {
         }
         // (jay 12/10) a question for jay names its card: --task N, or the card this tab took; none: --no-task "why"
         let tn = if !tk.is_empty() { n(n10(&tk)) } else { self.tab_card() };
-        if nt.is_empty() && !env("HC_TERMINAL_ID").is_empty() && tn.is_empty() {
+        // (#492 action 55) one from another machine's cell too (KIT_TAB machine/cell over hc exec): root's kill-hc-orphan had none, so
+        // nothing took it off once its processes were gone
+        if nt.is_empty() && (!env("HC_TERMINAL_ID").is_empty() || far_tab(&env("KIT_TAB"))) && tn.is_empty() {
             return tl("usage", "要站長決定的題要寫是哪張卡：加 --task <卡號>（這個決定屬於哪張卡）；真的沒有卡（例如整台機器的事），加 --no-task \"為什麼\"");
         }
         let _ = std::fs::create_dir_all(&self.pd);

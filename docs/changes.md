@@ -7,6 +7,7 @@
 ## 下一版（還沒出版）
 
 更新後要做：`kit self-update`。
+- **卡做完了，掛給站長的題自動收掉（#492）**：12/15 有兩題前提早就不在還掛著（要停的程式已經沒了、被新版取代的 setup），掛題的是 root 的格、別格的話送不到它，沒人撤。巡邏現在看到題所屬的卡已做完，就收掉那題、在卡上說一聲；要簽章的題不動（由 root 收）。別台的格透過 hc exec 掛題也要寫 `--task <卡號>`（或 `--no-task "為什麼"`），以前只有本台的格要。
 - **CI 從 home 叫別台的 kit sync 跑得完（#150）**：別台叫的 kit 只放行 sync 會跑的那幾步，少列了 claude-settings（寫 Claude 的設定）和 ver-record，CI 叫 Mac、svc-gpu、win-build 的 `kit self-update && kit sync` 每次結束碼 1。現在列進去了，單元測試核對清單跟 sync 實際跑的一樣。
 - **格名已經帶機器名的服務讀得到別台的卡（#492）**：home 的 setup-approved 服務用 `HC_TERMINAL_ID=home/setup-approved`，轉到放卡那台時變成 `home/home/setup-approved` 被擋，12/14 起每 10 分鐘讀不到卡、沒替 home/t2 開「裝 setup NNN」。現在已經帶本機名的不再加一次。
 - **從 home、home-ci 裡面連 8765 入口會被擋（#501）**：那裡只放 root 和 tailscaled 連，jay 連一次就是一次資安警報（12/15 兩格查模擬器入口各打了一次）。Claude 的指令裡有 `ssh home`／`ssh home-ci…`（或格就在 home 上）又用 curl、nc 這類連 8765，kit 會擋下，請改從 Mac 打，或請 root 的格打。
