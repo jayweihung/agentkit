@@ -46,6 +46,12 @@ fn named(id: &str) -> Option<String> {
 pub fn guard(args: &[Vec<u8>]) -> Result<(), String> {
     let Some(peer) = std::env::var_os("HC_PEER").filter(|v| !v.is_empty()) else { return Ok(()) };
     let peer = String::from_utf8_lossy(peer.as_encoded_bytes()).into_owned();
+    // (#150) a kit this one checked runs itself (sync's sync-fetch, with its own KIT_*): HC_PEER_OK, set below when it passed;
+    // core drops every HC_* another machine sends, so only a checked kit here can have set it
+    if std::env::var_os("HC_PEER_OK").is_some_and(|v| v.as_encoded_bytes() == peer.as_bytes()) {
+        return Ok(());
+    }
+    let raw = peer.clone();
     // (#150 action 51) a line that machine's core dialed in on is named here by its core id (core.json): its name is the one this
     // core's machine list gives that id (core sets HC_PEER, the caller can't)
     let peer = match peer.len() == 32 && peer.bytes().all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c)) {
@@ -145,5 +151,6 @@ pub fn guard(args: &[Vec<u8>]) -> Result<(), String> {
         };
         return Err(why.to_string());
     }
+    std::env::set_var("HC_PEER_OK", raw);
     Ok(())
 }

@@ -3,7 +3,7 @@
 use crate::ctx::{json, Ctx};
 
 pub fn run(t: &mut Ctx) {
-    for v in ["HC_TERMINAL_ID", "HC_PEER", "KIT_TAB", "KIT_TASKS_HERE", "KIT_SHOT_IN", "KIT_ANSWER_FROM", "CLAUDECODE"] {
+    for v in ["HC_TERMINAL_ID", "HC_PEER", "HC_PEER_OK", "KIT_TAB", "KIT_TASKS_HERE", "KIT_SHOT_IN", "KIT_ANSWER_FROM", "CLAUDECODE"] {
         t.unenv(v);
     }
     let local = t.dir().join("page.html");
@@ -51,6 +51,14 @@ pub fn run(t: &mut Ctx) {
         own[0].rc == 0 && own[1].rc == 0 && own[2].rc == 1 && own[2].has("只能加減自己") && own[3].rc == 0 && own[4].rc == 0,
         &[&own.iter().map(|o| format!("{}: {}", o.rc, o.text())).collect::<Vec<_>>().join("\n")],
     );
+    // (#150) a kit the checked one runs itself (HC_PEER_OK=<the same HC_PEER>, which core never takes from another machine) is
+    // not checked again: sync's sync-fetch; another machine's name in it is no pass
+    t.env("HC_PEER_OK", "far1");
+    let k1 = t.kit(&["tab", "bind", "t1"]);
+    t.env("HC_PEER_OK", "far2");
+    let k2 = t.kit(&["tab", "bind", "t1"]);
+    t.unenv("HC_PEER_OK");
+    t.check("HC_PEER: HC_PEER_OK of the same machine passes (a kit the checked one runs), another machine's refused", !k1.has("這台不做") && k2.rc == 1 && k2.has("這台不做"), &[&k1, &k2]);
     t.unenv("KIT_TAB");
     // no KIT_TAB: not this machine's tab it was started in (HC_TERMINAL_ID), refused
     t.env("HC_TERMINAL_ID", "t5");
