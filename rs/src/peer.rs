@@ -23,6 +23,9 @@ const AS_TAB: [(&str, &[&str]); 5] = [
 // (t10v 15:1x, draft v4) kit sync bare only: 771 kit-versions calls it
 const BARE: [&[&str]; 7] = [&["--version"], &["--commit"], &["status", "--json"], &["self-update"], &["sync"], &["tab", "list", "--json"], &["office", "metrics", "--raw"]];
 
+/// the steps kit sync runs as kit again (sync_run.rs, addrm.rs, deps.rs, run.rs: parts.run)
+const SYNC_STEPS: [&str; 8] = ["sync-fetch", "sync-want", "sync-plan", "sync-tail", "sync-rules", "sync-dir", "sync-compact", "block-plan"];
+
 /// a tab's name after <machine>/ (far.rs: an hc terminal, a kit tab's name, or the user's name sanitized)
 fn tab_name_ok(n: &[u8]) -> bool {
     !n.is_empty() && n.len() <= 64 && n[0] != b'.' && n[0] != b'-' && n.iter().all(|&c| c.is_ascii_alphanumeric() || b"._-".contains(&c))
@@ -46,6 +49,14 @@ fn named(id: &str) -> Option<String> {
 pub fn guard(args: &[Vec<u8>]) -> Result<(), String> {
     let Some(peer) = std::env::var_os("HC_PEER").filter(|v| !v.is_empty()) else { return Ok(()) };
     let peer = String::from_utf8_lossy(peer.as_encoded_bytes()).into_owned();
+    // (#150) the steps of a sync this one let through (sync-fetch, with its own KIT_*): HC_PEER_OK, set below when it passed;
+    // core drops every HC_* another machine sends, so only a checked kit here can have set it. Only these: any other kit it runs
+    // is checked again (t1h: event ci's task act done with no tab would mark anyone's action)
+    let own = args.first().is_some_and(|a| SYNC_STEPS.iter().any(|s| a == s.as_bytes()));
+    if own && std::env::var_os("HC_PEER_OK").is_some_and(|v| v.as_encoded_bytes() == peer.as_bytes()) {
+        return Ok(());
+    }
+    let raw = peer.clone();
     // (#150 action 51) a line that machine's core dialed in on is named here by its core id (core.json): its name is the one this
     // core's machine list gives that id (core sets HC_PEER, the caller can't)
     let peer = match peer.len() == 32 && peer.bytes().all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c)) {
@@ -145,5 +156,6 @@ pub fn guard(args: &[Vec<u8>]) -> Result<(), String> {
         };
         return Err(why.to_string());
     }
+    std::env::set_var("HC_PEER_OK", raw);
     Ok(())
 }

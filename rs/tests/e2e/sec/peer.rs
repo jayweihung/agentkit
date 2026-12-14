@@ -3,7 +3,7 @@
 use crate::ctx::{json, Ctx};
 
 pub fn run(t: &mut Ctx) {
-    for v in ["HC_TERMINAL_ID", "HC_PEER", "KIT_TAB", "KIT_TASKS_HERE", "KIT_SHOT_IN", "KIT_ANSWER_FROM", "CLAUDECODE"] {
+    for v in ["HC_TERMINAL_ID", "HC_PEER", "HC_PEER_OK", "KIT_TAB", "KIT_TASKS_HERE", "KIT_SHOT_IN", "KIT_ANSWER_FROM", "CLAUDECODE"] {
         t.unenv(v);
     }
     let local = t.dir().join("page.html");
@@ -50,6 +50,20 @@ pub fn run(t: &mut Ctx) {
         "HC_PEER: channel join/leave --agent its own tab taken, with another tab's too refused; office mine --json/--cleared taken",
         own[0].rc == 0 && own[1].rc == 0 && own[2].rc == 1 && own[2].has("只能加減自己") && own[3].rc == 0 && own[4].rc == 0,
         &[&own.iter().map(|o| format!("{}: {}", o.rc, o.text())).collect::<Vec<_>>().join("\n")],
+    );
+    // (#150) a step of the sync the checked one runs (HC_PEER_OK=<the same HC_PEER>, which core never takes from another machine)
+    // is not checked again; another machine's name in it, or any other command, is no pass
+    let k0 = t.kit(&["sync-want"]);
+    t.env("HC_PEER_OK", "far1");
+    let k1 = t.kit(&["sync-want"]);
+    let k3 = t.kit(&["tab", "bind", "t1"]);
+    t.env("HC_PEER_OK", "far2");
+    let k2 = t.kit(&["sync-want"]);
+    t.unenv("HC_PEER_OK");
+    t.check(
+        "HC_PEER: HC_PEER_OK of the same machine passes sync's own steps (sync-want), not another command (tab bind), another machine's none",
+        k0.has("這台不做") && !k1.has("這台不做") && k3.rc == 1 && k3.has("這台不做") && k2.rc == 1 && k2.has("這台不做"),
+        &[&k0, &k1, &k3, &k2],
     );
     t.unenv("KIT_TAB");
     // no KIT_TAB: not this machine's tab it was started in (HC_TERMINAL_ID), refused
@@ -118,6 +132,18 @@ pub fn run(t: &mut Ctx) {
     let a2 = t.kit_out(&["pending", "answer", "c5", "好", "--json"]);
     t.check("HC_PEER: an answer --from desktop / KIT_ANSWER_FROM=phone kept as terminal", json(a1.text(), "from") == "terminal" && json(a2.text(), "from") == "terminal", &[&a1, &a2]);
 
+    // (#150, t1h) event ci ok --task --action from another machine's tab: kit's own task act done after it (no tab, KIT_AUTODONE)
+    // is checked again, so an action of another tab's is not marked done
+    t.unenv("HC_PEER");
+    t.unenv("KIT_TAB");
+    t.env("KIT_TASKS_HERE", "1");
+    let e0 = t.kit(&["task", "act", &cn, "這台的事"]);
+    t.unenv("KIT_TASKS_HERE");
+    t.env("HC_PEER", "far1");
+    t.env("KIT_TAB", "far1/t3");
+    let e1 = t.kit(&["event", "ci", &"cd".repeat(20), "ok", "--task", &cn, "--action", "1"]);
+    let e2 = t.kit(&["task", "show", &cn]);
+    t.check("HC_PEER: event ci ok --task --action does not mark an action not its tab's done", e0.rc == 0 && e2.has("這台的事") && !e2.has("做完了"), &[&e0, &e1, &e2]);
     let r1 = t.kit(&["channel", "say", "x", "--file", &lp, "--", "hi"]);
     let r2 = t.kit(&["task", "set", "1", "sent", "abc", "--file", &lp]);
     t.check("HC_PEER: --file (a file here read) refused", r1.rc == 1 && r1.has("--file、--read") && r2.rc == 1 && r2.has("--file、--read"), &[&r1, &r2]);
