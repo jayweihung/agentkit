@@ -159,7 +159,10 @@ pub fn guard(args: &[Vec<u8>]) -> Result<(), String> {
         };
         return Err(why.to_string());
     }
-    std::env::set_var("HC_PEER_OK", raw);
+    // (t10v on f244cf34) only a bare kit sync hands its steps the mark: nothing else checked here runs them
+    if args.len() == 1 && args[0] == b"sync" {
+        std::env::set_var("HC_PEER_OK", raw);
+    }
     Ok(())
 }
 
