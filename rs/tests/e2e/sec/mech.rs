@@ -286,6 +286,23 @@ pub fn run(t: &mut Ctx) {
         acts.push(format!("({k}, {wv}, '{}')", st.trim_matches('"')));
     }
     r1.push(format!("[{}]", acts.join(", ")));
+    // (#297) a signed question is never swapped for an unsigned one (--replaces, 取代 in the words, the same name); from another
+    // machine: never over another tab's question, and 取代 in its words takes nothing
+    let mut r2: Vec<String> = Vec::new();
+    let mut a2 = |o: Out| r2.push(format!("{} {}", o.rc, o.text().trim_end()));
+    ke(t, &[("KIT_TAB", "t8")], false, &["pending", "add", "要你簽：放行", "--id", "q-sig", "--sign", "--keep", "--no-task", "t"]);
+    a2(ke(t, &[("KIT_TAB", "t7")], false, &["pending", "add", "要你看：y", "--id", "q-s2", "--keep", "--no-task", "t", "--replaces", "q-sig"]));
+    a2(ke(t, &[("KIT_TAB", "t7")], false, &["pending", "add", "要你看：取代「q-sig」", "--id", "q-s3", "--keep", "--no-task", "t"]));
+    a2(ke(t, &[("KIT_TAB", "t7")], false, &["pending", "add", "要你看：y", "--id", "q-sig", "--keep", "--no-task", "t"]));
+    a2(ke(t, &[("KIT_TAB", "m2/t9")], false, &["pending", "add", "要你看：z", "--id", "q-new", "--keep", "--no-task", "t"]));
+    a2(ke(t, &[("KIT_TAB", "m2/t9")], false, &["pending", "add", "要你看：取代「q-new」", "--id", "q-f2", "--keep", "--no-task", "t"]));
+    a2(ke(t, &[("KIT_TAB", "t7")], false, &["pending", "add", "要你同意：裝 setup 728。同意就在 t2 那格打「728 可以」", "--id", "q-t2", "--keep", "--no-task", "t"]));
+    a2(ke(t, &[("KIT_TAB", "t7")], false, &["pending", "add", "要你同意：裝 setup 728。同意就在 t2 那格打「728 可以」", "--id", "q-t2", "--keep", "--no-task", "t", "--by-hand", "root 的終端機"]));
+    for x in ["q-sig", "q-s2", "q-s3", "q-new", "q-f2"] {
+        r2.push(format!("{x} {}", rp.join("notes/pending").join(x).exists()));
+    }
+    let o = ke(t, &[("KIT_TAB", "t7")], false, &["pending", "add", "要你簽：放行（新）", "--id", "q-s4", "--sign", "--keep", "--no-task", "t", "--replaces", "q-sig"]);
+    r2.push(format!("{} q-sig {}", o.rc, rp.join("notes/pending/q-sig").exists()));
     t.hc_off();
     t.unenv("KIT_RS_AS_BASH");
     back(&mut *t);
@@ -302,6 +319,25 @@ rc=1
         "pending add: only it said; pending done (taken back): no one woken; --replaces: the waits move to the new one, a notice, the asker of the old told; a name not waiting: not_found",
         r1 == x1,
         &[&r1],
+    );
+    let r2 = r2.join("\n");
+    let x2 = r#"1 kit: q-sig 要站長簽章才收：換掉它的題也要 --sign
+1 kit: q-sig 要站長簽章才收：換掉它的題也要 --sign
+1 kit: q-sig 要站長簽章才收：換掉它的題也要 --sign
+1 kit: q-new 是 t7 掛的：別台的格不能蓋掉或取代它，換個 --id
+0 記下了：q-f2（等到了跑 kit pending done q-f2）
+1 kit: 不要叫站長去某一格打字：給 --choice 讓他在 App 按（要簽章的加 --sign，App 用指紋），你的格用 --wait ask:<題名> 等他按；真的只能他手做才加 --by-hand "為什麼"
+0 記下了：q-t2（等到了跑 kit pending done q-t2）
+q-sig true
+q-s2 false
+q-s3 false
+q-new true
+q-f2 true
+0 q-sig false"#;
+    t.check(
+        "pending add (#297): a signed question not swapped for an unsigned one (--replaces, 取代, same name); from another machine not over another tab's, its 取代 takes nothing; --sign may",
+        r2 == x2,
+        &[&r2],
     );
     let o1 = t.kit(&["pending", "list"]);
     let o2 = t.kit(&["pending", "done"]);

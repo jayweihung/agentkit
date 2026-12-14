@@ -1133,6 +1133,10 @@ impl<'a> Run<'a> {
         if ch.is_empty() && !fyi && (!stp.is_empty() || !ck.is_empty() || starts("要你做") || starts("請你")) {
             ch.push("做好了".into());
         }
+        // (#385, jay 12/14 on sec-728「同意就在 t2 那格打」) he answers in the App: buttons, never "go type in that tab"
+        if bh.is_empty() && ["那格打", "那一格打", "那格輸入", "格子裡打", "終端機打"].iter().any(|w| has_(w)) {
+            return tl("usage", "不要叫站長去某一格打字：給 --choice 讓他在 App 按（要簽章的加 --sign，App 用指紋），你的格用 --wait ask:<題名> 等他按；真的只能他手做才加 --by-hand \"為什麼\"");
+        }
         let wild = |a: &str, b: &str| index_of(&text, a.as_bytes()).is_some_and(|i| index_of(&text[i + a.len()..], b.as_bytes()).is_some());
         if !starts("驗收") && (has_("審自己") || has_("自己的 PR") || has_("自己的PR") || has_("自己開的 PR") || has_("自己開的PR") || wild("approve", "own") || wild("review", "own")) {
             return tl("self-review", "不能審、放行自己開的 PR 不用問站長：請別格開同一支 PR（kit task act <卡> \"重開這支 PR\" --agent <別格>），由你來審，或交給 t1h／t2 審");
@@ -1192,7 +1196,8 @@ impl<'a> Run<'a> {
             (self.tn, self.tf) = tf;
         }
         let rw = !rpl.is_empty();
-        if rpl.is_empty() {
+        // (#297) one asked from another machine names what it takes away with --replaces, never by 取代 in its words
+        if rpl.is_empty() && !far_tab(&env("KIT_TAB")) {
             // sed -n 's/.*取代 *「*\([A-Za-z0-9][A-Za-z0-9._-]*\).*/\1/p' (LC_ALL=C): the last 取代 followed by 「 and a name
             let k = "取代".as_bytes();
             let mut at = text.len();
@@ -1297,6 +1302,16 @@ impl<'a> Run<'a> {
             }
         }
         let old = items.iter().find(|x| x.id == id);
+        // (#297) a question that needs the owner's signature is never swapped for one that doesn't (same name, 取代, --replaces);
+        // asked from another machine: never over a question another tab asked
+        for x in items.iter().filter(|x| x.id == id || (!rpl.is_empty() && x.id == rpl)) {
+            if !sign && (x.sign || crate::pending::sign_prefixes().iter().any(|p| x.id.starts_with(p))) {
+                return die("usage", bb!(x.id, " 要站長簽章才收：換掉它的題也要 --sign"));
+            }
+            if far_tab(&self.htab) && x.tab != self.htab {
+                return die("usage", bb!(x.id, " 是 ", if x.tab.is_empty() { "別處".as_bytes().to_vec() } else { x.tab.clone() }, " 掛的：別台的格不能蓋掉或取代它，換個 --id"));
+            }
+        }
         let (since, new) = match old {
             Some(x) => (x.at.clone(), false),
             None => (n(self.sh.now()), true),
