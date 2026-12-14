@@ -542,15 +542,22 @@ pub fn run(t: &mut Ctx) {
     t.w(&mem.join("far1/a.md"), "OLD");
     t.w(&mem.join("far1/b.md"), "B");
     t.w(&mem.join("new3/a.md"), "NEW");
+    t.w(&s.join("agents/new5.md"), "---\nname: new5\ndescription: n\nwas: [far2]\n---\nx\n");
+    t.w(&mem.join("far2/c.md"), "C");
+    t.w(&mem.join("far2/d.md"), "D");
+    t.w(&mem.join("new5/c.md"), "C");
     let (y1, y2) = (t.kit(&["sync"]), t.kit(&["sync"]));
     t.unenv("KIT_QT_ROLES");
     t.check(
-        &format!("{tag}: kit sync follows was: the tab moved, memory merged (the new one's files win), the old gone; a role approval lists match: left, said; again: nothing"),
+        &format!("{tag}: kit sync follows was: the tab moved, memory merged (the new one's files win), the old gone only when all of it is in the new one the same (else kept, said); a role approval lists match: left, said; again: nothing"),
         y1.rc == 0
             && tt(t, "r3") == format!("agent\tnew3\nmemory\t{}\n", mp("new3"))
             && t.read(&mem.join("new3/a.md")) == "NEW"
             && t.read(&mem.join("new3/b.md")) == "B"
-            && !mem.join("far1").exists()
+            && t.read(&mem.join("far1/a.md")) == "OLD"
+            && y1.has("同名、內容不同的檔")
+            && t.read(&mem.join("new5/d.md")) == "D"
+            && !mem.join("far2").exists()
             && y1.has("分頁 r3 的 agent far1 改名了，現在是 new3")
             && tt(t, "r4") == "agent\tqtguard\n"
             && y1.has("這台綁 qtguard 的格和記憶不搬")

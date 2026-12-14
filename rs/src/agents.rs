@@ -479,12 +479,18 @@ pub(crate) fn locked_roles() -> Vec<B> {
     }
     v
 }
-/// every file under A is under B too (copy_n's merge took them all)
+/// every file under A is under B too, the same bytes (a link: the same target): only then is A safe to drop (copy_n keeps B's
+/// own where both have one, t1h on 4bb21d39: a same-named file with other contents would be lost)
 fn covered(a: &Path, b: &Path) -> bool {
     let Ok(rd) = std::fs::read_dir(a) else { return false };
     rd.flatten().all(|e| {
-        let d = b.join(e.file_name());
-        if e.file_type().is_ok_and(|t| t.is_dir()) { covered(&e.path(), &d) } else { std::fs::symlink_metadata(&d).is_ok() }
+        let (s, d) = (e.path(), b.join(e.file_name()));
+        match e.file_type() {
+            Ok(t) if t.is_dir() => covered(&s, &d),
+            Ok(t) if t.is_symlink() => std::fs::read_link(&s).ok().is_some_and(|x| std::fs::read_link(&d).ok() == Some(x)),
+            Ok(_) => std::fs::symlink_metadata(&d).is_ok_and(|m| m.is_file()) && std::fs::read(&s).ok().is_some_and(|x| std::fs::read(&d).ok() == Some(x)),
+            Err(_) => false,
+        }
     })
 }
 /// (#476) the sources' agents renamed (an agents/<new>.md with was: [old, …]) followed on this machine: each tab bound to an old
@@ -535,6 +541,8 @@ pub(crate) fn follow_was(conf: &Path) -> Vec<(B, B, B)> {
             copy_n(&mo, &mn);
             if covered(&mo, &mn) {
                 let _ = std::fs::remove_dir_all(&mo);
+            } else {
+                put(true, &cat(&["kit: 記憶 ".as_bytes(), &sh::pb(&mo), " 有跟 ".as_bytes(), &sh::pb(&mn), " 同名、內容不同的檔：新的留著，舊資料夾也留著沒刪，自己看過再合\n".as_bytes()]));
             }
         }
     }
