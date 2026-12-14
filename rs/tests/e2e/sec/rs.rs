@@ -3374,7 +3374,7 @@ impl S {
             }
         }
         c.env("HOME", self.t.join("home")).env("PATH", &self.path).env("KIT_TAB_PARENTS", "0").env("KIT_TRANSCRIPT_CHECK", "0");
-        c.env("KIT_PROC_TOP", std::process::id().to_string()).env("KIT_RS", &self.rs).env("KIT_PUSH_AUTO", "0").env("KIT_PS_RS", "off");
+        c.env("KIT_PROC_TOP", std::process::id().to_string()).env("KIT_RS", &self.rs).env("KIT_PUSH_AUTO", "0").env("KIT_PS_RS", "off").env("KIT_RECHECK_SEC", "0");
         // (tests/run.sh, this section: kit-rs as bash's, what only kit-rs does (#335 the patrol's jaywait) left out where they are compared)
         c.env("KIT_RS_AS_BASH", "1");
         for (k, v) in env {

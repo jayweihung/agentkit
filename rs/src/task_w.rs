@@ -684,6 +684,9 @@ pub fn recheck_main(args: &[B]) -> i32 {
     }
     let every = { let e = env("KIT_RECHECK_EVERY"); if digits(&e) { n10(&e).max(1) } else { 5 } };
     let end = sh.now() + sec;
+    // (#492) the tries counted, not the clock: under a fixed KIT_RS_NOW (the tests) the clock never reaches end, and the loop
+    // ran on for good (on home-ci it held the kit section until its 1 hour timeout)
+    let mut left = sec / every;
     // one loop per question (t1h on 345cd3f: 做好了 pressed again started another): .recheck-<id> holds its end; a lock
     // whose end is past (that loop died) does not count. A single check (no --for) takes none
     let lock = r.pd.join(crate::sh::p(&bb!(".recheck-", id)));
@@ -706,11 +709,14 @@ pub fn recheck_main(args: &[B]) -> i32 {
                 put(false, &bb!(id, " 檢查過了（", w, "）：當成站長答「做好了」\n"));
                 break 0;
             }
-            Err(why) if sh.now() + every > end => {
+            Err(why) if left <= 0 => {
                 put(true, &bb!("kit: 還沒好：", why, "\n"));
                 break 1;
             }
-            Err(_) => std::thread::sleep(std::time::Duration::from_secs(every as u64)),
+            Err(_) => {
+                left -= 1;
+                std::thread::sleep(std::time::Duration::from_secs(every as u64))
+            }
         }
         // answered meanwhile (another loop, the patrol, him): nothing left to check
         if !crate::pending::ids(&r.pd).contains(&id) {
