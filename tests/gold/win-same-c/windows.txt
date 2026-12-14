@@ -283,7 +283,7 @@ kit: --pid 後面要接數字
 -- after
 
 
-@@gold same: pending add --keep 125
+@@gold same: pending add --keep 135
 rc 0
 -- out
 記下了：k1（等到了跑 kit pending done k1）
@@ -299,6 +299,7 @@ rc 0
 #
 
 
+知道了
 
 
 @@gold same: pending add --keep --pid: usage 391
@@ -372,7 +373,7 @@ kit: 連不到放任務卡的 mac（hc exec 結束碼 5：no route ）：這次�
 exec|--on|mac|--timeout|60|--env|KIT_TASKS_HERE=1|--env|KIT_TAB=winbox/@U@|--|kit|pending|add|--id|f3|要你看：連不到
 
 
-@@gold same: pending add, no agent above (Windows: kit-rs.exe looks itself) 122
+@@gold same: pending add, no agent above (Windows: kit-rs.exe looks itself) 132
 rc 0
 -- out
 記下了：n1（等到了跑 kit pending done n1）
@@ -388,6 +389,7 @@ rc 0
 #
 
 
+知道了
 
 
 @@gold same: pending add, tasks= without machine=: said 111

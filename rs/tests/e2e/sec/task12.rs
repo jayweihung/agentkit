@@ -449,7 +449,7 @@ pub fn run(t: &mut Ctx) {
     let pg = pd.join("t20").join("1213-0000-搬家頁.html");
     t.w(&pg, "<html></html>\n");
     kt(t, "t20", &["task", "say", "1", "設計稿", "--page", &pg.display().to_string()]);
-    let pa = kt(t, "t20", &["pending", "add", "看稿", "--id", "moved386", "--page", &pg.display().to_string()]);
+    let pa = kt(t, "t20", &["pending", "add", "看稿", "--id", "moved386", "--page", &pg.display().to_string(), "--choice", "看過了"]);
     kt(t, "t20", &["task", "act", "1", "自己寫的", "--wait", "on:go386"]);
     kt(t, "t20", &["task", "act", "1", "寫格號的", "--agent", "t20", "--wait", "on:go386"]);
     kt(t, "t20", &["task", "act", "1", "沒人接的", "--agent", "t21", "--wait", "on:go386"]);
@@ -673,8 +673,8 @@ pub fn run(t: &mut Ctx) {
     t.check("#365: on:<name> waited for a day that no open action sends: the cell that waits told once, not of one an action sends", nag(&u1) == 1 && nag(&u2) == 0 && !u1.contains("will-come"), &[&g1, &u1, &g2, &u2]);
     // (#365 action 10) a done action whose question is still open, no open action waiting for it: its cell told once; one still waited for: not
     let an = |o: &str| o.split("行動 #").nth(1).map(|x| x.chars().take_while(char::is_ascii_digit).collect::<String>()).unwrap_or_default();
-    let q1 = kt(t, "t3", &["pending", "add", "--id", "q365a", "要你決定：留著的", "--no-task", "t"]);
-    kt(t, "t3", &["pending", "add", "--id", "q365b", "要你決定：還有人等", "--no-task", "t"]);
+    let q1 = kt(t, "t3", &["pending", "add", "--id", "q365a", "要你決定：留著的", "--no-task", "t", "--choice", "可以"]);
+    kt(t, "t3", &["pending", "add", "--id", "q365b", "要你決定：還有人等", "--no-task", "t", "--choice", "可以"]);
     let a1 = an(&kt(t, "t3", &["task", "act", "1", "等題 a", "--agent", "t41", "--wait", "ask:q365a"]).text());
     let a2 = an(&kt(t, "t3", &["task", "act", "1", "等題 b", "--agent", "t41", "--wait", "ask:q365b"]).text());
     kt(t, "t3", &["task", "act", "1", "也等題 b", "--agent", "t30", "--wait", "ask:q365b"]);

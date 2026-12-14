@@ -113,7 +113,9 @@ pub fn run(c: &mut Ctx) {
     v.extend(a(&["task", "say", "1", "不找父格"]));
     let (_, _, rc) = n.onpty("t7", &v);
     c.check("task say, KIT_TAB_PARENTS=0: no tab", rc == 0 && last("1", 2, 5) == "reply|||不找父格", &[&rc, &last("1", 2, 5)]);
-    let (_, _, rc) = n.onpty("t7", &a(&["pending", "add", "要你同意：沒格問", "--id", "q9"]));
+    let (o, e, rc) = n.onpty("t7", &a(&["pending", "add", "要你同意：沒選項", "--id", "q6"]));
+    c.check("pending add with no --choice, the tab only a parent has: an agent's, refused (#467)", rc == 1 && !pend.join("q6").exists() && format!("{o}{e}").contains("站長按不了"), &[&rc, &o, &e]);
+    let (_, _, rc) = n.onpty("t7", &a(&["pending", "add", "要你同意：沒格問", "--id", "q9", "--choice", "可以"]));
     let q9 = c.read(&pend.join("q9"));
     c.check("pending add, the tab only a parent has: kept with t7", rc == 0 && pend.join("q9").is_file() && q9.contains("t7"), &[&rc, &q9]);
     let (o, e, rc) = n.onpty("t7", &a(&["pending", "done", "q9"]));
@@ -130,6 +132,10 @@ pub fn run(c: &mut Ctx) {
     c.check("pending add, no tab anywhere: kept", rc == 0 && pend.join("q8").is_file(), &[&rc]);
     let (_, _, rc) = n.notab(&t, &[], &a(&["pending", "done", "q8"]));
     c.check("pending done, no tab anywhere: taken out", rc == 0 && !pend.join("q8").exists(), &[&rc]);
+    let (_, _, rc) = n.notab(&t, &[], &a(&["pending", "add", "要你同意：腳本掛的", "--id", "q7"]));
+    let q7 = c.read(&pend.join("q7"));
+    c.check("pending add with no --choice, no tab anywhere (a script's): kept, its one choice 知道了 (#467)", rc == 0 && q7.lines().any(|l| l == "知道了"), &[&rc, &q7]);
+    n.notab(&t, &[], &a(&["pending", "done", "q7"]));
     let (o, e, rc) = n.notab(&t, &[], &a(&["event", "ci", "abc1234", "pass"]));
     c.check("event, no tab anywhere: done", rc == 0, &[&rc, &o, &e]);
 

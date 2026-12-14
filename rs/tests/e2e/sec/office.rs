@@ -326,7 +326,7 @@ fn unix(t: &mut Ctx) {
     t.w(&f("9"), format!("{o}\tnew\t\t\t沒人接\t\n"));
     t.w(&f("10"), format!("{o}\tnew\t\t\t做完了\t\n{o}\ttake\tdev\tt7\t\t\n{o}\tdone\t\t\t下次\t\n"));
     t.env("KIT_TAB", "t7");
-    ok(t, at, &["pending", "add", "--keep", "--id", "q1", "--task", "7", "要你決定"]);
+    ok(t, at, &["pending", "add", "--keep", "--id", "q1", "--task", "7", "要你決定", "--by-hand", "要他本人"]); // (#467: a tab's with no choices only --by-hand)
     t.unenv("KIT_TAB");
     remap(t, &f("7"), |c| {
         if c.get(1).is_some_and(|x| x == "ask") {
@@ -359,7 +359,7 @@ fn unix(t: &mut Ctx) {
     );
     let _ = std::fs::remove_file(conf.join("down.tsv"));
     let _ = std::fs::remove_file(conf.join("patrol.beat"));
-    // kit office mine: what waits on you, one list (#171): the question (no choices: turn), the card's stuck lines as one, a red CI
+    // kit office mine: what waits on you, one list (#171): the question (--by-hand, no choices: turn), the card's stuck lines as one, a red CI
     let ev = td.join("events.tsv");
     let ev0 = t.read(&ev);
     app(t, &ev, &format!("{r}\tci\taaaa1111\tfail\t紅了\trepo1\tt9\n{r}\tci\tbbbb2222\tok\t綠\trepo2\tt9\n"));
@@ -368,7 +368,7 @@ fn unix(t: &mut Ctx) {
     let d = jp(m.text());
     let it = &d["items"];
     t.check(
-        "office mine --json: turn (a question with no choices), ci (repo1 red), stuck (card 7, its 2 lines as one, ask left to pending); counts, channels",
+        "office mine --json: turn (a --by-hand question with no choices), ci (repo1 red), stuck (card 7, its 2 lines as one, ask left to pending); counts, channels",
         m.rc == 0
             && picks(it, &["kind", "id"]) == jr(r#"[["turn","ask:q1"],["ci","ci:aaaa1111"],["stuck","stuck:7:@O@"]]"#, &oo)
             && num(&it[0]["card"], 7)

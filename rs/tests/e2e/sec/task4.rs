@@ -352,8 +352,8 @@ pub fn run(t: &mut Ctx) {
     );
     t.kit(&["pending", "add", "--no-task", "t", "--keep", "--id", "a152a", "要你同意：甲"]);
     t.env("KIT_TAB", "t77");
-    let a1 = t.kit(&["pending", "add", "--no-task", "t", "--keep", "--id", "a152b", "要你同意：乙"]);
-    let a2 = t.kit(&["pending", "add", "--no-task", "t", "--keep", "--id", "a152c", "要你同意：丙"]);
+    let a1 = t.kit(&["pending", "add", "--no-task", "t", "--keep", "--id", "a152b", "要你同意：乙", "--choice", "可以"]);
+    let a2 = t.kit(&["pending", "add", "--no-task", "t", "--keep", "--id", "a152c", "要你同意：丙", "--choice", "可以"]);
     t.unenv("KIT_TAB");
     t.check(
         "pending add: only the one added said, not the tab's other questions (0.32.40, t1d6: looked like an error; the same thing twice: --replaces)",
@@ -691,7 +691,7 @@ pub fn run(t: &mut Ctx) {
     let pc = new_id(t, &["答了要知道"]);
     tk(t, &["act", &pc, "等答案再合", "--agent", "qa"]);
     let pch = show(t, &pc).at("channel").s().to_string();
-    at(t, "t7", &["pending", "add", "--keep", "--id", "pc1", "--task", &pc, "要你確認：紙上帳本"]);
+    at(t, "t7", &["pending", "add", "--keep", "--id", "pc1", "--task", &pc, "要你確認：紙上帳本", "--choice", "可以"]);
     x.log_clear();
     t.hc_on();
     t.kit(&["pending", "answer", "pc1", "可以", "--from", "desktop"]);

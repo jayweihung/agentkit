@@ -343,8 +343,8 @@ pub fn run(t: &mut Ctx) {
         d["agent"].s() == "qa" && n.iter().map(|x| x["text"].s()).collect::<Vec<_>>() == ["角色的進度"] && n[0]["tab"].s() == "t7" && o2.has("格子 t7，qa"),
         &[&o, &o2],
     );
-    ag(t, &["HC_TERMINAL_ID=t7"], &["pending", "add", "--no-task", "t", "要你同意：上線", "--id", "r1"]);
-    ag(t, &["HC_TERMINAL_ID=t9"], &["pending", "add", "--no-task", "t", "要你同意：別的", "--id", "r2"]);
+    ag(t, &["HC_TERMINAL_ID=t7"], &["pending", "add", "--no-task", "t", "要你同意：上線", "--id", "r1", "--choice", "可以"]);
+    ag(t, &["HC_TERMINAL_ID=t9"], &["pending", "add", "--no-task", "t", "要你同意：別的", "--id", "r2", "--choice", "可以"]);
     let o = k(t, &["pending"]);
     let st = jp(&so(&t.kit_out(&["status", "--json"])));
     let r1 = item(&st, "r1");
@@ -374,13 +374,46 @@ pub fn run(t: &mut Ctx) {
     let o = k(t, &["pending"]);
     let st = jp(&so(&t.kit_out(&["status", "--json"])));
     t.check(
-        "pending add --choice: listed, and choices in status --json ([] without)",
-        o.lines().any(|l| l == "  選項：正式站｜測試站") && sedn(&pd.join("q1"), 9, 10) == "正式站\n測試站" && item(&st, "q1")["choices"] == jp(r#"["正式站","測試站"]"#) && item(&st, "r1")["choices"] == jp("[]"),
+        "pending add --choice: listed, and choices in status --json",
+        o.lines().any(|l| l == "  選項：正式站｜測試站") && sedn(&pd.join("q1"), 9, 10) == "正式站\n測試站" && item(&st, "q1")["choices"] == jp(r#"["正式站","測試站"]"#) && item(&st, "r1")["choices"] == jp(r#"["可以"]"#),
         &[&o],
     );
     let o1 = k(t, &["pending", "add", "--no-task", "t", "--keep", "x", "--choice", "1", "--choice", "2", "--choice", "3", "--choice", "4", "--choice", "5", "--choice", "6", "--choice", "7"]);
     let o2 = k(t, &["pending", "add", "--no-task", "t", "--keep", "x", "--choice", &"0".repeat(81)]);
     t.check("pending add --choice: more than 6, or one too long: refused", o1.rc != 0 && o1.has("最多 6 個") && o2.rc != 0 && o2.has("太長"), &[&o1, &o2]);
+    // (#467) jay answers in the App, by a button: a tab's question with none refused (--fyi, --by-hand may); a script's (no tab) gets 知道了
+    let tk = |t: &mut Ctx, a: &[&str]| {
+        let mut v = vec!["KIT_TAB=t7", kr.as_str(), "pending", "add", "--no-task", "t", "--keep"];
+        v.extend(a);
+        run_in(t, &w, "env", &v)
+    };
+    let o1 = tk(t, &["--id", "n1", "要你同意：沒選項"]);
+    let o2 = tk(t, &["--id", "n2", "看一下就好", "--fyi"]);
+    let o3 = tk(t, &["--id", "n4", "要你同意：插卡", "--by-hand", "要他的手"]);
+    let o4 = k(t, &["pending", "add", "--no-task", "t", "--keep", "--id", "n3", "CI：要你同意：上線"]);
+    // kit far runs another machine's script as KIT_TAB=<machine>/<user>, no KIT_AGENT: a script's still
+    let o5 = run_in(t, &w, "env", &["KIT_TAB=m1/ci", kr.as_str(), "pending", "add", "--no-task", "t", "--keep", "--id", "n5", "CI：別台"]);
+    let st = jp(&so(&t.kit_out(&["status", "--json"])));
+    t.check(
+        "pending add (#467): a tab's with no --choice refused, not kept; --fyi, --by-hand: kept, no choices; no tab (a script's): 知道了",
+        o1.rc == 1
+            && o1.has("站長按不了：加 --choice 可以 --choice 先不要")
+            && !pd.join("n1").exists()
+            && o2.rc == 0
+            && item(&st, "n2")["choices"] == jp("[]")
+            && item(&st, "n2")["fyi"] == J::Bool(true)
+            && o3.rc == 0
+            && item(&st, "n4")["choices"] == jp("[]")
+            && o4.rc == 0
+            && item(&st, "n3")["choices"] == jp(r#"["知道了"]"#)
+            && item(&st, "n3")["tab"].is_null()
+            && o5.rc == 0
+            && item(&st, "n5")["choices"] == jp(r#"["知道了"]"#),
+        &[&o1, &o2, &o3, &o4, &o5],
+    );
+    for x in ["n2", "n3", "n4", "n5"] {
+        k(t, &["pending", "done", x]);
+    }
     let dl = conf.join("decisions.log");
     let last = |p: &Path| std::fs::read_to_string(p).unwrap_or_default().lines().last().unwrap_or("").to_string();
     let o = kin_path_out(t, &w, &fh_path, &["pending", "answer", "q1", "正式站", "--json"]);
@@ -600,8 +633,8 @@ pub fn run(t: &mut Ctx) {
     let st = jp(&so(&t.kit_out(&["status", "--json"])));
     let o2 = k(t, &["pending", "add", "--no-task", "t", "--keep", "x", "--fyi", "--sign"]);
     t.check(
-        "pending add --fyi: a TAB fyi line, fyi true in status --json (false without), 看就好 in the list; --fyi with --sign refused",
-        sedn(&pd.join("f1"), 9, 9) == "\tfyi" && item(&st, "f1")["fyi"] == J::Bool(true) && item(&st, "r1")["fyi"] == J::Bool(false) && after_has(&o1.text(), "f1：", 1, "  看就好") && o2.rc != 0,
+        "pending add --fyi: a TAB fyi line, fyi true in status --json (false without), no choices ([]), 看就好 in the list; --fyi with --sign refused",
+        sedn(&pd.join("f1"), 9, 9) == "\tfyi" && item(&st, "f1")["fyi"] == J::Bool(true) && item(&st, "f1")["choices"] == jp("[]") && item(&st, "r1")["fyi"] == J::Bool(false) && after_has(&o1.text(), "f1：", 1, "  看就好") && o2.rc != 0,
         &[&o1, &o2],
     );
     let o1 = kin_path_out(t, &w, &fh_path, &["pending", "answer", "f1", "看過了", "--json"]);
@@ -633,10 +666,10 @@ pub fn run(t: &mut Ctx) {
         &[&o1],
     );
     // where an answer came from: --from (else KIT_ANSWER_FROM, else terminal), this machine, the tab it ran in; kit pending --json: answered
-    ag(t, &["HC_TERMINAL_ID=t7"], &["pending", "add", "--no-task", "t", "要你同意：換金鑰", "--id", "k1", "--keep"]);
+    ag(t, &["HC_TERMINAL_ID=t7"], &["pending", "add", "--no-task", "t", "要你同意：換金鑰", "--id", "k1", "--keep", "--choice", "可以"]);
     let o1 = run_in(t, &w, "sh", &["-c", "exec \"$@\" 2>/dev/null", "sh", "env", "HC_TERMINAL_ID=t3", &kr, "pending", "answer", "k1", "你自己決定", "--from", "phone", "--json"]);
     let o2 = k(t, &["pending", "answer", "k1", "x", "--from", "fax"]);
-    ag(t, &["HC_TERMINAL_ID=t7"], &["pending", "add", "--no-task", "t", "要你同意：再一題", "--id", "k2", "--keep"]);
+    ag(t, &["HC_TERMINAL_ID=t7"], &["pending", "add", "--no-task", "t", "要你同意：再一題", "--id", "k2", "--keep", "--choice", "可以"]);
     run_in(t, &w, "env", &["KIT_ANSWER_FROM=desktop", &kr, "pending", "answer", "k2", "好"]);
     let o3 = ko(t, &["pending", "--json"]);
     let d1 = jp(&so(&o1));
@@ -703,7 +736,7 @@ pub fn run(t: &mut Ctx) {
     }
     let ap = t.home().join(".config/herdr-app/mods/agent-page");
     t.w(&ap.join("main.js"), "");
-    ag(t, &["HC_TERMINAL_ID=t7"], &["pending", "add", "--no-task", "t", "要你看：第二題", "--id", "f2", "--keep"]);
+    ag(t, &["HC_TERMINAL_ID=t7"], &["pending", "add", "--no-task", "t", "要你看：第二題", "--id", "f2", "--keep", "--choice", "看過了"]);
     t.w(&ap.join(".pages/t9/status.json"), "{\"title\": \"手寫的\"}\n");
     ag(t, &["HC_TERMINAL_ID=t9"], &["note", "手寫的不蓋掉"]);
     let o1 = ag(t, &["HC_TERMINAL_ID=t7"], &["note", "做 page；下一步 驗證\n目標：進度一份"]);

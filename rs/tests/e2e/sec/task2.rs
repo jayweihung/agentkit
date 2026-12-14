@@ -341,8 +341,8 @@ fn sh(t: &mut Ctx, x: &Tk) {
             && !f.far.join("decisions.log").exists(),
         &[&o4, &l.join("\n")],
     );
-    fk(t, &f, &[], |t| t.kit(&["pending", "add", "--no-task", "t", "第二題", "--id", "fq2", "--keep"]));
-    fk(t, &f, &[], |t| t.kit(&["pending", "add", "--no-task", "t", "第三題", "--id", "fq3"]));
+    fk(t, &f, &[], |t| t.kit(&["pending", "add", "--no-task", "t", "第二題", "--id", "fq2", "--keep", "--choice", "可以"]));
+    fk(t, &f, &[], |t| t.kit(&["pending", "add", "--no-task", "t", "第三題", "--id", "fq3", "--choice", "可以"]));
     t.w(&f2log, "");
     let o5 = fk(t, &f, &[("KIT_ANSWER_FROM", "phone")], |t| t.kit_out(&["pending", "answer", "fq2", "可以", "--json"]));
     let o6 = fk(t, &f, &[], |t| t.kit_out(&["pending", "undo", "fq2", "--json"]));
@@ -363,8 +363,8 @@ fn sh(t: &mut Ctx, x: &Tk) {
             && !f.far.join("notes/pending").is_dir(),
         &[&o5, &o6, &f2l(t).join("\n")],
     );
-    let o7 = fk(t, &f, &[], |t| t.kit(&["pending", "add", "--no-task", "t", "換真券商", "--id", "real-fx", "--keep"]));
-    fk(t, &f, &[], |t| t.kit(&["pending", "add", "--no-task", "t", "要你簽：遠端", "--id", "fq4", "--keep", "--sign"]));
+    let o7 = fk(t, &f, &[], |t| t.kit(&["pending", "add", "--no-task", "t", "換真券商", "--id", "real-fx", "--keep", "--choice", "可以"]));
+    fk(t, &f, &[], |t| t.kit(&["pending", "add", "--no-task", "t", "要你簽：遠端", "--id", "fq4", "--keep", "--sign", "--choice", "買"]));
     let fsm = fk(t, &f, &[], |t| t.kit_out(&["pending", "sign-message", "fq4", "買", "--at", "1765000000", "--host", "mac1"]));
     let hsm = t.kit_out(&["pending", "sign-message", "fq4", "買", "--at", "1765000000", "--host", "mac1"]);
     let o8 = fk(t, &f, &[], |t| t.kit(&["pending", "answer", "fq4", "買"]));
@@ -456,7 +456,7 @@ fn sh(t: &mut Ctx, x: &Tk) {
     tt(t, "t6", &["act", &e, "PR 合併後部署"]);
     let o3 = tt(t, "t6", &["act", &e, "2", "--wait", "pr:5550", "--eta", "5"]);
     // (the question is there: a wait still to come, #188 lists one for no question; first: an ask: no one answers is refused, 0.32.40)
-    kt(t, "t6", &["pending", "add", "--no-task", "t", "--keep", "--id", "q9", "要不要上線"]);
+    kt(t, "t6", &["pending", "add", "--no-task", "t", "--keep", "--id", "q9", "要不要上線", "--choice", "可以"]);
     tt(t, "t6", &["act", &e, "等回答", "--wait", "ask:q9"]);
     tt(t, "t6", &["act", &e, "等 qa 看完"]);
     tt(t, "t6", &["act", &e, "審查過了就發", "--wait", &format!("review:ABCDEF1234567{}", "0".repeat(27)), "--eta", "30"]);
@@ -677,7 +677,7 @@ fn sh(t: &mut Ctx, x: &Tk) {
         &[&out, &o1],
     );
     x.log_clear();
-    kt(t, "t6", &["pending", "add", "--no-task", "t", "--keep", "--id", "q9", "要不要上線"]);
+    kt(t, "t6", &["pending", "add", "--no-task", "t", "--keep", "--id", "q9", "要不要上線", "--choice", "可以"]);
     t.hc_on();
     t.kit(&["pending", "answer", "q9", "上線"]);
     t.hc_off();
@@ -996,7 +996,7 @@ fn ps(t: &mut Ctx, x: &Tk) {
     let j1 = jp(&tko(t, &["act", &e, "CI 綠了就合併", "--wait", "ci:34F3AC7DEADBEEF", "--json"]));
     tk(t, &["act", &e, "PR 合併後部署"]);
     let o2 = tk(t, &["act", &e, "2", "--wait", "pr:5550", "--eta", "5"]);
-    kt(t, "t6", &["pending", "add", "--no-task", "t", "--keep", "--id", "q9", "要不要上線"]);
+    kt(t, "t6", &["pending", "add", "--no-task", "t", "--keep", "--id", "q9", "要不要上線", "--choice", "可以"]);
     tk(t, &["act", &e, "等回答", "--wait", "ask:q9"]);
     tk(t, &["act", &e, "等 qa 看完"]);
     tk(t, &["act", &e, "審查過了就發", "--wait", &format!("review:ABCDEF1234567{}", "0".repeat(27)), "--eta", "30"]);
@@ -1107,7 +1107,7 @@ fn ps(t: &mut Ctx, x: &Tk) {
         keys(m) == "at,result,note" && m.at("result").is_s("ok") && m.at("note").is_s("全綠") && j.at("acts.0.done").f() && o2.has(&format!("任務 #{e} 還有：行動 #1 CI 綠了就合併（等的 ci:34f3ac7deadbeef 到了：ok，全綠）")),
         &[&o2],
     );
-    kt(t, "t6", &["pending", "add", "--no-task", "t", "--keep", "--id", "q9", "要不要上線"]);
+    kt(t, "t6", &["pending", "add", "--no-task", "t", "--keep", "--id", "q9", "要不要上線", "--choice", "可以"]);
     t.hc_on();
     t.kit(&["pending", "answer", "q9", "上線"]);
     t.hc_off();

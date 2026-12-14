@@ -519,7 +519,7 @@ mod b {
             er += 1;
             why += "\n  tasks=: written here";
         }
-        s.k(&tdir, &[("AGENTKIT_CONFIG", &cs), ("KIT_TAB", "t2"), ("KIT_TASKS_HERE", "1"), ("PATH", &fxp)], &["pending", "add", "--no-task", "t", "--keep", "--id", "own9", "要你看：x"]);
+        s.k(&tdir, &[("AGENTKIT_CONFIG", &cs), ("KIT_TAB", "t2"), ("KIT_TASKS_HERE", "1"), ("PATH", &fxp)], &["pending", "add", "--no-task", "t", "--keep", "--id", "own9", "要你看：x", "--choice", "看過了"]);
         if !c.join("notes/pending/own9").is_file() {
             er += 1;
             why += "\n  kit's own question not here";

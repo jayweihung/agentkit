@@ -247,8 +247,8 @@ pub fn run(t: &mut Ctx) {
     let mut r1: Vec<String> = Vec::new();
     let mut add = |o: &Out| r1.extend(o.lines().map(String::from));
     ke(t, &[("KIT_TAB", "t7")], false, &["task", "new", "換題"]);
-    ke(t, &[("KIT_TAB", "t8")], false, &["pending", "add", "要你同意：建金鑰", "--id", "q-old", "--keep", "--task", "1"]);
-    add(&ke(t, &[("KIT_TAB", "t8")], false, &["pending", "add", "要你看：撤掉的", "--id", "q-gone", "--keep", "--task", "1"]));
+    ke(t, &[("KIT_TAB", "t8")], false, &["pending", "add", "--choice", "可以", "要你同意：建金鑰", "--id", "q-old", "--keep", "--task", "1"]);
+    add(&ke(t, &[("KIT_TAB", "t8")], false, &["pending", "add", "--choice", "可以", "要你看：撤掉的", "--id", "q-gone", "--keep", "--task", "1"]));
     ke(t, &[("KIT_TAB", "t7")], false, &["task", "act", "1", "等金鑰", "--wait", "ask:q-old"]);
     ke(t, &[("KIT_TAB", "t7")], false, &["task", "act", "1", "等撤掉的", "--wait", "ask:q-gone"]);
     t.w(&log, "");
@@ -256,7 +256,7 @@ pub fn run(t: &mut Ctx) {
     r1.push(format!("sent: {}", t.read(&log).lines().filter(|l| l.starts_with("send")).count()));
     t.w(&log, "");
     let mut add = |o: &Out| r1.extend(o.lines().map(String::from));
-    add(&ke(t, &[("KIT_TAB", "t7")], false, &["pending", "add", "要你同意：建金鑰（新連結）", "--id", "q-new", "--keep", "--task", "1", "--replaces", "q-old"]));
+    add(&ke(t, &[("KIT_TAB", "t7")], false, &["pending", "add", "--choice", "可以", "要你同意：建金鑰（新連結）", "--id", "q-new", "--keep", "--task", "1", "--replaces", "q-old"]));
     for l in t.read(&log).lines().filter(|l| l.starts_with("send")) {
         // (sed 's/--key [^ ]* //': the first)
         r1.push(match l.find("--key ") {
@@ -270,7 +270,7 @@ pub fn run(t: &mut Ctx) {
     if rp.join("notes/pending/q-old").exists() {
         r1.push("q-old still there".into());
     }
-    let o = ke(t, &[("KIT_TAB", "t7")], false, &["pending", "add", "--no-task", "t", "要你同意：x", "--id", "q-x", "--keep", "--replaces", "nope"]);
+    let o = ke(t, &[("KIT_TAB", "t7")], false, &["pending", "add", "--choice", "可以", "--no-task", "t", "要你同意：x", "--id", "q-x", "--keep", "--replaces", "nope"]);
     r1.extend(o.lines().map(String::from));
     r1.push(format!("rc={}", o.rc));
     let sj = t.kit_out(&["task", "show", "1", "--json"]);
@@ -290,18 +290,18 @@ pub fn run(t: &mut Ctx) {
     // machine: never over another tab's question, and 取代 in its words takes nothing
     let mut r2: Vec<String> = Vec::new();
     let mut a2 = |o: Out| r2.push(format!("{} {}", o.rc, o.text().trim_end()));
-    ke(t, &[("KIT_TAB", "t8")], false, &["pending", "add", "要你簽：放行", "--id", "q-sig", "--sign", "--keep", "--no-task", "t"]);
-    a2(ke(t, &[("KIT_TAB", "t7")], false, &["pending", "add", "要你看：y", "--id", "q-s2", "--keep", "--no-task", "t", "--replaces", "q-sig"]));
-    a2(ke(t, &[("KIT_TAB", "t7")], false, &["pending", "add", "要你看：取代「q-sig」", "--id", "q-s3", "--keep", "--no-task", "t"]));
-    a2(ke(t, &[("KIT_TAB", "t7")], false, &["pending", "add", "要你看：y", "--id", "q-sig", "--keep", "--no-task", "t"]));
-    a2(ke(t, &[("KIT_TAB", "m2/t9")], false, &["pending", "add", "要你看：z", "--id", "q-new", "--keep", "--no-task", "t"]));
-    a2(ke(t, &[("KIT_TAB", "m2/t9")], false, &["pending", "add", "要你看：取代「q-new」", "--id", "q-f2", "--keep", "--no-task", "t"]));
-    a2(ke(t, &[("KIT_TAB", "t7")], false, &["pending", "add", "要你同意：裝 setup 728。同意就在 t2 那格打「728 可以」", "--id", "q-t2", "--keep", "--no-task", "t"]));
+    ke(t, &[("KIT_TAB", "t8")], false, &["pending", "add", "--choice", "可以", "要你簽：放行", "--id", "q-sig", "--sign", "--keep", "--no-task", "t"]);
+    a2(ke(t, &[("KIT_TAB", "t7")], false, &["pending", "add", "--choice", "可以", "要你看：y", "--id", "q-s2", "--keep", "--no-task", "t", "--replaces", "q-sig"]));
+    a2(ke(t, &[("KIT_TAB", "t7")], false, &["pending", "add", "--choice", "可以", "要你看：取代「q-sig」", "--id", "q-s3", "--keep", "--no-task", "t"]));
+    a2(ke(t, &[("KIT_TAB", "t7")], false, &["pending", "add", "--choice", "可以", "要你看：y", "--id", "q-sig", "--keep", "--no-task", "t"]));
+    a2(ke(t, &[("KIT_TAB", "m2/t9")], false, &["pending", "add", "--choice", "可以", "要你看：z", "--id", "q-new", "--keep", "--no-task", "t"]));
+    a2(ke(t, &[("KIT_TAB", "m2/t9")], false, &["pending", "add", "--choice", "可以", "要你看：取代「q-new」", "--id", "q-f2", "--keep", "--no-task", "t"]));
+    a2(ke(t, &[("KIT_TAB", "t7")], false, &["pending", "add", "--choice", "可以", "要你同意：裝 setup 728。同意就在 t2 那格打「728 可以」", "--id", "q-t2", "--keep", "--no-task", "t"]));
     a2(ke(t, &[("KIT_TAB", "t7")], false, &["pending", "add", "要你同意：裝 setup 728。同意就在 t2 那格打「728 可以」", "--id", "q-t2", "--keep", "--no-task", "t", "--by-hand", "root 的終端機"]));
     for x in ["q-sig", "q-s2", "q-s3", "q-new", "q-f2"] {
         r2.push(format!("{x} {}", rp.join("notes/pending").join(x).exists()));
     }
-    let o = ke(t, &[("KIT_TAB", "t7")], false, &["pending", "add", "要你簽：放行（新）", "--id", "q-s4", "--sign", "--keep", "--no-task", "t", "--replaces", "q-sig"]);
+    let o = ke(t, &[("KIT_TAB", "t7")], false, &["pending", "add", "--choice", "可以", "要你簽：放行（新）", "--id", "q-s4", "--sign", "--keep", "--no-task", "t", "--replaces", "q-sig"]);
     r2.push(format!("{} q-sig {}", o.rc, rp.join("notes/pending/q-sig").exists()));
     t.hc_off();
     t.unenv("KIT_RS_AS_BASH");

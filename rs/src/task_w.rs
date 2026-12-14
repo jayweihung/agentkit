@@ -1169,6 +1169,15 @@ impl<'a> Run<'a> {
         if !fyi && bh.is_empty() && !pg.is_empty() && (ch.is_empty() || ch == ["做好了".as_bytes().to_vec()]) && stp.iter().all(|t| t[3].is_empty()) && !(starts("要你看") || has_("http://") || has_("https://")) && (starts("要你") || starts("請你")) {
             return tl("usage", "把要他按的連結做成 --step \"…\" --open <網址>，不要叫他去說明頁裡找");
         }
+        // (#467, 12/14: three of home/t2's had no button) he answers in the App: a question with nothing to press waits forever.
+        // An agent's is refused; a script's (CI, setup: no agent: kit far gives one on another machine a tab, <machine>/<user>, but no agent) gets 知道了, not lost;
+        // after the checks above, whose words name what is missing better
+        if ch.is_empty() && !fyi && bh.is_empty() {
+            if !self.sh.here_tab().1.is_empty() {
+                return tl("usage", "站長按不了：加 --choice 可以 --choice 先不要（他在 App 按一個）；只是告訴他的用 --fyi");
+            }
+            ch.push("知道了".into());
+        }
         if let Some(pre) = crate::pending::sign_prefixes().iter().find(|x| id.starts_with(x)).filter(|_| !sign) {
             let pre = &pre[..pre.len() - 1];
             let root = if crate::pending::SIGN_BUILTIN.iter().any(|x| x.as_bytes() == bb!(pre, "-")) { B::new() } else { bb!("；", pre, "- 是 root 在 ", crate::pending::SIGN_LIST, " 加的") };
