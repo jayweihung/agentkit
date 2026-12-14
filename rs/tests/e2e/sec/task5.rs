@@ -100,8 +100,17 @@ pub fn run(t: &mut Ctx) {
     let ra = gk(t, g0 + 16100, &["task", "act", "2", "後來加的", "--agent", "dev"], true);
     let r2 = cut(&last_line(&gt.join("2.tsv")), &[2]);
     gk(t, g0 + 16500, &["office", "patrol"], true);
-    let r3 = cut(&last_line(&gt.join("2.tsv")), &[2]);
-    let n3 = read_dir_n(&gt);
+    let r3 = cut(&last_line(&gt.join("2.tsv")), &[2, 5]);
+    gk(t, g0 + 16900, &["office", "patrol"], true);
+    let r3b = t.read(&gt.join("2.tsv")).matches("做完 kit 就收卡").count().to_string();
+    gk(t, g0 + 17000, &["task", "act", "2", "1", "done", "--proof", "#2 過"], true);
+    gk(t, g0 + 17300, &["office", "patrol"], true);
+    let r4 = cut(&last_line(&gt.join("2.tsv")), &[2]);
+    // a card opened by hand under a goal card's title: not taken for it (not closed by kit)
+    gk(t, g0 + 17400, &["task", "new", "目標超標：合併到上線中位數（分） 手開的", "--channel", "ops"], true);
+    gk(t, g0 + 17700, &["office", "patrol"], true);
+    let r5 = cut(&last_line(&gt.join("3.tsv")), &[2]);
+    let n3 = std::fs::read_dir(&gt).map(|d| d.flatten().filter(|e| e.file_name().to_string_lossy().ends_with(".tsv")).count()).unwrap_or(0);
     t.cd(&x.w);
     t.env("AGENTKIT_CONFIG", &x.conf);
     let (n1s, v1s) = (n1.to_string(), v1.clone());
@@ -135,9 +144,9 @@ pub fn run(t: &mut Ctx) {
     );
     let n3s = n3.to_string();
     t.check(
-        "goals (#347): a goal card kit closed and an act opened again is found again by its title and closed once the number is back, no new card",
-        r1 == "done" && r2 != "done" && r3 == "done" && n3 == 2,
-        &[&r1, &ra, &r2, &r3, &n3s],
+        "goals (#347): a goal card kit closed and an act opened again is found again (its title and goal) and, the number back, kept while that act is open (said once) and closed once it is done, no new card; one opened by hand under its title: not it",
+        r1 == "done" && r2 != "done" && r3 == format!("notice\t合併到上線中位數（分） 從 {} 起 ≤ 30：目標達成，等行動 #1 做完 kit 就收卡", hhmm(t, g0 + 8600)) && r3b == "1" && r4 == "done" && r5 == "new" && n3 == 3,
+        &[&r1, &ra, &r2, &r3, &r3b, &r4, &r5, &n3s],
     );
 
     // ---------- an answer sent from another machine (KIT_TASKS_HERE on the cards' machine): its --from desktop/phone is whoever ran it there, kept as terminal; here: as given; kit's own --default: auto (#152 action 25) ----------

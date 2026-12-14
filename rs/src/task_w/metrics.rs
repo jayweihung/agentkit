@@ -537,23 +537,24 @@ fn num_of(r: &[u8], k: &[u8]) -> B {
     }
     B::new()
 }
-/// the card not done (its new line there, no done after it)
-/// goal_card : the open card kit opened for this goal (its first line 目標超標：<label> …), "" none. A goal card closed by kit
-/// and opened again by an act added to it (#347: setup 753v2's act, 12/14) is watched again and closed once its number is back
+/// goal_card : the open card kit opened for this goal (its first line 目標超標：<label> …, and the goal kit set on it: |<label>
+/// 連續 2 小時), "" none; a card opened by hand under that title is not one. A goal card closed by kit and opened again by an
+/// act added to it (#347: setup 753v2's act, 12/14) is watched again and closed once its number is back
 fn goal_card(td: &std::path::Path, lb: &[u8]) -> B {
-    let pre = bb!("目標超標：", lb, " ");
+    let (pre, gw) = (bb!("目標超標：", lb, " "), bb!("|", lb, " 連續 2 小時"));
     task_ids(td)
         .into_iter()
         .find(|c| {
+            let d = std::fs::read(td.join(format!("{}.tsv", s(c)))).unwrap_or_default();
+            let f1 = |l: &[u8]| l.split(|&c| c == b'\t').map(|x| x.to_vec()).collect::<Vec<B>>();
             card_open(td, c)
-                && lines(&std::fs::read(td.join(format!("{}.tsv", s(c)))).unwrap_or_default()).next().is_some_and(|l| {
-                    let f: Vec<&[u8]> = l.split(|&c| c == b'\t').collect();
-                    fd(&f, 1) == b"new" && fd(&f, 4).starts_with(&pre)
-                })
+                && lines(&d).next().is_some_and(|l| { let f = f1(l); f.len() > 4 && f[1] == b"new" && f[4].starts_with(&pre) })
+                && lines(&d).any(|l| { let f = f1(l); f.len() > 5 && f[1] == b"set" && f[5] == b"goalcard" && index_of(&f[4], &gw).is_some() })
         })
         .unwrap_or_default()
 }
 
+/// the card not done (its new line there, no done after it)
 fn card_open(td: &std::path::Path, c: &[u8]) -> bool {
     let d = std::fs::read(td.join(format!("{}.tsv", s(c)))).unwrap_or_default();
     let mut o = false;
@@ -661,6 +662,19 @@ pub(crate) fn goals_check(r: &mut Run) {
                 r.say(bb!("目標超標：", lb, " ", v, "（上限 ", mx, "）→ 開了任務 #", c, "，負責 ", ow));
             }
         } else if a == "close" {
+            // (#150, t1h on 54c1c7df) actions added to it not done yet: not closed with them (--all), said once on the card
+            // which; closed once they are
+            let d = std::fs::read(r.td.join(format!("{}.tsv", s(&c)))).unwrap_or_default();
+            let left: Vec<B> = crate::card::Card::from_bytes(&c, &d).open_acts(&crate::card::Ctx::new(now as f64)).into_iter().map(|x| bb!("#", n(x.0 as i64))).collect();
+            if !left.is_empty() {
+                let w = bb!(lb, " 從 ", wait_hm(&s0), " 起 ≤ ", mx, "：目標達成，等行動 ", left.join("、".as_bytes()), " 做完 kit 就收卡");
+                if index_of(&d, &w).is_none() {
+                    r.on_card(&c);
+                    let _ = r.add(b"notice", &w, b"", Some((b"", b"")), b"");
+                }
+                rows.extend_from_slice(&bb!(k, "\t", v, "\t", s0, "\t", c, "\n"));
+                continue;
+            }
             let pf = bb!(lb, " 從 ", wait_hm(&s0), " 起 ≤ ", mx, "（現在 ", v, "；", pb(&f), "）");
             if r.kit_sub_io(&[b"task", b"done", &c, "目標數字回到上限內 2 小時，kit 自動結卡".as_bytes(), b"--proof", &pf, b"--all"], &[("QUIET", b"1"), ("-JSON_OUT", b""), ("KIT_AUTODONE", b"1")], false, true, false) == 0 {
                 r.say(bb!(lb, " 從 ", wait_hm(&s0), " 起 ≤ ", mx, "：任務 #", c, " 做完了"));
