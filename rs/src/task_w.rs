@@ -3890,6 +3890,7 @@ impl<'a> Run<'a> {
             self.shell_or_die(&to)?;
             let tx = self.act_text(k);
             self.root_or_die(&to, &tx)?;
+            self.boss_hop_or_die(&to, &tx)?;
             self.unqueue(&[bb!("task:", self.tn, ":act:", n(k))]);
             self.add(b"give", &tx, &bb!(n(k), "|", to), None, b"")?;
             self.load_warn(&to);
@@ -3936,6 +3937,8 @@ impl<'a> Run<'a> {
         if digits(&tx) || tx == old {
             return die("usage", bb!("行動 #", n(k), " 要改成的文字", if tx == old { "跟現在一樣" } else { "只有數字" }, "：", tx));
         }
+        let who = self.task_open().into_iter().find(|x| x.0 == k).map(|x| x.1).unwrap_or_default();
+        self.boss_hop_or_die(&who, &tx)?;
         self.add(b"retext", &tx, &n(k), None, b"")?;
         let nt = bb!("行動 #", n(k), " 改了文字，原本是：", old);
         self.wok = false;

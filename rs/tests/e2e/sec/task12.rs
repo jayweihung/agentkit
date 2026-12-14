@@ -409,10 +409,18 @@ pub fn run(t: &mut Ctx) {
             b.o(&o);
         }
     }
+    // the same through the other doors: the taker's action given to the boss, the boss's own action reworded
+    for (what, args) in [("give t1's #3 to t3", &["task", "act", "1", "3", "--agent", "t3"][..]), ("reword its #2", &["task", "act", "1", "2", "--text", "驗過收卡"][..])] {
+        let o = kt(t, "t3", args);
+        b.s(&format!("t3 {what} rc={}", o.rc));
+        if o.rc != 0 {
+            b.o(&o);
+        }
+    }
     back(t, &x);
     let eb1 = b.get();
-    let eb0 = "t3 照 verify 收卡 rc=1\nkit: 任務 #1 已經有負責的格（t1）：驗證和收卡由它自己做（站長 12/14：不要多繞一手），不用給自己加這項；它卡住了再找它\nt3 驗過了就收 rc=1\nkit: 任務 #1 已經有負責的格（t1）：驗證和收卡由它自己做（站長 12/14：不要多繞一手），不用給自己加這項；它卡住了再找它\nt3 巡邏看它有沒有卡住 rc=0\nt1 驗過收卡 rc=0";
-    t.check("the boss giving itself 驗 / 收卡 on a card t1 took: refused, the taker named; its other acts and the taker's own: kept (#478)", eb1 == eb0, &[&eb1, eb0]);
+    let eb0 = "t3 照 verify 收卡 rc=1\nkit: 任務 #1 已經有負責的格（mac-main）：驗證和收卡由它自己做（站長 12/14：不要多繞一手），不用給自己加這項；它卡住了再找它\nt3 驗過了就收 rc=1\nkit: 任務 #1 已經有負責的格（mac-main）：驗證和收卡由它自己做（站長 12/14：不要多繞一手），不用給自己加這項；它卡住了再找它\nt3 巡邏看它有沒有卡住 rc=0\nt1 驗過收卡 rc=0\nt3 give t1's #3 to t3 rc=1\nkit: 任務 #1 已經有負責的格（mac-main）：驗證和收卡由它自己做（站長 12/14：不要多繞一手），不用給自己加這項；它卡住了再找它\nt3 reword its #2 rc=1\nkit: 任務 #1 已經有負責的格（mac-main）：驗證和收卡由它自己做（站長 12/14：不要多繞一手），不用給自己加這項；它卡住了再找它";
+    t.check("the boss giving itself 驗 / 收卡 on a card t1 took: refused, the taker named; its other acts and the taker's own: kept (#478)", eb1 == eb0, &[&eb1, &eb0]);
 
     // ---------- #152 action 54 (kit-rs): --wait ci:next@<repo>: met by the next ci result kit event gives with --repo <repo> ----------
     reset();
