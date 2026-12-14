@@ -328,6 +328,10 @@ pub fn run(t: &mut Ctx) {
         jv(&j, "result") == "ok" && jv(&j, "want") == kn && jv(&j, "have") == kn && jv(&j, "kit_rs") == kn && jv(&j, "version") == "0.1.2" && jv(&j, "why").is_empty() && jv(&j, "at").ends_with('Z') && !jv(&j, "epoch").is_empty(),
         &[&j],
     );
+    // (#297) the same again: ok, and why says it already is the newest (CI tells that from an update that did not go)
+    t.run(&ks, &["self-update"]);
+    let j = res(&*t);
+    t.check("self-update with nothing newer: ok, why says already the newest", jv(&j, "result") == "ok" && jv(&j, "have") == kn && jv(&j, "why") == format!("已經是最新：{}", &kn[..12]), &[&j]);
     t.w(&r.join("VERSION"), "0.1.3\n");
     t.git(&r, &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qam", "a kit-rs that breaks once in place"]);
     let kb = t.git(&r, &["rev-parse", "HEAD"]);

@@ -760,7 +760,8 @@ pub fn main() -> i32 {
             back(&lib, whole, &cat(&["新的 kit-rs 放上去後跑不起來（".as_bytes(), &e, if rs_back { "）；kit-rs 換回 kit-rs.prev".as_bytes() } else { "）；kit-rs 沒換回".as_bytes() }]));
         }
     }
-    result("ok", b"");
+    // (#297) nothing changed: said, so CI's kit-versions tells "the newest approved/upstream is this one" from a failed update
+    result("ok", &if !before.is_empty() && before == now { cat(&["已經是最新：".as_bytes(), if approvals { "核准紀錄裡最新的是 ".as_bytes() } else { "".as_bytes() }, cut12(&now)]) } else { B::new() });
     crate::agents::let_held_go();
     0
 }
