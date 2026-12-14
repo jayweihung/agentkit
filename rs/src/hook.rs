@@ -237,6 +237,21 @@ fn ci_heavy(cmd: &[u8]) -> bool {
     })
 }
 
+/// role_bg CMD : a role's agent opened outside a tab of the window (hc run … kit open --agent, sh -c "kit open … --agent",
+/// kit open --agent --tab NAME): no tab, the list shows its title and not the role, no logo (jay 12/14 20:19, t1y t23 t24).
+/// The Agents panel's way (herdr-app do tab.new {argv: kit open … --agent X --tab-env HC_TERMINAL_ID}) and a quoted
+/// mention are not.
+fn role_bg(cmd: &[u8]) -> bool {
+    cmd_starts(cmd, &mut |r| {
+        let s: B = r.iter().flat_map(|&c| if b";&|()`".contains(&c) { b" ; ".to_vec() } else if c == b'\'' || c == b'"' { b" ".to_vec() } else { vec![c] }).collect();
+        let v: Vec<&[u8]> = s.split(|&c| bl(c)).filter(|x| !x.is_empty()).collect();
+        let seg: Vec<&[u8]> = v.iter().take_while(|x| **x != b";").copied().collect();
+        let lead = seg.windows(2).next().is_some_and(|p| (p[0] == b"hc" && p[1] == b"run") || (p[0] == b"kit" && p[1] == b"open"));
+        let opens = v.windows(2).any(|p| p[0] == b"kit" && p[1] == b"open") && v.iter().any(|x| *x == b"--agent" || x.starts_with(b"--agent="));
+        lead && opens && !v.iter().any(|x| *x == b"--tab-env")
+    })
+}
+
 // ---------- HC_SEND_AT: does the command run hc send where a command starts (not in quotes, a heredoc or a comment) ----------
 
 /// /^((sudo|env|command|exec|then|do|else|[{])[ \t]+|[A-Za-z_][A-Za-z0-9_]*=("([^"\\]|\\.)*"|'[^']*'|[^ \t;&|()"']*)[ \t]+)/'s length (the longest)
@@ -598,6 +613,9 @@ pub(crate) fn sendcheck(kit: &Kit, sh: &Sh, claude: bool, hin: &[u8]) -> B {
         let l: Vec<&[u8]> = m.split(|&c| c == b'\n').filter(|l| !l.is_empty()).collect();
         let n: &[u8] = if l.len() == 1 { &l[0][..l[0].iter().position(|&c| c == b'\t').unwrap_or(l[0].len())] } else { b"N" };
         return deny(&cat(&["編譯機上跑整套測試要排 ci-heavy，不然會跟 CI 搶硬碟、CI 的批次跟著變慢（#314）：遠端那段改成 ci-heavy run --task ".as_bytes(), n, " -- <原本的指令>（只跑一兩段、cargo check、單一測試檔不用排）；整套能交給 CI 的就推 ci".as_bytes()]));
+    }
+    if role_bg(&cmd) {
+        return deny("角色格要開成視窗裡的分頁（跟 Agents 面板一樣，名字是角色、有角色頭像），不要在背景 kit open：在 Mac 跑 herdr-app do tab.new '{\"name\":\"<角色>\",\"space\":\"<機器>/<space id>\",\"argv\":[\"kit\",\"open\",\"claude\",\"--agent\",\"<角色>\",\"--tab-env\",\"HC_TERMINAL_ID\"],\"icon\":\"data/kit/bots/v2/<角色檔 bot:>.icon.svg\"}'（space id 看 herdr-app ls；回的 terminal 就是新格），不在 Mac 的請 mac-main 開。站長 12/14：t1y、t23、t24 背景開的，左欄看不出角色（規則 open-cells）".as_bytes());
     }
     if !runs_hc_send(&cmd) {
         return B::new();
@@ -981,6 +999,15 @@ mod t {
             "bash -c \"echo cargo build\"", "grep -n \"bash -c 'cargo build'\" x", "bash -c cargo", "bash 'cargo build'", "bash -lc 'lockf -k ~/.cache/qt-app/mac-heavy.lock taskpolicy -b cargo build'",
             "bash -c 'echo hi\necho cargo build'", "bash -o -c 'cargo build'", "grep x <<'EOF'\nbash -c 'cargo build'\nEOF"] {
             assert!(!heavy_here(c.as_bytes()), "{c}");
+        }
+        // jay 12/14: a role's agent opened in the background is refused; the Agents panel's tab.new and a mention are not
+        for c in ["hc run --bg -- kit open claude --agent reviewer --tab reviewer-qt-app", "hc run --outlive-parent -- sh -c 'kit open claude --agent reviewer --tab reviewer-security'",
+            "cd ~/agents && kit open claude --agent=reviewer", "x=1; hc run -- sh -c \"kit open codex --agent ci\""] {
+            assert!(role_bg(c.as_bytes()), "{c}");
+        }
+        for c in ["herdr-app do tab.new '{\"argv\":[\"kit\",\"open\",\"claude\",\"--agent\",\"reviewer\",\"--tab-env\",\"HC_TERMINAL_ID\"]}'", "kit open claude --agent reviewer --tab-env HC_TERMINAL_ID",
+            "kit task say 3 \"hc run -- kit open claude --agent reviewer 不要這樣\"", "hc run --bg -- kit open claude", "grep -n 'kit open claude --agent' x", "hc run -- bash x.sh; echo --agent"] {
+            assert!(!role_bg(c.as_bytes()), "{c}");
         }
         for (c, y) in [
             (&b"ssh home 'ssh -o BatchMode=yes home-ci-appbuild \"cd k && tests/run.sh -j 2\"'"[..], true),
