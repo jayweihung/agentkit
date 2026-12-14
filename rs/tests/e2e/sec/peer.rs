@@ -121,6 +121,25 @@ pub fn run(t: &mut Ctx) {
     let r2 = t.kit(&["task", "set", "1", "sent", "abc", "--file", &lp]);
     t.check("HC_PEER: --file (a file here read) refused", r1.rc == 1 && r1.has("--file、--read") && r2.rc == 1 && r2.has("--file、--read"), &[&r1, &r2]);
 
+    // (#297 action 289, t10v) relay.far1=far2 here: far2's tabs carried by far1, never this machine's (cards1, even listed) nor
+    // an unlisted one's; a review a carried tab says not counted
+    t.w(&pc.join("office.conf"), "machine=cards1\ntasks=cards1\nrelay.far1=far2, cards1\n");
+    let rv = "0123456789abcdef0123456789abcdef01234567";
+    let x0 = t.kit(&["task", "act", &cn, "送審", "--wait", &format!("review:{rv}")]);
+    t.env("KIT_TAB", "far2/t18");
+    let x1 = add(t, "x1", &[]);
+    let x4 = t.kit(&["task", "say", &cn, "--pass", rv, "--", "看過"]);
+    t.env("KIT_TAB", "cards1/t1");
+    let x2 = add(t, "x2", &[]);
+    t.env("KIT_TAB", "far3/t1");
+    let x3 = add(t, "x3", &[]);
+    t.check(
+        "HC_PEER relay.far1=far2: far2/<tab> taken, its --pass not a review; cards1 (this machine) and far3 refused",
+        x0.rc == 0 && x1.rc == 0 && pd.join("x1").exists() && x4.has("代傳的格") && x2.rc == 1 && x2.has("只能是 far1 的格") && !pd.join("x2").exists() && x3.rc == 1 && !pd.join("x3").exists(),
+        &[&x0, &x1, &x4, &x2, &x3],
+    );
+    t.w(&pc.join("office.conf"), "machine=cards1\ntasks=cards1\n");
+
     // a machine core names with _ (core's names: a-z 0-9 - _ .): taken, but its <name>:<path> is not a page (page_arg would read it
     // as a path here); a name core would not give: refused
     t.env("HC_PEER", "far_1");

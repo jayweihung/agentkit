@@ -50,8 +50,21 @@ pub fn guard(args: &[Vec<u8>]) -> Result<(), String> {
     // (who it is: KIT_TAB alone; a core started in one of this machine's tabs would have its HC_TERMINAL_ID)
     std::env::remove_var("HC_TERMINAL_ID");
     let tab = std::env::var_os("KIT_TAB").unwrap_or_default();
-    if !tab.is_empty() && !tab.as_encoded_bytes().strip_prefix(tab_pre.as_bytes()).is_some_and(tab_name_ok) {
+    // (#297 action 289, t10v) a machine with no line of its own here carried by PEER (win-build's kit-relay through home): only
+    // the ones this machine's office.conf lists (relay.<peer>=a,b; core passes no AGENTKIT_CONFIG), never this machine; a tab of
+    // one is no approver (KIT_PEER_RELAY: task_w.rs reviewer_ok) and its answers are the terminal's, as PEER's own
+    let relayed = |m: &[u8]| {
+        let sh = crate::sh::Sh::new(crate::Kit::from_env().conf);
+        let here = sh.this_machine();
+        m != here.as_slice() && !m.eq_ignore_ascii_case(&crate::pending::host()) && sh.office_get(&format!("relay.{peer}")).split(|&c| c == b',').any(|x| x.trim_ascii() == m)
+    };
+    let tb = tab.as_encoded_bytes();
+    let carried = tb.iter().position(|&c| c == b'/').filter(|&i| &tb[..i] != peer.as_bytes() && relayed(&tb[..i]) && tab_name_ok(&tb[i + 1..]));
+    if !tab.is_empty() && carried.is_none() && !tb.strip_prefix(tab_pre.as_bytes()).is_some_and(tab_name_ok) {
         return Err(format!("{peer} 叫的 kit 只能是 {peer} 的格（KIT_TAB={}）：不能用別台的格的名義寫卡、答題", tab.to_string_lossy()));
+    }
+    if carried.is_some() {
+        std::env::set_var("KIT_PEER_RELAY", &peer);
     }
     let w = |i: usize| args.get(i).map_or("", |a| std::str::from_utf8(a).unwrap_or("\u{fffd}"));
     let bare = BARE.iter().any(|b| b.len() == args.len() && b.iter().enumerate().all(|(i, x)| w(i) == *x)) || (w(0) == "tab" && w(1) == "show");

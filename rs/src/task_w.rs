@@ -3456,6 +3456,9 @@ impl<'a> Run<'a> {
                 }
             }
         }
+        if let Some(p) = std::env::var_os("KIT_PEER_RELAY") {
+            return (bb!("沒記成審查：經 ", p.as_encoded_bytes(), " 代傳的格（", who.first().map_or(&b""[..], |w| w.as_slice()), "）說的不算審查（核准者要在自己那台或放卡那台說）"), false);
+        }
         if !self.reviewer_ok(who, &k, &o) {
             // (#385) which tab said it (a cell on another machine: its address, not only its agent's name), and which of the two
             let tab = who.first().filter(|w| !w.is_empty() && w.as_slice() != speaker);
@@ -3568,6 +3571,10 @@ impl<'a> Run<'a> {
     /// a cell given an open action here starting 審 or 再審 (one not waiting review: itself); never the one whose open action
     /// waits for that review (its author, or one passing on another's word). No reviewer= set: anyone, as before.
     fn reviewer_ok(&self, who: &[B], k: &[u8], o: &[(i64, B, B, B)]) -> bool {
+        // (#297 action 289, t10v) a tab another machine carried (peer.rs): no review of its counts
+        if std::env::var_os("KIT_PEER_RELAY").is_some() {
+            return false;
+        }
         let rv = self.sh.office_get("reviewer");
         if rv.is_empty() {
             return true;
