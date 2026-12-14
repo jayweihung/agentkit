@@ -72,6 +72,9 @@ fn main() {
     if raw.len() >= 2 && raw[0] == b"office" && raw[1] == b"patrol" {
         std::process::exit(kit_rs::task_w::patrol::patrol_main(&raw[2..])); // all of kit office patrol, handed over first (its bash went)
     }
+    if raw.len() >= 2 && raw[0] == b"office" && raw[1] == b"relaunch-run" {
+        std::process::exit(kit_rs::relaunch::run_main(&raw[2..])); // the patrol's own restart of one tab here (relaunch.rs; not on peer.rs's list)
+    }
     if raw.len() >= 2 && raw[0] == b"office" && matches!(raw[1].as_slice(), b"say" | b"report" | b"metrics") {
         std::process::exit(kit_rs::task_w::office_w::main(&raw[1], &raw[2..])); // writes (and the morning report, the numbers): its words straight out
     }

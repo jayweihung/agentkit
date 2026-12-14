@@ -368,14 +368,14 @@ impl St {
 
     /// relaunch_json: the agents to start again (relaunch.tsv, their program still there); none inside hold=
     fn relaunch(&self, held: bool) -> B {
-        let Ok(d) = std::fs::read(self.kit.conf.join("relaunch.tsv")) else { return B::new() };
+        let d = std::fs::read(self.kit.conf.join("relaunch.tsv")).unwrap_or_default(); // (none: still the failed tries, rows_json)
         if held {
             return B::new();
         }
         if cfg!(windows) {
-            return relaunch_win(&d);
+            return crate::relaunch::rows_json(&self.sh, &relaunch_win(&d));
         }
-        let mut o = B::new();
+        let mut o: Vec<[B; 4]> = Vec::new();
         let mut rest = d.as_slice();
         while let Some(e) = rest.iter().position(|&c| c == b'\n') {
             let l = &rest[..e];
@@ -409,12 +409,9 @@ impl St {
             if !l[3].is_empty() && !Command::new("kill").arg("-0").arg(s_(&l[3])).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|x| x.success()) {
                 continue;
             }
-            if !o.is_empty() {
-                o.extend_from_slice(b", ");
-            }
-            o.extend_from_slice(&cat(&[b"{\"address\": ", &json_s(&l[0]), b", \"tool\": ", &json_s(&l[1]), b", \"what\": ", &json_s(&l[2]), b"}"]));
+            o.push([l[0].clone(), l[1].clone(), l[2].clone(), l[3].clone()]);
         }
-        o
+        crate::relaunch::rows_json(&self.sh, &o)
     }
 
     /// compact_json: the 自動壓縮 states of the last 30 minutes
@@ -601,17 +598,14 @@ fn name_of(x: &[u8], suf: &[u8]) -> B {
     b.strip_suffix(suf).filter(|_| !suf.is_empty()).unwrap_or(b).to_vec()
 }
 /// kit.ps1's Relaunch-Live and Relaunch-Json: each line with 4 fields and an address, its pid (digits) still there
-fn relaunch_win(d: &[u8]) -> B {
-    let mut o = B::new();
+fn relaunch_win(d: &[u8]) -> Vec<[B; 4]> {
+    let mut o = Vec::new();
     for l in d.split(|&c| c == b'\n') {
         let f: Vec<&[u8]> = l.split(|&c| c == b'\t').collect();
         if f.len() < 4 || f[0].is_empty() || (digits(f[3]) && !crate::pending::alive(f[3])) {
             continue;
         }
-        if !o.is_empty() {
-            o.extend_from_slice(b", ");
-        }
-        o.extend_from_slice(&cat(&[b"{\"address\": ", &json_s(f[0]), b", \"tool\": ", &json_s(f[1]), b", \"what\": ", &json_s(f[2]), b"}"]));
+        o.push([f[0].to_vec(), f[1].to_vec(), f[2].to_vec(), f[3].to_vec()]);
     }
     o
 }

@@ -372,7 +372,7 @@ pub fn tab_main(sub: &[u8], a: &[B]) -> i32 {
 
 /// claude_session PID DIR's id: what the status line kept, ~/.claude/sessions/<pid>.json, the daemon's roster, else the newest
 /// transcript of its folder changed since it started; None: none (or not a valid id)
-fn claude_sid(conf: &Path, pid: i64, dir: &[u8]) -> Option<B> {
+pub(crate) fn claude_sid(conf: &Path, pid: i64, dir: &[u8]) -> Option<B> {
     let cd = crate::hooks::claude_dir();
     let (mut sid, mut cwd) = (B::new(), B::new());
     if let Ok(j) = std::fs::read(conf.join(format!("ctx/claude-{pid}.json"))) {

@@ -1,0 +1,173 @@
+//! (#492 §5) kit office patrol restarts this machine's Claude tabs relaunch.tsv lists (relaunch.rs): an idle one at an empty
+//! prompt is closed (/exit) and its conversation resumed (kit tab resume); one with a background shell under it, stopped at a
+//! prompt, with words in its input box, not idle, or root's is not; one tried is not tried again within the hour, one that
+//! failed never for that program; another machine's row is never touched; kit status --json lists the patrol's rows without
+//! "tool" (the Kit mod leaves them) and the Kit mod's as before. A fake hc in sh, real processes as the agents: unix only.
+use crate::ctx::{json, Ctx};
+use std::process::{Child, Command, Stdio};
+
+// an hc that logs each call and answers get / read from $HS/get-<tab>, read-<tab>; `send <tab> /exit` puts exit-get-, exit-read-
+// in their place (the agent quit: its shell back), `send --force <tab> …` res-get- (the line typed: Claude up again)
+const HC: &str = r##"#!/bin/sh
+printf '%s\n' "$*" >> "$HCLOG"
+case "$*" in *--help) echo "usage: --ttl --queue"; exit 0;; esac
+mvp() { [ -f "$HS/$1-$3" ] && mv "$HS/$1-$3" "$HS/$2-$3"; return 0; }
+case "$1" in
+    ls) echo '{"terminals": []}';;
+    get) [ -f "$HS/get-$2" ] || exit 3; cat "$HS/get-$2";;
+    read) [ -f "$HS/read-$2" ] && cat "$HS/read-$2";;
+    send)
+        if [ "$2" = --force ]; then mvp res-get get "$3"
+        elif [ "$3" = /exit ]; then mvp exit-get get "$2"; mvp exit-read read "$2"; fi
+        echo '{"queued":true}';;
+esac
+exit 0
+"##;
+
+const IDLE: &str = "⏺ 好了\n\n────────\n❯ \n────────\n  Opus 5.5 · context 17%\n  ⏵⏵ auto mode on (shift+tab to cycle)\n";
+
+fn get(st: &str, fpid: u32, fname: &str, cwd: &str) -> String {
+    format!(r#"{{"state": "live", "status": {{"app": "claude-code", "state": "{st}"}}, "cwd": "{cwd}", "foreground": {{"name": "{fname}", "pid": {fpid}, "cwd": "{cwd}"}}, "keep": true}}"#)
+}
+
+pub fn run(t: &mut Ctx) {
+    if cfg!(windows) {
+        return t.skip("unix only (a fake hc in sh; Windows runs the same relaunch.rs, its process list from Toolhelp)");
+    }
+    run_unix(t);
+}
+
+fn run_unix(t: &mut Ctx) {
+    let d = t.dir();
+    let (conf, hs, fb, log) = (d.join("rl/conf"), d.join("rl/hs"), d.join("rl/bin"), d.join("rl/hc.log"));
+    t.w(&conf.join("machine.yaml"), "name: hm\n");
+    t.w(&conf.join("office.conf"), "machine=hm\nrelaunch.patrol=on\n");
+    t.w(fb.join("hc"), HC);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(fb.join("hc"), std::fs::Permissions::from_mode(0o755));
+    }
+    std::fs::create_dir_all(&hs).unwrap();
+    t.w(&log, "");
+    t.path_first(&[&fb]);
+    for (k, v) in [("AGENTKIT_CONFIG", conf.as_os_str()), ("HS", hs.as_os_str()), ("HCLOG", log.as_os_str())] {
+        t.env(k, v);
+    }
+    t.env("KIT_RELAUNCH_WAIT", "1");
+    for k in ["KIT_RS_AS_BASH", "HC_TERMINAL_ID", "KIT_TAB"] {
+        t.unenv(k);
+    }
+    // the agents: a sleep each (r2: a shell under it whose command line is Claude's Bash shell's, run_in_background)
+    let sp = |c: &str| -> Child { Command::new("sh").arg("-c").arg(c).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap() };
+    let mut kids: Vec<Child> = Vec::new();
+    let names = ["r1", "r2", "r3", "r4", "r5", "r6", "r7"];
+    let mark = format!("{}/.claude/shell-snapshots/snapshot-zsh-1.sh", d.display()); // (this section's own: pkill'd at the end)
+    for n in names {
+        kids.push(if n == "r2" { sp(&format!("sh -c 'sleep 120; : {mark}' & wait")) } else { sp("exec sleep 120") });
+    }
+    let pid = |i: usize| kids[i].id();
+    let other = sp("exec sleep 120");
+    std::thread::sleep(std::time::Duration::from_millis(300)); // (r2's inner shell started)
+    let sid = |n: &str| format!("0000000{}-1111-2222-3333-444455556666", &n[1..]);
+    let mut tsv = String::new();
+    for (i, n) in names.iter().enumerate() {
+        let p = pid(i);
+        t.w(&conf.join(format!("tabs/{n}/tab.tsv")), format!("tool\tclaude\ndir\t/nonexistent/{n}\nsession\t{}\npid\t{p}\n", sid(n)));
+        t.w(&conf.join(format!("ctx/claude-{p}.json")), format!("{{\"session\": \"{}\", \"cwd\": \"/nonexistent/{n}\"}}", sid(n)));
+        let (st, cwd) = match *n { "r4" => ("blocked", "/x"), "r6" => ("idle", "/root/agents"), _ => ("idle", "/x") };
+        t.w(hs.join(format!("get-{n}")), get(st, p, "claude", cwd));
+        t.w(
+            hs.join(format!("read-{n}")),
+            match *n {
+                "r3" => "⏺ 好了\n────────\n❯ 我在打字\n────────\n".to_string(),
+                "r5" => "Do you want to proceed?\n❯ 1. Yes\n  2. No\n\nEsc to cancel\n".to_string(),
+                _ => IDLE.to_string(),
+            },
+        );
+        // after /exit: the shell, Claude's resume line (r7: another conversation's); after the line typed: Claude again
+        t.w(hs.join(format!("exit-get-{n}")), get("idle", p, "zsh", "/x"));
+        let rid = if *n == "r7" { "99999999-1111-2222-3333-444455556666".to_string() } else { sid(n) };
+        t.w(hs.join(format!("exit-read-{n}")), format!("Resume this session with:\nclaude --resume {rid}\njay@hm ~ % \n"));
+        t.w(hs.join(format!("res-get-{n}")), get("idle", p + 100000, "claude", "/x"));
+        tsv += &format!("{n}\tclaude\trule x\t{p}\n");
+    }
+    // another machine's tab, and a Codex here (the Kit mod's): never touched, listed as before
+    tsv += &format!("home/t6\tclaude\trule x\t{}\nr8\tcodex\trule x\t{}\n", other.id(), other.id());
+    t.w(&conf.join("relaunch.tsv"), &tsv);
+    let now0 = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() as i64;
+    let patrol = |t: &mut Ctx, at: i64| {
+        t.w(&log, "");
+        t.env("KIT_RS_NOW", (now0 + at).to_string());
+        let o = t.kit_capped(240, &["office", "patrol"]);
+        (o, t.read(&log))
+    };
+    let st = |t: &Ctx, n: &str| t.read(conf.join(format!("relaunch/{n}")));
+    let exits = |l: &str, n: &str| l.lines().filter(|x| *x == format!("send {n} /exit")).count();
+
+    let (o1, l1) = patrol(t, 0);
+    t.check(
+        "relaunch: an idle Claude at an empty prompt: /exit, Enter, its own conversation resumed (kit open … --resume), the try ok",
+        exits(&l1, "r1") == 1
+            && l1.lines().any(|x| x.starts_with("send --force r1 ") && x.ends_with(&format!("kit open claude --tab-env HC_TERMINAL_ID -- --resume {}", sid("r1"))))
+            && st(t, "r1").split('\t').nth(5) == Some("ok"),
+        &[&o1, &l1, &st(t, "r1")],
+    );
+    t.check(
+        "relaunch: not closed: a background shell under it (r2), words in its input box (r3), not idle (r4), at a prompt (r5), root's (r6)",
+        ["r2", "r3", "r4", "r5", "r6"].iter().all(|n| exits(&l1, n) == 0 && !l1.contains(&format!("--force {n} ")))
+            && st(t, "r2").contains("背景 shell")
+            && st(t, "r3").contains("輸入框有字")
+            && st(t, "r4").contains("等它停下來")
+            && st(t, "r5").contains("停在提示上")
+            && st(t, "r6").contains("root"),
+        &[&l1, &st(t, "r2"), &st(t, "r3"), &st(t, "r4"), &st(t, "r5"), &st(t, "r6")],
+    );
+    t.check(
+        "relaunch: its printed resume line another conversation's (r7): nothing typed, the try failed",
+        exits(&l1, "r7") == 1 && !l1.contains("--force r7 ") && st(t, "r7").split('\t').nth(5) == Some("fail"),
+        &[&l1, &st(t, "r7")],
+    );
+    t.check(
+        "relaunch: another machine's tab (home/t6) and a Codex (r8, the Kit mod's) never asked",
+        !l1.contains("home/t6") && !l1.contains("r8"),
+        &[&l1],
+    );
+    let sj = t.kit_out(&["status", "--json", "--fields", "relaunch"]).text().to_string();
+    t.check(
+        "relaunch: kit status --json: the patrol's rows by patrol, no tool (the Kit mod leaves them), since, why, last; the Kit mod's as before",
+        json(&sj, "relaunch.0.address") == "r1"
+            && json(&sj, "relaunch.0.by") == "patrol"
+            && json(&sj, "relaunch.0.tool").is_empty()
+            && json(&sj, "relaunch.0.last.result") == "ok"
+            && json(&sj, "relaunch.0.since") != "null"
+            && json(&sj, "relaunch.1.why").contains("背景 shell")
+            && json(&sj, "relaunch.6.last.result") == "fail"
+            && json(&sj, "relaunch.7.address") == "home/t6"
+            && json(&sj, "relaunch.7.tool") == "claude"
+            && json(&sj, "relaunch.7.by").is_empty()
+            && json(&sj, "relaunch.8.tool") == "codex",
+        &[&sj],
+    );
+    // 10 minutes on, r1 waits again at its prompt (its files back): not within the hour
+    t.w(hs.join("get-r1"), get("idle", pid(0), "claude", "/x"));
+    t.w(hs.join("read-r1"), IDLE);
+    t.w(hs.join("exit-get-r1"), get("idle", pid(0), "zsh", "/x"));
+    let (_, l2) = patrol(t, 600);
+    t.check("relaunch: once an hour: r1 not closed again 10 minutes on", exits(&l2, "r1") == 0 && exits(&l2, "r7") == 0, &[&l2, &st(t, "r1")]);
+    // over an hour on: r7's failed try (the same program) not tried again; r1 left out (its row gone: a new program)
+    t.w(&conf.join("relaunch.tsv"), tsv.lines().filter(|l| !l.starts_with("r1\t")).map(|l| format!("{l}\n")).collect::<String>());
+    t.w(hs.join("get-r7"), get("idle", pid(6), "claude", "/x"));
+    t.w(hs.join("read-r7"), IDLE);
+    let (_, l3) = patrol(t, 3700);
+    t.check("relaunch: a failed try is not tried again (r7, an hour on)", exits(&l3, "r7") == 0 && st(t, "r7").contains("上次重開失敗"), &[&l3, &st(t, "r7")]);
+    // only the patrol starts it (its lock), and not as bash
+    let o4 = t.kit(&["office", "relaunch-run", "r3"]);
+    t.check("relaunch: kit office relaunch-run without the patrol's lock: refused", o4.rc == 2 && o4.has("只由這台的 kit office patrol 叫"), &[&o4]);
+    for mut k in kids.into_iter().chain([other]) {
+        let _ = k.kill();
+        let _ = k.wait();
+    }
+    // r2's inner shell and its sleep (not this process's children): by their command line
+    let _ = Command::new("pkill").args(["-f", &mark]).status();
+}

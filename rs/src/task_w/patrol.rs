@@ -548,6 +548,7 @@ pub fn patrol_main(args: &[B]) -> i32 {
     let f3 = json.then(crate::os::out_to_err);
     if std::env::var_os("KIT_RS_AS_BASH").is_none_or(|v| v.is_empty()) {
         crate::agents::resume_fail_clear(&sh); // (#348 action 2: a resume that worked is not one more in a row)
+        crate::relaunch::patrol(&sh); // (#492 §5: this machine's agents a kit change needs restarted, relaunch.rs)
     }
     let mk = |q: bool| {
         let mut r = Run::new(&sh, q, false);

@@ -1,0 +1,478 @@
+//! (#492 §5) kit office patrol restarts this machine's agents that a kit change needs restarted (relaunch.tsv: kit add / rm,
+//! kit run), the way the Kit mod does it (herdr-jay mods/kit relaunch.js, context.js): only while it waits (idle, done) at an
+//! empty prompt; its own quit (/exit, then Enter for Claude's menu); its shell back; the resume line it printed checked against
+//! the conversation it had; then kit tab resume types it (the same conversation, through kit open: the tab keeps its copy).
+//! Only a Claude in a tab kit open started (tabs/<tab>/tab.tsv), only this machine's: never another machine's tab (no hc exec
+//! there; office relaunch-run is not on peer.rs's list, so no other machine can ask for it). Never one with a background
+//! shell (Claude's run_in_background, Monitor: its shell-snapshots shells under it) or setup test, install-hold swap, ci-heavy
+//! under it; at a prompt (a permission, the trust question, AskUserQuestion) or with words in its input box; root's
+//! (server-root, /root); or whenever something can't be read (not sure: not restarted). No "restart it after N minutes":
+//! it waits for the agent to stop. A tab at most once an hour; a try that failed is never tried again for that program
+//! (kit status lists it red). Who does it (the Kit mod not at the same tab): kit status --json lists the rows this patrol
+//! owns with "by": "patrol" and no "tool" (the Kit mod's relaunchFromKit skips a row without one); the others as before. On unless office.conf relaunch.patrol=off; off by default on macOS, where the Kit mod in the
+//! window does it (relaunch.patrol=on there too). Windows: the same code (hc, the processes under it from Toolhelp and their
+//! command lines, kit tab resume's PowerShell line).
+use crate::sh::{cat, json_s, leaves, n10, p, s, Sh, B};
+use std::path::PathBuf;
+use std::process::Stdio;
+use std::time::{Duration, Instant};
+
+const HOUR: i64 = 3600;
+/// what under it means it must not be closed now: Claude's Bash and Monitor shells (run_in_background left running), and
+/// the long jobs that must not be cut (setup test, install-hold swap, ci-heavy)
+const MARKS: [&str; 5] = ["shell-snapshots", "ci-heavy", "install-hold", "setup test", "setup-test"];
+
+/// one tab's line in relaunch/<tab>: the program listed (pid), since when (its first look), what it needs; the last try (at,
+/// the program it was at, ok | fail | skip | doing, its words); why it waits now
+#[derive(Default, Clone, PartialEq)]
+pub(crate) struct St {
+    pub pid: B,
+    pub since: i64,
+    pub what: B,
+    pub at: i64,
+    pub tpid: B,
+    pub res: B,
+    pub rwhy: B,
+    pub why: B,
+}
+
+fn dir(sh: &Sh) -> PathBuf {
+    sh.conf.join("relaunch")
+}
+pub(crate) fn load(sh: &Sh, a: &[u8]) -> St {
+    let d = std::fs::read(dir(sh).join(p(a))).unwrap_or_default();
+    let l = d.split(|&c| c == b'\n').next().unwrap_or(b"");
+    let f: Vec<&[u8]> = l.split(|&c| c == b'\t').collect();
+    let g = |i: usize| f.get(i).map(|x| x.to_vec()).unwrap_or_default();
+    St { pid: g(0), since: n10(&g(1)), what: g(2), at: n10(&g(3)), tpid: g(4), res: g(5), rwhy: g(6), why: g(7) }
+}
+fn save(sh: &Sh, a: &[u8], st: &St) {
+    let d = dir(sh);
+    let _ = std::fs::create_dir_all(&d);
+    let w = |x: &[u8]| -> B { x.iter().map(|&c| if matches!(c, b'\t' | b'\n' | b'\r') { b' ' } else { c }).collect() };
+    let l = cat(&[&st.pid, b"\t", st.since.to_string().as_bytes(), b"\t", &w(&st.what), b"\t", st.at.to_string().as_bytes(), b"\t", &st.tpid, b"\t", &st.res, b"\t", &w(&st.rwhy), b"\t", &w(&st.why), b"\n"]);
+    let (f, t) = (d.join(p(a)), d.join(format!(".{}.{}", s(a), std::process::id())));
+    if std::fs::write(&t, &l).and_then(|_| std::fs::rename(&t, &f)).is_err() {
+        let _ = std::fs::remove_file(&t);
+    }
+}
+fn lock(sh: &Sh, a: &[u8]) -> PathBuf {
+    dir(sh).join(format!("{}.lock", s(a)))
+}
+
+/// the patrol restarts agents here (not as bash: KIT_RS_AS_BASH, the gold sections)
+pub(crate) fn on(sh: &Sh) -> bool {
+    if std::env::var_os("KIT_RS_AS_BASH").is_some_and(|v| !v.is_empty()) {
+        return false;
+    }
+    match sh.office_get("relaunch.patrol").as_slice() {
+        b"on" => true,
+        b"off" => false,
+        _ => !cfg!(target_os = "macos"),
+    }
+}
+/// relaunch.tsv's row A TOOL is this patrol's (a Claude in a tab of this machine kit open started), not the Kit mod's
+pub(crate) fn mine(sh: &Sh, a: &[u8], tool: &[u8]) -> bool {
+    on(sh) && tool == b"claude" && crate::agents::tab_bad(a).is_none() && sh.tab_dir(a).join("tab.tsv").is_file()
+}
+
+/// relaunch.tsv's rows (address, tool, what, pid) whose program still runs
+fn rows(sh: &Sh) -> Vec<[B; 4]> {
+    let d = std::fs::read(sh.conf.join("relaunch.tsv")).unwrap_or_default();
+    let mut o = Vec::new();
+    for l in crate::sync_files::records(&d) {
+        let f: Vec<&[u8]> = l.split(|&c| c == b'\t').collect();
+        if f.len() < 4 || f[0].is_empty() {
+            continue;
+        }
+        let pid = f[3].trim_ascii();
+        if pid.is_empty() || !crate::pending::alive(pid) {
+            continue;
+        }
+        o.push([f[0].to_vec(), f[1].to_vec(), f[2].to_vec(), pid.to_vec()]);
+    }
+    o
+}
+/// relaunch.tsv's time (its last change: when a row was put there at the latest), at most NOW
+fn listed_at(sh: &Sh, now: i64) -> i64 {
+    let m = std::fs::metadata(sh.conf.join("relaunch.tsv")).and_then(|m| m.modified()).ok();
+    m.and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(now, |d| (d.as_secs() as i64).min(now))
+}
+
+/// hc get A --json: what is looked at
+#[derive(Default)]
+struct G {
+    live: bool,
+    status: B,
+    fpid: B,
+    fname: B,
+    cwd: Vec<B>,
+    helpers: bool,
+}
+fn get(sh: &Sh, a: &[u8]) -> Option<G> {
+    let (ok, o, _) = sh.hc(&[b"get", a, b"--json"]);
+    if !ok {
+        return None;
+    }
+    let uq = |v: B| -> B { v.into_iter().filter(|&c| c != b'"').collect() };
+    let mut g = G::default();
+    for (k, v) in leaves(&o) {
+        let k: Vec<&[u8]> = k.iter().map(|x| x.as_slice()).collect();
+        match k.as_slice() {
+            [b"state"] => g.live = uq(v) == b"live",
+            [b"status"] | [b"status", b"state"] => g.status = uq(v),
+            [b"foreground", b"pid"] => g.fpid = v,
+            [b"foreground", b"name"] => g.fname = uq(v),
+            [b"cwd"] | [b"foreground", b"cwd"] => g.cwd.push(uq(v)),
+            [b"records", _, b"state"] => g.helpers |= uq(v) == b"working",
+            _ => {}
+        }
+    }
+    Some(g)
+}
+/// a shell (its prompt back: the program ended), as context.js shellBack names them (Windows' too)
+fn shell(n: &[u8]) -> bool {
+    let n = n.strip_prefix(b"-").unwrap_or(n).to_ascii_lowercase();
+    let n = n.strip_suffix(b".exe").unwrap_or(&n);
+    matches!(n, b"zsh" | b"bash" | b"sh" | b"dash" | b"fish" | b"ksh" | b"tcsh" | b"nu" | b"pwsh" | b"powershell" | b"cmd")
+}
+fn screen(sh: &Sh, a: &[u8]) -> String {
+    String::from_utf8_lossy(&sh.hc(&[b"read", a, b"--lines", b"60"]).1).replace('\r', "")
+}
+/// why the screen S says it does not wait at an empty prompt (context.js screenWaits, questionOn), None: it does
+fn not_waiting(sc: &str) -> Option<&'static str> {
+    let r: Vec<String> = sc.lines().map(|l| l.replace(['│', '┃'], "").trim().to_string()).filter(|l| !l.is_empty()).collect();
+    if sc.to_lowercase().contains("esc to interrupt") {
+        return Some("它還在做事");
+    }
+    if r[r.len().saturating_sub(12)..].iter().any(|l| ["Enter to confirm", "Esc to cancel", "Do you trust", "Do you want to"].iter().any(|w| l.contains(w))) {
+        return Some("停在提示上（權限、信任或問題），不重開");
+    }
+    let Some(i) = r.iter().rposition(|l| l.starts_with('❯')) else { return Some("畫面上看不到它的輸入框，不確定，不重開") };
+    if !r[i]['❯'.len_utf8()..].trim().is_empty() {
+        return Some("輸入框有字或停在選項上，不重開");
+    }
+    // Claude's footer says its background work (N shells, background tasks)
+    if r[i + 1..].iter().any(|l| { let l = l.to_lowercase(); l.contains("background") || l.contains(" shell") || l.starts_with("shell") }) {
+        return Some("畫面下方說有背景工作在跑，不重開");
+    }
+    None
+}
+/// the id in the bottom-most `claude … --resume <id>` line (what it printed as it quit)
+fn resume_id(sc: &str) -> Option<String> {
+    for l in sc.lines().rev() {
+        let Some(i) = l.find("--resume") else { continue };
+        if !l[..i].contains("claude") {
+            continue;
+        }
+        let id: String = l[i + 8..].trim_start_matches(['=', ' ']).chars().take_while(|c| c.is_ascii_hexdigit() || *c == '-').collect();
+        if id.len() >= 8 {
+            return Some(id);
+        }
+    }
+    None
+}
+
+/// the command lines of every process under PID (None: the list could not be read)
+#[cfg(unix)]
+fn under(pid: i64) -> Option<Vec<String>> {
+    let o = crate::sh::cmd_out("ps", &["-A", "-o", "pid=", "-o", "ppid=", "-o", "args="])?;
+    let t: Vec<(i64, i64, String)> = String::from_utf8_lossy(&o)
+        .lines()
+        .filter_map(|l| {
+            let mut w = l.split_whitespace();
+            let (p, pp) = (w.next()?.parse().ok()?, w.next()?.parse().ok()?);
+            Some((p, pp, w.collect::<Vec<_>>().join(" ")))
+        })
+        .collect();
+    if t.is_empty() {
+        return None;
+    }
+    let pp: Vec<(i64, i64)> = t.iter().map(|x| (x.0, x.1)).collect();
+    Some(desc(&pp, pid).into_iter().filter_map(|p| t.iter().find(|x| x.0 == p).map(|x| x.2.clone())).collect())
+}
+/// Windows: the Toolhelp list, each one's command line (its program's name when that can't be read)
+#[cfg(windows)]
+fn under(pid: i64) -> Option<Vec<String>> {
+    let t = crate::os::procs();
+    if t.is_empty() {
+        return None;
+    }
+    let pp: Vec<(i64, i64)> = t.iter().map(|x| (x.0 as i64, x.1 as i64)).collect();
+    Some(desc(&pp, pid).into_iter().map(|p| crate::os::cmdline(p as u32).unwrap_or_else(|| t.iter().find(|x| x.0 as i64 == p).map(|x| x.2.clone()).unwrap_or_default())).collect())
+}
+fn desc(t: &[(i64, i64)], pid: i64) -> Vec<i64> {
+    let (mut o, mut q) = (Vec::new(), vec![pid]);
+    while let Some(x) = q.pop() {
+        for &(c, pp) in t {
+            if pp == x && c != x && c != pid && !o.contains(&c) && o.len() < 1000 {
+                o.push(c);
+                q.push(c);
+            }
+        }
+    }
+    o
+}
+
+/// hc ARGS not as this terminal (typed as is, not in hc's <hc from=…>: a /exit wrapped is only text to it, #377)
+fn hc_anon(sh: &Sh, a: &[&[u8]]) -> bool {
+    let Some(h) = sh.hc_path() else { return false };
+    let mut c = std::process::Command::new(h);
+    for x in a {
+        c.arg(p(x));
+    }
+    c.env_remove("HC_TERMINAL_ID").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|x| x.success())
+}
+
+/// kit office patrol's part: each row of relaunch.tsv this patrol owns that may be tried now and waits (idle, done) gets a
+/// kit office relaunch-run of its own (detached: the patrol's caller may stop it; KIT_RELAUNCH_WAIT=1: waited for, the tests)
+pub(crate) fn patrol(sh: &Sh) {
+    if !on(sh) || crate::status::hold_now(sh).1 {
+        return;
+    }
+    let rs = rows(sh);
+    if rs.is_empty() {
+        return;
+    }
+    let now = sh.now();
+    let at = listed_at(sh, now);
+    for [a, tool, what, pid] in rs {
+        if !mine(sh, &a, &tool) {
+            continue;
+        }
+        let lk = lock(sh, &a);
+        // a run at it (one older than 5 minutes: gone wrong, taken away)
+        if lk.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|d| d.as_secs() < 300) {
+            continue;
+        }
+        let _ = std::fs::remove_dir_all(&lk);
+        let mut st = load(sh, &a);
+        let was = st.clone();
+        if st.pid != pid {
+            (st.pid, st.since) = (pid.clone(), at);
+        }
+        st.what = what;
+        let why = if st.res == b"fail" && st.tpid == pid {
+            Some("上次重開失敗：不自己再試，等人看")
+        } else if st.at > 0 && now - st.at < HOUR {
+            Some("一小時內重開過，晚點再試")
+        } else {
+            match get(sh, &a) {
+                None => Some("讀不到這一格（hc get）"),
+                Some(g) if !matches!(g.status.as_slice(), b"idle" | b"done") => Some("等它停下來"),
+                Some(_) => None,
+            }
+        };
+        if let Some(w) = why {
+            st.why = w.as_bytes().to_vec();
+        }
+        if st != was {
+            save(sh, &a, &st);
+        }
+        if why.is_some() || std::fs::create_dir_all(dir(sh)).and_then(|_| std::fs::create_dir(&lk)).is_err() {
+            continue;
+        }
+        let mut c = crate::hooks::kit_self();
+        c.args(["office", "relaunch-run"]).arg(p(&a)).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+        if std::env::var_os("KIT_RELAUNCH_WAIT").is_some_and(|v| v == "1") {
+            let _ = c.status();
+            let _ = std::fs::remove_dir_all(&lk);
+            continue;
+        }
+        #[cfg(unix)]
+        std::os::unix::process::CommandExt::process_group(&mut c, 0);
+        #[cfg(windows)]
+        std::os::windows::process::CommandExt::creation_flags(&mut c, 0x0000_0008 | 0x0000_0200); // DETACHED_PROCESS, CREATE_NEW_PROCESS_GROUP
+        if c.spawn().is_err() {
+            let _ = std::fs::remove_dir_all(&lk);
+        }
+    }
+}
+
+/// kit office relaunch-run TAB (the patrol's, its lock taken): look again, then close it and resume the same conversation
+pub fn run_main(a: &[B]) -> i32 {
+    let [t] = a else { return 2 };
+    if crate::agents::tab_bad(t).is_some() {
+        return 2;
+    }
+    let sh = Sh::new(crate::Kit::from_env().conf);
+    let lk = lock(&sh, t);
+    if !lk.is_dir() {
+        crate::sh::put(true, "kit: office relaunch-run 只由這台的 kit office patrol 叫\n".as_bytes());
+        return 2;
+    }
+    run(&sh, t);
+    let _ = std::fs::remove_dir_all(&lk);
+    0
+}
+
+fn run(sh: &Sh, a: &[u8]) {
+    let now = sh.now();
+    let Some([_, tool, _, pid]) = rows(sh).into_iter().find(|r| r[0] == a) else { return };
+    let mut st = load(sh, a);
+    if !mine(sh, a, &tool) || st.pid != pid || (st.res == b"fail" && st.tpid == pid) || (st.at > 0 && now - st.at < HOUR) {
+        return;
+    }
+    let skip = |st: &mut St, w: &str| {
+        st.why = w.as_bytes().to_vec();
+        save(sh, a, st);
+    };
+    // ---------- before: anything that says not now (not sure: not now) ----------
+    let Some(g) = get(sh, a) else { return skip(&mut st, "讀不到這一格（hc get）") };
+    if !g.live || g.fname.is_empty() || shell(&g.fname) {
+        return skip(&mut st, "程式已經不在前面了");
+    }
+    if !matches!(g.status.as_slice(), b"idle" | b"done") {
+        return skip(&mut st, "等它停下來");
+    }
+    if g.helpers {
+        return skip(&mut st, "它的子 agent 還在做事");
+    }
+    if sh.root_cell(a) || sh.tab_get(a, b"agent") == b"server-root" || g.cwd.iter().any(|c| c == b"/root" || c.starts_with(b"/root/")) {
+        return skip(&mut st, "root 的格不重開");
+    }
+    let mut kids = Vec::new();
+    for x in [&pid, &g.fpid] {
+        if x.is_empty() || !x.iter().all(u8::is_ascii_digit) {
+            continue;
+        }
+        match under(n10(x)) {
+            Some(v) => kids.extend(v),
+            None => return skip(&mut st, "讀不到它底下的程式，不確定有沒有背景工作，不重開"),
+        }
+    }
+    if let Some(m) = kids.iter().find_map(|c| MARKS.iter().find(|m| c.contains(*m))) {
+        return skip(&mut st, if *m == "shell-snapshots" { "有背景 shell 在跑（run_in_background、Monitor），不重開" } else { "在跑 setup test、install-hold swap 或 ci-heavy，不重開" });
+    }
+    if let Some(w) = not_waiting(&screen(sh, a)) {
+        return skip(&mut st, w);
+    }
+    let Some(sid) = crate::agents::claude_sid(&sh.conf, n10(&pid), &sh.tab_get(a, b"dir")) else { return skip(&mut st, "找不到它的對話 id") };
+    // ---------- a try from here: once an hour; a failed one not again for this program ----------
+    (st.at, st.tpid, st.res, st.rwhy, st.why) = (now, pid.clone(), b"doing".to_vec(), B::new(), B::new());
+    save(sh, a, &st);
+    let end = |st: &mut St, res: &str, w: &str| {
+        (st.res, st.rwhy) = (res.as_bytes().to_vec(), w.as_bytes().to_vec());
+        save(sh, a, st);
+    };
+    if !hc_anon(sh, &[b"send", a, b"/exit"]) {
+        return end(&mut st, "fail", "/exit 沒送出去");
+    }
+    let t0 = Instant::now();
+    let mut entered = false;
+    loop {
+        std::thread::sleep(Duration::from_millis(500));
+        let g = get(sh, a);
+        if g.as_ref().is_some_and(|g| shell(&g.fname)) {
+            break;
+        }
+        if g.as_ref().is_some_and(|g| !g.live) {
+            return end(&mut st, "fail", "關掉後那一格沒有留下 shell，沒有打接回指令");
+        }
+        // Claude's menu after /exit: its background work (Esc keeps it: not restarted), its feedback question (yours), else Enter
+        if !entered && t0.elapsed() >= Duration::from_millis(1500) {
+            let sc = screen(sh, a);
+            if sc.contains("Background work is running") {
+                hc_anon(sh, &[b"keys", a, b"esc"]);
+                return end(&mut st, "skip", "它還有背景工作：按了 Esc 留下，沒有重開");
+            }
+            if sc.contains("Send feedback") && sc.contains("Not now") {
+                return end(&mut st, "fail", "停在 Claude 的問題回報選單：要人選");
+            }
+            hc_anon(sh, &[b"keys", a, b"enter"]);
+            entered = true;
+        }
+        if t0.elapsed() > Duration::from_secs(30) {
+            return end(&mut st, "fail", "打了 /exit，30 秒還沒關掉");
+        }
+    }
+    match resume_id(&screen(sh, a)) {
+        None => return end(&mut st, "fail", "畫面上找不到它印的接回指令，沒有打"),
+        Some(r) if r.as_bytes() != sid.as_slice() => return end(&mut st, "fail", "畫面上的接回指令不是原本那個對話，沒有打"),
+        _ => {}
+    }
+    if sh.tab_get(a, b"session") != sid {
+        sh.tab_set(a, b"session", &sid);
+    }
+    if crate::agents::tab_resume_main(&[a.to_vec(), b"--json".to_vec()]) != 0 {
+        return end(&mut st, "fail", "接回指令沒打進去（kit tab resume）");
+    }
+    let t0 = Instant::now();
+    while t0.elapsed() < Duration::from_secs(60) {
+        std::thread::sleep(Duration::from_secs(1));
+        if get(sh, a).is_some_and(|g| g.live && !g.fname.is_empty() && !shell(&g.fname)) {
+            return end(&mut st, "ok", "");
+        }
+    }
+    end(&mut st, "fail", "接回的程式沒有起來（還是 shell）")
+}
+
+/// kit status --json's relaunch rows (address, tool, what, pid): the Kit mod's as before (address, tool, what; as bash too:
+/// KIT_RS_AS_BASH); this patrol's (mine) with no "tool" (the Kit mod's relaunchFromKit leaves a row without one) and "by":
+/// "patrol", "since" (ms: how long it has been old), "why" (why it waits now) and "last" (its last try: at, result ok | fail
+/// | skip | doing, why); and the ones whose try failed in the last day and whose program is gone (red until someone looks)
+pub(crate) fn rows_json(sh: &Sh, rows: &[[B; 4]]) -> B {
+    let old = std::env::var_os("KIT_RS_AS_BASH").is_some_and(|v| !v.is_empty());
+    let mut o = B::new();
+    let (now, mut seen) = (sh.now(), Vec::new());
+    let at = listed_at(sh, now);
+    let nul = |x: &[u8]| if x.is_empty() { b"null".to_vec() } else { json_s(x) };
+    let last = |st: &St| -> B {
+        if st.at <= 0 {
+            return b"null".to_vec();
+        }
+        cat(&[b"{\"at\": ", st.at.to_string().as_bytes(), b"000, \"result\": ", &json_s(&st.res), b", \"why\": ", &nul(&st.rwhy), b"}"])
+    };
+    for [a, t, w, pid] in rows {
+        if !o.is_empty() {
+            o.extend_from_slice(b", ");
+        }
+        if old || !mine(sh, a, t) {
+            o.extend_from_slice(&cat(&[b"{\"address\": ", &json_s(a), b", \"tool\": ", &json_s(t), b", \"what\": ", &json_s(w), b"}"]));
+            continue;
+        }
+        seen.push(a.clone());
+        let st = load(sh, a);
+        let same = st.pid == *pid;
+        let since = if same && st.since > 0 { st.since } else { at };
+        o.extend_from_slice(&cat(&[
+            b"{\"address\": ", &json_s(a), b", \"what\": ", &json_s(w), b", \"by\": \"patrol\", \"since\": ", since.to_string().as_bytes(),
+            b"000, \"why\": ", &nul(if same { st.why.as_slice() } else { &[] }), b", \"last\": ", &last(&st), b"}",
+        ]));
+    }
+    if old {
+        return o;
+    }
+    let mut gone: Vec<B> = std::fs::read_dir(dir(sh)).into_iter().flatten().flatten().map(|e| e.file_name().into_encoded_bytes()).filter(|n| !n.starts_with(b".") && !n.ends_with(b".lock") && !seen.contains(n)).collect();
+    gone.sort();
+    for a in gone {
+        let st = load(sh, &a);
+        if st.res != b"fail" || now - st.at > 86400 {
+            continue;
+        }
+        if !o.is_empty() {
+            o.extend_from_slice(b", ");
+        }
+        o.extend_from_slice(&cat(&[b"{\"address\": ", &json_s(&a), b", \"what\": ", &json_s(&st.what), b", \"by\": \"patrol\", \"since\": ", st.since.to_string().as_bytes(), b"000, \"why\": null, \"last\": ", &last(&st), b"}"]));
+    }
+    o
+}
+
+#[cfg(test)]
+mod t {
+    #[test]
+    fn screens() {
+        use super::{not_waiting, resume_id};
+        let idle = "⏺ 好了\n\n────\n❯ \n────\n  Opus 5.5 · context 17%\n  ⏵⏵ auto mode on (shift+tab to cycle)\n";
+        assert_eq!(not_waiting(idle), None);
+        assert!(not_waiting("────\n❯ 我在打字\n────\n").is_some());
+        assert!(not_waiting("Do you want to proceed?\n❯ 1. Yes\n  2. No\n\nEsc to cancel\n").is_some());
+        assert!(not_waiting("❯ \n  · 2 shells · ↓ to manage\n").is_some());
+        assert!(not_waiting("✻ Working… (esc to interrupt)\n❯ \n").is_some());
+        assert!(not_waiting("no prompt at all\n").is_some());
+        assert_eq!(resume_id("bye\nResume this session with:\nclaude --resume 67cdd347-0fe2-4414-8197-d53016595ccb\n$ \n").as_deref(), Some("67cdd347-0fe2-4414-8197-d53016595ccb"));
+        assert_eq!(resume_id("claude --resume\n$ kit open claude\n"), None);
+        assert!(super::shell(b"-zsh") && super::shell(b"pwsh.exe") && super::shell(b"bash") && !super::shell(b"claude"));
+        assert_eq!(super::desc(&[(2, 1), (3, 2), (4, 9), (5, 3)], 1), vec![2, 3, 5]);
+    }
+}
