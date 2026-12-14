@@ -4,7 +4,7 @@
 更新：`kit self-update`，再 `kit sync`；終端機程式整個關掉重開。
 **每台跑 agent 的電腦或主機都要更新**（例如連到的 Linux），不然那台的 agent 用不到新功能。
 
-## 下一版（還沒出版）
+## 0.32.54（2026-12-15）
 
 更新後要做：`kit self-update`。
 - **對話壓縮失敗不再報成額度用完（#492）**：Claude 停在「Autocompact is thrashing: the context refilled to the limit」時，巡邏看到「limit」就掛「要你知道：Claude 用完額度停了」、附換帳號的步驟（12/15 home/t2），換帳號解決不了。現在要訊息裡也有「resets」（真的額度用完都會寫什麼時候恢復）才算。
