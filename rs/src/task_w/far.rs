@@ -106,6 +106,11 @@ impl<'a> Run<'a> {
         let tk = if self.htab.is_empty() { B::new() } else { self.sh.tab_get(&self.htab, b"task") };
         let rp = task_repo();
         let mut ft = self.htab.clone();
+        // (#385 行動 66) a tab kit opened under a name (KIT_TAB=reviewer-qt-app) is still hc's terminal there: cards and wakes use that
+        let ht = env("HC_TERMINAL_ID");
+        if !ht.is_empty() && ht[0] != b'.' && ht[0] != b'-' && ht.len() <= 64 && ht.iter().all(|&c| c.is_ascii_alphanumeric() || b"._-".contains(&c)) {
+            ft = ht;
+        }
         if ft.is_empty() {
             // no tab here (a root shell, a script): its user on this machine, so the card says who wrote it, not 你
             ft = if cfg!(windows) {

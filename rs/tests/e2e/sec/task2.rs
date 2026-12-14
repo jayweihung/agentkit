@@ -189,6 +189,15 @@ fn sh(t: &mut Ctx, x: &Tk) {
             && !f.far.join("notes/tasks").is_dir(),
         &[&out, &f2l(t).join("\n")],
     );
+    // (#385 行動 66) opened under a name (KIT_TAB=rev-named): the card machine still hears its hc terminal, far1/t5
+    t.w(&f.far.join("tabs/rev-named/tab.tsv"), "agent\tdev5\n");
+    let o = fk(t, &f, &[("KIT_TAB", "rev-named")], |t| t.kit_out(&["task", "show", &n, "--json"]));
+    let last = f2l(t).last().cloned().unwrap_or_default();
+    t.check(
+        "far task: a tab opened under a name goes to the card machine as <machine>/<its hc terminal> (#385)",
+        o.rc == 0 && last == format!("exec --on store --timeout 60 --env KIT_TASKS_HERE=1 --env KIT_TAB=far1/t5 --env KIT_AGENT=dev5 --env KIT_REPO=my-repo -- kit task show {n} --json"),
+        &[&o, &last],
+    );
     let lb = t.home().join(".local/bin");
     let _ = std::fs::create_dir_all(&lb);
     let _ = std::fs::copy(f.f2.join("hc"), lb.join("hc")); // ssh without a login shell: no ~/.local/bin (nor the stub hc) on PATH
