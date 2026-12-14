@@ -3384,6 +3384,11 @@ impl<'a> Run<'a> {
         if patrol {
             return (B::new(), false);
         }
+        // (#297-323, t1h 12/14) 「c59f208 給過（36f582b7 是別的）」: the 給過 is of a sha nothing waits for, K only named: not K's
+        let g: Vec<B> = ok_shas(tx).into_iter().filter(|w| w.iter().any(u8::is_ascii_digit)).collect();
+        if !g.is_empty() && !explicit_ok(tx, &k) {
+            return if self.reviewer_ok(who, &k, &o) { self.sha_wrong(&g[0], &o) } else { (B::new(), false) };
+        }
         // (#305, t1h 12/11) a pass read wrong is worse than a fail read wrong: a question (嗎 ？ ?) is never a pass; 給過 / 通過 / 可以
         // count only where nothing in their clause waits for or asks it (等 請 待 要 才 會 能 先 不 沒 未 before, 前 後 嗎 再 才 right after);
         // 「<sha> 給過」 or 「給過 <sha>」 said so: ok whatever else the line says (「…給過，對。不過…」); a bare 不過 is "but"

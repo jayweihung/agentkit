@@ -211,6 +211,15 @@ pub fn run(t: &mut Ctx) {
         &[&n1, &n2],
     );
 
+    // (#297-323) 給過 said of another sha, the waited one only named in passing: not recorded for it
+    let n3 = both(t, "t6", &["task", "say", "3", "core 1234567 給過（fedcba98 是別的，不是 core）"]);
+    let m3 = met(&rv.join("conf/notes/tasks/3.tsv"), 1, "").join("\n");
+    t.check(
+        "「<other sha> 給過」 naming the waited sha in passing: not its pass, said which is which (#297-323)",
+        n3.lines().any(|l| l.starts_with("沒記成審查：給過的 1234567 對不上卡上在等審的 sha（行動 #1 等 fedcba98）")) && m3.is_empty(),
+        &[&n3, &m3],
+    );
+
     // #385: office.conf approvers= (who may approve what): a pass counts only from a cell listed for the card's channel (a file's
     // sha256: setup), not from its author's role, not over another listed cell's 要改; a channel nobody is listed for: as before
     fresh(t, &rv);
