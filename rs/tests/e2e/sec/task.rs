@@ -1136,7 +1136,7 @@ fn ps(t: &mut Ctx, x: &Tk) {
     let ssig = "MEYCIQCbit6UHyiup6VWWseZbB4d1wNW8oFiqYqHGruGuROMHAIhAOMvNO2zz3uGoMv85uyVpGfdWLK20a4tFBFHGzVysvIK";
     let pf = pd.join("s1");
     let dl = x.conf.join("decisions.log");
-    t.kit(&["pending", "add", "--no-task", "t", "--keep", "--id", "s1", "--sign", "要你同意：買 100 股"]);
+    t.kit(&["pending", "add", "--no-task", "t", "--keep", "--id", "s1", "--sign", "--choice", "買", "--choice", "不買", "要你同意：買 100 股"]);
     let j = status(t);
     let p = j.at("pending").find_s("id", "s1").clone();
     let o1 = t.kit(&["pending"]);
