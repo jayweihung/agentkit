@@ -947,7 +947,14 @@ impl<'a> Run<'a> {
                 if !digits(&t) {
                     continue;
                 }
+                // (#150, t1h on 273ad38e) another machine's CI (HC_PEER_CI: any tab of a ci_from machine can say green): not an
+                // action waiting on a review or an answer
+                let far = std::env::var_os("HC_PEER_CI").is_some();
+                let cd = if far { std::fs::read(self.td.join(format!("{}.tsv", s(&t)))).unwrap_or_default() } else { B::new() };
                 for k in a.split(|&c| c == b',').filter(|k| !k.is_empty()) {
+                    if far && crate::card::Card::from_bytes(&t, &cd).act_waits(n10(k) as i64, &[b"review", b"ask"]) {
+                        continue;
+                    }
                     let pr = bb!("CI ", dk, " 全綠（", pf, " 寫 Action: ", k, "）");
                     if !self.kit(&[b"task", b"act", &t, k, b"done", b"--proof", &pr], &[("KIT_TAB", b""), ("HC_TERMINAL_ID", b""), ("KIT_TAB_PARENTS", b"0"), ("QUIET", b"1"), ("JSON_OUT", b""), ("KIT_AUTODONE", b"1")]) {
                         continue;
