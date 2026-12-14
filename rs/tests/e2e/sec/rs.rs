@@ -106,7 +106,9 @@ mod b {
             rm(&rb);
             cprp(&rr, &ra);
             cprp(&rr, &rb);
-            let a = rep(&s.g.next("rr"), ps(&ra).as_bytes(), b"X");
+            let y = s.g.next("rr");
+            s.g.gold.got(&y); // (update: kept as it was; eq records the rest of the tag)
+            let a = rep(&y, ps(&ra).as_bytes(), b"X");
             let ta = s.g.next("gtree");
             let (h, cf, now) = (ps(&rb.join("home")), ps(&rb.join("conf")), (B0 + 5000).to_string());
             let mut e: Vec<(&str, &str)> = env.to_vec();
@@ -1724,6 +1726,7 @@ mod d {
             let x = sync(s, &ru, "my conf", None, &[]);
             let f = ruf(&r);
             let y = s.g.next("ru");
+            s.g.gold.got(&y);
             if !((last_line(&x) == last_line(&y)) & s.g.eq("ruf", &f)) {
                 why += &format!("\n  exit: {} (bash's: {})", lossy(&last_line(&x)), lossy(&last_line(&y)));
                 er += 1;
@@ -1881,6 +1884,7 @@ mod d {
             // (5: yaml.awk's words, kit-rs's wanted says them in its own order: the set of them, the rest as it is)
             let ok = if step == 5 {
                 let y = s.g.next("hx");
+                s.g.gold.got(&y);
                 let ys = |b: &[u8]| {
                     let mut v: Vec<Vec<u8>> = trim(b).split(|&c| c == b'\n').filter(|l| l.starts_with(b"yaml: ")).map(|l| l.to_vec()).collect();
                     v.sort();
@@ -2300,6 +2304,7 @@ mod e {
             let ok = s.g.eq("qx", &x);
             let yf = s.g.next("qxf");
             let f = qxf(&w);
+            s.g.gold.got(if trim(&qxv(&f)) == trim(&qxv(&yf)) { &yf } else { &f }); // (update: the gold kept where it matches)
             if !(ok && trim(&qxv(&f)) == trim(&qxv(&yf))) {
                 er += 1;
                 why += &format!("\n  kit sync claude mcp step {step}:{}\n  files:\n{}\n  bash's:\n{}", s.g.take(), lossy(&qxv(&f)), lossy(&qxv(&yf)));
@@ -2384,8 +2389,10 @@ mod e {
             }
             let x = kit(s, &h, &c, None, &w, &[], &["sync"]);
             let y = s.g.next("tx");
+            s.g.gold.got(if trim(&x) == trim(&y) { &y } else { &x }); // (update: the gold kept where it matches)
             let yf = s.g.next("txf");
             let f = txf(s, &w);
+            s.g.gold.got(if trim(&f) == trim(&yf) { &yf } else { &f });
             let same = trim(&x) == trim(&y);
             if !(same && trim(&f) == trim(&yf)) {
                 er += 1;
@@ -2457,8 +2464,11 @@ mod e {
                 }
             }
             let x = kit(s, &h, &c, Some(&fb.join("bin")), &w, &[], &["sync"]);
-            let (y, yf) = (s.g.next("fb"), s.g.next("fbf"));
+            let y = s.g.next("fb");
+            s.g.gold.got(if trim(&x) == trim(&y) { &y } else { &x }); // (update: the gold kept where it matches)
+            let yf = s.g.next("fbf");
             let f = fbf(&w);
+            s.g.gold.got(if trim(&f) == trim(&yf) { &yf } else { &f });
             let ok = if cc == "sync-plugins" {
                 trim(&x) == trim(&y) && trim(&f) == trim(&yf) && has(&x, "外掛 p 的 hook 在 Codex 打 /hooks 信任一次（這個版本沒有簽章")
             } else {
@@ -2891,10 +2901,14 @@ mod e {
                 6 => wr(&w.join("d1/.agentkit"), "rule:r2\nskill:g*zz\n"), // (a wildcard in a name: taken as it is, no such skill: said)
                 _ => {}
             }
-            let x = kitmcp(&kit(s, &h, &c, Some(&dr.join("bin")), &w, &[], &["sync"]), false);
-            let y = kitmcp(&s.g.next("dr"), false);
+            let xr = kit(s, &h, &c, Some(&dr.join("bin")), &w, &[], &["sync"]);
+            let x = kitmcp(&xr, false);
+            let yr = s.g.next("dr");
+            let y = kitmcp(&yr, false);
+            s.g.gold.got(if trim(&x) == trim(&y) { &yr } else { &xr }); // (update: the gold kept where it matches)
             let yf = s.g.next("drf");
             let f = drf(s, &w);
+            s.g.gold.got(if trim(&f) == trim(&yf) { &yf } else { &f });
             all.extend(x.clone());
             if !(trim(&x) == trim(&y) && trim(&f) == trim(&yf)) {
                 er += 1;
@@ -2925,7 +2939,8 @@ mod e {
             v.join(&b'\n')
         };
         drw(&w);
-        s.g.next("dr"); // (bash's own run of it: gold)
+        let d0 = s.g.next("dr"); // (bash's own run of it: gold)
+        s.g.gold.got(&d0);
         let drb = s.g.next("drl");
         let mcpc = format!("dir:{}:mcp.claude\t", ps(&w.join("d1")));
         let drk = |r: &[u8]| -> bool { !rds(&c.join("state.tsv")).lines().any(|l| l.starts_with(&mcpc)) && missing(&drb, r).iter().all(|l| l.starts_with(b"\"mcp__plugin_kit-mcp-X_")) };
@@ -3280,6 +3295,8 @@ impl G {
     pub fn eq(&mut self, tag: &str, got: &[u8]) -> bool {
         let w = self.gold.next(tag);
         let (a, b) = (trim(&w), trim(got));
+        // (KIT_GOLD=update: the gold kept where it still matches, else what this run gave)
+        self.gold.got(if a == b { &w } else { got });
         if a == b {
             return true;
         }
@@ -3852,9 +3869,7 @@ fn part_a(s: &mut S, t: &mut Ctx) {
         let ns = now.to_string();
         let o = s.r(&tdir, &[("AGENTKIT_CONFIG", &cs), ("KIT_RS_NOW", &ns), ("TZ", "UTC"), ("PATH", &fxp)], args, How::Out);
         *nc += 1;
-        let ok = s.g.eq("kb", &o.dot());
-        s.g.gold.got(&o.dot());
-        if !ok {
+        if !s.g.eq("kb", &o.dot()) {
             *nd += 1;
             *why += &format!("\n  differs (UTC, now {now}): kit {}{}", args.join(" "), s.g.take());
         }

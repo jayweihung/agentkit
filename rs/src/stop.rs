@@ -16,12 +16,13 @@ fn env(k: &str) -> B {
     std::env::var_os(k).map(|v| v.into_encoded_bytes()).unwrap_or_default()
 }
 
-/// kit task stopcheck [--hook] [--json] (ARGS: the words after stopcheck): its exit code
+/// kit task stopcheck [--hook|--mid] [--json] (ARGS: the words after stopcheck): its exit code
 pub fn main(args: &[B]) -> i32 {
-    let (mut hook, mut json) = (false, false);
+    let (mut hook, mut json, mut mid) = (false, false, false);
     for a in args {
         match a.as_slice() {
             b"--hook" => hook = true,
+            b"--mid" => mid = true,
             b"--json" => {
                 json = true;
                 crate::sh::json_out(true);
@@ -54,6 +55,19 @@ pub fn main(args: &[B]) -> i32 {
     let (htab, hagent) = sh.here_tab();
     let hhave = if far_tab(&htab) { env("KIT_TAB_TASK") } else { sh.tab_get(&htab, b"task") };
     let mut h = Here { htab, hagent, hhave, agents: B::new(), mach: sh.office_get("machine") };
+    // --mid (Claude's PostToolUse, #454): a long turn sees what came for it since (a root cell no message reaches); at most once
+    // in KIT_MID_EVERY seconds (300), a tab with a tab.tsv only
+    if mid {
+        let every: i64 = String::from_utf8_lossy(&env("KIT_MID_EVERY")).parse().unwrap_or(300);
+        if h.htab.is_empty() || !sh.tab_dir(&h.htab).join("tab.tsv").is_file() {
+            return 0;
+        }
+        let at: i64 = String::from_utf8_lossy(&sh.tab_get(&h.htab, b"midat")).parse().unwrap_or(0);
+        if sh.now() - at < every {
+            return 0;
+        }
+        sh.tab_set(&h.htab, b"midat", sh.now().to_string().as_bytes());
+    }
     let mut out: Vec<B> = Vec::new();
     // (#341, --json, not KIT_RS_AS_BASH) asked: the actions on cards that wait --wait ask:<this tab>, not answered yet; not left
     // (the Stop hook does not block on them), for a program that wakes this tab (setup 538); none: no "asked" at all
@@ -93,6 +107,7 @@ pub fn main(args: &[B]) -> i32 {
     }
     // what is left, for people (x: the ones whose wait came first) and as JSON (a); k: tab.tsv's stopcheck
     let (mut a, mut k, mut xm) = (B::new(), B::new(), Vec::<(usize, u8, B)>::new());
+    let mut kl: Vec<(B, B)> = Vec::new(); // (--mid: each one's key in k, its line)
     for l in &out {
         let f: Vec<&[u8]> = l.splitn(5, |&c| c == US).collect();
         let g = |i: usize| f.get(i).copied().unwrap_or(b"");
@@ -132,14 +147,25 @@ pub fn main(args: &[B]) -> i32 {
         k.extend_from_slice(&cat(&[j, b":", t, b":", ag]));
         let came = t == b"act" && ((sfx.starts_with("（等的 ".as_bytes()) && index_of(&sfx["（等的 ".len()..], " 到了".as_bytes()).is_some()) || sfx == "（等的時間到了）".as_bytes());
         let r = rank.iter().find(|x| x.0 == j).map_or(2, |x| x.1);
-        if came {
-            xm.push((r, 0, cat(&["先做（等的到了）：".as_bytes(), &w2])));
-        } else {
-            xm.push((r, 1, w2));
+        let line = if came { cat(&["先做（等的到了）：".as_bytes(), &w2]) } else { w2 };
+        if mid {
+            kl.push((cat(&[j, b":", t, b":", ag]), line.clone()));
         }
+        xm.push((r, if came { 0 } else { 1 }, line));
     }
     xm.sort_by_key(|e| (e.0, e.1)); // (緊急 → 優先 → 一般 → 不急; in each, what came first; then as the cards are)
     let x: Vec<B> = xm.into_iter().map(|e| e.2).collect();
+    if mid {
+        // the ones not in what the last stop showed (stopcheck) nor the last --mid (midseen): told, as context, not a block
+        let seen = cat(&[b",", &sh.tab_get(&h.htab, b"stopcheck"), b",", &sh.tab_get(&h.htab, b"midseen"), b","]);
+        let new: Vec<B> = kl.into_iter().filter(|(key, _)| index_of(&seen, &cat(&[b",", key, b","])).is_none()).map(|e| e.1).collect();
+        sh.tab_set(&h.htab, b"midseen", &k);
+        if !new.is_empty() {
+            let m = cat(&["新輪到你的事（kit task stopcheck；手上這段做到一個段落就去做，急的先做）：".as_bytes(), &new.join("；".as_bytes())]);
+            put(false, &cat(&[b"{\"hookSpecificOutput\": {\"hookEventName\": \"PostToolUse\", \"additionalContext\": ", &json_s(&m), b"}}\n"]));
+        }
+        return 0;
+    }
     if !hook {
         if json {
             let ak = if asked.is_empty() { B::new() } else { cat(&[b", \"asked\": [", &asked, b"]"]) };

@@ -536,11 +536,17 @@ impl Drop for Gold {
         let mut o: Vec<u8> = Vec::new();
         let pack = |o: &mut Vec<u8>, k: &str, v: &[u8]| {
             let mut e = Vec::new();
-            for &c in v {
-                if c == b'\\' || c == b'\r' || c == 0x7f || (c < 0x20 && c != b'\t' && c != b'\n') {
+            // (bytes that are not UTF-8 escaped too: the file stays text for awk and the hooks)
+            for ch in v.utf8_chunks() {
+                for &c in ch.valid().as_bytes() {
+                    if c == b'\\' || c == b'\r' || c == 0x7f || (c < 0x20 && c != b'\t' && c != b'\n') {
+                        e.extend(format!("\\x{c:02X}").into_bytes());
+                    } else {
+                        e.push(c);
+                    }
+                }
+                for &c in ch.invalid() {
                     e.extend(format!("\\x{c:02X}").into_bytes());
-                } else {
-                    e.push(c);
                 }
             }
             o.extend(format!("@@gold {k} {}\n", e.len()).into_bytes());
