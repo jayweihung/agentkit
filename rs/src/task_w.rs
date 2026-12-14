@@ -1906,20 +1906,25 @@ impl<'a> Run<'a> {
 
     /// (#150 action 31 ②, t10v) say --pass|--fail K --record [MACHINE:]FILE: the review record an install reads (setup-install:
     /// ~/reviewer/*.txt), its first line 「給過 K」 (--fail: 「要改 K」), K whole and not more hex after it; then kept on the card as
-    /// a --page. Not that line, or not read: nothing said. Another machine's: read there (hc file read), its path whole (/…).
+    /// a --page. Not that line, or not read: nothing said. Another machine's: read there (hc file read), its path whole (/…, not ~).
     fn record_check(&mut self) -> R<()> {
         let v = self.rec.clone();
         let Some((k, ok)) = self.rvsaid.clone() else {
             return die("usage", "--record 要跟 --pass 或 --fail <完整 sha> 一起用：核紀錄第一行是不是那句".into());
         };
         let here = self.sh.office_get("machine");
-        let far = mach_path(&v) && before_colon(&v).iter().all(|&c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-') && before_colon(&v) != here.as_slice();
+        let (m, f) = (before_colon(&v), after_colon(&v));
+        let named = f.len() < v.len() && !m.is_empty() && m.iter().all(|&c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-');
+        let far = named && m != here.as_slice() && (mach_path(&v) || f.starts_with(b"~"));
+        // (t10v a2803e5 ①②) another machine's: its path whole from its first colon; a ~ there is not this one's home
+        if far && !(f.starts_with(b"/") || f.get(1) == Some(&b':') && f[0].is_ascii_alphabetic()) {
+            return die("usage", bb!("審查紀錄 ", v, " 在別台：寫完整路徑（", m, ":/home/…/檔），~ 在那台不知道是誰的家；沒記"));
+        }
         let (d, pg) = if far {
-            let (m, f) = (before_colon(&v), after_colon(&v));
             let (o, out, _) = self.sh.hc(&[b"file", b"read", b"--on", m, f]);
             (o.then_some(out), v.clone())
         } else {
-            let mut f = if mach_path(&v) && before_colon(&v) == here.as_slice() { after_colon(&v).to_vec() } else { v.clone() };
+            let mut f = if named && m == here.as_slice() { f.to_vec() } else { v.clone() };
             if f.starts_with(b"~/") {
                 f = bb!(env("HOME"), "/", &f[2..]);
             }
@@ -1930,7 +1935,9 @@ impl<'a> Run<'a> {
         };
         let first = lines(&d).next().unwrap_or_default();
         let want = bb!(if ok { "給過 " } else { "要改 " }, k);
-        if !(first.starts_with(&want) && first.get(want.len()).is_none_or(|c| !c.is_ascii_hexdigit())) {
+        // (t10v a2803e5 ③) what setup-install takes: 給過 K then a space, 「（」 or the line's end
+        let rest = first.get(want.len()..).unwrap_or_default();
+        if !(first.starts_with(&want) && (rest.is_empty() || rest.starts_with(b" ") || rest.starts_with("（".as_bytes()))) {
             let cut = String::from_utf8_lossy(first).chars().take(60).collect::<String>();
             return die("usage", bb!("審查紀錄 ", v, " 的第一行不是「", want, "」開頭（是：", cut, "）：紀錄寫好再說；沒記"));
         }

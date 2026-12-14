@@ -326,6 +326,7 @@ pub fn run(t: &mut Ctx) {
     };
     let (rok, rlong, roth) = (rec("rec-ok.txt", &format!("給過 {wr}")), rec("rec-long.txt", &format!("給過 {wr}a")), rec("rec-oth.txt", &format!("給過 {other}")));
     let rno = rv.join("rec-none.txt").display().to_string();
+    let rword = rec("rec-word.txt", &format!("給過 {wr}了")); // (t10v a2803e5 ③: after K a space, 「（」 or the end, as setup-install)
     let k6 = |t: &mut Ctx, a: &[&str]| {
         t.env("KIT_TAB", "t6");
         let o = t.kit(a);
@@ -340,6 +341,8 @@ pub fn run(t: &mut Ctx) {
         k6(t, &["task", "say", "6", "看過了", "--pass", &wr, "--record", &rno]),
         k6(t, &["task", "say", "6", "看過了", "--record", &rok]),
         k6(t, &["task", "say", "6", "看過了", "--pass", &wr, "--record", &rok, "--record", &rlong]),
+        k6(t, &["task", "say", "6", "看過了", "--pass", &wr, "--record", &rword]),
+        k6(t, &["task", "say", "6", "看過了", "--pass", &wr, "--record", "zz9:~/reviewer/x.txt"]),
     ];
     let (m6a, s6a) = (met(&c6, 6, "").join("\n"), file_lines(&c6).iter().filter(|l| l.contains("看過了")).count());
     let want = [
@@ -349,9 +352,11 @@ pub fn run(t: &mut Ctx) {
         format!("1 kit: 讀不到審查紀錄：{rno}（這台的檔，或 機器:/完整路徑）；沒記"),
         "1 kit: --record 要跟 --pass 或 --fail <完整 sha> 一起用：核紀錄第一行是不是那句".to_string(),
         format!("1 kit: --record 只給一次，接審查紀錄的檔（別台的寫 機器:/路徑）：{rlong}"),
+        format!("1 kit: 審查紀錄 {rword} 的第一行不是「給過 {wr}」開頭（是：給過 {wr}了）：紀錄寫好再說；沒記"),
+        "1 kit: 審查紀錄 zz9:~/reviewer/x.txt 在別台：寫完整路徑（zz9:/home/…/檔），~ 在那台不知道是誰的家；沒記".to_string(),
     ];
     t.check(
-        "say --record: a first line with more hex after K, another sha, 給過 for --fail: usage; no file: not found; without --pass, twice: usage; nothing kept, nothing met (#150-31 ②)",
+        "say --record: a first line with more hex or a word after K, another sha, 給過 for --fail, another machine's ~: usage; no file: not found; without --pass, twice: usage; nothing kept, nothing met (#150-31 ②)",
         bad.iter().zip(&want).all(|(o, w)| o.trim_end() == w) && m6a.is_empty() && s6a == 0,
         &[&bad.join("\n"), &m6a],
     );
