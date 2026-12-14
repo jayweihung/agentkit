@@ -1243,3 +1243,16 @@ mod t {
         assert_eq!(l[3], (vec![b"e".to_vec()], b"[]".to_vec()));
     }
 }
+
+/// running as root (Windows: never)
+pub fn is_root() -> bool {
+    #[cfg(unix)]
+    {
+        extern "C" {
+            fn geteuid() -> u32;
+        }
+        unsafe { geteuid() == 0 }
+    }
+    #[cfg(not(unix))]
+    false
+}

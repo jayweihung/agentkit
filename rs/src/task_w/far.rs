@@ -107,7 +107,8 @@ impl<'a> Run<'a> {
         let rp = task_repo();
         let mut ft = self.htab.clone();
         // (#385 行動 66) a tab kit opened under a name (KIT_TAB=reviewer-qt-app) is still hc's terminal there: cards and wakes use that
-        let ht = env("HC_TERMINAL_ID");
+        // not as root: a root cell runs on root's own core, whose terminal numbers are not jay's (home/t1 there is not home/t1 here)
+        let ht = if crate::sh::is_root() { B::new() } else { env("HC_TERMINAL_ID") };
         if !ht.is_empty() && ht[0] != b'.' && ht[0] != b'-' && ht.len() <= 64 && ht.iter().all(|&c| c.is_ascii_alphanumeric() || b"._-".contains(&c)) {
             ft = ht;
         }
