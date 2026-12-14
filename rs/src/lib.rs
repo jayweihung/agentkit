@@ -29,6 +29,7 @@ pub mod ctx_detail;
 pub mod note;
 pub mod pending;
 pub mod pend_ans;
+pub mod peer;
 pub mod rest;
 pub mod export_self;
 pub mod run;

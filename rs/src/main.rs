@@ -25,6 +25,12 @@ fn own(c: i32) -> ! {
 }
 
 fn main() {
+    let raw: Vec<Vec<u8>> = std::env::args_os().skip(1).map(|a| a.into_encoded_bytes()).collect();
+    // run by another machine (HC_PEER, #297): its env and words checked before anything reads them
+    if let Err(e) = kit_rs::peer::guard(&raw) {
+        kit_rs::sh::put(true, format!("kit: {e}\n").as_bytes());
+        std::process::exit(1);
+    }
     // the kit process an agent ran (hooks.rs kit_pid): this one; a kit-rs this one runs directly (current_exe) keeps it
     #[cfg(unix)]
     if std::env::var_os("KIT_RS_PID").is_none_or(|v| v.is_empty()) {
@@ -41,7 +47,6 @@ fn main() {
             }
         }
     }
-    let raw: Vec<Vec<u8>> = std::env::args_os().skip(1).map(|a| a.into_encoded_bytes()).collect();
     // KIT_OFF=1: a test that must not reach the real kit, whatever PATH it ends up with (#150: a setup test ran app-ci, which
     // puts ~/.local/bin first, and opened actions on real cards). Nothing is read or written. Not as a hook (`--hook`,
     // `*-hook`, Codex's `codex-guard`): Claude only blocks on exit 2, so KIT_OFF=1 in an agent's own environment would turn kit's guards off
