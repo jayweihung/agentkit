@@ -404,7 +404,7 @@ pub fn run(t: &mut Ctx) {
 
     // ---------- --proof evidence: a commit (its CI here: red, still running; one green: enough), #N, a URL or machine:/path (form only), a file here (it has to be there), another machine's (home ~/x); short of it: refused, said on stderr, counted (#79) ----------
     let v = new_id(t, &["證據"]);
-    for i in 1..=27 {
+    for i in 1..=28 {
         tk(t, &["act", &v, &format!("a{i}")]);
     }
     append(&td.join("events.tsv"), b"1\tci\tabc1234def0\tfail\tx\t\t\n2\tci\t5e51a0fc0f\tok\tx\t\t\n3\tci\t77aa001beef\trunning\tx\t\t\n4\tci\tc0ffee1aa\tfail\tx\t\t\n5\tci\tc0ffee1aa\trunning\tx\t\t\n6\tscratch\td00d1e5aa\tok\tx\t\t\n7\tci\td00d1e5aa\trunning\tx\t\t\n");
@@ -454,6 +454,9 @@ pub fn run(t: &mut Ctx) {
     let (q27, v27) = pv(t, "27", "裝好 nowhere ~/nope-79/a");
     let _ = std::fs::remove_file(x.conf.join("tabs/.far"));
     let n1 = n_kind(&x.card(&v), "actdone");
+    // (#79 action 31) with a #N (or a sha, machine:/path) there too, a path not here is not refused
+    let (q28, v28) = pv(t, "28", "照 #12 裝好 nowhere ~/nope-79/d");
+    t.check("task act K done --proof (#79): a #N there too, a path not here: done, nothing said", q28 == 0 && v28.is_empty(), &[&v28]);
     let p1 = "kit: 只寫一句話不算驗證：";
     t.check(
         "task act K done --proof: one sentence, a red or running commit, a file not there: refused (says what counts), not done; a green commit, repo@sha, a file there, owner/repo#N, a URL, machine:/path, C:/path, another machine's file: nothing said; empty: usage",

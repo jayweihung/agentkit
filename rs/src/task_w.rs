@@ -2842,6 +2842,10 @@ impl<'a> Run<'a> {
         for x in ["（", "）", "，", "。", "、", "；", "：", "「", "」"] {
             t = replace_all(&t, x.as_bytes(), b" ");
         }
+        // (#79 action 31) a sha, a #N, machine:/path there already: a path not here is another machine's said loosely, not refused
+        // (12/14: 43 of the day's 45 "找不到" had one); the paths' own words left out (a pid in /tmp/x.3336833 is no sha)
+        let np: B = t.split(|&c| is_space(c) || c == b'(').filter(|w| !w.starts_with(b"/") && !w.starts_with(b"~/")).collect::<Vec<_>>().join(&b' ');
+        let strong = !proof_shas(&np).is_empty() || (0..np.len()).any(|i| (np[i] == b'#' && np.get(i + 1).is_some_and(u8::is_ascii_digit)) || (pw(np[i]) && np[i + 1..].starts_with(b":/")));
         let home = env("HOME");
         for (li, line) in t.split(|&c| c == b'\n').enumerate() {
             let line = if li == 0 { bb!(" ", line) } else { line.to_vec() };
@@ -2871,7 +2875,6 @@ impl<'a> Run<'a> {
                 while e < line.len() && !is_space(line[e]) {
                     e += 1;
                 }
-                ok = true;
                 let mut pp = line[i + 1..e].to_vec();
                 if pp.starts_with(b"~/") {
                     pp = bb!(home, "/", &pp[2..]);
@@ -2885,9 +2888,10 @@ impl<'a> Run<'a> {
                     }
                 }
                 // home ~/x, home 的 /x: the word before it another machine: its file, not looked for here (#79)
-                if !p(&pp).exists() && !self.far_machine(word_before(&line[..i])) {
+                if !strong && !p(&pp).exists() && !self.far_machine(word_before(&line[..i])) {
                     return self.proof_no(bb!("--proof 裡的檔案找不到：", pp, "（證據要是真的在的檔案；別台的寫 機器:/路徑）"));
                 }
+                ok = true;
                 i = e;
             }
         }
