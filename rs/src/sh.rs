@@ -181,7 +181,7 @@ impl Sh {
     }
     /// the same for an action on a card of channel CH: a role on the list for more than one tab goes to the one that may
     /// approve CH (only one of them may); one tab for it: that tab, whatever it may approve (as before)
-    fn listed_in(&self, a: &[u8], ch: &[u8]) -> Option<B> {
+    pub(crate) fn listed_in(&self, a: &[u8], ch: &[u8]) -> Option<B> {
         let m = self.role_tabs(a);
         match m.len() {
             1 => Some(m[0].tab.clone()),

@@ -230,6 +230,10 @@ pub fn run(t: &mut Ctx) {
     as_(t, "KIT_TAB", "t3", &["task", "act", "1", "1", "--wait", "review:bbbbbb1234"]);
     ap.push(both(t, "t6", &["task", "say", "1", "bbbbbb12 給過"]));
     ap.push(both(t, "t7", &["task", "say", "1", "bbbbbb12 給過"]));
+    // the list's reviewer for the card's channel, with no 審 action given to it and not office.conf's reviewer=: counts
+    as_(t, "KIT_TAB", "t3", &["task", "new", "單 6", "--channel", "qt-app"]);
+    as_(t, "KIT_TAB", "t3", &["task", "act", "6", "送審", "--wait", "review:dddddd1234"]);
+    ap.push(both(t, "t8", &["task", "say", "6", "dddddd12 給過"]));
     // a root cell only gets what needs root (#385)
     let k3 = |t: &mut Ctx, a: &[&str]| {
         t.env("KIT_TAB", "t3");
@@ -257,6 +261,7 @@ pub fn run(t: &mut Ctx) {
         "記下審查：abcdef12 要改 → 叫醒 t3（行動 1）".into(),
         "沒記成審查：m1/t7 在行動 1 說過要改，還沒收掉：要它自己說給過".into(),
         "記下審查：bbbbbb12 給過 → 叫醒 t3（行動 1）".into(),
+        "記下審查：dddddd12 給過 → 叫醒 t3（行動 1）".into(),
         format!("沒記成審查：讀不到核准清單 {}，也沒有上次的副本：等讀得到再說一次「abcdef12 給過」", list.display()),
     ];
     t.check("approvers= : who may approve what; not the author's role, not over another's 要改, never server-root (#385)", ap == want, &[&ap.join("\n")]);

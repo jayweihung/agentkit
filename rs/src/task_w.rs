@@ -3526,6 +3526,8 @@ impl<'a> Run<'a> {
         let mut ok = vec![rv, self.sh.office_get("reviewer.backup")];
         let tabs: Vec<B> = ok.iter().filter_map(|x| self.atab(x)).collect();
         ok.extend(tabs);
+        // (#385) and the tab the approvers' list names reviewer for this card's channel (qt-app: home/t1y), not only reviewer='s
+        ok.extend(self.sh.listed_in(b"reviewer", &self.chan()));
         ok.extend(self.task_open().into_iter().filter(|x| !x.2.starts_with(b"review:") && review_ask(&x.3)).map(|x| x.1));
         ok.iter().any(|x| same(x))
     }

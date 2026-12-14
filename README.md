@@ -119,9 +119,10 @@ agent 檔的開頭可以寫 `rules:`、`skills:`、`mcp:`、`plugins:`（0.19.0 
 - 一個分頁讀到三層：分頁自己的（`~/.config/agentkit/tabs/<分頁>/`，kit 用參數帶進去）、資料夾的（`kit add --dir`）、整個帳號的（`kit add`）。
   下面兩層工具本來就讀；分頁裡的哪一項下面已經有，開的時候就不帶（技能先放在分頁的 `hidden/`，下面拿掉了再拿回來），
   `kit add --tab` 也不讓你加（錯誤代碼 `below`）。
-- `--agent` 只決定新分頁一開始有什麼：agent 檔複製一份到分頁（`agent.md`），它的規則、技能、MCP、外掛（0.19.0 起）各複製一份。之後改 agent 檔，已經開過的分頁不變；
-  在分頁加的、拿掉的也不會改到 agent。分頁名稱已經有了就照它原本的，`--agent` 不看。
-- 每個分頁各自的東西都是加的那時候這台的那一版，`kit sync` 不換；要新的就開一個新分頁。
+- `--agent`：agent 檔複製一份到分頁（`agent.md`），它的規則、技能、MCP、外掛（0.19.0 起）各複製一份。之後改 agent 檔，
+  已經開過的分頁**下次開（重開）時**照新的再抄一次：agent 拿掉的從分頁拿掉、加的放進來（#385：同一個角色只有一份，每一格都拿到）；
+  在分頁加的（`kit add --tab`）留著，在分頁加的、拿掉的也不會改到 agent。分頁名稱已經有了就照它原本的 agent，`--agent` 不看。
+- 在分頁加的（`kit add --tab`）是加的那時候這台的那一版，`kit sync` 不換；要新的就 `kit rm --tab` 再 `kit add --tab`。
 - Claude 的記憶也放在分頁裡（`--settings` 的 `autoMemoryDirectory`），分頁清掉就沒了。Codex、omp 的記憶照它們自己的設定。
 - 同一個分頁再開一次（例如關掉 Claude 再 `kit open claude --tab t12 -- --resume <id>` 接回對話）拿回同一份。
 - 接回的 Claude 對話是別的帳號的（#436）：`kit open claude`（有沒有 `--tab` 都一樣）帶 `-c`／`--continue`／`-r <id>`／`--resume <id>` 時，看那段對話最後一行 `session-owner` 的帳號；跟現在登入的（`~/.claude.json` 的 `oauthAccount.accountUuid`）不一樣，就拿掉這幾個參數開新對話，印一行說舊的在哪，不會停在「This session belongs to another account」等人按。

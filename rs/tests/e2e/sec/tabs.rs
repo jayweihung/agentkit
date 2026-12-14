@@ -1,6 +1,6 @@
 //! kit open --tab, kit add|rm --tab, kit tab: each terminal its own rules, skills, MCP, plugins (kit 0.17.0, kit api 1.22)
 //! (tests/sh/tabs.sh, tests/ps/tabs.ps1). A program that shows terminals starts each through kit open with the terminal's id:
-//! the tab has its own copy of what its agent had (--agent) and what was added to it (kit add --tab); what the account or the
+//! the tab has its own copy of what its agent has (--agent; taken again on every open, #385) and what was added to it (kit add --tab); what the account or the
 //! folder already has is left out. The sh side's steps (its "sh:" run; the "ps:" run was kit.ps1's) on Linux and macOS; the
 //! ps side's own (what Windows does its own way: no exec, the tool a .cmd, Windows' quoting) on Windows.
 use crate::ctx::{json_keys, Ctx, Out};
@@ -153,6 +153,23 @@ pub fn run(t: &mut Ctx) {
         tb.join("t1/plugins/pa/.claude-plugin/plugin.json").is_file() && line(&tt(t, "t1"), "item\tplugin\tpa\ttab") && line(o.text(), "--plugin-dir") && line(o.text(), &tbs("t1/plugins/pa")) && a3.has("重開"),
         &[&a3, &o],
     );
+    // (#385) the agent changed after its tab was made: the next open takes it again, kit add --tab's kept
+    t.w(&s.join("rules/rb.md"), "Rule RB.\n");
+    t.w(&s.join("agents/rf.md"), "---\nname: rf\ndescription: r\nrules: [ra]\nmcp: [ma]\n---\nYou are rf.\n");
+    dry(t, &["open", "claude", "--agent", "rf", "--tab", "rf1"]);
+    t.kit(&["add", "--tab", "rf1", "plugin", "pa"]);
+    t.w(&s.join("agents/rf.md"), "---\nname: rf\ndescription: r\nrules: [rb]\n---\nYou are rf, changed.\n");
+    let o = dry(t, &["open", "claude", "--tab", "rf1"]);
+    let (pr, r1) = (t.read(&tb.join("rf1/run/prompt.md")), tt(t, "rf1"));
+    t.check(
+        &format!("{tag}: open again: the agent's file and items as they are now, gone ones taken out, the tab's own kept"),
+        o.rc == 0 && pr.contains("You are rf, changed.") && pr.contains("Rule RB.") && !pr.contains("Rule RA.")
+            && !tb.join("rf1/rules/ra.md").exists() && !tb.join("rf1/mcp/ma.yaml").exists()
+            && line(&r1, "item\trule\trb\tagent") && !r1.contains("item\trule\tra\t") && !r1.contains("item\tmcp\tma\t")
+            && line(&r1, "item\tplugin\tpa\ttab") && line(&r1, "agent\trf") && r1.split('\n').any(|l| l.starts_with("made\t")),
+        &[&o, &pr, &r1],
+    );
+    std::fs::remove_dir_all(tb.join("rf1")).unwrap();
     let sj = t.kit_out(&["tab", "show", "t1", "--json"]).text().to_string();
     let items: BTreeMap<(String, String), BTreeMap<String, String>> = objs(&sj, &["items"])
         .unwrap_or_default()

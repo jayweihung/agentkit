@@ -961,7 +961,7 @@ fn alive(pid: i32) -> bool {
 fn no_tool(tool: &str) -> i32 {
     die(&cat(&["找不到 ".as_bytes(), tool.as_bytes(), "：PATH 上沒有它（裝好再開一個新的終端機）".as_bytes()]))
 }
-/// kit open TOOL --tab ID : the tab's own (made from its agent the first time), then the tool in this process
+/// kit open TOOL --tab ID : the tab's own (made from its agent, its agent's part taken again on every open), then the tool in this process
 fn open_tab(k: &crate::Kit, tool: &str, agent: &[u8], id: &[u8], rest: &[B]) -> i32 {
     let conf = &k.conf;
     // (a dry run needs no tool: looked for only to start it)
@@ -995,7 +995,10 @@ fn open_tab(k: &crate::Kit, tool: &str, agent: &[u8], id: &[u8], rest: &[B]) -> 
     }
     place_cell(&sh);
     let mut ck = Ck::from_env();
-    let Some(ag) = (if new { agent_of(&mut ck, agent) } else { Some(None) }) else { return back_ck(&ck) };
+    // (#385) a tab made from an agent takes the agent's file and its rules, skills, MCP, plugins again on every open: one copy
+    // per role, a change to it reaches every tab of the role at its next start (an agent kit cannot read now: the tab as it was)
+    let had = if new { B::new() } else { sh.tab_get(id, b"agent") };
+    let Some(ag) = (if new { agent_of(&mut ck, agent) } else if had.is_empty() { Some(None) } else { Some(agent_of(&mut ck, &had).flatten()) }) else { return back_ck(&ck) };
     let acct = ck.wanted().ok();
     let fo = tab_folder(&here);
     let fi = match &fo {
@@ -1036,6 +1039,32 @@ fn open_tab(k: &crate::Kit, tool: &str, agent: &[u8], id: &[u8], rest: &[B]) -> 
         }
         let made = (k.now as i64).to_string();
         if std::fs::write(p(&cat(&[&t, b"/tab.tsv"])), cat(&[b"agent\t", agent, b"\nmade\t", made.as_bytes(), &items, b"\n"])).is_err() {
+            return back();
+        }
+    } else if let Some(ag) = &ag {
+        cp(&ag.f, &cat(&[&t, b"/agent.md"]), false);
+        let want: Vec<(&[u8], &B)> = ag.kinds.iter().flat_map(|(kd, ns)| ns.iter().filter(|n| !bad_name(n)).map(move |n| (*kd, n))).collect();
+        for (kd, n, from) in tab_items(&t) {
+            if from == b"agent" && !want.iter().any(|(k2, n2)| *k2 == kd.as_slice() && **n2 == n) && !bad_name(&n) {
+                crate::addrm::tab_uncopy(&t, &n);
+            }
+        }
+        let mut items = B::new();
+        for (kd, n) in &want {
+            if crate::addrm::tab_copy(&mut ck, conf, &t, kd, n) {
+                items.extend_from_slice(&cat(&[b"\nitem\t", kd, b"\t", n, b"\tagent"]));
+            }
+        }
+        // the agent's item lines written again where they were, every other line (made, tool, dir, kit add --tab's) as it was
+        let tf = cat(&[&t, b"/tab.tsv"]);
+        let old = std::fs::read(p(&tf)).unwrap_or_default();
+        let is_ag = |l: &[u8]| l.starts_with(b"item\t") && l.ends_with(b"\tagent");
+        let at = lines(&old).position(is_ag).unwrap_or_else(|| lines(&old).position(|l| l.starts_with(b"made\t")).map_or(0, |i| i + 1));
+        let mut out: Vec<&[u8]> = lines(&old).filter(|l| !is_ag(l)).collect();
+        let new: Vec<&[u8]> = lines(&items).filter(|l| !l.is_empty()).collect();
+        out.splice(at.min(out.len())..at.min(out.len()), new);
+        let out = cat(&[&out.join(&b'\n'), b"\n"]);
+        if out != old && std::fs::write(p(&tf), &out).is_err() {
             return back();
         }
     }
