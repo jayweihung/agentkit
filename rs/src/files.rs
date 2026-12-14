@@ -181,6 +181,8 @@ fn ttext(s0: &[u8]) -> Option<B> {
     if s.starts_with(b"<hc from=\\\"") {
         if let Some(i) = idx(&s[11..], b"\\\">") {
             let x = &s[11..11 + i];
+            // (#490) the name only: core adds channel=, reach= after it
+            let x = &x[..idx(x, b"\\\"").unwrap_or(x.len())];
             let rest = &s[11 + i + 3..];
             let mut r = B::new();
             let mut k = 0;
@@ -1387,6 +1389,7 @@ mod t {
         assert_eq!(ttext(br#"<system-reminder>\nx\n</system-reminder>\n  a  b"#).unwrap(), b"a b");
         assert!(ttext(b"<command-name>/x").is_none());
         assert_eq!(ttext(br#"<hc from=\"pc\">ok</hc>"#).unwrap(), "hc pc：ok".as_bytes());
+        assert_eq!(ttext(br#"<hc from=\"t3 lead\" channel=\"herdr\" reach=\"hc send t3\">ok</hc>"#).unwrap(), "hc t3 lead：ok".as_bytes());
         let b = jblocks(br#"[{"type":"text","text":"look"},{"id":"s1","input":{"file_path":"/b"},"name":"Read","type":"tool_use"}]"#);
         assert_eq!(b.len(), 2);
         assert_eq!(field(&b[1].1, b"name"), b"Read");
