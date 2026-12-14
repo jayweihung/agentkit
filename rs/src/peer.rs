@@ -76,7 +76,7 @@ pub fn guard(args: &[Vec<u8>]) -> Result<(), String> {
         let me = tab.as_encoded_bytes();
         let ag = args.iter().enumerate().filter_map(|(i, a)| if a == b"--agent" { Some(args.get(i + 1).map_or(&b""[..], |v| v.as_slice())) } else { a.strip_prefix(b"--agent=") });
         if ag.clone().any(|v| v != me) {
-            return Err(format!("別台（{peer}）叫的 kit channel {} 只能加減自己（--agent {}）：別格要它自己加，或在放卡那台加", w(1), tab.to_string_lossy()));
+            return Err(format!("別台叫的 kit channel {} 只能加減自己（--agent {}）：別格要它自己加，或在放卡那台加", w(1), tab.to_string_lossy()));
         }
     }
     if w(0) == "task" && w(1) == "list" && args.iter().any(|a| a == b"--patrol" || a == b"--autodone" || a == b"--status") {

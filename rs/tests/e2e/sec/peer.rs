@@ -40,7 +40,7 @@ pub fn run(t: &mut Ctx) {
     // (t10v 15:38) its own tab joins and leaves a channel, office mine is read; another tab's --agent, a --clear refused above
     let own = [
         t.kit(&["channel", "join", "x", "--agent", "far1/t3"]),
-        t.kit(&["channel", "leave", "x", "--agent=far1/t3"]),
+        t.kit(&["channel", "leave", "x", "--agent", "far1/t3"]),
         t.kit(&["channel", "join", "x", "--agent", "far1/t3", "--agent", "far1/t4"]),
         t.kit(&["office", "mine", "--json"]),
         t.kit(&["office", "mine", "--cleared"]),
