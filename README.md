@@ -637,7 +637,7 @@ agent 停下來等你點頭（例如要你同意才能裝、才能上線）時�
     - 送到了沒（0.32.0 起）：送給負責人的結果記成一行 `deliver`（agent、格子是送給誰，文字是 `sent`：它閒著，馬上打進去；`queued`：它在忙，這一輪結束就打進去；`failed`：沒有格子、格子關了、hc 沒收；補充是訊息編號；不算訊息）。你問的（在 Herdr 的辦公室打的）負責人沒收到：當下就改送主管（`boss=`）「[#頻道] 站長問：<那句話>（負責的 X 沒收到，請你回或轉給人；回：kit channel reply 頻道 編號 '…'）」，再記一行 `deliver`，不等巡邏。印「…，送到了（t7，對方在忙，排隊中）」「…，沒送到，改送主管 boss（t3）」。`say --json` 最後多 `delivered`：`{"to": "dev", "tab": "t7", "state": "queued"}`；`show --json` 每則最後多 `delivered`（沒送過是 `null`，那則被回了 `state` 是 `answered`）。
     - 代轉（0.32.0 起）：agent 替別格轉話（例如站長在某一格說的）加 `--for <格子>`（格子、`機器/格子` 或 agent 名稱）：`from` 照舊是說的這個 agent（或格子），另記原說話的格；送給負責人的那句寫「<誰>（代 <格子>）問：…」，`show` 寫「#3 dev（代 t9）」。`show --json` 每則最後多 `for`（不是代轉是 `null`），所以 `from` 是 `null` 才是站長本人。
     - `lead_tab`（0.32.0 起）：`kit channel list --json`（也就是 `kit status --json` 的 `channels`）每個頻道、`kit channel show --json` 最上層，在 `lead` 後多 `lead_tab`：kit 自己對出來的負責人格子（`lead` 是 agent 名稱就找綁它的格子，本身是格子就是它），對不到是 `null`；畫面不用自己對。
-    - `ended`（0.32.54 起）：同一個地方在 `agents` 後多 `ended`：成員裡已經不在 hc 跑著的格（這台或連得上的別台；hc 沒回就是空的），畫面標成已結束、別當成有人在顧這個頻道；文字版在成員後面寫「（已結束）」。
+    - `ended`（0.32.54 起）：同一個地方在 `agents` 後多 `ended`（有才寫；沒有就沒這個欄位）：成員裡已經不在 hc 跑著的格（這台或連得上的別台；hc 沒回就是空的），畫面標成已結束、別當成有人在顧這個頻道；文字版在成員後面寫「（已結束）」。
     - 負責人不會做完一輪卻沒回你：你問的、送給這一格（或它的 agent）、還沒回的，`kit task stopcheck` 列出來「頻道 #qt 站長問的還沒回（訊息 #3）：…（回：kit channel reply qt 3 '…'）」（JSON `{"id": null, "kind": "chan", "channel": "qt", "msg": 3, "text": "…"}`），Stop hook 擋住它結束，直到它 `kit channel reply`。
     - 沒人回：`kit office patrol` 會追（見上面 `patrol`；你問的 10 分鐘，agent 問的 `--idle`），只是最後的保險。
     - 問題要變成工作：負責人跑 `kit task new "標題" --channel <頻道> --from-msg <訊息編號>`：新卡第一行引用那則（「<那句話>」（#頻道 的訊息 #編號，<誰> 說的）），頻道紀錄多一則回答「開成任務 #N」（算回了，巡邏不再追；問的人是 agent 也會被告訴）。`--from-msg` 要跟 `--channel` 一起給；沒有那則：`not_found`，什麼都沒寫。

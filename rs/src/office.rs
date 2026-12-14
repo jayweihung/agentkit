@@ -749,8 +749,11 @@ pub fn chan_list(k: &Kit, json: bool, who: &[u8]) -> Vec<B> {
             o.extend_from_slice(b", \"agents\": ");
             o.extend_from_slice(&arr(&g[1], false));
             let ended: B = g[1].split(|&c| c == b',').filter(|x| !x.is_empty() && gone(x)).collect::<Vec<_>>().join(&b',');
-            o.extend_from_slice(b", \"ended\": ");
-            o.extend_from_slice(&arr(&ended, false));
+            if !ended.is_empty() {
+                // (only when there are: the JSON as before otherwise, bash's and the readers' that compare it)
+                o.extend_from_slice(b", \"ended\": ");
+                o.extend_from_slice(&arr(&ended, false));
+            }
             o.extend_from_slice(if cf.is_some() { b", \"configured\": true" } else { b", \"configured\": false" });
             o.extend_from_slice(b", \"tasks\": {");
             for (i, st) in sts.iter().enumerate() {
