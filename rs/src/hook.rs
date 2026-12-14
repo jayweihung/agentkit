@@ -263,6 +263,65 @@ fn home_8765(cmd: &[u8], on_home: bool) -> bool {
     net && (on_home || (v.contains(&&b"ssh"[..]) && v.iter().any(|w| *w == b"home" || w.starts_with(b"home-ci"))))
 }
 
+/// rerun_of CMD (#441): a GitHub Actions rerun: gh run rerun RUN, gh run rerun --job JOB, gh api …/runs/RUN/rerun… or
+/// …/jobs/JOB/rerun: ("runs"|"jobs", the id, the repo it names: -R/--repo, the API path, or none for the folder's)
+fn rerun_of(cmd: &[u8]) -> Option<(&'static str, B, B)> {
+    let v: Vec<&[u8]> = cmd.split(|&c| bl(c) || b"'\";&|()`".contains(&c)).filter(|x| !x.is_empty()).collect();
+    let num = |x: &[u8]| !x.is_empty() && x.iter().all(u8::is_ascii_digit);
+    for (i, w) in v.iter().enumerate() {
+        if *w == b"rerun" && i >= 2 && v[i - 1] == b"run" && v[i - 2] == b"gh" {
+            let rest = &v[i + 1..];
+            let val = |k: &[u8], kk: &[u8]| -> B {
+                rest.iter().position(|x| *x == k || *x == kk).and_then(|j| rest.get(j + 1)).map(|x| x.to_vec()).or_else(|| {
+                    rest.iter().find_map(|x| x.strip_prefix(&[kk, b"="].concat()[..]).or_else(|| x.strip_prefix(&[k, b"="].concat()[..])).map(|y| y.to_vec()))
+                }).unwrap_or_default()
+            };
+            let repo = val(b"-R", b"--repo");
+            let job = val(b"--job", b"--job");
+            if !job.is_empty() {
+                return Some(("jobs", job, repo)).filter(|x| num(&x.1));
+            }
+            let skip = |x: &[u8]| x.starts_with(b"-") || x == repo.as_slice();
+            return rest.iter().find(|x| !skip(x) && num(x)).map(|x| ("runs", x.to_vec(), repo));
+        }
+        for k in ["runs", "jobs"] {
+            let pre = format!("/actions/{k}/");
+            if let (Some(r), Some(a)) = (index_of(w, b"repos/"), index_of(w, pre.as_bytes())) {
+                let t = &w[a + pre.len()..];
+                let n = t.iter().take_while(|c| c.is_ascii_digit()).count();
+                if n > 0 && t[n..].starts_with(b"/rerun") && r < a {
+                    return Some((k, t[..n].to_vec(), w[r + 6..a].to_vec()));
+                }
+            }
+        }
+    }
+    None
+}
+
+/// main_batch KIND ID REPO CWD : GitHub says that run (a job: its run) is main's or master's, started by hand or by a deploy
+/// script (workflow_dispatch: a deploy batch, not a PR's CI); an error or no answer: not
+fn main_batch(kind: &str, id: &[u8], repo: &[u8], cwd: &[u8]) -> bool {
+    let gh = |a: &[&str]| -> B {
+        let mut c = std::process::Command::new("gh");
+        c.args(a).stdin(std::process::Stdio::null()).stderr(std::process::Stdio::null());
+        if !repo.is_empty() {
+            c.env("GH_REPO", String::from_utf8_lossy(repo).as_ref());
+        }
+        let d = std::path::PathBuf::from(String::from_utf8_lossy(cwd).as_ref());
+        if !cwd.is_empty() && d.is_dir() {
+            c.current_dir(d);
+        }
+        c.output().ok().filter(|o| o.status.success()).map(|o| o.stdout.trim_ascii().to_vec()).unwrap_or_default()
+    };
+    let id = String::from_utf8_lossy(id).into_owned();
+    let run = if kind == "jobs" { String::from_utf8_lossy(&gh(&["api", &format!("repos/{{owner}}/{{repo}}/actions/jobs/{id}"), "--jq", ".run_id"])).into_owned() } else { id };
+    if run.is_empty() {
+        return false;
+    }
+    let o = gh(&["api", &format!("repos/{{owner}}/{{repo}}/actions/runs/{run}"), "--jq", ".head_branch + \" \" + .event"]);
+    o == b"main workflow_dispatch" || o == b"master workflow_dispatch"
+}
+
 // ---------- HC_SEND_AT: does the command run hc send where a command starts (not in quotes, a heredoc or a comment) ----------
 
 /// /^((sudo|env|command|exec|then|do|else|[{])[ \t]+|[A-Za-z_][A-Za-z0-9_]*=("([^"\\]|\\.)*"|'[^']*'|[^ \t;&|()"']*)[ \t]+)/'s length (the longest)
@@ -630,6 +689,11 @@ pub(crate) fn sendcheck(kit: &Kit, sh: &Sh, claude: bool, hin: &[u8]) -> B {
     }
     if home_8765(&cmd, sh.office_get("machine") == b"home") {
         return deny("不要從 home 或 home-ci 裡面連 8765 入口：setup 171a、173 只放 root 和 tailscaled，jay 連一次就是一次資安警報（#501，12/15 兩格各打了一次）。查入口改從 Mac 打 https://home.<tailnet>:8765/…，或在卡上請 home/t2 用 root 打".as_bytes());
+    }
+    if let Some((k, id, repo)) = rerun_of(&cmd) {
+        if main_batch(k, &id, &repo, &str_of(b"cwd", hin)) {
+            return deny("不要重跑 main 的上線批次（main 上 workflow_dispatch 的那一輪）：main 的重跑一天最多 1 次（目標 #441），12/15 兩次重跑都被下一批蓋過、白跑。main 紅了先修根因，或等下一批（會帶上同樣的 commit）；在卡上說一聲。PR 的 CI 照常可以重跑".as_bytes());
+        }
     }
     if !runs_hc_send(&cmd) {
         return B::new();
@@ -1029,6 +1093,20 @@ mod t {
             assert!(home_8765(c.as_bytes(), false), "{c}");
         }
         assert!(home_8765(b"curl -s http://127.0.0.1:8765/x", true));
+        // (#441) a rerun: the run or job id and the repo named, to ask GitHub about; no id or not a rerun: none
+        for (c, want) in [
+            ("gh run rerun 49344182829 -R owner/app", Some(("runs", "49344182829", "owner/app"))),
+            ("gh run rerun -R owner/app 49344182829 --failed", Some(("runs", "49344182829", "owner/app"))),
+            ("cd ~/src/app && gh run rerun --job 148271490995", Some(("jobs", "148271490995", ""))),
+            ("gh run rerun --job=148271490995 --repo=owner/app", Some(("jobs", "148271490995", "owner/app"))),
+            ("gh api -X POST repos/owner/app/actions/runs/49344182829/rerun-failed-jobs", Some(("runs", "49344182829", "owner/app"))),
+            ("gh run view 49344182829 -R owner/app", None),
+            ("gh run rerun -R owner/app", None),
+            ("gh api repos/owner/app/actions/runs/49344182829", None),
+        ] {
+            let got = rerun_of(c.as_bytes()).map(|(k, i, r)| (k, String::from_utf8_lossy(&i).into_owned(), String::from_utf8_lossy(&r).into_owned()));
+            assert_eq!(got, want.map(|(k, i, r)| (k, i.to_string(), r.to_string())), "{c}");
+        }
         for c in ["curl -sk https://entry.example:8765/herdr/status", "ssh home 'grep -n 8765 /etc/nftables.conf'", "ssh home 'curl http://127.0.0.1:8080/'"] {
             assert!(!home_8765(c.as_bytes(), false), "{c}");
         }
