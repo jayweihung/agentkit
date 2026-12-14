@@ -8,6 +8,7 @@
 
 更新後要做：`kit self-update`。
 - **CI 從 home 叫別台的 kit sync 跑得完（#150）**：別台叫的 kit 只放行 sync 會跑的那幾步，少列了 claude-settings（寫 Claude 的設定）和 ver-record，CI 叫 Mac、svc-gpu、win-build 的 `kit self-update && kit sync` 每次結束碼 1。現在列進去了，單元測試核對清單跟 sync 實際跑的一樣。
+- **格名已經帶機器名的服務讀得到別台的卡（#492）**：home 的 setup-approved 服務用 `HC_TERMINAL_ID=home/setup-approved`，轉到放卡那台時變成 `home/home/setup-approved` 被擋，12/14 起每 10 分鐘讀不到卡、沒替 home/t2 開「裝 setup NNN」。現在已經帶本機名的不再加一次。
 - **從 home、home-ci 裡面連 8765 入口會被擋（#501）**：那裡只放 root 和 tailscaled 連，jay 連一次就是一次資安警報（12/15 兩格查模擬器入口各打了一次）。Claude 的指令裡有 `ssh home`／`ssh home-ci…`（或格就在 home 上）又用 curl、nc 這類連 8765，kit 會擋下，請改從 Mac 打，或請 root 的格打。
 - **驗收題時間到照預設答，不會被兩格各答一次（#492）**：每一格的巡邏都會替時間到的題目照預設答；以前兩格同時答到同一題，卡上記兩個一樣的決定，卡上還沒做完的行動也被搬到兩張新卡（12/15 #295 搬出 #497、#498）。現在先搶到那題的才答，另一格不再答。另外「驗收題回了就收卡（預設通過，24 小時）」這種只在等驗收的行動，括號裡有逗號也算等驗收，卡收掉時直接算做完，不搬到新卡。
 - **核准只認名單（#492）**：設了 `reviewer=` 的話，卡上「<sha> 給過／要改」只算 `reviewer=`、`reviewer.backup=` 和核准名單（`approvers=`）上列了這個頻道（檔案的 sha256 是 setup）的格。以前被派到「審…」行動的格也算，現在不算：角色和派工只用來送訊息，綁成 reviewer 也不帶核准權限。沒人在名單上的頻道（例如 #nook）要審查，把審查格加進名單。

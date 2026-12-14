@@ -112,6 +112,11 @@ impl<'a> Run<'a> {
         if !ht.is_empty() && ht[0] != b'.' && ht[0] != b'-' && ht.len() <= 64 && ht.iter().all(|&c| c.is_ascii_alphanumeric() || b"._-".contains(&c)) {
             ft = ht;
         }
+        // (#492) a name with this machine already (setup-approved's HC_TERMINAL_ID=home/setup-approved): not twice (home/home/…,
+        // refused there as not this machine's)
+        if let Some(x) = ft.strip_prefix(&bb!(me, "/")[..]) {
+            ft = x.to_vec();
+        }
         if ft.is_empty() {
             // no tab here (a root shell, a script): its user on this machine, so the card says who wrote it, not 你
             ft = if cfg!(windows) {

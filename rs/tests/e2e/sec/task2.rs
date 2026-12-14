@@ -198,6 +198,14 @@ fn sh(t: &mut Ctx, x: &Tk) {
         o.rc == 0 && last == format!("exec --on store --timeout 60 --env KIT_TASKS_HERE=1 --env KIT_TAB=far1/t5 --env KIT_AGENT=dev5 --env KIT_REPO=my-repo -- kit task show {n} --json"),
         &[&o, &last],
     );
+    // (#492) a service naming itself with this machine (setup-approved: HC_TERMINAL_ID=home/setup-approved): the machine not twice
+    let o = fk(t, &f, &[("HC_TERMINAL_ID", "far1/svc")], |t| t.kit_out(&["task", "show", &n, "--json"]));
+    let last = f2l(t).last().cloned().unwrap_or_default();
+    t.check(
+        "far task: HC_TERMINAL_ID with this machine's name already goes as that, not <machine>/<machine>/… (#492)",
+        o.rc == 0 && last.contains(" --env KIT_TAB=far1/svc ") && !last.contains("far1/far1"),
+        &[&o, &last],
+    );
     let lb = t.home().join(".local/bin");
     let _ = std::fs::create_dir_all(&lb);
     let _ = std::fs::copy(f.f2.join("hc"), lb.join("hc")); // ssh without a login shell: no ~/.local/bin (nor the stub hc) on PATH
