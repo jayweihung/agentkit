@@ -426,7 +426,7 @@ fn act_stale(r: &Run, k: &crate::Kit) {
 }
 
 /// each (key, words, whom) not told yet: its cell told once, all of its in one notice; notes/stuck/NAME keeps the keys told
-fn tell_once(r: &Run, name: &str, v: Vec<(B, B, (B, B))>, head: &str, tail: &str) {
+pub(crate) fn tell_once(r: &Run, name: &str, v: Vec<(B, B, (B, B))>, head: &str, tail: &str) {
     if !r.hc_here() {
         return;
     }

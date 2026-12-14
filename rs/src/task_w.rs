@@ -2300,6 +2300,12 @@ impl<'a> Run<'a> {
         let (ob, ok) = self.sh.boss();
         let Some(b) = ok.then(|| self.sh.agent_tab(&ob)).flatten().filter(|b| b != t) else { return Ok(()) };
         if self.hc_here() && self.sh.tab_gone(t) {
+            // (#150) the supervisor told already that TAB ended, by the patrol (#437, notes/stuck/cell-moved) or for this card
+            // (that notice on it): not told again for each wake
+            let told = std::fs::read(self.sh.conf.join("notes/stuck/cell-moved")).unwrap_or_default();
+            if lines(&told).any(|l| l == bb!(self.sh.addr_here(t), "\t-")) || index_of(&std::fs::read(&self.tf).unwrap_or_default(), &bb!("\t沒送到 ", t, "（那格結束了）")).is_some() {
+                return Ok(());
+            }
             let m = bb!("沒送到 ", t, "：那格結束了，沒有別格接它的 agent。請改派（kit task act ", self.tn, " <行動> --agent <格>）或轉給人。原文：", msg);
             if self.sh.tell_tier("now", &b, &m, Some(&bb!(key, ":boss")), None) {
                 self.notice(&bb!("沒送到 ", t, "（那格結束了），改送主管 ", ob, "（", b, "）"), &ob)?;

@@ -491,6 +491,7 @@ pub fn run(t: &mut Ctx) {
     t.w(&tb.join("r1/tab.tsv"), format!("agent\told1\nmemory\t{}\n", mp("old1")));
     t.w(&tb.join("r2/tab.tsv"), "agent\thello\n");
     t.w(&mem.join("old1/a.md"), "A");
+    t.w(&tb.join(".was"), "r9\told1\nr8\thello\n");
     let r1 = t.kit(&["agent", "old1", "rename", "new1"]);
     let st = t.git(&s, &["status", "--porcelain"]);
     t.check(
@@ -501,6 +502,7 @@ pub fn run(t: &mut Ctx) {
             && st.split('\n').any(|l| l.starts_with('R') && l.ends_with("agents/old1.md -> agents/new1.md"))
             && tt(t, "r1") == format!("agent\tnew1\nmemory\t{}\n", mp("new1"))
             && tt(t, "r2") == "agent\thello\n"
+            && t.read(&tb.join(".was")) == "r9\tnew1\nr8\thello\n"
             && t.read(&mem.join("new1/a.md")) == "A"
             && !mem.join("old1").exists()
             && r1.has("這台 1 格跟著改")

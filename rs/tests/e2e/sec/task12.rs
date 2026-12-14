@@ -504,6 +504,15 @@ pub fn run(t: &mut Ctx) {
         k1.rc == 0 && to(&s1, "t30", "自己寫的") && to(&s1, "t30", "寫格號的") && !s1.contains(" t20 ") && !s1.contains(" t21 [") && to(&s1, "t3", "沒人接的") && ev.has("沒送到 t21"),
         &[&k1, &ev, &s1],
     );
+    kt(t, "t20", &["task", "act", "1", "又一件沒人接的", "--agent", "t21", "--wait", "on:go386b"]);
+    sends(t);
+    let evb = t.kit(&["event", "on", "go386b", "done"]);
+    let sb = sends(t);
+    t.check(
+        "#150: a second wake for the same ended tab on the same card: said, the supervisor not told again",
+        evb.has("沒送到 t21") && !to(&sb, "t3", "又一件沒人接的"),
+        &[&evb, &sb],
+    );
     let o1 = kt(t, "t3", &["task", "say", "1", "給舊格", "--to", "t20"]);
     let s2 = sends(t);
     let o2 = kt(t, "t3", &["task", "say", "1", "給沒人接的", "--to", "t21"]);
@@ -546,6 +555,10 @@ pub fn run(t: &mut Ctx) {
     kt(t, "t3", &["task", "meet", "1", "換格要不要搬", "--with", "t20,t21"]);
     let cf = c6.join("office.conf");
     t.w(&cf, format!("{}channel.c437.agents=t3,t20,t21,far/t1h\n", t.read(&cf)));
+    // (#150 行動 58) a goal's owner a cell gone: named in the patrol's result, the supervisor told; one that moved: not
+    let gj = e6.join("goals.json");
+    t.w(&gj, "{\"g58\": 0, \"g58b\": 0, \"at\": 1}\n");
+    t.w(&cf, format!("{}goals={}\ngoal.g58=1 t21 沒人管的目標\ngoal.g58b=1 t20 搬走的目標\n", t.read(&cf), gj.display()));
     // (#385 行動 83, 116) a root cell on root's own core (a root- name on another machine): never in jay's hc, not gone; by
     // its name, the approvers' list not naming it (a patrol that could not read the list called it gone each round)
     t.w(&c6.join("roles"), "far/t1h reviewer c385\n");
@@ -553,6 +566,11 @@ pub fn run(t: &mut Ctx) {
     let p1 = list(t, "t1h");
     let sp1 = sends(t);
     let gone1 = t.read(&c6.join("notes/stuck/cell-moved"));
+    t.check(
+        "#150: a goal whose owner is a cell gone: the patrol names it and tells the supervisor; one whose cell moved: not",
+        p1.has("目標 沒人管的目標 的負責人 t21 不在了") && !p1.has("搬走的目標") && to(&sp1, "t3", "goal.g58（沒人管的目標，t21）") && !sp1.contains("搬走的目標"),
+        &[&p1, &sp1],
+    );
     let rp = kt(t, "t30", &["task", "say", "1", "要搬", "--kind", "reply"]);
     let (card, sh1) = (t.read(&c6.join("notes/tasks/1.tsv")), kt(t, "t3", &["task", "show", "1"]));
     t.check(
@@ -560,7 +578,7 @@ pub fn run(t: &mut Ctx) {
         card.contains("巡邏：t20 不在了，同一個 agent 現在在 t30：行動 #2、會議 #1 的席位 改由 t30 接")
             && card.lines().any(|l| l.split('\t').nth(1) == Some("give") && l.ends_with("|t30"))
             && to(&sp1, "t30", "改給你")
-            && card.contains("巡邏：t21 不在了，沒有同一個 agent 的新格接手；還等它的：#1 行動 #3、#1 會議 #1、頻道 c437 的成員")
+            && card.contains("巡邏：t21 不在了，沒有同一個 agent 的新格接手；還等它的：#1 行動 #3、#1 行動 #4、#1 會議 #1、頻道 c437 的成員")
             && to(&sp1, "t3", "t21 不在了")
             && sh1.has("回了 1/2")
             && t.read(&cf).contains("channel.c437.agents=t3,t30,t21,far/t1h\n"),

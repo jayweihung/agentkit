@@ -561,6 +561,19 @@ pub(crate) fn follow_was(conf: &Path) -> Vec<(B, B, B)> {
             }
         }
     }
+    // (#150) a tab that ended on an old name (tabs/.was): its agent's tab now takes what is still sent to it (Sh::moves)
+    let wf = conf.join("tabs/.was");
+    if let Ok(d) = std::fs::read(&wf) {
+        let o: B = lines(&d)
+            .flat_map(|l| match l.iter().position(|&c| c == b'\t') {
+                Some(i) => sh::cat(&[&l[..=i], map.iter().find(|x| x.0 == l[i + 1..]).map_or(&l[i + 1..], |x| &x.1[..]), b"\n"]),
+                None => sh::cat(&[l, b"\n"]),
+            })
+            .collect();
+        if o != d {
+            let _ = std::fs::write(&wf, o);
+        }
+    }
     moved
 }
 

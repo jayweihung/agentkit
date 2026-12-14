@@ -599,7 +599,23 @@ pub(crate) fn goals_check(r: &mut Run) {
     if !valid_name(&ch) {
         ch = b"herdr".to_vec();
     }
+    // (#150 行動 58) an owner that is a cell gone (no tab of its agent took over): named in the patrol's result and the supervisor
+    // told once a day to give it to another (12/14: three goals on a closed tab); one that moved: its agent's tab now
+    let far = sh.far();
+    let was: Vec<B> = sh.was().into_iter().map(|x| x.0).collect();
+    let (ob, _) = sh.boss();
+    let day = n(now / 86400);
+    let mut lost: Vec<(B, B, (B, B))> = Vec::new();
     for [k, mx, ow, lb] in goal_conf(sh) {
+        let a = sh.addr_here(&ow);
+        let ow = sh.now_tab(&ow);
+        if ow == a && match far.iter().find(|x| x.0 == a) {
+            Some(x) => x.2 == b"gone",
+            None => (far_tab(&a) || sh.tab_dir(&a).join("tab.tsv").is_file() || was.contains(&a)) && sh.ended(&a),
+        } {
+            r.say(bb!("目標 ", lb, " 的負責人 ", ow, " 不在了：改 office.conf 的 goal.", k, "="));
+            lost.push((bb!(k, ":", ow, ":", day), bb!("goal.", k, "（", lb, "，", ow, "）"), (ob.clone(), B::new())));
+        }
         let get = |h: &HashMap<B, B>| h.get(&k).cloned().unwrap_or_default();
         let (mut s0, mut c, mut a) = (get(&ss), get(&cc), "");
         if !c.is_empty() && !card_open(&r.td, &c) {
@@ -653,6 +669,7 @@ pub(crate) fn goals_check(r: &mut Run) {
         }
         rows.extend_from_slice(&bb!(k, "\t", v, "\t", s0, "\t", c, "\n"));
     }
+    super::patrol::tell_once(r, "goal-owner", lost, "巡邏：這些目標的負責格不在了，超標開的卡會派給沒人的格：", "。請在 office.conf 改成現在負責的格（goal.<key>=<上限> <格> <名稱>）；一天提醒一次");
     let tmp = PathBuf::from(format!("{}.{}", f.display(), std::process::id()));
     if std::fs::write(&tmp, &rows).and_then(|_| std::fs::rename(&tmp, &f)).is_err() {
         let _ = std::fs::remove_file(&tmp);
