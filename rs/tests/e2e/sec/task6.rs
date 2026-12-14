@@ -212,7 +212,7 @@ pub fn run(t: &mut Ctx) {
         as_(t, "KIT_TAB", by, &["task", "new", &format!("單 {i}"), "--channel", ch]);
         as_(t, "KIT_TAB", by, &["task", "act", &i, "送審", "--wait", &format!("review:{w}")]);
         for c in ["t4", "t7", "t8", "t5"] {
-            as_(t, "KIT_TAB", by, &["task", "act", &i, "審", "--agent", c]);
+            as_(t, "KIT_TAB", by, &["task", "act", &i, if c == "t5" { "審（要 root：試它給過算不算）" } else { "審" }, "--agent", c]);
         }
     }
     let mut ap: Vec<String> = Vec::new();
@@ -230,6 +230,20 @@ pub fn run(t: &mut Ctx) {
     as_(t, "KIT_TAB", "t3", &["task", "act", "1", "1", "--wait", "review:bbbbbb1234"]);
     ap.push(both(t, "t6", &["task", "say", "1", "bbbbbb12 給過"]));
     ap.push(both(t, "t7", &["task", "say", "1", "bbbbbb12 給過"]));
+    // a root cell only gets what needs root (#385)
+    let k3 = |t: &mut Ctx, a: &[&str]| {
+        t.env("KIT_TAB", "t3");
+        let o = t.kit(a);
+        t.unenv("KIT_TAB");
+        format!("{} {}", o.rc, o.text())
+    };
+    let r = [k3(t, &["task", "act", "2", "看 log", "--agent", "t5"]), k3(t, &["task", "act", "2", "裝 setup 700", "--agent", "t5"]), k3(t, &["task", "act", "2", "4", "--agent", "t5"])];
+    let no = "1 kit: t5 是 root 格，只接要 root 的事（裝 setup、放 ok/、approved/ 的放行檔）：這件不用 root 就給頻道裡管它的格；真的要 root，文字裡寫「要 root：為什麼」";
+    t.check(
+        "a root cell (server-root on the list) gets only what needs root: 裝 setup yes, 看 log no, given over no (#385)",
+        r[0] == no && r[1].starts_with("0 任務 #2 記下行動 #6：裝 setup 700") && r[2] == no,
+        &[&r.join("\n")],
+    );
     std::fs::remove_file(&list).unwrap();
     ap.push(both(t, "t6", &["task", "say", "5", "abcdef12 給過"]));
     let ap: Vec<String> = ap.iter().flat_map(|o| o.lines()).filter(|l| l.contains("記成審查") || l.starts_with("記下審查")).map(str::to_string).collect();

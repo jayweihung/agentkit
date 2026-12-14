@@ -192,6 +192,11 @@ impl Sh {
             }
         }
     }
+    /// (#385) A is root's: the role itself, or a tab the approvers' list names server-root
+    pub fn root_cell(&self, a: &[u8]) -> bool {
+        let a = self.addr_here(a);
+        a == b"server-root" || self.roles().iter().flatten().any(|r| r.role == b"server-root" && r.tab == a)
+    }
     /// the list's lines for role A
     fn role_tabs(&self, a: &[u8]) -> Vec<&Role> {
         self.roles().iter().flatten().filter(|x| x.role == a).collect()

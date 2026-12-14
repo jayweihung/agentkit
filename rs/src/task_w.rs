@@ -1862,6 +1862,14 @@ impl<'a> Run<'a> {
         let f = f.strip_suffix(b".exe").unwrap_or(&f);
         matches!(f, b"bash" | b"-bash" | b"zsh" | b"-zsh" | b"sh" | b"dash" | b"fish" | b"nu" | b"pwsh" | b"powershell" | b"cmd")
     }
+    /// (#385) a root cell gets only what needs root (a setup to install, a release file under ok/ or approved/), or what says
+    /// 要 root and why: the rest went to it as a catch-all and its one context took every channel's (#205, #226)
+    fn root_or_die(&self, to: &[u8], tx: &[u8]) -> R<()> {
+        if as_bash() || !self.sh.root_cell(to) || ["setup", "ok/", "approved/", "要 root"].iter().any(|w| has(tx, w.as_bytes())) {
+            return Ok(());
+        }
+        die("usage", bb!(to, " 是 root 格，只接要 root 的事（裝 setup、放 ok/、approved/ 的放行檔）：這件不用 root 就給頻道裡管它的格；真的要 root，文字裡寫「要 root：為什麼」"))
+    }
     fn shell_or_die(&self, x: &[u8]) -> R<()> {
         if self.task_shell(x) {
             return die("usage", bb!(x, " 那格沒有 agent 在跑（只有 shell），派了沒人做：改派別格，或先在那格開 agent"));
@@ -3692,6 +3700,7 @@ impl<'a> Run<'a> {
             self.reach_or_die(&to, false)?;
             self.shell_or_die(&to)?;
             let tx = self.act_text(k);
+            self.root_or_die(&to, &tx)?;
             self.unqueue(&[bb!("task:", self.tn, ":act:", n(k))]);
             self.add(b"give", &tx, &bb!(n(k), "|", to), None, b"")?;
             self.load_warn(&to);
@@ -3892,6 +3901,7 @@ impl<'a> Run<'a> {
             Self::who_or_die(&to)?;
             self.reach_or_die(&to, false)?;
             self.shell_or_die(&to)?;
+            self.root_or_die(&to, &tx)?;
         }
         if !as_bash() && !to.is_empty() && review_ask(&tx) {
             self.review_twice(&tx, &to)?;
