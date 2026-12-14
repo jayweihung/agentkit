@@ -230,6 +230,29 @@ pub fn run(t: &mut Ctx) {
         n4.iter().all(|n| n.lines().any(|l| l.starts_with("沒記成審查："))) && m4.is_empty(),
         &[&n4.join("\n"), &m4],
     );
+    // (#150-29) say --pass|--fail <whole sha>: the review in so many words, whatever the text says; a short sha: usage; the same
+    // whole sha waited for only (t10v: 8 of 40 are found for another commit in minutes); a short wait: told to wait on the whole
+    let full = format!("fedcba9876{}", "0".repeat(30));
+    let other = "1234567a".repeat(5);
+    let n5 = [
+        both(t, "t6", &["task", "say", "3", "看過了", "--pass", "fedcba98"]),
+        both(t, "t6", &["task", "say", "3", "看過了", "--pass", &full]),
+    ];
+    as_(t, "KIT_TAB", "t3", &["task", "act", "3", "送審 2", "--wait", &format!("review:{full}")]);
+    let n6 = [
+        both(t, "t6", &["task", "say", "3", "看過了", "--pass", &other]),
+        both(t, "t6", &["task", "say", "3", "例如「fedcba98 要改」這種句子以後不讀了", "--pass", &full.to_uppercase()]),
+    ];
+    let m5 = met(&rv.join("conf/notes/tasks/3.tsv"), 1, "").join("\n");
+    t.check(
+        "say --pass <whole sha>: kept as that sha's pass whatever the words say; short, another or a wait on a short sha refused (#150-29)",
+        n5[0].contains("--pass 只給一次，接完整的 sha")
+            && n5[1].lines().any(|l| l.starts_with("沒記成審查：卡上等的是短的 review:fedcba9876"))
+            && n6[0].lines().any(|l| l.starts_with("沒記成審查：1234567a… 不是卡上在等審的 sha"))
+            && n6[1].lines().any(|l| l.starts_with("記下審查：fedcba98 給過"))
+            && !m5.is_empty(),
+        &[&n5[0], &n5[1], &n6[0], &n6[1], &m5],
+    );
 
     // #385: office.conf approvers= (who may approve what): a pass counts only from a cell listed for the card's channel (a file's
     // sha256: setup), not from its author's role, not over another listed cell's 要改; a channel nobody is listed for: as before

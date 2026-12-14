@@ -522,6 +522,8 @@ pub struct Run<'a> {
     to: B,
     kind: B,
     ans: B,
+    // (#150-29) say --pass|--fail <sha>: the review said in so many words, not read from the text
+    rvsaid: Option<(B, bool)>,
     aft: Vec<B>,
     wt: B,
     eta: B,
@@ -1544,6 +1546,7 @@ impl<'a> Run<'a> {
             to: B::new(),
             kind: b"reply".to_vec(),
             ans: B::new(),
+            rvsaid: None,
             aft: Vec::new(),
             wt: B::new(),
             eta: B::new(),
@@ -2449,6 +2452,15 @@ impl<'a> Run<'a> {
                         self.hlt = h.to_vec();
                         continue;
                     }
+                    (b"say", b"--pass" | b"--fail") => {
+                        let v = arg(&mut it)?.to_ascii_lowercase();
+                        // (t10v, t1h 12/14) the whole sha only: 8 of 40 are found for another commit in minutes
+                        if self.rvsaid.is_some() || !(v.len() == 40 || v.len() == 64) || !v.iter().all(u8::is_ascii_hexdigit) {
+                            return die("usage", bb!(x, " 只給一次，接完整的 sha（commit 40 碼、檔案 sha256 64 碼）：", v));
+                        }
+                        self.rvsaid = Some((v, x == b"--pass"));
+                        continue;
+                    }
                     (b"say", b"--page") => {
                         let v = arg(&mut it)?;
                         self.page_arg(&v)?;
@@ -2987,7 +2999,10 @@ impl<'a> Run<'a> {
             self.review_met(&tx, &to.clone(), &[to.clone()])
         } else {
             let sp = if self.hagent.is_empty() { self.htab.clone() } else { self.hagent.clone() };
-            self.review_met(&tx, &sp, &[self.htab.clone(), self.hagent.clone()])
+            match self.rvsaid.clone() {
+                Some((k, ok)) => self.review_said(&k, ok, &tx, &sp, &[self.htab.clone(), self.hagent.clone()]),
+                None => self.review_met(&tx, &sp, &[self.htab.clone(), self.hagent.clone()]),
+            }
         };
         let (mut sent, mut fail, mut tabs, mut fb) = (Vec::<B>::new(), false, Vec::<B>::new(), B::new());
         if !sys {
@@ -3412,6 +3427,25 @@ impl<'a> Run<'a> {
             }
             return (B::new(), false);
         };
+        self.review_rec(&k, res, tx, speaker, who, &o, dry)
+    }
+    /// (#150-29) say --pass|--fail K (a whole sha): the review of an open action's review:<K>, the same whole sha, recorded as said
+    fn review_said(&self, k: &[u8], ok: bool, tx: &[u8], speaker: &[u8], who: &[B]) -> B {
+        let o: Vec<(i64, B, B, B)> = self.task_open().into_iter().filter(|x| x.2.starts_with(b"review:")).collect();
+        let ws: Vec<&[u8]> = o.iter().flat_map(|x| x.2.get(7..).unwrap_or(b"").split(|&c| is_space(c))).filter(|w| !w.is_empty()).collect();
+        if ws.iter().any(|w| w.eq_ignore_ascii_case(k)) {
+            return self.review_rec(k, if ok { b"ok" } else { b"fail" }, tx, speaker, who, &o, false).0;
+        }
+        // shortcut: a wait on a short sha is matched only by a 給過 in the words; waits taking the whole sha only is the next batch
+        if let Some(w) = ws.iter().find(|w| k.starts_with(&w.to_ascii_lowercase())) {
+            return bb!("沒記成審查：卡上等的是短的 review:", w, "，--pass／--fail 只對完整 sha：送審的格改等 kit task act ", self.tn, " <行動> --wait review:", k);
+        }
+        let all: Vec<&[u8]> = ws.iter().map(|w| &w[..w.len().min(8)]).collect();
+        bb!("沒記成審查：", &k[..8], "… 不是卡上在等審的 sha（在等的：", if all.is_empty() { "沒有".as_bytes().to_vec() } else { all.join("、".as_bytes()) }, "）")
+    }
+    /// review_read's recording half: K, a sha an open action waits review: for, read RES (ok|fail): the reviewer and approver checks, kit event review
+    #[allow(clippy::too_many_arguments)]
+    fn review_rec(&self, k: &[u8], res: &[u8], tx: &[u8], speaker: &[u8], who: &[B], o: &[(i64, B, B, B)], dry: bool) -> (B, bool) {
         let d = self.data();
         for l in lines(&d) {
             let (f, ok) = fields(l);
