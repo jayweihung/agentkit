@@ -1883,7 +1883,7 @@ impl<'a> Run<'a> {
     /// refused, the taker does it
     fn boss_hop_or_die(&self, to: &[u8], tx: &[u8]) -> R<()> {
         let has = |h: &[u8], n: &str| h.windows(n.len()).any(|w| w == n.as_bytes());
-        let mine = !self.htab.is_empty() && (to == self.htab.as_slice() || to.ends_with(&bb!("/", self.htab)));
+        let mine = !self.htab.is_empty() && self.sh.addr_here(to) == self.htab; // another machine's cell of the same name: not mine
         if self.hagent != b"boss" || !(mine || to == b"boss") || !["驗", "收卡", "結案", "verify"].iter().any(|w| has(tx, w)) {
             return Ok(());
         }
