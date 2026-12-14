@@ -602,6 +602,12 @@ pub fn run(t: &mut Ctx) {
     let r1 = kt(t, "t3", &["task", "act", &ch, "審頻道 herdr 的", "--agent", "reviewer"]);
     let r2 = kt(t, "t3", &["task", "act", &cq, "審頻道 qt-app 的", "--agent", "reviewer"]);
     let sr = sends(t);
+    let sq = kt(t, "t3", &["task", "show", &cq, "--json"]);
+    t.check(
+        "#385: the card names the tab picked, not the role (every tab bound to reviewer took it as its own: home/t2 took root-herdr's)",
+        sq.has("\"agent\": \"far/t8\"") && !sq.has("\"agent\": \"reviewer\""),
+        &[&sq],
+    );
     t.check(
         "#385: reviewer on the list for two tabs, each for other channels: an action on a card goes to the one that may approve its channel (an old channel name on the list counts as the new one)",
         !ch.is_empty() && !cq.is_empty() && to(&sr, "far/t7", "審頻道 herdr 的") && to(&sr, "far/t8", "審頻道 qt-app 的") && !to(&sr, "far/t8", "審頻道 herdr 的") && !to(&sr, "far/t7", "審頻道 qt-app 的") && !sr.contains(" t51 "),

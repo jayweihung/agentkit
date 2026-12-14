@@ -3963,6 +3963,9 @@ impl<'a> Run<'a> {
                 }
             }
         }
+        // (#385) a role more than one tab has (server-root: t2, root-herdr, root-qt-app): the card names the one picked for its
+        // channel, else every tab bound to the role takes the action as its own
+        let to = if self.sh.many_tabs(&to) { self.atab(&to).unwrap_or(to) } else { to };
         self.add(b"act", &tx, &bb!(ks, "|", to), None, b"")?;
         let dup = if to.is_empty() { None } else { self.said_dup(&to, nk + 1) };
         if let Some(j) = dup {
