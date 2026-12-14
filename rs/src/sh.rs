@@ -225,7 +225,17 @@ impl Sh {
                 return Some(Vec::new());
             }
             let f = match at.iter().position(|&c| c == b':') {
-                Some(i) if at[..i] != self.this_machine()[..] => self.conf.join("cache/approvers"),
+                Some(i) if at[..i] != self.this_machine()[..] => {
+                    // (#385) read from that machine each time, as not_approver does, the copy kept for when it can't be: the copy
+                    // alone was only refreshed by a 給過, so a new list (762) went unseen and server-root still went to the old tab
+                    let c = self.conf.join("cache/approvers");
+                    let (ok, out, _) = self.hc(&[b"file", b"read", b"--on", &at[..i], &at[i + 1..]]);
+                    if ok && !out.is_empty() {
+                        let _ = std::fs::create_dir_all(self.conf.join("cache"));
+                        let _ = std::fs::write(&c, &out);
+                    }
+                    c
+                }
                 Some(i) => p(&at[i + 1..]),
                 None => p(&at),
             };

@@ -1518,6 +1518,11 @@ fn cell_moved(r: &mut Run) -> i32 {
     let far = sh.far();
     // (cell, its agent's tab now; empty: none)
     let gone: Vec<(B, B)> = cells.into_iter().filter_map(|a| {
+        // (#385 行動 83) a root cell on root's own core (server-root on the approvers' list, a root- name): jay's hc never
+        // sees it, not gone; home/t2 (a root shell in jay's core, seen) still is when it goes
+        if sh.root_cell(&a) && a.rsplit(|&c| c == b'/').next().is_some_and(|n| n.starts_with(b"root-")) {
+            return None;
+        }
         let nt = sh.now_tab(&a);
         if nt != a {
             return Some((a, nt));

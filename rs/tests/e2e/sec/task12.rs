@@ -497,7 +497,7 @@ pub fn run(t: &mut Ctx) {
 
     // ---------- #385: the tabs of another machine: an agent's name finds its tab there, and its new one when that tab is gone ----------
     let fl = fh.join("far.json");
-    fake(t, &fh, &format!("#!/bin/sh\ncase \"$*\" in *--help) echo \"--ttl\"; exit 0;; \"machine ls --json\") echo '{{\"machines\": [{{\"name\": \"far\", \"state\": \"connected\"}}]}}'; exit 0;; \"exec --on far \"*\" kit tab list --json\") cat \"{}\"; exit 0;; esac\ncase \"$1 $2\" in \"get t20\"|\"get t21\") echo '{{\"finished_ms\":179}}'; exit 0;; esac\ncase \"$1\" in get) echo '{{\"finished_ms\":null}}'; exit 0;; ls) exit 0;; esac\nprintf '%s\\n' \"$*\" >> \"{}/log\"\necho '{{\"queued\":true}}'\n", fl.display(), fh.display()));
+    fake(t, &fh, &format!("#!/bin/sh\ncase \"$*\" in *--help) echo \"--ttl\"; exit 0;; \"machine ls --json\") echo '{{\"machines\": [{{\"name\": \"far\", \"state\": \"connected\"}}]}}'; exit 0;; \"exec --on far \"*\" kit tab list --json\") cat \"{}\"; exit 0;; \"file read --on far /srv/roles\") cat \"{}\"; exit 0;; esac\ncase \"$1 $2\" in \"get t20\"|\"get t21\") echo '{{\"finished_ms\":179}}'; exit 0;; \"get far/root-x\") echo '{{\"error\":\"not_found\"}}'; exit 1;; esac\ncase \"$1\" in get) echo '{{\"finished_ms\":null}}'; exit 0;; ls) exit 0;; esac\nprintf '%s\\n' \"$*\" >> \"{}/log\"\necho '{{\"queued\":true}}'\n", fl.display(), c6.join("roles").display(), fh.display()));
     let list = |t: &Ctx, id: &str| {
         t.w(&fl, format!("{{\"tabs\": [{{\"tab\": \"{id}\", \"agent\": \"designer\", \"live\": true}}, {{\"tab\": \"t2\", \"agent\": null, \"live\": false}}]}}\n"));
         if let Ok(h) = std::fs::OpenOptions::new().append(true).open(c6.join("tabs/.far")) {
@@ -509,8 +509,12 @@ pub fn run(t: &mut Ctx) {
     kt(t, "t3", &["task", "meet", "1", "換格要不要搬", "--with", "t20,t21"]);
     let cf = c6.join("office.conf");
     t.w(&cf, format!("{}channel.c437.agents=t3,t20,t21,far/t1h\n", t.read(&cf)));
+    // (#385 行動 83) a root cell on root's own core (server-root on the list, a root- name): never in jay's hc, not gone
+    t.w(&c6.join("roles"), "far/root-x server-root c385\n");
+    t.w(&cf, format!("{}approvers={}\nchannel.c385.agents=t3,far/root-x\n", t.read(&cf), c6.join("roles").display()));
     let p1 = list(t, "t1h");
     let sp1 = sends(t);
+    let gone1 = t.read(&c6.join("notes/stuck/cell-moved"));
     let rp = kt(t, "t30", &["task", "say", "1", "要搬", "--kind", "reply"]);
     let (card, sh1) = (t.read(&c6.join("notes/tasks/1.tsv")), kt(t, "t3", &["task", "show", "1"]));
     t.check(
@@ -523,6 +527,11 @@ pub fn run(t: &mut Ctx) {
             && sh1.has("回了 1/2")
             && t.read(&cf).contains("channel.c437.agents=t3,t30,t21,far/t1h\n"),
         &[&p1, &sp1, &rp, &sh1, &card],
+    );
+    t.check(
+        "#385: a root cell on root's own core (server-root on the approvers' list, a root- name): the patrol does not call it gone, its channel kept",
+        !card.contains("root-x") && !p1.has("root-x") && !gone1.contains("root-x") && gone1.contains("t21\t-") && t.read(&cf).contains("channel.c385.agents=t3,far/root-x\n"),
+        &[&p1, &sp1, &card, &gone1],
     );
     let o6 = kt(t, "t30", &["task", "act", "1", "照角色派的", "--agent", "designer"]);
     let s6 = sends(t);
@@ -619,6 +628,18 @@ pub fn run(t: &mut Ctx) {
         "#385: reviewer on the list for one tab: that tab, whatever channel it may approve, on a card with a channel or none (as before)",
         to(&s1g, "far/t7", "單格照舊") && to(&s1g, "far/t7", "單格沒頻道") && !s1g.contains(" t51 "),
         &[&r6, &r7, &s1g],
+    );
+    // (#385) the list on another machine (approvers=far:FILE): read from there when routing, the copy kept only for when it can't
+    // be (it was refreshed by a 給過 alone: a new list went unseen, server-root still went to the old tab)
+    t.w(&c6.join("office.conf"), "approvers=far:/srv/roles\nchannel.herdr.agents=t3\nchannel.qt-app.agents=t3\n");
+    t.w(&c6.join("cache/approvers"), "far/t7 reviewer setup,herdr,qt-app\n");
+    t.w(&c6.join("roles"), "far/t7 reviewer setup,herdr\nfar/t8 reviewer qt-app\n");
+    let r9 = kt(t, "t3", &["task", "act", &cq, "照那台的新名單", "--agent", "reviewer"]);
+    let s9n = sends(t);
+    t.check(
+        "#385: the approvers' list on another machine: routing reads it from there (not the copy a 給過 last left), and keeps the new copy",
+        to(&s9n, "far/t8", "照那台的新名單") && !to(&s9n, "far/t7", "照那台的新名單") && t.read(&c6.join("cache/approvers")).contains("far/t8 reviewer qt-app"),
+        &[&r9, &s9n],
     );
     let _ = std::fs::remove_file(c6.join("office.conf"));
     let h4 = kt(t, "t3", &["task", "act", "1", "沒設名單的審查", "--agent", "reviewer"]);
