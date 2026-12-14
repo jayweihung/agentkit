@@ -287,10 +287,9 @@ fn answer(r: &mut Run, sm: bool, a: &[B]) -> R<()> {
     }
     // (#492) the question taken first, by a rename: two cells' patrols answering its default at once (#295: two decisions, two
     // cards its actions moved to), or a tap and a patrol: only the one that took it goes on
-    let mine = r.pd.join(p(&bb!(".taking-", id)));
-    if std::fs::rename(r.pd.join(p(&id)), &mine).is_err() {
+    let Some(mine) = take(&r.pd, &id) else {
         return die("not_found", bb!(id, " 剛剛已經有人答了（打 kit pending 看還有哪些）"));
-    }
+    };
     if on {
         // (#300) jay's answer: a decision on the card (the default when no one answered in time: so marked; kit's own check
         // that a thing is done: not his)
@@ -851,6 +850,15 @@ fn dec_check(msg: &[u8], sig: &[u8], key: &[u8]) -> i32 {
     } else {
         1
     }
+}
+
+/// The question ID taken to answer: renamed to .taking-ID, its time now (a rename keeps the time it was asked: an old
+/// question just taken would look left half answered to a patrol, put back and answered twice; t10v on 76653122)
+pub(crate) fn take(pd: &std::path::Path, id: &[u8]) -> Option<std::path::PathBuf> {
+    let mine = pd.join(p(&bb!(".taking-", id)));
+    std::fs::rename(pd.join(p(id)), &mine).ok()?;
+    let _ = std::fs::File::options().write(true).open(&mine).and_then(|f| f.set_modified(std::time::SystemTime::now()));
+    Some(mine)
 }
 
 #[cfg(test)]

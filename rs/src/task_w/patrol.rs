@@ -69,14 +69,8 @@ pub fn pend_expire_quiet(sh: &Sh) {
 fn pend_expire(sh: &Sh, r: &Run, direct: bool) -> i32 {
     let pd = r.pd.clone();
     let now = sh.now();
-    // (t1h on d37e76c3) a question taken to answer (.taking-ID) by a kit that died half way: back after 10 minutes
-    for e in std::fs::read_dir(&pd).into_iter().flatten().flatten() {
-        let n = e.file_name().into_encoded_bytes();
-        let Some(id) = n.strip_prefix(b".taking-".as_slice()) else { continue };
-        let old = e.metadata().ok().and_then(|m| m.modified().ok()).and_then(|t| t.elapsed().ok()).is_some_and(|d| d.as_secs() > 600);
-        if old && !id.is_empty() && !pd.join(s(id)).exists() && std::fs::rename(e.path(), pd.join(s(id))).is_ok() {
-            r.say(bb!(id, " 上次答到一半就停了：題目放回去"));
-        }
+    for id in put_back(&pd) {
+        r.say(bb!(id, " 上次答到一半就停了：題目放回去"));
     }
     for p in crate::pending::read_all(&pd) {
         let raw = std::fs::read(pd.join(s(&p.id))).unwrap_or_default();
@@ -92,6 +86,21 @@ fn pend_expire(sh: &Sh, r: &Run, direct: bool) -> i32 {
         }
     }
     0
+}
+
+/// (t1h on d37e76c3) questions taken to answer (.taking-ID) by a kit that died half way: back after 10 minutes (from
+/// when [crate::pend_ans::take] took it), unless the question is there again already
+fn put_back(pd: &std::path::Path) -> Vec<B> {
+    let mut o = Vec::new();
+    for e in std::fs::read_dir(pd).into_iter().flatten().flatten() {
+        let n = e.file_name().into_encoded_bytes();
+        let Some(id) = n.strip_prefix(b".taking-".as_slice()) else { continue };
+        let old = e.metadata().ok().and_then(|m| m.modified().ok()).and_then(|t| t.elapsed().ok()).is_some_and(|d| d.as_secs() > 600);
+        if old && !id.is_empty() && !pd.join(s(id)).exists() && std::fs::rename(e.path(), pd.join(s(id))).is_ok() {
+            o.push(id.to_vec());
+        }
+    }
+    o
 }
 
 /// a part of kit office patrol (bash's rs_did NAME, when it had its patrol): what it works on is INP (none: read stdin)
@@ -2215,6 +2224,23 @@ fn chan_lead(r: &Run, ch: &[u8]) -> B {
 #[cfg(test)]
 mod t {
     use super::*;
+    #[test]
+    fn an_old_question_just_taken_is_not_put_back() {
+        // (t10v on 76653122) asked 20 minutes ago, taken now: a patrol running then leaves it to the one answering;
+        // one left half answered 20 minutes ago goes back
+        let d = std::env::temp_dir().join(format!("kit-take-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let ago = std::time::SystemTime::now() - std::time::Duration::from_secs(1200);
+        for q in ["q1", ".taking-q2"] {
+            std::fs::write(d.join(q), "x\n").unwrap();
+            std::fs::File::options().write(true).open(d.join(q)).unwrap().set_modified(ago).unwrap();
+        }
+        assert!(crate::pend_ans::take(&d, b"q1").is_some());
+        assert_eq!(put_back(&d), vec![b"q2".to_vec()]);
+        assert!(d.join(".taking-q1").exists() && !d.join("q1").exists() && d.join("q2").exists());
+        let _ = std::fs::remove_dir_all(&d);
+    }
     #[test]
     fn review_moved() {
         // (#275) review-moved: whose it was and whom kit gave it; a line of before (card, action) the reviewer's and the backup's
