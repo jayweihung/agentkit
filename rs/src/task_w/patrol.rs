@@ -607,6 +607,10 @@ pub fn patrol_main(args: &[B]) -> i32 {
     if env("KIT_RS_AS_BASH").is_empty() {
         far_read(&mk(true));
         cell_moved(&mut mk(quiet));
+        let r = mk(quiet);
+        for (id, d) in dir_gone(&sh.conf.join("tabs"), crate::list_os::alive) {
+            r.warn(bb!("格 ", id, " 開在 ", d, "，那個資料夾被刪了：已建回（空的）；那格重開時才會回到裡面"));
+        }
     }
     #[cfg(unix)]
     let (lim, acct) = {
@@ -886,6 +890,26 @@ fn msg_of(o: &[u8]) -> B {
         }
     }
     B::new()
+}
+
+/// (#492) a cell kit opened whose folder was deleted while it runs (home/t2g, 12/15): a restart there would not start; made again, empty
+fn dir_gone(tabs: &std::path::Path, alive: impl Fn(&[u8]) -> bool) -> Vec<(B, B)> {
+    let mut v = Vec::new();
+    for e in std::fs::read_dir(tabs).into_iter().flatten().flatten() {
+        let Ok(t) = std::fs::read(e.path().join("tab.tsv")) else { continue };
+        let get = |k: &[u8]| lines(&t).find_map(|l| l.strip_prefix(k)?.strip_prefix(b"\t").map(|x| x.to_vec())).unwrap_or_default();
+        let (d, pid) = (get(b"dir"), get(b"pid"));
+        if d.is_empty() || pid.is_empty() || p(&d).exists() || !alive(&pid) {
+            continue;
+        }
+        let mut b = std::fs::DirBuilder::new();
+        #[cfg(unix)]
+        std::os::unix::fs::DirBuilderExt::mode(&mut b, 0o700);
+        if b.recursive(true).create(p(&d)).is_ok() {
+            v.push((e.file_name().into_encoded_bytes(), d));
+        }
+    }
+    v
 }
 
 /// start_stuck: an agent stopped at its first prompt STUCK_MIN minutes: a question for jay saying where; gone when it moves on
@@ -2224,6 +2248,21 @@ fn chan_lead(r: &Run, ch: &[u8]) -> B {
 #[cfg(test)]
 mod t {
     use super::*;
+    #[test]
+    fn a_running_cells_deleted_folder_is_made_again() {
+        let d = std::env::temp_dir().join(format!("kit-gone-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        for (t, pid) in [("t1", "11"), ("t2", "22")] {
+            std::fs::create_dir_all(d.join("tabs").join(t)).unwrap();
+            std::fs::write(d.join("tabs").join(t).join("tab.tsv"), format!("agent\treviewer\ndir\t{}\npid\t{pid}\n", d.join(format!("w{t}")).display())).unwrap();
+        }
+        let got = dir_gone(&d.join("tabs"), |p| p == b"11");
+        assert_eq!(got.len(), 1);
+        assert_eq!(got[0].0, b"t1".to_vec());
+        assert!(d.join("wt1").is_dir() && !d.join("wt2").exists());
+        assert!(dir_gone(&d.join("tabs"), |_| true).iter().all(|x| x.0 == b"t2".to_vec()));
+        let _ = std::fs::remove_dir_all(&d);
+    }
     #[test]
     fn an_old_question_just_taken_is_not_put_back() {
         // (t10v on 76653122) asked 20 minutes ago, taken now: a patrol running then leaves it to the one answering;
