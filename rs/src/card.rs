@@ -1445,7 +1445,9 @@ impl Card {
             let ag = ago(now - l.tn());
             if l.k == b"reply" || l.k == b"fyi" || (l.k == b"notice" && !self.later(i)) {
                 let kd = if l.k == b"reply" { B::new() } else { cat(&[u("（"), &l.k, u("）")]) };
-                talk.push(cat(&[b"  ", ag.as_bytes(), b" ", or(or(&l.a, &l.b), u("你")), &kd, u("："), &l.x]));
+                // (#385 行動 73) the patrol writes with no author: not 「你」 (what the person types), which read as the viewer's own
+                let who = or(or(&l.a, &l.b), if patrol(&l.x) { u("kit") } else { u("你") });
+                talk.push(cat(&[b"  ", ag.as_bytes(), b" ", who, &kd, u("："), &l.x]));
             } else if l.k == b"hc" {
                 talk.push(cat(&[b"  ", ag.as_bytes(), b" ", &l.e, u(" → "), or(&l.b, &l.a), u("（hc）："), &l.x]));
             } else if l.k == b"shot" && index(&l.e, b"|") == 1 {

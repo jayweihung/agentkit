@@ -852,6 +852,13 @@ fn sh(t: &mut Ctx, x: &Tk) {
         l.iter().any(|x| x.contains(&format!(" far1/t5 [#my-repo #{h}] 巡邏：等的行動都做完了還沒開始，現在卡在哪？"))) && ll.contains("\treply\t") && ll.ends_with("\t巡邏：等的行動都做完了還沒開始，現在卡在哪？\tfar1/t5"),
         &[&l.join("\n"), &ll],
     );
+    // (#385 行動 73) the card shows it as kit's, not 「你」 (every reader took it as their own)
+    let sh = tk(t, &["show", &h]);
+    t.check(
+        "office patrol --nudge: task show names it kit's line, not 你",
+        sh.has(" kit：巡邏：等的行動都做完了還沒開始，現在卡在哪？") && !sh.has(" 你：巡邏："),
+        &[&sh],
+    );
     tk(t, &["act", &g, "3", "done", "--proof", "測過#1"]);
     tk(t, &["act", &h, "2", "done", "--proof", "測過#1"]); // (far1/t5's: would be in its stopcheck below too)
 }
