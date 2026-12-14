@@ -491,9 +491,32 @@ fn moves(d: &[u8], id: &[u8]) -> (Vec<[B; 9]>, Vec<i64>) {
 /// 驗收 in it). 「站長驗收 X 通過後：做 Y」, 「驗收後合 main」, 「等站長驗收，過了就合 main」, 「等站長驗收（過了就合 main）」,
 /// 「等站長決定要不要加手機金鑰」: something to do, or not this question, moved
 fn pure_wait(t: &[u8], w: &[u8], id: &[u8]) -> bool {
+    let ask = w == bb!("ask:", id);
+    // (#507) accept() runs on 通過 only: for this question 「…答了：通過就收卡；要改就派 X」's 要改 half is the other answer's
+    let mut s = String::from_utf8_lossy(t).into_owned();
+    if ask {
+        for x in ["；要改", "，要改", "；不通過", "，不通過"] {
+            if let Some(i) = s.find(x) {
+                s.truncate(i);
+            }
+        }
+        s = s.replace("：通過就收卡", "就收卡").replace("，通過就收卡", "就收卡").replace("通過就收卡", "就收卡");
+        // (#423) the action that hung this question (「…掛驗收給站長（--default 通過）」): hung and answered; nothing after it
+        if let Some(i) = s.rfind("掛驗收") {
+            let mut d = 0;
+            let after: String = s[i + "掛驗收".len()..].chars().filter(|&c| match c {
+                '（' | '(' => { d += 1; false }
+                '）' | ')' if d > 0 => { d -= 1; false }
+                _ => d == 0,
+            }).collect();
+            if !['，', '；', '：', ':', '就', '再', '後'].iter().any(|&c| after.contains(c)) && !after.contains("然") {
+                return true;
+            }
+        }
+    }
+    let t = s.as_bytes();
     let has = |x: &str| crate::sh::index_of(t, x.as_bytes()).is_some();
     let st = |x: &str| t.starts_with(x.as_bytes());
-    let ask = w == bb!("ask:", id);
     // (#456) waiting for this question and saying the card closes then (「站長驗收題答了就收卡」): not starting with 等 is fine
     let close = ask && has("收卡");
     // (the words, 過了收卡 / 就收卡 taken out: one more thing to do if ， ； 就 or 再 is left; in （…） or (…), a thing to do too)
@@ -511,7 +534,7 @@ fn pure_wait(t: &[u8], w: &[u8], id: &[u8]) -> bool {
     let more = ['，', '；', '就', '再'].iter().any(|&c| out.contains(c))
         || ['；', '就', '再'].iter().any(|&c| br.contains(c))
         || ["合", "推", "刪", "收回", "上線", "部署", "發", "改", "寫", "做", "跑", "送", "裝", "開"].iter().any(|x| br.contains(x));
-    (st("等") || close) && !has("後") && !has("：") && !has(":") && !more && if ask { has("驗收") || st("等站長") || st("等jay") || st("等 jay") } else { w.is_empty() && has("驗收") }
+    (st("等") || close) && !has("後") && !has("：") && !has(":") && !more && if ask { has("驗收") || has(&String::from_utf8_lossy(id)) || st("等站長") || st("等jay") || st("等 jay") } else { w.is_empty() && has("驗收") }
 }
 
 /// pend_accept : (#259) jay answered 通過 to card N's 驗收 question ID: its open actions not his move to a new card 「#N 的後續：
@@ -856,6 +879,10 @@ mod t {
             ("站長驗收題答了就收卡", "ask:v2", false), ("站長驗收題答了就收卡（然後推 tag）", "ask:v1", false),
             // (#295) a ， in brackets only
             ("驗收題 v1 回了就收卡（預設通過，24 小時）", "ask:v1", true), ("等站長驗收（看完，再說）", "ask:v1", false),
+            // (#507, #146 #416 #423) 通過 answered: the 要改 half moot; the one that hung it done; something after either: moved
+            ("v1 答了：通過就收卡；要改就派 t6f", "ask:v1", true), ("v1 答了：通過就收卡；要改就派 t6f", "ask:v2", false),
+            ("t56k 做完、CI 截圖附卡後：照 verify 看圖，掛驗收給站長（--default 通過）", "ask:v1", true),
+            ("掛驗收給站長，過了再發版", "ask:v1", false), ("v1 答了：通過就推 tag；要改就派 t6f", "ask:v1", false),
         ] {
             assert_eq!(pure_wait(t.as_bytes(), w.as_bytes(), b"v1"), done, "{t} {w}");
         }
