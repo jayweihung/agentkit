@@ -514,6 +514,15 @@ fn unix(t: &mut Ctx) {
         sm.contains("要你知道：t6f、far9/t18 的 Claude 用完額度停了（Dec 10, 10pm (Asia/Taipei)）") && sm.contains("/login") && !sm.contains("t7") && !sn,
         &[&sm],
     );
+    t.w(&ls, r#"{"terminals":[{"address":"t6f","agent":"claude-code","state":"live","status":"error","turn":9}]}"#);
+    t.w(&gj, r#"{"status": {"app": "claude-code", "msg": "Autocompact is thrashing: the context refilled to the limit within 3 turns of the previous compact, 3 times in a row.", "state": "error"}}"#);
+    for _ in 0..2 {
+        okh(t, at, &fhc, &["office", "patrol"]);
+    }
+    let st = pd.join("limit").exists();
+    let _ = std::fs::remove_file(&ls);
+    let _ = std::fs::remove_file(&gj);
+    t.check("office patrol: an error saying 「…refilled to the limit」 (autocompact thrashing, no 「resets」) is no usage limit: no question (#492: home/t2 was told to /login)", !st, &[&st]);
     let e1 = oj(t, at, &["office", "patrol", "--idle", "x", "--json"]);
     let e2 = ok(t, at, &["office", "patrol", "extra"]);
     let e3 = ok(t, at, &["office", "patrol", "--idle"]);

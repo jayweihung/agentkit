@@ -1044,7 +1044,8 @@ fn start_limit(r: &mut Run, ls: &[u8]) -> i32 {
             continue;
         }
         let m = msg_of(&r.sh.hc(&[b"get", a, b"--json"]).1);
-        if index_of(&m, b"limit").is_some() || index_of(&m, b"Limit").is_some() {
+        // (#492: 「Autocompact is thrashing: the context refilled to the limit」 is no usage limit; those all say when it resets)
+        if (index_of(&m, b"limit").is_some() || index_of(&m, b"Limit").is_some()) && index_of(&m, b"reset").is_some() {
             if !l.is_empty() {
                 l.extend_from_slice("、".as_bytes());
             }

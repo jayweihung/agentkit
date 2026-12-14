@@ -7,6 +7,7 @@
 ## 下一版（還沒出版）
 
 更新後要做：`kit self-update`。
+- **對話壓縮失敗不再報成額度用完（#492）**：Claude 停在「Autocompact is thrashing: the context refilled to the limit」時，巡邏看到「limit」就掛「要你知道：Claude 用完額度停了」、附換帳號的步驟（12/15 home/t2），換帳號解決不了。現在要訊息裡也有「resets」（真的額度用完都會寫什麼時候恢復）才算。
 - **卡做完了，掛給站長的題自動收掉（#492）**：12/15 有兩題前提早就不在還掛著（要停的程式已經沒了、被新版取代的 setup），掛題的是 root 的格、別格的話送不到它，沒人撤。巡邏現在看到題所屬的卡已做完，就收掉那題、在卡上說一聲；要簽章的題不動（由 root 收）。別台的格透過 hc exec 掛題也要寫 `--task <卡號>`（或 `--no-task "為什麼"`），以前只有本台的格要。
 - **CI 從 home 叫別台的 kit sync 跑得完（#150）**：別台叫的 kit 只放行 sync 會跑的那幾步，少列了 claude-settings（寫 Claude 的設定）和 ver-record，CI 叫 Mac、svc-gpu、win-build 的 `kit self-update && kit sync` 每次結束碼 1。現在列進去了，單元測試核對清單跟 sync 實際跑的一樣。
 - **格名已經帶機器名的服務讀得到別台的卡（#492）**：home 的 setup-approved 服務用 `HC_TERMINAL_ID=home/setup-approved`，轉到放卡那台時變成 `home/home/setup-approved` 被擋，12/14 起每 10 分鐘讀不到卡、沒替 home/t2 開「裝 setup NNN」。現在已經帶本機名的不再加一次。
