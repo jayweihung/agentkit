@@ -59,6 +59,12 @@ pub fn guard(args: &[Vec<u8>]) -> Result<(), String> {
     if own && std::env::var_os("HC_PEER_OK").is_some_and(|v| v.as_encoded_bytes() == peer.as_bytes()) {
         return Ok(());
     }
+    // (#150 action 70) the task act done a CI green runs for the commit's Action: (ev.rs, no tab, KIT_AUTODONE) after a kit event
+    // ci this one let through from a ci_from machine: HC_PEER_CI, set below; only that exact form
+    let ci_done = args.len() == 7 && args[0] == b"task" && args[1] == b"act" && args[4] == b"done" && args[5] == b"--proof";
+    if ci_done && std::env::var_os("KIT_AUTODONE").is_some_and(|v| v == "1") && std::env::var_os("HC_PEER_CI").is_some_and(|v| v.as_encoded_bytes() == peer.as_bytes()) {
+        return Ok(());
+    }
     let raw = peer.clone();
     // (#150 action 51) a line that machine's core dialed in on is named here by its core id (core.json): its name is the one this
     // core's machine list gives that id (core sets HC_PEER, the caller can't)
@@ -115,9 +121,11 @@ pub fn guard(args: &[Vec<u8>]) -> Result<(), String> {
     // (#150, t10v on f90ab023) kit event ci／deploy says a CI run's result and wakes the tabs waiting on it: with ci_from=a,b in
     // this machine's office.conf, only those machines' own calls (its CI's; t1h: not one carried by them, relay.<peer>); not
     // set: any, as before
+    let mut ci_ok = false;
     if w(0) == "event" && (w(1) == "ci" || w(1) == "deploy") {
         let ci = crate::sh::Sh::new(crate::Kit::from_env().conf).office_get("ci_from");
-        if !ci.trim_ascii().is_empty() && (carried.is_some() || !ci.split(|&c| c == b',').any(|x| x.trim_ascii() == peer.as_bytes())) {
+        ci_ok = !ci.trim_ascii().is_empty();
+        if ci_ok && (carried.is_some() || !ci.split(|&c| c == b',').any(|x| x.trim_ascii() == peer.as_bytes())) {
             return Err(format!("kit event {} 只收 CI 那台自己發的（office.conf 的 ci_from={}）：{peer} 不在裡面，或是經它轉送的別台", w(1), String::from_utf8_lossy(ci.trim_ascii())));
         }
     }
@@ -171,6 +179,9 @@ pub fn guard(args: &[Vec<u8>]) -> Result<(), String> {
     // (t10v on f244cf34) only a bare kit sync hands its steps the mark: nothing else checked here runs them
     if args.len() == 1 && args[0] == b"sync" {
         std::env::set_var("HC_PEER_OK", raw);
+    } else if ci_ok && w(1) == "ci" {
+        // (only a listed machine's own event ci gets here with ci_ok: its green marks the commit's Action: done)
+        std::env::set_var("HC_PEER_CI", raw);
     }
     Ok(())
 }

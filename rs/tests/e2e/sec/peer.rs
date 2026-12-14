@@ -3,7 +3,7 @@
 use crate::ctx::{json, Ctx};
 
 pub fn run(t: &mut Ctx) {
-    for v in ["HC_TERMINAL_ID", "HC_PEER", "HC_PEER_OK", "KIT_TAB", "KIT_TASKS_HERE", "KIT_SHOT_IN", "KIT_ANSWER_FROM", "CLAUDECODE"] {
+    for v in ["HC_TERMINAL_ID", "HC_PEER", "HC_PEER_OK", "HC_PEER_CI", "KIT_TAB", "KIT_TASKS_HERE", "KIT_SHOT_IN", "KIT_ANSWER_FROM", "CLAUDECODE"] {
         t.unenv(v);
     }
     let local = t.dir().join("page.html");
@@ -150,12 +150,14 @@ pub fn run(t: &mut Ctx) {
     let c2 = t.kit(&["event", "deploy", &"cd".repeat(20), "ok"]);
     let c3 = t.kit(&["event", "pr", "5", "merged"]);
     t.w(&pc.join("office.conf"), "machine=cards1\ntasks=cards1\nci_from=home,far1\n");
-    let c4 = t.kit(&["event", "ci", &"cd".repeat(20), "ok"]);
+    // (#150 action 70) a listed machine's green marks the action its --task --action names done (the CI's Action:)
+    let c4 = t.kit(&["event", "ci", &"ce".repeat(20), "ok", "--task", &cn, "--action", "1"]);
+    let c5 = t.kit(&["task", "show", &cn]);
     t.w(&pc.join("office.conf"), "machine=cards1\ntasks=cards1\n");
     t.check(
-        "HC_PEER: ci_from=home: event ci／deploy from far1 refused, event pr taken; ci_from listing far1: taken",
-        c1.rc == 1 && c1.has("只收 CI 那台自己發的") && c2.rc == 1 && c2.has("只收 CI 那台自己發的") && !c3.has("只收 CI") && c4.rc == 0,
-        &[&c1, &c2, &c3, &c4],
+        "HC_PEER: ci_from=home: event ci／deploy from far1 refused, event pr taken; ci_from listing far1: taken, its green marks the action done",
+        c1.rc == 1 && c1.has("只收 CI 那台自己發的") && c2.rc == 1 && c2.has("只收 CI 那台自己發的") && !c3.has("只收 CI") && c4.rc == 0 && c5.has("做完了"),
+        &[&c1, &c2, &c3, &c4, &c5],
     );
     let r1 = t.kit(&["channel", "say", "x", "--file", &lp, "--", "hi"]);
     let r2 = t.kit(&["task", "set", "1", "sent", "abc", "--file", &lp]);
