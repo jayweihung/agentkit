@@ -607,6 +607,22 @@ fn home_dir(t: &mut Ctx, tb: &Path, p: &str) {
         o6.rc == 0 && ag.join("hm2").is_dir() && dir_of(&tt(t, "hm2")) == sl(&ag.join("hm2")),
         &[&o6, &tt(t, "hm2")],
     );
+    // (#474) opened in a folder another running tab keeps (Herdr's tab.new without a folder: the focused terminal's): moves to
+    // ~/agents/<tab>, said; a tab whose tool is gone does not hold it
+    t.w(&tb.join("hm8/tab.tsv"), format!("agent\t\nmade\t1\ntool\tclaude\ndir\t{}\npid\t{}\n", a1.display(), std::process::id()));
+    t.w(&tb.join("hm10/tab.tsv"), format!("agent\t\nmade\t1\ntool\tclaude\ndir\t{}\npid\t999999\n", a6.display()));
+    t.cd(&a1);
+    let s1 = dry(t, &["open", "claude", "--tab", "hm9"]);
+    t.cd(&a6);
+    let s2 = dry(t, &["open", "claude", "--tab", "hm11"]);
+    t.cd(&h);
+    t.check(
+        &format!("{p}another tab's folder (#474): a running tab's: moves to ~/agents/<tab>, said; a gone tab's: opened there"),
+        s1.rc == 0 && s1.has("hm8") && s1.has("還在用") && dir_of(&tt(t, "hm9")) == sl(&ag.join("hm9"))
+            && s2.rc == 0 && !s2.has("還在用") && dir_of(&tt(t, "hm11")) == sl(&a6),
+        &[&s1, &s2, &tt(t, "hm9"), &tt(t, "hm11")],
+    );
+    t.kit(&["tab", "rm", "hm8", "hm9", "hm10", "hm11"]);
     let el = t.dir().join("elsewhere-hm");
     let _ = std::fs::create_dir_all(&el);
     if !link_dir(t, &el, &ag.join("hm4")) {

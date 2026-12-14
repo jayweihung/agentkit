@@ -982,7 +982,8 @@ fn open_tab(k: &crate::Kit, tool: &str, agent: &[u8], id: &[u8], rest: &[B]) -> 
     let new = !is_file(&cat(&[&t, b"/tab.tsv"])) || temp;
     let mut here = std::env::current_dir().map(|d| pb(&d)).unwrap_or_default();
     // (#296) not in the home folder: the tool goes where home_move says, before anything below reads the folder
-    match home_move(tool, id, &here, &sh.tab_get(id, b"dir"), rest) {
+    let taken = taken_by(&sh, id, &here);
+    match home_move(tool, id, &here, &sh.tab_get(id, b"dir"), rest, taken.as_deref()) {
         Err(m) => return die(&m),
         Ok(None) => {}
         Ok(Some((d, m))) => {
@@ -1266,9 +1267,21 @@ fn own_dir(d: &[u8]) -> Result<bool, B> {
 /// refused, Err the words). Going back to a conversation (resumes) stays where it was had (Claude keeps them by folder): KEPT,
 /// the folder tab.tsv has, when that is ~/agents/ID; else the home folder as before. Ok(None): stay in HERE;
 /// Ok(Some((folder, what to say)))
-fn home_move(tool: &str, id: &[u8], here: &[u8], kept: &[u8], rest: &[B]) -> Result<Option<(B, B)>, B> {
+/// (#474) another tab whose tool still runs keeps its folder here (its tab.tsv dir=): that tab's id. A new tab opened
+/// without a folder starts where the focused terminal is (Herdr's tab.new), so a panel-placed reviewer landed in t1y's
+/// ~/agents/reviewer-qt-app and two cells shared one Claude project (12/14)
+fn taken_by(sh: &crate::sh::Sh, id: &[u8], here: &[u8]) -> Option<B> {
+    let tabs = sh.tab_dir(b"");
+    let mut v: Vec<B> = std::fs::read_dir(&tabs).ok()?.flatten().map(|e| e.file_name().into_encoded_bytes()).filter(|x| !x.starts_with(b".") && x.as_slice() != id).collect();
+    v.sort();
+    v.into_iter().find(|x| {
+        let d = std::fs::read(tabs.join(p(x)).join("tab.tsv")).unwrap_or_default();
+        same_dir(&sh.tab_get(x, b"dir"), here) && crate::agents::tab_alive(&d)
+    })
+}
+fn home_move(tool: &str, id: &[u8], here: &[u8], kept: &[u8], rest: &[B], taken: Option<&[u8]>) -> Result<Option<(B, B)>, B> {
     let home = home();
-    if !same_dir(here, &home) {
+    if !same_dir(here, &home) && taken.is_none() {
         return Ok(None);
     }
     let top = crate::sh::join(&home, b"agents");
@@ -1284,6 +1297,9 @@ fn home_move(tool: &str, id: &[u8], here: &[u8], kept: &[u8], rest: &[B]) -> Res
     own_dir(&top)?;
     let made = own_dir(&d)?;
     trust_cell(&d, made);
+    if let Some(o) = taken {
+        return Ok(Some((d.clone(), cat(&["kit：這個資料夾（".as_bytes(), here, "）是另一格（".as_bytes(), o, "）還在用的，改在 ".as_bytes(), &d, " 開：兩格開在同一個資料夾，Claude 的對話紀錄、接續和進度會混在一起".as_bytes()]))));
+    }
     Ok(Some((d.clone(), cat(&["kit：這一格開在家目錄（".as_bytes(), here, "），改在 ".as_bytes(), &d, " 開：在家目錄 Claude 開起來會掃整個家目錄（Mac 會跳「想要取用其他 App 的資料」），也不記信任。接回舊對話（--resume）照舊在家目錄".as_bytes()]))))
 }
 /// (#385 行動 68) a cell started in the background (hc run --bg) has no pane: the person never sees it in the left column
