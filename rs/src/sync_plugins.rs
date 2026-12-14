@@ -330,7 +330,8 @@ fn signed(ck: &mut Ck, st: &State, n: &[u8]) -> bool {
 fn signed_here(st: &State, name: &[u8]) -> Option<B> {
     let f = crate::sh::join(&st.get(b"sign", b"approvals"), b"approved.txt");
     let k = st.get(b"sign", b"key");
-    let kp = cat(&[&k, b".pub"]);
+    // (#297 H2 ①) signed through an agent (the Secure Enclave key): kit approve --key <the .pub> remembers the .pub itself
+    let kp = if k.ends_with(b".pub") { k.clone() } else { cat(&[&k, b".pub"]) };
     if !(crate::check::is_file(&f) && crate::check::is_file(&cat(&[&f, b".sig"])) && !k.is_empty() && crate::check::is_file(&kp)) {
         return None;
     }

@@ -253,6 +253,15 @@ pub fn run(t: &mut Ctx) {
         has(&l, "claude plugin uninstall demo@kit --scope user") && has(&l, "codex plugin remove demo@kit") && has(&l, "omp plugin uninstall demo@kit --scope user") && !pc.join("demo").exists() && !pend.exists(),
         &[&l.join("\n")],
     );
+    // (#297 H2 ①) the key remembered is a .pub (kit approve --key <.pub> through an agent): still the key that signed here
+    let stf = ph.join(".config/agentkit/state.tsv");
+    let st0 = t.read(&stf);
+    t.w(&stf, st0.lines().map(|l| if l.starts_with("sign\tkey\t") { format!("{l}.pub\n") } else { format!("{l}\n") }).collect::<String>());
+    let o = t.kit(&["add", "plugin", "demo"]);
+    t.check("plugins: the key kit approve remembered is the .pub (signed through an agent): Codex still trusts it", pg.join("cxwrite").is_file() && !pend.exists(), &[&o, &t.read(&stf)]);
+    t.kit(&["rm", "plugin", "demo"]);
+    rmcx();
+    t.w(&stf, st0);
     // signed: the approvals say this commit -> kit has Codex trust the hooks (Codex's own hashes), and asks Codex again
     append(t, &ph.join(".config/agentkit/machine.yaml"), &format!("approvals: {apprs}\nsigners: {}\n", sa.join("allowed_signers").display()));
     clear(t);
