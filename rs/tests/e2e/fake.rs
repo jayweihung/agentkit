@@ -119,6 +119,14 @@ pub fn run() -> Option<i32> {
             }
             0
         }
+        // peer's hc: machine ls prints the file ARG, the rest as hc-none
+        "hc-machines" => {
+            if args.first().map(String::as_str) != Some("machine") {
+                return Some(1);
+            }
+            out(&std::fs::read_to_string(arg).unwrap_or_default());
+            0
+        }
         // ask-then's hc: hc doc keeps its stdin in $FH/doc
         "hc-doc" => {
             if args.first().map(String::as_str) == Some("doc") {

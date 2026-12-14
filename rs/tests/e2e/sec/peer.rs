@@ -158,4 +158,23 @@ pub fn run(t: &mut Ctx) {
     t.env("HC_PEER", "Far1");
     let u3 = t.kit(&["--version"]);
     t.check("HC_PEER far_1: far_1:<path> refused, https taken; HC_PEER Far1 refused", u1.rc == 1 && u1.has("只收 https 網址或 far_1:") && u2.rc == 0 && u3.rc == 1 && u3.has("不是機器名稱"), &[&u1, &u2, &u3]);
+
+    // (#150 action 51) HC_PEER a core id (a line far1's core dialed in on is named so here): far1, the name this core's machine list
+    // gives it; an id not on the list refused
+    let fm = t.dir().join("fakehc-m");
+    let mj = fm.join("machines.json");
+    t.w(&mj, "{\"machines\": [{\"id\": \"0123456789abcdef0123456789abcdef\", \"name\": \"far1\", \"state\": \"connected\"}]}\n");
+    crate::fake::place(&fm.join("bin"), "hc", "hc-machines", &mj.to_string_lossy()).expect("fake hc");
+    t.path_first(&[&fm.join("bin")]);
+    t.env("HC_PEER", "0123456789abcdef0123456789abcdef");
+    t.env("KIT_TAB", "far1/t3");
+    let i1 = add(t, "i1", &[]);
+    t.env("HC_PEER", "fedcba9876543210fedcba9876543210");
+    let i2 = add(t, "i2", &[]);
+    t.path_reset();
+    t.check(
+        "HC_PEER a core id: the machine this core's list names for it (far1), its tab taken; an id not on the list refused",
+        i1.rc == 0 && pd.join("i1").exists() && i2.rc == 1 && i2.has("hc machine ls 沒有這一台") && !pd.join("i2").exists(),
+        &[&i1, &i2],
+    );
 }

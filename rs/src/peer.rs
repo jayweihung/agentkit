@@ -28,10 +28,30 @@ fn tab_name_ok(n: &[u8]) -> bool {
     !n.is_empty() && n.len() <= 64 && n[0] != b'.' && n[0] != b'-' && n.iter().all(|&c| c.is_ascii_alphanumeric() || b"._-".contains(&c))
 }
 
+/// the name of the machine whose core id is ID, in this core's machine list
+fn named(id: &str) -> Option<String> {
+    let (ok, o, _) = crate::sh::Sh::new(crate::Kit::from_env().conf).hc(&[b"machine", b"ls", b"--json"]);
+    let mut m: std::collections::BTreeMap<i64, (Vec<u8>, Vec<u8>)> = Default::default();
+    for (p, v) in crate::sh::leaves(&o).into_iter().filter(|_| ok) {
+        if p.len() == 3 && p[0] == b"machines" && (p[2] == b"id" || p[2] == b"name") {
+            let e = m.entry(crate::sh::n10(&p[1])).or_default();
+            let v = v.into_iter().filter(|&c| c != b'"').collect();
+            if p[2] == b"id" { e.0 = v } else { e.1 = v }
+        }
+    }
+    m.into_values().find(|(i, n)| i == id.as_bytes() && !n.is_empty()).map(|(_, n)| String::from_utf8_lossy(&n).into_owned())
+}
+
 /// HC_PEER set: the env made safe and ARGS checked; Err: why it is refused, in plain words
 pub fn guard(args: &[Vec<u8>]) -> Result<(), String> {
     let Some(peer) = std::env::var_os("HC_PEER").filter(|v| !v.is_empty()) else { return Ok(()) };
     let peer = String::from_utf8_lossy(peer.as_encoded_bytes()).into_owned();
+    // (#150 action 51) a line that machine's core dialed in on is named here by its core id (core.json): its name is the one this
+    // core's machine list gives that id (core sets HC_PEER, the caller can't)
+    let peer = match peer.len() == 32 && peer.bytes().all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c)) {
+        true => named(&peer).ok_or_else(|| format!("HC_PEER 是 core id（{peer}），這台的 hc machine ls 沒有這一台，不做"))?,
+        false => peer,
+    };
     // (core's machine names: addr.rs check_name)
     if !peer.starts_with(|c: char| c.is_ascii_lowercase() || c.is_ascii_digit()) || !peer.bytes().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || b"-_.".contains(&c)) {
         return Err(format!("HC_PEER 不是機器名稱（{peer}），不做"));
