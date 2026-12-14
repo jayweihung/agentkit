@@ -157,8 +157,8 @@ pub fn run(t: &mut Ctx) {
     let c5 = t.kit(&["task", "show", &cn]);
     t.w(&pc.join("office.conf"), "machine=cards1\ntasks=cards1\n");
     t.check(
-        "HC_PEER: ci_from=home: event ci／deploy from far1 refused, event pr taken; ci_from listing far1: taken, its green marks the action done, not one waiting on a review",
-        c1.rc == 1 && c1.has("只收 CI 那台自己發的") && c2.rc == 1 && c2.has("只收 CI 那台自己發的") && !c3.has("只收 CI") && c4.rc == 0 && c5.text().lines().any(|l| l.contains("這台的事") && l.contains("做完了")) && c6.rc == 0 && c5.text().lines().any(|l| l.contains("等人審") && !l.contains("做完了")),
+        "HC_PEER: ci_from=home: event ci／deploy from far1 refused, event pr taken; ci_from listing far1: taken, its green marks the action done (its tabs told), not one waiting on a review",
+        c1.rc == 1 && c1.has("只收 CI 那台自己發的") && c2.rc == 1 && c2.has("只收 CI 那台自己發的") && !c3.has("只收 CI") && c4.rc == 0 && c5.text().lines().any(|l| l.contains("這台的事") && l.contains("做完了")) && c6.rc == 0 && c5.text().lines().any(|l| l.contains("等人審") && !l.contains("做完了")) && c5.has("由 far1 的 CI（event ci cecece") && c5.has("通知派給的格和寫的格"),
         &[&c1, &c2, &c3, &c6, &c4, &c5],
     );
     let r1 = t.kit(&["channel", "say", "x", "--file", &lp, "--", "hi"]);

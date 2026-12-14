@@ -1041,6 +1041,17 @@ impl Card {
         self.wk.get(&j).is_some_and(|w| w.met.is_none() && kinds.contains(&wkd(&w.key)))
     }
 
+    /// (#150, t10v on 273ad38e) who action J is for and who wrote it: (agent, tab) each, once
+    pub fn act_people(&self, j: i64) -> Vec<(B, B)> {
+        let Some(&i) = usize::try_from(j).ok().filter(|&j| j >= 1).and_then(|j| self.ci.get(j - 1)) else { return Vec::new() };
+        let (l, to) = (self.l(i), self.wto(i));
+        let mut v = vec![to];
+        if !v.iter().any(|x| x.0 == l.a && x.1 == l.b) && !(l.a.is_empty() && l.b.is_empty()) {
+            v.push((l.a.clone(), l.b.clone()));
+        }
+        v
+    }
+
     /// (#365 action 11) an action not done whose text names PR #PN, or a sha (7 digits or more) KEY begins with; a done card: none
     pub fn names(&self, pn: &[u8], key: &[u8]) -> bool {
         if self.since.is_empty() || self.st == b"done" {

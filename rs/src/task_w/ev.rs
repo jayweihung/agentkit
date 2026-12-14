@@ -952,7 +952,7 @@ impl<'a> Run<'a> {
                 let far = std::env::var_os("HC_PEER_CI").is_some();
                 let cd = if far { std::fs::read(self.td.join(format!("{}.tsv", s(&t)))).unwrap_or_default() } else { B::new() };
                 for k in a.split(|&c| c == b',').filter(|k| !k.is_empty()) {
-                    if far && crate::card::Card::from_bytes(&t, &cd).act_waits(n10(k) as i64, &[b"review", b"ask"]) {
+                    if far && crate::card::Card::from_bytes(&t, &cd).act_waits(n10(k) as i64, &[b"review", b"ask", b"act"]) {
                         continue;
                     }
                     let pr = bb!("CI ", dk, " 全綠（", pf, " 寫 Action: ", k, "）");
@@ -962,6 +962,20 @@ impl<'a> Run<'a> {
                     md = true;
                     if !json {
                         self.say(bb!("  任務 #", n(n10(&t)), " 行動 #", k, " 做完了（commit 寫 Action: ", k, "，CI 綠）"));
+                    }
+                    // (t10v on 273ad38e) which action is the caller's word (--task, --action): the tab it is for and the one who
+                    // wrote it are told, so a wrong one is seen
+                    if far {
+                        self.tn = t.clone();
+                        self.tf = self.td.join(format!("{}.tsv", s(&t)));
+                        let ch = self.chan();
+                        let peer = env("HC_PEER");
+                        let msg = bb!(self.tag(&ch), " 行動 #", k, " 被 ", peer, " 的 CI 結果標成做完（event ci ", first7(&wkey), " ok，哪一項是叫的那邊指定的）。不對的話在卡上說，再開一項接著做");
+                        let ppl = crate::card::Card::from_bytes(&t, &cd).act_people(n10(k) as i64);
+                        for (i, (ag, tb)) in ppl.iter().enumerate() {
+                            let nt = if i == 0 { bb!("行動 #", k, " 由 ", peer, " 的 CI（event ci ", first7(&wkey), "）標成做完，通知派給的格和寫的格") } else { B::new() };
+                            self.wake1(ag, tb, &nt, &msg, &bb!("task:", t, ":act:", k, ":cidone:", n(i as i64)))?;
+                        }
                     }
                 }
             }
