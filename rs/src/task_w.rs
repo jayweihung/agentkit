@@ -3412,7 +3412,16 @@ impl<'a> Run<'a> {
             }
         }
         if !self.reviewer_ok(who, &k, &o) {
-            return (bb!("沒記成審查：", speaker, " 不是審查的格（office.conf 的 reviewer=、reviewer.backup=，或卡上「審…」的行動派給的格），或是在等這個審查的人"), false);
+            // (#385) which tab said it (a cell on another machine: its address, not only its agent's name), and which of the two
+            let tab = who.first().filter(|w| !w.is_empty() && w.as_slice() != speaker);
+            let sp = match tab { Some(t) => bb!(t, "（", speaker, "）"), None => speaker.to_vec() };
+            let rk = bb!("review:", k);
+            let waits = o.iter().any(|x| x.2 == rk && who.iter().any(|w| !w.is_empty() && self.sh.addr_here(w) == self.sh.addr_here(&x.1)));
+            return (if waits {
+                bb!("沒記成審查：", sp, " 自己的行動在等這個審查（--wait review: 要掛在送審那格的行動上，不是派給審查格的「審…」）")
+            } else {
+                bb!("沒記成審查：", sp, " 不是審查的格（office.conf 的 reviewer=、reviewer.backup=、核准名單上這個頻道的 reviewer，或卡上「審…」的行動派給的格）")
+            }, false);
         }
         if res == b"ok" {
             let no = self.not_approver(who, &k, &o);
@@ -3518,7 +3527,8 @@ impl<'a> Run<'a> {
         if rv.is_empty() {
             return true;
         }
-        let same = |x: &[u8]| who.iter().any(|w| cell_same(w, x));
+        // (#385, t10v) the whole address, as here (home/t1y is not a t1y of this machine): not cell_same's name after the /
+        let same = |x: &[u8]| !x.is_empty() && who.iter().any(|w| !w.is_empty() && self.sh.addr_here(w) == self.sh.addr_here(x));
         let rk = bb!("review:", k);
         if o.iter().any(|x| x.2 == rk && same(&x.1)) {
             return false;

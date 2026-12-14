@@ -158,18 +158,22 @@ pub fn run(t: &mut Ctx) {
     t.w(&s.join("agents/rf.md"), "---\nname: rf\ndescription: r\nrules: [ra]\nmcp: [ma]\n---\nYou are rf.\n");
     dry(t, &["open", "claude", "--agent", "rf", "--tab", "rf1"]);
     t.kit(&["add", "--tab", "rf1", "plugin", "pa"]);
+    // (t1h) the tab's own skill named as the agent's rule going: kept (only that kind's copy goes)
+    t.w(&s.join("skills/ra/SKILL.md"), "---\nname: ra\ndescription: skill ra\n---\nra body\n");
+    t.kit(&["add", "--tab", "rf1", "skill", "ra"]);
     t.w(&s.join("agents/rf.md"), "---\nname: rf\ndescription: r\nrules: [rb]\n---\nYou are rf, changed.\n");
     let o = dry(t, &["open", "claude", "--tab", "rf1"]);
     let (pr, r1) = (t.read(&tb.join("rf1/run/prompt.md")), tt(t, "rf1"));
     t.check(
-        &format!("{tag}: open again: the agent's file and items as they are now, gone ones taken out, the tab's own kept"),
+        &format!("{tag}: open again: the agent's file and items as they are now, gone ones taken out (that kind only), the tab's own kept"),
         o.rc == 0 && pr.contains("You are rf, changed.") && pr.contains("Rule RB.") && !pr.contains("Rule RA.")
             && !tb.join("rf1/rules/ra.md").exists() && !tb.join("rf1/mcp/ma.yaml").exists()
             && line(&r1, "item\trule\trb\tagent") && !r1.contains("item\trule\tra\t") && !r1.contains("item\tmcp\tma\t")
-            && line(&r1, "item\tplugin\tpa\ttab") && line(&r1, "agent\trf") && r1.split('\n').any(|l| l.starts_with("made\t")),
+            && line(&r1, "item\tplugin\tpa\ttab") && line(&r1, "item\tskill\tra\ttab") && tb.join("rf1/.claude/skills/ra/SKILL.md").is_file() && line(&r1, "agent\trf") && r1.split('\n').any(|l| l.starts_with("made\t")),
         &[&o, &pr, &r1],
     );
     std::fs::remove_dir_all(tb.join("rf1")).unwrap();
+    std::fs::remove_dir_all(s.join("skills/ra")).unwrap();
     let sj = t.kit_out(&["tab", "show", "t1", "--json"]).text().to_string();
     let items: BTreeMap<(String, String), BTreeMap<String, String>> = objs(&sj, &["items"])
         .unwrap_or_default()

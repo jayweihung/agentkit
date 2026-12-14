@@ -1046,7 +1046,7 @@ fn open_tab(k: &crate::Kit, tool: &str, agent: &[u8], id: &[u8], rest: &[B]) -> 
         let want: Vec<(&[u8], &B)> = ag.kinds.iter().flat_map(|(kd, ns)| ns.iter().filter(|n| !bad_name(n)).map(move |n| (*kd, n))).collect();
         for (kd, n, from) in tab_items(&t) {
             if from == b"agent" && !want.iter().any(|(k2, n2)| *k2 == kd.as_slice() && **n2 == n) && !bad_name(&n) {
-                crate::addrm::tab_uncopy(&t, &n);
+                crate::addrm::tab_uncopy(&t, &kd, &n);
             }
         }
         let mut items = B::new();

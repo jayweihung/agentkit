@@ -185,9 +185,20 @@ pub fn run(t: &mut Ctx) {
     let ml: Vec<&str> = rr.lines().filter(|l| l.starts_with("1 ") || l.starts_with("2 ")).collect();
     t.check(
         "reviewer= set: the author's 「t6 給過」 (it the backup too) and another cell's: not a verdict, said why; the cell given 「審…」 here, the reviewer: woken (#152)",
-        rr.lines().filter(|l| l.starts_with("沒記成審查：t3 不是審查的格")).count() == 1 && ml.join("\n") == "1 1|ok\n2 1|fail" && rr.lines().any(|l| l == "記下審查：abcdef12 給過 → 叫醒 t3（行動 1）"),
+        rr.lines().filter(|l| l.starts_with("沒記成審查：t3 自己的行動在等這個審查")).count() == 1 && ml.join("\n") == "1 1|ok\n2 1|fail" && rr.lines().any(|l| l == "記下審查：abcdef12 給過 → 叫醒 t3（行動 1）"),
         &[&rr],
     );
+    // (#385, t10v) reviewer= another machine's tab: a tab here with the same name after the / is not it (its 要改 not recorded)
+    let rf = rv.with_file_name("rv-far");
+    fresh(t, &rf);
+    t.w(&rf.join("conf/office.conf"), "reviewer=far/t6\n");
+    as_(t, "KIT_TAB", "t3", &["task", "new", "PR far"]);
+    as_(t, "KIT_TAB", "t3", &["task", "act", "1", "送審", "--wait", "review:abcdef1234"]);
+    let fo = both(t, "t6", &["task", "say", "1", "abcdef12 要改：再看一次"]);
+    let fm = met(&rf.join("conf/notes/tasks/1.tsv"), 1, "").join("\n");
+    t.cd(rv.join("w"));
+    t.env("AGENTKIT_CONFIG", rv.join("conf"));
+    t.check("reviewer=far/t6: this machine's t6 is not it, its 要改 not recorded, said why (#385)", fo.contains("沒記成審查：t6 不是審查的格") && fm.is_empty(), &[&fo, &fm]);
 
     // (#377 痛點 8) the reviewer's line not taken: which check it missed
     as_(t, "KIT_TAB", "t3", &["task", "new", "PR 3"]);

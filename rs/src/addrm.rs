@@ -633,17 +633,27 @@ pub(crate) fn tab_copy(ck: &mut Ck, conf: &std::path::Path, t: &[u8], k: &[u8], 
     }
     true
 }
-/// tab_uncopy TAB NAME: the tab's copies of NAME gone (skill, plugin, rule, MCP)
-pub(crate) fn tab_uncopy(t: &[u8], n: &[u8]) {
-    for x in [&b".claude/skills"[..], b"hidden", b"plugins"] {
-        crate::os::rm_rf(&crate::sh::p(&crate::sh::join(&crate::sh::join(t, x), n)));
-    }
-    let _ = std::fs::remove_file(crate::sh::p(&crate::sh::join(&crate::sh::join(t, b"rules"), &cat(&[n, b".md"]))));
-    let pre = cat(&[n, b"."]);
-    if let Ok(r) = std::fs::read_dir(crate::sh::p(&crate::sh::join(t, b"mcp"))) {
-        for e in r.flatten().filter(|e| e.file_name().as_encoded_bytes().starts_with(&pre) && !e.file_type().is_ok_and(|x| x.is_dir())) {
-            let _ = std::fs::remove_file(e.path());
+/// tab_uncopy TAB KIND NAME: the tab's copies of that kind's NAME gone (as tab_copy puts them: a rule x going keeps a skill x)
+pub(crate) fn tab_uncopy(t: &[u8], k: &[u8], n: &[u8]) {
+    use crate::sh::{join, p};
+    match k {
+        b"skill" => {
+            for x in [&b".claude/skills"[..], b"hidden"] {
+                crate::os::rm_rf(&p(&join(&join(t, x), n)));
+            }
         }
+        b"rule" => {
+            let _ = std::fs::remove_file(p(&join(&join(t, b"rules"), &cat(&[n, b".md"]))));
+        }
+        b"mcp" => {
+            let pre = cat(&[n, b"."]);
+            if let Ok(r) = std::fs::read_dir(p(&join(t, b"mcp"))) {
+                for e in r.flatten().filter(|e| e.file_name().as_encoded_bytes().starts_with(&pre) && !e.file_type().is_ok_and(|x| x.is_dir())) {
+                    let _ = std::fs::remove_file(e.path());
+                }
+            }
+        }
+        _ => crate::os::rm_rf(&p(&join(&join(t, b"plugins"), n))),
     }
 }
 /// tab_add_rm add|rm ID KIND NAME : only that tab has it, or no longer (its copies in $KIT_CONF/tabs/ID, tab.tsv's item lines)
@@ -725,7 +735,7 @@ fn tab_add_rm(json: bool, ck: &mut Ck, verb: &[u8], conf: &[u8], id: &[u8], k: &
             return die(json, "not_found", &cat(&["分頁 ".as_bytes(), id, " 沒有 ".as_bytes(), &i]));
         }
         item(b"");
-        tab_uncopy(&t, n);
+        tab_uncopy(&t, k, n);
         say(json, &cat(&["kit：".as_bytes(), &i, " 從分頁 ".as_bytes(), id, " 拿掉了".as_bytes(), when.as_bytes()]));
     }
     0
