@@ -565,7 +565,42 @@ pub fn run(t: &mut Ctx) {
             && !y2.has("改名了"),
         &[&y1, &y2],
     );
-    t.kit(&["tab", "rm", "r1", "r2", "r3", "r4"]);
+    // kit sync (#485): a tab bound to an agent (kit tab bind, or a role added later) gets the agent's file and rules, as kit
+    // open gives a new tab; a rule the agent no longer lists goes, kit add --tab's stays; its tool running: queued in
+    // relaunch.tsv; again: nothing
+    t.w(&s.join("rules/r485a.md"), "A\n");
+    t.w(&s.join("rules/r485b.md"), "B\n");
+    t.w(&s.join("agents/role485.md"), "---\nname: role485\ndescription: r\nrules: [r485a, r485b]\n---\nrole\n");
+    let me = std::process::id();
+    t.w(&tb.join("r5/tab.tsv"), format!("agent\trole485\nmade\t1\ntool\tclaude\npid\t{me}\nitem\trule\tmine\ttab\n"));
+    let z1 = t.kit(&["sync"]);
+    let (tsv1, rl) = (tt(t, "r5"), t.read(&h.join(".config/agentkit/relaunch.tsv")));
+    t.check(
+        &format!("{tag}: kit sync: a tab bound to an agent gets its file and rules (kit add --tab's kept, the order kit open writes); its tool running: queued to start again (#485)"),
+        z1.rc == 0
+            && t.read(&tb.join("r5/agent.md")).ends_with("role\n")
+            && t.read(&tb.join("r5/rules/r485a.md")) == "A\n"
+            && t.read(&tb.join("r5/rules/r485b.md")) == "B\n"
+            && tsv1 == format!("agent\trole485\nmade\t1\nitem\trule\tr485a\tagent\nitem\trule\tr485b\tagent\ntool\tclaude\npid\t{me}\nitem\trule\tmine\ttab\n")
+            && rl.lines().any(|l| l == format!("r5\tclaude\tagent role485 的規則\t{me}"))
+            && z1.has("分頁 r5 照它的 agent 更新了：agent、rule:r485a、rule:r485b"),
+        &[&z1, &tsv1, &rl],
+    );
+    t.w(&s.join("agents/role485.md"), "---\nname: role485\ndescription: r\nrules: [r485a]\n---\nrole\n");
+    let (z2, z3) = (t.kit(&["sync"]), t.kit(&["sync"]));
+    let tsv2 = tt(t, "r5");
+    t.check(
+        &format!("{tag}: kit sync: a rule the agent no longer lists leaves the tab, the tab's own stays; again: nothing (#485)"),
+        z2.rc == 0
+            && z2.has("分頁 r5 照它的 agent 更新了：agent、rule:r485b")
+            && !tb.join("r5/rules/r485b.md").exists()
+            && t.read(&tb.join("r5/rules/r485a.md")) == "A\n"
+            && tsv2 == format!("agent\trole485\nmade\t1\nitem\trule\tr485a\tagent\ntool\tclaude\npid\t{me}\nitem\trule\tmine\ttab\n")
+            && z3.rc == 0
+            && !z3.has("照它的 agent 更新了"),
+        &[&z2, &z3, &tsv2],
+    );
+    t.kit(&["tab", "rm", "r1", "r2", "r3", "r4", "r5"]);
     t.cd(t.dir());
 }
 

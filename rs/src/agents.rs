@@ -643,7 +643,12 @@ pub fn tab_bind_main(a: &[B]) -> i32 {
         copy_n(&t.join("memory"), &m); // the tab's memory joins the agent's: the agent's own files win, the tab keeps its copy
     }
     sh0.tab_set(&id, b"memory", &sh::pb(&m));
+    // (#485) the agent's rules, skills, MCP and plugins into the tab, as kit open gives them (a tab bound later had none)
+    let ch = crate::run::follow_roles(&k.conf).into_iter().find(|(t, _)| *t == id).map(|x| x.1).unwrap_or_default();
     say(false, &cat(&["kit：分頁 ".as_bytes(), &id, " 現在是 ".as_bytes(), ag, "：進度和要你同意的事記在 ".as_bytes(), ag, " 下，重開也還在；這格的 Claude 下次開起來用 ".as_bytes(), ag, " 的記憶".as_bytes()]));
+    if !ch.is_empty() {
+        say(false, &cat(&["kit：照 ".as_bytes(), ag, " 放進這格：".as_bytes(), &ch, "（要重開才讀得到的，Kit 面板等它停下來會重開）".as_bytes()]));
+    }
     0
 }
 

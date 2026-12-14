@@ -225,6 +225,10 @@ fn cmd_sync(parts: &Parts, conf: &[u8], machine: &[u8], dry: bool, expect: Optio
     for (t, o, n) in crate::agents::follow_was(&p(conf)) {
         crate::sh::put(true, &cat(&["kit: 分頁 ".as_bytes(), &t, " 的 agent ".as_bytes(), &o, " 改名了，現在是 ".as_bytes(), &n, b"\n"]));
     }
+    // (#485) each tab bound to an agent: its rules, skills, MCP, plugins as the agent lists them now
+    for (t, w) in crate::run::follow_roles(&p(conf)) {
+        crate::sh::put(true, &cat(&["kit: 分頁 ".as_bytes(), &t, " 照它的 agent 更新了：".as_bytes(), &w, b"\n"]));
+    }
     if let Err(c) = apply_dirs(parts, conf) {
         return c;
     }

@@ -1186,7 +1186,7 @@ fn read4(l: &[u8]) -> [B; 4] {
 }
 
 /// relaunch_put ROWS : those rows over the ones of the same address; the others kept while their program runs
-fn relaunch_put(f: &std::path::Path, rows: &[u8]) {
+pub(crate) fn relaunch_put(f: &std::path::Path, rows: &[u8]) {
     let new: Vec<B> = rows.split(|&c| c == b'\n').filter_map(|l| { let a = l.split(|&c| c == b'\t').next().unwrap_or(b""); (!a.is_empty()).then(|| a.to_vec()) }).collect();
     let mut all = rows.to_vec();
     if let Ok(old) = std::fs::read(f) {

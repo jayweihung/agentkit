@@ -1044,29 +1044,7 @@ fn open_tab(k: &crate::Kit, tool: &str, agent: &[u8], id: &[u8], rest: &[B]) -> 
             return back();
         }
     } else if let Some(ag) = &ag {
-        cp(&ag.f, &cat(&[&t, b"/agent.md"]), false);
-        let want: Vec<(&[u8], &B)> = ag.kinds.iter().flat_map(|(kd, ns)| ns.iter().filter(|n| !bad_name(n)).map(move |n| (*kd, n))).collect();
-        for (kd, n, from) in tab_items(&t) {
-            if from == b"agent" && !want.iter().any(|(k2, n2)| *k2 == kd.as_slice() && **n2 == n) && !bad_name(&n) {
-                crate::addrm::tab_uncopy(&t, &kd, &n);
-            }
-        }
-        let mut items = B::new();
-        for (kd, n) in &want {
-            if crate::addrm::tab_copy(&mut ck, conf, &t, kd, n) {
-                items.extend_from_slice(&cat(&[b"\nitem\t", kd, b"\t", n, b"\tagent"]));
-            }
-        }
-        // the agent's item lines written again where they were, every other line (made, tool, dir, kit add --tab's) as it was
-        let tf = cat(&[&t, b"/tab.tsv"]);
-        let old = std::fs::read(p(&tf)).unwrap_or_default();
-        let is_ag = |l: &[u8]| l.starts_with(b"item\t") && l.ends_with(b"\tagent");
-        let at = lines(&old).position(is_ag).unwrap_or_else(|| lines(&old).position(|l| l.starts_with(b"made\t")).map_or(0, |i| i + 1));
-        let mut out: Vec<&[u8]> = lines(&old).filter(|l| !is_ag(l)).collect();
-        let new: Vec<&[u8]> = lines(&items).filter(|l| !l.is_empty()).collect();
-        out.splice(at.min(out.len())..at.min(out.len()), new);
-        let out = cat(&[&out.join(&b'\n'), b"\n"]);
-        if out != old && std::fs::write(p(&tf), &out).is_err() {
+        if tab_follow(&mut ck, conf, &t, ag).is_none() {
             return back();
         }
     }
@@ -1393,6 +1371,96 @@ fn tab_folder(here: &[u8]) -> Option<B> {
         None if d.join(".agentkit").is_file() => pb(&d),
         None => B::new(),
     })
+}
+/// (#485) tab folder T follows agent AG, as kit open on a tab made before: the agent's file as agent.md, its rules, skills, MCP
+/// and plugins copied in and the ones it no longer lists out; kit add --tab's and every other tab.tsv line kept, the agent's
+/// item lines written again where they were. Some(what changed: agent, kind:name, once each; empty: nothing); None: tab.tsv
+/// not written
+fn tab_follow(ck: &mut Ck, conf: &Path, t: &[u8], ag: &Agent) -> Option<Vec<B>> {
+    let am = cat(&[t, b"/agent.md"]);
+    let mut changed: Vec<B> = Vec::new();
+    if std::fs::read(p(&am)).ok() != std::fs::read(p(&ag.f)).ok() {
+        changed.push(b"agent".to_vec());
+    }
+    cp(&ag.f, &am, false);
+    let want: Vec<(&[u8], &B)> = ag.kinds.iter().flat_map(|(kd, ns)| ns.iter().filter(|n| !bad_name(n)).map(move |n| (*kd, n))).collect();
+    let had = tab_items(t);
+    for (kd, n, from) in &had {
+        if from == b"agent" && !want.iter().any(|(k2, n2)| *k2 == kd.as_slice() && *n2 == n) && !bad_name(n) {
+            crate::addrm::tab_uncopy(t, kd, n);
+            changed.push(cat(&[kd, b":", n]));
+        }
+    }
+    let mut items = B::new();
+    for (kd, n) in &want {
+        if crate::addrm::tab_copy(ck, conf, t, kd, n) {
+            items.extend_from_slice(&cat(&[b"\nitem\t", kd, b"\t", n, b"\tagent"]));
+            if !had.iter().any(|(k2, n2, f2)| k2.as_slice() == *kd && n2 == *n && f2 == b"agent") {
+                changed.push(cat(&[kd, b":", n]));
+            }
+        }
+    }
+    // the agent's item lines written again where they were, every other line (made, tool, dir, kit add --tab's) as it was
+    let tf = cat(&[t, b"/tab.tsv"]);
+    let old = std::fs::read(p(&tf)).unwrap_or_default();
+    let is_ag = |l: &[u8]| l.starts_with(b"item\t") && l.ends_with(b"\tagent");
+    let at = lines(&old).position(is_ag).unwrap_or_else(|| lines(&old).position(|l| l.starts_with(b"made\t")).map_or(0, |i| i + 1));
+    let mut out: Vec<&[u8]> = lines(&old).filter(|l| !is_ag(l)).collect();
+    let new: Vec<&[u8]> = lines(&items).filter(|l| !l.is_empty()).collect();
+    out.splice(at.min(out.len())..at.min(out.len()), new);
+    let out = cat(&[&out.join(&b'\n'), b"\n"]);
+    if out != old && std::fs::write(p(&tf), &out).is_err() {
+        return None;
+    }
+    Some(changed)
+}
+/// (#485) kit sync, kit tab bind: every tab of this machine bound to an agent follows it (tab_follow), not only on its next
+/// kit open (a tab bound later had none of the role's rules; a rule added to the role reached no tab open). Its tool still
+/// running, a change it reads only when started (agent.md, a rule, MCP, plugin: not a skill) queues it in relaunch.tsv for
+/// the Kit panel to start again once it waits (office relaunch=ask: asked first). An agent no source has: the tab as it is.
+/// Each tab changed: (tab, what, 、-joined)
+pub(crate) fn follow_roles(conf: &Path) -> Vec<(B, B)> {
+    let mut out = Vec::new();
+    let Ok(rd) = std::fs::read_dir(conf.join("tabs")) else { return out };
+    let mut ck = Ck::from_env();
+    let mut rows = B::new();
+    let mut names: Vec<B> = Vec::new();
+    for e in rd.flatten() {
+        if !e.file_type().is_ok_and(|x| x.is_dir()) {
+            continue; // (a link: kit leaves it)
+        }
+        let id = e.file_name().into_encoded_bytes();
+        let t = pb(&e.path());
+        let d = std::fs::read(e.path().join("tab.tsv")).unwrap_or_default();
+        let get = |k: &[u8]| lines(&d).find_map(|l| l.strip_prefix(&cat(&[k, b"\t"])[..]).map(<[u8]>::to_vec)).unwrap_or_default();
+        let agent = get(b"agent");
+        if agent.is_empty() || !crate::sh::valid_name(&agent) {
+            continue;
+        }
+        let Some(Some(ag)) = agent_of(&mut ck, &agent) else { continue };
+        if !ag.ok {
+            continue;
+        }
+        let Some(ch) = tab_follow(&mut ck, conf, &t, &ag) else { continue };
+        if ch.is_empty() {
+            continue;
+        }
+        let (tool, pid) = (get(b"tool"), get(b"pid"));
+        if !tool.is_empty() && !pid.is_empty() && crate::pending::alive(&pid) && ch.iter().any(|c| !c.starts_with(b"skill:")) {
+            rows.extend_from_slice(&cat(&[&id, b"\t", &tool, b"\t", "agent ".as_bytes(), &agent, " 的規則".as_bytes(), b"\t", &pid, b"\n"]));
+            names.push(id.clone());
+        }
+        out.push((id, ch.join("、".as_bytes())));
+    }
+    if !rows.is_empty() {
+        let sh = crate::sh::Sh::new(conf.to_path_buf());
+        if sh.office_get("relaunch") == b"ask" {
+            crate::sync_hooks::pending_ask(b"relaunch", &cat(&["要你同意：重開 ".as_bytes(), &names.join("、".as_bytes()), "，才讀得到它的 agent 改了的規則".as_bytes()]));
+        } else {
+            crate::addrm::relaunch_put(&conf.join("relaunch.tsv"), &rows);
+        }
+    }
+    out
 }
 /// tab_items TABDIR : KIND, NAME, FROM of its item lines
 fn tab_items(t: &[u8]) -> Vec<(B, B, B)> {
