@@ -426,7 +426,7 @@ pub fn cards_index(files: &[(B, B)]) -> Cards {
     let mut meta: HashMap<B, (B, B)> = HashMap::new();
     let mut done = std::collections::HashSet::new();
     for (n, data) in files {
-        let (mut g, mut d) = (false, false);
+        let (mut g, mut d, mut fin) = (false, false, false);
         let (mut ti, mut ch, mut has): (B, B, bool) = (B::new(), B::new(), false);
         let mut dd: &[u8] = data;
         if dd.last() == Some(&b'\n') {
@@ -461,11 +461,17 @@ pub fn cards_index(files: &[(B, B)]) -> Cards {
             if fi(1) == b"done" || (fi(1) == b"set" && fi(5) == b"state" && fi(4) == b"done") {
                 d = true;
             }
+            // (t1h on a335a190) its last state: a card opened again (a new action sets doing) is not done
+            if fi(1) == b"done" {
+                fin = true;
+            } else if fi(1) == b"set" && fi(5) == b"state" {
+                fin = fi(4) == b"done";
+            }
         }
         if g && !d {
             goal.insert(n.clone());
         }
-        if d {
+        if fin {
             done.insert(n.clone());
         }
         if has {
@@ -791,6 +797,9 @@ mod tests {
         let c = super::cards_index(&f);
         assert_eq!(c.asks.get(&b"q7".to_vec()).map(|x| x.1.clone()), Some(b"7".to_vec()));
         assert!(c.done.contains(&b"7".to_vec()) && !c.done.contains(&b"8".to_vec()));
+        // (t1h on a335a190) opened again after done: not done
+        let f = [(b"7".to_vec(), b"100\tnew\tt1\tdev\tfix it\therdr\n120\tdone\tt1\tdev\n130\tset\tt1\tdev\tdoing\tstate\n".to_vec())];
+        assert!(!super::cards_index(&f).done.contains(&b"7".to_vec()));
     }
     #[test]
     fn sign_list_lines() {

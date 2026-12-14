@@ -448,7 +448,11 @@ fn ask_card_done(r: &Run, k: &crate::Kit) {
     // (a question filed under the wrong card, the asker's last one: still waited for by an open action somewhere, so kept)
     let w = k.open_waits(b"ask", b"");
     for p in crate::pending::read_all(&r.pd) {
-        let Some((_, n)) = c.asks.get(&p.id) else { continue };
+        let Some((at, n)) = c.asks.get(&p.id) else { continue };
+        // (t1h on a335a190) the same name asked again after the card's ask line (a new question): kept
+        if awk::num(&p.at) > awk::num(at) {
+            continue;
+        }
         if p.sign || crate::pending::needs_sign(&p.id) || !c.done.contains(n) || w.contains(&p.id) || std::fs::remove_file(r.pd.join(s(&p.id))).is_err() {
             continue;
         }
