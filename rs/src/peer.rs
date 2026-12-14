@@ -21,7 +21,7 @@ const AS_TAB: [(&str, &[&str]); 5] = [
 ];
 /// asked with no tab, these words exactly (tab show: any after it): home's CI (#297 771's exec list), the patrol's, metrics'
 // (t10v 15:1x, draft v4) kit sync bare only: 771 kit-versions calls it
-const BARE: [&[&str]; 6] = [&["--version"], &["status", "--json"], &["self-update"], &["sync"], &["tab", "list", "--json"], &["office", "metrics", "--raw"]];
+const BARE: [&[&str]; 7] = [&["--version"], &["--commit"], &["status", "--json"], &["self-update"], &["sync"], &["tab", "list", "--json"], &["office", "metrics", "--raw"]];
 
 /// a tab's name after <machine>/ (far.rs: an hc terminal, a kit tab's name, or the user's name sanitized)
 fn tab_name_ok(n: &[u8]) -> bool {

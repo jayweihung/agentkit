@@ -249,15 +249,21 @@ fn back(lib: &[u8], whole: bool, why: &[u8]) -> ! {
     let how: &[u8] = if ok { "：kit 換回原本的 ".as_bytes() } else { "：kit 沒能整個換回（.prev 放不回去），現在是 ".as_bytes() };
     die(&cat(&[why, how, &v, "（".as_bytes(), cut12(&r), "）".as_bytes()]))
 }
+/// how a run ended, for a why: 說「its first line」 when it ended 0, else 結束碼 N[：its first line on stderr]
+fn ended(o: &std::process::Output) -> B {
+    if o.status.success() {
+        let l = o.stdout.split(|&c| c == b'\n').next().unwrap_or(b"");
+        return cat(&["說「".as_bytes(), l.strip_suffix(b"\r").unwrap_or(l), "」".as_bytes()]);
+    }
+    let e = o.stderr.split(|&c| c == b'\n').next().unwrap_or(b"");
+    let e = e.strip_suffix(b"\r").unwrap_or(e);
+    cat(&["結束碼 ".as_bytes(), o.status.code().map_or("?".into(), |c| c.to_string()).as_bytes(), if e.is_empty() { b"" } else { "：".as_bytes() }, e])
+}
 /// P --version: Ok when it runs and ends 0; Err(its exit code and first line on stderr)
 fn runs(p: &[u8]) -> Result<(), B> {
     match Command::new(bp(p)).arg("--version").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped()).output() {
         Ok(o) if o.status.success() => Ok(()),
-        Ok(o) => {
-            let e = o.stderr.split(|&c| c == b'\n').next().unwrap_or(b"");
-            let e = e.strip_suffix(b"\r").unwrap_or(e);
-            Err(cat(&["--version 結束碼 ".as_bytes(), o.status.code().map_or("?".into(), |c| c.to_string()).as_bytes(), if e.is_empty() { b"" } else { "：".as_bytes() }, e]))
-        }
+        Ok(o) => Err(cat(&[b"--version ", &ended(&o)])),
         Err(e) => Err(cat(&["--version 跑不起來：".as_bytes(), e.to_string().as_bytes()])),
     }
 }
@@ -419,9 +425,7 @@ impl Up {
                     if ok {
                         break;
                     }
-                    let e = o.stderr.split(|&c| c == b'\n').next().unwrap_or(b"");
-                    let e = e.strip_suffix(b"\r").unwrap_or(e);
-                    last = cat(&["結束碼 ".as_bytes(), o.status.code().map_or("?".into(), |c| c.to_string()).as_bytes(), if e.is_empty() { b"" } else { "：".as_bytes() }, e]);
+                    last = ended(&o);
                 }
             }
             if why.is_empty() && !ok {
@@ -436,8 +440,14 @@ impl Up {
                 why = cat(&[&f, " 的 sha256 ".as_bytes(), cut12(&s), " 跟".as_bytes(), rec, "的 ".as_bytes(), cut12(&w), " 不一樣".as_bytes()]);
             } else {
                 crate::os::chmod(&bp(&t), 0o755);
-                if run(&t, &[b"--commit"], false).1 != c1 {
-                    why = cat(&[&f, " 在這台跑不起來，或說它不是這一版".as_bytes()]);
+                // (#297 399) what it said in the why: d0c2353's was empty when HC_PEER refused --commit
+                let said = match Command::new(bp(&t)).arg("--commit").stdin(Stdio::null()).output() {
+                    Ok(o) if chomp(o.stdout.clone()) == c1 => None,
+                    Ok(o) => Some(ended(&o)),
+                    Err(e) => Some(e.to_string().into_bytes()),
+                };
+                if let Some(e) = said {
+                    why = cat(&[&f, " 在這台跑不起來，或說它不是這一版（".as_bytes(), &e, "）".as_bytes()]);
                 }
             }
         }

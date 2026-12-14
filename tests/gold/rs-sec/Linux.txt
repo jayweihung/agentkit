@@ -1218,11 +1218,11 @@ VERSION -rw-r--r-- 917384547 6
 == clone
 @C2@
 
-@@gold su.10 390
+@@gold su.10 445
 == rc 1
 == stdout
 == stderr
-kit: 不更新到 @CS1@：那一版的 kit task、kit pending 只有新版 kit（kit-rs），可是它的 kit-rs 放不上來（kit-rs-linux-x86_64 在這台跑不起來，或說它不是這一版）；kit 維持 0.1.0（@CS2@）
+kit: 不更新到 @CS1@：那一版的 kit task、kit pending 只有新版 kit（kit-rs），可是它的 kit-rs 放不上來（kit-rs-linux-x86_64 在這台跑不起來，或說它不是這一版（說「2222222222222222222222222222222222222222」））；kit 維持 0.1.0（@CS2@）
 == installed
 VERSION -rw-r--r-- 917384547 6
 .rev -rw-r--r-- @C2@|
@@ -1231,11 +1231,11 @@ VERSION -rw-r--r-- 917384547 6
 == clone
 @C2@
 
-@@gold su.11 390
+@@gold su.11 445
 == rc 1
 == stdout
 == stderr
-kit: 不更新到 @CS1@：那一版的 kit task、kit pending 只有新版 kit（kit-rs），可是它的 kit-rs 放不上來（kit-rs-linux-x86_64 在這台跑不起來，或說它不是這一版）；kit 維持 0.1.0（@CS2@）
+kit: 不更新到 @CS1@：那一版的 kit task、kit pending 只有新版 kit（kit-rs），可是它的 kit-rs 放不上來（kit-rs-linux-x86_64 在這台跑不起來，或說它不是這一版（說「2222222222222222222222222222222222222222」））；kit 維持 0.1.0（@CS2@）
 == installed
 VERSION -rw-r--r-- 917384547 6
 .rev -rw-r--r-- @C2@|
