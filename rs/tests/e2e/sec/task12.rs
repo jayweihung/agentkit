@@ -983,5 +983,26 @@ pub fn run(t: &mut Ctx) {
     let o3 = kt(t, "t40", &["task", "say", "3", "回很久以前的", "--kind", "reply"]);
     let s3 = sends9(t);
     t.check("#492: a reply does not go to one who spoke there more than a day ago", o3.rc == 0 && !to9(&s3, "t42"), &[&o3, &s3]);
+    // (#492 action 30) a cell giving itself an action on a card of a channel it is not in: said (still kept); a member, the boss,
+    // or a cell someone else already gave an action on that card (how infra or security are asked in): not
+    let cf9 = c9.join("office.conf");
+    t.w(&cf9, format!("{}channel.c30.agents=t40,here/t42\nchannel.rv2.agents=t43\n", std::fs::read_to_string(&cf9).unwrap_or_default()));
+    kt(t, "t40", &["task", "new", "頻道的事", "--channel", "c30"]);
+    let (a1, a2, a3, a4) = (
+        kt(t, "t41", &["task", "act", "4", "我自己接", "--agent", "t41"]),
+        kt(t, "t42", &["task", "act", "4", "成員自己接", "--agent", "t42"]),
+        kt(t, "t3", &["task", "act", "4", "主管自己接", "--agent", "t3"]),
+        kt(t, "t41", &["task", "act", "4", "派給成員", "--agent", "t40"]),
+    );
+    let a5 = kt(t, "t41", &["task", "act", "4", "又自己接", "--agent", "t41"]);
+    let a6 = kt(t, "t43", &["task", "act", "4", "別頻道的審查自己接", "--agent", "t43"]);
+    kt(t, "t40", &["task", "act", "4", "裝 setup", "--agent", "t43"]);
+    let a7 = kt(t, "t43", &["task", "act", "4", "裝完再驗", "--agent", "t43"]);
+    t.check(
+        "#492: an action a cell gives itself on another channel's card: it is told whose channel it is, the action kept, again the next time; a member (here/t42), the boss, one given to a member, one a member already gave work on that card: nothing said",
+        a1.rc == 0 && a1.has("你不在 #c30") && t.read(&c9.join("notes/tasks/4.tsv")).contains("我自己接")
+            && !a2.has("你不在") && !a3.has("你不在") && !a4.has("你不在") && a5.has("你不在") && a6.has("你不在") && a7.rc == 0 && !a7.has("你不在"),
+        &[&a1, &a2, &a3, &a4, &a5, &a6, &a7],
+    );
     back(t, &x);
 }

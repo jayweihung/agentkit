@@ -1870,6 +1870,42 @@ impl<'a> Run<'a> {
         }
         nm.into_values().collect()
     }
+    /// (#492 action 30) a cell giving itself an action on a card of a channel it is not in (qt-app's t1d6 taking #nook's qt-auth on
+    /// #311, 12/15: jay asked why Nook was in its words): said, not refused; the boss, a channel without a member list, and a cell
+    /// someone else already gave work on that card are not. No role or channel is exempt by name (jay: a list is hard-coded, and
+    /// each channel has its own reviewer)
+    fn other_chan_warn(&self, to: &[u8]) {
+        let me = &self.htab;
+        let mine = |x: &[u8]| !x.is_empty() && !me.is_empty() && (x == me.as_slice() || x.ends_with(&bb!("/", me)) || me.ends_with(&bb!("/", x)));
+        if !(mine(to) || (!self.hagent.is_empty() && to == self.hagent.as_slice())) || self.hagent == self.sh.boss().0 {
+            return;
+        }
+        let ch = self.chan();
+        let cc = self.chan_conf();
+        let inn = |ags: &[u8]| ags.split(|&c| c == b',').any(|x| mine(x.trim_ascii()));
+        // someone else already gave it an action on this card: it was asked in (how infra and security come to a card); no list of who may
+        let isme = |x: &[u8]| mine(x) || (!self.hagent.is_empty() && x == self.hagent.as_slice());
+        for l in lines(&self.data()) {
+            let (f, ok) = fields(l);
+            if !ok || isme(f[2]) || isme(f[3]) {
+                continue;
+            }
+            let e = fd(&f, 5);
+            let who = match f[1] {
+                b"act" => after_bar(e),
+                b"give" => e.iter().position(|&c| c == b'|').map_or(&b""[..], |p| &e[p + 1..]),
+                _ => continue,
+            };
+            if isme(who) {
+                return;
+            }
+        }
+        let Some((_, _, ags)) = cc.into_iter().find(|c| c.0 == ch) else { return };
+        if ags.is_empty() || inn(&ags) {
+            return;
+        }
+        self.warn(bb!("提醒：任務 #", self.tn, " 是 #", ch, " 的事，你不在 #", ch, "（成員 ", ags, "），該由那個頻道的格做；真的要你接，先在卡上講定（kit task say ", self.tn, "），還是記下了"));
+    }
     /// task_owner AGENT : an action given to the owner is refused (#152 action 63: never woken)
     fn owner_or_die(&self, x: &[u8]) -> R<()> {
         if x == b"jay" || x.ends_with(b"/jay") || x == "站長".as_bytes() {
@@ -4133,6 +4169,9 @@ impl<'a> Run<'a> {
             self.reach_or_die(&to, false)?;
             self.shell_or_die(&to)?;
             self.root_or_die(&to, &tx)?;
+        }
+        if !as_bash() && !to.is_empty() && !review_ask(&tx) {
+            self.other_chan_warn(&to);
         }
         if !as_bash() && !to.is_empty() && review_ask(&tx) {
             self.review_twice(&tx, &to)?;
