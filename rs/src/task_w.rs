@@ -3384,11 +3384,14 @@ impl<'a> Run<'a> {
         if patrol {
             return (B::new(), false);
         }
-        // (#297-323, t1h 12/14) 「c59f208 給過（36f582b7 是別的）」: the 給過 is of a sha nothing waits for, K only named: not K's
+        // (#297-323, t1h, t10v 12/14) 「c59f208：給過（36f582b7 是別的）」: with another sha in the words, a 給過 is K's only when
+        // explicit_ok says so (「K 給過」); a 給過 written anyhow else may be the other's. Like g (#275), a sha has a digit:
+        // shortcut: an all-letter sha (1 in ~170) is not seen as another, its 給過 still counts for K; filter it on letters if one bites
         let g: Vec<B> = ok_shas(tx).into_iter().filter(|w| w.iter().any(u8::is_ascii_digit)).collect();
-        if !g.is_empty() && !explicit_ok(tx, &k) {
-            return if self.reviewer_ok(who, &k, &o) { self.sha_wrong(&g[0], &o) } else { (B::new(), false) };
-        }
+        let other = tx.split(|c| !c.is_ascii_alphanumeric()).any(|w| {
+            let w = w.to_ascii_lowercase();
+            (7..=64).contains(&w.len()) && w.iter().all(u8::is_ascii_hexdigit) && w.iter().any(u8::is_ascii_digit) && !k.starts_with(&w) && !w.starts_with(&k)
+        });
         // (#305, t1h 12/11) a pass read wrong is worse than a fail read wrong: a question (嗎 ？ ?) is never a pass; 給過 / 通過 / 可以
         // count only where nothing in their clause waits for or asks it (等 請 待 要 才 會 能 先 不 沒 未 before, 前 後 嗎 再 才 right after);
         // 「<sha> 給過」 or 「給過 <sha>」 said so: ok whatever else the line says (「…給過，對。不過…」); a bare 不過 is "but"
@@ -3398,11 +3401,14 @@ impl<'a> Run<'a> {
             b"ok"
         } else if fails.iter().any(|f| has(tx, f.as_bytes())) {
             b"fail"
-        } else if !q && (["給過", "通過", "可以"].iter().any(|f| clean_word(tx, f.as_bytes())) || tx.windows(4).any(|w| w.eq_ignore_ascii_case(b"lgtm"))) {
+        } else if !q && !other && (["給過", "通過", "可以"].iter().any(|f| clean_word(tx, f.as_bytes())) || tx.windows(4).any(|w| w.eq_ignore_ascii_case(b"lgtm"))) {
             b"ok"
         } else {
             if verdict && self.reviewer_ok(who, &k, &o) {
-                return (bb!("沒記成審查：認出 ", &k[..k.len().min(8)], "，但", if q { "是問句（有「嗎」或問號）" } else { "認不出是給過還是要改" }, "；寫成「", say_cut(&k), " 給過」或「", say_cut(&k), " 要改：…」"), false);
+                if let Some(g) = g.first() {
+                    return self.sha_wrong(g, &o);
+                }
+                return (bb!("沒記成審查：認出 ", &k[..k.len().min(8)], "，但", if q { "是問句（有「嗎」或問號）" } else if other { "話裡還有別的 sha，認不出給過是誰的" } else { "認不出是給過還是要改" }, "；寫成「", say_cut(&k), " 給過」或「", say_cut(&k), " 要改：…」"), false);
             }
             return (B::new(), false);
         };

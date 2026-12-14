@@ -219,6 +219,17 @@ pub fn run(t: &mut Ctx) {
         n3.lines().any(|l| l.starts_with("沒記成審查：給過的 1234567 對不上卡上在等審的 sha（行動 #1 等 fedcba98）")) && m3.is_empty(),
         &[&n3, &m3],
     );
+    // (#297-323, t10v) the same with punctuation between: 「1234567：給過」「1234567（core）給過」「1234567、給過」, still not K's
+    let n4: Vec<String> = ["core 1234567：給過。fedcba98 另外審", "1234567（core）給過，fedcba98 另外審", "1234567、給過；fedcba98 另外審"]
+        .iter()
+        .map(|x| both(t, "t6", &["task", "say", "3", x]))
+        .collect();
+    let m4 = met(&rv.join("conf/notes/tasks/3.tsv"), 1, "").join("\n");
+    t.check(
+        "a 給過 not written 「<sha> 給過」 with another sha in the words: not the waited sha's (#297-323)",
+        n4.iter().all(|n| n.lines().any(|l| l.starts_with("沒記成審查："))) && m4.is_empty(),
+        &[&n4.join("\n"), &m4],
+    );
 
     // #385: office.conf approvers= (who may approve what): a pass counts only from a cell listed for the card's channel (a file's
     // sha256: setup), not from its author's role, not over another listed cell's 要改; a channel nobody is listed for: as before
