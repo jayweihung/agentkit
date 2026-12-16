@@ -408,7 +408,7 @@ pub fn run(t: &mut Ctx) {
     t.w(&list, "# who role what\nm1/t6 reviewer setup,herdr\nm1/t7 security setup,herdr\nm1/t8 reviewer qt-app\nm1/t9 reviewer herdr\nm1/t5 server-root herdr\n");
     t.w(&rv.join("conf/office.conf"), &format!("machine=m1\nreviewer=t6\napprovers={}\nchannel.herdr.agents=t3\nchannel.qt-app.agents=t3\nchannel.jay.agents=t3\n", list.display()));
     let file = "ab".repeat(32);
-    for (i, (ch, w, by)) in [("herdr", &sa, "t3"), ("herdr", &sa, "t9"), ("qt-app", &file, "t3"), ("jay", &sa, "t3"), ("herdr", &sa, "t3")].into_iter().enumerate() {
+    for (i, (ch, w, by)) in [("herdr", &sa, "t3"), ("herdr", &sa, "t9"), ("herdr", &file, "t3"), ("jay", &sa, "t3"), ("herdr", &sa, "t3")].into_iter().enumerate() {
         let i = (i + 1).to_string();
         as_(t, "KIT_TAB", by, &["task", "new", &format!("單 {i}"), "--channel", ch]);
         as_(t, "KIT_TAB", by, &["task", "act", &i, "送審", "--wait", &format!("review:{w}")]);
@@ -423,6 +423,7 @@ pub fn run(t: &mut Ctx) {
         ("t6", "2", "abcdef1234567890 給過"),
         ("t5", "2", "abcdef1234567890 給過"),
         ("t8", "3", &format!("{file} 給過")),
+        ("t9", "3", &format!("{file} 給過")),
         ("t4", "4", "abcdef1234567890 給過"),
         ("t7", "1", "abcdef1234567890 要改：少一個測試"),
     ] {
@@ -451,7 +452,9 @@ pub fn run(t: &mut Ctx) {
         "沒記成審查：m1/t8 在核准清單上只能核准 qt-app，這件是 herdr".into(),
         "沒記成審查：送審的 m1/t9 跟 m1/t6 是同一個角色（reviewer），要別的角色審".into(),
         format!("沒記成審查：m1/t5 不在核准清單（{}）上", list.display()),
-        "沒記成審查：m1/t8 在核准清單上只能核准 qt-app，這件是 setup".into(),
+        "沒記成審查：m1/t8 在核准清單上只能核准 qt-app，這件是 herdr 或 setup".into(),
+        // (#492 action 68) a file's sha256 on a herdr card: herdr's reviewer too (a ~/ci/bin script, ci-first), not only setup's
+        "記下審查：abababab 給過 → 叫醒 t3（行動 1）".into(),
         // (#492 part 0) a channel nobody is listed for (jay): a cell given 「審…」 there is not a reviewer either
         "沒記成審查：t4 不是審查的格（office.conf 的 reviewer=、reviewer.backup=，或核准名單上這個頻道的格；派到「審…」、綁成 reviewer 都不算）".into(),
         "記下審查：abcdef12 要改 → 叫醒 t3（行動 1）".into(),
@@ -465,20 +468,20 @@ pub fn run(t: &mut Ctx) {
     // the list's old channel name (channel.X.to=) counts as the new one, as the routing reads it (t10v on 596a2b7)
     fresh(t, &rv);
     t.w(&list, "m1/t6 reviewer setup,herdr\nm1/t8 reviewer orderline\n");
-    t.w(&rv.join("conf/office.conf"), &format!("machine=m1\napprovers={}\nchannel.qt-app.agents=t3\nchannel.orderline.to=qt-app\nchannel.setup.to=qt-app\n", list.display()));
+    t.w(&rv.join("conf/office.conf"), &format!("machine=m1\napprovers={}\nchannel.qt-app.agents=t3\nchannel.jay.agents=t3\nchannel.orderline.to=qt-app\nchannel.setup.to=qt-app\n", list.display()));
     as_(t, "KIT_TAB", "t3", &["task", "new", "單 1", "--channel", "qt-app"]);
     as_(t, "KIT_TAB", "t3", &["task", "act", "1", "送審", "--wait", &format!("review:{sa}")]);
     as_(t, "KIT_TAB", "t3", &["task", "act", "1", "審", "--agent", "t8"]);
     let mv = both(t, "t8", &["task", "say", "1", "abcdef1234567890 給過"]);
     // setup is not a channel: channel.setup.to= moves nothing (t1h on f53a890)
     let fs = "cd".repeat(32);
-    as_(t, "KIT_TAB", "t3", &["task", "new", "單 2", "--channel", "qt-app"]);
+    as_(t, "KIT_TAB", "t3", &["task", "new", "單 2", "--channel", "jay"]);
     as_(t, "KIT_TAB", "t3", &["task", "act", "2", "送審", "--wait", &format!("review:{fs}")]);
     as_(t, "KIT_TAB", "t3", &["task", "act", "2", "審", "--agent", "t8"]);
     let su = both(t, "t8", &["task", "say", "2", &format!("{fs} 給過")]);
     t.check(
         "approvers= : a list line with the old channel name passes the new channel's card; setup is never moved (#385)",
-        mv.lines().any(|l| l == "記下審查：abcdef12 給過 → 叫醒 t3（行動 1）") && su.lines().any(|l| l == "沒記成審查：m1/t8 在核准清單上只能核准 orderline，這件是 setup"),
+        mv.lines().any(|l| l == "記下審查：abcdef12 給過 → 叫醒 t3（行動 1）") && su.lines().any(|l| l == "沒記成審查：m1/t8 在核准清單上只能核准 orderline，這件是 jay 或 setup"),
         &[&mv, &su],
     );
 

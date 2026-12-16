@@ -3768,9 +3768,13 @@ impl<'a> Run<'a> {
         let mut ok = vec![rv, self.sh.office_get("reviewer.backup")];
         let tabs: Vec<B> = ok.iter().filter_map(|x| self.atab(x)).collect();
         ok.extend(tabs);
-        // (#385, #492 part 0, t1h/t10v) and the tabs the approvers' list names for this card's channel (a file's sha256: setup), any
+        // (#385, #492 part 0, t1h/t10v) and the tabs the approvers' list names for this card's channel (a file's sha256: setup too, #492
+        // action 68: ~/ci/bin's scripts are the channel's reviewer's, ci-first; setup-install and install-hold are the gates), any
         // role but server-root; never who a 「審…」 action is given to: a role (kit tab bind takes any name) is for sending, not approving
-        ok.extend(self.sh.approvers_of(&if k.len() == 64 { b"setup".to_vec() } else { self.chan() }));
+        ok.extend(self.sh.approvers_of(&self.chan()));
+        if k.len() == 64 {
+            ok.extend(self.sh.approvers_of(b"setup"));
+        }
         ok.iter().any(|x| same(x))
     }
     /// (#385) why WHO's pass of K does not count by the list of who may approve what, office.conf approvers=[MACHINE:]FILE, each line
@@ -3807,19 +3811,20 @@ impl<'a> Run<'a> {
         // old channel names (channel.X.to=) read as the new one on both sides, as the routing does (t10v on 596a2b7)
         let mv = crate::sh::chan_moves(&self.sh.conf);
         let now = |c: &[u8]| crate::sh::chan_now(&mv, c);
-        let what = if k.len() == 64 { b"setup".to_vec() } else { now(&self.chan()) };
-        let may = |w: &[&[u8]]| w[2].split(|&c| c == b',').any(|x| now(x) == what);
+        // a file's sha256: setup, or (#492 action 68) a ~/ci/bin script the card's channel's reviewer approves
+        let what: Vec<B> = [now(&self.chan()), if k.len() == 64 { b"setup".to_vec() } else { B::new() }].into_iter().filter(|x| !x.is_empty()).collect();
+        let may = |w: &[&[u8]]| w[2].split(|&c| c == b',').any(|x| what.contains(&now(x)));
         if what.is_empty() || !rows.iter().any(|w| may(w)) {
             return B::new();
         }
         // the whole 「machine/tab」, never the name or a part of it
-        let full = |x: &B| if x.is_empty() || far_tab(x) { x.clone() } else { bb!(mine, "/", self.sh.agent_tab_in(x, &what).unwrap_or_else(|| x.clone())) };
+        let full = |x: &B| if x.is_empty() || far_tab(x) { x.clone() } else { bb!(mine, "/", what.iter().find_map(|w| self.sh.agent_tab_in(x, w)).unwrap_or_else(|| x.clone())) };
         let me = who.iter().find(|x| !x.is_empty()).map(full).unwrap_or_default();
         let Some(r) = rows.iter().find(|w| w[0] == me.as_slice()) else {
             return bb!(me, " 不在核准清單（", at, "）上");
         };
         if !may(r) {
-            return bb!(me, " 在核准清單上只能核准 ", r[2], "，這件是 ", what);
+            return bb!(me, " 在核准清單上只能核准 ", r[2], "，這件是 ", what.join(" 或 ".as_bytes()));
         }
         let rk = bb!("review:", k);
         let d = self.data();
