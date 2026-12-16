@@ -938,6 +938,17 @@ pub fn run(t: &mut Ctx) {
             && (g5.rc != 0 || g5.text().contains("沒送到 nobody363")),
         &[&g1, &gl, &g2, &g3, &g4, &gl2, &g5],
     );
+    // (#492) waiting for the review its own text asks for: that review is the cell's job, told now; a review someone else gives: not
+    let rv = new_id(t, &["審事"]);
+    x.log_clear();
+    let r6 = at_hc(t, "t8", &["task", "act", &rv, "要審 abcdef0123 這版", "--agent", "dev", "--wait", "review:abcdef0123456789abcdef0123456789abcdef01"]);
+    let r7 = at_hc(t, "t8", &["task", "act", &rv, "給過後裝", "--agent", "dev", "--wait", "review:1234567890123456789012345678901234567890"]);
+    let rl6 = log(t);
+    t.check(
+        "act --agent another cell --wait review:<sha> its text names: told at once; one it does not name: waits",
+        r6.text().contains("（送給 ") && rl6.contains("派給你了：要審 abcdef0123 這版") && r7.rc == 0 && !r7.text().contains("送給") && !rl6.contains("給過後裝"),
+        &[&r6, &r7, &rl6],
+    );
     // (#297 action 111) hc does not take it for a tab that is there (a root cell): an action for that cell, once
     let no = t.task_dir().join("fakehc/refuse");
     let _ = std::fs::write(&no, "");

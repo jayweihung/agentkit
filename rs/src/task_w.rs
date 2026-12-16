@@ -4303,7 +4303,9 @@ impl<'a> Run<'a> {
         // (#363, not KIT_RS_AS_BASH) another cell's, waiting for nothing: told now (it was only on the card, seen when that cell
         // looked); no line of its own: the act line says whose
         let mut tell = B::new();
-        if !as_bash() && !to.is_empty() && !self.told && self.wt.is_empty() && !cell_same(&to, &self.htab) && to != self.hagent && k.iter().all(|v| self.act_done(*v)) {
+        // (#492) waiting for a review of a sha its own text names: that review is this cell's job, told now (12/17 #480 act 45 sat an hour)
+        let own_rv = self.wkind == b"review" && self.wkey.len() >= 8 && index_of(&tx, &self.wkey[..8]).is_some();
+        if !as_bash() && !to.is_empty() && !self.told && (self.wt.is_empty() || own_rv) && !cell_same(&to, &self.htab) && to != self.hagent && k.iter().all(|v| self.act_done(*v)) {
             let ch = self.chan();
             self.wake1(&to, b"", b"", &bb!(self.tag(&ch), " 行動 #", n(nk + 1), " 派給你了：", tx), &bb!("task:", self.tn, ":act:", n(nk + 1)))?;
             tell = if self.wok { bb!("（送給 ", self.wtab, "）") } else { "（沒送到）".into() };
