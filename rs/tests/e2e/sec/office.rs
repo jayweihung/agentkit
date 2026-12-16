@@ -619,6 +619,14 @@ fn unix(t: &mut Ctx) {
             && t.read(&lg).is_empty(),
         &[&p, &o2],
     );
+    // (#492) handed to the supervisor 3 hours ago and nothing else on the card since: not handed again until a day has passed
+    let pe = format!("{o}\treply\tboss\t\t巡邏：#24 提醒 接的人 2 次都沒動（很久沒有動靜：沒人動），請改派或決定\t");
+    t.w(&f("24"), format!("{o}\tnew\t\t\t沒人動\toffice\n{o}\ttake\tdev\tt7\t\t\n{pn}\n{o}\treply\tdev\tt7\t在做\t\n{pn}\n{pn}\n{pe}\n"));
+    t.w(&lg, "");
+    okh(t, at, &fhc, &["office", "patrol", "--nudge"]);
+    let o4 = cat(t, &lg);
+    t.check("office patrol --nudge: handed to the supervisor 3 hours ago: not again within a day", !o4.contains("task:24:"), &[&o4]);
+    drop(std::fs::remove_file(f("24")));
     // (#150) office.conf patrol_nudge=M: the patrol without --nudge (the Kit mod's) nudges too, once in M minutes
     let (ocf, stamp) = (conf.join("office.conf"), td.join(".patrol-nudge"));
     let oc0 = std::fs::read(&ocf).ok();
