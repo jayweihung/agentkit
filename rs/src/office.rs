@@ -949,7 +949,9 @@ pub(crate) fn split_said(x: &[u8]) -> bool {
     }
     let r = &r[n + 2..];
     let d = r.iter().take_while(|c| c.is_ascii_digit()).count();
-    d > 0 && r[d..].starts_with("] 開工：".as_bytes()) && sh::index_of(x, "。分工：".as_bytes()).is_some()
+    // (#492 12/17: the split meeting's own 「請回自己接哪塊」 line got nudged by the patrol after the meeting was answered on the card;
+    // the meeting asks its members itself)
+    d > 0 && r[d..].starts_with("] 開工：".as_bytes()) && (sh::index_of(x, "。分工：".as_bytes()).is_some() || sh::index_of(x, "。請回自己接哪塊：".as_bytes()).is_some())
 }
 
 /// kit channel show NAME [--limit N] [--json]

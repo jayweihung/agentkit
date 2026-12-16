@@ -1365,10 +1365,10 @@ fn unix(t: &mut Ctx) {
     );
     // a card started with its split made already: the channel line says who does what, no one is to answer it (#198: #101-#108 listed 還沒回 for hours)
     let bc3 = bt.join("conf3");
-    t.w(&bc3.join("notes/channels/web.tsv"), format!("{o}\tsay\tdev\tt7\t[#web #1] 開工：沒人接。分工：前端（t7）\t\n{o}\tsay\tdev\tt7\t誰可以看一下登入頁？\t\n"));
+    t.w(&bc3.join("notes/channels/web.tsv"), format!("{o}\tsay\tdev\tt7\t[#web #1] 開工：沒人接。分工：前端（t7）\t\n{o}\tsay\tdev\tt7\t誰可以看一下登入頁？\t\n{o}\tsay\t\t\t[#web #2] 開工：會議卡。請回自己接哪塊：kit task act 2 \"…\" --agent <你>，或 kit task say 2 --kind reply 回意見\t\n"));
     let c1 = oj(t, At { cwd: &bw, conf: &bc3 }, &["office", "patrol", "--json"]);
     t.check(
-        "office patrol: a 開工 line whose split was made already is not a question waiting (a real one still is)",
+        "office patrol: a 開工 line whose split was made already, or the split meeting's own line (#492), is not a question waiting (a real one still is)",
         picks(&sel(&jp(c1.text())["stuck"], |x| x["why"].s() == "channel"), &["msg"]) == jp("[[2]]"),
         &[&c1],
     );
