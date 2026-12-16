@@ -969,6 +969,9 @@ pub fn run(t: &mut Ctx) {
         &p.join("notes/tasks/20.tsv"),
         card(&[&[&tt(100), "new", "dev", "t7", "等站長的卡", "herdr"], &[&tt(101), "take", "dev", "t7", "", ""], &[&tt(102), "act", "dev", "t7", "等站長決定再做", "|"], &[&tt(103), "wait", "dev", "t7", "ask:jq1", &t200], &[&tt(104), "ask", "dev", "t7", "要你決定：要不要買", "jq1"]]),
     );
+    // (#527) a Natasha question's card: only the question asked on it, no action: waiting on jay, not idle either
+    t.w(&p.join("notes/pending/jq2"), lines(&["", "", "", &tt(100), "要你決定（Natasha）：做不做", "", "", "home/natasha"]));
+    t.w(&p.join("notes/tasks/21.tsv"), card(&[&[&tt(100), "new", "", "home/natasha", "Natasha 問：做不做", "nook"], &[&tt(101), "ask", "", "home/natasha", "要你決定（Natasha）：做不做", "jq2"]]));
     let mut nb_env = base.clone();
     nb_env.remove("KIT_RS_AS_BASH");
     let hj = td.join("hc.j");
@@ -982,6 +985,7 @@ pub fn run(t: &mut Ctx) {
         grep(&jw_patrol, &format!("^20.jaywait.jq1.{}$", tt(100))) && !grep_e(&jw_patrol, "^20.(idle|ask|overdue|act)") && grep_e(&jw_mine, "^等站長 [0-9]+ 題、最久 5 小時（卡上在等你答的題，不算卡住）$"),
         &[&jw_patrol, &jw_mine],
     );
+    t.check("#527: a card with only a question to jay asked on it (a Natasha question's): jaywait, not idle", grep(&jw_patrol, "^21.jaywait.jq2.") && !grep_e(&jw_patrol, "^21.idle"), &[&jw_patrol]);
     let (c20, hjt) = (rd(&p.join("notes/tasks/20.tsv")), rd(&hj));
     t.check(
         "#335: the question taken back (pending done): the tab that wrote the action woken to see whether to close it",

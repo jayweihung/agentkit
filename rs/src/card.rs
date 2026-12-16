@@ -1742,7 +1742,9 @@ impl Card {
                 x = true;
             }
         }
-        if self.st != b"new" && now - lt - lost(lt) >= idle && !x {
+        // (#527) nothing left to do on it but a question to jay asked on it (a Natasha question's card): waiting on jay, not idle
+        let ja = nb && (1..=nc).all(|j| dn(j as i64)) && self.asks.iter().any(|&i| c.live.contains_key(&self.l(i).e));
+        if self.st != b"new" && now - lt - lost(lt) >= idle && !x && !ja {
             pz(&mut o, b"idle", fmt(lt).as_bytes(), lt, &self.ti, "很久沒有動靜".as_bytes(), b"", 0.0);
         }
         // (#335) the questions to jay it waits for, asked on it (still asked) or an action's --wait ask:<it>: "id US jaywait US
