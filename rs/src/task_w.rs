@@ -3669,6 +3669,11 @@ impl<'a> Run<'a> {
             // (#305) a 要改 read wrong: what puts it right
             m.extend_from_slice(&bb!("\n（讀錯了、其實給過：被叫醒的格重新 kit task act ", self.tn, " <行動> --wait review:", if k.len() >= 40 { k.to_vec() } else { bb!("<", k, " 的完整 sha>") }, "，審查的格再說一次「", say_cut(&k), " 給過」）"));
         }
+        // (t10v on b88faa6b) a file's sha256 passed by a channel's reviewer: kit cannot tell a ~/ci/bin script from a setup; the woken one should not read it as installable
+        let su = self.sh.approvers_of(b"setup");
+        if res == b"ok" && k.len() == 64 && !su.is_empty() && !su.iter().any(|x| who.iter().any(|w| !w.is_empty() && self.sh.addr_here(w) == self.sh.addr_here(x))) {
+            m.extend_from_slice("\n（若這是 setup：還要 setup 的審查格在 ~/reviewer 給過，setup-install 才裝）".as_bytes());
+        }
         (m, false)
     }
     /// (#275) the file sent for review K (its sent line's <machine>:<path>, this machine's) is not K now: why its 給過 is refused;

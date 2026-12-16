@@ -444,6 +444,9 @@ pub fn run(t: &mut Ctx) {
         r[0] == no && r[1].starts_with("0 任務 #2 記下行動 #6：裝 setup 700") && r[2] == no,
         &[&r.join("\n")],
     );
+    // (t10v on b88faa6b) a channel's reviewer's pass of a file's sha256: said it is not setup's; a commit's: nothing said
+    let su = ap.iter().any(|o| o.contains("記下審查：abababab 給過") && o.contains("若這是 setup：還要 setup 的審查格在 ~/reviewer 給過")) && !ap.iter().any(|o| o.contains("若這是 setup") && !o.contains("abababab"));
+    t.check("approvers= : herdr's reviewer passing a file's sha256: told setup still needs setup's reviewer in ~/reviewer (t10v)", su, &[&ap.join("\n")]);
     std::fs::remove_file(&list).unwrap();
     ap.push(both(t, "t6", &["task", "say", "5", "abcdef1234567890 給過"]));
     let ap: Vec<String> = ap.iter().flat_map(|o| o.lines()).filter(|l| l.contains("記成審查") || l.starts_with("記下審查")).map(str::to_string).collect();
