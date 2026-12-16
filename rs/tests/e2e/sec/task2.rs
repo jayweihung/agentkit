@@ -773,14 +773,14 @@ fn sh(t: &mut Ctx, x: &Tk) {
     t.cd(&tr);
     let o4 = t.kit_out(&["event", "review", &head, "ok", "--json"]);
     t.cd(&x.w);
+    let g5 = last_card(td);
     let o5 = t.kit_out(&["event", "pr", "79", "closed", "--channel", "web", "--json"]);
-    let c5 = x.card(last_card(td));
     let o6 = t.kit(&["event", "pr", "80", "ok", "--task", "99999"]);
     let o7 = t.kit_out(&["event", "pr", "80", "ok", "--json"]);
     let el = file_lines(&ce);
     let tail2: Vec<String> = el.iter().skip(el.len().saturating_sub(2)).map(|l| cut(l, &[2, 5])).collect();
     t.check(
-        "event none waiting: posted on the card it is about (--task, Task: N in the note, the commit's trailer, a card that once waited for it; who took it woken, #257), else --channel (kit office say), else null",
+        "event none waiting: posted on the card it is about (--task, Task: N in the note, the commit's trailer, a card that once waited for it; who took it woken, #257), else only kept: not red, --channel opens no card (#150 action 76)",
         jp(&o1).at("matched").is("[]")
             && jp(&o1).at("posted").is_s(&format!("card:{e}"))
             && tail2.join("\n") == "notice\t事件：ci 34f3ac7 紅（又紅了）— 沒有行動在等\nnotice\t叫醒 ci6：ci 34f3ac7 紅 沒有行動在等"
@@ -790,10 +790,9 @@ fn sh(t: &mut Ctx, x: &Tk) {
             && jp(&o4).at("posted").is_s(&format!("card:{g}"))
             && count_in(&cg_, "\tnotice\t") == 3
             && file_lines(&cg_).iter().any(|l| l.ends_with("\tnotice\t\t\t事件：pr 77 綠 — 沒有行動在等\t"))
-            && jp(&o5).at("posted").is_s("channel:web")
-            && cut(&file_lines(&c5).first().cloned().unwrap_or_default(), &[2, 6]) == "new\tweb"
-            && file_lines(&c5).iter().any(|l| l.ends_with("\treply\t\t\t事件：pr 79 closed — 沒有行動在等\t"))
-            && o6.text() == "記下事件：pr 80 綠\nkit: 沒有任務 #99999，改找別的\n  沒有行動在等，也找不到相關的任務：只記下來"
+            && jp(&o5).at("posted").null()
+            && last_card(td) == g5
+            && o6.text() == "記下事件：pr 80 綠\nkit: 沒有任務 #99999，改找別的\n  沒有行動在等，不是紅的：只記下來"
             && jp(&o7).at("posted").null(),
         &[&o1, &o2, &o3, &o4, &o5, &o6, &o7],
     );
@@ -1178,15 +1177,14 @@ fn ps(t: &mut Ctx, x: &Tk) {
     t.cd(&tr);
     let j4 = jp(&t.kit_out(&["event", "review", &head, "ok", "--json"]));
     t.cd(&x.w);
+    let g5 = last_card(td);
     let j5 = jp(&t.kit_out(&["event", "pr", "79", "closed", "--channel", "web", "--json"]));
-    let c5 = x.card(last_card(td));
     let j7 = jp(&t.kit_out(&["event", "pr", "80", "ok", "--json"]));
     let el = file_lines(&ce);
     let f4 = |i: usize| el.get(el.len().wrapping_sub(i)).and_then(|l| l.split('\t').nth(4)).unwrap_or("").to_string();
     let gl = t.read(&cg);
-    let cl = t.read(&c5);
     t.check(
-        "event none waiting: posted on the card it is about (a card that once waited, --task, Task: N in the note, the commit's trailer; who took it woken, #257), else --channel, else null",
+        "event none waiting: posted on the card it is about (a card that once waited, --task, Task: N in the note, the commit's trailer; who took it woken, #257), else only kept: not red, --channel opens no card (#150 action 76)",
         j1.at("matched").arr().is_empty()
             && j1.at("posted").is_s(&format!("card:{e}"))
             && el.len() == n0 + 2
@@ -1197,10 +1195,10 @@ fn ps(t: &mut Ctx, x: &Tk) {
             && j4.at("posted").is_s(&format!("card:{g}"))
             && gl.matches("\tnotice\t").count() == 3
             && gl.contains("\tnotice\t\t\t事件：pr 77 綠 — 沒有行動在等\t\n")
-            && j5.at("posted").is_s("channel:web")
-            && cl.contains("\treply\t\t\t事件：pr 79 closed — 沒有行動在等\t\n")
+            && j5.at("posted").null()
+            && last_card(td) == g5
             && j7.at("posted").null(),
-        &[&o3, &gl, &cl],
+        &[&o3, &gl],
     );
     // a fail no one waits for, no card, --channel (kit 0.31.6): a new card there taken by the supervisor, the note its first line, an
     // action for it; the same key again (fail, ok): that card, not a new one

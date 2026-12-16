@@ -1084,6 +1084,11 @@ impl<'a> Run<'a> {
                         self.say(bb!("  沒有行動在等：開了任務 #", self.tn, if ob.is_empty() { B::new() } else { bb!(if pl == ob { "，交給管線格 " } else { "，交給主管 " }, ob) }));
                     }
                 }
+            } else if rs != b"fail" && matches!(kd.as_slice(), b"ci" | b"scratch" | b"pr" | b"deploy") {
+                // (#150 action 76) not red, no one waits, no card it is about: nothing to do (a channel line opened a card for the supervisor)
+                if !json {
+                    self.say("  沒有行動在等，不是紅的：只記下來".into());
+                }
             } else if !ec.is_empty() {
                 if x.len() > PEND_MAX {
                     x = bb!("事件：", kd, " ", dk, " ", w, " — 沒有行動在等");
