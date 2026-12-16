@@ -4847,7 +4847,9 @@ impl<'a> Run<'a> {
     /// task_split : this tab started the card in a channel with other members: a split-work meeting is due (a splitdue line)
     fn task_split(&mut self) -> R<()> {
         self.split = B::new();
-        if self.htab.is_empty() {
+        // (#492 12/17: Natasha's questions, opened by a script with no agent, got four #nook tabs to a split meeting each, all
+        // answering 不是我的) a card no agent opened: no split meeting, it waits on its question
+        if self.htab.is_empty() || self.hagent.is_empty() {
             return Ok(());
         }
         let ch = self.chan();

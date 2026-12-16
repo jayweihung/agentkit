@@ -134,6 +134,10 @@ pub fn run(t: &mut Ctx) {
         !q1.contains("在問分工") && !q2.is_empty() && q0.is_empty() && q2b.is_empty() && sl == "reply\t分工：dev61 做前端\t1",
         &[&q1, &q2, &q0, &q2b, &sl],
     );
+    // (#492) a card a tab with no agent opens (Natasha's questions from a script): no split meeting
+    let o = at_hc(t, "t69", &["task", "new", "Natasha 問：要不要", "--channel", "split", "--json"]);
+    let nb = format!("{}", jp(&o).at("id").n() as i64);
+    t.check("task new from a tab with no agent: no split meeting due", count_in(&x.card(&nb), "\tsplitdue\t") == 0 && !o.text().contains("分工"), &[&o]);
     let g = new_id(t, &["沒人理", "--channel", "split"]);
     at(t, "t60", &["task", "take", &g]);
     let h = new_id(t, &["自己一人", "--channel", "solo"]);
