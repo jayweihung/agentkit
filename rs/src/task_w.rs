@@ -1658,11 +1658,6 @@ impl<'a> Run<'a> {
             bb!("[#", ch, " #", self.tn, "]")
         }
     }
-    /// X headed by this card's tag, once (#253 12/16: t4yj wrote 「[#nook #311] 回 t18…」 and t7bb read the tag twice)
-    fn tagged(&self, ch: &[u8], x: &[u8]) -> B {
-        let tg = self.tag(ch);
-        if x.starts_with(&tg) { x.to_vec() } else { bb!(tg, " ", x) }
-    }
     /// action K's text X in a wake: its first 20 characters, then where the whole of it is (#377: the tab has read it before)
     fn brief(&self, x: &[u8], k: &[u8]) -> B {
         let c = s(x);
@@ -3239,6 +3234,10 @@ impl<'a> Run<'a> {
             // (#492) a tab that ended is not sent to (its words went on to boss); one named with --to still is (then it says it wasn't)
             let named = !to.is_empty();
             tabs = tabs.into_iter().filter(|t| t.iter().any(|&c| !is_space(c)) && *t != self.htab && (named || !self.sh.tab_gone(t)) && seen.insert(t.clone())).collect();
+            // (#253 12/16: t4yj wrote 「[#nook #311] 回 t18…」 and t7bb read the tag twice) words headed by the card's tag: sent with it once,
+            // 【進度】／【決定】 in front too
+            let tg = bb!(self.tag(&ch), " ");
+            let tx = tx.strip_prefix(&tg[..]).map(|s| s.to_vec()).unwrap_or_else(|| tx.to_vec());
             for t in tabs.clone() {
                 let mut x = bb!(dk.1, tx);
                 if uq {
@@ -3261,13 +3260,13 @@ impl<'a> Run<'a> {
                         }
                     }
                 }
-                if self.hc_here() && self.sh.tell_tier(if uq { "now" } else { tell_tier_env() }, &t, &self.tagged(&ch, &x), Some(&key), None) {
+                if self.hc_here() && self.sh.tell_tier(if uq { "now" } else { tell_tier_env() }, &t, &bb!(self.tag(&ch), " ", x), Some(&key), None) {
                     sent.push(t);
                 } else {
                     fail = true;
                     self.warn(bb!("沒送到 ", t, "（話已經記在任務 #", self.tn, " 了）"));
                     if !uq {
-                        self.to_boss(&t, &self.tagged(&ch, &x), &key)?;
+                        self.to_boss(&t, &bb!(self.tag(&ch), " ", x), &key)?;
                         if !to.is_empty() && kind == b"reply" && !as_bash() && self.hc_here() && !self.sh.tab_gone(&t) {
                             self.owed(&t, &tx);
                         }
