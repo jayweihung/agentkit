@@ -1140,6 +1140,8 @@ impl<'a> Run<'a> {
         }
         let starts = |x: &str| text.starts_with(x.as_bytes());
         let has_ = |x: &str| index_of(&text, x.as_bytes()).is_some();
+        // (#492, 12/16 t18-win-update-window: 「做好了｜先不要」, nothing on how, for two hours) his own 做好了 button: he does something
+        let told_done = ch.iter().any(|c| c == "做好了".as_bytes());
         if ch.is_empty() && !fyi && (!stp.is_empty() || !ck.is_empty() || starts("要你做") || starts("請你")) {
             ch.push("做好了".into());
         }
@@ -1151,8 +1153,8 @@ impl<'a> Run<'a> {
         if !starts("驗收") && (has_("審自己") || has_("自己的 PR") || has_("自己的PR") || has_("自己開的 PR") || has_("自己開的PR") || wild("approve", "own") || wild("review", "own")) {
             return tl("self-review", "不能審、放行自己開的 PR 不用問站長：請別格開同一支 PR（kit task act <卡> \"重開這支 PR\" --agent <別格>），由你來審，或交給 t1h／t2 審");
         }
-        if starts("要你做") && stp.is_empty() && sy.is_empty() && pg.is_empty() && !has_("http://") && !has_("https://") {
-            return tl("usage", "「要你做」要寫怎麼做：每一步一個 --step（要打的加 --copy \"指令\"，要開的加 --open 網址或說明頁），或把連結寫在題目裡");
+        if (starts("要你做") || (told_done && ck.is_empty())) && stp.is_empty() && sy.is_empty() && pg.is_empty() && !has_("http://") && !has_("https://") {
+            return tl("usage", "「要你做」、選項有「做好了」的題要寫怎麼做：每一步一個 --step（要打的加 --copy \"指令\"，要開的加 --open 網址或說明頁），或把連結寫在題目裡");
         }
         if !fyi && bh.is_empty() && (!stp.is_empty() || !sy.is_empty() || starts("要你做")) {
             let mut x: Vec<String> = Vec::new();

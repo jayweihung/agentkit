@@ -293,10 +293,13 @@ pub fn run(t: &mut Ctx) {
     let b1 = t.kit(&["pending", "add", "--no-task", "t", "--keep", "--id", "b152a", "要你做：在 App 按一鍵授權"]);
     let rb2 = t.kit(&["pending", "add", "--no-task", "t", "--keep", "--id", "b152b", "要你做：在 App 按一鍵授權", "--step", "開 home/t2 給的連結，按同意"]).rc;
     let rb3 = t.kit(&["pending", "add", "--no-task", "t", "--keep", "--id", "b152c", "要你做：開 https://example.com/ok 按同意"]).rc;
+    // (#492) a 做好了 button of its own, nothing on how: as 要你做; with a step: posted
+    let b4 = t.kit(&["pending", "add", "--no-task", "t", "--keep", "--id", "b152d", "讓主機的更新只在週日重開", "--choice", "做好了", "--choice", "先不要"]);
+    let rb5 = t.kit(&["pending", "add", "--no-task", "t", "--keep", "--id", "b152e", "讓主機的更新只在週日重開", "--choice", "做好了", "--choice", "先不要", "--step", "在主機上點兩下桌面的 week.ps1，跳出管理員視窗按是"]).rc;
     t.check(
-        "pending add 要你做 with no way to do it (no --step, --say, page or link): refused, says how; with a step or a link: posted (#152: 在 App 按一鍵 was a link and a page)",
-        b1.rc != 0 && b1.has("要寫怎麼做") && !gp.join("b152a").exists() && rb2 == 0 && rb3 == 0,
-        &[&b1, &rb2, &rb3],
+        "pending add 要你做, or its own 做好了 button, with no way to do it (no --step, --say, page or link): refused, says how; with a step or a link: posted (#152: 在 App 按一鍵 was a link and a page; #492)",
+        b1.rc != 0 && b1.has("要寫怎麼做") && !gp.join("b152a").exists() && rb2 == 0 && rb3 == 0 && b4.rc != 0 && b4.has("要寫怎麼做") && !gp.join("b152d").exists() && rb5 == 0,
+        &[&b1, &rb2, &rb3, &b4, &rb5],
     );
     let h1 = t.kit(&["pending", "add", "--no-task", "t", "--keep", "--id", "h248a", "要你做：建金鑰", "--step", "開 home 終端機", "--copy", "kit key link", "--step", "瀏覽器按同意", "--step", "60 秒內把那行貼回"]);
     let rh2 = t.kit(&["pending", "add", "--no-task", "t", "--keep", "--id", "h248b", "要你做：授權交易測試", "--step", "打開這個網址按同意", "--open", "https://example.test/ok"]).rc;
