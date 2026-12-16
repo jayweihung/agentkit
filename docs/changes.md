@@ -6,6 +6,7 @@
 
 ## 下一版（還沒出版）
 
+- `kit task say`：話本身已經以這張卡的 `[#頻道 #N]` 開頭時不再加一次（#253：收到的是「[#nook #311] [#nook #311] 回 t18…」）。
 - 拿掉 `tests/run.ps1`：Windows 的 CI 直接跑編好的測試 runner（`e2e.exe`），這支沒人用了；README 的測試段改成只寫 `cargo test --test e2e` 和 `e2e.exe`（#372）。
 - 核准清單：整份檔的 sha256（64 碼）除了 setup 的審查格，這張卡頻道的審查格說給過也算；`~/ci/bin` 的 CI 腳本照 ci-first 由頻道的審查格審（之前一律當 setup，t1h 審 app-ci 不記，#492）。setup 照舊由 setup-install 只認 setup 的審查格。
 - `kit pending add`：自己給了「做好了」選項（要站長動手做）卻沒寫怎麼做（沒有 `--step`、`--say`、說明頁、連結，也沒有 `--check`）的題擋下，跟「要你做」開頭的一樣（#492：一題只寫要他改 7 個 Windows 設定，掛了兩小時）。

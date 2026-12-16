@@ -1658,6 +1658,11 @@ impl<'a> Run<'a> {
             bb!("[#", ch, " #", self.tn, "]")
         }
     }
+    /// X headed by this card's tag, once (#253 12/16: t4yj wrote 「[#nook #311] 回 t18…」 and t7bb read the tag twice)
+    fn tagged(&self, ch: &[u8], x: &[u8]) -> B {
+        let tg = self.tag(ch);
+        if x.starts_with(&tg) { x.to_vec() } else { bb!(tg, " ", x) }
+    }
     /// action K's text X in a wake: its first 20 characters, then where the whole of it is (#377: the tab has read it before)
     fn brief(&self, x: &[u8], k: &[u8]) -> B {
         let c = s(x);
@@ -3256,13 +3261,13 @@ impl<'a> Run<'a> {
                         }
                     }
                 }
-                if self.hc_here() && self.sh.tell_tier(if uq { "now" } else { tell_tier_env() }, &t, &bb!(self.tag(&ch), " ", x), Some(&key), None) {
+                if self.hc_here() && self.sh.tell_tier(if uq { "now" } else { tell_tier_env() }, &t, &self.tagged(&ch, &x), Some(&key), None) {
                     sent.push(t);
                 } else {
                     fail = true;
                     self.warn(bb!("沒送到 ", t, "（話已經記在任務 #", self.tn, " 了）"));
                     if !uq {
-                        self.to_boss(&t, &bb!(self.tag(&ch), " ", x), &key)?;
+                        self.to_boss(&t, &self.tagged(&ch, &x), &key)?;
                         if !to.is_empty() && kind == b"reply" && !as_bash() && self.hc_here() && !self.sh.tab_gone(&t) {
                             self.owed(&t, &tx);
                         }

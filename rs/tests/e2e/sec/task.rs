@@ -383,6 +383,13 @@ fn sh(t: &mut Ctx, x: &Tk) {
     t.hc_off();
     let l = t.hc_log();
     t.check("task say: the same words twice: two keys, both sent", l.iter().filter(|x| x.contains(" t7 [#my-repo #1] 站長問：再一次（")).count() == 2 && keys5(&l) == 2, &[&l.join("\n")]);
+    // (#253) words already headed by the card's tag: sent with it once
+    x.log_clear();
+    t.hc_on();
+    tt(t, "t8", &["say", "1", "[#my-repo #1] 回 t7：好"]);
+    t.hc_off();
+    let l = t.hc_log();
+    t.check("task say: words already headed by [#channel #N]: the tag once", l.iter().any(|x| x.contains(" [#my-repo #1] 回 t7：好")) && !l.iter().any(|x| x.contains("[#my-repo #1] [#my-repo #1]")), &[&l.join("\n")]);
     // ---------- actions on a task, woken when what they wait for is done (kit 0.25.0, kit api 1.30) ----------
     let o1 = tko(t, &["act", "1", "寫測試", "--agent", "qa", "--json"]);
     let o2 = tt(t, "t7", &["act", "1", "改程式"]);
