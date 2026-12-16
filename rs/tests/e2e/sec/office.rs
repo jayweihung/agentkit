@@ -1343,18 +1343,22 @@ fn unix(t: &mut Ctx) {
     t.w(&bf(5), format!("{o}\tnew\t\t\t接了又放\tweb\n{o}\ttake\tdev\tt7\t\t\n{o}\toff\tdev\tt7\t\t\n"));
     t.w(&bf(6), format!("{o}\tnew\t\t\t派了行動\tweb\n{o}\tact\tdev\tt7\t做一\t|home/t1d\n")); // (#198: an open action given to a tab, a goal card: someone has it)
     t.w(&bf(7), format!("{o}\tnew\t\t\t目標卡\tweb\n{o}\tset\tdev\tt7\tt2|1|x|y\tgoalcard\n"));
+    // (#150 action 83) nothing on it but a question to jay still asked (a Natasha question's card): waiting on jay; its question gone: untaken
+    t.w(&bf(8), format!("{o}\tnew\t\t\t站長的題\tweb\n{o}\task\t\thome/natasha\t要你決定\tq8\n"));
+    t.w(&bf(9), format!("{o}\tnew\t\t\t題收了\tweb\n{o}\task\t\thome/natasha\t要你決定\tq9\n"));
     t.w(&lg, "");
     let ba = At { cwd: &bw, conf: &bc };
+    ok(t, ba, &["pending", "add", "--no-task", "t", "--keep", "--id", "q8", "要你決定"]);
     let b1 = okh(t, ba, &fhc, &["office", "patrol"]);
     let b2 = okh(t, ba, &fhc, &["office", "patrol"]);
     let log = cat(t, &lg);
     let i1 = b1.text().find("任務 #1 5 小時前開的，沒人接：交給 boss");
     t.check(
-        "office patrol: cards no tab took 4 hours after opened (one let go too): the supervisor takes them, told over hc; taken, an hour old, done: not; again: not twice",
+        "office patrol: cards no tab took 4 hours after opened (one let go too, one whose question to jay is gone): the supervisor takes them, told over hc; taken, an hour old, done, only a question to jay still asked (#150 action 83): not; again: not twice",
         i1.is_some_and(|i| b1.text()[i..].contains("任務 #5 5 小時前開的，沒人接：交給 boss"))
             && !b2.has("沒人接")
-            && [1, 5].iter().all(|n| cnt(&bf(*n), "\ttake\tboss\tt3\t") == 1)
-            && [2, 3, 4].iter().all(|n| cnt(&bf(*n), "\ttake\tboss") == 0)
+            && [1, 5, 9].iter().all(|n| cnt(&bf(*n), "\ttake\tboss\tt3\t") == 1)
+            && [2, 3, 4, 8].iter().all(|n| cnt(&bf(*n), "\ttake\tboss") == 0)
             && log.lines().any(|x| x.find("t3 ").is_some_and(|i| x[i..].contains("巡邏：這張卡 5 小時前開的，到現在都沒有人接，交給主管接"))),
         &[&b1, &b2, &log],
     );

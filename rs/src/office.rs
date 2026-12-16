@@ -1217,11 +1217,15 @@ pub fn scan(what: &str) -> Option<B> {
         "take" => {
             let age = std::env::var("KIT_TAKE_AGE").ok().filter(|v| !v.is_empty()).map_or(14400.0, |v| num(v.as_bytes()));
             let mut v: Vec<(f64, B)> = Vec::new();
+            // (#150 action 83: #536, a Natasha question's card with nothing on it but her question to jay, handed to the supervisor
+            // after 4 hours) as #527's jaywait: no open action, a question to jay asked on it still asked: waiting on jay, not untaken
+            let nb = std::env::var_os("KIT_RS_AS_BASH").is_none_or(|v| v.is_empty());
+            let live = if nb { k.ctx().live } else { HashMap::new() };
             for (id, d) in cards_glob(&k, b'0'..=b'9') {
                 if !sh::digits(&id) {
                     continue;
                 }
-                let (mut s, mut dn, mut gc, mut kk): (B, bool, bool, i64) = (B::new(), false, false, 0);
+                let (mut s, mut dn, mut gc, mut kk, mut ja): (B, bool, bool, i64, bool) = (B::new(), false, false, 0, false);
                 let mut on: std::collections::HashSet<B> = Default::default();
                 let mut ag: HashMap<String, bool> = HashMap::new();
                 for l in lines(&d) {
@@ -1262,8 +1266,11 @@ pub fn scan(what: &str) -> Option<B> {
                     if kd == b"set" && fi(&f, 6) == b"goalcard" {
                         gc = true;
                     }
+                    if kd == b"ask" && live.contains_key(fi(&f, 6)) {
+                        ja = true;
+                    }
                 }
-                if on.is_empty() && !ag.values().any(|&x| x) && !dn && !gc && !s.is_empty() && k.now - num(&s) >= age {
+                if on.is_empty() && !ag.values().any(|&x| x) && !(ja && ag.is_empty()) && !dn && !gc && !s.is_empty() && k.now - num(&s) >= age {
                     v.push((num(&id), [&id[..], b"\t", &s, b"\n"].concat()));
                 }
             }
