@@ -1,5 +1,5 @@
 //! kit's end-to-end tests, in sections (the names tests/sections.txt uses), each rs/tests/e2e/sec/<name>.rs (its pub fn
-//! run(&mut Ctx); build.rs lists them: adding one is adding its file). tests/run.sh and tests/run.ps1 build and run it. Its
+//! run(&mut Ctx); build.rs lists them: adding one is adding its file). CI runs it (cargo test, or the built e2e.exe on Windows). Its
 //! output is what CI reads: a line a section as it ends, each section's lines with [name] in front (FAIL: [name] ...), the
 //! slowest, and last "kit: N passed, M failed" ("kit.ps1: ..." on Windows).
 //!   cargo test --release --test e2e -- [<section>...] [-j N] [--list] [--steps] [--keep] [--changed [<base>]]
@@ -27,7 +27,7 @@ use std::sync::Mutex;
 use std::time::Instant;
 
 const LABEL: &str = if cfg!(windows) { "kit.ps1" } else { "kit" };
-// the slowest first (measured: tests/run.sh's and tests/run.ps1's lists), so the run is not left waiting on one started last
+// the slowest first (measured), so the run is not left waiting on one started last
 const SLOW: &str = if cfg!(windows) {
     "task2 task basics plugins dir office review task3 hook list-json mcp tools context push-direct collect only-kit push signed push-auto tell authoring place agents"
 } else {
@@ -296,7 +296,7 @@ fn copy_pre(from: &Path, to: &Path, s: &str) {
 }
 
 /// KEEP (#314, tests/run.sh's): the sections that passed on this very code (git tree, the kit-rs's bytes, pwsh or not) in the last day, under
-/// ~/.cache/kit-tests: not run again. Not with uncommitted changes, nor KIT_TEST_KEEP=off; not on Windows (run.ps1 has none)
+/// ~/.cache/kit-tests: not run again. Not with uncommitted changes, nor KIT_TEST_KEEP=off; not on Windows
 fn keep_dir(repo: &Path, kit_rs: &Path) -> Option<PathBuf> {
     if cfg!(windows) || std::env::var_os("KIT_TEST_KEEP").is_some_and(|v| v == "off") {
         return None;

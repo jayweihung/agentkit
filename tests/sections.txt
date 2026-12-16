@@ -1,4 +1,4 @@
-# Which test sections cover which change: the test runner's --changed (rs/tests/e2e) and tests/run.ps1 -Changed read this (each suite runs
+# Which test sections cover which change: the test runner's --changed (rs/tests/e2e) reads this (each suite runs
 # the sections of these names it has). A changed file, or a changed function of unix/kit, that no
 # line here names runs every section, so only what is used by one family of commands alone is listed (helpers shared
 # with kit sync and the rest are not: a change there runs everything).
@@ -27,7 +27,7 @@ rs-uni : tests/gold/rs-uni/*
 rs-gen : tests/gold/rs-gen/*
 rs-run : tests/gold/rs-run/*
 # A file of rs/ no other module uses (only main.rs hands its command over; the frozen section checks that): its own sections. On
-# Windows every other file of rs/ runs every section (run.ps1 passes rs/* over: kit-rs.exe does all of kit there)
+# Windows every other file of rs/ runs every section (the runner passes rs/* over: kit-rs.exe does all of kit there)
 hold sync-why rs-sec : rs/src/hold.rs
 note context codex task task2 hook : rs/src/note.rs
 install hook signed versions rs-sec win-same-d2b win-install : rs/src/self_up.rs

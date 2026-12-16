@@ -23,7 +23,7 @@ pub fn run(t: &mut Ctx) {
         t.check("no $var directly before non-ASCII (bash 3.2 reads it as part of the name)", files.is_empty(), &[&files.join(" ")]);
         return;
     }
-    let nobom: Vec<&str> = ["windows/kit.ps1", "windows/install.ps1", "tests/run.ps1"]
+    let nobom: Vec<&str> = ["windows/kit.ps1", "windows/install.ps1"]
         .into_iter()
         .filter(|f| std::fs::read(r.join(f)).is_ok_and(|b| !b.starts_with(b"\xef\xbb\xbf")))
         .collect();

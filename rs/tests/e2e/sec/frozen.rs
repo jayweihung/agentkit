@@ -37,7 +37,7 @@ pub fn run(t: &mut Ctx) {
     t.check("unix/kit: only KIT_NEEDS_RS=1, not a program", code == ["KIT_NEEDS_RS=1"] && !x, &[&code.join("\n")]);
     let sec = t.read(&r.join("tests/sections.txt"));
     // ---------- tests/sections.txt: every line has its " : " (one left as "x :", its patterns on the next line: run.sh lost their
-    // sections, run.ps1 -Changed stopped) ----------
+    // sections) ----------
     let bad: Vec<String> = sec
         .lines()
         .enumerate()

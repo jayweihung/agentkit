@@ -1,4 +1,4 @@
-//! --changed [BASE]: the sections that test what changed since BASE (tests/run.sh's and tests/run.ps1's, one code for both):
+//! --changed [BASE]: the sections that test what changed since BASE (one code for Linux, Mac and Windows):
 //! one key per changed file (uncommitted and untracked ones too), per changed function in unix/kit and windows/kit.ps1
 //! ("FILE:" for code outside one), each looked up in tests/sections.txt. A file no line names, or what every section runs on
 //! (run.*, sections.txt, the runner's own files): every section.
@@ -75,16 +75,12 @@ pub fn sections(repo: &Path, base: Option<&str>, all: &[String]) -> Result<Vec<S
         }
     };
     let mut every = String::new();
-    let other = if win { "tests/run.sh" } else { "tests/run.ps1" };
     for k in &keys {
         if let Some(s) = k.strip_prefix("rs/tests/e2e/sec/").and_then(|x| x.strip_suffix(".rs")).filter(|s| !s.contains('/')) {
             add(&mut pick, &s.replace('_', "-"), k);
             continue;
         }
-        if k == other {
-            continue; // (the other OS's)
-        }
-        if k.ends_with(':') || k.starts_with("rs/tests/e2e/") || ["tests/sections.txt", "tests/run.sh", "tests/run.ps1"].iter().any(|x| k == x) {
+        if k.ends_with(':') || k.starts_with("rs/tests/e2e/") || k == "tests/sections.txt" {
             if every.is_empty() {
                 every = k.clone();
             }
