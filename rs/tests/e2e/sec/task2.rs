@@ -830,6 +830,17 @@ fn sh(t: &mut Ctx, x: &Tk) {
             && j.at("proof").s().starts_with("CI 9a9a9a9 綠 "),
         &[&o1, &o2, &o3, &out, &l.join("\n")],
     );
+    // (#150 action 79) that card done, matched again by its mark (not named): kept only, the supervisor not woken
+    x.log_clear();
+    t.hc_on();
+    let o4 = t.kit(&["event", "ci", "9a9a9a9", "cancel", "--note", "取消了"]);
+    t.hc_off();
+    let l = t.hc_log();
+    t.check(
+        "event none waiting on a done card matched by its mark: kept only, no one woken",
+        o4.has(&format!("任務 #{c} 已經做完了：只記下來，不叫醒")) && !l.iter().any(|x| x.contains(" t3 ")),
+        &[&o4, &l.join("\n")],
+    );
     // ci progress (queued, running, merged): kept on the wait, not met, no one woken; on:<name> (kit 0.31.2, kit api 1.40)
     let h = new_id(t, &["進度", "--channel", "my-repo"]);
     let ch = x.card(&h);

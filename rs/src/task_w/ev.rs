@@ -1029,10 +1029,18 @@ impl<'a> Run<'a> {
                 if !json {
                     self.say(bb!("  沒有行動在等：記在任務 #", id));
                 }
+                // (#150 action 79: a dev/ PR's stale event, matched to #531 the supervisor had closed, woke it again) a done card
+                // matched by its marks, not named (--task, #N in the note): kept only
+                let named = [tk.clone(), task_in(&note)].iter().any(|c| digits(c) && c.len() <= 9 && n(n10(c)) == id);
                 match self.event_close()? {
                     Some(ecp) => {
                         if !json {
                             self.say(bb!("  任務 #", id, " 收了：", ecp));
+                        }
+                    }
+                    None if !named && card_done(&self.data()) => {
+                        if !json {
+                            self.say(bb!("  任務 #", id, " 已經做完了：只記下來，不叫醒"));
                         }
                     }
                     None => self.event_wake(&note, &kd, &rs, &wkey, &dk, &w, et)?,
