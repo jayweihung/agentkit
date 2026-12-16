@@ -1155,6 +1155,7 @@ fn reset_at(rt: &[u8], since: i64) -> Option<i64> {
 }
 
 /// "dec 16, 2pm ..." (lower case): (12, 16); no month first: None
+#[cfg(unix)]
 fn month_day(lo: &[u8]) -> Option<(i64, i64)> {
     const MON: [&[u8]; 12] = [b"jan ", b"feb ", b"mar ", b"apr ", b"may ", b"jun ", b"jul ", b"aug ", b"sep ", b"oct ", b"nov ", b"dec "];
     let mo = MON.iter().position(|x| lo.starts_with(x))?;
@@ -1165,6 +1166,7 @@ fn month_day(lo: &[u8]) -> Option<(i64, i64)> {
 }
 
 /// days since 1970-01-01 of Y-M-D (proleptic Gregorian)
+#[cfg(unix)]
 fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
     let y = if m <= 2 { y - 1 } else { y };
     let era = y.div_euclid(400);
@@ -1174,6 +1176,7 @@ fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
 }
 
 /// the year of a day since 1970-01-01
+#[cfg(unix)]
 fn civil_year(z: i64) -> i64 {
     let z = z + 719468;
     let era = z.div_euclid(146097);
@@ -2328,6 +2331,7 @@ fn chan_lead(r: &Run, ch: &[u8]) -> B {
 #[cfg(test)]
 mod t {
     #[test]
+    #[cfg(unix)]
     fn a_weekly_limit_resets_on_its_day() {
         // 2026-12-15 06:49 Taipei (22:49 UTC the 14th); the weekly limit's "Dec 16, 2pm (UTC)": 2026-12-16 14:00 UTC
         let since = 1797288594;
