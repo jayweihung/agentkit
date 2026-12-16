@@ -436,6 +436,12 @@ pub fn run(t: &mut Ctx) {
     as_(t, "KIT_TAB", "t3", &["task", "new", "單 6", "--channel", "qt-app"]);
     as_(t, "KIT_TAB", "t3", &["task", "act", "6", "送審", "--wait", &format!("review:dddddd1234{}", "0".repeat(30))]);
     ap.push(both(t, "t8", &["task", "say", "6", "dddddd1234000000 給過"]));
+    // (#492: #480 act 45) 「要審：…」 given the reviewer with --wait review: a review asked, as 「審…」: the wait dropped, its verdict taken
+    let we = format!("review:eeeeee1234{}", "0".repeat(30));
+    as_(t, "KIT_TAB", "t3", &["task", "new", "單 7", "--channel", "qt-app"]);
+    as_(t, "KIT_TAB", "t3", &["task", "act", "7", "送審", "--wait", &we]);
+    as_(t, "KIT_TAB", "t3", &["task", "act", "7", "要審：eeeeee1234 這份", "--agent", "t8", "--wait", &we]);
+    ap.push(both(t, "t8", &["task", "say", "7", "eeeeee1234000000 要改：少一個測試"]));
     // a root cell only gets what needs root (#385)
     let r = [k3(t, &["task", "act", "2", "看 log", "--agent", "t5"]), k3(t, &["task", "act", "2", "裝 setup 700", "--agent", "t5"]), k3(t, &["task", "act", "2", "4", "--agent", "t5"])];
     let no = "1 kit: t5 是 root 格，只接要 root 的事（裝 setup、放 ok/、approved/ 的放行檔）：這件不用 root 就給頻道裡管它的格；真的要 root，文字裡寫「要 root：為什麼」";
@@ -464,6 +470,7 @@ pub fn run(t: &mut Ctx) {
         "沒記成審查：m1/t7 在行動 1 說過要改，還沒收掉：要它自己說給過".into(),
         "記下審查：bbbbbb12 給過 → 叫醒 t3（行動 1）".into(),
         "記下審查：dddddd12 給過 → 叫醒 t3（行動 1）".into(),
+        "記下審查：eeeeee12 要改 → 叫醒 t3（行動 1）".into(),
         format!("沒記成審查：讀不到核准清單 {}，也沒有上次的副本：等讀得到再說一次「abcdef1234567890 給過」", list.display()),
     ];
     t.check("approvers= : who may approve what; not the author's role, not over another's 要改, never server-root (#385); not who a 審 is given to (#492)", ap == want, &[&ap.join("\n")]);

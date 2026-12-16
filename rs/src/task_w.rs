@@ -158,7 +158,8 @@ pub(crate) fn as_bash() -> bool {
 }
 /// an action's words that ask for a review: 審… or 再審…
 fn review_ask(x: &[u8]) -> bool {
-    ["審", "再審"].iter().any(|w| x.starts_with(w.as_bytes()))
+    // (#492: #480 act 45 「要審：…」 was not one, waited for its own verdict, never told, its 要改 not taken)
+    ["審", "再審", "要審", "請審", "重審"].iter().any(|w| x.starts_with(w.as_bytes()))
 }
 fn cell_same(a: &[u8], b: &[u8]) -> bool {
     let cut = |x: &[u8]| -> B { after_slash(x).to_vec() };
@@ -4303,9 +4304,7 @@ impl<'a> Run<'a> {
         // (#363, not KIT_RS_AS_BASH) another cell's, waiting for nothing: told now (it was only on the card, seen when that cell
         // looked); no line of its own: the act line says whose
         let mut tell = B::new();
-        // (#492) waiting for a review of a sha its own text names: that review is this cell's job, told now (12/17 #480 act 45 sat an hour)
-        let own_rv = self.wkind == b"review" && self.wkey.len() >= 8 && index_of(&tx, &self.wkey[..8]).is_some();
-        if !as_bash() && !to.is_empty() && !self.told && (self.wt.is_empty() || own_rv) && !cell_same(&to, &self.htab) && to != self.hagent && k.iter().all(|v| self.act_done(*v)) {
+        if !as_bash() && !to.is_empty() && !self.told && self.wt.is_empty() && !cell_same(&to, &self.htab) && to != self.hagent && k.iter().all(|v| self.act_done(*v)) {
             let ch = self.chan();
             self.wake1(&to, b"", b"", &bb!(self.tag(&ch), " 行動 #", n(nk + 1), " 派給你了：", tx), &bb!("task:", self.tn, ":act:", n(nk + 1)))?;
             tell = if self.wok { bb!("（送給 ", self.wtab, "）") } else { "（沒送到）".into() };
