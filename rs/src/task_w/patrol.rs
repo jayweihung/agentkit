@@ -1111,7 +1111,7 @@ fn limit_screen(t: &[u8]) -> Option<B> {
 }
 
 /// (#348) "2am (UTC)", "10:30pm (Asia/Taipei)", "10am" (no zone: here's): the first such time at or after SINCE; None: no time in it
-/// shortcut: a day in it (Dec 13) is not read, the next such time is taken; a summer-time change between is not either
+/// a day in it (Dec 13, 2pm): that day (#516); shortcut: a summer-time change between is not read
 #[cfg(unix)]
 fn reset_at(rt: &[u8], since: i64) -> Option<i64> {
     let lo = rt.to_ascii_lowercase();
@@ -1140,11 +1140,48 @@ fn reset_at(rt: &[u8], since: i64) -> Option<i64> {
     let (h, m) = hm?;
     let z = rt.iter().position(|&c| c == b'(').and_then(|a| rt[a + 1..].iter().position(|&c| c == b')').map(|e| rt[a + 1..a + 1 + e].to_vec()));
     let off = tz_off(z.as_deref());
+    // (#516) a day first ("Dec 16, 2pm": a weekly limit): that day, else the stall looked over at the next 2pm
+    if let Some((mo, d)) = month_day(&lo) {
+        let y = civil_year((since + off).div_euclid(86400));
+        let at = |y: i64| days_from_civil(y, mo, d) * 86400 + h * 3600 + m * 60 - off;
+        let t = at(y);
+        return Some(if t < since - 180 * 86400 { at(y + 1) } else { t });
+    }
     let mut t = (since + off).div_euclid(86400) * 86400 + h * 3600 + m * 60 - off;
     if t < since {
         t += 86400;
     }
     Some(t)
+}
+
+/// "dec 16, 2pm ..." (lower case): (12, 16); no month first: None
+fn month_day(lo: &[u8]) -> Option<(i64, i64)> {
+    const MON: [&[u8]; 12] = [b"jan ", b"feb ", b"mar ", b"apr ", b"may ", b"jun ", b"jul ", b"aug ", b"sep ", b"oct ", b"nov ", b"dec "];
+    let mo = MON.iter().position(|x| lo.starts_with(x))?;
+    let r = &lo[4..];
+    let n = r.iter().take_while(|c| c.is_ascii_digit()).count();
+    let d = n10(&r[..n]);
+    ((1..=2).contains(&n) && (1..=31).contains(&d)).then_some((mo as i64 + 1, d))
+}
+
+/// days since 1970-01-01 of Y-M-D (proleptic Gregorian)
+fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
+    let y = if m <= 2 { y - 1 } else { y };
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let doy = (153 * (m + if m > 2 { -3 } else { 9 }) + 2) / 5 + d - 1;
+    era * 146097 + (yoe * 365 + yoe / 4 - yoe / 100 + doy) - 719468
+}
+
+/// the year of a day since 1970-01-01
+fn civil_year(z: i64) -> i64 {
+    let z = z + 719468;
+    let era = z.div_euclid(146097);
+    let doe = z - era * 146097;
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    yoe + era * 400 + if mp >= 10 { 1 } else { 0 }
 }
 
 /// a zone's offset from UTC now, in seconds (date +%z with TZ=ZONE; none, or a zone date does not read: here's)
@@ -2290,6 +2327,17 @@ fn chan_lead(r: &Run, ch: &[u8]) -> B {
 
 #[cfg(test)]
 mod t {
+    #[test]
+    fn a_weekly_limit_resets_on_its_day() {
+        // 2026-12-15 06:49 Taipei (22:49 UTC the 14th); the weekly limit's "Dec 16, 2pm (UTC)": 2026-12-16 14:00 UTC
+        let since = 1797288594;
+        assert_eq!(super::reset_at(b"Dec 16, 2pm (UTC)", since), Some(1797429600));
+        assert_eq!(super::reset_at(b"2pm (UTC)", since), Some(1797256800 + 86400));
+        // a day in January seen in December: next year's
+        assert_eq!(super::reset_at(b"Jan 2, 1am (UTC)", since), Some(1798851600));
+        assert_eq!(super::days_from_civil(1970, 1, 1), 0);
+        assert_eq!(super::civil_year(super::days_from_civil(2026, 12, 31)), 2026);
+    }
     use super::*;
     #[test]
     fn a_running_cells_deleted_folder_is_made_again() {
