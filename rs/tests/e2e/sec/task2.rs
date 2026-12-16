@@ -841,6 +841,18 @@ fn sh(t: &mut Ctx, x: &Tk) {
         o4.has(&format!("任務 #{c} 已經做完了：只記下來，不叫醒")) && !l.iter().any(|x| x.contains(" t3 ")),
         &[&o4, &l.join("\n")],
     );
+    // a red on it: news, the supervisor woken as before (t1h; past the 2 hours a wake is said once)
+    shift_times(&x.card(&c), -7300);
+    x.log_clear();
+    t.hc_on();
+    let o5 = t.kit(&["event", "ci", "9a9a9a9", "fail", "--note", "又紅了"]);
+    t.hc_off();
+    let l = t.hc_log();
+    t.check(
+        "event none waiting on a done card matched by its mark, red: the supervisor woken",
+        !o5.has("已經做完了") && l.iter().any(|x| x.contains(&format!(" t3 [#web #{c}] 事件：ci 9a9a9a9"))),
+        &[&o5, &l.join("\n")],
+    );
     // ci progress (queued, running, merged): kept on the wait, not met, no one woken; on:<name> (kit 0.31.2, kit api 1.40)
     let h = new_id(t, &["進度", "--channel", "my-repo"]);
     let ch = x.card(&h);

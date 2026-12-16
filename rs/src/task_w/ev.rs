@@ -1030,7 +1030,7 @@ impl<'a> Run<'a> {
                     self.say(bb!("  沒有行動在等：記在任務 #", id));
                 }
                 // (#150 action 79: a dev/ PR's stale event, matched to #531 the supervisor had closed, woke it again) a done card
-                // matched by its marks, not named (--task, #N in the note): kept only
+                // matched by its marks, not named (--task, #N in the note): kept only; a red is news, told as before (t1h)
                 let named = [tk.clone(), task_in(&note)].iter().any(|c| digits(c) && c.len() <= 9 && n(n10(c)) == id);
                 match self.event_close()? {
                     Some(ecp) => {
@@ -1038,7 +1038,7 @@ impl<'a> Run<'a> {
                             self.say(bb!("  任務 #", id, " 收了：", ecp));
                         }
                     }
-                    None if !named && card_done(&self.data()) => {
+                    None if !named && rs != b"fail" && card_done(&self.data()) => {
                         if !json {
                             self.say(bb!("  任務 #", id, " 已經做完了：只記下來，不叫醒"));
                         }
