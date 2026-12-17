@@ -659,8 +659,14 @@ pub fn main(args: &[B]) -> i32 {
             }
         }
         // the task (--task, else the tab's) gets it too
-        let tn: B = match tn_given {
+        // (#492) a note that starts 「#N」 or 「[#chan #N]」 is about card N, not the card the tab took last (home/t1d's #430 and
+        // #480 notes all went to #537); a number with no card here (a PR's): the tab's, as before
+        let lead = lead_card(&text);
+        let lead_ok = !lead.is_empty() && (far || std::fs::metadata(st.kit.task_dir().join(format!("{}.tsv", s(&lead)))).is_ok_and(|m| m.len() > 0));
+        let given = tn_given.is_some();
+        let mut tn: B = match tn_given {
             Some(t) => t,
+            None if lead_ok && !far => lead.clone(),
             None if st.htab.is_empty() => B::new(),
             None => {
                 let t = if far_tab(&st.htab) { env("KIT_TAB_TASK") } else { st.sh.tab_get(&st.htab, b"task") };
@@ -675,7 +681,10 @@ pub fn main(args: &[B]) -> i32 {
         if far {
             // the cards on another machine: the note goes there (#152), its own checks there
             let x: B = text.iter().map(|&c| if c == b'\n' { b' ' } else { c }).collect();
-            if !tn.is_empty() && !crate::task_w::far::far_note(&st.sh, &tn, &x) {
+            // (#492) far: whether card N is there is known only there; not there, the tab's
+            if lead_ok && !given && crate::task_w::far::far_note(&st.sh, &lead, &x) {
+                tn = lead.clone();
+            } else if !tn.is_empty() && !crate::task_w::far::far_note(&st.sh, &tn, &x) {
                 put(true, &cat(&["kit: 進度沒記到任務 #".as_bytes(), &tn, " 上（放卡片那台）\n".as_bytes()]));
             }
         } else if !tn.is_empty() {
@@ -705,4 +714,14 @@ pub fn main(args: &[B]) -> i32 {
         }
         0
     }
+}
+
+/// (#492) the card a note starts with: 「#N…」 or 「[#chan #N] …」 (N 1–5 digits), else ""
+fn lead_card(t: &[u8]) -> B {
+    let t = t.trim_ascii_start();
+    let head = if t.starts_with(b"[") { t.iter().position(|&c| c == b']').map_or(&b""[..], |e| &t[..e]) } else { t };
+    let h = if t.starts_with(b"[") { head.iter().rposition(|&c| c == b'#') } else { head.first().filter(|&&c| c == b'#').map(|_| 0) };
+    let Some(h) = h else { return B::new() };
+    let d: B = head[h + 1..].iter().take_while(|c| c.is_ascii_digit()).copied().collect();
+    if (1..=5).contains(&d.len()) { d } else { B::new() }
 }
