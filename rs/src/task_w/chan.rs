@@ -87,7 +87,7 @@ fn reply(r: &mut Run, nm: &[u8], p2: &[u8], w3: &[u8]) -> R<()> {
     Ok(())
 }
 
-pub const CUSE: &str = "用法：kit channel list [--agent agent] [--json] | kit channel set <頻道> [--repo repo]... [--agent agent]... [--lead agent] [--json] | kit channel set <舊頻道> --to <併進的頻道> [--json] | kit channel join|leave <頻道> --agent agent... [--json] | kit channel say <頻道> \"一句話\" [--file 路徑]... [--for 格子] [--json] | kit channel reply <頻道> <訊息編號> \"回答\" [--json] | kit channel show <頻道> [--limit 則數] [--json]";
+pub const CUSE: &str = "用法：kit channel list [--agent agent] [--json] | kit channel set <頻道> [--repo repo]... [--agent agent]... [--lead agent] [--parent 上層頻道|-] [--json] | kit channel set <舊頻道> --to <併進的頻道> [--json] | kit channel join|leave <頻道> --agent agent... [--json] | kit channel say <頻道> \"一句話\" [--file 路徑]... [--for 格子] [--json] | kit channel reply <頻道> <訊息編號> \"回答\" [--json] | kit channel show <頻道> [--limit 則數] [--json]";
 fn cusage<T>() -> R<T> {
     die("usage", CUSE.as_bytes().to_vec())
 }
@@ -142,7 +142,7 @@ fn chan_cmd(r: &mut Run, sub: &[u8], args: &[B]) -> R<()> {
     let (mut nm, mut w2) = (B::new(), B::new());
     let (mut rp, mut ag, mut ld, mut fl, mut fo) = (B::new(), B::new(), B::new(), B::new(), B::new());
     let (mut ra, mut lg) = (false, false);
-    let mut to: Option<B> = None;
+    let (mut to, mut pa): (Option<B>, Option<B>) = (None, None);
     let who_ok = |x: &[u8]| Run::task_who(x);
     let mut i = 0;
     while i < args.len() {
@@ -204,6 +204,15 @@ fn chan_cmd(r: &mut Run, sub: &[u8], args: &[B]) -> R<()> {
                     i += 1;
                     continue;
                 }
+                (b"set", b"--parent") => {
+                    let x = next.unwrap_or_default();
+                    if args.get(i).is_none() || !(valid_name(&x) || x == b"-") {
+                        return die("usage", bb!("--parent 只能是頻道名稱（- 是拿掉）：", x));
+                    }
+                    pa = Some(x);
+                    i += 1;
+                    continue;
+                }
                 (b"set", b"--lead") => {
                     let x = next.unwrap_or_default();
                     if args.get(i).is_none() || !who_ok(&x) {
@@ -251,8 +260,8 @@ fn chan_cmd(r: &mut Run, sub: &[u8], args: &[B]) -> R<()> {
         }
         let k = crate::Kit { conf: r.sh.conf.clone(), now: 0.0 };
         if let Some(to) = to {
-            if ra || lg {
-                return die("usage", "--to 不能跟 --repo、--agent、--lead 一起給".into());
+            if ra || lg || pa.is_some() {
+                return die("usage", "--to 不能跟 --repo、--agent、--lead、--parent 一起給".into());
             }
             return chan_to(r, &k, &nm, &to);
         }
@@ -262,6 +271,12 @@ fn chan_cmd(r: &mut Run, sub: &[u8], args: &[B]) -> R<()> {
             return die("moved", bb!("#", nm, " 併進 #", t, " 了：設定 #", t, "；要分開用，先 kit channel set ", nm, " --to -"));
         }
         let x = crate::office::chan_conf(&k).get(&nm).cloned();
+        if let Some(pp) = &pa {
+            parent_ok(&k, &nm, pp, x.is_some() || ra || lg)?;
+            if !ra && !lg {
+                return parent_put(r, &nm, pp);
+            }
+        }
         let [xr, xa, xl] = x.clone().unwrap_or_default();
         let mut cur = xa;
         if ld.is_empty() {
@@ -288,6 +303,14 @@ fn chan_cmd(r: &mut Run, sub: &[u8], args: &[B]) -> R<()> {
             }
         }
         chan_put(r, &nm, &rp, &cur, &ld)?;
+        if let Some(pp) = &pa {
+            let j = std::mem::replace(&mut r.json, false);
+            let q = r.quiet;
+            r.quiet = q || j; // (--json: the channel's line below has its parent)
+            let x = parent_put(r, &nm, pp);
+            (r.json, r.quiet) = (j, q);
+            x?;
+        }
         if r.json {
             let pre = bb!("{\"name\": \"", nm, "\",");
             for l in crate::office::chan_list(&k, true, b"") {
@@ -314,7 +337,9 @@ fn chan_cmd(r: &mut Run, sub: &[u8], args: &[B]) -> R<()> {
     let (tx, _) = r.task_text(&w2, TASK_MAX, false)?;
     nm = r.chan_now(nm);
     let k = crate::Kit { conf: r.sh.conf.clone(), now: 0.0 };
-    let cl = crate::office::chan_lead(&k, r.sh, &nm);
+    let (cl, via) = crate::office::chan_lead_via(&k, r.sh, &nm);
+    // (#575) a parent's lead takes a sub-channel's message: said so in what it gets and in what is kept
+    let vtx = via.as_ref().map_or(B::new(), |p| bb!("（經 #", p, " 的負責人代收，parent）"));
     // (the names split at blanks)
     let mut names: Vec<B> = Vec::new();
     let mut src = vec![cl.clone()];
@@ -366,7 +391,7 @@ fn chan_cmd(r: &mut Run, sub: &[u8], args: &[B]) -> R<()> {
             }
         }
         let msg = bb!(
-            "[#", nm, "] ", me,
+            "[#", nm, "] ", vtx, me,
             if fo.is_empty() { B::new() } else { bb!("（代 ", fo, "）") },
             " 問：", tx,
             if w.is_empty() { B::new() } else { bb!("（附檔：", w, "）") },
@@ -386,6 +411,9 @@ fn chan_cmd(r: &mut Run, sub: &[u8], args: &[B]) -> R<()> {
     }
     let (mut ag, mut t) = (cl.clone(), lt.clone());
     chan_add_as(r, &nm, &x, &id, &cl, &lt)?; // where it went (kept: show --json's delivered)
+    if let Some(p) = &via {
+        r.chan_add(&nm, b"say", &bb!("（通知）訊息 #", id, " 經 #", p, " 的負責人 ", cl, " 代收（parent）"), b"")?;
+    }
     let (ob, bok) = r.sh.boss();
     if x == b"failed" && r.hagent.is_empty() && r.htab.is_empty() && bok && ob != cl {
         // yours and the lead did not get it: to the supervisor now, not at the patrol
@@ -404,7 +432,7 @@ fn chan_cmd(r: &mut Run, sub: &[u8], args: &[B]) -> R<()> {
     } else {
         let s1 = if ok { bb!("，送到了（", lt, if x == b"queued" { "，對方在忙，排隊中" } else { "" }, "）") } else { "，沒送到".as_bytes().to_vec() };
         let s2 = if ag == cl { B::new() } else if x == b"failed" { bb!("，也沒送到主管 ", ag) } else { bb!("，改送主管 ", ag, "（", t, "）") };
-        r.say(bb!("記在 #", nm, "（訊息 #", id, "），負責的是 ", cl, s1, s2));
+        r.say(bb!("記在 #", nm, "（訊息 #", id, "），負責的是 ", cl, vtx, s1, s2));
     }
     Ok(())
 }
@@ -480,6 +508,10 @@ fn chan_to(r: &mut Run, k: &crate::Kit, nm: &[u8], to: &[u8]) -> R<()> {
         if !crate::office::chan_conf(k).contains_key(to) {
             return die("not_found", bb!("沒有頻道 #", to, "（打 kit channel list 看有哪些）"));
         }
+        let raw = crate::office::chan_parents_raw(&k.conf);
+        if raw.contains_key(to) && raw.values().any(|v| v == nm) {
+            return die("usage", bb!("不能把 #", nm, " 併進 #", to, "：#", nm, " 底下有子頻道，#", to, " 自己是子頻道（只准一層）"));
+        }
         let open: Vec<B> = k.task_files().into_iter().filter(|(id, d)| crate::card::Card::from_bytes(id, d).chan().is_some_and(|(c, st)| c == nm && st != b"done")).map(|(id, _)| bb!("#", id)).collect();
         if !open.is_empty() {
             return die("open", bb!("#", nm, " 還有沒做完的任務：", open.join("、".as_bytes()), "。先搬過去（kit task set <編號> channel ", to, "）再併"));
@@ -490,6 +522,59 @@ fn chan_to(r: &mut Run, k: &crate::Kit, nm: &[u8], to: &[u8]) -> R<()> {
         r.out_json(bb!("{\"name\": ", json_s(nm), ", \"to\": ", if off { b"null".to_vec() } else { json_s(to) }, "}"));
     } else {
         r.say(if off { bb!("#", nm, " 不再併進別的頻道") } else { bb!("#", nm, " 併進 #", to, " 了：之後寫 #", nm, " 的都算 #", to) });
+    }
+    Ok(())
+}
+
+/// (#575) kit channel set NM --parent PP: PP a channel office.conf names, not NM, not merged away, with no parent of its own;
+/// NM with no sub-channels of its own (one level), a channel (HAS: or being made by the same set); - : NM has a parent now
+fn parent_ok(k: &crate::Kit, nm: &[u8], pp: &[u8], has: bool) -> R<()> {
+    let raw = crate::office::chan_parents_raw(&k.conf);
+    if pp == b"-" {
+        return if raw.contains_key(nm) { Ok(()) } else { die("not_found", bb!("#", nm, " 沒有上層頻道")) };
+    }
+    if !has {
+        return die("not_found", bb!("沒有頻道 #", nm, "（打 kit channel list 看有哪些）"));
+    }
+    if pp == nm {
+        return die("usage", bb!("#", nm, " 不能當自己的上層"));
+    }
+    if let Some(t) = crate::sh::chan_moves(&k.conf).get(pp) {
+        return die("moved", bb!("#", pp, " 併進 #", t, " 了：上層用 #", t));
+    }
+    if !crate::office::chan_conf(k).contains_key(pp) {
+        return die("not_found", bb!("沒有頻道 #", pp, "（打 kit channel list 看有哪些）"));
+    }
+    if let Some(g) = raw.get(pp) {
+        return die("usage", bb!("#", pp, " 自己是 #", g, " 的子頻道：只准一層"));
+    }
+    let kids: Vec<B> = raw.iter().filter(|(c, v)| v.as_slice() == nm && c.as_slice() != nm).map(|(c, _)| bb!("#", c)).collect();
+    if !kids.is_empty() {
+        return die("usage", bb!("#", nm, " 底下有子頻道（", kids.join("、".as_bytes()), "）：只准一層"));
+    }
+    Ok(())
+}
+/// (#575) office.conf's channel.NM.parent= written (- : out), a line in NM's and the parent's logs saying who did it
+fn parent_put(r: &mut Run, nm: &[u8], pp: &[u8]) -> R<()> {
+    let old = crate::office::chan_parents_raw(&r.sh.conf).remove(nm);
+    let off = pp == b"-";
+    conf_put(r, nm, &if off { B::new() } else { bb!("channel.", nm, ".parent=", pp, "\n") }, &[b"parent="])?;
+    let _ = r.here_tab();
+    let me: B = if !r.hagent.is_empty() { r.hagent.clone() } else if !r.htab.is_empty() { r.htab.clone() } else { "使用者".as_bytes().to_vec() };
+    let t = match (&old, off) {
+        (Some(o), true) => bb!("#", nm, " 不再是 #", o, " 的子頻道"),
+        (Some(o), false) if o.as_slice() != pp => bb!("#", nm, " 的上層從 #", o, " 改成 #", pp),
+        _ => bb!("#", nm, " 的上層設成 #", pp),
+    };
+    let w = bb!("（通知）kit channel set：", t, "（", me, " 改的；只管顯示和代收頻道訊息，成員、通知、核准不變）");
+    r.chan_add(nm, b"say", &w, b"")?;
+    for o in [old.clone(), if off { None } else { Some(pp.to_vec()) }].into_iter().flatten().collect::<std::collections::BTreeSet<B>>() {
+        r.chan_add(&o, b"say", &w, b"")?;
+    }
+    if r.json {
+        r.out_json(bb!("{\"name\": ", json_s(nm), ", \"parent\": ", if off { b"null".to_vec() } else { json_s(pp) }, "}"));
+    } else {
+        r.say(t);
     }
     Ok(())
 }

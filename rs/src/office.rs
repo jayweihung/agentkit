@@ -701,6 +701,7 @@ pub fn chan_list(k: &Kit, json: bool, who: &[u8]) -> Vec<B> {
         }
     }
     let mut s: std::collections::BTreeSet<B> = conf.keys().cloned().collect();
+    let pa = chan_parents(k);
     let mut n: HashMap<(B, B), i64> = HashMap::new();
     for (id, d) in k.task_files() {
         let c = crate::card::Card::from_bytes(&id, &d);
@@ -766,8 +767,16 @@ pub fn chan_list(k: &Kit, json: bool, who: &[u8]) -> Vec<B> {
                 Some(t) => qd(&mut o, t),
                 None => o.extend_from_slice(b"null"),
             }
+            if let Some(p) = pa.get(&c) {
+                // (#575: only a sub-channel has it, the JSON as before otherwise)
+                o.extend_from_slice(b", \"parent\": ");
+                qd(&mut o, p);
+            }
             o.push(b'}');
         } else {
+            if pa.contains_key(&c) {
+                o.extend_from_slice("　└ ".as_bytes());
+            }
             o.push(b'#');
             o.extend_from_slice(&c);
             if cf.is_some() {
@@ -785,7 +794,9 @@ pub fn chan_list(k: &Kit, json: bool, who: &[u8]) -> Vec<B> {
             let t: Vec<B> = sts.iter().filter(|st| cnt(st) != 0).map(|st| [*st, b" ", cnt(st).to_string().as_bytes()].concat()).collect();
             o.extend_from_slice(&if t.is_empty() { "沒有".as_bytes().to_vec() } else { t.join("、".as_bytes()) });
         }
-        v.push([&c[..], b"\t", &o].concat());
+        // (#575) text: a sub-channel right under its parent (JSON: by name, as before)
+        let key = match pa.get(&c) { _ if json => c.clone(), Some(p) => [&p[..], b"\x02", &c[..]].concat(), None => [&c[..], b"\x01"].concat() };
+        v.push([&key[..], b"\t", &o].concat());
     }
     v.sort();
     v.into_iter().map(|l| l[l.iter().position(|&c| c == b'\t').unwrap() + 1..].to_vec()).collect()
@@ -835,8 +846,52 @@ pub fn channel_main(a: &[&str]) -> i32 {
 
 /// chan_lead NAME : who answers in that channel: its lead=, else the first of its agents=, else the supervisor
 pub(crate) fn chan_lead(k: &Kit, sh: &sh::Sh, nm: &[u8]) -> B {
-    let x = chan_conf(k).get(nm).map(|v| (if !v[2].is_empty() { &v[2] } else { &v[1] }).split(|&c| c == b',').next().unwrap_or(b"").to_vec()).unwrap_or_default();
-    if x.is_empty() { sh.boss().0 } else { x }
+    chan_lead_via(k, sh, nm).0
+}
+/// (#575) chan_lead, and the parent it was borrowed from: a sub-channel whose own lead= has no open tab (or has none) takes its
+/// parent's lead= (only for a channel's own messages: say, show, the patrol's nudge; members, approval, cards never read parent)
+pub(crate) fn chan_lead_via(k: &Kit, sh: &sh::Sh, nm: &[u8]) -> (B, Option<B>) {
+    let cf = chan_conf(k);
+    let first = |s: &[u8]| s.split(|&c| c == b',').next().unwrap_or(b"").to_vec();
+    let g = cf.get(nm);
+    if let Some(p) = chan_parents(k).remove(nm) {
+        let own = g.map(|v| first(&v[2])).unwrap_or_default();
+        if !own.is_empty() && sh.agent_tab(&own).is_some() {
+            return (own, None);
+        }
+        let pl = cf.get(&p).map(|v| first(&v[2])).unwrap_or_default();
+        if !pl.is_empty() {
+            return (pl, Some(p));
+        }
+    }
+    let x = g.map(|v| first(if !v[2].is_empty() { &v[2] } else { &v[1] })).unwrap_or_default();
+    (if x.is_empty() { sh.boss().0 } else { x }, None)
+}
+/// (#575) office.conf's channel.X.parent= as written, the first of each X
+pub(crate) fn chan_parents_raw(conf: &std::path::Path) -> std::collections::BTreeMap<B, B> {
+    let d = std::fs::read(conf.join("office.conf")).unwrap_or_default();
+    let mut m = std::collections::BTreeMap::new();
+    for l in lines(&d) {
+        let l = l.strip_suffix(b"\r").unwrap_or(l);
+        let Some(r) = l.strip_prefix(b"channel.") else { continue };
+        let Some(e) = r.iter().position(|&c| c == b'.') else { continue };
+        if let Some(p) = r[e..].strip_prefix(b".parent=") {
+            if sh::valid_name(&r[..e]) && sh::valid_name(p) {
+                m.entry(r[..e].to_vec()).or_insert(p.to_vec());
+            }
+        }
+    }
+    m
+}
+/// (#575) sub-channel -> its parent, the ones that hold: a parent merged away (to=) read as where it went; dropped when the
+/// sub-channel is merged away, the parent is itself, is not a channel office.conf names, or has a parent of its own (one level)
+pub fn chan_parents(k: &Kit) -> std::collections::BTreeMap<B, B> {
+    let (raw, mv, cf) = (chan_parents_raw(&k.conf), sh::chan_moves(&k.conf), chan_conf(k));
+    raw.iter()
+        .filter(|(c, _)| !mv.contains_key(*c))
+        .map(|(c, p)| (c.clone(), mv.get(p).cloned().unwrap_or_else(|| p.clone())))
+        .filter(|(c, p)| p != c && cf.contains_key(p) && !mv.contains_key(p) && !raw.contains_key(p))
+        .collect()
 }
 
 /// CHAN_AWK json|text over a channel's log: its newest LIM messages, a line each

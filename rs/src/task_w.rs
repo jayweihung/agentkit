@@ -1915,6 +1915,13 @@ impl<'a> Run<'a> {
         if ags.is_empty() || inn(&ags) {
             return;
         }
+        // (#575) the parent's lead takes a sub-channel's messages: not told it is out of place there (the parent's other members are)
+        let k = crate::Kit { conf: self.sh.conf.clone(), now: 0.0 };
+        if let Some(p) = crate::office::chan_parents(&k).get(&ch) {
+            if crate::office::chan_conf(&k).get(p).is_some_and(|v| isme(v[2].split(|&c| c == b',').next().unwrap_or(b""))) {
+                return;
+            }
+        }
         self.warn(bb!("提醒：任務 #", self.tn, " 是 #", ch, " 的事，你不在 #", ch, "（成員 ", ags, "），該由那個頻道的格做；真的要你接，先在卡上講定（kit task say ", self.tn, "），還是記下了"));
     }
     /// task_owner AGENT : an action given to the owner is refused (#152 action 63: never woken)

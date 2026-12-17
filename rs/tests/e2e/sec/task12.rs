@@ -1102,5 +1102,9 @@ pub fn run(t: &mut Ctx) {
             && !a2.has("你不在") && !a3.has("你不在") && !a4.has("你不在") && a5.has("你不在") && a6.has("你不在") && a7.rc == 0 && !a7.has("你不在"),
         &[&a1, &a2, &a3, &a4, &a5, &a6, &a7],
     );
+    // (#575) c30 a sub-channel of top: top's lead takes it without the reminder; top's other members still get it
+    t.w(&cf9, format!("{}channel.top.agents=t44,t45\nchannel.top.lead=t44\nchannel.c30.parent=top\n", std::fs::read_to_string(&cf9).unwrap_or_default()));
+    let (p1, p2) = (kt(t, "t44", &["task", "act", "4", "上層負責人接", "--agent", "t44"]), kt(t, "t45", &["task", "act", "4", "上層成員接", "--agent", "t45"]));
+    t.check("#575: a sub-channel's card: its parent's lead gives itself an action, not told; the parent's other members are", p1.rc == 0 && !p1.has("你不在") && p2.has("你不在 #c30"), &[&p1, &p2]);
     back(t, &x);
 }

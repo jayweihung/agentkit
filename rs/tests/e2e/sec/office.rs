@@ -801,6 +801,99 @@ fn unix(t: &mut Ctx) {
             && !cl.join("Bad.tsv").exists(),
         &[&e1, &e2, &r3, &r4],
     );
+    // ---------- (#575) channel.X.parent=: a sub-channel under its parent, for display and the channel's own messages only ----------
+    let pd = ch.join("parent");
+    let (pw, pcf) = (pd.join("w"), pd.join("conf"));
+    mkd(&pw);
+    let pof = pcf.join("office.conf");
+    t.w(&pof, "boss=boss\n");
+    let pc = At { cwd: &pw, conf: &pcf };
+    ok(t, pc, &["channel", "set", "nook", "--agent", "natasha", "--lead", "natasha"]);
+    ok(t, pc, &["channel", "set", "classroom", "--agent", "teacher"]);
+    ok(t, pc, &["channel", "set", "library", "--agent", "lib"]);
+    ok(t, pc, &["channel", "set", "gone", "--agent", "g"]);
+    ok(t, pc, &["channel", "set", "gone", "--to", "library"]);
+    let o1 = ok(t, pc, &["channel", "set", "classroom", "--parent", "nook"]);
+    let pl = |t: &Ctx, c: &str| t.read(&pcf.join("notes/channels").join(format!("{c}.tsv")));
+    t.check(
+        "channel set --parent alone: only the parent= line added (members kept); a (通知) line in both channels' logs says who",
+        o1.rc == 0
+            && o1.text() == "#classroom 的上層設成 #nook"
+            && t.read(&pof).lines().any(|l| l == "channel.classroom.parent=nook")
+            && t.read(&pof).lines().any(|l| l == "channel.classroom.agents=teacher")
+            && ["classroom", "nook"].iter().all(|c| pl(t, c).contains("（通知）kit channel set：#classroom 的上層設成 #nook（使用者 改的"))
+            && !pl(t, "library").contains("parent"),
+        &[&o1, &t.read(&pof)],
+    );
+    let bad = [
+        oj(t, pc, &["channel", "set", "library", "--parent", "library", "--json"]),
+        oj(t, pc, &["channel", "set", "library", "--parent", "classroom", "--json"]),
+        oj(t, pc, &["channel", "set", "nook", "--parent", "library", "--json"]),
+        oj(t, pc, &["channel", "set", "library", "--parent", "nope", "--json"]),
+        oj(t, pc, &["channel", "set", "library", "--parent", "gone", "--json"]),
+        oj(t, pc, &["channel", "set", "library", "--parent", "-", "--json"]),
+        oj(t, pc, &["channel", "set", "library", "--parent", "nook", "--to", "nook", "--json"]),
+    ];
+    let codes: Vec<String> = bad.iter().map(|o| if o.rc == 0 { "ok".into() } else { jp(o.text())["error"]["code"].s().to_string() }).collect();
+    ok(t, pc, &["channel", "set", "other", "--agent", "o", "--parent", "nook"]);
+    let mt = oj(t, pc, &["channel", "set", "nook", "--to", "other", "--json"]);
+    t.check(
+        "channel set --parent refused: itself, a sub-channel (one level), a channel with sub-channels, none, merged away; - with none; with --to; nook (has subs) into a sub-channel",
+        codes == ["usage", "usage", "usage", "not_found", "moved", "not_found", "usage"]
+            && !t.read(&pof).contains("channel.library.parent")
+            && !t.read(&pof).contains("channel.nook.parent")
+            && t.read(&pof).lines().any(|l| l == "channel.other.parent=nook")
+            && mt.rc != 0
+            && !t.read(&pof).contains("channel.nook.to"),
+        &[&codes.join(" "), &mt, &t.read(&pof)],
+    );
+    let lj = oj(t, pc, &["channel", "list", "--json"]);
+    let lt = oj(t, pc, &["channel", "list"]);
+    let sj = oj(t, pc, &["status", "--json"]);
+    let c = jp(lj.text())["channels"].clone();
+    let names: Vec<&str> = lt.text().lines().map(|l| l.trim_start_matches("　└ ").split('　').next().unwrap_or("")).collect();
+    t.check(
+        "channel list / status --json: parent only on a sub-channel; text: sub-channels indented right under their parent",
+        sel(&c, |x| x["name"].s() == "classroom")[0]["parent"].s() == "nook"
+            && sel(&c, |x| x["name"].s() == "nook")[0].keys() == ["name", "repos", "agents", "configured", "tasks", "lead", "lead_tab"]
+            && jp(sj.text())["channels"] == c
+            && names == ["#library", "#nook", "#classroom", "#other"]
+            && lt.text().lines().nth(2).is_some_and(|l| l.starts_with("　└ #classroom")),
+        &[&lj, &lt, &sj],
+    );
+    // borrowed lead: no lead= (or one with no open tab): the parent's lead= takes it, said so; the members never read parent
+    t.w(&pcf.join("tabs/t20/tab.tsv"), "agent\tnatasha\n");
+    t.w(&lg, "");
+    let s1 = ojh(t, pc, &fhc, &["channel", "say", "classroom", "教材放哪？", "--json"]);
+    ok(t, pc, &["channel", "set", "classroom", "--lead", "teacher"]);
+    let s2 = ojh(t, pc, &fhc, &["channel", "say", "classroom", "第二題？", "--json"]);
+    t.w(&pcf.join("tabs/t21/tab.tsv"), "agent\tteacher\n");
+    let s3 = ojh(t, pc, &fhc, &["channel", "say", "classroom", "第三題？", "--json"]);
+    let log = cat(t, &lg);
+    t.check(
+        "channel say on a sub-channel: no lead= or its lead not open: the parent's lead gets it, (經 #nook …) in it and a line kept; its own open lead: as before",
+        jp(s1.text())["lead"].s() == "natasha"
+            && jp(s2.text())["lead"].s() == "natasha"
+            && jp(s3.text())["lead"].s() == "teacher"
+            && log.lines().any(|l| l == "send --json --queue --key chan:classroom:2 t20 [#classroom] （經 #nook 的負責人代收，parent）使用者 問：教材放哪？（回：kit channel reply classroom 2 '…'）")
+            && !log.lines().any(|l| l.contains(" t21 ") && l.contains("經 #nook"))
+            && pl(t, "classroom").contains("（通知）訊息 #2 經 #nook 的負責人 natasha 代收（parent）"),
+        &[&s1, &s2, &s3, &log],
+    );
+    // a private card on the sub-channel: its words go to its own people, never to the parent's lead
+    t.w(&lg, "");
+    let pv = oj(t, pc, &["task", "new", "私事", "--private", "--channel", "classroom", "--json"]);
+    let pn = jp(pv.text())["id"].clone();
+    let pn = if pn.is_null() { "1".to_string() } else { pn.to_string().trim_matches('"').to_string() };
+    okh(t, pc, &fhc, &["task", "say", &pn, "只給這張卡的人"]);
+    let log = cat(t, &lg);
+    t.check("a private card on a sub-channel: nothing sent to the parent's lead", !log.lines().any(|l| l.contains(" t20 ")), &[&pv, &log]);
+    let o9 = ok(t, pc, &["channel", "set", "classroom", "--parent", "-"]);
+    t.check(
+        "channel set --parent -: the line out, said in both logs",
+        o9.text() == "#classroom 不再是 #nook 的子頻道" && !t.read(&pof).contains("channel.classroom.parent") && pl(t, "nook").contains("#classroom 不再是 #nook 的子頻道"),
+        &[&o9],
+    );
     okh(t, kc, &fhc, &["channel", "say", "qt-app", "沒人回的"]);
     let co = now() - 10800;
     let cos = co.to_string();

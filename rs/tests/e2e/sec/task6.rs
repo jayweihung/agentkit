@@ -495,6 +495,19 @@ pub fn run(t: &mut Ctx) {
         &[&mv, &su],
     );
 
+    // (#575, t10v) a sub-channel (channel.X.parent=) is approved as itself: the parent's listed cell does not pass its cards
+    fresh(t, &rv);
+    t.w(&list, "m1/t6 reviewer nook\nm1/t8 reviewer classroom\n");
+    t.w(&rv.join("conf/office.conf"), &format!("machine=m1\napprovers={}\nchannel.nook.agents=t3\nchannel.classroom.agents=t3\nchannel.classroom.parent=nook\n", list.display()));
+    as_(t, "KIT_TAB", "t3", &["task", "new", "單 1", "--channel", "classroom"]);
+    as_(t, "KIT_TAB", "t3", &["task", "act", "1", "送審", "--wait", &format!("review:{sa}")]);
+    let pa = both(t, "t6", &["task", "say", "1", "abcdef1234567890 給過"]);
+    t.check(
+        "approvers= : a sub-channel's card is not passed by its parent's listed reviewer (parent= is display and channel messages only)",
+        pa.lines().any(|l| l == "沒記成審查：m1/t6 在核准清單上只能核准 nook，這件是 classroom"),
+        &[&pa],
+    );
+
     // 「<sha> 給過（…），對。不過請確認」 ok (#305: 不過 is "but"); 「<sha> 看了，還不過」 fail; a question, waited for, asked for, 給過前, 不會給過: no verdict
     fresh(t, &rv);
     for i in 1..=8 {

@@ -310,6 +310,7 @@ impl St {
             o
         };
         let mut out: Vec<B> = Vec::new();
+        let pa = crate::office::chan_parents(&self.kit);
         for c in &names {
             let conf = cf.iter().find(|x| &x.0 == c);
             let (r, g, l) = conf.map_or((B::new(), B::new(), B::new()), |x| (x.1[0].clone(), x.1[1].clone(), x.1[2].clone()));
@@ -341,6 +342,7 @@ impl St {
                 &q(&ld),
                 b", \"lead_tab\": ",
                 &ltab,
+                &pa.get(c).map_or(B::new(), |p| cat(&[b", \"parent\": ", &q(p)])), // (#575: only a sub-channel has it)
                 b"}",
             ]);
             out.push(cat(&[c, b"\t", &o]));
