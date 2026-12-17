@@ -556,7 +556,12 @@ fn accept(r: &mut Run, id: &[u8]) -> R<()> {
                 ti = f[4].to_vec();
             }
         }
-        let ti = uhead(&ti, 30);
+        let mut ti = &ti[..];
+        // a 後續 card's own 後續: 「#M 的後續：<the first title>」, not 「#M 的後續：#N 的後續：…」
+        while let Some(i) = ti.strip_prefix(b"#").and_then(|r| r.iter().position(|c| !c.is_ascii_digit()).filter(|&k| k > 0).and_then(|k| r[k..].strip_prefix(" 的後續：".as_bytes()))) {
+            ti = i;
+        }
+        let ti = uhead(ti, 30);
         let ow = x[0][7].clone();
         let title = bb!("#", o, " 的後續：", ti);
         let tab_like = (ow.first() == Some(&b't') && ow.get(1).is_some_and(u8::is_ascii_digit)) || ow.contains(&b'/');

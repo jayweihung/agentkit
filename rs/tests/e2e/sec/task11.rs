@@ -182,6 +182,9 @@ howto-h6";
         let acts: Vec<String> = d.at("acts").arr().iter().map(|a| format!("{}:{}:{}", a.at("k").n() as i64, py(a.at("text")), if truthy(a.at("done")) { "True" } else { "False" })).collect();
         b.s(&format!("#{} {} {} | {}", d.at("id").n() as i64, py(d.at("title")), py(d.at("state")), acts.join(" ")));
     }
+    kt(t, "t1", &["pending", "add", "--keep", "--id", "w3", "--task", "3", "驗收：第 3 張", "--choice", "通過", "--choice", "要改"]);
+    t.kit(&["pending", "answer", "w3", "通過"]);
+    let t4 = py(jp(&t.kit_out(&["task", "show", "4", "--json"])).at("title"));
     back(t, &x);
     let a8o = b.get();
     t.check(
@@ -189,6 +192,7 @@ howto-h6";
         a8o == "#1 有別的事 done | 1:寫說明:False 2:等站長按:True 3:站長驗收後上線說明:False 4:站長驗收 w1 通過後：收回權限:False\n#2 只等驗收 done | 1:等站長按:True\n#3 #1 的後續：有別的事 doing | 1:寫說明:False 2:站長驗收後上線說明:False 3:站長驗收 w1 通過後：收回權限:False",
         &[&a8o],
     );
+    t.check("驗收 通過 on a 後續 card: its 後續 is 「#3 的後續：<the first title>」, not 「#3 的後續：#1 的後續：…」", t4 == "#3 的後續：有別的事", &[&t4]);
 
     // ---------- ask:<cell> met only by its reply that answers the action (--answers K) or is to the one waiting (--to) ----------
     let eo = t.dir().join("ev270");
