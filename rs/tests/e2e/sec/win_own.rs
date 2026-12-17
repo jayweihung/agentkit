@@ -47,7 +47,7 @@ pub fn run(t: &mut Ctx) {
     let ours = kr.starts_with(&*tmp.to_string_lossy()) && kr.contains("kit-run.") && Path::new(&ka).parent().and_then(|x| std::fs::canonicalize(x).ok()) == std::fs::canonicalize(t.dir()).ok() && ka.contains(".kit-run.");
     t.check(
         "own: run AGENT (dry run): claude, its prompt file, MCP, tools.only and deny, its own temp folder",
-        o.rc == 0 && o.lines().next() == Some("claude") && ["--append-system-prompt-file", "--mcp-config", "Read,Grep,Glob", "mcp__gerrit__submit_change"].iter().all(|a| arg(&o, a)) && ours,
+        o.rc == 0 && o.lines().next() == Some("claude") && ["--append-system-prompt-file", "--mcp-config", "Read,Grep,Glob", "--disallowedTools=mcp__gerrit__submit_change"].iter().all(|a| arg(&o, a)) && ours,
         &[&o],
     );
     let kr = Path::new(&kr).to_path_buf();
