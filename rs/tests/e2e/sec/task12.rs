@@ -167,10 +167,13 @@ pub fn run(t: &mut Ctx) {
     t.check("kit task meet: the meeting's question --now (#305)", mt == "send --json --now t2", &[&mt]);
     // #570: a template (an agent file, none of its cells open) asked to a meeting: a tab opened for it through herdr-app
     // here, the question its first message; the meeting closed, it with no action open: its tab closed. Given an action
-    // before the close: kept open. No agent file: no tab (沒送到 as before).
+    // before the close: kept open. No agent file, or a held / root role (t1h on c66f4b7c): no tab (沒送到 as before).
     let eh = t.dir().join("ev570");
     let _ = std::fs::remove_dir_all(&eh);
     t.w(&eh.join("src/agents/teacher.md"), "---\nname: teacher\ndescription: t\nbot: owl coral\n---\nx\n");
+    for r in ["reviewer", "server-root"] {
+        t.w(&eh.join("src/agents").join(format!("{r}.md")), &format!("---\nname: {r}\ndescription: t\n---\nx\n"));
+    }
     let hp = eh.join("bin/herdr-app");
     t.w(&hp, &format!("#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"{e}/app\"\necho '{{\"space\": \"s1\", \"tab\": \"c9\", \"terminal\": \"t9\"}}'\n", e = eh.display()));
     chmod_x(&hp);
@@ -181,7 +184,7 @@ pub fn run(t: &mut Ctx) {
     t.path_first(&[&et.join("bin"), &eh.join("bin")]);
     t.env("HOME", &eh.join("home"));
     kt(t, "t1", &["task", "new", "請老師"]);
-    let m1 = kto(t, "t1", &["task", "meet", "1", "這課怎麼排", "--with", "teacher,ghost"]).text().to_string();
+    let m1 = kto(t, "t1", &["task", "meet", "1", "這課怎麼排", "--with", "teacher,ghost,reviewer,server-root"]).text().to_string();
     kt(t, "t1", &["task", "meet", "1", "--close", "照老師的排"]);
     let a1 = rd(&eh.join("app"));
     t.w(&eh.join("app"), "");
@@ -204,7 +207,7 @@ pub fn run(t: &mut Ctx) {
         .all(|w| new1[0].contains(w))
         && a1.lines().any(|l| l == "do tab.close {\"id\": \"c9\"}")
         && m1.contains("問 teacher（送給 t9）")
-        && m1.contains("問 ghost（沒送到）");
+        && ["ghost", "reviewer", "server-root"].iter().all(|g| m1.contains(&format!("問 {g}（沒送到）")));
     let ok2 = a2.lines().filter(|l| l.starts_with("do tab.new ")).count() == 1 && !a2.contains("tab.close") && left.is_empty();
     t.check("kit task meet: a template asked opens a tab through herdr-app, closed with the meeting unless given work (#570)", ok1 && ok2, &[&m1, &a1, &a2, &left]);
 

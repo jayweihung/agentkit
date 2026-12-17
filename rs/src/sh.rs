@@ -206,6 +206,12 @@ impl Sh {
         let a = self.addr_here(a);
         a == b"server-root" || self.roles().iter().flatten().any(|r| r.role == b"server-root" && r.tab == a)
     }
+    /// (#570) A is a role kit never opens a cell for by itself (kit task meet's summon): on the approvers' list, held (held_in,
+    /// card channel CH), or root's (the role, a tab named for it, or a name with a -root- part)
+    pub(crate) fn no_summon(&self, a: &[u8], ch: &[u8]) -> bool {
+        let x = self.addr_here(a);
+        !self.role_tabs(&x).is_empty() || self.held_in(&x, ch).is_some() || self.root_cell(a) || a.split(|&c| c == b'-').any(|w| w == b"root")
+    }
     /// the list's lines for role A
     fn role_tabs(&self, a: &[u8]) -> Vec<&Role> {
         self.roles().iter().flatten().filter(|x| x.role == a).collect()

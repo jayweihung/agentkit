@@ -301,7 +301,7 @@ impl<'a> Run<'a> {
             let chs = if ch.is_empty() { B::new() } else { bb!(ch, " #") };
             let ask = |t: &[u8]| bb!("[#", chs, self.tn, "] 開會：", topic, xe, "請用 kit task say ", self.tn, self.task_on(t), " --kind reply 回你的看法（一兩句，有選項就列選項和你建議哪個）。");
             if t.is_empty() && summon {
-                if let Some(x) = self.summon(g, &ask(b"")) {
+                if let Some(x) = self.summon(g, &ch, &ask(b"")) {
                     (t, ok) = (x, true);
                 }
             }
@@ -357,8 +357,13 @@ impl<'a> Run<'a> {
     /// (#570) agent G asked to a meeting with none of its cells open: when this machine has Herdr (herdr-app) and G an agent
     /// file, a tab for it opened in the shown space as the Agents panel's 放到 space does (kit open claude --agent G, its folder
     /// ~/agents/G, its bot's icon), the question its first message; noted in notes/summoned.tsv (tab, cell, agent, card, when)
-    /// for unsummon. Three open at most. None: not opened (the caller says 沒送到 as before).
-    fn summon(&self, g: &[u8], msg: &[u8]) -> Option<B> {
+    /// for unsummon. Three open at most; none for a role on the approvers' list, held or root's (Sh::no_summon). None: not opened
+    /// (the caller says 沒送到 as before).
+    fn summon(&self, g: &[u8], ch: &[u8], msg: &[u8]) -> Option<B> {
+        // (t1h on c66f4b7c) never a reviewer, security or root cell opened here as jay: those go only where the list says
+        if self.sh.no_summon(g, ch) {
+            return None;
+        }
         let app = crate::sh::in_path("herdr-app")?;
         let mut ck = crate::check::Ck::from_env();
         let f = ck.find_item(b"agent", g).ok()??;
