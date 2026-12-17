@@ -449,6 +449,17 @@ pub fn run(t: &mut Ctx) {
     as_(t, "KIT_TAB", "t3", &["task", "act", "7", "送審", "--wait", &we]);
     as_(t, "KIT_TAB", "t3", &["task", "act", "7", "要審：eeeeee1234 這份", "--agent", "t8", "--wait", &we]);
     ap.push(both(t, "t8", &["task", "say", "7", "eeeeee1234000000 要改：少一個測試"]));
+    // (#583) 「看 PR … <sha>」 to the reviewer (not 審…) with --wait review:, or the wait put on it after: not kept (its own verdict)
+    let wf = format!("review:ffffff1234{}", "0".repeat(30));
+    as_(t, "KIT_TAB", "t3", &["task", "new", "單 8", "--channel", "qt-app"]);
+    let (v1, v2) = (k3(t, &["task", "act", "8", "看 PR 5959 ffffff1234", "--agent", "t8", "--wait", &wf]), k3(t, &["task", "act", "8", "再看一次 ffffff1234", "--agent", "t8"]));
+    let v3 = k3(t, &["task", "act", "8", "2", "--wait", &wf]);
+    let s8 = k3(t, &["task", "show", "8"]);
+    t.check(
+        "an action for a reviewer (any words) waiting for review:<sha>, made so or the wait put on after: the wait not kept, said (#583)",
+        v1.contains("不用等 review:") && v1.contains("記下行動") && v2.contains("記下行動") && v3.contains("行動 #2 是請 t8 審，不用等 review:") && !s8.contains("等 review:"),
+        &[&v1, &v2, &v3, &s8],
+    );
     // a root cell only gets what needs root (#385)
     let r = [k3(t, &["task", "act", "2", "看 log", "--agent", "t5"]), k3(t, &["task", "act", "2", "裝 setup 700", "--agent", "t5"]), k3(t, &["task", "act", "2", "4", "--agent", "t5"])];
     let no = "1 kit: t5 是 root 格，只接要 root 的事（裝 setup、放 ok/、approved/ 的放行檔）：這件不用 root 就給頻道裡管它的格；真的要 root，文字裡寫「要 root：為什麼」";

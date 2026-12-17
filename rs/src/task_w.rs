@@ -1688,6 +1688,21 @@ impl<'a> Run<'a> {
         }
         B::new()
     }
+    /// whom action K is for (its row's "after|to"), empty: no one named
+    fn act_to(&self, k: i64) -> B {
+        let d = self.data();
+        let mut c = 0;
+        for l in lines(&d) {
+            let (f, ok) = fields(l);
+            if ok && f[1] == b"act" {
+                c += 1;
+                if c == k {
+                    return fd(&f, 5).splitn(2, |&b| b == b'|').nth(1).unwrap_or_default().to_vec();
+                }
+            }
+        }
+        B::new()
+    }
     fn count_acts(&self) -> i64 {
         lines(&self.data()).filter(|l| {
             let (f, ok) = fields(l);
@@ -4235,6 +4250,9 @@ impl<'a> Run<'a> {
         }
         if !as_bash() && !to.is_empty() && review_ask(&tx) {
             self.review_twice(&tx, &to)?;
+        }
+        // (#583: "看 PR … <sha>" to a reviewer waited for review:<sha> too, the text not 審…)
+        if !as_bash() && !to.is_empty() && (review_ask(&tx) || self.sh.is_reviewer(&to)) {
             if self.wt.starts_with(b"review:") {
                 // (#314: it waited for its own verdict, so its cell never saw it as its turn)
                 self.warn(bb!("這項是請 ", to, " 審，不用等 review:（那是它自己要給的結果），沒有記等待；要等結果的是你自己那項"));
@@ -5452,6 +5470,12 @@ impl<'a> Run<'a> {
     /// task_wait K : a wait line for action K (its eta), what came before it said; wsay
     fn task_wait(&mut self, k: i64) -> R<()> {
         let now = self.sh.now();
+        // (#583) an action of a reviewer's waiting for review:: its own verdict, never its turn
+        let to = self.act_to(k);
+        if self.wkind == b"review" && !to.is_empty() && (self.sh.is_reviewer(&to) || review_ask(&self.act_text(k))) {
+            self.warn(bb!("行動 #", n(k), " 是請 ", to, " 審，不用等 review:（那是它自己要給的結果），沒有記等待；要等結果的是你自己那項"));
+            return Ok(());
+        }
         let dl: B = if self.wkind == b"time" {
             self.wsay = "，到了就叫醒".into();
             self.wkey.clone()

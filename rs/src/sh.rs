@@ -211,6 +211,11 @@ impl Sh {
         }
         self.listed_in(b"reviewer", ch).filter(|t| *t != a)
     }
+    /// (#583) A is a reviewer: the role's name, or a tab the approvers' list names reviewer
+    pub(crate) fn is_reviewer(&self, a: &[u8]) -> bool {
+        let x = self.addr_here(a);
+        a == b"reviewer" || self.roles().iter().flatten().any(|r| r.role == b"reviewer" && r.tab == x)
+    }
     /// (#385) A is root's: the role itself, or a tab the approvers' list names server-root
     pub fn root_cell(&self, a: &[u8]) -> bool {
         let a = self.addr_here(a);
