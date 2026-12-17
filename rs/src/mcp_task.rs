@@ -67,13 +67,22 @@ fn asked(n: &str, me: &[B]) -> Result<bool, String> {
         || (1..=lv.len()).take_while(|i| at(format!("acts\t{i}\tk")).is_some()).any(|i| at(format!("acts\t{i}\tdone")) != Some(b"true") && at(format!("acts\t{i}\tagent")).is_some_and(&is_me)))
 }
 
-/// action A of card N is this cell's and not done (#570 action 133: a cell with no shell marks its own work done)
-fn mine_open(n: &str, a: &str, me: &[B]) -> Result<bool, String> {
+/// action A of card N is this cell's and not done (#570 action 133: a cell with no shell marks its own work done); Ok(Some):
+/// why not. Still waiting on something (--wait not met: an answer, a review) is not done either, or the one waiting for it is
+/// woken early (t10v)
+fn mine_open(n: &str, a: &str, me: &[B]) -> Result<Option<String>, String> {
     let (lv, is_me) = card(n, me)?;
     let at = |k: String| lv.get(&k).map(Vec::as_slice);
-    Ok((1..=lv.len()).take_while(|i| at(format!("acts\t{i}\tk")).is_some()).any(|i| {
-        at(format!("acts\t{i}\tk")) == Some(a.as_bytes()) && at(format!("acts\t{i}\tdone")) != Some(b"true") && at(format!("acts\t{i}\tagent")).is_some_and(&is_me)
-    }))
+    let Some(i) = (1..=lv.len()).take_while(|i| at(format!("acts\t{i}\tk")).is_some()).find(|i| at(format!("acts\t{i}\tk")) == Some(a.as_bytes())) else {
+        return Ok(Some(format!("#{n} 沒有行動 #{a}")));
+    };
+    if at(format!("acts\t{i}\tdone")) == Some(b"true") || !at(format!("acts\t{i}\tagent")).is_some_and(&is_me) {
+        return Ok(Some(format!("#{n} 的行動 #{a} 不是派給你、或已經做完：只能標自己的")));
+    }
+    if at(format!("acts\t{i}\twait\tkind")).is_some() && at(format!("acts\t{i}\twait\tmet")) == Some(b"null") {
+        return Ok(Some(format!("#{n} 的行動 #{a} 還在等別的事（--wait 還沒到）：等到了再標")));
+    }
+    Ok(None)
 }
 
 /// card N's JSON leaves (path: keys and 1-based indexes, tab between -> raw value), and "a JSON string naming this cell"
@@ -89,7 +98,20 @@ fn card<'a>(n: &str, me: &'a [B]) -> Result<(std::collections::HashMap<String, B
         let i = l.iter().rposition(|&c| c == b'\t')?;
         Some((String::from_utf8_lossy(&l[..i]).into_owned(), l[i + 1..].to_vec()))
     }).collect();
-    let is_me = move |r: &[u8]| unstr(r).is_some_and(|v| me.iter().any(|m| !m.is_empty() && (v.as_bytes() == m.as_slice() || v.rsplit('/').next().map(str::as_bytes) == Some(m.as_slice()))));
+    // ME: agent, tab, this machine, its host name. A tab with a machine is this one only on this machine: tab numbers repeat
+    // across machines (win-build/t18, svc-gpu/t18; t10v)
+    let is_me = move |r: &[u8]| {
+        unstr(r).is_some_and(|v| {
+            let v = v.as_bytes();
+            let [agent, tab, mach, host] = me else { return false };
+            (!agent.is_empty() && v == agent.as_slice())
+                || (!tab.is_empty() && v == tab.as_slice())
+                || v.iter().position(|&c| c == b'/').is_some_and(|i| {
+                    let (m, t) = (&v[..i], &v[i + 1..]);
+                    !tab.is_empty() && t == tab.as_slice() && ((!mach.is_empty() && m == mach.as_slice()) || (!host.is_empty() && m.eq_ignore_ascii_case(host)))
+                })
+        })
+    };
     Ok((lv, is_me))
 }
 
@@ -154,8 +176,8 @@ fn answer(line: &[u8], me: &[B]) -> Option<B> {
                     }
                     match mine_open(&n, &a, me) {
                         Err(e) => text(&format!("讀不到 #{n}（kit task show 沒回）：{e}"), true),
-                        Ok(false) => text(&format!("#{n} 的行動 #{a} 不是派給你、或已經做完：只能標自己的"), true),
-                        Ok(true) => {
+                        Ok(Some(why)) => text(&why, true),
+                        Ok(None) => {
                             // the same mark as reply: a proof it writes never passes as the owner's words or a 給過 (t10v)
                             let p = format!("{MARK}{}", p.split(['\n', '\r']).filter(|l| !l.is_empty()).collect::<Vec<_>>().join(" "));
                             let (ok, o) = kit(&["task", "act", &n, &a, "done", "--proof", &p]);
@@ -171,8 +193,9 @@ fn answer(line: &[u8], me: &[B]) -> Option<B> {
 }
 
 pub fn main() -> i32 {
-    let (t, a) = crate::sh::Sh::new(crate::Kit::from_env().conf).here_tab();
-    let me = [a, t];
+    let sh = crate::sh::Sh::new(crate::Kit::from_env().conf);
+    let (t, a) = sh.here_tab();
+    let me = [a, t, sh.this_machine(), crate::pending::host()];
     let mut out = std::io::stdout().lock();
     for l in std::io::stdin().lock().split(b'\n').map_while(Result::ok) {
         if let Some(r) = answer(&l, &me) {
