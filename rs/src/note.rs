@@ -661,8 +661,12 @@ pub fn main(args: &[B]) -> i32 {
         // the task (--task, else the tab's) gets it too
         // (#492) a note that starts 「#N」 or 「[#chan #N]」 is about card N, not the card the tab took last (home/t1d's #430 and
         // #480 notes all went to #537); a number with no card here (a PR's): the tab's, as before
-        let lead = lead_card(&text);
-        let lead_ok = !lead.is_empty() && (far || std::fs::metadata(st.kit.task_dir().join(format!("{}.tsv", s(&lead)))).is_ok_and(|m| m.len() > 0));
+        // a bare 「#N」 may be a PR's number that is also some card's (#71 合了): only a card this tab or agent is already on
+        let (lead, chan) = lead_card(&text);
+        let mine = |c: &[u8]| lines(c).any(|l| l.split(|&b| b == b'\t').skip(2).take(2).any(|f| !f.is_empty() && (f == &st.hagent[..] || f == &st.htab[..])));
+        // shortcut: far, a bare 「#N」 is not checked there, so not used; when far cells write bare card numbers, ask there
+        let lead_ok = !lead.is_empty()
+            && if far { chan } else { std::fs::read(st.kit.task_dir().join(format!("{}.tsv", s(&lead)))).is_ok_and(|c| !c.is_empty() && (chan || mine(&c))) };
         let given = tn_given.is_some();
         let mut tn: B = match tn_given {
             Some(t) => t,
@@ -716,12 +720,12 @@ pub fn main(args: &[B]) -> i32 {
     }
 }
 
-/// (#492) the card a note starts with: 「#N…」 or 「[#chan #N] …」 (N 1–5 digits), else ""
-fn lead_card(t: &[u8]) -> B {
+/// (#492) the card a note starts with: 「#N…」 or 「[#chan #N] …」 (N 1–5 digits), else ""; and whether it was the [#chan #N] kind
+fn lead_card(t: &[u8]) -> (B, bool) {
     let t = t.trim_ascii_start();
     let head = if t.starts_with(b"[") { t.iter().position(|&c| c == b']').map_or(&b""[..], |e| &t[..e]) } else { t };
     let h = if t.starts_with(b"[") { head.iter().rposition(|&c| c == b'#') } else { head.first().filter(|&&c| c == b'#').map(|_| 0) };
-    let Some(h) = h else { return B::new() };
+    let Some(h) = h else { return (B::new(), false) };
     let d: B = head[h + 1..].iter().take_while(|c| c.is_ascii_digit()).copied().collect();
-    if (1..=5).contains(&d.len()) { d } else { B::new() }
+    if (1..=5).contains(&d.len()) { (d, t.starts_with(b"[")) } else { (B::new(), false) }
 }
