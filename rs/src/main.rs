@@ -105,6 +105,9 @@ fn main() {
     if raw.is_empty() || matches!(raw[0].as_slice(), b"compact" | b"ci-template" | b"usage" | b"decisions" | b"place" | b"api" | b"version" | b"--version" | b"help" | b"-h" | b"--help") {
         std::process::exit(kit_rs::rest::main(&raw)); // its words and errors straight out
     }
+    if raw.len() == 1 && raw[0] == b"mcp-task" {
+        std::process::exit(kit_rs::mcp_task::main()); // (#570) the kit-task MCP: reply on a card that asked this cell, show a card
+    }
     if raw.len() == 1 && raw[0] == b"claude-settings" {
         std::process::exit(kit_rs::claude::settings_main()); // kit sync's ~/.claude/settings.json (claude.rs), for unix/kit's apply_claude
     }

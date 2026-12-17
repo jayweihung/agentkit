@@ -14,6 +14,7 @@ pub mod office;
 pub mod items;
 pub mod json;
 pub mod mcp;
+pub mod mcp_task;
 pub mod check;
 pub mod claude;
 pub mod collect;

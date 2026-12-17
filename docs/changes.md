@@ -4,6 +4,11 @@
 更新：`kit self-update`，再 `kit sync`；終端機程式整個關掉重開。
 **每台跑 agent 的電腦或主機都要更新**（例如連到的 Linux），不然那台的 agent 用不到新功能。
 
+## 下一版
+
+- `kit task meet --with <範本>`：問的 agent 有角色檔、但沒有開著的格時，在 Mac 的 Herdr 開一個分頁給它（資料夾 `~/agents/<名字>`、角色的頭像，題目當第一句話）；會議收了、它手上又沒有行動，就關掉那個分頁。核准名單上的角色、root 的角色不開，照舊「沒送到」（#570）。
+- `kit mcp-task`：只有兩個工具的 MCP（`reply` 回卡、`show` 看卡），給工具只開 WebFetch、WebSearch 的範本格用：`reply` 只能回叫它開會、或有行動派給它的卡。角色檔寫 `tools: only: [WebFetch, WebSearch, mcp__kit-task__reply, mcp__kit-task__show]`（#570）。
+
 ## 0.32.56（2026-12-17）
 
 - `kit agents --json`：每個 agent 多一欄 `channels`（角色檔的 `channels: [nook, herdr]`，第一個是主頻道；沒寫是 `[]`），辦公室左欄在頻道底下列出還沒開的 agent、Agents 面板照主頻道分組（#570）。

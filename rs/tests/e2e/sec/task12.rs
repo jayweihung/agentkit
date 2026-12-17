@@ -211,6 +211,53 @@ pub fn run(t: &mut Ctx) {
     let ok2 = a2.lines().filter(|l| l.starts_with("do tab.new ")).count() == 1 && !a2.contains("tab.close") && left.is_empty();
     t.check("kit task meet: a template asked opens a tab through herdr-app, closed with the meeting unless given work (#570)", ok1 && ok2, &[&m1, &a1, &a2, &left]);
 
+    // #570 action 21: kit mcp-task, for a template whose tools leave Bash out: it replies only on a card that asked it (an
+    // open meeting with it, or an action for it not done); shows any card; refuses a card number that is not one
+    let em = t.dir().join("ev570m");
+    let _ = std::fs::remove_dir_all(&em);
+    let (mc, mw) = (em.join("conf"), em.join("w"));
+    t.w(&mc.join("tabs/t5/tab.tsv"), "agent\tteacher\n");
+    t.w(&et.join("log"), "");
+    sub(t, &x, &mc, &mw, false);
+    t.path_first(&[&et.join("bin")]);
+    kt(t, "t1", &["task", "new", "排課"]);
+    kt(t, "t1", &["task", "new", "別的"]);
+    kt(t, "t1", &["task", "meet", "1", "這課怎麼排", "--with", "teacher"]);
+    let call = |i: u32, tool: &str, args: &str| format!("{{\"jsonrpc\": \"2.0\", \"id\": {i}, \"method\": \"tools/call\", \"params\": {{\"name\": \"{tool}\", \"arguments\": {args}}}}}\n");
+    let in1 = [
+        "{\"jsonrpc\": \"2.0\", \"id\": 1, \"method\": \"initialize\", \"params\": {\"protocolVersion\": \"2025-06-18\"}}\n".to_string(),
+        "{\"jsonrpc\": \"2.0\", \"method\": \"notifications/initialized\"}\n".to_string(),
+        "{\"jsonrpc\": \"2.0\", \"id\": 2, \"method\": \"tools/list\"}\n".to_string(),
+        call(3, "reply", "{\"task\": 1, \"text\": \"先排文法\"}"),
+        call(4, "reply", "{\"task\": 2, \"text\": \"不該寫\"}"),
+        call(5, "show", "{\"task\": 2}"),
+        call(6, "show", "{\"task\": \"2; rm\"}"),
+    ]
+    .concat();
+    t.env("KIT_TAB", "t5");
+    let o1 = t.kit_in(&in1, &["mcp-task"]).text().to_string();
+    t.unenv("KIT_TAB");
+    kt(t, "t1", &["task", "meet", "1", "--close", "照老師的排"]);
+    kt(t, "t1", &["task", "act", "2", "備課", "--agent", "teacher"]);
+    let in2 = [call(7, "reply", "{\"task\": 1, \"text\": \"會後再說\"}"), call(8, "reply", "{\"task\": 2, \"text\": \"備好了\"}")].concat();
+    t.env("KIT_TAB", "t5");
+    let o2 = t.kit_in(&in2, &["mcp-task"]).text().to_string();
+    t.unenv("KIT_TAB");
+    let (c1, c2) = (kto(t, "t1", &["task", "show", "1"]).text().to_string(), kto(t, "t1", &["task", "show", "2"]).text().to_string());
+    back(t, &x);
+    let r = |o: &str, i: u32| o.lines().find(|l| l.starts_with(&format!("{{\"jsonrpc\": \"2.0\", \"id\": {i},"))).unwrap_or("").to_string();
+    let ok = o1.lines().count() == 6
+        && r(&o1, 1).contains("\"serverInfo\": {\"name\": \"kit-task\"")
+        && r(&o1, 2).contains("\"name\": \"reply\"") && r(&o1, 2).contains("\"name\": \"show\"")
+        && r(&o1, 3).ends_with("\"isError\": false}}")
+        && r(&o1, 4).contains("#2 沒有叫你開會") && r(&o1, 4).ends_with("\"isError\": true}}")
+        && r(&o1, 5).contains("別的") && r(&o1, 5).ends_with("\"isError\": false}}")
+        && r(&o1, 6).contains("task 要給卡號") && r(&o1, 6).ends_with("\"isError\": true}}")
+        && r(&o2, 7).contains("#1 沒有叫你開會")
+        && r(&o2, 8).ends_with("\"isError\": false}}")
+        && c1.contains("先排文法") && !c1.contains("會後再說") && !c2.contains("不該寫") && c2.contains("備好了");
+    t.check("kit mcp-task: reply only on a card that asked this cell (a meeting open, an action not done), show any (#570)", ok, &[&o1, &o2, &c1, &c2]);
+
     // ---------- 0.32.42: --wait act:<card>#<action>; --wait review:<a file>; reviewer.backup=; a 要你按 whose only way is a page ----------
     let ea = t.dir().join("ev49");
     fake(t, &ea.join("bin"), &format!("#!/bin/sh\ncase \"$*\" in *--help) echo \"--ttl\"; exit 0;; esac\ncase $1 in ls) echo {{}}; exit;; get) [ \"$2\" = t2 ] && [ -f \"{e}/blocked\" ] && s=blocked || s=idle; echo \"{{\\\"pid\\\": 1, \\\"status\\\": {{\\\"state\\\": \\\"$s\\\"}}, \\\"foreground\\\": {{\\\"name\\\": \\\"claude\\\"}}}}\"; exit;; esac\nprintf \"%s\\n\" \"$*\" >> \"{e}/log\"\necho \"{{\\\"queued\\\":true}}\"\n", e = ea.display()));

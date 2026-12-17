@@ -1,0 +1,127 @@
+//! kit mcp-task (#570): an MCP server (stdio, one JSON-RPC message a line) with two tools only, for a cell whose tools.only
+//! leaves Bash out (a template that reads the web): reply (kit task say N --kind reply TEXT) and show (kit task show N).
+//! It replies only on a card with an open meeting that asked this cell (its agent or tab), or an action for it not done;
+//! nothing else: no files, no other commands.
+use crate::card::B;
+use crate::json::Doc;
+use crate::sh::json_s;
+use std::io::{BufRead, Write};
+
+/// the raw JSON at PATH (keys joined by .), its new line taken off
+fn raw(d: &Doc, path: &[u8]) -> Option<B> {
+    d.get(path, b".").map(|mut v| {
+        while v.last() == Some(&b'\n') {
+            v.pop();
+        }
+        v
+    })
+}
+/// a JSON string's text (escapes undone, \uXXXX and its surrogate pairs too); None: not a string
+fn unstr(r: &[u8]) -> Option<String> {
+    let s = std::str::from_utf8(r.strip_prefix(b"\"")?.strip_suffix(b"\"")?).ok()?;
+    let (mut o, mut it) = (String::new(), s.chars());
+    while let Some(c) = it.next() {
+        if c != '\\' {
+            o.push(c);
+            continue;
+        }
+        match it.next()? {
+            'n' => o.push('\n'),
+            't' => o.push('\t'),
+            'r' => o.push('\r'),
+            'b' => o.push('\u{8}'),
+            'f' => o.push('\u{c}'),
+            'u' => {
+                let hex = |it: &mut std::str::Chars| u32::from_str_radix(&it.by_ref().take(4).collect::<String>(), 16).ok();
+                let mut u = hex(&mut it)?;
+                if (0xd800..0xdc00).contains(&u) && it.next() == Some('\\') && it.next() == Some('u') {
+                    u = 0x10000 + ((u - 0xd800) << 10) + (hex(&mut it)? - 0xdc00);
+                }
+                o.push(char::from_u32(u).unwrap_or('\u{fffd}'));
+            }
+            x => o.push(x),
+        }
+    }
+    Some(o)
+}
+/// this kit (the same binary) run with A: its output and error together, and whether it worked
+fn kit(a: &[&str]) -> (bool, String) {
+    let exe = std::env::current_exe().unwrap_or_else(|_| "kit".into());
+    match std::process::Command::new(exe).args(a).stdin(std::process::Stdio::null()).output() {
+        Ok(o) => (o.status.success(), format!("{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr)).trim_end().to_string()),
+        Err(e) => (false, e.to_string()),
+    }
+}
+/// card N asked this cell (ME: its agent and tab): an open meeting with it, or an action for it not done
+fn asked(n: &str, me: &[B]) -> bool {
+    let (ok, j) = kit(&["task", "show", n, "--json"]);
+    let Some(d) = ok.then(|| Doc::parse(j.as_bytes()).ok()).flatten() else { return false };
+    // its leaves: path (keys and 1-based indexes, tab between) -> raw value
+    let lv: std::collections::HashMap<String, B> = d.leaves().split(|&c| c == b'\n').filter_map(|l| {
+        let i = l.iter().rposition(|&c| c == b'\t')?;
+        Some((String::from_utf8_lossy(&l[..i]).into_owned(), l[i + 1..].to_vec()))
+    }).collect();
+    let at = |k: String| lv.get(&k).map(Vec::as_slice);
+    let is_me = |r: &[u8]| unstr(r).is_some_and(|v| me.iter().any(|m| !m.is_empty() && (v.as_bytes() == m.as_slice() || v.rsplit('/').next().map(str::as_bytes) == Some(m.as_slice()))));
+    (1..=lv.len()).take_while(|i| lv.keys().any(|k| k.starts_with(&format!("meets\t{i}\t")))).any(|i| at(format!("meets\t{i}\topen")) == Some(b"true") && (1..).map_while(|w| at(format!("meets\t{i}\twith\t{w}"))).any(is_me))
+        || (1..=lv.len()).take_while(|i| at(format!("acts\t{i}\tk")).is_some()).any(|i| at(format!("acts\t{i}\tdone")) != Some(b"true") && at(format!("acts\t{i}\tagent")).is_some_and(is_me))
+}
+
+const TOOLS: &str = r#"{"tools": [{"name": "reply", "description": "回任務卡上的會議或派給你的行動（kit task say N --kind reply）：只能回叫你開會、或有行動派給你的卡", "inputSchema": {"type": "object", "properties": {"task": {"type": "integer", "description": "卡號"}, "text": {"type": "string", "description": "要回的話"}}, "required": ["task", "text"]}}, {"name": "show", "description": "看任務卡（kit task show N）", "inputSchema": {"type": "object", "properties": {"task": {"type": "integer", "description": "卡號"}}, "required": ["task"]}}]}"#;
+
+/// one request's answer (None: a notification, nothing said back)
+fn answer(line: &[u8], me: &[B]) -> Option<B> {
+    let d = Doc::parse(line).ok()?;
+    let id = raw(&d, b"id")?;
+    let m = raw(&d, b"method").and_then(|m| unstr(&m)).unwrap_or_default();
+    let res = |r: &[u8]| [b"{\"jsonrpc\": \"2.0\", \"id\": ", &id[..], b", \"result\": ", r, b"}"].concat();
+    let text = |t: &str, bad: bool| res(&[&b"{\"content\": [{\"type\": \"text\", \"text\": "[..], &json_s(t.as_bytes())[..], b"}], \"isError\": ", if bad { b"true" } else { b"false" }, b"}"].concat());
+    Some(match m.as_str() {
+        "initialize" => {
+            let v = raw(&d, b"params.protocolVersion").unwrap_or_else(|| b"\"2024-11-05\"".to_vec());
+            res(&[b"{\"protocolVersion\": ", &v[..], b", \"capabilities\": {\"tools\": {}}, \"serverInfo\": {\"name\": \"kit-task\", \"version\": \"1\"}}"].concat())
+        }
+        "ping" => res(b"{}"),
+        "tools/list" => res(TOOLS.as_bytes()),
+        "tools/call" => {
+            let tool = raw(&d, b"params.name").and_then(|v| unstr(&v)).unwrap_or_default();
+            let n = raw(&d, b"params.arguments.task").map(|v| String::from_utf8_lossy(&v).trim_matches('"').to_string()).unwrap_or_default();
+            if n.is_empty() || !n.bytes().all(|c| c.is_ascii_digit()) {
+                return Some(text("task 要給卡號（數字）", true));
+            }
+            match tool.as_str() {
+                "show" => {
+                    let (ok, o) = kit(&["task", "show", &n]);
+                    text(&o, !ok)
+                }
+                "reply" => {
+                    let t = raw(&d, b"params.arguments.text").and_then(|v| unstr(&v)).unwrap_or_default();
+                    if t.trim().is_empty() {
+                        text("text 是空的", true)
+                    } else if !asked(&n, me) {
+                        text(&format!("#{n} 沒有叫你開會、也沒有派給你的行動：只能回這兩種卡"), true)
+                    } else {
+                        let (ok, o) = kit(&["task", "say", &n, "--kind", "reply", &t]);
+                        text(&o, !ok)
+                    }
+                }
+                _ => text("只有 reply、show 兩個工具", true),
+            }
+        }
+        _ => [b"{\"jsonrpc\": \"2.0\", \"id\": ", &id[..], b", \"error\": {\"code\": -32601, \"message\": \"no such method\"}}"].concat(),
+    })
+}
+
+pub fn main() -> i32 {
+    let (t, a) = crate::sh::Sh::new(crate::Kit::from_env().conf).here_tab();
+    let me = [a, t];
+    let mut out = std::io::stdout().lock();
+    for l in std::io::stdin().lock().split(b'\n').map_while(Result::ok) {
+        if let Some(r) = answer(&l, &me) {
+            if out.write_all(&r).and_then(|_| out.write_all(b"\n")).and_then(|_| out.flush()).is_err() {
+                break;
+            }
+        }
+    }
+    0
+}
