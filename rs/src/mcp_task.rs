@@ -46,16 +46,25 @@ fn unstr(r: &[u8]) -> Option<String> {
 }
 /// this kit (the same binary) run with A: its output and error together, and whether it worked
 fn kit(a: &[&str]) -> (bool, String) {
-    let exe = std::env::current_exe().unwrap_or_else(|_| "kit".into());
+    // (#570) kit's self-update puts a new file at the same path: Linux then names this one "<path> (deleted)"; the new one runs
+    let exe = std::env::current_exe().map(live).unwrap_or_else(|_| "kit".into());
     match std::process::Command::new(exe).args(a).stdin(std::process::Stdio::null()).output() {
         Ok(o) => (o.status.success(), format!("{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr)).trim_end().to_string()),
         Err(e) => (false, e.to_string()),
     }
 }
-/// card N asked this cell (ME: its agent and tab): an open meeting with it, or an action for it not done
-fn asked(n: &str, me: &[B]) -> bool {
+/// this program's path as it is now: Linux names a replaced one "<path> (deleted)", the path itself is the new file
+fn live(p: std::path::PathBuf) -> std::path::PathBuf {
+    p.to_str().and_then(|s| s.strip_suffix(" (deleted)")).map(std::path::PathBuf::from).unwrap_or(p)
+}
+/// card N asked this cell (ME: its agent and tab): an open meeting with it, or an action for it not done; Err: kit task show
+/// did not answer (its words: not "not asked")
+fn asked(n: &str, me: &[B]) -> Result<bool, String> {
     let (ok, j) = kit(&["task", "show", n, "--json"]);
-    let Some(d) = ok.then(|| Doc::parse(j.as_bytes()).ok()).flatten() else { return false };
+    if !ok {
+        return Err(j);
+    }
+    let Ok(d) = Doc::parse(j.as_bytes()) else { return Err(format!("kit task show {n} --json 回的不是 JSON：{}", j.chars().take(200).collect::<String>())) };
     // its leaves: path (keys and 1-based indexes, tab between) -> raw value
     let lv: std::collections::HashMap<String, B> = d.leaves().split(|&c| c == b'\n').filter_map(|l| {
         let i = l.iter().rposition(|&c| c == b'\t')?;
@@ -63,8 +72,8 @@ fn asked(n: &str, me: &[B]) -> bool {
     }).collect();
     let at = |k: String| lv.get(&k).map(Vec::as_slice);
     let is_me = |r: &[u8]| unstr(r).is_some_and(|v| me.iter().any(|m| !m.is_empty() && (v.as_bytes() == m.as_slice() || v.rsplit('/').next().map(str::as_bytes) == Some(m.as_slice()))));
-    (1..=lv.len()).take_while(|i| lv.keys().any(|k| k.starts_with(&format!("meets\t{i}\t")))).any(|i| at(format!("meets\t{i}\topen")) == Some(b"true") && (1..).map_while(|w| at(format!("meets\t{i}\twith\t{w}"))).any(is_me))
-        || (1..=lv.len()).take_while(|i| at(format!("acts\t{i}\tk")).is_some()).any(|i| at(format!("acts\t{i}\tdone")) != Some(b"true") && at(format!("acts\t{i}\tagent")).is_some_and(is_me))
+    Ok((1..=lv.len()).take_while(|i| lv.keys().any(|k| k.starts_with(&format!("meets\t{i}\t")))).any(|i| at(format!("meets\t{i}\topen")) == Some(b"true") && (1..).map_while(|w| at(format!("meets\t{i}\twith\t{w}"))).any(is_me))
+        || (1..=lv.len()).take_while(|i| at(format!("acts\t{i}\tk")).is_some()).any(|i| at(format!("acts\t{i}\tdone")) != Some(b"true") && at(format!("acts\t{i}\tagent")).is_some_and(is_me)))
 }
 
 /// what every reply starts with: kit's, the cell cannot leave it out
@@ -93,8 +102,12 @@ fn answer(line: &[u8], me: &[B]) -> Option<B> {
                 return Some(text("task 要給卡號（數字）", true));
             }
             // the cell may read pages it does not trust: no card but one that asked it, either way (t7bb, #570)
-            if (tool == "show" || tool == "reply") && !asked(&n, me) {
-                return Some(text(&format!("#{n} 沒有叫你開會、也沒有派給你的行動：只能看、回這兩種卡"), true));
+            if tool == "show" || tool == "reply" {
+                match asked(&n, me) {
+                    Err(e) => return Some(text(&format!("讀不到 #{n}（kit task show 沒回）：{e}"), true)),
+                    Ok(false) => return Some(text(&format!("#{n} 沒有叫你開會、也沒有派給你的行動：只能看、回這兩種卡"), true)),
+                    Ok(true) => {}
+                }
             }
             match tool.as_str() {
                 "show" => {
@@ -132,4 +145,13 @@ pub fn main() -> i32 {
         }
     }
     0
+}
+
+#[cfg(test)]
+mod t {
+    #[test]
+    fn a_replaced_kit_runs_the_new_file() {
+        assert_eq!(super::live("/h/.local/share/agentkit/kit-rs (deleted)".into()), std::path::PathBuf::from("/h/.local/share/agentkit/kit-rs"));
+        assert_eq!(super::live("/h/kit-rs".into()), std::path::PathBuf::from("/h/kit-rs"));
+    }
 }
