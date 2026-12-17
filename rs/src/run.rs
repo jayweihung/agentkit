@@ -462,6 +462,11 @@ fn launch_args(tool: &str, out: &[u8], skdir: &[u8], l: &L, conf: &Path, lib: &P
             if !l.only.is_empty() {
                 // (#570, t10v) --tools limits built-in tools only: without --strict-mcp-config the account's connectors load too
                 la.extend([b"--tools".to_vec(), l.only.clone(), b"--strict-mcp-config".to_vec()]);
+                // (#570, t7bb) Claude in Chrome and easel come from Claude Code itself, not an MCP config: strict leaves them
+                la.push(b"--no-chrome".to_vec());
+                if !l.mcp.iter().any(|(n, _)| n == b"easel") {
+                    la.extend([b"--disallowedTools".to_vec(), b"mcp__easel".to_vec()]);
+                }
             }
             for d in l.deny.iter().filter(|d| !d.is_empty()) {
                 la.extend([b"--disallowedTools".to_vec(), d.clone()]);

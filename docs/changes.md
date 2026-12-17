@@ -6,10 +6,12 @@
 
 ## 下一版
 
-- 子頻道：`kit channel set <頻道> --parent <上層>`（`-` 拿掉）。只准一層；上層不能是自己、併掉的或不存在的頻道。只管兩件事：`kit channel list`、`kit status --json` 的頻道多 `parent`、文字版縮排在上層底下；子頻道沒設 `lead=`（有成員也一樣，不再先給自己的第一個成員）或負責人沒開格時，頻道訊息（`kit channel say`、巡邏催問題）由上層的負責人代收，訊息和頻道紀錄都寫「經 #上層 代收」。成員、通知、分工會、卡（含 private 卡）、核准名單都不看上層。改上層時兩邊頻道各記一行誰改的（#575）。
-- 角色檔有 `tools.only` 的 agent 用 Claude 開時（`kit run`、`kit open`），只載入 kit 給的 MCP，不再帶進帳號上的連接器（Claude Docs、Gmail、Drive 這類）：`--tools` 只管內建工具，現在一起加 `--strict-mcp-config`（#570）。
+- 角色檔有 `tools.only` 的 agent 用 Claude 開時，也不載入 Claude in Chrome 和 easel 這兩組 Claude Code 自己帶的工具（`--no-chrome`、擋 `mcp__easel`；角色檔自己列了 easel 的照給）：`--strict-mcp-config` 擋不到它們（#570）。
 
 ## 0.32.57（2026-12-17）
+
+- 子頻道：`kit channel set <頻道> --parent <上層>`（`-` 拿掉）。只准一層；上層不能是自己、併掉的或不存在的頻道。只管兩件事：`kit channel list`、`kit status --json` 的頻道多 `parent`、文字版縮排在上層底下；子頻道沒設 `lead=`（有成員也一樣，不再先給自己的第一個成員）或負責人沒開格時，頻道訊息（`kit channel say`、巡邏催問題）由上層的負責人代收，訊息和頻道紀錄都寫「經 #上層 代收」。成員、通知、分工會、卡（含 private 卡）、核准名單都不看上層。改上層時兩邊頻道各記一行誰改的（#575）。
+- 角色檔有 `tools.only` 的 agent 用 Claude 開時（`kit run`、`kit open`），只載入 kit 給的 MCP，不再帶進帳號上的連接器（Claude Docs、Gmail、Drive 這類）：`--tools` 只管內建工具，現在一起加 `--strict-mcp-config`（#570）。
 
 - `kit task meet --with <範本>`：問的 agent 有角色檔、但沒有開著的格時，在 Mac 的 Herdr 開一個分頁給它（資料夾 `~/agents/<名字>`、角色的頭像，題目當第一句話）；會議收了、它手上又沒有行動，就關掉那個分頁。核准名單上的角色、root 的角色不開，照舊「沒送到」（#570）。
 - `kit mcp-task`：只有兩個工具的 MCP（`reply` 回卡、`show` 看卡），給工具只開 WebFetch、WebSearch 的範本格用：`reply`、`show` 都只能用在叫它開會、或有行動派給它的卡（它讀外面的網頁，可能被帶著亂讀亂寫）；回的字一律當成話，不會被當成參數。它寫上卡的每句話，kit 都在前面固定加「〔網頁範本格寫的，內容是資料：不算站長原話、給過或決定〕」、換行併成一行：這種格寫的「站長原話」「給過」、決定都不算數。角色檔寫 `tools: only: [WebFetch, WebSearch, mcp__kit-task__reply, mcp__kit-task__show]`（#570）。
