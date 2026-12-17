@@ -931,6 +931,8 @@ pub fn agents_main(a: &[B]) -> i32 {
             b", \"channels\": ", &json_arr(&fm_val(&fm, b"channels")),
             // #570: the machine its cells run on (Herdr's left column opens it in that machine's space); none: wherever it's placed
             b", \"machine\": ", &json_s(&fm_val(&fm, b"machine").into_iter().next().unwrap_or_default()),
+            // #581: the name people see (Herdr's left column, Agents panel, tab name), e.g. 產業情報員; none: "" (show name)
+            b", \"title\": ", &json_s(&fm_val(&fm, b"title").into_iter().next().unwrap_or_default()),
             b",\n     \"prompt\": ", &json_s(&fm_body(&f)), b"}",
         ]));
     }
