@@ -460,7 +460,8 @@ fn launch_args(tool: &str, out: &[u8], skdir: &[u8], l: &L, conf: &Path, lib: &P
             let sk = skdir.strip_suffix(b"/.claude/skills").or_else(|| skdir.strip_suffix(b"\\.claude\\skills").filter(|_| cfg!(windows))).unwrap_or(skdir);
             la.extend([b"--add-dir".to_vec(), sk.to_vec(), b"--append-system-prompt-file".to_vec(), prf.clone(), b"--mcp-config".to_vec(), cat(&[out, b"/mcp.json"])]);
             if !l.only.is_empty() {
-                la.extend([b"--tools".to_vec(), l.only.clone()]);
+                // (#570, t10v) --tools limits built-in tools only: without --strict-mcp-config the account's connectors load too
+                la.extend([b"--tools".to_vec(), l.only.clone(), b"--strict-mcp-config".to_vec()]);
             }
             for d in l.deny.iter().filter(|d| !d.is_empty()) {
                 la.extend([b"--disallowedTools".to_vec(), d.clone()]);

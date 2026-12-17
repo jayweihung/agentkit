@@ -7,6 +7,7 @@
 ## 下一版
 
 - 子頻道：`kit channel set <頻道> --parent <上層>`（`-` 拿掉）。只准一層；上層不能是自己、併掉的或不存在的頻道。只管兩件事：`kit channel list`、`kit status --json` 的頻道多 `parent`、文字版縮排在上層底下；子頻道沒設 `lead=`（有成員也一樣，不再先給自己的第一個成員）或負責人沒開格時，頻道訊息（`kit channel say`、巡邏催問題）由上層的負責人代收，訊息和頻道紀錄都寫「經 #上層 代收」。成員、通知、分工會、卡（含 private 卡）、核准名單都不看上層。改上層時兩邊頻道各記一行誰改的（#575）。
+- 角色檔有 `tools.only` 的 agent 用 Claude 開時（`kit run`、`kit open`），只載入 kit 給的 MCP，不再帶進帳號上的連接器（Claude Docs、Gmail、Drive 這類）：`--tools` 只管內建工具，現在一起加 `--strict-mcp-config`（#570）。
 
 ## 0.32.57（2026-12-17）
 

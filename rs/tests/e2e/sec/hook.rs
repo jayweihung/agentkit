@@ -123,6 +123,7 @@ pub fn run(t: &mut Ctx) {
     let o = t.kit(&["run", "gerrit", "--model", "sonnet"]);
     let (l, tmp) = (lines(&o), tmp_of(&o));
     t.check("run passes --tools", l.contains(&"Read,Grep,Glob"), &[&o]);
+    t.check("run with tools.only: only kit's MCP, not the account's connectors (--strict-mcp-config)", l.contains(&"--strict-mcp-config"), &[&o]);
     t.check("run passes deny", l.contains(&"mcp__gerrit__submit_change"), &[&o]);
     t.check("run keeps user args", l.contains(&"sonnet"), &[&o]);
     // (#432) the skills in the folder --add-dir names (.kit-run.X where kit run is, or TMPDIR's); the prompt and mcp.json in TMPDIR's
