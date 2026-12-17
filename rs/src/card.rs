@@ -2784,13 +2784,13 @@ mod t {
         assert_eq!((g.title, g.path, g.machine), ("稿".as_bytes().to_vec(), kept.as_bytes().to_vec(), B::new()));
         assert!(Card::from_bytes(b"1", b"1\tnew\tdev\tt2\tc\tweb\n").design().is_none());
         let _ = std::fs::remove_dir_all(&d);
-        // no page: asked when more than 3 on it or 8 actions; its first taker
+        // no page: asked when more than 3 cells are given its actions (its taker alone doesn't count) or 8 actions; its first taker
         let mut l = "1\tnew\tdev\tt2\t卡\tweb\n1\ttake\tdev\tt2\t\t\n".to_string();
-        for a in ["a", "b"] {
+        for a in ["a", "b", "c"] {
             l += &format!("2\tact\tdev\tt2\t做\t|{a}\n");
         }
         assert_eq!(Card::from_bytes(b"1", l.as_bytes()).no_design(), None);
-        l += "2\tact\tdev\tt2\t做\t|c\n";
+        l += "2\tact\tdev\tt2\t做\t|d\n";
         assert_eq!(Card::from_bytes(b"1", l.as_bytes()).no_design(), Some((b"dev".to_vec(), b"t2".to_vec())));
         assert_eq!(Card::from_bytes(b"1", format!("{l}3\tpage\tdev\tt2\thttps://x/d\t\n").as_bytes()).no_design(), None);
         let mut m = "1\tnew\tdev\tt2\t卡\tweb\n1\ttake\tdev\tt2\t\t\n".to_string();
