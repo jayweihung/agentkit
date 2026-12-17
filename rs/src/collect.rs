@@ -19,7 +19,8 @@ const RUNS: [&[u8]; 11] = [b".sh", b".py", b".js", b".mjs", b".cjs", b".ts", b".
 
 /// the top folders a plugin's files name as ${CLAUDE_PLUGIN_ROOT}/<folder>/.. (or ${<ITS OWN>_PLUGIN_ROOT}): the tools load them
 /// too (prompts/, scripts/)
-fn root_refs(d: &[u8], parts: &mut Vec<B>) {
+/// (a folder only, IS_DIR: "${CLAUDE_PLUGIN_ROOT}/run.sh" quoted inside JSON reads as run.sh\ (t1h); a top file is not taken)
+fn root_refs(d: &[u8], parts: &mut Vec<B>, is_dir: &dyn Fn(&[u8]) -> bool) {
     // ${CLAUDE_PLUGIN_ROOT}/x/, "${CLAUDE_PLUGIN_ROOT}"/x/ (scripts, hooks), $CLAUDE_PLUGIN_ROOT/x/, and \ on Windows
     // (any *PLUGIN_ROOT: a skill may set its own, ${RUST_REVIEW_PLUGIN_ROOT}/scripts/)
     let pre = b"PLUGIN_ROOT";
@@ -37,7 +38,7 @@ fn root_refs(d: &[u8], parts: &mut Vec<B>) {
             at += sep(at);
             let n: B = d[at..].iter().take_while(|c| c.is_ascii_alphanumeric() || b"-_.".contains(c)).copied().collect();
             // a folder: ${CLAUDE_PLUGIN_ROOT}/x.md is a file named in the text, not a part to take
-            if sep(at + n.len()) > 0 && !n.iter().all(|&c| c == b'.') && n != b".git" && !parts.contains(&n) {
+            if sep(at + n.len()) > 0 && !n.iter().all(|&c| c == b'.') && n != b".git" && !parts.contains(&n) && is_dir(&n) {
                 parts.push(n);
             }
         }
@@ -1527,6 +1528,10 @@ impl Col {
         let mut ps: Vec<P> = Vec::new();
         let (mut scripts, mut skipped): (Vec<B>, usize) = (Vec::new(), 0);
         let mut pj_out: Option<B> = None;
+        let folder = |n: &[u8]| {
+            let p = cat(&[&src, b"/", n]);
+            is_dir(&p) && !is_link(&p)
+        };
         let mut i = 0;
         while i < parts.len() {
             let e = &parts[i].clone();
@@ -1543,13 +1548,17 @@ impl Col {
                     pj_out = s.keep.iter().find(|(r, _, _)| r == b"plugin.json").map(|(_, d, _)| d.clone());
                 }
                 for (_, d, _) in &s.keep {
-                    root_refs(d, &mut parts);
+                    root_refs(d, &mut parts, &folder);
                 }
                 ps.push(P::Dir(e.clone(), s));
             } else if is_file(&p) && !is_link(&p) {
                 let Ok(d) = std::fs::read(bp(&p)) else { return self.no(&["讀不到 ".as_bytes(), &p]) };
                 if d.is_empty() || text(&d) {
-                    root_refs(&d, &mut parts);
+                    root_refs(&d, &mut parts, &folder);
+                    // a top file that runs (package.json's, PARTS'): in 送出前請看過 too
+                    if RUNS.iter().any(|x| e.ends_with(x)) || is_exec(&p) {
+                        scripts.push(e.clone());
+                    }
                     ps.push(P::File(e.clone(), d, mode_of(&p)));
                 } else {
                     skipped += 1;
@@ -1872,12 +1881,15 @@ mod t {
     #[test]
     fn root_refs_takes_folders_however_written() {
         let mut p = vec![b"skills".to_vec()];
-        root_refs(b"${CLAUDE_PLUGIN_ROOT}/prompts/a.md \"${CLAUDE_PLUGIN_ROOT}\"/scripts/x.sh $CLAUDE_PLUGIN_ROOT\\win\\y ${CLAUDE_PLUGIN_ROOT}/README.md ${CLAUDE_PLUGIN_ROOT}/../up/x ${CLAUDE_PLUGIN_ROOT}/.git/c ${CLAUDE_PLUGIN_ROOT}/skills/z", &mut p);
+        root_refs(b"${CLAUDE_PLUGIN_ROOT}/prompts/a.md \"${CLAUDE_PLUGIN_ROOT}\"/scripts/x.sh $CLAUDE_PLUGIN_ROOT\\win\\y ${CLAUDE_PLUGIN_ROOT}/README.md ${CLAUDE_PLUGIN_ROOT}/../up/x ${CLAUDE_PLUGIN_ROOT}/.git/c ${CLAUDE_PLUGIN_ROOT}/skills/z", &mut p, &|_| true);
         assert_eq!(p, [&b"skills"[..], b"prompts", b"scripts", b"win"]);
         // inside hooks.json: \"${CLAUDE_PLUGIN_ROOT}\"/hooks/a.sh, ${CLAUDE_PLUGIN_ROOT}\\bin\\b.cmd
-        root_refs(br#"{"command": "\"${CLAUDE_PLUGIN_ROOT}\"/hooks/a.sh", "w": "${CLAUDE_PLUGIN_ROOT}\\bin\\b.cmd"}"#, &mut p);
+        root_refs(br#"{"command": "\"${CLAUDE_PLUGIN_ROOT}\"/hooks/a.sh", "w": "${CLAUDE_PLUGIN_ROOT}\\bin\\b.cmd"}"#, &mut p, &|_| true);
         assert_eq!(p, [&b"skills"[..], b"prompts", b"scripts", b"win", b"hooks", b"bin"]);
-        root_refs(b"uv run \"${RUST_REVIEW_PLUGIN_ROOT}/scripts/a.py\" ${X_PLUGIN_ROOT}/lib/b", &mut p);
+        root_refs(b"uv run \"${RUST_REVIEW_PLUGIN_ROOT}/scripts/a.py\" ${X_PLUGIN_ROOT}/lib/b", &mut p, &|_| true);
+        // "${CLAUDE_PLUGIN_ROOT}/run.sh" quoted in JSON: run.sh\ looks like a folder; not one, not taken
+        root_refs(br#"{"command": "\"${CLAUDE_PLUGIN_ROOT}/run.sh\""}"#, &mut p, &|n| n != b"run.sh");
+        assert!(!p.contains(&b"run.sh".to_vec()));
         assert_eq!(p, [&b"skills"[..], b"prompts", b"scripts", b"win", b"hooks", b"bin", b"lib"]);
     }
     #[test]

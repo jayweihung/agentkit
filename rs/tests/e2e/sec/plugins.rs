@@ -104,7 +104,7 @@ fn lock_line(t: &Ctx, cl: &Path, name: &str) -> Vec<String> {
 fn upstream(t: &Ctx, pu: &Path) {
     t.w(&pu.join(".claude-plugin/plugin.json"), "{\"name\": \"up\", \"description\": \"Up plugin\", \"hooks\": [\"./hooks/a.json\", \"./hooks/band.json\"], \"types\": \"./hooks/band/t.d.ts\"}\n");
     t.w(&pu.join("package.json"), "{\"name\": \"up\", \"pi\": {\"extensions\": [\"./pi-ext/index.js\"]}}\n");
-    for (f, s) in [("hooks/a.json", "{}\n"), ("hooks/band.json", "{}\n"), ("hooks/band/t.d.ts", "x\n"), ("hooks/run.js", "run()\n"), ("pi-ext/index.js", "ext()\n"), ("docs/d.md", "doc\n"), (".github/ci.yml", "ci\n"), ("LICENSE", "MIT\n"), (".claude-plugin/marketplace.json", "{\"name\": \"up\"}\n")] {
+    for (f, s) in [("hooks/a.json", "{\"command\": \"\\\"${CLAUDE_PLUGIN_ROOT}/run.sh\\\"\"}\n"), ("run.sh", "echo top\n"), ("hooks/band.json", "{}\n"), ("hooks/band/t.d.ts", "x\n"), ("hooks/run.js", "run()\n"), ("pi-ext/index.js", "ext()\n"), ("docs/d.md", "doc\n"), (".github/ci.yml", "ci\n"), ("LICENSE", "MIT\n"), (".claude-plugin/marketplace.json", "{\"name\": \"up\"}\n")] {
         t.w(&pu.join(f), s);
     }
     t.w(&pu.join("skills/one/SKILL.md"), "---\nname: one\ndescription: o\n---\nRead ${CLAUDE_PLUGIN_ROOT}/prompts/a.md\n");
@@ -123,6 +123,7 @@ fn collected(cl: &Path, o: &Out) -> bool {
         && up.join("skills/one/SKILL.md").is_file()
         && up.join("LICENSE").is_file()
         && up.join("prompts/a.md").is_file()
+        && !up.join("run.sh").exists()
         && !up.join("docs").exists()
         && !up.join(".github").exists()
         && o.has("kit add plugin up")
