@@ -205,7 +205,7 @@ pub fn run(c: &mut Ctx) {
     let nf = c.read(&hclog);
     c.check(
         "note, tasks=far: written here, the tab's card (#5) gets it there",
-        rc == 0 && format!("{o}{e}").contains("進度記下了") && c.read(&cf.join("notes").join(&spid)).contains("做到一半") && nf.lines().any(|l| l.ends_with("-- kit task say 5 --kind note -- 做到一半")),
+        rc == 0 && format!("{o}{e}").contains("進度記下了") && c.read(&cf.join("notes").join(&spid)).contains("做到一半") && nf.lines().any(|l| l.ends_with("-- kit task say 5 --kind note --if-open -- 做到一半")),
         &[&rc, &o, &e, &nf],
     );
     let pj = ap.join("pages/t7/status.json");
