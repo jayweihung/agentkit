@@ -4540,9 +4540,9 @@ impl<'a> Run<'a> {
             }
         }
         let mut a = B::new();
-        for (j, ag, t, x) in woke {
+        for (j, ag, t, x, got) in woke {
             let who = if !ag.is_empty() { ag.clone() } else if !t.is_empty() { t.clone() } else { "你".into() };
-            self.wake1(&ag, &t, &bb!("叫醒 ", who, " 做行動 #", n(j), "：", x), &bb!(tag, " 輪到你了：", x, "（等的 #", n(k), " 做完了）"), &bb!("task:", self.tn, ":act:", n(j)))?;
+            self.wake1(&ag, &t, &bb!("叫醒 ", who, " 做行動 #", n(j), "：", x), &bb!(tag, " 輪到你了：", x, "（等的 #", n(k), " 做完了", got, "）"), &bb!("task:", self.tn, ":act:", n(j)))?;
             let (t, ok) = (self.wtab.clone(), self.wok);
             if !a.is_empty() {
                 a.extend_from_slice(b", ");
@@ -4550,7 +4550,7 @@ impl<'a> Run<'a> {
             a.extend_from_slice(&bb!("{\"k\": ", n(j), ", \"agent\": ", json_or_null(&ag), ", \"tab\": ", json_or_null(&t), ", \"sent\": ", if ok { "true" } else { "false" }, "}"));
             if !self.json {
                 let who = if !ag.is_empty() { ag.clone() } else if !t.is_empty() { t.clone() } else { "你".into() };
-                self.say(bb!("  輪到行動 #", n(j), "（", who, "）：", x, if ok { bb!("（送給 ", t, "）") } else { "（沒送到）".into() }));
+                self.say(bb!("  輪到行動 #", n(j), "（", who, "）：", x, if got.is_empty() { B::new() } else { bb!("（", &got["；".len()..], "）") }, if ok { bb!("（送給 ", t, "）") } else { "（沒送到）".into() }));
             }
         }
         if self.open_count() == 0 {

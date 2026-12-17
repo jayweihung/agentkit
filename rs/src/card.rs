@@ -922,7 +922,8 @@ impl Card {
 
     /// TASK_AWK's wake (TASK_WAKE=K): the channel, then (j, agent, tab, text) of each action not done that waits for K and
     /// only for done ones; none: no new line.
-    pub fn wake(&self, k: &[u8]) -> Option<(B, Vec<(usize, B, B, B)>)> {
+    /// ... and, when its --wait came before, what it came with (「；先到的 ci abc1234 沒過」; else empty)
+    pub fn wake(&self, k: &[u8]) -> Option<(B, Vec<(usize, B, B, B, B)>)> {
         if self.since.is_empty() {
             return None;
         }
@@ -936,7 +937,12 @@ impl Card {
             // (#585, t10v) with a --wait too: woken when both are there; the event that came first is kept (met), not woken
             if self.afters_done(j) && self.wk.get(&(j as i64)).is_none_or(|w| w.met.is_some()) {
                 let (ag, t) = self.wto(i);
-                v.push((j, ag, t, self.l(i).x.clone()));
+                // (#585, t10v) its --wait came first: what it came with, so a red is not read as a pass
+                let got = self.wk.get(&(j as i64)).and_then(|w| w.met.as_ref().map(|m| (w, m))).map_or_else(B::new, |(w, m)| {
+                    let r: &[u8] = match &m.1[..] { b"ok" => "過了".as_bytes(), b"fail" => "沒過".as_bytes(), b"time" => "時間到了".as_bytes(), x => x };
+                    cat(&["；先到的 ".as_bytes(), wkd(&w.key), b" ", wky(&w.key), b" ", r])
+                });
+                v.push((j, ag, t, self.l(i).x.clone(), got));
             }
         }
         Some((self.ch.clone(), v))

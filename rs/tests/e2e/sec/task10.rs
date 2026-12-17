@@ -514,13 +514,13 @@ met\t\t2|ok";
     let w2 = t.kit(&["task", "act", "1", "等 CI 也等前置一", "--wait", "ci:abc1234", "--after", "1"]);
     t.kit(&["task", "act", "1", "前置二"]);
     t.kit(&["task", "act", "1", "等前置二也等 CI", "--wait", "ci:def5678", "--after", "3"]);
-    let (e1, d1) = (t.kit(&["event", "ci", "abc1234", "ok"]), t.kit(&["task", "act", "1", "1", "done", "--proof", "#7 過"]));
+    let (e1, d1) = (t.kit(&["event", "ci", "abc1234", "fail"]), t.kit(&["task", "act", "1", "1", "done", "--proof", "#7 過"]));
     let (d3, e3) = (t.kit(&["task", "act", "1", "3", "done", "--proof", "#7 過"]), t.kit(&["event", "ci", "def5678", "ok"]));
     let c1 = rd(&sc.join("notes").join("tasks").join("1.tsv"));
     back(t, &x);
     t.check(
-        "#585: --wait come before its --after is done: kept (met), no one woken; the after done then wakes it. The after done first: not woken; the event then wakes it",
-        e1.has("行動 #2") && e1.has("還要等 --after") && !e1.has("沒有行動在等") && c1.contains("\t2|ok") && d1.has("輪到行動 #2") && !d3.has("輪到行動 #4") && e3.has("行動 #4"),
+        "#585: --wait come before its --after is done: kept (met), no one woken; the after done then wakes it, saying what came first (a red: 沒過). The after done first: not woken; the event then wakes it",
+        e1.has("行動 #2") && e1.has("還要等 --after") && !e1.has("沒有行動在等") && c1.contains("\t2|fail") && d1.has("輪到行動 #2") && d1.has("先到的 ci abc1234 沒過") && !d3.has("輪到行動 #4") && e3.has("行動 #4"),
         &[&w2, &e1, &d1, &d3, &e3],
     );
 }
