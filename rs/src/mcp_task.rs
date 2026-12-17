@@ -1,7 +1,7 @@
 //! kit mcp-task (#570): an MCP server (stdio, one JSON-RPC message a line) with two tools only, for a cell whose tools.only
 //! leaves Bash out (a template that reads the web): reply (kit task say N --kind reply TEXT) and show (kit task show N).
-//! It replies only on a card with an open meeting that asked this cell (its agent or tab), or an action for it not done;
-//! nothing else: no files, no other commands.
+//! It shows and replies only on a card with an open meeting that asked this cell (its agent or tab), or an action for it
+//! not done; nothing else: no other card, no --to, no action, no --page, no files, no other commands.
 use crate::card::B;
 use crate::json::Doc;
 use crate::sh::json_s;
@@ -67,7 +67,7 @@ fn asked(n: &str, me: &[B]) -> bool {
         || (1..=lv.len()).take_while(|i| at(format!("acts\t{i}\tk")).is_some()).any(|i| at(format!("acts\t{i}\tdone")) != Some(b"true") && at(format!("acts\t{i}\tagent")).is_some_and(is_me))
 }
 
-const TOOLS: &str = r#"{"tools": [{"name": "reply", "description": "回任務卡上的會議或派給你的行動（kit task say N --kind reply）：只能回叫你開會、或有行動派給你的卡", "inputSchema": {"type": "object", "properties": {"task": {"type": "integer", "description": "卡號"}, "text": {"type": "string", "description": "要回的話"}}, "required": ["task", "text"]}}, {"name": "show", "description": "看任務卡（kit task show N）", "inputSchema": {"type": "object", "properties": {"task": {"type": "integer", "description": "卡號"}}, "required": ["task"]}}]}"#;
+const TOOLS: &str = r#"{"tools": [{"name": "reply", "description": "回任務卡上的會議或派給你的行動（kit task say N --kind reply）：只能回叫你開會、或有行動派給你的卡", "inputSchema": {"type": "object", "properties": {"task": {"type": "integer", "description": "卡號"}, "text": {"type": "string", "description": "要回的話"}}, "required": ["task", "text"]}}, {"name": "show", "description": "看任務卡（kit task show N）：只能看叫你開會、或有行動派給你的卡", "inputSchema": {"type": "object", "properties": {"task": {"type": "integer", "description": "卡號"}}, "required": ["task"]}}]}"#;
 
 /// one request's answer (None: a notification, nothing said back)
 fn answer(line: &[u8], me: &[B]) -> Option<B> {
@@ -89,6 +89,10 @@ fn answer(line: &[u8], me: &[B]) -> Option<B> {
             if n.is_empty() || !n.bytes().all(|c| c.is_ascii_digit()) {
                 return Some(text("task 要給卡號（數字）", true));
             }
+            // the cell may read pages it does not trust: no card but one that asked it, either way (t7bb, #570)
+            if (tool == "show" || tool == "reply") && !asked(&n, me) {
+                return Some(text(&format!("#{n} 沒有叫你開會、也沒有派給你的行動：只能看、回這兩種卡"), true));
+            }
             match tool.as_str() {
                 "show" => {
                     let (ok, o) = kit(&["task", "show", &n]);
@@ -98,10 +102,8 @@ fn answer(line: &[u8], me: &[B]) -> Option<B> {
                     let t = raw(&d, b"params.arguments.text").and_then(|v| unstr(&v)).unwrap_or_default();
                     if t.trim().is_empty() {
                         text("text 是空的", true)
-                    } else if !asked(&n, me) {
-                        text(&format!("#{n} 沒有叫你開會、也沒有派給你的行動：只能回這兩種卡"), true)
                     } else {
-                        let (ok, o) = kit(&["task", "say", &n, "--kind", "reply", &t]);
+                        let (ok, o) = kit(&["task", "say", &n, "--kind", "reply", "--", &t]); // -- : a text like "--page /etc/hostname" stays words (t1h)
                         text(&o, !ok)
                     }
                 }
