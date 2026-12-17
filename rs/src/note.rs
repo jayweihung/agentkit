@@ -664,9 +664,9 @@ pub fn main(args: &[B]) -> i32 {
         // a bare 「#N」 may be a PR's number that is also some card's (#71 合了): only a card this tab or agent is already on
         let (lead, chan) = lead_card(&text);
         let mine = |c: &[u8]| lines(c).any(|l| l.split(|&b| b == b'\t').skip(2).take(2).any(|f| !f.is_empty() && (f == &st.hagent[..] || f == &st.htab[..])));
-        // shortcut: far, a bare 「#N」 is not checked there, so not used; when far cells write bare card numbers, ask there
+        // far: whether card N is there, and the tab on it, is known there (far_note, --if-mine for a bare one)
         let lead_ok = !lead.is_empty()
-            && if far { chan } else { std::fs::read(st.kit.task_dir().join(format!("{}.tsv", s(&lead)))).is_ok_and(|c| !c.is_empty() && (chan || mine(&c))) };
+            && if far { true } else { std::fs::read(st.kit.task_dir().join(format!("{}.tsv", s(&lead)))).is_ok_and(|c| !c.is_empty() && (chan || mine(&c))) };
         let given = tn_given.is_some();
         let mut tn: B = match tn_given {
             Some(t) => t,
@@ -686,9 +686,9 @@ pub fn main(args: &[B]) -> i32 {
             // the cards on another machine: the note goes there (#152), its own checks there
             let x: B = text.iter().map(|&c| if c == b'\n' { b' ' } else { c }).collect();
             // (#492) far: whether card N is there is known only there; not there, the tab's
-            if lead_ok && !given && crate::task_w::far::far_note(&st.sh, &lead, &x) {
+            if lead_ok && !given && crate::task_w::far::far_note(&st.sh, &lead, &x, !chan) {
                 tn = lead.clone();
-            } else if !tn.is_empty() && !crate::task_w::far::far_note(&st.sh, &tn, &x) {
+            } else if !tn.is_empty() && !crate::task_w::far::far_note(&st.sh, &tn, &x, false) {
                 put(true, &cat(&["kit: 進度沒記到任務 #".as_bytes(), &tn, " 上（放卡片那台）\n".as_bytes()]));
             }
         } else if !tn.is_empty() {

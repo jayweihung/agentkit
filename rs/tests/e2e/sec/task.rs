@@ -320,15 +320,23 @@ fn sh(t: &mut Ctx, x: &Tk) {
     );
     // (#492) a note that starts with a card: 「[#chan #N] …」 that card; a bare 「#N …」 only a card the tab is on (#2, taken
     // before), else (#3: qa's, before t7 wrote on it; #5914: a PR's) the tab's
+    // (and task say --if-mine, what a far kit note asks there for a bare 「#N」: only a card the tab is on)
+    let m1 = at(t, "t7", &["task", "say", "3", "--kind", "note", "--if-mine", "還不是我的"]);
     t.env("CODEX_THREAD_ID", "th1");
     let l1 = at_out(t, "t7", &["note", "#2 補一句"]);
     let l3 = at_out(t, "t7", &["note", "#3 不是我的卡"]);
     let l2 = at_out(t, "t7", &["note", "[#my-repo #3] 也是這張"]);
     let l4 = at_out(t, "t7", &["note", "#5914 PR 紅了"]);
     t.unenv("CODEX_THREAD_ID");
+    let m2 = at(t, "t7", &["task", "say", "3", "--kind", "note", "--if-mine", "寫過了就是"]);
+    t.check(
+        "task say --if-mine: refused on a card the tab is not on, taken once it is",
+        m1.rc != 0 && m1.has("這格不在任務 #3 上") && count_in(&x.card(3), "還不是我的") == 0 && m2.rc == 0 && count_in(&x.card(3), "寫過了就是") == 1,
+        &[&m1, &m2],
+    );
     t.check(
         "note 「[#chan #N] …」: on card N; bare 「#N …」: on N only when the tab is on it, else the tab's",
-        count_in(&x.card(2), "\tnote\t") == 1 && count_in(&x.card(3), "\tnote\t") == 1 && count_in(&c1, "\tnote\t") == 4 && count_in(&c1, "#3 不是我的卡") == 1 && count_in(&c1, "#5914 PR 紅了") == 1,
+        count_in(&x.card(2), "\tnote\t") == 1 && count_in(&x.card(3), "\tnote\t") == 2 && count_in(&c1, "\tnote\t") == 4 && count_in(&c1, "#3 不是我的卡") == 1 && count_in(&c1, "#5914 PR 紅了") == 1,
         &[&l1, &l2, &l3, &l4, &t.read(&x.card(2)), &t.read(&x.card(3))],
     );
     let h = t.read(&x.conf.join("notes/history.tsv"));

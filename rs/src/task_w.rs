@@ -527,6 +527,8 @@ pub struct Run<'a> {
     rvsaid: Option<(B, bool)>,
     // (#150 action 31 ②) say --record <[machine:]file>: the review record whose first line is checked against --pass／--fail
     rec: B,
+    // (#492) say --if-mine: only a card this tab or agent is already on (kit note's bare 「#N」 from another machine)
+    mine: bool,
     aft: Vec<B>,
     wt: B,
     eta: B,
@@ -1575,6 +1577,7 @@ impl<'a> Run<'a> {
             ans: B::new(),
             rvsaid: None,
             rec: B::new(),
+            mine: false,
             aft: Vec::new(),
             wt: B::new(),
             eta: B::new(),
@@ -2547,6 +2550,10 @@ impl<'a> Run<'a> {
                         self.dec = true;
                         continue;
                     }
+                    (b"say", b"--if-mine") => {
+                        self.mine = true;
+                        continue;
+                    }
                     (b"say", b"--update") => {
                         if self.hlt.is_empty() {
                             self.hlt = b"?".to_vec(); // (its --health: below)
@@ -3078,6 +3085,13 @@ impl<'a> Run<'a> {
         self.task_n(&p1)?;
         let (tx, sf) = self.task_text(&self.w1, TASK_MAX, true)?;
         let kind = self.kind.clone();
+        if self.mine {
+            let c = std::fs::read(&self.tf).unwrap_or_default();
+            let on = lines(&c).any(|l| l.split(|&b| b == b'\t').skip(2).take(2).any(|f| !f.is_empty() && (f == &self.hagent[..] || f == &self.htab[..])));
+            if !on {
+                return die("not_found", bb!("這格不在任務 #", self.tn, " 上"));
+            }
+        }
         if !matches!(kind.as_slice(), b"reply" | b"fyi" | b"notice" | b"note" | b"hc") {
             return die("usage", bb!("--kind 只能是 reply、fyi、notice、note、hc：", kind));
         }

@@ -429,9 +429,14 @@ pub fn pend_far(sh: &Sh, sub: &[u8], args: &[B]) -> Option<i32> {
 }
 
 /// kit task say N --kind note -- TEXT on the cards' machine (cmd_note's, its words not said); false: not written there
-pub fn far_note(sh: &Sh, tn: &[u8], text: &[u8]) -> bool {
+pub fn far_note(sh: &Sh, tn: &[u8], text: &[u8], mine: bool) -> bool {
     let mut r = Run::new(sh, true, true);
-    r.task_far(&[b"task".to_vec(), b"say".to_vec(), tn.to_vec(), b"--kind".to_vec(), b"note".to_vec(), b"--".to_vec(), text.to_vec()], None).is_ok()
+    let mut a = vec![b"task".to_vec(), b"say".to_vec(), tn.to_vec(), b"--kind".to_vec(), b"note".to_vec()];
+    if mine {
+        a.push(b"--if-mine".to_vec()); // (#492: a bare 「#N」, whether this tab is on N known there; a kit there without it refuses: the tab's card)
+    }
+    a.extend([b"--".to_vec(), text.to_vec()]);
+    r.task_far(&a, None).is_ok()
 }
 
 /// kit task page on the cards' machine, its lines (note_page's, its words not said); none: it failed
