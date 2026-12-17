@@ -17,10 +17,12 @@ const PARTS: [&[u8]; 8] = [b".claude-plugin", b".codex-plugin", b"skills", b"com
 /// what kit collect counts as a file that runs (besides the executable ones)
 const RUNS: [&[u8]; 11] = [b".sh", b".py", b".js", b".mjs", b".cjs", b".ts", b".ps1", b".rb", b".pl", b".bat", b".cmd"];
 
-/// the top folders a plugin's files name as ${CLAUDE_PLUGIN_ROOT}/<folder>/..: the tools load them too (prompts/, scripts/)
+/// the top folders a plugin's files name as ${CLAUDE_PLUGIN_ROOT}/<folder>/.. (or ${<ITS OWN>_PLUGIN_ROOT}): the tools load them
+/// too (prompts/, scripts/)
 fn root_refs(d: &[u8], parts: &mut Vec<B>) {
     // ${CLAUDE_PLUGIN_ROOT}/x/, "${CLAUDE_PLUGIN_ROOT}"/x/ (scripts, hooks), $CLAUDE_PLUGIN_ROOT/x/, and \ on Windows
-    let pre = b"CLAUDE_PLUGIN_ROOT";
+    // (any *PLUGIN_ROOT: a skill may set its own, ${RUST_REVIEW_PLUGIN_ROOT}/scripts/)
+    let pre = b"PLUGIN_ROOT";
     let mut at = 0;
     while let Some(j) = d[at..].windows(pre.len()).position(|w| w == pre) {
         at += j + pre.len();
@@ -1875,6 +1877,8 @@ mod t {
         // inside hooks.json: \"${CLAUDE_PLUGIN_ROOT}\"/hooks/a.sh, ${CLAUDE_PLUGIN_ROOT}\\bin\\b.cmd
         root_refs(br#"{"command": "\"${CLAUDE_PLUGIN_ROOT}\"/hooks/a.sh", "w": "${CLAUDE_PLUGIN_ROOT}\\bin\\b.cmd"}"#, &mut p);
         assert_eq!(p, [&b"skills"[..], b"prompts", b"scripts", b"win", b"hooks", b"bin"]);
+        root_refs(b"uv run \"${RUST_REVIEW_PLUGIN_ROOT}/scripts/a.py\" ${X_PLUGIN_ROOT}/lib/b", &mut p);
+        assert_eq!(p, [&b"skills"[..], b"prompts", b"scripts", b"win", b"hooks", b"bin", b"lib"]);
     }
     #[test]
     fn helpers() {
