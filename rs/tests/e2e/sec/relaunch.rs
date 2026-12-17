@@ -10,6 +10,7 @@ use std::process::{Child, Command, Stdio};
 // in their place (the agent quit: its shell back), `send --force <tab> …` res-get- (the line typed: Claude up again)
 const HC: &str = r##"#!/bin/sh
 printf '%s\n' "$*" >> "$HCLOG"
+[ "$1" = send ] && [ -n "$HC_SCOPE" ] && printf 'scoped %s\n' "$*" >> "$HCLOG"
 case "$*" in *--help) echo "usage: --ttl --queue"; exit 0;; esac
 mvp() { [ -f "$HS/$1-$3" ] && mv "$HS/$1-$3" "$HS/$2-$3"; return 0; }
 case "$1" in
@@ -55,6 +56,8 @@ fn run_unix(t: &mut Ctx) {
         t.env(k, v);
     }
     t.env("KIT_RELAUNCH_WAIT", "1");
+    // a patrol run by hc exec: its runs must not carry the exec's scope (herdr-core ends them with it, #589)
+    t.env("HC_SCOPE", "x9");
     for k in ["KIT_RS_AS_BASH", "HC_TERMINAL_ID", "KIT_TAB"] {
         t.unenv(k);
     }
@@ -212,8 +215,8 @@ fn run_unix(t: &mut Ctx) {
     t.w(&conf.join("relaunch.tsv"), tsv2.lines().filter(|l| l.starts_with("fx1")).map(|l| format!("{l}\n")).collect::<String>());
     let (_, l7) = patrol(t, 7400);
     t.check(
-        "relaunch: hc send /exit failed but the program went: its conversation resumed all the same (#589)",
-        exits(&l7, "fx1") == 1 && typed(&l7, "fx1") == 1 && st(t, "fx1").split('\t').nth(5) == Some("ok"),
+        "relaunch: hc send /exit failed but the program went: its conversation resumed all the same; the run without hc exec's HC_SCOPE (#589)",
+        exits(&l7, "fx1") == 1 && typed(&l7, "fx1") == 1 && st(t, "fx1").split('\t').nth(5) == Some("ok") && !l7.contains("scoped "),
         &[&l7, &st(t, "fx1")],
     );
     t.w(&conf.join("relaunch.tsv"), tsv2.lines().filter(|l| !l.starts_with("fx1")).map(|l| format!("{l}\n")).collect::<String>());
@@ -231,6 +234,27 @@ fn run_unix(t: &mut Ctx) {
         &[&l8, &l9, &st(t, "b1"), &st(t, "b2")],
     );
     let _ = std::fs::remove_dir_all(conf.join("relaunch/z1.lock"));
+    // (#589) a try left at doing (its run cut off), no lock, the program still there: tried again now, not an hour on
+    {
+        let c = sp("exec sleep 120");
+        let p = c.id();
+        more.push(c);
+        t.w(&conf.join("tabs/d1/tab.tsv"), format!("agent\troled\ntool\tclaude\ndir\t/nonexistent/d1\nsession\t{}\npid\t{p}\n", sid("r1")));
+        t.w(&conf.join(format!("ctx/claude-{p}.json")), format!("{{\"session\": \"{}\", \"cwd\": \"/nonexistent/d1\"}}", sid("r1")));
+        t.w(&conf.join("relaunch/d1"), format!("{p}\t1\trule x\t{}\t{p}\tdoing\t\t\n", now0 + 7400 - 120));
+        t.w(hs.join("get-d1"), get("idle", p, "claude", "/x"));
+        t.w(hs.join("read-d1"), IDLE);
+        t.w(hs.join("exit-get-d1"), get("idle", p, "zsh", "/x"));
+        t.w(hs.join("exit-read-d1"), format!("Resume this session with:\nclaude --resume {}\njay@hm ~ % \n", sid("r1")));
+        t.w(hs.join("res-get-d1"), get("idle", p + 100000, "claude", "/x"));
+        t.w(&conf.join("relaunch.tsv"), format!("d1\tclaude\trule x\t{p}\n"));
+    }
+    let (_, l10) = patrol(t, 7400);
+    t.check(
+        "relaunch: a try left at doing (run cut off, no lock, program still up): tried again at once, not skipped for an hour (#589)",
+        exits(&l10, "d1") == 1 && st(t, "d1").split('\t').nth(5) == Some("ok"),
+        &[&l10, &st(t, "d1")],
+    );
     for mut k in more {
         let _ = k.kill();
         let _ = k.wait();

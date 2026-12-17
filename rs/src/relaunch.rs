@@ -299,6 +299,8 @@ pub(crate) fn patrol(sh: &Sh) {
         going.push(a.clone());
         let mut c = crate::hooks::kit_self();
         c.args(["office", "relaunch-run"]).arg(p(&a)).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+        // (#589) a patrol run by hc exec: herdr-core ends everything of HC_SCOPE when the exec ends, a new process group or not
+        c.env_remove("HC_SCOPE");
         if std::env::var_os("KIT_RELAUNCH_WAIT").is_some_and(|v| v == "1") {
             let _ = c.status();
             let _ = std::fs::remove_dir_all(&lk);
@@ -391,7 +393,7 @@ fn run(sh: &Sh, a: &[u8]) {
     let now = sh.now();
     let Some([_, tool, _, pid]) = rows(sh).into_iter().find(|r| r[0] == a) else { return };
     let mut st = load(sh, a);
-    if !mine(sh, a, &tool) || st.pid != pid || (st.res == b"fail" && st.tpid == pid) || (st.at > 0 && now - st.at < HOUR) {
+    if !mine(sh, a, &tool) || st.pid != pid || (st.res == b"fail" && st.tpid == pid) || (st.at > 0 && now - st.at < HOUR && st.res != b"doing") {
         return;
     }
     let skip = |st: &mut St, w: &str| {

@@ -825,11 +825,14 @@ fn home_dir(t: &mut Ctx, tb: &Path, p: &str) {
         &[&c1, &c2, &c3],
     );
     // (#589) a --resume ID no folder of Claude's has (a tab that never talked): a new one, said
-    let c5 = dry(t, &["open", "claude", "--tab", "hm1", "--", "--resume", "s9"]);
+    let c5 = dry(t, &["open", "claude", "--tab", "hm1", "--", "--resume", "9e0f3c1a-77b2-4d0e-9a5b-0c1d2e3f4a5b"]);
+    // a name or search word (--resume takes those too): passed on as it is
+    let c6 = dry(t, &["open", "claude", "--tab", "hm1", "--", "--resume", "s9"]);
     t.check(
-        &format!("{p}kit open claude --resume ID saved nowhere (#589): a new conversation, said (not Claude's \"No conversation found\")"),
-        c5.rc == 0 && !c5.has("--resume") && !line(c5.text(), "s9") && c5.has("沒有存下來") && !c3.has("沒有存下來"),
-        &[&c5],
+        &format!("{p}kit open claude --resume ID saved nowhere (#589): a new conversation, said (not Claude's \"No conversation found\"); a name: passed on"),
+        c5.rc == 0 && !c5.has("--resume") && !c5.has("9e0f3c1a") && c5.has("沒有存下來") && !c3.has("沒有存下來")
+            && c6.rc == 0 && line(c6.text(), "--resume") && line(c6.text(), "s9") && !c6.has("沒有存下來"),
+        &[&c5, &c6],
     );
     // kit open without --tab, in a folder named in Chinese and 𝄞 (two UTF-16 units): Claude's folder a - for each unit, as Claude names it
     let zh = back.join("對話𝄞");

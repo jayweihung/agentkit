@@ -1325,7 +1325,12 @@ fn fresh_if_other(tool: &str, here: &[u8], rest: &[B]) -> Vec<B> {
     // (#589) a --resume id no folder of Claude's has (a tab that never talked: nothing saved) ends at "No conversation found":
     // a new conversation instead, said
     let id_named = rest.iter().any(|x| x == b"-r" || x == b"--resume" || x.starts_with(b"--resume="));
-    if id_named && f.as_ref().is_some_and(|f| !f.is_file()) {
+    // only an id: --resume also takes a conversation's name or a search word, no file of that name (Claude finds it)
+    let uuid = |n: &std::ffi::OsStr| {
+        let b = n.as_encoded_bytes();
+        b.len() == 42 && b.ends_with(b".jsonl") && b[..36].iter().enumerate().all(|(i, c)| if [8, 13, 18, 23].contains(&i) { *c == b'-' } else { c.is_ascii_hexdigit() })
+    };
+    if id_named && f.as_ref().is_some_and(|f| !f.is_file() && f.file_name().is_some_and(uuid)) {
         let name = f.as_ref().and_then(|f| f.file_name()).map(|n| n.to_os_string()).unwrap_or_default();
         let anywhere = std::fs::read_dir(p(&ps.claude_dir).join("projects")).map(|r| r.flatten().any(|e| e.path().join(&name).is_file())).unwrap_or(true);
         if !anywhere {
