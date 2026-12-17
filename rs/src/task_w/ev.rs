@@ -54,6 +54,7 @@ struct Hit {
     t: B,
     x: B,
     ch: B,
+    ready: bool, // its --after ones done: woken now (else the event is only kept)
 }
 
 /// act_list TEXT : its action numbers (1 to 4 digits; , # blanks between), each once, comma-joined, the first 10; false: a word
@@ -221,8 +222,8 @@ impl<'a> Run<'a> {
             }
             let c = Card::from_bytes(id, d);
             let ch = c.tabs().map(|t| t.0).unwrap_or_default();
-            for (j, ag, t, x) in c.event_acts(kd, key) {
-                o.push(Hit { id: id.clone(), j: j as i64, ag, t, x, ch: ch.clone() });
+            for (j, ag, t, x, ready) in c.event_acts(kd, key) {
+                o.push(Hit { id: id.clone(), j: j as i64, ag, t, x, ch: ch.clone(), ready });
             }
         }
         o
@@ -863,6 +864,14 @@ impl<'a> Run<'a> {
             }
             if gone {
                 gn.push((h.id.clone(), h.j, h.x.clone(), h.ch.clone()));
+            }
+            if !h.ready {
+                // (#585) met is kept; the last of its --after done wakes it (Card::wake)
+                js.push(bb!(jn(&h.id, h.j, &h.ag, &h.t, false), ", \"held\": true}"));
+                if !json {
+                    self.say(bb!("  任務 #", h.id, " 行動 #", n(h.j), "（", who, "）：", h.x, "（等的到了，還要等 --after 的行動做完才叫醒）"));
+                }
+                continue;
             }
             gw.push(h);
         }

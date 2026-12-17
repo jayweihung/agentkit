@@ -933,12 +933,19 @@ impl Card {
             if self.dn.contains_key(&(j as i64)) || index(&cat(&[b",", a2, b","]), &cat(&[b",", k, b","])) == 0 {
                 continue;
             }
-            if awk::split1(a2, b',').iter().all(|w| key(w).is_some_and(|x| self.dn.contains_key(&x) && !self.dr.contains(&x))) {
+            // (#585, t10v) with a --wait too: woken when both are there; the event that came first is kept (met), not woken
+            if self.afters_done(j) && self.wk.get(&(j as i64)).is_none_or(|w| w.met.is_some()) {
                 let (ag, t) = self.wto(i);
                 v.push((j, ag, t, self.l(i).x.clone()));
             }
         }
         Some((self.ch.clone(), v))
+    }
+
+    /// action J's --after ones all done (none: true; an after on a dropped one: not done)
+    fn afters_done(&self, j: usize) -> bool {
+        let a = af(&self.l(self.ci[j - 1]).e);
+        a.is_empty() || awk::split1(a, b',').iter().all(|w| key(w).is_some_and(|x| self.dn.contains_key(&x) && !self.dr.contains(&x)))
     }
 
     /// (#371) the design pinned on top: its newest page line (a kept copy: the 7th field); none: no page on it
@@ -1856,7 +1863,8 @@ impl Card {
             if x == b"time" {
                 if now >= num(&w.eta) {
                     let (ag, t) = self.wto(i);
-                    o.push(us(&[id, b"timeup", js.as_bytes(), &ag, &t, &li.x, &self.ch, wky(&w.key)]));
+                    let ready: &[u8] = if self.afters_done(j) { b"1" } else { b"0" }; // (#585) 0: kept, woken by the last after
+                    o.push(us(&[id, b"timeup", js.as_bytes(), &ag, &t, &li.x, &self.ch, wky(&w.key), ready]));
                 }
                 continue;
             }
@@ -1917,7 +1925,8 @@ impl Card {
 
     /// TASK_AWK's event (TASK_EVK, TASK_EVKEY): (j, agent, tab, text) of each action not done that waits for KIND:KEY, not met (ci,
     /// scratch, review: either key a prefix of the other); a done card is in (task_cards leaves it out when there are more); no new line: none
-    pub fn event_acts(&self, kd: &[u8], key: &[u8]) -> Vec<(usize, B, B, B)> {
+    /// ... and whether its --after ones are done too (false: the event is kept, the one waking it is the last after done)
+    pub fn event_acts(&self, kd: &[u8], key: &[u8]) -> Vec<(usize, B, B, B, bool)> {
         if self.since.is_empty() {
             return Vec::new();
         }
@@ -1933,7 +1942,7 @@ impl Card {
             .map(|j| {
                 let i = self.ci[j - 1];
                 let (ag, t) = self.wto(i);
-                (j, ag, t, self.l(i).x.clone())
+                (j, ag, t, self.l(i).x.clone(), self.afters_done(j))
             })
             .collect()
     }

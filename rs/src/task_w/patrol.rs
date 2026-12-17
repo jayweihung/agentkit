@@ -1953,7 +1953,7 @@ fn pend_howto(r: &mut Run) -> i32 {
 /// the times waited for that came: met, woken (task_wake1)
 fn timeup(r: &mut Run, out: &[u8]) -> i32 {
     for l in lines(out) {
-        let f = rd(l, 8);
+        let f = rd(l, 9);
         if f[1] != b"timeup" {
             continue;
         }
@@ -1961,6 +1961,9 @@ fn timeup(r: &mut Run, out: &[u8]) -> i32 {
         r.on_card(id);
         if r.add(b"met", b"", &bb!(j, "|time"), None, b"").is_err() {
             return 1;
+        }
+        if f[8] == b"0" {
+            continue; // (#585) its --after ones not done: the last of them wakes it
         }
         let who: &[u8] = if !ag.is_empty() { ag } else if !t.is_empty() { t } else { "你".as_bytes() };
         let chs = if ch.is_empty() { B::new() } else { bb!(ch, " #") };

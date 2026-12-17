@@ -504,4 +504,23 @@ met\t設等待前就到了：ci def5678 紅（HH:MM）\t3|fail
 met\t\t1|ok
 met\t\t2|ok";
     t.check("#261 --wait ci:<sha>: its result, then queued again (a rerun): waits for the rerun; ci:<sha>@next: the old red not counted, met by the next result; a red without @next: met, says @next; @next only on ci, scratch", same(&r1, want), &[&r1]);
+
+    // (#585, t10v) --after and --wait on one action: woken when both are there, whichever comes last
+    fresh(&sc);
+    fresh(&sw);
+    sub(t, &x, &sc, &sw, false);
+    t.kit(&["task", "new", "兩個都要"]);
+    t.kit(&["task", "act", "1", "前置一"]);
+    let w2 = t.kit(&["task", "act", "1", "等 CI 也等前置一", "--wait", "ci:abc1234", "--after", "1"]);
+    t.kit(&["task", "act", "1", "前置二"]);
+    t.kit(&["task", "act", "1", "等前置二也等 CI", "--wait", "ci:def5678", "--after", "3"]);
+    let (e1, d1) = (t.kit(&["event", "ci", "abc1234", "ok"]), t.kit(&["task", "act", "1", "1", "done", "--proof", "#7 過"]));
+    let (d3, e3) = (t.kit(&["task", "act", "1", "3", "done", "--proof", "#7 過"]), t.kit(&["event", "ci", "def5678", "ok"]));
+    let c1 = rd(&sc.join("notes").join("tasks").join("1.tsv"));
+    back(t, &x);
+    t.check(
+        "#585: --wait come before its --after is done: kept (met), no one woken; the after done then wakes it. The after done first: not woken; the event then wakes it",
+        e1.has("行動 #2") && e1.has("還要等 --after") && !e1.has("沒有行動在等") && c1.contains("\t2|ok") && d1.has("輪到行動 #2") && !d3.has("輪到行動 #4") && e3.has("行動 #4"),
+        &[&w2, &e1, &d1, &d3, &e3],
+    );
 }
