@@ -405,7 +405,7 @@ exit ${FAKE_RC:-0}
             && has_line(&tl, "-rw-r--r-- ./.claude/skills/s1/run.py")
             && !tl.contains("x.pyc")
             && !tl.contains("a.pyc")
-            && has_line(&tl, "arg: --disallowedTools")
+            && tl.lines().any(|l| l.starts_with("arg: --disallowedTools="))
             && has_line(&tl, "kit-pid PPID")
             && !tmp.join("kit-run.dead1").exists()
             && tmp.join("kit-run.live1").is_dir()

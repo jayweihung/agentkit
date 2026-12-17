@@ -465,11 +465,12 @@ fn launch_args(tool: &str, out: &[u8], skdir: &[u8], l: &L, conf: &Path, lib: &P
                 // (#570, t7bb) Claude in Chrome and easel come from Claude Code itself, not an MCP config: strict leaves them
                 la.push(b"--no-chrome".to_vec());
                 if !l.mcp.iter().any(|(n, _)| n == b"easel") {
-                    la.extend([b"--disallowedTools".to_vec(), b"mcp__easel".to_vec()]);
+                    la.push(b"--disallowedTools=mcp__easel".to_vec());
                 }
             }
+            // (#570, t7bb) one argument: --disallowedTools takes several, so "--disallowedTools x" would eat kit run's prompt after it
             for d in l.deny.iter().filter(|d| !d.is_empty()) {
-                la.extend([b"--disallowedTools".to_vec(), d.clone()]);
+                la.push(cat(&[b"--disallowedTools=", d]));
             }
             for d in l.plugins.iter().filter(|d| !d.is_empty()) {
                 la.extend([b"--plugin-dir".to_vec(), d.clone()]);

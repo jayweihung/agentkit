@@ -124,8 +124,8 @@ pub fn run(t: &mut Ctx) {
     let (l, tmp) = (lines(&o), tmp_of(&o));
     t.check("run passes --tools", l.contains(&"Read,Grep,Glob"), &[&o]);
     t.check("run with tools.only: only kit's MCP, not the account's connectors (--strict-mcp-config)", l.contains(&"--strict-mcp-config"), &[&o]);
-    t.check("run with tools.only: no Claude in Chrome, no easel (Claude Code's own, strict leaves them)", l.contains(&"--no-chrome") && l.windows(2).any(|w| w == ["--disallowedTools", "mcp__easel"]), &[&o]);
-    t.check("run passes deny", l.contains(&"mcp__gerrit__submit_change"), &[&o]);
+    t.check("run with tools.only: no Claude in Chrome, no easel (Claude Code's own, strict leaves them)", l.contains(&"--no-chrome") && l.contains(&"--disallowedTools=mcp__easel"), &[&o]);
+    t.check("run passes deny", l.contains(&"--disallowedTools=mcp__gerrit__submit_change"), &[&o]);
     t.check("run keeps user args", l.contains(&"sonnet"), &[&o]);
     // (#432) the skills in the folder --add-dir names (.kit-run.X where kit run is, or TMPDIR's); the prompt and mcp.json in TMPDIR's
     let sk = PathBuf::from(l.iter().skip_while(|x| **x != "--add-dir").nth(1).copied().unwrap_or(""));
@@ -138,6 +138,11 @@ pub fn run(t: &mut Ctx) {
         kit_rs::json::Doc::parse(m.as_bytes()).is_ok() && m.contains("gerrit-mcp-server") && jget(&tmp.join("mcp.json"), "mcpServers.gerrit.command").as_deref() == Some("\"uvx\""),
         &[&m],
     );
+    let _ = std::fs::remove_dir_all(&tmp);
+    // (#570) --disallowedTools takes several values: as its own argument it eats kit run's prompt after it
+    let o = t.kit(&["run", "gerrit", "say hi"]);
+    let (l, tmp) = (lines(&o), tmp_of(&o));
+    t.check("run with tools.deny and a prompt: no bare --disallowedTools, the prompt is last", !l.contains(&"--disallowedTools") && l.iter().rev().find(|x| !x.starts_with("tmp=")) == Some(&"say hi"), &[&o]);
     let _ = std::fs::remove_dir_all(&tmp);
 
     let o = t.kit(&["run", "gerrit", "--tool", "codex", "exec"]);
