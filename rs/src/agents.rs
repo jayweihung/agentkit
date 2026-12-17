@@ -927,6 +927,8 @@ pub fn agents_main(a: &[B]) -> i32 {
             b"\n    {\"name\": ", &json_s(&n), b", \"description\": ", &json_s(&desc), b", \"source\": ", &json_s(&base), b", \"path\": ", &json_s(&f), b", \"git\": ", &json_s(&st),
             b",\n     \"rules\": ", &json_arr(&fm_val(&fm, b"rules")), b", \"skills\": ", &json_arr(&fm_val(&fm, b"skills")), b", \"mcp\": ", &json_arr(&fm_val(&fm, b"mcp")),
             b", \"plugins\": ", &json_arr(&fm_val(&fm, b"plugins")), b", \"tools_only\": ", &json_arr(&fm_val(&fm, b"tools.only")), b", \"tools_deny\": ", &json_arr(&fm_val(&fm, b"tools.deny")),
+            // #570: the channels its cells sit in (the first its own), listed there even while none is open
+            b", \"channels\": ", &json_arr(&fm_val(&fm, b"channels")),
             b",\n     \"prompt\": ", &json_s(&fm_body(&f)), b"}",
         ]));
     }
