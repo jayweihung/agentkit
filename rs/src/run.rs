@@ -1322,6 +1322,17 @@ fn fresh_if_other(tool: &str, here: &[u8], rest: &[B]) -> Vec<B> {
         let s = l.windows(k.len()).position(|w| w == k)? + k.len();
         Some(l[s..].split(|&c| c == b'"').next()?.to_vec())
     });
+    // (#589) a --resume id no folder of Claude's has (a tab that never talked: nothing saved) ends at "No conversation found":
+    // a new conversation instead, said
+    let id_named = rest.iter().any(|x| x == b"-r" || x == b"--resume" || x.starts_with(b"--resume="));
+    if id_named && f.as_ref().is_some_and(|f| !f.is_file()) {
+        let name = f.as_ref().and_then(|f| f.file_name()).map(|n| n.to_os_string()).unwrap_or_default();
+        let anywhere = std::fs::read_dir(p(&ps.claude_dir).join("projects")).map(|r| r.flatten().any(|e| e.path().join(&name).is_file())).unwrap_or(true);
+        if !anywhere {
+            put(true, "kit：要接回的 Claude 對話沒有存下來（這一格還沒講過話），改開新對話\n".as_bytes());
+            return rest.iter().zip(drop).filter(|(_, d)| !d).map(|(x, _)| x.clone()).collect();
+        }
+    }
     match (owner, f) {
         (Some(o), Some(f)) if !now.is_empty() && o != now => {
             put(true, &cat(&["kit：要接回的 Claude 對話是另一個帳號的（之後換了登入），接回去會停在要人按的提示：改開新對話（舊的在 ".as_bytes(), &pb(&f), "）\n".as_bytes()]));
@@ -1485,8 +1496,10 @@ fn tab_folder(here: &[u8]) -> Option<B> {
 fn tab_follow(ck: &mut Ck, conf: &Path, t: &[u8], ag: &Agent) -> Option<Vec<B>> {
     let am = cat(&[t, b"/agent.md"]);
     let mut changed: Vec<B> = Vec::new();
-    if std::fs::read(p(&am)).ok() != std::fs::read(p(&ag.f)).ok() {
-        changed.push(b"agent".to_vec());
+    let (was, now) = (std::fs::read(p(&am)).ok(), std::fs::read(p(&ag.f)).ok());
+    if was != now {
+        // (#589) only what Herdr and kit show changed (title:, bot:, icon:, machine:): copied, the tab not started again
+        changed.push(if was.zip(now).is_some_and(|(a, b)| work_part(&a) == work_part(&b)) { "agent（只改顯示欄位）".as_bytes().to_vec() } else { b"agent".to_vec() });
     }
     cp(&ag.f, &am, false);
     let want: Vec<(&[u8], &B)> = ag.kinds.iter().flat_map(|(kd, ns)| ns.iter().filter(|n| !bad_name(n)).map(move |n| (*kd, n))).collect();
@@ -1520,6 +1533,18 @@ fn tab_follow(ck: &mut Ck, conf: &Path, t: &[u8], ag: &Agent) -> Option<Vec<B>> 
     }
     Some(changed)
 }
+/// an agent file without the front matter lines only Herdr and kit show (#589: 46 titles added restarted home's tabs)
+fn work_part(x: &[u8]) -> Vec<&[u8]> {
+    let mut fm = 0;
+    lines(x)
+        .filter(|l| {
+            if *l == b"---" {
+                fm += 1;
+            }
+            !(fm == 1 && [&b"title:"[..], b"bot:", b"icon:", b"machine:"].iter().any(|k| l.starts_with(k)))
+        })
+        .collect()
+}
 /// (#485) kit sync, kit tab bind: every tab of this machine bound to an agent follows it (tab_follow), not only on its next
 /// kit open (a tab bound later had none of the role's rules; a rule added to the role reached no tab open). Its tool still
 /// running, a change it reads only when started (agent.md, a rule, MCP, plugin: not a skill) queues it in relaunch.tsv for
@@ -1552,7 +1577,7 @@ pub(crate) fn follow_roles(conf: &Path) -> Vec<(B, B)> {
             continue;
         }
         let (tool, pid) = (get(b"tool"), get(b"pid"));
-        if !tool.is_empty() && !pid.is_empty() && crate::pending::alive(&pid) && ch.iter().any(|c| !c.starts_with(b"skill:")) {
+        if !tool.is_empty() && !pid.is_empty() && crate::pending::alive(&pid) && ch.iter().any(|c| !c.starts_with(b"skill:") && !c.starts_with("agent（".as_bytes())) {
             rows.extend_from_slice(&cat(&[&id, b"\t", &tool, b"\t", "agent ".as_bytes(), &agent, " 的規則".as_bytes(), b"\t", &pid, b"\n"]));
             names.push(id.clone());
         }

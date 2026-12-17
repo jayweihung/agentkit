@@ -18,6 +18,12 @@ use std::process::Stdio;
 use std::time::{Duration, Instant};
 
 const HOUR: i64 = 3600;
+/// (#589) runs at once on a machine
+const AT_ONCE: usize = 2;
+/// a run's lock taken under 5 minutes ago (older: its run gone wrong, taken away)
+fn fresh(lk: &std::path::Path) -> bool {
+    lk.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|d| d.as_secs() < 300)
+}
 /// what under it means it must not be closed now: Claude's Bash and Monitor shells (run_in_background left running), and
 /// the long jobs that must not be cut (setup test, install-hold swap, ci-heavy)
 const MARKS: [&str; 5] = ["shell-snapshots", "ci-heavy", "install-hold", "setup test", "setup-test"];
@@ -239,19 +245,24 @@ pub(crate) fn patrol(sh: &Sh) {
     if !on(sh) || crate::status::hold_now(sh).1 {
         return;
     }
+    rescue(sh);
     let rs = rows(sh);
     if rs.is_empty() {
         return;
     }
     let now = sh.now();
     let at = listed_at(sh, now);
+    // (#589) a few at a time, one tab of a role at a time (12/18 02:28: all five reviewers closed at once): the runs going now
+    let mut going: Vec<B> = std::fs::read_dir(dir(sh))
+        .map(|r| r.flatten().filter_map(|e| { let n = e.file_name().into_encoded_bytes(); let t = n.strip_suffix(b".lock")?.to_vec(); fresh(&e.path()).then_some(t) }).collect())
+        .unwrap_or_default();
     for [a, tool, what, pid] in rs {
         if !mine(sh, &a, &tool) {
             continue;
         }
         let lk = lock(sh, &a);
         // a run at it (one older than 5 minutes: gone wrong, taken away)
-        if lk.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|d| d.as_secs() < 300) {
+        if fresh(&lk) {
             continue;
         }
         let _ = std::fs::remove_dir_all(&lk);
@@ -261,14 +272,18 @@ pub(crate) fn patrol(sh: &Sh) {
             (st.pid, st.since) = (pid.clone(), at);
         }
         st.what = what;
+        let role = sh.tab_get(&a, b"agent");
         let why = if st.res == b"fail" && st.tpid == pid {
             Some("上次重開失敗：不自己再試，等人看")
-        } else if st.at > 0 && now - st.at < HOUR {
+        } else if st.at > 0 && now - st.at < HOUR && st.res != b"doing" {
+            // (doing: its run went away before it ended, no lock now: tried again)
             Some("一小時內重開過，晚點再試")
         } else {
             match get(sh, &a) {
                 None => Some("讀不到這一格（hc get）"),
                 Some(g) if !matches!(g.status.as_slice(), b"idle" | b"done") => Some("等它停下來"),
+                Some(_) if going.len() >= AT_ONCE => Some("這台同時重開的格夠多了，等前面的接回"),
+                Some(_) if !role.is_empty() && going.iter().any(|g| sh.tab_get(g, b"agent") == role) => Some("同一個角色的另一格正在重開，等它接回"),
                 Some(_) => None,
             }
         };
@@ -281,11 +296,13 @@ pub(crate) fn patrol(sh: &Sh) {
         if why.is_some() || std::fs::create_dir_all(dir(sh)).and_then(|_| std::fs::create_dir(&lk)).is_err() {
             continue;
         }
+        going.push(a.clone());
         let mut c = crate::hooks::kit_self();
         c.args(["office", "relaunch-run"]).arg(p(&a)).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
         if std::env::var_os("KIT_RELAUNCH_WAIT").is_some_and(|v| v == "1") {
             let _ = c.status();
             let _ = std::fs::remove_dir_all(&lk);
+            going.pop();
             continue;
         }
         #[cfg(unix)]
@@ -295,6 +312,61 @@ pub(crate) fn patrol(sh: &Sh) {
         if c.spawn().is_err() {
             let _ = std::fs::remove_dir_all(&lk);
         }
+    }
+}
+
+/// what a try says when it may have closed the program without typing the resume line (rescue looks again)
+const CLOSED: [&str; 2] = ["/exit 沒送出去", "打了 /exit，30 秒還沒關掉"];
+const TYPED: &str = "補接回：打了接回指令";
+
+/// (#589) a try whose run went away (doing a minute on, no lock) or that gave up while its program was quitting, the program
+/// now gone and the tab's shell in front: its conversation typed back (kit tab resume: the session the try kept; none saved:
+/// a new one, kit open); a minute and a half on, up (ok) or said to the boss as a card from that tab. Once per try, within 6 hours
+fn rescue(sh: &Sh) {
+    let Ok(rd) = std::fs::read_dir(dir(sh)) else { return };
+    let now = sh.now();
+    for e in rd.flatten() {
+        let a = e.file_name().into_encoded_bytes();
+        if a.starts_with(b".") || a.ends_with(b".lock") || !e.path().is_file() || fresh(&lock(sh, &a)) {
+            continue;
+        }
+        let mut st = load(sh, &a);
+        let ago = now - st.at;
+        if st.at <= 0 || !(0..6 * HOUR).contains(&ago) || !sh.tab_dir(&a).join("tab.tsv").is_file() {
+            continue;
+        }
+        let rw = String::from_utf8_lossy(&st.rwhy).to_string();
+        if rw == TYPED {
+            if ago < 90 {
+                continue;
+            }
+            let Some(g) = get(sh, &a) else { continue };
+            if g.live && !g.fname.is_empty() && !shell(&g.fname) {
+                (st.res, st.rwhy) = (b"ok".to_vec(), "補接回了".as_bytes().to_vec());
+            } else {
+                (st.res, st.rwhy) = (b"fail".to_vec(), "補接回沒成功：打了接回指令還是 shell，告訴主管了".as_bytes().to_vec());
+                let msg = [&a[..], " 自動重開關掉後沒接回，補打接回指令也沒起來。對話紀錄還在，要到那一格接回（kit tab resume）".as_bytes()].concat();
+                if let Ok(k) = std::env::current_exe() {
+                    let _ = std::process::Command::new(k).args(["office", "say"]).arg(p(&msg)).arg("--tab").arg(p(&a)).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status();
+                }
+            }
+            save(sh, &a, &st);
+            continue;
+        }
+        let stuck = (st.res == b"doing" && ago >= 60) || (st.res == b"fail" && CLOSED.contains(&rw.as_str()));
+        if !stuck || st.tpid.is_empty() || crate::pending::alive(&st.tpid) {
+            continue;
+        }
+        let Some(g) = get(sh, &a) else { continue };
+        if !g.live || !shell(&g.fname) {
+            continue;
+        }
+        let _ = std::fs::remove_dir_all(lock(sh, &a));
+        let mut c = crate::hooks::kit_self();
+        c.args(["tab", "resume"]).arg(p(&a)).env_remove("HC_TERMINAL_ID").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+        let _ = c.status();
+        (st.at, st.res, st.rwhy) = (now, b"doing".to_vec(), TYPED.as_bytes().to_vec());
+        save(sh, &a, &st);
     }
 }
 
@@ -389,9 +461,9 @@ fn run(sh: &Sh, a: &[u8]) {
         let _ = std::fs::remove_file(&note);
         end(st, res, w)
     };
-    if !hc_anon(sh, &[b"send", a, b"/exit"]) {
-        return end(&mut st, "fail", "/exit 沒送出去");
-    }
+    // (#589) hc send may say it failed when the program quit as it was typed (home/t1d 12/18: failed 02:28:07, gone 02:28:09):
+    // what counts is whether it went, watched below; not sent and still there: failed
+    let sent = hc_anon(sh, &[b"send", a, b"/exit"]);
     let t0 = Instant::now();
     let mut entered = false;
     loop {
@@ -408,7 +480,7 @@ fn run(sh: &Sh, a: &[u8]) {
             return end(&mut st, "fail", "關掉後那一格沒有留下 shell，沒有打接回指令");
         }
         // Claude's menu after /exit: its background work (Esc keeps it: not restarted), its feedback question (yours), else Enter
-        if !entered && t0.elapsed() >= Duration::from_millis(1500) && g.as_ref().is_some_and(|x| x.fpid == g0.fpid) {
+        if sent && !entered && t0.elapsed() >= Duration::from_millis(1500) && g.as_ref().is_some_and(|x| x.fpid == g0.fpid) {
             let sc = screen(sh, a);
             if sc.contains("Background work is running") {
                 hc_anon(sh, &[b"keys", a, b"esc"]);
@@ -425,7 +497,7 @@ fn run(sh: &Sh, a: &[u8]) {
             entered = true;
         }
         if t0.elapsed() > Duration::from_secs(if waits { 60 } else { 30 }) {
-            return end(&mut st, "fail", if waits { "打了 /exit，60 秒還沒在同一格接回" } else { "打了 /exit，30 秒還沒關掉" });
+            return end(&mut st, "fail", if !sent { "/exit 沒送出去" } else if waits { "打了 /exit，60 秒還沒在同一格接回" } else { "打了 /exit，30 秒還沒關掉" });
         }
     }
     match resume_id(&screen(sh, a)) {

@@ -602,6 +602,23 @@ pub fn run(t: &mut Ctx) {
             && !z3.has("照它的 agent 更新了"),
         &[&z2, &z3, &tsv2],
     );
+    // (#589) only title: (what Herdr shows) changed: the tab's copy follows, its tool not queued to start again
+    let rlf = h.join(".config/agentkit/relaunch.tsv");
+    let _ = std::fs::remove_file(&rlf);
+    t.w(&s.join("agents/role485.md"), "---\nname: role485\ntitle: 角色\ndescription: r\nrules: [r485a]\n---\nrole\n");
+    let z4 = t.kit(&["sync"]);
+    t.w(&s.join("agents/role485.md"), "---\nname: role485\ntitle: 角色\ndescription: r\nrules: [r485a]\n---\nrole 2\n");
+    let z5 = t.kit(&["sync"]);
+    t.check(
+        &format!("{tag}: kit sync: only an agent's title: changed: copied, not queued to start again; its words changed: queued (#589)"),
+        z4.rc == 0
+            && z4.has("agent（只改顯示欄位）")
+            && t.read(&tb.join("r5/agent.md")).contains("title: 角色")
+            && !rlf.is_file()
+            && z5.rc == 0
+            && t.read(&rlf).lines().any(|l| l == format!("r5\tclaude\tagent role485 的規則\t{me}")),
+        &[&z4, &z5, &t.read(&rlf)],
+    );
     t.kit(&["tab", "rm", "r1", "r2", "r3", "r4", "r5"]);
     t.cd(t.dir());
 }
@@ -806,6 +823,13 @@ fn home_dir(t: &mut Ctx, tb: &Path, p: &str) {
             && c2.rc == 0 && !c2.has("--resume") && !line(c2.text(), "s7") && c2.has("--model")
             && c3.rc == 0 && line(c3.text(), "-r") && line(c3.text(), "s7") && !c3.has("另一個帳號"),
         &[&c1, &c2, &c3],
+    );
+    // (#589) a --resume ID no folder of Claude's has (a tab that never talked): a new one, said
+    let c5 = dry(t, &["open", "claude", "--tab", "hm1", "--", "--resume", "s9"]);
+    t.check(
+        &format!("{p}kit open claude --resume ID saved nowhere (#589): a new conversation, said (not Claude's \"No conversation found\")"),
+        c5.rc == 0 && !c5.has("--resume") && !line(c5.text(), "s9") && c5.has("沒有存下來") && !c3.has("沒有存下來"),
+        &[&c5],
     );
     // kit open without --tab, in a folder named in Chinese and 𝄞 (two UTF-16 units): Claude's folder a - for each unit, as Claude names it
     let zh = back.join("對話𝄞");

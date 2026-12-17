@@ -6,6 +6,9 @@
 
 ## 下一版
 
+- 自動重開（`kit office patrol`）不再整批關：一台同時最多 2 格、同一個角色一次一格；`hc send /exit` 回失敗但程式已經關了，照樣接回；重開到一半中斷、程式已經關掉停在 shell 的格，下一輪巡邏補打接回指令，一分半後還沒起來就在卡上告訴主管（#589）。
+- 角色檔只改 `title:`、`bot:`、`icon:`、`machine:` 這些顯示用的欄位，`kit sync` 照樣更新分頁那份，但不再把正在跑的格排進重開（#589）。
+- `kit open claude -- --resume <id>`：那個對話哪裡都沒存（這一格還沒講過話），改開新對話並說一聲，不再停在 Claude 的「No conversation found」（#589）。
 - `kit task act N "審 …" --agent <格位址>`：派給核准清單上不核准這張卡頻道的審查格時，提醒該給哪一格，並給改派的指令（`--agent reviewer` 會照頻道挑格）；行動照舊記下（#492）。
 - 角色檔可以寫 `machine: <機器>`（例如 `machine: home`），`kit agents --json` 每個 agent 多一欄 `machine`（沒寫是空字串）：Herdr 左欄點還沒開的角色時，開在那台的 space（#570）。
 - 角色檔可以寫 `title: <中文名>`（例如 `title: 產業情報員`），`kit agents --json` 每個 agent 多一欄 `title`（沒寫是空字串）：Herdr 左欄、Agents 面板顯示它、開分頁用它當名字；`name` 照舊是位址和資料夾用的代號（#581）。

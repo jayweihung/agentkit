@@ -18,7 +18,7 @@ case "$1" in
     read) [ -f "$HS/read-$2" ] && cat "$HS/read-$2";;
     send)
         if [ "$2" = --force ]; then mvp res-get get "$3"
-        elif [ "$3" = /exit ]; then mvp exit-get get "$2"; mvp exit-read read "$2"; fi
+        elif [ "$3" = /exit ]; then mvp exit-get get "$2"; mvp exit-read read "$2"; case "$2" in *fx*) exit 1;; esac; fi
         echo '{"queued":true}';;
 esac
 exit 0
@@ -168,6 +168,73 @@ fn run_unix(t: &mut Ctx) {
         o3.rc == 0 && o3.text().trim().is_empty() && exits(&l3, "r7") == 0 && st(t, "r7").contains("上次重開失敗"),
         &[&o3, &l3, &st(t, "r7")],
     );
+    // (#589) a try whose run went away (doing, 2 minutes ago), its program gone, the tab's shell in front: typed back once;
+    // a minute and a half on, up: ok. The same, still a shell then: failed, a card for the boss
+    let gone = || -> u32 { let mut c = Command::new("true").spawn().unwrap(); let p = c.id(); let _ = c.wait(); p };
+    for (n, up) in [("q1", true), ("q2", false)] {
+        let dead = gone();
+        t.w(&conf.join(format!("tabs/{n}/tab.tsv")), format!("tool\tclaude\ndir\t/nonexistent/{n}\nsession\t{}\npid\t{dead}\n", sid("r9")));
+        t.w(&conf.join(format!("relaunch/{n}")), format!("{dead}\t1\tagent x 的規則\t{}\t{dead}\tdoing\t\t\n", now0 + 3700 - 120));
+        t.w(hs.join(format!("get-{n}")), get("idle", dead, "zsh", "/x"));
+        if up {
+            t.w(hs.join(format!("res-get-{n}")), get("idle", dead + 100000, "claude", "/x"));
+        }
+    }
+    let (_, l5) = patrol(t, 3700);
+    let typed = |l: &str, n: &str| l.lines().filter(|x| x.starts_with(&format!("send --force {n} ")) && x.contains("--resume")).count();
+    let (_, l6) = patrol(t, 3800);
+    let tl6 = t.kit(&["task", "list"]);
+    t.check(
+        "relaunch: a try that died (doing, program gone, a shell): typed back once; up a minute and a half on: ok; still a shell: failed, the boss told (#589)",
+        typed(&l5, "q1") == 1 && typed(&l5, "q2") == 1 && typed(&l6, "q1") == 0 && typed(&l6, "q2") == 0
+            && st(t, "q1").split('\t').nth(5) == Some("ok")
+            && st(t, "q2").split('\t').nth(5) == Some("fail")
+            && tl6.has("q2 自動重開關掉後沒接回"),
+        &[&l5, &l6, &st(t, "q1"), &st(t, "q2"), &tl6],
+    );
+    // (#589) hc send /exit says it failed but the program went: resumed all the same; two runs going (fresh locks): no
+    // third; a run going for a tab of the same role: not this one
+    let mut more: Vec<Child> = Vec::new();
+    let mut tsv2 = String::new();
+    for n in ["fx1", "b1", "b2"] {
+        let c = sp("exec sleep 120");
+        let p = c.id();
+        more.push(c);
+        t.w(&conf.join(format!("tabs/{n}/tab.tsv")), format!("agent\trole{}\ntool\tclaude\ndir\t/nonexistent/{n}\nsession\t{}\npid\t{p}\n", if n == "b2" { "y" } else { "x" }, sid("r1")));
+        t.w(&conf.join(format!("ctx/claude-{p}.json")), format!("{{\"session\": \"{}\", \"cwd\": \"/nonexistent/{n}\"}}", sid("r1")));
+        t.w(hs.join(format!("get-{n}")), get("idle", p, "claude", "/x"));
+        t.w(hs.join(format!("read-{n}")), IDLE);
+        t.w(hs.join(format!("exit-get-{n}")), get("idle", p, "zsh", "/x"));
+        t.w(hs.join(format!("exit-read-{n}")), format!("Resume this session with:\nclaude --resume {}\njay@hm ~ % \n", sid("r1")));
+        t.w(hs.join(format!("res-get-{n}")), get("idle", p + 100000, "claude", "/x"));
+        tsv2 += &format!("{n}\tclaude\trule x\t{p}\n");
+    }
+    t.w(&conf.join("relaunch.tsv"), tsv2.lines().filter(|l| l.starts_with("fx1")).map(|l| format!("{l}\n")).collect::<String>());
+    let (_, l7) = patrol(t, 7400);
+    t.check(
+        "relaunch: hc send /exit failed but the program went: its conversation resumed all the same (#589)",
+        exits(&l7, "fx1") == 1 && typed(&l7, "fx1") == 1 && st(t, "fx1").split('\t').nth(5) == Some("ok"),
+        &[&l7, &st(t, "fx1")],
+    );
+    t.w(&conf.join("relaunch.tsv"), tsv2.lines().filter(|l| !l.starts_with("fx1")).map(|l| format!("{l}\n")).collect::<String>());
+    for x in ["z1", "z2"] {
+        std::fs::create_dir_all(conf.join(format!("relaunch/{x}.lock"))).unwrap();
+    }
+    let (_, l8) = patrol(t, 7400);
+    let _ = std::fs::remove_dir_all(conf.join("relaunch/z2.lock"));
+    t.w(&conf.join("tabs/z1/tab.tsv"), "agent\trolex\ntool\tclaude\n");
+    let (_, l9) = patrol(t, 7400);
+    t.check(
+        "relaunch: two runs going on this machine: no third; one going for a tab of the same role: not this one, another role's yes (#589)",
+        exits(&l8, "b1") == 0 && exits(&l8, "b2") == 0 && st(t, "b1").contains("同時重開的格夠多了")
+            && exits(&l9, "b1") == 0 && st(t, "b1").contains("同一個角色的另一格正在重開") && exits(&l9, "b2") == 1,
+        &[&l8, &l9, &st(t, "b1"), &st(t, "b2")],
+    );
+    let _ = std::fs::remove_dir_all(conf.join("relaunch/z1.lock"));
+    for mut k in more {
+        let _ = k.kill();
+        let _ = k.wait();
+    }
     // only the patrol starts it (its lock), and not as bash
     let o4 = t.kit(&["office", "relaunch-run", "r3"]);
     t.check("relaunch: kit office relaunch-run without the patrol's lock: refused", o4.rc == 2 && o4.has("只由這台的 kit office patrol 叫"), &[&o4]);
