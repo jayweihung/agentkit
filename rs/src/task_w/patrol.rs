@@ -612,6 +612,28 @@ pub fn patrol_main(args: &[B]) -> i32 {
                 let _ = std::process::Command::new(k).args(["office", "say"]).arg(p(&m)).arg("--tab").arg(p(&id)).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status();
             }
         }
+        // (#492 action 115) a Herdr layout here naming a mod that isn't installed (#534: 熱門 removed from herdr-jay, the
+        // window's own layout, from another repo, still had it for hours): a card for the kit/Herdr agent, once a pair
+        let hh = match std::env::var_os("HERDR_APP_HOME").filter(|v| !v.is_empty()) {
+            Some(v) => PathBuf::from(v),
+            None => PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".config/herdr-app"),
+        };
+        let miss = layout_mods_missing(&hh);
+        let said = sh.conf.join("notes/layout-mods");
+        let old = std::fs::read(&said).unwrap_or_default();
+        let now: Vec<B> = miss.iter().map(|(f, m)| bb!(f, "\t", m)).collect();
+        for ((f, m), l) in miss.iter().zip(&now) {
+            if lines(&old).any(|x| x == l.as_slice()) {
+                continue;
+            }
+            let t = bb!("Herdr 版面 ", f, " 用到 mod「", m, "」，這台的 mods 裡沒有它（拿掉了或沒裝）：從版面拿掉那塊，或把 mod 裝回來");
+            eprintln!("{}", String::from_utf8_lossy(&t));
+            if let Ok(k) = std::env::current_exe() {
+                let _ = std::process::Command::new(k).args(["task", "new"]).arg(p(&t)).args(["--channel", "herdr", "--to", "herdr-kit-architecture"]).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status();
+            }
+        }
+        // what's missing now: fixed and broken again says it again
+        let _ = if now.is_empty() { std::fs::remove_file(&said) } else { std::fs::write(&said, now.iter().map(|l| bb!(l, "\n")).collect::<Vec<B>>().concat()) };
         // (#570 action 63, t10v) a tools.only cell Claude gave more tools than its agent allows: a card for security, once a set
         for (id, ag, x) in crate::run::tools_beyond_here(&sh, crate::list_os::alive) {
             let m = bb!("格 ", id, "（", ag, "）的角色檔有 tools.only，Claude 卻多拿到這些工具：", x, "。看是哪來的（Claude Code 自己加的、帳號或資料夾層的 MCP），在 kit 開格的參數擋掉");
@@ -957,6 +979,36 @@ fn dir_gone(tabs: &std::path::Path, alive: impl Fn(&[u8]) -> bool) -> Vec<(B, B)
         std::os::unix::fs::DirBuilderExt::mode(&mut b, 0o700);
         if b.recursive(true).create(p(&d)).is_ok() {
             v.push((e.file_name().into_encoded_bytes(), d));
+        }
+    }
+    v
+}
+
+/// (#492 action 115) [(layout file, mod)]: each mod a layout in <Herdr home>/layouts names (a block's content.mod, its name
+/// before any inline props) with no mods/<mod>/main.js there. Once a mod a file
+fn layout_mods_missing(home: &std::path::Path) -> Vec<(B, B)> {
+    let mut v = Vec::new();
+    let mut fs: Vec<_> = std::fs::read_dir(home.join("layouts")).into_iter().flatten().flatten().collect();
+    fs.sort_by_key(|e| e.file_name());
+    for e in fs {
+        let f = e.file_name().into_encoded_bytes();
+        let Ok(j) = std::fs::read(e.path()) else { continue };
+        if !f.ends_with(b".json") {
+            continue;
+        }
+        let mut seen: Vec<B> = Vec::new();
+        for (k, val) in crate::sh::leaves(&j) {
+            if k.len() < 2 || k[k.len() - 2] != b"content" || k[k.len() - 1] != b"mod" {
+                continue;
+            }
+            let m: B = val.iter().copied().filter(|&c| c != b'"').take_while(|&c| c != b'{' && c != b'\\').collect();
+            if m.is_empty() || !m.iter().all(|c| c.is_ascii_alphanumeric() || b"-_.".contains(c)) || m.starts_with(b".") || seen.contains(&m) {
+                continue;
+            }
+            seen.push(m.clone());
+            if !home.join("mods").join(p(&m)).join("main.js").exists() {
+                v.push((f.clone(), m));
+            }
         }
     }
     v
@@ -2338,6 +2390,23 @@ fn chan_lead(r: &Run, ch: &[u8]) -> B {
 
 #[cfg(test)]
 mod t {
+    #[test]
+    fn layout_mods() {
+        let d = std::env::temp_dir().join(format!("kit-layout-mods-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        for m in ["kit", "toast"] {
+            std::fs::create_dir_all(d.join("mods").join(m)).unwrap();
+            std::fs::write(d.join("mods").join(m).join("main.js"), "").unwrap();
+        }
+        std::fs::create_dir_all(d.join("mods/trend/.view")).unwrap(); // a folder left without its main.js still counts as gone
+        std::fs::create_dir_all(d.join("layouts")).unwrap();
+        std::fs::write(d.join("layouts/a.json"), r#"{"id":"root","children":[{"id":"k","content":{"mod":"kit"}},{"id":"t","content":{"mod":"trend","props":{"role":"toggle"}}},{"id":"p","children":[{"id":"t2","content":{"mod":"trend"}}]},{"content":{"mod":"toast{\"title\":\"x\"}"}}]}"#).unwrap();
+        std::fs::write(d.join("layouts/b.json"), r#"{"id":"root","content":{"mod":"kit"}}"#).unwrap();
+        std::fs::write(d.join("layouts/c.json.bak"), r#"{"content":{"mod":"gone"}}"#).unwrap();
+        assert_eq!(super::layout_mods_missing(&d), vec![(b"a.json".to_vec(), b"trend".to_vec())]);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
     #[test]
     #[cfg(unix)]
     fn a_weekly_limit_resets_on_its_day() {

@@ -10,6 +10,8 @@
 - `kit run <角色> "題目"`：角色檔有 `tools.deny`（或 `tools.only`）時，題目不再被吃掉，Claude 收得到（`--disallowedTools` 改成一個參數 `--disallowedTools=<名字>`）（#570）。
 - **只准用少數工具的格，多拿到工具會開卡給資安（#570）**：角色檔有 `tools.only` 的 Claude 格，每台的 `kit office patrol` 讀它對話紀錄裡 Claude 實際送出去的工具清單，多出角色檔允許的（`tools.only`、角色檔的 MCP、Claude Code 自己的 EndConversation 這類）就在 #security 開一張卡給 security，寫是哪一格、多了哪些。同一格同一組只開一次。不靠 kit 照名字擋：Claude Code 以後新加的工具也抓得到。
 
+- **Herdr 版面用到沒裝的 mod，巡邏會開卡（#492）**：每台的 `kit office patrol` 看 Herdr 的 `layouts/*.json`，有一塊用到的 mod 在 `mods/` 裡找不到（拿掉了或沒裝），就在 #herdr 開一張卡給 herdr-kit-architecture，寫是哪個版面、哪個 mod。同一組只開一次；修好後又壞會再開。起因：熱門 mod 拿掉後，站長在用的另一個版面還掛著它好幾個小時。
+
 ## 0.32.57（2026-12-17）
 
 - 子頻道：`kit channel set <頻道> --parent <上層>`（`-` 拿掉）。只准一層；上層不能是自己、併掉的或不存在的頻道。只管兩件事：`kit channel list`、`kit status --json` 的頻道多 `parent`、文字版縮排在上層底下；子頻道沒設 `lead=`（有成員也一樣，不再先給自己的第一個成員）或負責人沒開格時，頻道訊息（`kit channel say`、巡邏催問題）由上層的負責人代收，訊息和頻道紀錄都寫「經 #上層 代收」。成員、通知、分工會、卡（含 private 卡）、核准名單都不看上層。改上層時兩邊頻道各記一行誰改的（#575）。
