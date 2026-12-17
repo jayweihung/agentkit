@@ -19,13 +19,21 @@ const RUNS: [&[u8]; 11] = [b".sh", b".py", b".js", b".mjs", b".cjs", b".ts", b".
 
 /// the top folders a plugin's files name as ${CLAUDE_PLUGIN_ROOT}/<folder>/..: the tools load them too (prompts/, scripts/)
 fn root_refs(d: &[u8], parts: &mut Vec<B>) {
-    for pre in [&b"CLAUDE_PLUGIN_ROOT}/"[..], b"CLAUDE_PLUGIN_ROOT/"] {
-        let mut at = 0;
-        while let Some(j) = d[at..].windows(pre.len()).position(|w| w == pre) {
-            at += j + pre.len();
+    // ${CLAUDE_PLUGIN_ROOT}/x/, "${CLAUDE_PLUGIN_ROOT}"/x/ (scripts, hooks), $CLAUDE_PLUGIN_ROOT/x/, and \ on Windows
+    let pre = b"CLAUDE_PLUGIN_ROOT";
+    let mut at = 0;
+    while let Some(j) = d[at..].windows(pre.len()).position(|w| w == pre) {
+        at += j + pre.len();
+        for c in [b'}', b'"'] {
+            if d.get(at) == Some(&c) {
+                at += 1;
+            }
+        }
+        if matches!(d.get(at), Some(b'/' | b'\\')) {
+            at += 1;
             let n: B = d[at..].iter().take_while(|c| c.is_ascii_alphanumeric() || b"-_.".contains(c)).copied().collect();
             // a folder: ${CLAUDE_PLUGIN_ROOT}/x.md is a file named in the text, not a part to take
-            if d.get(at + n.len()) == Some(&b'/') && !n.iter().all(|&c| c == b'.') && n != b".git" && !parts.contains(&n) {
+            if matches!(d.get(at + n.len()), Some(b'/' | b'\\')) && !n.iter().all(|&c| c == b'.') && n != b".git" && !parts.contains(&n) {
                 parts.push(n);
             }
         }
@@ -1857,6 +1865,12 @@ pub fn main(a: &[B]) -> i32 {
 #[cfg(test)]
 mod t {
     use super::*;
+    #[test]
+    fn root_refs_takes_folders_however_written() {
+        let mut p = vec![b"skills".to_vec()];
+        root_refs(b"${CLAUDE_PLUGIN_ROOT}/prompts/a.md \"${CLAUDE_PLUGIN_ROOT}\"/scripts/x.sh $CLAUDE_PLUGIN_ROOT\\win\\y ${CLAUDE_PLUGIN_ROOT}/README.md ${CLAUDE_PLUGIN_ROOT}/../up/x ${CLAUDE_PLUGIN_ROOT}/.git/c ${CLAUDE_PLUGIN_ROOT}/skills/z", &mut p);
+        assert_eq!(p, [&b"skills"[..], b"prompts", b"scripts", b"win"]);
+    }
     #[test]
     fn helpers() {
         assert_eq!(url_id(b"https://u:p@git.example/a/r.git/"), b"git.example/a/r");
