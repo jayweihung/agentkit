@@ -165,6 +165,48 @@ pub fn run(t: &mut Ctx) {
     back(t, &x);
     let mt = rd(&et.join("log")).lines().filter(|l| l.starts_with("send")).map(|l| l.split(' ').take(4).collect::<Vec<_>>().join(" ")).collect::<Vec<_>>().join("\n");
     t.check("kit task meet: the meeting's question --now (#305)", mt == "send --json --now t2", &[&mt]);
+    // #570: a template (an agent file, none of its cells open) asked to a meeting: a tab opened for it through herdr-app
+    // here, the question its first message; the meeting closed, it with no action open: its tab closed. Given an action
+    // before the close: kept open. No agent file: no tab (沒送到 as before).
+    let eh = t.dir().join("ev570");
+    let _ = std::fs::remove_dir_all(&eh);
+    t.w(&eh.join("src/agents/teacher.md"), "---\nname: teacher\ndescription: t\nbot: owl coral\n---\nx\n");
+    let hp = eh.join("bin/herdr-app");
+    t.w(&hp, &format!("#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"{e}/app\"\necho '{{\"space\": \"s1\", \"tab\": \"c9\", \"terminal\": \"t9\"}}'\n", e = eh.display()));
+    chmod_x(&hp);
+    let (hcf, hw) = (eh.join("conf"), eh.join("w"));
+    t.w(&hcf.join("machine.yaml"), &format!("sources:\n  - {}\n", eh.join("src").display()));
+    t.w(&et.join("log"), "");
+    sub(t, &x, &hcf, &hw, false);
+    t.path_first(&[&et.join("bin"), &eh.join("bin")]);
+    t.env("HOME", &eh.join("home"));
+    kt(t, "t1", &["task", "new", "請老師"]);
+    let m1 = kto(t, "t1", &["task", "meet", "1", "這課怎麼排", "--with", "teacher,ghost"]).text().to_string();
+    kt(t, "t1", &["task", "meet", "1", "--close", "照老師的排"]);
+    let a1 = rd(&eh.join("app"));
+    t.w(&eh.join("app"), "");
+    kt(t, "t1", &["task", "meet", "1", "誰備課", "--with", "teacher"]);
+    kt(t, "t1", &["task", "act", "1", "備課", "--agent", "teacher"]);
+    kt(t, "t1", &["task", "meet", "1", "--close", "老師備"]);
+    let a2 = rd(&eh.join("app"));
+    let left = rd(&hcf.join("notes/summoned.tsv"));
+    back(t, &x);
+    let new1 = a1.lines().filter(|l| l.starts_with("do tab.new ")).collect::<Vec<_>>();
+    let ok1 = new1.len() == 1
+        && [
+            "\"name\": \"teacher\"",
+            &format!("\"folder\": \"{}\"", eh.join("home/agents/teacher").display()),
+            "\"argv\": [\"kit\", \"open\", \"claude\", \"--agent\", \"teacher\", \"--tab-env\", \"HC_TERMINAL_ID\"]",
+            "開會：這課怎麼排。請用 kit task say 1 --kind reply",
+            "\"focus\": false, \"icon\": \"data/kit/bots/v2/owl-coral.icon.svg\"",
+        ]
+        .iter()
+        .all(|w| new1[0].contains(w))
+        && a1.lines().any(|l| l == "do tab.close {\"id\": \"c9\"}")
+        && m1.contains("問 teacher（送給 t9）")
+        && m1.contains("問 ghost（沒送到）");
+    let ok2 = a2.lines().filter(|l| l.starts_with("do tab.new ")).count() == 1 && !a2.contains("tab.close") && left.is_empty();
+    t.check("kit task meet: a template asked opens a tab through herdr-app, closed with the meeting unless given work (#570)", ok1 && ok2, &[&m1, &a1, &a2, &left]);
 
     // ---------- 0.32.42: --wait act:<card>#<action>; --wait review:<a file>; reviewer.backup=; a 要你按 whose only way is a page ----------
     let ea = t.dir().join("ev49");

@@ -263,7 +263,7 @@ impl<'a> Run<'a> {
             + 1;
         let aj = a.join(&b","[..]);
         self.add(b"meet", &tx, &aj, None, b"")?;
-        let (ms, ml) = self.meet_send(&tx, &a, "now");
+        let (ms, ml) = self.meet_send(&tx, &a, "now", true);
         if self.json {
             self.out_json(bb!("{\"id\": ", self.tn, ", \"meet\": ", n(k), ", \"sent\": [", ms, "]}"));
         } else {
@@ -289,18 +289,24 @@ impl<'a> Run<'a> {
     }
     /// task_meet_send TOPIC AGENTS : the meeting's question over hc to each agent's tab (the one it took the card in, else its
     /// bound one; not this tab), keyed by the card's last line, in TIER (#305: a meeting called, now; patrol asking again, "": queued): (MS, the JSON items; ML, a line each)
-    pub(super) fn meet_send(&self, topic: &[u8], agents: &[B], tier: &str) -> (B, B) {
+    pub(super) fn meet_send(&self, topic: &[u8], agents: &[B], tier: &str, summon: bool) -> (B, B) {
         let (ch, tabs) = self.tabs();
         let lc = self.data().iter().filter(|&&c| c == b'\n').count();
         let k = bb!("task:", self.tn, ":", n(self.tt), ":", n(lc));
         let xe: &[u8] = if ["。", "！", "？"].iter().any(|e| topic.ends_with(e.as_bytes())) { b"" } else { "。".as_bytes() };
         let (mut ms, mut ml) = (B::new(), B::new());
         for g in agents {
-            let t = tabs.iter().find(|(t, a)| a == g && !t.is_empty()).map(|x| x.0.clone()).or_else(|| self.sh.agent_tab_in(g, &ch)).unwrap_or_default();
+            let mut t = tabs.iter().find(|(t, a)| a == g && !t.is_empty()).map(|x| x.0.clone()).or_else(|| self.sh.agent_tab_in(g, &ch)).unwrap_or_default();
             let mut ok = false;
-            if !t.is_empty() && t != self.htab {
-                let chs = if ch.is_empty() { B::new() } else { bb!(ch, " #") };
-                let msg = bb!("[#", chs, self.tn, "] 開會：", topic, xe, "請用 kit task say ", self.tn, self.task_on(&t), " --kind reply 回你的看法（一兩句，有選項就列選項和你建議哪個）。");
+            let chs = if ch.is_empty() { B::new() } else { bb!(ch, " #") };
+            let ask = |t: &[u8]| bb!("[#", chs, self.tn, "] 開會：", topic, xe, "請用 kit task say ", self.tn, self.task_on(t), " --kind reply 回你的看法（一兩句，有選項就列選項和你建議哪個）。");
+            if t.is_empty() && summon {
+                if let Some(x) = self.summon(g, &ask(b"")) {
+                    (t, ok) = (x, true);
+                }
+            }
+            if !ok && !t.is_empty() && t != self.htab {
+                let msg = ask(&t);
                 if self.hc_here() && self.sh.tell_tier(tier, &t, &msg, Some(&k), None) {
                     ok = true;
                 } else {
@@ -320,9 +326,6 @@ impl<'a> Run<'a> {
     }
     /// meet_unqueue M : meeting M closed: its question still queued for a member who has not had it yet, dropped
     pub(super) fn meet_unqueue(&self, m: i64) {
-        if !self.hc_here() || !self.sh.hc_has("unqueue", "") {
-            return;
-        }
         let d = self.data();
         let (mut i, mut nr) = (0, 0);
         let mut hit = None;
@@ -338,6 +341,10 @@ impl<'a> Run<'a> {
             }
         }
         let Some((t0, nr, ex)) = hit else { return };
+        self.unsummon(&ex);
+        if !self.hc_here() || !self.sh.hc_has("unqueue", "") {
+            return;
+        }
         let k = bb!("task:", self.tn, ":", t0, ":", n(nr));
         self.unqueue(std::slice::from_ref(&k));
         for a in ex.split(|&c| c == b',').filter(|a| a.iter().any(|&c| !is_space(c))) {
@@ -345,6 +352,60 @@ impl<'a> Run<'a> {
             if let Some(t) = t {
                 self.sh.hc_code(&[b"unqueue", &t, b"--key", &k]);
             }
+        }
+    }
+    /// (#570) agent G asked to a meeting with none of its cells open: when this machine has Herdr (herdr-app) and G an agent
+    /// file, a tab for it opened in the shown space as the Agents panel's 放到 space does (kit open claude --agent G, its folder
+    /// ~/agents/G, its bot's icon), the question its first message; noted in notes/summoned.tsv (tab, cell, agent, card, when)
+    /// for unsummon. Three open at most. None: not opened (the caller says 沒送到 as before).
+    fn summon(&self, g: &[u8], msg: &[u8]) -> Option<B> {
+        let app = crate::sh::in_path("herdr-app")?;
+        let mut ck = crate::check::Ck::from_env();
+        let f = ck.find_item(b"agent", g).ok()??;
+        let sf = self.sh.conf.join("notes").join("summoned.tsv");
+        let now = self.sh.now();
+        // shortcut: a tab closed by hand stays counted for 2 h (no ask to Herdr whether it is still there), enough for a meeting
+        let open = lines(&std::fs::read(&sf).unwrap_or_default()).filter(|l| l.split(|&c| c == b'\t').nth(4).and_then(|x| s(x).parse::<i64>().ok()).is_some_and(|at| now - at < 7200)).count();
+        if open >= 3 {
+            self.warn(bb!("沒開 ", g, "：kit 開會叫進來的分頁已經有 3 個還開著"));
+            return None;
+        }
+        let bot = crate::agents::fm_val(&crate::agents::fm_of(&f).0, b"bot").into_iter().next().unwrap_or_default();
+        let icon = if bot.is_empty() { b"null".to_vec() } else { json_s(&bb!("data/kit/bots/v2/", bot.split(|&c| c == b' ').collect::<Vec<_>>().join(&b'-'), ".icon.svg")) };
+        let dir = PathBuf::from(std::env::var_os("HOME")?).join("agents").join(s(g));
+        std::fs::create_dir_all(&dir).ok()?;
+        let a = bb!("{\"name\": ", json_s(g), ", \"folder\": ", json_s(dir.to_string_lossy().as_bytes()), ", \"argv\": [\"kit\", \"open\", \"claude\", \"--agent\", ", json_s(g), ", \"--tab-env\", \"HC_TERMINAL_ID\"], \"task\": ", json_s(msg), ", \"focus\": false, \"icon\": ", icon, "}");
+        let o = crate::sh::cmd_out(&app.to_string_lossy(), &["do", "tab.new", &s(&a)])?;
+        let get = |k: &[u8]| crate::push::json_get(&o, k).flatten().map(|v| v.strip_prefix(b"\"").and_then(|v| v.strip_suffix(b"\"")).unwrap_or(&v).to_vec()).filter(|v| !v.is_empty());
+        let (tab, t) = (get(b"tab")?, get(b"terminal")?);
+        let _ = std::fs::create_dir_all(sf.parent()?);
+        let _ = std::fs::OpenOptions::new().create(true).append(true).open(&sf).and_then(|mut w| std::io::Write::write_all(&mut w, &bb!(tab, "\t", t, "\t", g, "\t", self.tn, "\t", n(now), "\n")));
+        Some(t)
+    }
+    /// (#570) meeting closed, its members EX: a tab summon opened for one of them on this card closed (herdr-app do tab.close)
+    /// when that agent has no action left open on any card; its line dropped either way (one given work stays open)
+    fn unsummon(&self, ex: &[u8]) {
+        let sf = self.sh.conf.join("notes").join("summoned.tsv");
+        let Ok(d) = std::fs::read(&sf) else { return };
+        let mem: Vec<&[u8]> = ex.split(|&c| c == b',').collect();
+        let (mut keep, mut hit) = (B::new(), false);
+        let mut acts = None;
+        for l in lines(&d) {
+            let f: Vec<&[u8]> = l.split(|&c| c == b'\t').collect();
+            if f.len() < 5 || f[3] != self.tn.as_slice() || !mem.contains(&f[2]) {
+                keep.extend_from_slice(&bb!(l, "\n"));
+                continue;
+            }
+            hit = true;
+            let a = acts.get_or_insert_with(|| crate::Kit::from_env().open_acts());
+            if !a.iter().any(|x| x.2 .0 == f[2] || cell_same(&x.2 .1, f[1])) {
+                if let Some(app) = crate::sh::in_path("herdr-app") {
+                    let _ = crate::sh::cmd_out(&app.to_string_lossy(), &["do", "tab.close", &s(&bb!("{\"id\": ", json_s(f[0]), "}"))]);
+                }
+            }
+        }
+        if hit {
+            let _ = std::fs::write(&sf, keep);
         }
     }
 
@@ -467,7 +528,7 @@ impl<'a> Run<'a> {
         }
         let aj = a.join(&b","[..]);
         self.add(b"meet", "分工".as_bytes(), &aj, None, b"")?;
-        self.meet_send("分工".as_bytes(), &a, "now");
+        self.meet_send("分工".as_bytes(), &a, "now", false);
         let _ = self.chan_add(&ch, b"say", &bb!("[#", ch, " #", tn, "] 開工：", ti, "。請回自己接哪塊：kit task act ", tn, " \"…\" --agent <你>，或 kit task say ", tn, " --kind reply 回意見"), b"");
         Ok(())
     }

@@ -2293,7 +2293,7 @@ fn nudge(r: &mut Run, idle: i64, out: &[u8]) -> i32 {
                 r.task_n(id)?;
                 r.notice(&q, &ags)?;
                 let al: Vec<B> = ags.split(|&c| c == b',').filter(|g| !g.is_empty()).map(|g| g.to_vec()).collect();
-                let (_, ml) = r.meet_send(x, &al, "");
+                let (_, ml) = r.meet_send(x, &al, "", false);
                 r.say(bb!("任務 #", r.tn, " 會議 #", m, " 再問一次：", x));
                 r.say(ml);
                 Ok(())
