@@ -252,9 +252,15 @@ pub(crate) fn patrol(sh: &Sh) {
     }
     // (#589) take turns: start after the last one sent, or two at the top that never go (words in the input box) take both
     // places every round and the rest never get one
+    // looked for in relaunch.tsv as written (its row stays when its program is gone: restarted, it is no longer in rs)
     let last = dir(sh).join(".last");
-    if let Some(i) = std::fs::read(&last).ok().and_then(|l| rs.iter().position(|r| r[0] == l)) {
-        rs.rotate_left(i + 1);
+    let all: Vec<B> = crate::sync_files::records(&std::fs::read(sh.conf.join("relaunch.tsv")).unwrap_or_default())
+        .into_iter()
+        .map(|l| l.split(|&c| c == b'\t').next().unwrap_or(b"").to_vec())
+        .collect();
+    if let Some(i) = std::fs::read(&last).ok().and_then(|l| all.iter().position(|a| *a == l)) {
+        let n = all.len();
+        rs.sort_by_key(|r| all.iter().position(|a| *a == r[0]).map_or(n, |j| (j + n - i - 1) % n));
     }
     let now = sh.now();
     let at = listed_at(sh, now);
