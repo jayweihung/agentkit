@@ -1262,7 +1262,7 @@ fn wait_claude(sh: &crate::sh::Sh, id: &[u8], t: &[u8], mut c: Command, mk: Opti
     127
 }
 /// the home folder
-fn home() -> B {
+pub(crate) fn home() -> B {
     let h = env("HOME");
     if cfg!(windows) && h.is_empty() {
         return env("USERPROFILE"); // (kit.cmd sets HOME from it; kit-rs.exe started some other way)

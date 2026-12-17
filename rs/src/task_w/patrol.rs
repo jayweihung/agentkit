@@ -616,24 +616,28 @@ pub fn patrol_main(args: &[B]) -> i32 {
         // window's own layout, from another repo, still had it for hours): a card for the kit/Herdr agent, once a pair
         let hh = match std::env::var_os("HERDR_APP_HOME").filter(|v| !v.is_empty()) {
             Some(v) => PathBuf::from(v),
-            None => PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".config/herdr-app"),
+            None => p(&crate::run::home()).join(".config").join("herdr-app"), // (Windows: USERPROFILE when HOME is unset, t1h)
         };
         let miss = layout_mods_missing(&hh);
         let said = sh.conf.join("notes/layout-mods");
         let old = std::fs::read(&said).unwrap_or_default();
         let now: Vec<B> = miss.iter().map(|(f, m)| bb!(f, "\t", m)).collect();
+        let mut keep: Vec<B> = Vec::new(); // said before or said now: a card that failed to open is tried on the next patrol (t1h)
         for ((f, m), l) in miss.iter().zip(&now) {
             if lines(&old).any(|x| x == l.as_slice()) {
+                keep.push(l.clone());
                 continue;
             }
             let t = bb!("Herdr 版面 ", f, " 用到 mod「", m, "」，這台的 mods 裡沒有它（拿掉了或沒裝）：從版面拿掉那塊，或把 mod 裝回來");
             eprintln!("{}", String::from_utf8_lossy(&t));
             if let Ok(k) = std::env::current_exe() {
-                let _ = std::process::Command::new(k).args(["task", "new"]).arg(p(&t)).args(["--channel", "herdr", "--to", "herdr-kit-architecture"]).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status();
+                if std::process::Command::new(k).args(["task", "new"]).arg(p(&t)).args(["--channel", "herdr", "--to", "herdr-kit-architecture"]).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status().is_ok_and(|x| x.success()) {
+                    keep.push(l.clone());
+                }
             }
         }
         // what's missing now: fixed and broken again says it again
-        let _ = if now.is_empty() { std::fs::remove_file(&said) } else { std::fs::write(&said, now.iter().map(|l| bb!(l, "\n")).collect::<Vec<B>>().concat()) };
+        let _ = if keep.is_empty() { std::fs::remove_file(&said) } else { std::fs::write(&said, keep.iter().map(|l| bb!(l, "\n")).collect::<Vec<B>>().concat()) };
         // (#570 action 63, t10v) a tools.only cell Claude gave more tools than its agent allows: a card for security, once a set
         for (id, ag, x) in crate::run::tools_beyond_here(&sh, crate::list_os::alive) {
             let m = bb!("格 ", id, "（", ag, "）的角色檔有 tools.only，Claude 卻多拿到這些工具：", x, "。看是哪來的（Claude Code 自己加的、帳號或資料夾層的 MCP），在 kit 開格的參數擋掉");
@@ -992,10 +996,10 @@ fn layout_mods_missing(home: &std::path::Path) -> Vec<(B, B)> {
     fs.sort_by_key(|e| e.file_name());
     for e in fs {
         let f = e.file_name().into_encoded_bytes();
-        let Ok(j) = std::fs::read(e.path()) else { continue };
         if !f.ends_with(b".json") {
             continue;
         }
+        let Ok(j) = std::fs::read(e.path()) else { continue };
         let mut seen: Vec<B> = Vec::new();
         for (k, val) in crate::sh::leaves(&j) {
             if k.len() < 2 || k[k.len() - 2] != b"content" || k[k.len() - 1] != b"mod" {
