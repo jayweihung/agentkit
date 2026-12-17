@@ -98,21 +98,21 @@ fn card<'a>(n: &str, me: &'a [B]) -> Result<(std::collections::HashMap<String, B
         let i = l.iter().rposition(|&c| c == b'\t')?;
         Some((String::from_utf8_lossy(&l[..i]).into_owned(), l[i + 1..].to_vec()))
     }).collect();
-    // ME: agent, tab, this machine, its host name. A tab with a machine is this one only on this machine: tab numbers repeat
-    // across machines (win-build/t18, svc-gpu/t18; t10v)
-    let is_me = move |r: &[u8]| {
-        unstr(r).is_some_and(|v| {
-            let v = v.as_bytes();
-            let [agent, tab, mach, host] = me else { return false };
-            (!agent.is_empty() && v == agent.as_slice())
-                || (!tab.is_empty() && v == tab.as_slice())
-                || v.iter().position(|&c| c == b'/').is_some_and(|i| {
-                    let (m, t) = (&v[..i], &v[i + 1..]);
-                    !tab.is_empty() && t == tab.as_slice() && ((!mach.is_empty() && m == mach.as_slice()) || (!host.is_empty() && m.eq_ignore_ascii_case(host)))
-                })
-        })
-    };
+    let is_me = move |r: &[u8]| unstr(r).is_some_and(|v| mine(me, v.as_bytes()));
     Ok((lv, is_me))
+}
+
+/// V (an action's agent, a meeting's member) names this cell. ME: agent, tab, this machine, its host name, and "1" when the
+/// cards are kept here. A tab with a machine is this one only on this machine: tab numbers repeat across machines
+/// (win-build/t18, svc-gpu/t18; t10v); a bare tab is one on the cards' machine, so only when they are here (t10v, fb42bb3)
+fn mine(me: &[B], v: &[u8]) -> bool {
+    let [agent, tab, mach, host, here] = me else { return false };
+    (!agent.is_empty() && v == agent.as_slice())
+        || (!tab.is_empty() && !here.is_empty() && v == tab.as_slice())
+        || v.iter().position(|&c| c == b'/').is_some_and(|i| {
+            let (m, t) = (&v[..i], &v[i + 1..]);
+            !tab.is_empty() && t == tab.as_slice() && ((!mach.is_empty() && m == mach.as_slice()) || (!host.is_empty() && m.eq_ignore_ascii_case(host)))
+        })
 }
 
 /// what every reply starts with: kit's, the cell cannot leave it out
@@ -195,7 +195,9 @@ fn answer(line: &[u8], me: &[B]) -> Option<B> {
 pub fn main() -> i32 {
     let sh = crate::sh::Sh::new(crate::Kit::from_env().conf);
     let (t, a) = sh.here_tab();
-    let me = [a, t, sh.this_machine(), crate::pending::host()];
+    let (m, on) = (sh.this_machine(), sh.office_get("tasks"));
+    let here = if on.is_empty() || on == m { b"1".to_vec() } else { Vec::new() };
+    let me = [a, t, m, crate::pending::host(), here];
     let mut out = std::io::stdout().lock();
     for l in std::io::stdin().lock().split(b'\n').map_while(Result::ok) {
         if let Some(r) = answer(&l, &me) {
@@ -213,5 +215,13 @@ mod t {
     fn a_replaced_kit_runs_the_new_file() {
         assert_eq!(super::live("/h/.local/share/agentkit/kit-rs (deleted)".into()), std::path::PathBuf::from("/h/.local/share/agentkit/kit-rs"));
         assert_eq!(super::live("/h/kit-rs".into()), std::path::PathBuf::from("/h/kit-rs"));
+    }
+    #[test]
+    fn a_bare_tab_is_this_one_only_where_the_cards_are() {
+        let me = |here: &str| [b"tutor".to_vec(), b"t25".to_vec(), b"home".to_vec(), b"box".to_vec(), here.as_bytes().to_vec()];
+        let (near, far) = (me("1"), me(""));
+        assert!(super::mine(&near, b"t25") && !super::mine(&far, b"t25"));
+        assert!(super::mine(&far, b"home/t25") && super::mine(&far, b"BOX/t25") && super::mine(&far, b"tutor"));
+        assert!(!super::mine(&far, b"laptop/t25") && !super::mine(&near, b"laptop/t25") && !super::mine(&near, b"t2"));
     }
 }
