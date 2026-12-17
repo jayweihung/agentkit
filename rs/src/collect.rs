@@ -17,6 +17,21 @@ const PARTS: [&[u8]; 8] = [b".claude-plugin", b".codex-plugin", b"skills", b"com
 /// what kit collect counts as a file that runs (besides the executable ones)
 const RUNS: [&[u8]; 11] = [b".sh", b".py", b".js", b".mjs", b".cjs", b".ts", b".ps1", b".rb", b".pl", b".bat", b".cmd"];
 
+/// the top folders a plugin's files name as ${CLAUDE_PLUGIN_ROOT}/<folder>/..: the tools load them too (prompts/, scripts/)
+fn root_refs(d: &[u8], parts: &mut Vec<B>) {
+    for pre in [&b"CLAUDE_PLUGIN_ROOT}/"[..], b"CLAUDE_PLUGIN_ROOT/"] {
+        let mut at = 0;
+        while let Some(j) = d[at..].windows(pre.len()).position(|w| w == pre) {
+            at += j + pre.len();
+            let n: B = d[at..].iter().take_while(|c| c.is_ascii_alphanumeric() || b"-_.".contains(c)).copied().collect();
+            // a folder: ${CLAUDE_PLUGIN_ROOT}/x.md is a file named in the text, not a part to take
+            if d.get(at + n.len()) == Some(&b'/') && !n.iter().all(|&c| c == b'.') && n != b".git" && !parts.contains(&n) {
+                parts.push(n);
+            }
+        }
+    }
+}
+
 /// Err: the exit code (1: stopped, said)
 type R<T> = Result<T, i32>;
 
@@ -1500,7 +1515,10 @@ impl Col {
         let mut ps: Vec<P> = Vec::new();
         let (mut scripts, mut skipped): (Vec<B>, usize) = (Vec::new(), 0);
         let mut pj_out: Option<B> = None;
-        for e in &parts {
+        let mut i = 0;
+        while i < parts.len() {
+            let e = &parts[i].clone();
+            i += 1;
             let p = cat(&[&src, b"/", e]);
             if !exists(&p) || skips.contains(e) {
                 continue;
@@ -1512,10 +1530,14 @@ impl Col {
                 if e == b".claude-plugin" {
                     pj_out = s.keep.iter().find(|(r, _, _)| r == b"plugin.json").map(|(_, d, _)| d.clone());
                 }
+                for (_, d, _) in &s.keep {
+                    root_refs(d, &mut parts);
+                }
                 ps.push(P::Dir(e.clone(), s));
             } else if is_file(&p) && !is_link(&p) {
                 let Ok(d) = std::fs::read(bp(&p)) else { return self.no(&["讀不到 ".as_bytes(), &p]) };
                 if d.is_empty() || text(&d) {
+                    root_refs(&d, &mut parts);
                     ps.push(P::File(e.clone(), d, mode_of(&p)));
                 } else {
                     skipped += 1;

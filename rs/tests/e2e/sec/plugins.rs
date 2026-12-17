@@ -107,7 +107,8 @@ fn upstream(t: &Ctx, pu: &Path) {
     for (f, s) in [("hooks/a.json", "{}\n"), ("hooks/band.json", "{}\n"), ("hooks/band/t.d.ts", "x\n"), ("hooks/run.js", "run()\n"), ("pi-ext/index.js", "ext()\n"), ("docs/d.md", "doc\n"), (".github/ci.yml", "ci\n"), ("LICENSE", "MIT\n"), (".claude-plugin/marketplace.json", "{\"name\": \"up\"}\n")] {
         t.w(&pu.join(f), s);
     }
-    t.w(&pu.join("skills/one/SKILL.md"), "---\nname: one\ndescription: o\n---\nb\n");
+    t.w(&pu.join("skills/one/SKILL.md"), "---\nname: one\ndescription: o\n---\nRead ${CLAUDE_PLUGIN_ROOT}/prompts/a.md\n");
+    t.w(&pu.join("prompts/a.md"), "a\n");
     t.git(pu, &["init", "-q"]);
     t.git(pu, &["config", "user.name", "t"]);
     t.git(pu, &["config", "user.email", "t@t"]);
@@ -121,6 +122,7 @@ fn collected(cl: &Path, o: &Out) -> bool {
         && up.join("pi-ext/index.js").is_file()
         && up.join("skills/one/SKILL.md").is_file()
         && up.join("LICENSE").is_file()
+        && up.join("prompts/a.md").is_file()
         && !up.join("docs").exists()
         && !up.join(".github").exists()
         && o.has("kit add plugin up")
