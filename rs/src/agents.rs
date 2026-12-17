@@ -929,6 +929,8 @@ pub fn agents_main(a: &[B]) -> i32 {
             b", \"plugins\": ", &json_arr(&fm_val(&fm, b"plugins")), b", \"tools_only\": ", &json_arr(&fm_val(&fm, b"tools.only")), b", \"tools_deny\": ", &json_arr(&fm_val(&fm, b"tools.deny")),
             // #570: the channels its cells sit in (the first its own), listed there even while none is open
             b", \"channels\": ", &json_arr(&fm_val(&fm, b"channels")),
+            // #570: the machine its cells run on (Herdr's left column opens it in that machine's space); none: wherever it's placed
+            b", \"machine\": ", &json_s(&fm_val(&fm, b"machine").into_iter().next().unwrap_or_default()),
             b",\n     \"prompt\": ", &json_s(&fm_body(&f)), b"}",
         ]));
     }

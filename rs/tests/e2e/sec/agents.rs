@@ -38,12 +38,12 @@ pub fn run(t: &mut Ctx) {
         );
         // #570: an agent file's channels (a template shown under its channels while none of its cells is open); none: []
         let tc = tp.join("agents/teacher.md");
-        t.w(&tc, "---\nname: teacher\ndescription: t\nchannels: [nook, herdr]\n---\nx\n");
+        t.w(&tc, "---\nname: teacher\ndescription: t\nchannels: [nook, herdr]\nmachine: home\n---\nx\n");
         let o = t.kit(&["agents", "--json"]);
         let jc = o.text().to_string();
         t.check(
             "agents --json: an agent's channels",
-            jc.contains("\"tools_deny\": [], \"channels\": [\"nook\", \"herdr\"],") && jc.contains("\"tools_deny\": [\"mcp__gerrit__submit_change\"], \"channels\": [],"),
+            jc.contains("\"tools_deny\": [], \"channels\": [\"nook\", \"herdr\"], \"machine\": \"home\",") && jc.contains("\"tools_deny\": [\"mcp__gerrit__submit_change\"], \"channels\": [], \"machine\": \"\","),
             &[&o],
         );
         let _ = std::fs::remove_file(&tc);
