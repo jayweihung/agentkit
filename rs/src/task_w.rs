@@ -529,6 +529,8 @@ pub struct Run<'a> {
     rec: B,
     // (#492) say --if-mine: only a card this tab or agent is already on (kit note's bare 「#N」 from another machine)
     mine: bool,
+    // (#492) say --if-open: a card already done: nothing written, 「done」 printed (a far tab's kit note: that tab let it go)
+    open: bool,
     aft: Vec<B>,
     wt: B,
     eta: B,
@@ -1578,6 +1580,7 @@ impl<'a> Run<'a> {
             rvsaid: None,
             rec: B::new(),
             mine: false,
+            open: false,
             aft: Vec::new(),
             wt: B::new(),
             eta: B::new(),
@@ -2554,6 +2557,10 @@ impl<'a> Run<'a> {
                         self.mine = true;
                         continue;
                     }
+                    (b"say", b"--if-open") => {
+                        self.open = true;
+                        continue;
+                    }
                     (b"say", b"--update") => {
                         if self.hlt.is_empty() {
                             self.hlt = b"?".to_vec(); // (its --health: below)
@@ -3085,6 +3092,19 @@ impl<'a> Run<'a> {
         self.task_n(&p1)?;
         let (tx, sf) = self.task_text(&self.w1, TASK_MAX, true)?;
         let kind = self.kind.clone();
+        if self.open {
+            let mut dn = false;
+            for l in lines(&self.data()) {
+                let (f, ok) = fields(l);
+                if ok && (f[1] == b"done" || (f[1] == b"set" && fd(&f, 5) == b"state")) {
+                    dn = f[1] == b"done" || f[4] == b"done";
+                }
+            }
+            if dn {
+                put(false, b"done\n");
+                return Ok(());
+            }
+        }
         if self.mine {
             let c = std::fs::read(&self.tf).unwrap_or_default();
             let on = lines(&c).any(|l| l.split(|&b| b == b'\t').skip(2).take(2).any(|f| !f.is_empty() && (f == &self.hagent[..] || f == &self.htab[..])));

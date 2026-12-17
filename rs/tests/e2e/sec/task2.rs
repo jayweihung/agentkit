@@ -434,6 +434,23 @@ fn sh(t: &mut Ctx, x: &Tk) {
             && !fo.has("沒有任務"),
         &[&fo, &t.read(&x.card(&fnn))],
     );
+    // (#492) far: the tab's card done there (its done cannot reach tab.tsv here): the note lets it go, nothing on the card; a
+    // bare 「#N」 of a card this tab wrote on: that card (asked there, --if-mine)
+    let dn = new_id(t, &["遠端做完的卡"]);
+    tk(t, &["done", &dn, "沒有", "--proof", "測過#1"]);
+    let tf = f.far.join("tabs/t5/tab.tsv");
+    let tsv0 = t.read(&tf);
+    t.w(&tf, &format!("{tsv0}task\t{dn}\n"));
+    let fd = fk(t, &f, &[], |t| t.run(&cl, &[&kit, "note", "還在記舊卡"]));
+    let fb = fk(t, &f, &[], |t| t.run(&cl, &[&kit, "note", &format!("#{fnn} 接著寫")]));
+    t.check(
+        "far note: the tab's card done there: let go (tab.tsv here), nothing on it; a bare #N this tab wrote on: that card",
+        fd.has("已經做完了，這格放下它")
+            && !t.read(&tf).contains(&format!("task\t{dn}"))
+            && count_in(&x.card(&dn), "還在記舊卡") == 0
+            && count_in(&x.card(&fnn), "接著寫") == 1,
+        &[&fd, &fb, &t.read(&tf), &t.read(&x.card(&dn))],
+    );
     for q in ["fq2", "fq4", "fq5"] {
         t.kit(&["pending", "done", q]);
     }

@@ -686,10 +686,21 @@ pub fn main(args: &[B]) -> i32 {
             // the cards on another machine: the note goes there (#152), its own checks there
             let x: B = text.iter().map(|&c| if c == b'\n' { b' ' } else { c }).collect();
             // (#492) far: whether card N is there is known only there; not there, the tab's
-            if lead_ok && !given && crate::task_w::far::far_note(&st.sh, &lead, &x, !chan) {
+            if lead_ok && !given && crate::task_w::far::far_note(&st.sh, &lead, &x, if chan { b"" } else { b"--if-mine" }).is_some() {
                 tn = lead.clone();
-            } else if !tn.is_empty() && !crate::task_w::far::far_note(&st.sh, &tn, &x, false) {
-                put(true, &cat(&["kit: 進度沒記到任務 #".as_bytes(), &tn, " 上（放卡片那台）\n".as_bytes()]));
+            } else if !tn.is_empty() {
+                // (#492) the tab's card done there: its done could not reach this tab's tab.tsv here (home/t2j's notes went on
+                // done #311 a day): let it go now
+                let tab = !given && !far_tab(&st.htab) && !st.htab.is_empty();
+                match crate::task_w::far::far_note(&st.sh, &tn, &x, if tab { b"--if-open" } else { b"" }) {
+                    Some(o) if tab && o == b"done" => {
+                        st.sh.tab_set(&st.htab, b"task", b"");
+                        put(true, &cat(&["kit: 任務 #".as_bytes(), &tn, " 已經做完了，這格放下它（進度沒記到卡上）\n".as_bytes()]));
+                        tn.clear();
+                    }
+                    Some(_) => {}
+                    None => put(true, &cat(&["kit: 進度沒記到任務 #".as_bytes(), &tn, " 上（放卡片那台）\n".as_bytes()])),
+                }
             }
         } else if !tn.is_empty() {
             use std::io::Write;
