@@ -412,6 +412,30 @@ kit: 任務 #1 沒有這張截圖：1-say-x.png";
         p1.len() == 1 && p1[0].contains(" t4 ") && p1[0].contains("#2") && !p1[0].contains("#1") && p2.len() == 2,
         &[&p1.join("\n"), &p2.join("\n")],
     );
+    // (#150 action 86) a card CI opened (set event) with 8 actions, and one 4 cells took but only t4 was given its action: not asked
+    let n3 = t.kit(&["task", "new", "CI 紅：abc"]);
+    let f3 = sc.join("notes/tasks/3.tsv");
+    t.w(&f3, &format!("{}{}\tset\t\thome/jay\tci:abc\tevent\n", t.read(&f3), now()));
+    t.kit(&["task", "take", "3"]);
+    for i in 0..8 {
+        t.kit(&["task", "act", "3", &format!("修第 {i} 件")]);
+    }
+    let n4 = t.kit(&["task", "new", "四格接的"]);
+    for c in ["t5", "t6", "t7", "t4"] {
+        t.env("KIT_TAB", c);
+        t.kit(&["task", "take", "4"]);
+    }
+    t.kit(&["task", "act", "4", "做一件"]);
+    x.log_clear();
+    t.env("KIT_RS_NOW", (now() + 2 * 86400).to_string());
+    t.kit(&["office", "patrol"]);
+    t.unenv("KIT_RS_NOW");
+    let p3 = asked(t);
+    t.check(
+        "#150 action 86 patrol: a card an event opened, and takers with no action, don't need a design; the 8-action card still asked",
+        n3.has("#3") && n4.has("#4") && p3.len() == 1 && p3[0].contains("#2") && !p3[0].contains("#3") && !p3[0].contains("#4"),
+        &[&n3, &n4, &p3.join("\n")],
+    );
     // far cards: the page's bytes on hc exec -i, kept on the cards' machine; kit task design from there
     t.unenv("KIT_TAB");
     let fp = ss.join("farpg/草稿 1.html");

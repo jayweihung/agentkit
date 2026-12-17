@@ -136,6 +136,7 @@ pub struct Card {
     pgs: B,
     pgu: HashSet<B>,
     dsg: usize, // (#371) its newest page line: the design pinned on top
+    ev: bool,   // (#150 action 86) opened for an event (CI red, a PR): no design asked
     dp: HashMap<i64, B>,
     st: B,
     ti: B,
@@ -515,6 +516,7 @@ impl Card {
             pgs: B::new(),
             pgu: HashSet::new(),
             dsg: 0,
+            ev: false,
             dp: HashMap::new(),
             st: b"new".to_vec(),
             ti: B::new(),
@@ -596,7 +598,10 @@ impl Card {
             }
             b"set" => match e {
                 b"byowner" => self.fo = true,
-                b"event" => self.fe = false,
+                b"event" => {
+                    self.fe = false;
+                    self.ev = true;
+                }
                 b"state" => self.st = x.to_vec(),
                 b"title" => self.ti = x.to_vec(),
                 b"channel" => self.ch = x.to_vec(),
@@ -952,21 +957,18 @@ impl Card {
         Some(Design { title: page_title(&l.x), path, url: if web { l.x.clone() } else { B::new() }, machine: l.e.clone(), at: l.t.clone() })
     }
 
-    /// (#371) a card not done with more than 3 on it (its takers, whom its actions are given to) or 8 actions or more, and no page:
-    /// whom to ask for one (its first taker: agent, tab); none: not such a card, or no one on it
+    /// (#371) a card not done with more than 3 cells given its actions or 8 actions or more, and no page: whom to ask for one
+    /// (its first taker: agent, tab); none: not such a card, or no one on it. (#150 action 86) takers with no action don't count,
+    /// a cell counts once (its tab, not its agent and tab apart), and a card an event opened (CI red) is asked nothing
     pub fn no_design(&self) -> Option<(B, B)> {
-        if self.since.is_empty() || self.st == b"done" || self.dsg > 0 {
+        if self.since.is_empty() || self.st == b"done" || self.dsg > 0 || self.ev {
             return None;
         }
         let mut who: HashSet<B> = HashSet::new();
-        for &j in self.on.values() {
-            let l = self.l(j);
-            who.insert(if l.a.is_empty() { l.b.clone() } else { l.a.clone() });
-        }
         for &i in &self.ci {
             let (a, t) = self.wto(i);
             if !a.is_empty() || !t.is_empty() {
-                who.insert(if a.is_empty() { t } else { a });
+                who.insert(if t.is_empty() { a } else { t });
             }
         }
         if who.len() <= 3 && self.ci.len() < 8 {
