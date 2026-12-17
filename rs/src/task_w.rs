@@ -1674,34 +1674,22 @@ impl<'a> Run<'a> {
         }
     }
     /// the text of action K
+    /// action K's words, as --text last made them
     fn act_text(&self, k: i64) -> B {
         let d = self.data();
-        let mut c = 0;
+        let (mut c, mut t) = (0, B::new());
         for l in lines(&d) {
             let (f, ok) = fields(l);
             if ok && f[1] == b"act" {
                 c += 1;
                 if c == k {
-                    return f[4].to_vec();
+                    t = f[4].to_vec();
                 }
+            } else if ok && f[1] == b"retext" && c >= k && k0(fd(&f, 5)) == Some(k) {
+                t = f[4].to_vec();
             }
         }
-        B::new()
-    }
-    /// whom action K is for (its row's "after|to"), empty: no one named
-    fn act_to(&self, k: i64) -> B {
-        let d = self.data();
-        let mut c = 0;
-        for l in lines(&d) {
-            let (f, ok) = fields(l);
-            if ok && f[1] == b"act" {
-                c += 1;
-                if c == k {
-                    return fd(&f, 5).splitn(2, |&b| b == b'|').nth(1).unwrap_or_default().to_vec();
-                }
-            }
-        }
-        B::new()
+        t
     }
     fn count_acts(&self) -> i64 {
         lines(&self.data()).filter(|l| {
@@ -4010,6 +3998,11 @@ impl<'a> Run<'a> {
             if self.act_done(k) {
                 return die("exists", bb!("任務 #", self.tn, " 的行動 #", n(k), " 已經做完了"));
             }
+            // (#583) a reviewer's action (as given now) waiting for review:: its own verdict, never its turn
+            let to = self.task_open().into_iter().find(|x| x.0 == k).map(|x| x.1).unwrap_or_default();
+            if !as_bash() && self.wkind == b"review" && !to.is_empty() && (self.sh.is_reviewer(&to) || review_ask(&self.act_text(k))) {
+                return die("usage", bb!("行動 #", n(k), " 是請 ", to, " 審，不用等 review:（那是它自己要給的結果），沒有記等待；要等結果的是你自己那項。審查格自己要等別的審查，用 --wait act:<卡>#<行動>"));
+            }
             self.task_wait(k)?;
             self.askwho(k)?;
             self.onwho();
@@ -5470,12 +5463,6 @@ impl<'a> Run<'a> {
     /// task_wait K : a wait line for action K (its eta), what came before it said; wsay
     fn task_wait(&mut self, k: i64) -> R<()> {
         let now = self.sh.now();
-        // (#583) an action of a reviewer's waiting for review:: its own verdict, never its turn
-        let to = self.act_to(k);
-        if self.wkind == b"review" && !to.is_empty() && (self.sh.is_reviewer(&to) || review_ask(&self.act_text(k))) {
-            self.warn(bb!("行動 #", n(k), " 是請 ", to, " 審，不用等 review:（那是它自己要給的結果），沒有記等待；要等結果的是你自己那項"));
-            return Ok(());
-        }
         let dl: B = if self.wkind == b"time" {
             self.wsay = "，到了就叫醒".into();
             self.wkey.clone()

@@ -455,10 +455,17 @@ pub fn run(t: &mut Ctx) {
     let (v1, v2) = (k3(t, &["task", "act", "8", "看 PR 5959 ffffff1234", "--agent", "t8", "--wait", &wf]), k3(t, &["task", "act", "8", "再看一次 ffffff1234", "--agent", "t8"]));
     let v3 = k3(t, &["task", "act", "8", "2", "--wait", &wf]);
     let s8 = k3(t, &["task", "show", "8"]);
+    // given over: the action as given now counts (t8's to t3: its wait kept; t3's to t8: not)
+    as_(t, "KIT_TAB", "t3", &["task", "act", "8", "收這張", "--agent", "t3"]);
+    as_(t, "KIT_TAB", "t3", &["task", "act", "8", "2", "--agent", "t3"]);
+    as_(t, "KIT_TAB", "t3", &["task", "act", "8", "3", "--agent", "t8"]);
+    let (v4, v5) = (k3(t, &["task", "act", "8", "2", "--wait", &wf]), k3(t, &["task", "act", "8", "3", "--wait", &wf]));
     t.check(
-        "an action for a reviewer (any words) waiting for review:<sha>, made so or the wait put on after: the wait not kept, said (#583)",
-        v1.contains("不用等 review:") && v1.contains("記下行動") && v2.contains("記下行動") && v3.contains("行動 #2 是請 t8 審，不用等 review:") && !s8.contains("等 review:"),
-        &[&v1, &v2, &v3, &s8],
+        "an action for a reviewer (any words, as given now) waiting for review:<sha>, made so or the wait put on after: not kept, refused with why; one given over to its sender: kept (#583)",
+        v1.contains("不用等 review:") && v1.contains("記下行動") && v2.contains("記下行動")
+            && v3.starts_with("1 ") && v3.contains("行動 #2 是請 t8 審，不用等 review:") && !v3.contains("的行動 #2 等 ") && !s8.contains("等 review:")
+            && v4.contains("的行動 #2 等 review:") && v5.starts_with("1 ") && v5.contains("行動 #3 是請 t8 審"),
+        &[&v1, &v2, &v3, &s8, &v4, &v5],
     );
     // a root cell only gets what needs root (#385)
     let r = [k3(t, &["task", "act", "2", "看 log", "--agent", "t5"]), k3(t, &["task", "act", "2", "裝 setup 700", "--agent", "t5"]), k3(t, &["task", "act", "2", "4", "--agent", "t5"])];
