@@ -202,7 +202,9 @@ fn lockf_bare(r: &[u8]) -> bool {
 }
 /// ci_heavy CMD : ssh to the build machines (home-ci-appbuild, home-ci-qtdev; through ssh home too) running a whole suite, not
 /// in ci-heavy run (#314 action 116: it fills the disk's queue, CI's runs wait): tests/run.sh with no section or three or more,
-/// full*.sh, xargs -P, cargo nextest with no -E and no filter, pytest -n. One or two sections, cargo check, one test file: fine.
+/// full*.sh, xargs -P, cargo nextest with no -E and no filter, pytest -n; a whole build too (#492, 12/17 a cargo test fed the disk,
+/// CI stalled): cargo build, cargo test with no filter, gradle(w) tasks with no --tests. One or two sections, cargo check, one
+/// test file or test: fine.
 /// shortcut: only the ssh's own line (a heredoc fed to it not read); a shell parser if that is missed
 fn ci_heavy(cmd: &[u8]) -> bool {
     cmd_starts(cmd, &mut |r| {
@@ -229,6 +231,19 @@ fn ci_heavy(cmd: &[u8]) -> bool {
                 !after(i).into_iter().any(|y| y.starts_with(b"-E") || (!y.starts_with(b"-") && y != b"run" && !y.iter().all(u8::is_ascii_digit)))
             } else if base(x) == b"pytest" {
                 after(i).into_iter().any(|y| y.starts_with(b"-n"))
+            } else if x == b"cargo" {
+                // (its subcommand: the first word not a flag or a flag's value; a test filter, --test or --bin: one test)
+                let a = after(i);
+                let val = |k: usize| k > 0 && matches!(a[k - 1], b"-C" | b"--config" | b"-Z" | b"-p" | b"--package" | b"-j" | b"--jobs" | b"-F" | b"--features" | b"--target" | b"--manifest-path" | b"--profile" | b"--color" | b"--message-format" | b"--target-dir");
+                let pos: Vec<usize> = (0..a.len()).filter(|&k| !a[k].starts_with(b"-") && !a[k].starts_with(b"+") && !val(k)).collect();
+                match pos.first().map(|&k| a[k]) {
+                    Some(b"build" | b"b") => true,
+                    Some(b"test" | b"t") => pos.len() == 1 && !a.iter().any(|y| *y == b"--test" || *y == b"--bin"),
+                    _ => false,
+                }
+            } else if x == b"gradle" || base(x) == b"gradlew" {
+                let a = after(i);
+                !a.iter().any(|y| *y == b"--tests") && a.iter().any(|y| !y.starts_with(b"-") && !matches!(*y, b"tasks" | b"help" | b"projects" | b"dependencies"))
             } else {
                 false
             }
@@ -682,7 +697,7 @@ pub(crate) fn sendcheck(kit: &Kit, sh: &Sh, claude: bool, hin: &[u8]) -> B {
         let m = mine(kit, sh, &htab, &hagent).unwrap_or_default();
         let l: Vec<&[u8]> = m.split(|&c| c == b'\n').filter(|l| !l.is_empty()).collect();
         let n: &[u8] = if l.len() == 1 { &l[0][..l[0].iter().position(|&c| c == b'\t').unwrap_or(l[0].len())] } else { b"N" };
-        return deny(&cat(&["編譯機上跑整套測試要排 ci-heavy，不然會跟 CI 搶硬碟、CI 的批次跟著變慢（#314）：遠端那段改成 ci-heavy run --task ".as_bytes(), n, " -- <原本的指令>（只跑一兩段、cargo check、單一測試檔不用排）；整套能交給 CI 的就推 ci".as_bytes()]));
+        return deny(&cat(&["編譯機上整個編譯（cargo build／test、gradle）或跑整套測試要排 ci-heavy，不然會跟 CI 搶硬碟、CI 的批次跟著變慢（#314、#492）：遠端那段改成 ci-heavy run --task ".as_bytes(), n, " -- <原本的指令>（只跑一兩段、cargo check、單一測試或測試檔不用排）；整套能交給 CI 的就推 ci".as_bytes()]));
     }
     if role_bg(&cmd) {
         return deny("角色格要開成視窗裡的分頁（跟 Agents 面板一樣，名字是角色、有角色頭像），不要在背景 kit open：在 Mac 跑 herdr-app do tab.new '{\"name\":\"<角色>\",\"space\":\"<機器>/<space id>\",\"argv\":[\"kit\",\"open\",\"claude\",\"--agent\",\"<角色>\",\"--tab-env\",\"HC_TERMINAL_ID\"],\"icon\":\"data/kit/bots/v2/<角色檔 bot:>.icon.svg\"}'（space id 看 herdr-app ls；回的 terminal 就是新格），不在 Mac 的請 mac-main 開。站長 12/14：t1y、t23、t24 背景開的，左欄看不出角色（規則 open-cells）".as_bytes());
@@ -1123,6 +1138,14 @@ mod t {
             (b"ssh home-ci-qtdev 'pytest tests/test_a.py'", false),
             (b"ssh home 'ssh home-ci-appbuild \"bash tests/sh/rs.sh\"'", false),
             (b"ssh home 'cd k && tests/run.sh'", false),
+            (b"ssh home 'ssh home-ci-appbuild \"cd r && cargo test -j 8\"'", true),
+            (b"ssh home-ci-appbuild 'cargo build --release -p kit'", true),
+            (b"ssh home-ci-appbuild 'cd a && ./gradlew assembleDebug'", true),
+            (b"ssh home-ci-appbuild 'ci-heavy run --task 5 -- cargo test'", false),
+            (b"ssh home-ci-appbuild 'cargo test -p kit hook::tests'", false),
+            (b"ssh home-ci-appbuild 'cargo test --test cli'", false),
+            (b"ssh home-ci-appbuild './gradlew testDebugUnitTest --tests a.B'", false),
+            (b"ssh home-ci-appbuild './gradlew --stop'", false),
             (b"echo 'ssh home-ci-appbuild tests/run.sh'", false),
         ] {
             assert_eq!(ci_heavy(c), y, "{}", String::from_utf8_lossy(c));
