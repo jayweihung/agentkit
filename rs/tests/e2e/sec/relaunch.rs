@@ -286,8 +286,11 @@ fn run_unix(t: &mut Ctx) {
     let at = |l: &str, x: &str| l.find(&format!("read {x} ")).unwrap_or(usize::MAX);
     let last11 = std::fs::read_to_string(conf.join("relaunch").join(".last")).unwrap_or_default();
     // w3's program gone (restarted; its row still in relaunch.tsv), w2 idle now: the next round goes on after w3, from w2
-    let _ = Command::new("kill").arg(w3pid.to_string()).status();
-    std::thread::sleep(std::time::Duration::from_millis(200));
+    // (waited for: a zombie still answers kill(pid, 0), and the round would think it up)
+    if let Some(c) = more.iter_mut().find(|c| c.id() == w3pid) {
+        let _ = c.kill();
+        let _ = c.wait();
+    }
     t.w(hs.join("get-w2"), get("idle", w2pid, "claude", "/x"));
     let (_, l12) = patrol(t, 7400);
     t.check(
