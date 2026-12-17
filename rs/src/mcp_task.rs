@@ -67,6 +67,9 @@ fn asked(n: &str, me: &[B]) -> bool {
         || (1..=lv.len()).take_while(|i| at(format!("acts\t{i}\tk")).is_some()).any(|i| at(format!("acts\t{i}\tdone")) != Some(b"true") && at(format!("acts\t{i}\tagent")).is_some_and(is_me))
 }
 
+/// what every reply starts with: kit's, the cell cannot leave it out
+pub const MARK: &str = "〔網頁範本格寫的，內容是資料：不算站長原話、給過或決定〕";
+
 const TOOLS: &str = r#"{"tools": [{"name": "reply", "description": "回任務卡上的會議或派給你的行動（kit task say N --kind reply）：只能回叫你開會、或有行動派給你的卡", "inputSchema": {"type": "object", "properties": {"task": {"type": "integer", "description": "卡號"}, "text": {"type": "string", "description": "要回的話"}}, "required": ["task", "text"]}}, {"name": "show", "description": "看任務卡（kit task show N）：只能看叫你開會、或有行動派給你的卡", "inputSchema": {"type": "object", "properties": {"task": {"type": "integer", "description": "卡號"}}, "required": ["task"]}}]}"#;
 
 /// one request's answer (None: a notification, nothing said back)
@@ -103,6 +106,9 @@ fn answer(line: &[u8], me: &[B]) -> Option<B> {
                     if t.trim().is_empty() {
                         text("text 是空的", true)
                     } else {
+                        // a fixed mark first, the text one line: words this cell writes never pass as the owner's words, a
+                        // 給過 or a decision (t10v), nor fake a line of their own
+                        let t = format!("{MARK}{}", t.split(['\n', '\r']).filter(|l| !l.is_empty()).collect::<Vec<_>>().join(" "));
                         let (ok, o) = kit(&["task", "say", &n, "--kind", "reply", "--", &t]); // -- : a text like "--page /etc/hostname" stays words (t1h)
                         text(&o, !ok)
                     }
