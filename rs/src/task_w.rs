@@ -4275,6 +4275,13 @@ impl<'a> Run<'a> {
         // (#385) a role more than one tab has (server-root: t2, root-herdr, root-qt-app): the card names the one picked for its
         // channel, else every tab bound to the role takes the action as its own
         let to = if self.sh.many_tabs(&to) { self.atab(&to).unwrap_or(to) } else { to };
+        // (#492 行動 126) a review sent by address to a reviewer that doesn't approve this card's channel: said, not moved
+        // (one may be asked for its reading only)
+        if tx.starts_with("審".as_bytes()) || tx.starts_with("重審".as_bytes()) {
+            if let Some(t) = self.sh.reviewer_for(&to, &self.chan()) {
+                self.warn(bb!("提醒：", to, " 不核准 #", self.chan(), " 的卡（核准清單），這張的審查格是 ", t, "；要它核准就改派：kit task act ", self.tn, " ", n(nk + 1), " --agent reviewer（kit 照頻道挑格）"));
+            }
+        }
         self.add(b"act", &tx, &bb!(ks, "|", to), None, b"")?;
         let dup = if to.is_empty() { None } else { self.said_dup(&to, nk + 1) };
         if let Some(j) = dup {

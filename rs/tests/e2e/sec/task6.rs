@@ -436,6 +436,13 @@ pub fn run(t: &mut Ctx) {
     as_(t, "KIT_TAB", "t3", &["task", "new", "單 6", "--channel", "qt-app"]);
     as_(t, "KIT_TAB", "t3", &["task", "act", "6", "送審", "--wait", &format!("review:dddddd1234{}", "0".repeat(30))]);
     ap.push(both(t, "t8", &["task", "say", "6", "dddddd1234000000 給過"]));
+    // (#492 行動 126) 「審…」 given by address to a reviewer the list doesn't have for the card's channel: said, with the one it has
+    let (w9, w8) = (k3(t, &["task", "act", "6", "審 dddddd1234", "--agent", "t9"]), k3(t, &["task", "act", "6", "重審 dddddd1234", "--agent", "t8"]));
+    t.check(
+        "a review sent by address to the other channel's reviewer: said which one approves this card's channel (#492 行動 126)",
+        w9.contains("提醒：t9 不核准 #qt-app 的卡（核准清單），這張的審查格是 t8") && w9.contains("記下行動") && !w8.contains("提醒："),
+        &[&w9, &w8],
+    );
     // (#492: #480 act 45) 「要審：…」 given the reviewer with --wait review: a review asked, as 「審…」: the wait dropped, its verdict taken
     let we = format!("review:eeeeee1234{}", "0".repeat(30));
     as_(t, "KIT_TAB", "t3", &["task", "new", "單 7", "--channel", "qt-app"]);

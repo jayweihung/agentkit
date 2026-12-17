@@ -201,6 +201,16 @@ impl Sh {
         let c = self.chan_to(what); // setup: never moved (chan_now)
         self.roles().iter().flatten().filter(|r| r.role != b"server-root" && r.may.iter().any(|w| *w == c)).map(|r| r.tab.clone()).collect()
     }
+    /// (#492 行動 126) tab A is on the approvers' list as a reviewer that may not approve channel CH, and one other reviewer
+    /// tab may: that one (#583: a #qt-app card's review sent to home/t1h by address, it and home/t25 handed it back and forth)
+    pub(crate) fn reviewer_for(&self, a: &[u8], ch: &[u8]) -> Option<B> {
+        let a = self.addr_here(a);
+        let r = self.roles().iter().flatten().find(|r| r.tab == a && r.role == b"reviewer")?;
+        if !self.may_in(&[r], ch).is_empty() {
+            return None;
+        }
+        self.listed_in(b"reviewer", ch).filter(|t| *t != a)
+    }
     /// (#385) A is root's: the role itself, or a tab the approvers' list names server-root
     pub fn root_cell(&self, a: &[u8]) -> bool {
         let a = self.addr_here(a);

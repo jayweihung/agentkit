@@ -6,6 +6,7 @@
 
 ## 下一版
 
+- `kit task act N "審 …" --agent <格位址>`：派給核准清單上不核准這張卡頻道的審查格時，提醒該給哪一格，並給改派的指令（`--agent reviewer` 會照頻道挑格）；行動照舊記下（#492）。
 - 角色檔可以寫 `machine: <機器>`（例如 `machine: home`），`kit agents --json` 每個 agent 多一欄 `machine`（沒寫是空字串）：Herdr 左欄點還沒開的角色時，開在那台的 space（#570）。
 - 角色檔可以寫 `title: <中文名>`（例如 `title: 產業情報員`），`kit agents --json` 每個 agent 多一欄 `title`（沒寫是空字串）：Herdr 左欄、Agents 面板顯示它、開分頁用它當名字；`name` 照舊是位址和資料夾用的代號（#581）。
 - 角色檔有 `tools.only` 的 agent 用 Claude 開時，也不載入 Claude in Chrome 和 easel 這兩組 Claude Code 自己帶的工具（`--no-chrome`、擋 `mcp__easel`；角色檔自己列了 easel 的照給）：`--strict-mcp-config` 擋不到它們（#570）。
