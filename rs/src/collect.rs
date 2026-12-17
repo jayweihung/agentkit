@@ -24,16 +24,18 @@ fn root_refs(d: &[u8], parts: &mut Vec<B>) {
     let mut at = 0;
     while let Some(j) = d[at..].windows(pre.len()).position(|w| w == pre) {
         at += j + pre.len();
-        for c in [b'}', b'"'] {
-            if d.get(at) == Some(&c) {
-                at += 1;
+        // after it: }, a quote (\" inside JSON), then / or \ (\\ inside JSON)
+        for c in [&b"}"[..], b"\\\"", b"\""] {
+            if d[at..].starts_with(c) {
+                at += c.len();
             }
         }
-        if matches!(d.get(at), Some(b'/' | b'\\')) {
-            at += 1;
+        let sep = |at: usize| if d[at..].starts_with(b"\\\\") { 2 } else { usize::from(matches!(d.get(at), Some(b'/' | b'\\'))) };
+        if sep(at) > 0 {
+            at += sep(at);
             let n: B = d[at..].iter().take_while(|c| c.is_ascii_alphanumeric() || b"-_.".contains(c)).copied().collect();
             // a folder: ${CLAUDE_PLUGIN_ROOT}/x.md is a file named in the text, not a part to take
-            if matches!(d.get(at + n.len()), Some(b'/' | b'\\')) && !n.iter().all(|&c| c == b'.') && n != b".git" && !parts.contains(&n) {
+            if sep(at + n.len()) > 0 && !n.iter().all(|&c| c == b'.') && n != b".git" && !parts.contains(&n) {
                 parts.push(n);
             }
         }
@@ -1870,6 +1872,9 @@ mod t {
         let mut p = vec![b"skills".to_vec()];
         root_refs(b"${CLAUDE_PLUGIN_ROOT}/prompts/a.md \"${CLAUDE_PLUGIN_ROOT}\"/scripts/x.sh $CLAUDE_PLUGIN_ROOT\\win\\y ${CLAUDE_PLUGIN_ROOT}/README.md ${CLAUDE_PLUGIN_ROOT}/../up/x ${CLAUDE_PLUGIN_ROOT}/.git/c ${CLAUDE_PLUGIN_ROOT}/skills/z", &mut p);
         assert_eq!(p, [&b"skills"[..], b"prompts", b"scripts", b"win"]);
+        // inside hooks.json: \"${CLAUDE_PLUGIN_ROOT}\"/hooks/a.sh, ${CLAUDE_PLUGIN_ROOT}\\bin\\b.cmd
+        root_refs(br#"{"command": "\"${CLAUDE_PLUGIN_ROOT}\"/hooks/a.sh", "w": "${CLAUDE_PLUGIN_ROOT}\\bin\\b.cmd"}"#, &mut p);
+        assert_eq!(p, [&b"skills"[..], b"prompts", b"scripts", b"win", b"hooks", b"bin"]);
     }
     #[test]
     fn helpers() {
