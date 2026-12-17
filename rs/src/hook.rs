@@ -571,6 +571,14 @@ fn tag_sends(s0: &[u8], tag: &[u8]) -> Option<B> {
     (n > 0).then(|| cat(&[&o, s]))
 }
 
+/// MSG is one slash command and nothing else: /name (letters, digits, - _ :) then the end or a space, one line; a path
+/// (/usr/bin/x) is not one
+fn slash_only(m: &[u8]) -> bool {
+    let Some(r) = m.strip_prefix(b"/") else { return false };
+    let n = r.iter().take_while(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, b'-' | b'_' | b':')).count();
+    n > 0 && r[0].is_ascii_lowercase() && matches!(r.get(n), None | Some(b' ')) && !m.contains(&b'\n')
+}
+
 /// HC_SEND_MSG : the first hc send's address and message (its quotes off)
 fn send_msg(s: &[u8]) -> Option<(B, B)> {
     let mut s = &s[hc_send_in(s)?..];
@@ -719,6 +727,11 @@ pub(crate) fn sendcheck(kit: &Kit, sh: &Sh, claude: bool, hin: &[u8]) -> B {
         return send_dup(kit, sh, &cmd, &htab, &hagent);
     }
     if cmd.windows(2).any(|x| x[0] == b'#' && x[1].is_ascii_digit()) {
+        send_log(sh, &htab, b"own");
+        return B::new();
+    }
+    // (#570) a slash command typed into the cell (/mcp, /compact): a tag in front would stop it being one (t7bb 12/18)
+    if !cmd.contains(&b'\n') && cmd.windows(7).filter(|w| w == b"hc send").count() == 1 && send_msg(&cmd).is_some_and(|(_, m)| slash_only(&m)) {
         send_log(sh, &htab, b"own");
         return B::new();
     }
@@ -1155,6 +1168,9 @@ mod t {
         assert_eq!(tag_sends(b"cd x && hc send --key k t2 \"hi\"", b"[#c #5] "), Some(b"cd x && hc send --key k t2 \"[#c #5] hi\"".to_vec()));
         assert_eq!(tag_sends(b"hc send t2 hi", b"T "), Some(b"hc send t2 'T ' hi".to_vec()));
         assert_eq!(tag_sends(b"hc send --now", b"T "), None);
+        assert!(slash_only(b"/mcp") && slash_only(b"/compact keep the task") && slash_only(b"/plugin:x"));
+        assert!(!slash_only(b"/usr/bin/x") && !slash_only(b"/") && !slash_only(b"mcp") && !slash_only(b"/mcp\nand more") && !slash_only(b"/Mcp"));
+        assert!(send_msg(b"hc send home/t2p /mcp").is_some_and(|(_, m)| slash_only(&m)) && send_msg(b"hc send home/t2p '/mcp'").is_some_and(|(_, m)| slash_only(&m)));
         assert_eq!(send_msg(b"hc send --ttl 5 home/t2 '[#c #3] a\tb' x"), Some((b"home/t2".to_vec(), b"[#c #3] a b".to_vec())));
         assert_eq!(json_unq(b"\"a\\\"b\\n\\u0041\\u4e2D\\\\\""), b"a\"b\nA\\u4e2d\\".to_vec());
         assert_eq!(lead_word(b"X='a b'  hc"), 9);

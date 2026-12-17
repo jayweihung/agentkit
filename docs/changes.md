@@ -6,6 +6,7 @@
 
 ## 下一版
 
+- `hc send <格> /mcp` 這種整則只有一個斜線指令（一行、只有一個 hc send）的，kit 的鉤子不再要求開頭標 `[#頻道 #N]`：標了就不是指令了（#570）。
 - 角色檔可以寫 `machine: <機器>`（例如 `machine: home`），`kit agents --json` 每個 agent 多一欄 `machine`（沒寫是空字串）：Herdr 左欄點還沒開的角色時，開在那台的 space（#570）。
 - 角色檔有 `tools.only` 的 agent 用 Claude 開時，也不載入 Claude in Chrome 和 easel 這兩組 Claude Code 自己帶的工具（`--no-chrome`、擋 `mcp__easel`；角色檔自己列了 easel 的照給）：`--strict-mcp-config` 擋不到它們（#570）。
 - `kit run <角色> "題目"`：角色檔有 `tools.deny`（或 `tools.only`）時，題目不再被吃掉，Claude 收得到（`--disallowedTools` 改成一個參數 `--disallowedTools=<名字>`）（#570）。
