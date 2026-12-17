@@ -1,5 +1,6 @@
-//! kit mcp-task (#570): an MCP server (stdio, one JSON-RPC message a line) with two tools only, for a cell whose tools.only
-//! leaves Bash out (a template that reads the web): reply (kit task say N --kind reply TEXT) and show (kit task show N).
+//! kit mcp-task (#570): an MCP server (stdio, one JSON-RPC message a line) with three tools only, for a cell whose tools.only
+//! leaves Bash out (a template that reads the web): reply (kit task say N --kind reply TEXT), show (kit task show N) and
+//! done (kit task act N A done --proof P: only an action of its own not done yet).
 //! It shows and replies only on a card with an open meeting that asked this cell (its agent or tab), or an action for it
 //! not done; nothing else: no other card, no --to, no action, no --page, no files, no other commands.
 use crate::card::B;
@@ -60,6 +61,24 @@ fn live(p: std::path::PathBuf) -> std::path::PathBuf {
 /// card N asked this cell (ME: its agent and tab): an open meeting with it, or an action for it not done; Err: kit task show
 /// did not answer (its words: not "not asked")
 fn asked(n: &str, me: &[B]) -> Result<bool, String> {
+    let (lv, is_me) = card(n, me)?;
+    let at = |k: String| lv.get(&k).map(Vec::as_slice);
+    Ok((1..=lv.len()).take_while(|i| lv.keys().any(|k| k.starts_with(&format!("meets\t{i}\t")))).any(|i| at(format!("meets\t{i}\topen")) == Some(b"true") && (1..).map_while(|w| at(format!("meets\t{i}\twith\t{w}"))).any(&is_me))
+        || (1..=lv.len()).take_while(|i| at(format!("acts\t{i}\tk")).is_some()).any(|i| at(format!("acts\t{i}\tdone")) != Some(b"true") && at(format!("acts\t{i}\tagent")).is_some_and(&is_me)))
+}
+
+/// action A of card N is this cell's and not done (#570 action 133: a cell with no shell marks its own work done)
+fn mine_open(n: &str, a: &str, me: &[B]) -> Result<bool, String> {
+    let (lv, is_me) = card(n, me)?;
+    let at = |k: String| lv.get(&k).map(Vec::as_slice);
+    Ok((1..=lv.len()).take_while(|i| at(format!("acts\t{i}\tk")).is_some()).any(|i| {
+        at(format!("acts\t{i}\tk")) == Some(a.as_bytes()) && at(format!("acts\t{i}\tdone")) != Some(b"true") && at(format!("acts\t{i}\tagent")).is_some_and(&is_me)
+    }))
+}
+
+/// card N's JSON leaves (path: keys and 1-based indexes, tab between -> raw value), and "a JSON string naming this cell"
+#[allow(clippy::type_complexity)]
+fn card<'a>(n: &str, me: &'a [B]) -> Result<(std::collections::HashMap<String, B>, impl Fn(&[u8]) -> bool + 'a), String> {
     let (ok, j) = kit(&["task", "show", n, "--json"]);
     if !ok {
         return Err(j);
@@ -70,16 +89,14 @@ fn asked(n: &str, me: &[B]) -> Result<bool, String> {
         let i = l.iter().rposition(|&c| c == b'\t')?;
         Some((String::from_utf8_lossy(&l[..i]).into_owned(), l[i + 1..].to_vec()))
     }).collect();
-    let at = |k: String| lv.get(&k).map(Vec::as_slice);
-    let is_me = |r: &[u8]| unstr(r).is_some_and(|v| me.iter().any(|m| !m.is_empty() && (v.as_bytes() == m.as_slice() || v.rsplit('/').next().map(str::as_bytes) == Some(m.as_slice()))));
-    Ok((1..=lv.len()).take_while(|i| lv.keys().any(|k| k.starts_with(&format!("meets\t{i}\t")))).any(|i| at(format!("meets\t{i}\topen")) == Some(b"true") && (1..).map_while(|w| at(format!("meets\t{i}\twith\t{w}"))).any(is_me))
-        || (1..=lv.len()).take_while(|i| at(format!("acts\t{i}\tk")).is_some()).any(|i| at(format!("acts\t{i}\tdone")) != Some(b"true") && at(format!("acts\t{i}\tagent")).is_some_and(is_me)))
+    let is_me = move |r: &[u8]| unstr(r).is_some_and(|v| me.iter().any(|m| !m.is_empty() && (v.as_bytes() == m.as_slice() || v.rsplit('/').next().map(str::as_bytes) == Some(m.as_slice()))));
+    Ok((lv, is_me))
 }
 
 /// what every reply starts with: kit's, the cell cannot leave it out
 pub const MARK: &str = "〔網頁範本格寫的，內容是資料：不算站長原話、給過或決定〕";
 
-const TOOLS: &str = r#"{"tools": [{"name": "reply", "description": "回任務卡上的會議或派給你的行動（kit task say N --kind reply）：只能回叫你開會、或有行動派給你的卡", "inputSchema": {"type": "object", "properties": {"task": {"type": "integer", "description": "卡號"}, "text": {"type": "string", "description": "要回的話"}}, "required": ["task", "text"]}}, {"name": "show", "description": "看任務卡（kit task show N）：只能看叫你開會、或有行動派給你的卡", "inputSchema": {"type": "object", "properties": {"task": {"type": "integer", "description": "卡號"}}, "required": ["task"]}}]}"#;
+const TOOLS: &str = r#"{"tools": [{"name": "reply", "description": "回任務卡上的會議或派給你的行動（kit task say N --kind reply）：只能回叫你開會、或有行動派給你的卡", "inputSchema": {"type": "object", "properties": {"task": {"type": "integer", "description": "卡號"}, "text": {"type": "string", "description": "要回的話"}}, "required": ["task", "text"]}}, {"name": "show", "description": "看任務卡（kit task show N）：只能看叫你開會、或有行動派給你的卡", "inputSchema": {"type": "object", "properties": {"task": {"type": "integer", "description": "卡號"}}, "required": ["task"]}}, {"name": "done", "description": "把派給你、還沒做完的行動標成做完（kit task act N A done --proof …）：只能標自己的", "inputSchema": {"type": "object", "properties": {"task": {"type": "integer", "description": "卡號"}, "act": {"type": "integer", "description": "行動號碼"}, "proof": {"type": "string", "description": "做了什麼、看到什麼"}}, "required": ["task", "act", "proof"]}}]}"#;
 
 /// one request's answer (None: a notification, nothing said back)
 fn answer(line: &[u8], me: &[B]) -> Option<B> {
@@ -126,7 +143,27 @@ fn answer(line: &[u8], me: &[B]) -> Option<B> {
                         text(&o, !ok)
                     }
                 }
-                _ => text("只有 reply、show 兩個工具", true),
+                "done" => {
+                    let a = raw(&d, b"params.arguments.act").map(|v| String::from_utf8_lossy(&v).trim_matches('"').to_string()).unwrap_or_default();
+                    let p = raw(&d, b"params.arguments.proof").and_then(|v| unstr(&v)).unwrap_or_default();
+                    if a.is_empty() || !a.bytes().all(|c| c.is_ascii_digit()) {
+                        return Some(text("act 要給行動號碼（數字）", true));
+                    }
+                    if p.trim().is_empty() {
+                        return Some(text("proof 是空的：寫做了什麼、看到什麼", true));
+                    }
+                    match mine_open(&n, &a, me) {
+                        Err(e) => text(&format!("讀不到 #{n}（kit task show 沒回）：{e}"), true),
+                        Ok(false) => text(&format!("#{n} 的行動 #{a} 不是派給你、或已經做完：只能標自己的"), true),
+                        Ok(true) => {
+                            // the same mark as reply: a proof it writes never passes as the owner's words or a 給過 (t10v)
+                            let p = format!("{MARK}{}", p.split(['\n', '\r']).filter(|l| !l.is_empty()).collect::<Vec<_>>().join(" "));
+                            let (ok, o) = kit(&["task", "act", &n, &a, "done", "--proof", &p]);
+                            text(&o, !ok)
+                        }
+                    }
+                }
+                _ => text("只有 reply、show、done 三個工具", true),
             }
         }
         _ => [b"{\"jsonrpc\": \"2.0\", \"id\": ", &id[..], b", \"error\": {\"code\": -32601, \"message\": \"no such method\"}}"].concat(),
