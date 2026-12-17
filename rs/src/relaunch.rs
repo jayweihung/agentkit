@@ -246,9 +246,15 @@ pub(crate) fn patrol(sh: &Sh) {
         return;
     }
     rescue(sh);
-    let rs = rows(sh);
+    let mut rs = rows(sh);
     if rs.is_empty() {
         return;
+    }
+    // (#589) take turns: start after the last one sent, or two at the top that never go (words in the input box) take both
+    // places every round and the rest never get one
+    let last = dir(sh).join(".last");
+    if let Some(i) = std::fs::read(&last).ok().and_then(|l| rs.iter().position(|r| r[0] == l)) {
+        rs.rotate_left(i + 1);
     }
     let now = sh.now();
     let at = listed_at(sh, now);
@@ -297,6 +303,7 @@ pub(crate) fn patrol(sh: &Sh) {
             continue;
         }
         going.push(a.clone());
+        let _ = std::fs::write(&last, &a);
         let mut c = crate::hooks::kit_self();
         c.args(["office", "relaunch-run"]).arg(p(&a)).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
         // (#589) a patrol run by hc exec: herdr-core ends everything of HC_SCOPE when the exec ends, a new process group or not

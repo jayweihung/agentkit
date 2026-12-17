@@ -256,6 +256,33 @@ fn run_unix(t: &mut Ctx) {
         exits(&l10, "d1") == 1 && st(t, "d1").split('\t').nth(5) == Some("ok"),
         &[&l10, &st(t, "d1")],
     );
+    // (#589) the patrol takes turns: it starts after the last one it sent (relaunch/.last), or two at the top that never go
+    // (words in the input box) would take both places every round and the rest never get one. (Here the runs are waited
+    // for, so a place frees at once; live they are not.)
+    let mut tsv3 = String::new();
+    for n in ["w1", "w2", "w3"] {
+        let c = sp("exec sleep 120");
+        let p = c.id();
+        more.push(c);
+        t.w(&conf.join(format!("tabs/{n}/tab.tsv")), format!("agent\trole{n}\ntool\tclaude\ndir\t/nonexistent/{n}\nsession\t{}\npid\t{p}\n", sid("r1")));
+        t.w(&conf.join(format!("ctx/claude-{p}.json")), format!("{{\"session\": \"{}\", \"cwd\": \"/nonexistent/{n}\"}}", sid("r1")));
+        t.w(hs.join(format!("get-{n}")), get("idle", p, "claude", "/x"));
+        t.w(hs.join(format!("read-{n}")), if n == "w3" { IDLE.to_string() } else { IDLE.replace("❯ \n", "❯ 還沒送的字\n") });
+        t.w(hs.join(format!("exit-get-{n}")), get("idle", p, "zsh", "/x"));
+        t.w(hs.join(format!("exit-read-{n}")), format!("Resume this session with:\nclaude --resume {}\njay@hm ~ % \n", sid("r1")));
+        t.w(hs.join(format!("res-get-{n}")), get("idle", p + 100000, "claude", "/x"));
+        tsv3 += &format!("{n}\tclaude\trule x\t{p}\n");
+    }
+    t.w(&conf.join("relaunch.tsv"), &tsv3);
+    t.w(&conf.join("relaunch/.last"), "w1");
+    let (_, l11) = patrol(t, 7400);
+    let at = |x: &str| l11.find(&format!("read {x} ")).unwrap_or(usize::MAX);
+    let last = std::fs::read_to_string(conf.join("relaunch/.last")).unwrap_or_default();
+    t.check(
+        "relaunch: the patrol starts after the last one it sent (w1 last: w2, w3, then w1), and remembers the last it sent now (#589)",
+        at("w2") < at("w3") && at("w3") < at("w1") && at("w1") != usize::MAX && st(t, "w1").contains("輸入框有字") && exits(&l11, "w3") == 1 && last == "w1",
+        &[&l11, &last, &st(t, "w1"), &st(t, "w3")],
+    );
     for mut k in more {
         let _ = k.kill();
         let _ = k.wait();
