@@ -607,17 +607,18 @@ pub fn run(t: &mut Ctx) {
     let _ = std::fs::remove_file(&rlf);
     t.w(&s.join("agents/role485.md"), "---\nname: role485\ntitle: 角色\ndescription: r\nrules: [r485a]\n---\nrole\n");
     let z4 = t.kit(&["sync"]);
+    let (am4, rl4) = (t.read(&tb.join("r5/agent.md")), rlf.is_file().then(|| t.read(&rlf)));
     t.w(&s.join("agents/role485.md"), "---\nname: role485\ntitle: 角色\ndescription: r\nrules: [r485a]\n---\nrole 2\n");
     let z5 = t.kit(&["sync"]);
     t.check(
         &format!("{tag}: kit sync: only an agent's title: changed: copied, not queued to start again; its words changed: queued (#589)"),
         z4.rc == 0
             && z4.has("agent（只改顯示欄位）")
-            && t.read(&tb.join("r5/agent.md")).contains("title: 角色")
-            && !rlf.is_file()
+            && am4.contains("title: 角色")
+            && rl4.is_none()
             && z5.rc == 0
             && t.read(&rlf).lines().any(|l| l == format!("r5\tclaude\tagent role485 的規則\t{me}")),
-        &[&z4, &z5, &t.read(&rlf)],
+        &[&z4, &z5, &t.read(&rlf), &am4, &format!("relaunch.tsv after the title change: {rl4:?}")],
     );
     t.kit(&["tab", "rm", "r1", "r2", "r3", "r4", "r5"]);
     t.cd(t.dir());

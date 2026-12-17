@@ -224,14 +224,15 @@ fn run_unix(t: &mut Ctx) {
         std::fs::create_dir_all(conf.join(format!("relaunch/{x}.lock"))).unwrap();
     }
     let (_, l8) = patrol(t, 7400);
+    let b1_8 = st(t, "b1");
     let _ = std::fs::remove_dir_all(conf.join("relaunch/z2.lock"));
     t.w(&conf.join("tabs/z1/tab.tsv"), "agent\trolex\ntool\tclaude\n");
     let (_, l9) = patrol(t, 7400);
     t.check(
         "relaunch: two runs going on this machine: no third; one going for a tab of the same role: not this one, another role's yes (#589)",
-        exits(&l8, "b1") == 0 && exits(&l8, "b2") == 0 && st(t, "b1").contains("同時重開的格夠多了")
+        exits(&l8, "b1") == 0 && exits(&l8, "b2") == 0 && b1_8.contains("同時重開的格夠多了")
             && exits(&l9, "b1") == 0 && st(t, "b1").contains("同一個角色的另一格正在重開") && exits(&l9, "b2") == 1,
-        &[&l8, &l9, &st(t, "b1"), &st(t, "b2")],
+        &[&l8, &l9, &b1_8, &st(t, "b1"), &st(t, "b2")],
     );
     let _ = std::fs::remove_dir_all(conf.join("relaunch/z1.lock"));
     // (#589) a try left at doing (its run cut off), no lock, the program still there: tried again now, not an hour on
