@@ -612,6 +612,14 @@ pub fn patrol_main(args: &[B]) -> i32 {
                 let _ = std::process::Command::new(k).args(["office", "say"]).arg(p(&m)).arg("--tab").arg(p(&id)).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status();
             }
         }
+        // (#570 action 63, t10v) a tools.only cell Claude gave more tools than its agent allows: a card for security, once a set
+        for (id, ag, x) in crate::run::tools_beyond_here(&sh, crate::list_os::alive) {
+            let m = bb!("格 ", id, "（", ag, "）的角色檔有 tools.only，Claude 卻多拿到這些工具：", x, "。看是哪來的（Claude Code 自己加的、帳號或資料夾層的 MCP），在 kit 開格的參數擋掉");
+            eprintln!("{}", String::from_utf8_lossy(&m));
+            if let Ok(k) = std::env::current_exe() {
+                let _ = std::process::Command::new(k).args(["task", "new"]).arg(p(&m)).args(["--channel", "security", "--to", "security"]).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status();
+            }
+        }
     }
     // (#492 action 20) --here: only this machine's own upkeep (above), for a timer on a machine whose cards are elsewhere: the
     // cards' patrol stays the card machine's, not run again from each machine

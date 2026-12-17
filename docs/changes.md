@@ -8,6 +8,7 @@
 
 - 角色檔有 `tools.only` 的 agent 用 Claude 開時，也不載入 Claude in Chrome 和 easel 這兩組 Claude Code 自己帶的工具（`--no-chrome`、擋 `mcp__easel`；角色檔自己列了 easel 的照給）：`--strict-mcp-config` 擋不到它們（#570）。
 - `kit run <角色> "題目"`：角色檔有 `tools.deny`（或 `tools.only`）時，題目不再被吃掉，Claude 收得到（`--disallowedTools` 改成一個參數 `--disallowedTools=<名字>`）（#570）。
+- **只准用少數工具的格，多拿到工具會開卡給資安（#570）**：角色檔有 `tools.only` 的 Claude 格，每台的 `kit office patrol` 讀它對話紀錄裡 Claude 實際送出去的工具清單，多出角色檔允許的（`tools.only`、角色檔的 MCP、Claude Code 自己的 EndConversation 這類）就在 #security 開一張卡給 security，寫是哪一格、多了哪些。同一格同一組只開一次。不靠 kit 照名字擋：Claude Code 以後新加的工具也抓得到。
 
 ## 0.32.57（2026-12-17）
 
