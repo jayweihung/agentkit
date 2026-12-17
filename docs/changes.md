@@ -4,6 +4,10 @@
 更新：`kit self-update`，再 `kit sync`；終端機程式整個關掉重開。
 **每台跑 agent 的電腦或主機都要更新**（例如連到的 Linux），不然那台的 agent 用不到新功能。
 
+## 0.32.57（2026-12-17）
+
+- hook：`ssh` 到編譯機整個編譯也要排 `ci-heavy`：`cargo build`、`cargo test` 沒帶測試名字、`--test` 或 `--bin`、`gradle`／`./gradlew` 跑工作又沒帶 `--tests`，沒包在 `ci-heavy run` 裡會被擋下；`cargo check`、單一測試、`./gradlew --stop` 不擋（#492：12/17 有格在編譯機直接跑 `cargo test`，跟 CI 搶硬碟，home-ci 卡住二十幾分）。
+
 ## 0.32.56（2026-12-17）
 
 - `kit agents --json`：每個 agent 多一欄 `channels`（角色檔的 `channels: [nook, herdr]`，第一個是主頻道；沒寫是 `[]`），辦公室左欄在頻道底下列出還沒開的 agent、Agents 面板照主頻道分組（#570）。
