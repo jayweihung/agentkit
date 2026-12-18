@@ -1192,7 +1192,13 @@ pub(crate) fn hit(sh: &Sh, tab: &[u8]) {
     }
     st_set(&sh.conf, &k, now);
     std::thread::sleep(std::time::Duration::from_secs(5)); // (the limit's lines on its screen first)
-    let sc = crate::office::hc_reads(sh, &[tab.to_vec()]).into_iter().next().flatten().unwrap_or_default();
+    let read = || crate::office::hc_reads(sh, &[tab.to_vec()]).into_iter().next().flatten().unwrap_or_default();
+    let mut sc = read();
+    if crate::relaunch::agents_view(&String::from_utf8_lossy(&sc)) {
+        crate::relaunch::agents_back(sh, tab);
+        std::thread::sleep(std::time::Duration::from_secs(2));
+        sc = read();
+    }
     if !crate::relaunch::limited(b"error", &String::from_utf8_lossy(&sc)) {
         return;
     }
@@ -1206,6 +1212,12 @@ fn hit_all(sh: &Sh) -> Option<String> {
         !id.starts_with(b".") && crate::agents::tab_bad(id).is_none() && sh.tab_get(id, b"tool") == b"claude" && !pid.is_empty() && crate::pending::alive(&pid)
     }).collect();
     let sc = crate::office::hc_reads(sh, &tabs);
+    // (#601) at Claude's list of background sessions: back to its conversation, its limit seen at the next round
+    for (t, s) in tabs.iter().zip(&sc) {
+        if s.as_ref().is_some_and(|s| crate::relaunch::agents_view(&String::from_utf8_lossy(s))) {
+            crate::relaunch::agents_back(sh, t);
+        }
+    }
     let lim: Vec<(B, B)> = tabs.into_iter().zip(sc).filter(|(_, s)| s.as_ref().is_some_and(|s| crate::relaunch::limited(b"error", &String::from_utf8_lossy(s)))).map(|(t, _)| (t, B::new())).collect();
     let mine = if lim.is_empty() {
         crate::relaunch::patrol(sh);

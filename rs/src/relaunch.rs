@@ -114,21 +114,30 @@ pub fn tab_main(a: &[B]) -> i32 {
     0
 }
 
-/// the patrol restarts agents here (not as bash: KIT_RS_AS_BASH, the gold sections)
-pub(crate) fn on(sh: &Sh) -> bool {
+/// what the patrol restarts here: relaunch.patrol (not as bash: KIT_RS_AS_BASH, the gold sections, none). A Mac's default,
+/// token: only the claude-token switches (a tab at its limit does nothing more; the Kit mod restarts the rest)
+fn scope(sh: &Sh) -> &'static str {
     if std::env::var_os("KIT_RS_AS_BASH").is_some_and(|v| !v.is_empty()) {
-        return false;
+        return "off";
     }
     match sh.office_get("relaunch.patrol").as_slice() {
-        b"on" => true,
-        b"off" => false,
-        _ => !cfg!(target_os = "macos"),
+        b"on" => "on",
+        b"off" => "off",
+        b"token" => "token",
+        _ if cfg!(target_os = "macos") => "token",
+        _ => "on",
     }
 }
-/// relaunch.tsv's row A TOOL is this patrol's (a Claude in a tab of this machine kit open started), not the Kit mod's
-pub(crate) fn mine(sh: &Sh, a: &[u8], tool: &[u8]) -> bool {
-    on(sh) && tool == b"claude" && crate::agents::tab_bad(a).is_none() && sh.tab_dir(a).join("tab.tsv").is_file()
+pub(crate) fn on(sh: &Sh) -> bool {
+    scope(sh) != "off"
 }
+/// relaunch.tsv's row A TOOL WHAT is this patrol's (a Claude in a tab of this machine kit open started), not the Kit mod's
+pub(crate) fn mine(sh: &Sh, a: &[u8], tool: &[u8], what: &[u8]) -> bool {
+    let sc = scope(sh);
+    (sc == "on" || (sc == "token" && what.starts_with(TOKEN.as_bytes()))) && tool == b"claude" && crate::agents::tab_bad(a).is_none() && sh.tab_dir(a).join("tab.tsv").is_file()
+}
+/// how claude_token.rs's rows (restart, pins) start
+const TOKEN: &str = "Claude 換到第";
 
 /// relaunch.tsv's rows (address, tool, what, pid) whose program still runs
 fn rows(sh: &Sh) -> Vec<[B; 4]> {
@@ -216,6 +225,35 @@ pub(crate) fn limited(status: &[u8], sc: &str) -> bool {
 fn stop_wait(sc: &str) -> bool {
     let r = lines(sc);
     r[r.len().saturating_sub(12)..].iter().any(|l| l.starts_with("❯ 1. Stop and wait for limit to reset"))
+}
+/// Claude's list of its background sessions (its own conversation moved there, at the usage limit): what is typed in its box
+/// starts a new background session, and it is no prompt a restart or a message waits for
+pub(crate) fn agents_view(sc: &str) -> bool {
+    sc.contains("session moved to the background") || lines(sc).iter().any(|l| l.starts_with('❯') && l.contains("describe a task for a new session"))
+}
+fn mark(sh: &Sh, a: &[u8]) -> PathBuf {
+    dir(sh).join(format!(".view-{}", s(a)))
+}
+/// A got an Esc at Claude's list of background sessions in the last 10 minutes, not seen back yet
+pub(crate) fn marked(sh: &Sh, a: &[u8]) -> bool {
+    crate::agents::tab_bad(a).is_none() && std::fs::read(mark(sh, a)).ok().is_some_and(|t| (0..600).contains(&(sh.now() - n10(&t))))
+}
+/// a tab at Claude's list of background sessions: one Esc (back to its conversation) every 10 minutes at most; what is said
+pub(crate) fn agents_back(sh: &Sh, a: &[u8]) -> &'static str {
+    if marked(sh, a) {
+        return "停在 Claude 的背景工作清單：送過 Esc，等它回到對話";
+    }
+    let _ = std::fs::create_dir_all(dir(sh)).and_then(|_| std::fs::write(mark(sh, a), sh.now().to_string()));
+    hc_anon(sh, &[b"keys", a, b"esc"]);
+    "停在 Claude 的背景工作清單：送了 Esc 回到對話，下一輪再看"
+}
+/// A's screen shows Claude's list of background sessions (not: its mark taken off, sends to it go again)
+fn viewing(sh: &Sh, a: &[u8]) -> bool {
+    let v = agents_view(&screen(sh, a));
+    if !v {
+        let _ = std::fs::remove_file(mark(sh, a));
+    }
+    v
 }
 const SHELLS: &str = "畫面下方說有背景工作在跑，不重開";
 /// why the screen S says it does not wait at an empty prompt (context.js screenWaits, questionOn), None: it does
@@ -386,7 +424,7 @@ pub(crate) fn patrol(sh: &Sh) {
         .map(|r| r.flatten().filter_map(|e| { let n = e.file_name().into_encoded_bytes(); let t = n.strip_suffix(b".lock")?.to_vec(); fresh(&e.path()).then_some(t) }).collect())
         .unwrap_or_default();
     for [a, tool, what, pid] in rs {
-        if !mine(sh, &a, &tool) {
+        if !mine(sh, &a, &tool, &what) {
             continue;
         }
         let lk = lock(sh, &a);
@@ -411,6 +449,7 @@ pub(crate) fn patrol(sh: &Sh) {
         } else {
             match get(sh, &a) {
                 None => Some("讀不到這一格（hc get）"),
+                Some(_) if viewing(sh, &a) => Some(agents_back(sh, &a)),
                 Some(g) if !matches!(g.status.as_slice(), b"idle" | b"done") && !(g.status == b"error" && limited(&g.status, &screen(sh, &a))) => Some("等它停下來"),
                 Some(_) if going.len() >= AT_ONCE => Some("這台同時重開的格夠多了，等前面的接回"),
                 Some(_) if !role.is_empty() && going.iter().any(|g| sh.tab_get(g, b"agent") == role) => Some("同一個角色的另一格正在重開，等它接回"),
@@ -527,10 +566,10 @@ pub fn run_main(a: &[B]) -> i32 {
 
 fn run(sh: &Sh, a: &[u8]) {
     let now = sh.now();
-    let Some([_, tool, _, pid]) = rows(sh).into_iter().find(|r| r[0] == a) else { return };
+    let Some([_, tool, what, pid]) = rows(sh).into_iter().find(|r| r[0] == a) else { return };
     let mut st = load(sh, a);
     let urgent = asked_now(sh, a, &pid);
-    if !mine(sh, a, &tool) || st.pid != pid || (!urgent && ((st.res == b"fail" && st.tpid == pid) || (st.at > 0 && now - st.at < HOUR && st.res != b"doing"))) {
+    if !mine(sh, a, &tool, &what) || st.pid != pid || (!urgent && ((st.res == b"fail" && st.tpid == pid) || (st.at > 0 && now - st.at < HOUR && st.res != b"doing"))) {
         return;
     }
     let skip = |st: &mut St, w: &str| {
@@ -552,6 +591,9 @@ fn run(sh: &Sh, a: &[u8]) {
         return skip(&mut st, "這格直接跑 kit open（Agents 面板開的），是舊版 kit 開的：/exit 會把整格關掉。下次開這格後就能自動重開");
     }
     let sc0 = screen(sh, a);
+    if agents_view(&sc0) {
+        return skip(&mut st, agents_back(sh, a));
+    }
     let lim = limited(&g.status, &sc0);
     if !matches!(g.status.as_slice(), b"idle" | b"done") && !lim {
         return skip(&mut st, "等它停下來");
@@ -702,7 +744,7 @@ pub(crate) fn rows_json(sh: &Sh, rows: &[[B; 4]]) -> B {
             o.extend_from_slice(b", ");
         }
         let urgent: &[u8] = if !old && asked_now(sh, a, pid) { b", \"now\": true" } else { b"" };
-        if old || !mine(sh, a, t) {
+        if old || !mine(sh, a, t, w) {
             o.extend_from_slice(&cat(&[b"{\"address\": ", &json_s(a), b", \"tool\": ", &json_s(t), b", \"what\": ", &json_s(w), urgent, b"}"]));
             continue;
         }
@@ -754,6 +796,9 @@ mod t {
         // (#601) its limit menu: Enter only on 1, never on 2 (extra usage costs money)
         let ask = "  Usage limit reached · limit resets 10am (Asia/Taipei)\n  ❯ 1. Stop and wait for limit to reset\n    2. Switch to extra usage\n";
         assert!(limited(b"error", ask) && super::stop_wait(ask) && !super::stop_wait(&ask.replace("❯ 1.", "  1.").replace("  2. Switch", "❯ 2. Switch")));
+        // (#601) Claude's list of background sessions: by its header or by its box; a conversation that only names it is not it
+        assert!(super::agents_view("  Your session moved to the background · enter to open · esc to return\n❯ describe a task for a new session\n"));
+        assert!(super::agents_view("────\n❯ describe a task for a new session\n────\n") && !super::agents_view(idle) && !super::agents_view("⏺ 打 describe a task for a new session 就會開新的\n❯ \n"));
         assert!(not_waiting("✻ Working… (esc to interrupt)\n❯ \n").is_some());
         assert!(not_waiting("no prompt at all\n").is_some());
         // after /exit: a permission prompt that came up meanwhile is never Entered; Claude's menu or its /exit still in the box is

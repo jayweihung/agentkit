@@ -684,6 +684,12 @@ impl Sh {
         }
         self.hc(&[b"send", to, m])
     }
+    /// (#601) TO, a tab here, was seen at Claude's list of background sessions in the last 10 minutes (the patrol's Esc not
+    /// yet seen to bring it back): what is typed there starts a new background session, so nothing is sent; the next round sends
+    /// shortcut: a tab of another machine is not known here (its own patrol brings it back), when its sends go astray too
+    pub fn at_agents_view(&self, to: &[u8]) -> bool {
+        crate::relaunch::marked(self, to)
+    }
     /// tell_send ADDRESS TEXT [KEY [TTL]] : true when hc took it (queued, or, an old hc, typed when it is idle).
     pub fn tell_send(&self, to: &[u8], text: &[u8], key: Option<&[u8]>, ttl: Option<&str>) -> bool {
         self.tell_tier("", to, text, key, ttl)
@@ -691,7 +697,7 @@ impl Sh {
     /// tell_send in a tier (#305, an hc with tiers; bash's TELL_TIER): digest, a notice in at its turn's end; now, typed now; "": queued
     pub fn tell_tier(&self, tier: &str, to: &[u8], text: &[u8], key: Option<&[u8]>, ttl: Option<&str>) -> bool {
         let to = &self.now_tab(to)[..];
-        if self.tab_gone(to) {
+        if self.tab_gone(to) || self.at_agents_view(to) {
             return false;
         }
         let raw = text == b"/reload-plugins";

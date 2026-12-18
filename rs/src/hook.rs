@@ -755,6 +755,9 @@ pub(crate) fn sendcheck(kit: &Kit, sh: &Sh, claude: bool, hin: &[u8]) -> B {
     if !runs_hc_send(&cmd) {
         return B::new();
     }
+    if let Some((to, _)) = send_msg(&cmd).filter(|(to, _)| sh.at_agents_view(to)) {
+        return deny(&cat(&[&to, " 停在 Claude 的背景工作清單（額度滿了），打進去會變成一個新的背景工作，不是給它的訊息（#601）。寫在卡上（kit task say N --to 它），或等幾分鐘：kit 的巡邏會送 Esc 讓它回到對話".as_bytes()]));
+    }
     let (htab, hagent) = sh.here_tab();
     if index_of(&cmd, b"[#").is_some() || index_of(&cmd, "[無卡]".as_bytes()).is_some() {
         send_log(sh, &htab, b"own");

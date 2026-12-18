@@ -31,6 +31,13 @@ fn get(st: &str, fpid: u32, fname: &str, cwd: &str) -> String {
     format!(r#"{{"state": "live", "status": {{"app": "claude-code", "state": "{st}"}}, "cwd": "{cwd}", "foreground": {{"name": "{fname}", "pid": {fpid}, "cwd": "{cwd}"}}, "keep": true}}"#)
 }
 
+/// kit task sendcheck --hook's stdout for the Bash command CMD
+fn hk(t: &Ctx, cmd: &str) -> String {
+    let j = format!("{{\"tool_name\":\"Bash\",\"tool_input\":{{\"command\":\"{}\"}}}}", cmd.replace('\\', "\\\\").replace('"', "\\\""));
+    let k = t.kit_rs().display().to_string();
+    t.run("sh", &["-c", "printf '%s' \"$1\" | \"$0\" task sendcheck --hook 2>/dev/null", &k, &j]).text().to_string()
+}
+
 pub fn run(t: &mut Ctx) {
     if cfg!(windows) {
         return t.skip("unix only (a fake hc in sh; Windows runs the same relaunch.rs, its process list from Toolhelp)");
@@ -354,6 +361,44 @@ fn run_unix(t: &mut Ctx) {
             && exits(&l13b, "n3") == 0 && exits(&l14, "n1") == 0
             && exits(&l14, "n3") == 0 && st(t, "n3").contains("輸入框有字") && conf.join("relaunch/.now-n3").exists(),
         &[&l13, &n1_13, &o13, &o13b, &o13c, &sj13, &rl13, &l13b, &l14, &st(t, "n1"), &st(t, "n3")],
+    );
+    // (#601) at Claude's list of background sessions (its conversation moved there at the limit, no status from hc): one Esc
+    // back, no /exit; again within 10 minutes: none; sends to it refused meanwhile; back at its prompt: restarted as any. A
+    // Mac's default (relaunch.patrol=token here): only claude-token's rows, a rule's row left to the Kit mod
+    t.w(&conf.join("office.conf"), "machine=hm\nrelaunch.patrol=token\n");
+    let mut vpid = std::collections::HashMap::new();
+    for n in ["v1", "v2"] {
+        let c = sp("exec sleep 120");
+        let p = c.id();
+        vpid.insert(n, p);
+        more.push(c);
+        t.w(&conf.join(format!("tabs/{n}/tab.tsv")), format!("tool\tclaude\ndir\t/nonexistent/{n}\nsession\t{}\npid\t{p}\n", sid("r1")));
+        t.w(&conf.join(format!("ctx/claude-{p}.json")), format!("{{\"session\": \"{}\", \"cwd\": \"/nonexistent/{n}\"}}", sid("r1")));
+        t.w(hs.join(format!("get-{n}")), get(if n == "v1" { "" } else { "idle" }, p, "claude", "/x"));
+        t.w(hs.join(format!("exit-get-{n}")), get("idle", p, "zsh", "/x"));
+        t.w(hs.join(format!("exit-read-{n}")), format!("Resume this session with:\nclaude --resume {}\njay@hm ~ % \n", sid("r1")));
+        t.w(hs.join(format!("res-get-{n}")), get("idle", p + 100000, "claude", "/x"));
+    }
+    let view = "39 awaiting input · 6 completed\n\n  Your session moved to the background · enter to open · esc to return · ctrl+c twice to exit\n\n❯ Needs input\n  ✻ 20:24 [#c #618]…   rate limited — wait and retry · You'v…   1h\n────────\n❯ describe a task for a new session\n────────\n  ⏵⏵ auto mode · enter to collapse · ctrl+x to remove all · ? for shortcuts\n";
+    t.w(hs.join("read-v1"), view);
+    t.w(hs.join("read-v2"), IDLE);
+    t.w(&conf.join("relaunch.tsv"), format!("v1\tclaude\tClaude 換到第 1 份 token\t{}\nv2\tclaude\trule x\t{}\n", vpid["v1"], vpid["v2"]));
+    let (_, l15) = patrol(t, 7400);
+    let esc = |l: &str| l.lines().filter(|x| *x == "keys v1 esc").count();
+    let sv1 = st(t, "v1");
+    let d15 = hk(t, "hc send v1 hi");
+    let (_, l16) = patrol(t, 7500);
+    t.w(hs.join("read-v1"), IDLE);
+    t.w(hs.join("get-v1"), get("idle", vpid["v1"], "claude", "/x"));
+    let (_, l17) = patrol(t, 7600);
+    let d17 = hk(t, "hc send v1 hi");
+    t.check(
+        "relaunch: a tab at Claude's list of background sessions gets one Esc back, no /exit, and sends to it are refused; within 10 minutes no second Esc; back at its prompt its token row restarts it (#601); relaunch.patrol=token leaves a rule's row alone",
+        esc(&l15) == 1 && exits(&l15, "v1") == 0 && sv1.contains("背景工作清單") && d15.contains("背景工作清單")
+            && esc(&l16) == 0 && exits(&l16, "v1") == 0
+            && esc(&l17) == 0 && exits(&l17, "v1") == 1 && !d17.contains("背景工作清單") && !conf.join("relaunch/.view-v1").exists()
+            && [&l15, &l16, &l17].iter().all(|l| !l.contains("read v2") && exits(l, "v2") == 0),
+        &[&l15, &sv1, &d15, &l16, &l17, &d17, &st(t, "v1")],
     );
     for mut k in more {
         let _ = k.kill();
