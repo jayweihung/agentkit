@@ -1194,7 +1194,7 @@ pub(crate) fn hit(sh: &Sh, tab: &[u8]) {
     std::thread::sleep(std::time::Duration::from_secs(5)); // (the limit's lines on its screen first)
     let read = || crate::office::hc_reads(sh, &[tab.to_vec()]).into_iter().next().flatten().unwrap_or_default();
     let mut sc = read();
-    if crate::relaunch::agents_view(&String::from_utf8_lossy(&sc)) {
+    if crate::relaunch::agents_view(&String::from_utf8_lossy(&sc)) && !crate::relaunch::busy(sh, tab) {
         crate::relaunch::agents_back(sh, tab);
         std::thread::sleep(std::time::Duration::from_secs(2));
         sc = read();
@@ -1214,7 +1214,7 @@ fn hit_all(sh: &Sh) -> Option<String> {
     let sc = crate::office::hc_reads(sh, &tabs);
     // (#601) at Claude's list of background sessions: back to its conversation, its limit seen at the next round
     for (t, s) in tabs.iter().zip(&sc) {
-        if s.as_ref().is_some_and(|s| crate::relaunch::agents_view(&String::from_utf8_lossy(s))) {
+        if s.as_ref().is_some_and(|s| crate::relaunch::agents_view(&String::from_utf8_lossy(s))) && !crate::relaunch::busy(sh, t) {
             crate::relaunch::agents_back(sh, t);
         }
     }

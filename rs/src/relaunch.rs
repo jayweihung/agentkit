@@ -229,7 +229,13 @@ fn stop_wait(sc: &str) -> bool {
 /// Claude's list of its background sessions (its own conversation moved there, at the usage limit): what is typed in its box
 /// starts a new background session, and it is no prompt a restart or a message waits for
 pub(crate) fn agents_view(sc: &str) -> bool {
-    sc.contains("session moved to the background") || lines(sc).iter().any(|l| l.starts_with('❯') && l.contains("describe a task for a new session"))
+    // (t1h 12/18) its own lines at the bottom, not the words quoted anywhere (a tab reading this code has them on its screen)
+    let r = lines(sc);
+    r[r.len().saturating_sub(12)..].iter().any(|l| l.starts_with("Your session moved to the background") || (l.starts_with('❯') && l.contains("describe a task for a new session")))
+}
+/// hc says A is at work or waits on a question: no Esc of ours (it would break its turn)
+pub(crate) fn busy(sh: &Sh, a: &[u8]) -> bool {
+    get(sh, a).is_some_and(|g| matches!(g.status.as_slice(), b"working" | b"blocked"))
 }
 fn mark(sh: &Sh, a: &[u8]) -> PathBuf {
     dir(sh).join(format!(".view-{}", s(a)))
@@ -592,7 +598,7 @@ fn run(sh: &Sh, a: &[u8]) {
         return skip(&mut st, "這格直接跑 kit open（Agents 面板開的），是舊版 kit 開的：/exit 會把整格關掉。下次開這格後就能自動重開");
     }
     let sc0 = screen(sh, a);
-    if agents_view(&sc0) {
+    if !matches!(g.status.as_slice(), b"working" | b"blocked") && agents_view(&sc0) {
         return skip(&mut st, agents_back(sh, a));
     }
     let lim = limited(&g.status, &sc0);
@@ -809,6 +815,9 @@ mod t {
         // (#601) Claude's list of background sessions: by its header or by its box; a conversation that only names it is not it
         assert!(super::agents_view("  Your session moved to the background · enter to open · esc to return\n❯ describe a task for a new session\n"));
         assert!(super::agents_view("────\n❯ describe a task for a new session\n────\n") && !super::agents_view(idle) && !super::agents_view("⏺ 打 describe a task for a new session 就會開新的\n❯ \n"));
+        // the words quoted in the middle of a conversation (a tab reading this code), its own box at the bottom
+        let quoted = format!("  Your session moved to the background · enter to open\n{}⏺ 好\n────\n❯ \n────\n", "⏺ 讀 relaunch.rs\n".repeat(14));
+        assert!(!super::agents_view(&quoted) && !super::agents_view("⏺ sc.contains(\"session moved to the background\")\n❯ \n"));
         assert!(not_waiting("✻ Working… (esc to interrupt)\n❯ \n").is_some());
         assert!(not_waiting("no prompt at all\n").is_some());
         // after /exit: a permission prompt that came up meanwhile is never Entered; Claude's menu or its /exit still in the box is
