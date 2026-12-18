@@ -336,14 +336,15 @@ pub fn run(t: &mut Ctx) {
     let cl = fl.iter().position(|l| l == "send t8 /clear");
     let wk = fl.iter().position(|l| l.contains(" t8 ") && l.contains("總管醒來"));
     let le3 = tko(t, &["every", &e]);
+    let sj = show(t, &e);
     t.check(
         "--every … --fresh: recorded and listed; each round /clear to the owner (Claude, idle) before the wake, once, none for a rule without it; the owner working: no /clear, said on the card; --fresh without --every refused",
         fb.rc != 0
             && fb.has("--fresh 只跟 --every 一起用")
             && r3.has("記下定期 #3：總管醒來（每次 on:fresh-x，每輪先清脈絡，給 t8")
             && le3.has("定期 #3：總管醒來（每次 on:fresh-x，先清脈絡 → t8）")
-            && show(t, &e).at("every.2.fresh").t()
-            && show(t, &e).at("every.1.fresh").f()
+            && sj.at("every.2.fresh").t()
+            && sj.at("every.1.fresh").f()
             && fl.iter().filter(|l| l.contains("/clear")).count() == 1
             && cl.zip(wk).is_some_and(|(c, w)| c < w)
             && !fw.iter().any(|l| l.contains("/clear"))
