@@ -4472,7 +4472,8 @@ impl<'a> Run<'a> {
                 let t: Vec<B> = l.iter().filter_map(|x| self.atab(x)).collect();
                 l.extend(t);
                 // (t25, t10v on 7fa1fdc) 審 anywhere in its words, as opened or as --text made them; a role's name; any channel's approver
-                let ask = |t: &[u8]| s(t).contains("審");
+                // 送審／等審 are the writer's own steps, not a review (t10v on d2a5448)
+                let ask = |t: &[u8]| s(t).replace("送審", "").replace("等審", "").contains("審");
                 ask(&t0) || ask(&self.act_text(k)) || self.sh.is_reviewer(&o) || self.sh.approver_any(&o) || self.sh.approver_any(&x)
                     || l.iter().any(|y| !y.is_empty() && [&o, &x].iter().any(|z| self.sh.addr_here(y) == self.sh.addr_here(z)))
             };
