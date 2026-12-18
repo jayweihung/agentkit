@@ -1258,9 +1258,6 @@ fn limit_screen(t: &[u8]) -> Option<B> {
 }
 
 /// (#648) Claude's background list (agents view, its input "describe a task for a new session")
-fn bg_list(t: &[u8]) -> bool {
-    index_of(t, b"session moved to the background").is_some() || lines(t).any(|l| l.trim_ascii_start().starts_with("❯".as_bytes()) && index_of(l, b"describe a task for a new session").is_some())
-}
 
 /// (#648) one card per tab at its usage limit, naming the cards it holds up (their actions not nudged one by one, no cause hunt),
 /// done once the tab is no longer at it. notes/stuck/limit-cards "tab TAB card": the list `kit task act --agent` warns of
@@ -1456,7 +1453,7 @@ fn usage(r: &mut Run, ls: &[u8]) -> (Vec<(B, B)>, Vec<B>) {
         let (rt, first, turn) = match scr.get(i).cloned().flatten() {
             Some(sc) => {
                 // (#648) Claude's background list (agents view) hides the limit line: in error there, taken as at its limit
-                let Some(rt) = limit_screen(&sc).or_else(|| (x.2 == b"error" && bg_list(&sc)).then(B::new)) else { continue };
+                let Some(rt) = limit_screen(&sc).or_else(|| (x.2 == b"error" && crate::relaunch::agents_view(&String::from_utf8_lossy(&sc))).then(B::new)) else { continue };
                 (rt, was.as_ref().filter(|f| fd(f, 2) == &x.3[..]).map_or(now, |f| n10(fd(f, 1))), x.3.clone())
             }
             // not read (its machine not reached): as the last patrol saw it

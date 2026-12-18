@@ -690,6 +690,12 @@ impl Sh {
     pub fn at_agents_view(&self, to: &[u8]) -> bool {
         crate::relaunch::marked(self, to)
     }
+    /// (#648) the patrol found TO at its Claude usage limit (notes/stuck/limit-cards, a tab a line): what is typed there is lost
+    pub fn at_limit(&self, to: &[u8]) -> bool {
+        let cut = |x: &[u8]| x.iter().position(|&c| c == b'/').map_or(x, |p| &x[p + 1..]).to_vec();
+        let f = std::fs::read(self.conf.join("notes/stuck/limit-cards")).unwrap_or_default();
+        !to.is_empty() && f.split(|&c| c == b'\n').filter_map(|l| l.split(|&c| c == b'\t').next()).any(|t| !t.is_empty() && (t == to || cut(t) == to || t == cut(to)))
+    }
     /// tell_send ADDRESS TEXT [KEY [TTL]] : true when hc took it (queued, or, an old hc, typed when it is idle).
     pub fn tell_send(&self, to: &[u8], text: &[u8], key: Option<&[u8]>, ttl: Option<&str>) -> bool {
         self.tell_tier("", to, text, key, ttl)
@@ -697,7 +703,8 @@ impl Sh {
     /// tell_send in a tier (#305, an hc with tiers; bash's TELL_TIER): digest, a notice in at its turn's end; now, typed now; "": queued
     pub fn tell_tier(&self, tier: &str, to: &[u8], text: &[u8], key: Option<&[u8]>, ttl: Option<&str>) -> bool {
         let to = &self.now_tab(to)[..];
-        if self.tab_gone(to) || self.at_agents_view(to) {
+        // (#648) the patrol's nudges to a tab at its usage limit are lost there (its 「限流」 card says it); its back-notice (stall:) goes
+        if self.tab_gone(to) || self.at_agents_view(to) || (self.at_limit(to) && key.is_some_and(|k| k.ends_with(b":patrol"))) {
             return false;
         }
         let raw = text == b"/reload-plugins";
