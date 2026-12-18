@@ -130,6 +130,25 @@ pub fn run(t: &mut Ctx) {
         o.rc != 0 && o.has("等站長簽 key-claude-token-1") && !f1.exists() && !fb.join("ssh.args").exists(),
         &[&o],
     );
+    // (#492 action 140) run without a terminal inside Herdr (an agent's): a tab of its own opened, kit claude-token setup in it
+    // (it waits for the signature there and goes on); one already waiting: no second
+    t.w(fb.join("herdr-app"), "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$FB/herdr-app.args\"\n");
+    exe(&fb.join("herdr-app"));
+    t.env("HC_TERMINAL_ID", "t9");
+    let o = t.kit_in("", &["claude-token", "setup", "--slot", "1"]);
+    let ha = t.read(fb.join("herdr-app.args"));
+    t.w(conf.join("claude-token/waiting-1"), format!("{}\n", std::process::id()));
+    let o2 = t.kit_in("", &["claude-token", "setup", "--slot", "1"]);
+    let ha2 = t.read(fb.join("herdr-app.args"));
+    t.unenv("HC_TERMINAL_ID");
+    let _ = std::fs::remove_file(conf.join("claude-token/waiting-1"));
+    let _ = std::fs::remove_file(fb.join("herdr-app"));
+    t.check(
+        "claude-token setup not signed, run without a terminal in Herdr: a Herdr tab opened running kit claude-token setup --slot 1 (it waits there); one waiting already: no second tab; nothing kept (#492 action 140)",
+        o.rc != 0 && o.has("開了一個 Herdr 分頁「Claude 第 1 份登入」") && ha == "do tab.new --name Claude 第 1 份登入 --argv [\"kit\",\"claude-token\",\"setup\",\"--slot\",\"1\"]\n"
+            && o2.rc != 0 && o2.has("已經有一個") && ha2 == ha && !f1.exists(),
+        &[&o, &ha, &o2, &ha2],
+    );
     let _ = std::fs::remove_file(&q);
     // (a signed setup: only root's pinned key's signature lets it, which no test makes; the pty's catch, the 600 file and the
     // remote words are the unit tests'. The files as it leaves them)

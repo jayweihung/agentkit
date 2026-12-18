@@ -572,7 +572,7 @@ fn setup(sh: &Sh, n: u32) -> i32 {
             let to = machines(sh).iter().map(|m| String::from_utf8_lossy(m).into_owned()).collect::<Vec<_>>().join("、");
             let q = format!("要你簽：kit 存第 {n} 份 Claude 一年期登入 token（你在瀏覽器選的帳號）到這台 secret/{}；kit 開的 Claude 格從環境變數拿到它", if to.is_empty() { String::new() } else { format!("、送到 {to}") });
             let o = std::process::Command::new(crate::hooks::kit_exe())
-                .args(["pending", "add", "--keep", "--sign", "--id", &id, &q, "--choice", SIGN_OK, "--choice", "不要", "--no-task", "kit 這台自己的事（#601）", "--then", "簽了再跑一次 kit claude-token setup 才存"])
+                .args(["pending", "add", "--keep", "--sign", "--id", &id, &q, "--choice", SIGN_OK, "--choice", "不要", "--no-task", "kit 這台自己的事（#601）", "--then", "簽了 kit 自己接著開登入頁（在等的那個分頁或終端機），你在瀏覽器按同意"])
                 .env("QUIET", "1")
                 .env_remove(ENV)
                 .stdin(std::process::Stdio::null())
@@ -582,8 +582,39 @@ fn setup(sh: &Sh, n: u32) -> i32 {
                 return 1;
             }
         }
-        say(&format!("等站長簽 {id}（App 裡按指紋同意）；簽了再跑一次 kit claude-token setup --slot {n}。這次沒存、沒送"));
-        return 1;
+        // (#492 action 140) nobody has to run it again once signed: in a terminal it waits here and goes on; run without one
+        // (an agent's Bash) inside Herdr, a tab of its own is opened that does so (the code the web page gives is pasted there)
+        use std::io::IsTerminal;
+        let waits = || st_get(&sh.conf, &format!("waiting-{n}")).is_some_and(|p| crate::pending::alive(p.to_string().as_bytes()));
+        if std::io::stdin().is_terminal() {
+            st_set(&sh.conf, &format!("waiting-{n}"), std::process::id() as i64);
+            say(&format!("等站長簽 {id}（App 裡按指紋同意）：簽了這裡自己接著開登入頁，最多等 30 分鐘（Ctrl+C 不等）"));
+            let t0 = sh.now();
+            let ok = loop {
+                let log = std::fs::read(sh.conf.join("decisions.log")).unwrap_or_default();
+                if approved_in(&log, id.as_bytes(), since, &mut |m, g| crate::pend_ans::pinned_good(m, g)) {
+                    break true;
+                }
+                if sh.now() - t0 >= SIGN_WAIT {
+                    break false;
+                }
+                std::thread::sleep(std::time::Duration::from_secs(3));
+            };
+            st_rm(&sh.conf, &format!("waiting-{n}"));
+            if !ok {
+                say(&format!("30 分鐘沒簽：這次沒存、沒送；簽了再跑一次 kit claude-token setup --slot {n}"));
+                return 1;
+            }
+        } else if waits() {
+            say(&format!("等站長簽 {id}：已經有一個 kit claude-token setup --slot {n} 開著在等，簽了它自己接著開登入頁。這次沒存、沒送"));
+            return 1;
+        } else if let Some(m) = (!std::env::var_os("HC_TERMINAL_ID").unwrap_or_default().is_empty()).then(|| open_tab(n)).flatten() {
+            say(&format!("等站長簽 {id}（App 裡按指紋同意）：{m}，簽了它自己接著開登入頁（最多等 30 分鐘）。這次沒存、沒送"));
+            return 1;
+        } else {
+            say(&format!("等站長簽 {id}（App 裡按指紋同意）；簽了再在終端機跑一次 kit claude-token setup --slot {n}（在終端機裡跑的話它會等簽章、簽了自己接著做）。這次沒存、沒送"));
+            return 1;
+        }
     }
     let Some(claude) = crate::sh::in_path("claude") else {
         say("找不到 claude（Claude Code）");
@@ -621,6 +652,22 @@ fn setup(sh: &Sh, n: u32) -> i32 {
     0
 }
 
+/// (#492 action 140) how long a setup in a terminal waits for jay's signature
+#[cfg(unix)]
+const SIGN_WAIT: i64 = 30 * 60;
+/// a Herdr tab of its own running kit claude-token setup --slot N (it waits for the signature there, then the web page;
+/// the code that page gives is pasted in it): what is said, or None (no herdr-app, or it said no)
+#[cfg(unix)]
+fn open_tab(n: u32) -> Option<String> {
+    let app = crate::sh::in_path("herdr-app")?;
+    let name = format!("Claude 第 {n} 份登入");
+    let o = std::process::Command::new(app)
+        .args(["do", "tab.new", "--name", &name, "--argv", &format!(r#"["kit","claude-token","setup","--slot","{n}"]"#)])
+        .stdin(std::process::Stdio::null())
+        .output()
+        .ok()?;
+    o.status.success().then(|| format!("開了一個 Herdr 分頁「{name}」在等"))
+}
 /// relaunch.tsv rows for this machine's Claude tabs still running that are not on slot N (only those of HIT among the ones
 /// without a slot: on their own /login); what is said
 fn restart(sh: &Sh, n: u32, hit: &[B]) -> String {
