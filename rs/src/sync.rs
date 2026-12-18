@@ -204,6 +204,8 @@ fn tab_session(sh: &Sh) {
         return;
     }
     sh.tab_set(&id, b"session", &s);
+    // (#601 review) the login this conversation now runs on, for kit open's resume
+    crate::claude_token::note_session(&sh.conf, &s, &sh.tab_get(&id, b"oauth"));
 }
 
 /// find STAMP -mmin +10 : more than 10 minutes old (BSD find: the minutes rounded up; GNU: more than 600 s)

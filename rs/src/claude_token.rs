@@ -4,7 +4,7 @@
 //! aliases; default home; "-": none). kit open gives the slot in use (claude-token/current, a number only) to Claude as
 //! CLAUDE_CODE_OAUTH_TOKEN in its environment alone (never argv, run/, tab.tsv, relaunch.tsv, a log; root's cells none). The
 //! patrol moves to the next slot when a cell on the one in use shows Claude's usage limit, and the tabs on it are restarted
-//! (relaunch.tsv: the same conversation); it asks for a new one 80 days after setup. A token is never printed: its sha256's
+//! (relaunch.tsv: the same conversation when its account is known the same, else a new one); it asks for a new one 80 days after setup. A token is never printed: its sha256's
 //! first 8 hex alone. kit itself drops the variable at its start (main.rs), so nothing kit runs (hc, ssh, git) carries it.
 use crate::sh::{cat, p, put, Sh, B};
 use std::path::{Path, PathBuf};
@@ -66,16 +66,28 @@ fn pick_next(have: &[u32], cur: Option<u32>, full: impl Fn(u32) -> bool) -> Opti
 extern "C" {
     fn geteuid() -> u32;
 }
-/// kit open's Claude (C): the slot in use put in its environment, the tab (sh, id) noted with its number (oauth, the patrol's);
-/// none here, or root: none, and none noted
-pub(crate) fn give(c: &mut std::process::Command, conf: &Path, tab: Option<(&Sh, &[u8])>) {
+/// the slot and token kit open gives this time: the tab's own account when its file is here, else the one in use; root: none
+fn pick(conf: &Path, tab: Option<(&Sh, &[u8])>) -> Option<(u32, B)> {
     #[cfg(unix)]
     let root = unsafe { geteuid() } == 0;
     #[cfg(not(unix))]
     let root = false;
-    // (a tab's own account, its file here: that one; else the one in use)
     let own = tab.and_then(|(sh, id)| fixed(sh, id)).filter(|&n| file(conf, n).is_file());
-    let got = if root { None } else { own.or_else(|| current(conf)).and_then(|n| Some((n, read(conf, n)?))) };
+    if root {
+        return None;
+    }
+    own.or_else(|| current(conf)).and_then(|n| Some((n, read(conf, n)?)))
+}
+/// kit open's Claude (C): the slot picked put in its environment, the tab (sh, id) noted with its number (oauth, the patrol's);
+/// none here, or root: none, and none noted
+pub(crate) fn give(c: &mut std::process::Command, conf: &Path, tab: Option<(&Sh, &[u8])>) {
+    // (review) a tab's own account that cannot be read: said, not a silent /login
+    if let Some((sh, id)) = tab {
+        if let Some(n) = fixed(sh, id).filter(|&n| read(conf, n).is_none()) {
+            put(true, format!("kit：這格指定用第 {n} 份 Claude 登入，但讀不到（沒有檔或格式不對），這次照全辦公室在用的那份；kit claude-token setup --slot {n} 重設，或 kit tab claude <格> --account auto\n").as_bytes());
+        }
+    }
+    let got = pick(conf, tab);
     c.env_remove(ENV);
     if let Some((_, t)) = &got {
         c.env(ENV, p(t));
@@ -83,6 +95,48 @@ pub(crate) fn give(c: &mut std::process::Command, conf: &Path, tab: Option<(&Sh,
     if let Some((sh, id)) = tab {
         sh.tab_set(id, b"oauth", got.map(|g| g.0.to_string()).unwrap_or_default().as_bytes());
     }
+}
+
+/// (#601 review) which login a conversation was opened with, kept beside it in claude-token/sessions ("<id>\t<label>"): "0" the
+/// /login (no token), else "<slot>@<its setup time>" (a slot set up again may be another account). Never the token or its sha
+fn label(conf: &Path, n: Option<u32>) -> String {
+    n.map_or("0".into(), |n| format!("{n}@{}", st_get(conf, &format!("made-{n}")).unwrap_or(0)))
+}
+/// the label of the login kit open gives TAB this time
+pub(crate) fn label_now(conf: &Path, tab: Option<(&Sh, &[u8])>) -> String {
+    label(conf, pick(conf, tab).map(|g| g.0))
+}
+fn sessions(conf: &Path) -> B {
+    std::fs::read(conf.join("claude-token").join("sessions")).unwrap_or_default()
+}
+/// the label conversation SID was opened with; none kept (before #601, or not opened by kit): "0", the /login
+pub(crate) fn session_label(conf: &Path, sid: &[u8]) -> String {
+    let s = sessions(conf);
+    let l = crate::sh::lines(&s).filter_map(|r| r.strip_prefix(sid)?.strip_prefix(b"\t")).last();
+    l.map_or("0".into(), |l| String::from_utf8_lossy(l).into_owned())
+}
+/// the conversations opened with LABEL, newest first
+pub(crate) fn sessions_of(conf: &Path, label: &str) -> Vec<B> {
+    let s = sessions(conf);
+    let mut v: Vec<B> = crate::sh::lines(&s).filter_map(|r| r.strip_suffix(label.as_bytes())?.strip_suffix(b"\t").map(<[u8]>::to_vec)).collect();
+    v.reverse();
+    v
+}
+/// Claude's SessionStart in a tab: conversation SID now runs on the tab's login (tab.tsv oauth, the slot give noted)
+pub(crate) fn note_session(conf: &Path, sid: &[u8], oauth: &[u8]) {
+    let n = std::str::from_utf8(oauth).ok().and_then(|s| s.parse().ok());
+    let row = cat(&[sid, b"\t", label(conf, n).as_bytes()]);
+    let s = sessions(conf);
+    let mut rows: Vec<&[u8]> = crate::sh::lines(&s).filter(|r| !r.is_empty() && r.split(|&c| c == b'\t').next() != Some(sid)).collect();
+    if rows.len() >= 500 {
+        rows.drain(..rows.len() - 499);
+    }
+    rows.push(&row);
+    let d = conf.join("claude-token");
+    let t = d.join(".sessions.tmp");
+    let mut out = rows.join(&b'\n');
+    out.push(b'\n');
+    let _ = std::fs::create_dir_all(&d).and_then(|_| std::fs::write(&t, out)).and_then(|_| std::fs::rename(&t, d.join("sessions")));
 }
 
 /// the ssh aliases a token goes to (office.conf claude_token.send=, "," or blank between; default home; "-": none); never this
@@ -263,7 +317,7 @@ fn setup(sh: &Sh, n: u32) -> i32 {
     let f = format!("claude-oauth-{n}");
     for m in machines(sh) {
         let ms = String::from_utf8_lossy(&m).into_owned();
-        let cmd = format!("umask 077; d={RDIR}; mkdir -p \"$d\" && chmod 700 \"$d\" && cat > \"$d/.{f}.tmp\" && mv -f \"$d/.{f}.tmp\" \"$d/{f}\"");
+        let cmd = format!("umask 077; d={RDIR}; [ ! -L \"$d\" ] || {{ echo \"$d 是連結，不寫\" >&2; exit 1; }}; mkdir -p \"$d\" && chmod 700 \"$d\" && cat > \"$d/.{f}.tmp\" && mv -f \"$d/.{f}.tmp\" \"$d/{f}\"");
         match ssh(&m, &cmd, &cat(&[&t, b"\n"])) {
             Ok(()) => say(&format!("送到 {ms} 了")),
             Err(e) => say(&format!("沒送到 {ms}：{e}；那台可以等一下再跑一次 kit claude-token setup --slot {n}")),
@@ -305,7 +359,7 @@ fn queue(sh: &Sh, rows: B, mut names: Vec<B>, why: &str) -> String {
         return format!("重開 {} 要你同意（kit pending）", String::from_utf8_lossy(&l));
     }
     crate::addrm::relaunch_put(&sh.conf.join("relaunch.tsv"), &rows);
-    format!("排了重開 {}（閒著才重開，接回同一個對話）", String::from_utf8_lossy(&l))
+    format!("排了重開 {}（閒著才重開；帳號沒變的接回同一個對話，換了帳號的開新對話）", String::from_utf8_lossy(&l))
 }
 
 /// a tab's own account (tab.tsv claude.account: 1-3), none: auto (the office's one in use)
@@ -663,6 +717,21 @@ mod t {
         for (r, y) in [("secret/claude-oauth-1", true), ("skills/x/claude-oauth-2", true), ("secret/x", true), ("skills/secret/SKILL.md", false), ("rules/a.md", false)] {
             assert_eq!(secret_path(r.as_bytes()), y, "{r}");
         }
+    }
+    #[test]
+    fn sessions_kept() {
+        let d = std::env::temp_dir().join(format!("kit-ct-sessions-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        st_set(&d, "made-2", 1700);
+        note_session(&d, b"s1", b"");
+        note_session(&d, b"s2", b"2");
+        note_session(&d, b"s3", b"2");
+        note_session(&d, b"s1", b"2");
+        assert_eq!(session_label(&d, b"s2"), "2@1700");
+        assert_eq!(session_label(&d, b"s1"), "2@1700");
+        assert_eq!(session_label(&d, b"s"), "0");
+        assert_eq!(sessions_of(&d, "2@1700"), vec![b"s1".to_vec(), b"s3".to_vec(), b"s2".to_vec()]);
+        let _ = std::fs::remove_dir_all(&d);
     }
     #[test]
     fn next() {

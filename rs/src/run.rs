@@ -943,7 +943,7 @@ fn open_temp(k: &crate::Kit, tool: &str, name: &[u8], rest: &[B]) -> i32 {
         gone(&tmp);
         return back();
     };
-    let args: Vec<B> = la.into_iter().chain(fresh_if_other(tool, &std::env::current_dir().map(|d| pb(&d)).unwrap_or_default(), rest)).collect();
+    let args: Vec<B> = la.into_iter().chain(fresh_if_other(tool, &std::env::current_dir().map(|d| pb(&d)).unwrap_or_default(), rest, conf, None)).collect();
     if !name.is_empty() {
         note_tab(k, name, tool);
     }
@@ -1179,7 +1179,7 @@ fn open_tab(k: &crate::Kit, tool: &str, agent: &[u8], id: &[u8], rest: &[B]) -> 
     let Some(la) = launch_args(tool, &cat(&[&t, b"/run"]), &cat(&[&t, b"/.claude/skills"]), &l, conf, &lib()) else { return back() };
     // (#601) the tab's own model (kit tab claude --model), before the caller's words
     let own = if tool == "claude" { crate::claude_token::model_args(&sh, id) } else { vec![] };
-    let args: Vec<B> = la.into_iter().chain(own).chain(fresh_if_other(tool, &here, rest)).collect();
+    let args: Vec<B> = la.into_iter().chain(own).chain(fresh_if_other(tool, &here, rest, conf, Some((&sh, id)))).collect();
     if !env("KIT_DRY_RUN").is_empty() {
         print_dry(tool, &args, &cat(&[b"tab=", &t]));
         return 0;
@@ -1298,12 +1298,11 @@ fn resumes(tool: &str, rest: &[B]) -> bool {
 /// (#436) Claude sent back (-c, --continue, -r ID, --resume ID) to a conversation another account had (its last
 /// session-owner line; the login changed since) stops at "This session belongs to another account", which only a person
 /// answers: those arguments dropped (a new conversation), said. Else REST as it is
-fn fresh_if_other(tool: &str, here: &[u8], rest: &[B]) -> Vec<B> {
+fn fresh_if_other(tool: &str, here: &[u8], rest: &[B], conf: &Path, tab: Option<(&crate::sh::Sh, &[u8])>) -> Vec<B> {
     if tool != "claude" || !resumes(tool, rest) {
         return rest.to_vec();
     }
     let ps = crate::sync_files::Paths::from_env();
-    let now = account_now(&ps);
     // Claude's folder of HERE: each UTF-16 unit not an ASCII letter or digit a - (shortcut: Claude shortens paths past 200 characters; those not looked at)
     let slug: String = String::from_utf8_lossy(here).chars().flat_map(|c| std::iter::repeat(if c.is_ascii_alphanumeric() { c } else { '-' }).take(c.len_utf16())).collect();
     let pd = p(&ps.claude_dir).join("projects").join(slug);
@@ -1346,14 +1345,47 @@ fn fresh_if_other(tool: &str, here: &[u8], rest: &[B]) -> Vec<B> {
             }
         }
     }
-    let owner = owner_of(&f.as_ref().and_then(|f| std::fs::read(f).ok()).unwrap_or_default());
-    match (owner, f) {
-        (Some(o), Some(f)) if !now.is_empty() && o != now => {
-            put(true, &cat(&["kit：要接回的 Claude 對話是另一個帳號的（之後換了登入），接回去會停在要人按的提示：改開新對話（舊的在 ".as_bytes(), &pb(&f), "）\n".as_bytes()]));
+    match f.as_ref().and_then(|f| other_account(conf, tab, f).map(|w| (f, w))) {
+        Some((f, why)) => {
+            put(true, &cat(&["kit：要接回的 Claude 對話".as_bytes(), why.as_bytes(), "，接回去會停在要人按的提示：改開新對話（舊的在 ".as_bytes(), &pb(f), "）\n".as_bytes()]));
             rest.iter().zip(drop).filter(|(_, d)| !d).map(|(x, _)| x.clone()).collect()
         }
-        _ => rest.to_vec(),
+        None => rest.to_vec(),
     }
+}
+/// (#436, #601 review) resuming conversation F (its file; its id its name) on the login kit open gives TAB this time stops at
+/// "This session belongs to another account": why, said; None: it goes on. Claude uses the token's account
+/// (CLAUDE_CODE_OAUTH_TOKEN), not .claude.json's, so the login it was opened with (claude-token/sessions) is asked first:
+/// the same token: on; the same /login: its session-owner against .claude.json, as before; another login: on only when both
+/// accounts are known and the same (a token's learned from a conversation opened with it), else a new one
+fn other_account(conf: &Path, tab: Option<(&crate::sh::Sh, &[u8])>, f: &Path) -> Option<&'static str> {
+    if !f.is_file() {
+        return None;
+    }
+    let sid = f.file_stem().map(|s| s.as_encoded_bytes().to_vec()).unwrap_or_default();
+    let (was, will) = (crate::claude_token::session_label(conf, &sid), crate::claude_token::label_now(conf, tab));
+    if was == will && was != "0" {
+        return None;
+    }
+    let ps = crate::sync_files::Paths::from_env();
+    let acct = |l: &str| -> Option<B> {
+        if l == "0" {
+            return Some(account_now(&ps)).filter(|a| !a.is_empty());
+        }
+        // shortcut: the newest 20 conversations opened with it looked at; a token never used for a conversation kit saw is unknown
+        crate::claude_token::sessions_of(conf, l).iter().take(20).filter_map(|id| owner_of(&std::fs::read(conv_file(&ps, id)?).ok()?)).next()
+    };
+    let (theirs, mine) = (owner_of(&std::fs::read(f).unwrap_or_default()).or_else(|| acct(&was)), acct(&will));
+    if was == will {
+        theirs.zip(mine).is_some_and(|(a, b)| a != b).then_some("是另一個帳號的（之後換了登入）")
+    } else {
+        (!theirs.zip(mine).is_some_and(|(a, b)| a == b)).then_some("是用另一份 Claude 登入開的（這格換了帳號）")
+    }
+}
+/// conversation ID's file, in whichever of Claude's project folders has it
+fn conv_file(ps: &crate::sync_files::Paths, id: &[u8]) -> Option<PathBuf> {
+    let name = p(&cat(&[id, b".jsonl"]));
+    std::fs::read_dir(p(&ps.claude_dir).join("projects")).ok()?.flatten().map(|e| e.path().join(&name)).find(|f| f.is_file())
 }
 /// the account Claude is logged in as now (its .claude.json), empty: none read
 fn account_now(ps: &crate::sync_files::Paths) -> B {
@@ -1367,15 +1399,14 @@ fn owner_of(d: &[u8]) -> Option<B> {
         Some(l[s..].split(|&c| c == b'"').next()?.to_vec())
     })
 }
-/// (#492 action 135) kit open claude --resume ID starts a new conversation instead (fresh_if_other): ID saved in no folder of
-/// Claude's (a tab that never talked), or saved as another account's (the login changed since)
-pub(crate) fn resume_goes_fresh(id: &[u8]) -> bool {
+/// (#492 action 135) kit open claude --resume ID in tab A starts a new conversation instead (fresh_if_other): ID saved in no
+/// folder of Claude's (a tab that never talked), or another account's (other_account)
+pub(crate) fn resume_goes_fresh(sh: &crate::sh::Sh, a: &[u8], id: &[u8]) -> bool {
     let ps = crate::sync_files::Paths::from_env();
-    let name = p(&cat(&[id, b".jsonl"]));
-    let Ok(rd) = std::fs::read_dir(p(&ps.claude_dir).join("projects")) else { return false };
-    let Some(f) = rd.flatten().map(|e| e.path().join(&name)).find(|f| f.is_file()) else { return true };
-    let now = account_now(&ps);
-    owner_of(&std::fs::read(f).unwrap_or_default()).is_some_and(|o| !now.is_empty() && o != now)
+    if std::fs::read_dir(p(&ps.claude_dir).join("projects")).is_err() {
+        return false;
+    }
+    conv_file(&ps, id).is_none_or(|f| other_account(&sh.conf, Some((sh, a)), &f).is_some())
 }
 /// (#296) mkdir D, 0700 (Windows: as it comes); then D a folder, not a link, or the words why not. Ok(true): this kit made it
 fn own_dir(d: &[u8]) -> Result<bool, B> {

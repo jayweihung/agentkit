@@ -523,7 +523,7 @@ fn run(sh: &Sh, a: &[u8]) {
     // (#492 action 135) a tab that never talked prints no resume line; one whose login changed prints another id: kit open
     // then starts a new conversation as its role (and says where the old one is), so the shell in front is enough
     match resume_id(&screen(sh, a)) {
-        _ if crate::run::resume_goes_fresh(&sid) => {}
+        _ if crate::run::resume_goes_fresh(sh, a, &sid) => {}
         None => return end(&mut st, "fail", "畫面上找不到它印的接回指令，沒有打"),
         Some(r) if r.as_bytes() != sid.as_slice() => return end(&mut st, "fail", "畫面上的接回指令不是原本那個對話，沒有打"),
         _ => {}

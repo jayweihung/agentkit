@@ -110,8 +110,8 @@ pub fn run(t: &mut Ctx) {
     t.check("claude-token setup: secret/ 700, the file 600", mode(&conf.join("secret")) == 0o700 && mode(&f1) == 0o600, &[&format!("{:o} {:o}", mode(&conf.join("secret")), mode(&f1))]);
     let (sa, se, si) = (t.read(fb.join("ssh.args")), t.read(fb.join("ssh.env")), t.read(fb.join("ssh.in")));
     t.check(
-        "claude-token setup: sent to home (the default) by ssh, the token on stdin alone, not in its words or environment",
-        sa.contains("home") && sa.contains("BatchMode=yes") && !sa.contains("sk-ant") && se.trim() == "unset" && si == format!("{TOK}\n") && o.has("送到 home"),
+        "claude-token setup: sent to home (the default) by ssh (refused there when secret/ is a link), the token on stdin alone, not in its words or environment",
+        sa.contains("home") && sa.contains("BatchMode=yes") && sa.contains("[ ! -L") && !sa.contains("sk-ant") && se.trim() == "unset" && si == format!("{TOK}\n") && o.has("送到 home"),
         &[&sa, &se, &si, &o],
     );
     t.w(fb.join("next-token"), TOK2);
@@ -212,6 +212,37 @@ pub fn run(t: &mut Ctx) {
     t.kit_capped(240, &["office", "patrol"]);
     let q = conf.join("notes/pending/claude-token-2");
     t.check("claude-token: a token kept 85 days: the patrol asks for a new one (a plain question)", q.is_file() && t.read(&q).contains("第 2 份"), &[&t.read(&q)]);
+
+    // ---------- resume across logins (#601 review): Claude uses the token's account, not .claude.json's ----------
+    t.w(t.home().join(".claude.json"), "{\"oauthAccount\":{\"accountUuid\":\"acct-login\"}}\n");
+    let pj = t.home().join(".claude/projects/-ct");
+    let conv = |t: &Ctx, u: &str, a: &str| t.w(pj.join(format!("{u}.jsonl")), format!("{{\"type\":\"session-owner\",\"accountUuid\":\"{a}\",\"sessionId\":\"{u}\"}}\n"));
+    let (u1, u2, u3) = ("1a0f3c1a-77b2-4d0e-9a5b-0c1d2e3f4a51", "1a0f3c1a-77b2-4d0e-9a5b-0c1d2e3f4a52", "1a0f3c1a-77b2-4d0e-9a5b-0c1d2e3f4a53");
+    conv(t, u1, "acct-login"); // opened on the /login (no record), .claude.json's account
+    conv(t, u2, "acct-two"); // opened on slot 2 (recorded), not .claude.json's account
+    t.w(conf.join("claude-token/sessions"), format!("{u2}\t2@{}\n", t.read(conf.join("claude-token/made-2")).trim()));
+    let o1 = t.kit(&["open", "claude", "--tab", "t1", "--", "--resume", u1]);
+    let a1 = t.read(fb.join("args"));
+    let o2 = t.kit(&["open", "claude", "--tab", "t1", "--", "--resume", u2]);
+    let a2 = t.read(fb.join("args"));
+    t.check(
+        "claude-token: --resume of a conversation opened on another login (the /login; slot 2 now): a new one, the old file said; the same slot: resumed though .claude.json says another account",
+        o1.rc == 7 && !a1.contains("--resume") && !a1.contains(u1) && o1.has("另一份 Claude 登入") && o1.has(&format!("-ct/{u1}.jsonl"))
+            && o2.rc == 7 && a2.contains(&format!("--resume\n{u2}\n")) && !o2.has("改開新對話"),
+        &[&o1, &a1, &o2, &a2],
+    );
+    conv(t, u3, "acct-two"); // opened on the /login as acct-two: slot 2's account, learned from u2
+    let o3 = t.kit(&["open", "claude", "--tab", "t1", "--", "--resume", u3]);
+    let a3 = t.read(fb.join("args"));
+    t.check("claude-token: another login whose account is known the same (slot 2's from a conversation it opened): resumed", o3.rc == 7 && a3.contains(&format!("--resume\n{u3}\n")), &[&o3, &a3]);
+    let _ = std::fs::remove_dir_all(t.home().join(".claude/projects"));
+    // a tab's own account that cannot be read: said
+    let tf = conf.join("tabs/t1/tab.tsv");
+    let keep = t.read(&tf);
+    t.w(&tf, format!("{}claude.account\t3\n", keep.lines().filter(|l| !l.starts_with("claude.account\t")).map(|l| format!("{l}\n")).collect::<String>()));
+    let o = t.kit(&["open", "claude", "--tab", "t1"]);
+    t.check("claude-token: the tab's own account (3) has no file: said, the one in use given", o.rc == 7 && o.has("第 3 份") && o.has("讀不到") && t.read(fb.join("env")) == TOK2, &[&o]);
+    t.w(&tf, keep);
 
     // ---------- sync and push leave secret/ alone ----------
     let o = t.kit(&["sync"]);
