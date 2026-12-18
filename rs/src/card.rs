@@ -2623,11 +2623,13 @@ impl Card {
                 }
                 None => s(&mut o, "null"),
             }
-            // (#629) the recurring rules
-            s(&mut o, ", \"every\": [");
+            // (#629) the recurring rules; a card without any prints as before
             let ev: Vec<B> = crate::task_w::every::rules(self.lines.iter()).iter().map(crate::task_w::every::json).collect();
-            o.extend_from_slice(&ev.join(&b", "[..]));
-            s(&mut o, "]");
+            if !ev.is_empty() {
+                s(&mut o, ", \"every\": [");
+                o.extend_from_slice(&ev.join(&b", "[..]));
+                s(&mut o, "]");
+            }
         }
         s(&mut o, "}\n");
         Some(o)

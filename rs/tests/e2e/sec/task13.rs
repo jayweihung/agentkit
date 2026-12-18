@@ -280,7 +280,7 @@ pub fn run(t: &mut Ctx) {
         "the patrol: before due nothing; at due one action (same words, the owner's), the owner woken; again before the next none; due with the last one open: none, a notice once",
         p0 == 0
             && p1 == 1
-            && kind_lines(&x.card(&e), "act").first().is_some_and(|l| cut(l, &[5, 6]) == "巡一次\t1|t7")
+            && kind_lines(&x.card(&e), "act").first().is_some_and(|l| cut(l, &[5, 6]) == "巡一次\t|t7")
             && woke.iter().any(|l| l.contains(" t7 ") && l.contains("巡一次"))
             && p2 == 1
             && p3 == 1
@@ -289,7 +289,7 @@ pub fn run(t: &mut Ctx) {
     );
 
     // that one done: the next round opens again; a round missed opens once
-    at(t, "t7", &["task", "act", &e, "1", "done", "--proof", "巡過了"]);
+    at(t, "t7", &["task", "act", &e, "1", "done", "--proof", "巡過了 #3"]);
     t.env("KIT_RS_NOW", (t0 + 30000).to_string());
     t.kit(&["office", "patrol"]);
     t.kit(&["office", "patrol"]);
@@ -299,7 +299,7 @@ pub fn run(t: &mut Ctx) {
     let p5 = kind_lines(&x.card(&e), "act").last().map(|l| cut(l, &[5, 6])).unwrap_or_default();
     let st = at(t, "t7", &["task", "every", &e, "1", "stop", "--why", "不用巡了"]);
     let st2 = at(t, "t7", &["task", "every", &e, "1", "stop", "--why", "又停"]);
-    at(t, "t7", &["task", "act", &e, "2", "done", "--proof", "巡過了"]);
+    at(t, "t7", &["task", "act", &e, "2", "done", "--proof", "巡過了 #3"]);
     t.env("KIT_RS_NOW", (t0 + 90000).to_string());
     t.kit(&["office", "patrol"]);
     let p6 = acts(&x);
@@ -309,7 +309,7 @@ pub fn run(t: &mut Ctx) {
         "the last one done: the next round opens once; kit event on NAME done --note: an action <words>：<note> to the rule's owner; stop: listed stopped, no more rounds, stopping again refused",
         p4 == 2
             && ev.rc == 0
-            && p5 == "看建置結果：紅了 3 個\t3|t8"
+            && p5 == "看建置結果：紅了 3 個\t|t8"
             && st.rc == 0
             && st2.rc != 0
             && p6 == 3
@@ -318,6 +318,6 @@ pub fn run(t: &mut Ctx) {
     );
 
     // the card done: its rules stop firing, said so
-    let dn = at(t, "t7", &["task", "done", &e, "收", "--proof", "測過", "--all"]);
+    let dn = at(t, "t7", &["task", "done", &e, "收", "--proof", "測過 #3", "--all"]);
     t.check("a card done: its live rules named as stopped with it", dn.has("定期 #2 跟著停了"), &[&dn]);
 }

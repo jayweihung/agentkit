@@ -156,7 +156,8 @@ impl Run<'_> {
         let (tx, _) = self.task_text(&self.w1, TASK_MAX, false)?;
         let mut to = self.to.clone();
         if to.is_empty() {
-            to = if self.hagent.is_empty() { self.htab.clone() } else { self.hagent.clone() };
+            // the cell, not the agent's name (as who_me: a name can be a channel or another cell's too)
+            to = if self.htab.is_empty() { self.hagent.clone() } else { self.htab.clone() };
         }
         if to.is_empty() {
             return die("usage", "定期的行動要給誰：加 --agent <格或角色>".into());
