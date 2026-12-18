@@ -149,8 +149,9 @@ pub(crate) fn mcp_json(f: &[u8], _name: &[u8], conf: &std::path::Path, out: &mut
             said(out);
             // (#585 action 62) oauth_port: N, Claude Code's fixed OAuth callback port (oauth.callbackPort): a login sent back to a
             // port another program holds (49239, Tailscale on the Mac) never reaches the tab
-            let port = yget(&l, b"oauth_port").into_iter().next().filter(|x| !x.is_empty() && x.len() <= 5 && x.iter().all(u8::is_ascii_digit));
-            let oa = port.map_or(B::new(), |x| cat(&[b",\"oauth\":{\"callbackPort\":", &x, b"}"]));
+            // a port 1-65535 written as a number (04762 is no JSON number, 70000 no port): anything else, none
+            let port = yget(&l, b"oauth_port").into_iter().next().and_then(|x| std::str::from_utf8(&x).ok()?.trim().parse::<u16>().ok()).filter(|&p| p > 0);
+            let oa = port.map_or(B::new(), |p| cat(&[b",\"oauth\":{\"callbackPort\":", p.to_string().as_bytes(), b"}"]));
             return Ok(Some(cat(&[b"{\"type\":\"", &t, b"\",\"url\":", &json_str(&a), &map_json(&l, b"headers"), &oa, b"}"])));
         }
         b"stdio" => {}

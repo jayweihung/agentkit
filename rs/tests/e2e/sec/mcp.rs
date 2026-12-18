@@ -447,12 +447,16 @@ chmod +x "$3/bin/python"
     // (#585 action 62) oauth_port: Claude Code's fixed OAuth callback port; a port not all digits is dropped
     t.w(&my("oa.yaml"), "type: http\nurl: https://o.example.com/mcp\noauth_port: 47621\n");
     t.w(&my("ob.yaml"), "type: http\nurl: https://o.example.com/mcp\noauth_port: 47x\n");
-    let oe = t.kit2(&["add", "mcp", "oa"]).err + &t.kit2(&["add", "mcp", "ob"]).err;
+    t.w(&my("oc.yaml"), "type: http\nurl: https://o.example.com/mcp\noauth_port: 70000\n");
+    t.w(&my("od.yaml"), "type: http\nurl: https://o.example.com/mcp\noauth_port: 04762\n");
+    let oe = t.kit2(&["add", "mcp", "oa"]).err + &t.kit2(&["add", "mcp", "ob"]).err + &t.kit2(&["add", "mcp", "oc"]).err + &t.kit2(&["add", "mcp", "od"]).err;
     let cj2 = jf(&cjp);
     t.check(
-        "Claude: http with oauth_port gets oauth.callbackPort, a bad port none (#585)",
+        "Claude: http with oauth_port gets oauth.callbackPort (04762 as 4762), not a port (47x, 70000) none (#585)",
         cj2["mcpServers"]["oa"] == jp(r#"{"type":"http","url":"https://o.example.com/mcp","oauth":{"callbackPort":47621}}"#)
-            && cj2["mcpServers"]["ob"] == jp(r#"{"type":"http","url":"https://o.example.com/mcp"}"#),
+            && cj2["mcpServers"]["ob"] == jp(r#"{"type":"http","url":"https://o.example.com/mcp"}"#)
+            && cj2["mcpServers"]["oc"] == jp(r#"{"type":"http","url":"https://o.example.com/mcp"}"#)
+            && cj2["mcpServers"]["od"]["oauth"]["callbackPort"] == jp("4762"),
         &[&t.read(&cjp), &oe],
     );
     let om = jf(&mh.join(".omp/agent/mcp.json"));
