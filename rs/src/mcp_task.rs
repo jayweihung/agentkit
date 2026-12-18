@@ -227,7 +227,7 @@ fn answer(line: &[u8], me: &[B]) -> Option<B> {
                         text("text 是空的", true)
                     } else if t.len() > 2000 {
                         text("text 太長：最多 2000 位元組（約 600 個中文字），長的寫在卡上", true)
-                    } else if crate::sh::Sh::new(crate::Kit::from_env().conf).no_summon(to.as_bytes(), b"") {
+                    } else if { let s = crate::sh::Sh::new(crate::Kit::from_env().conf); s.no_summon(to.as_bytes(), b"") || s.approver_any(to.as_bytes()) } {
                         // (#641, t10v) not root's cells nor the approvers' (review, security): they take work only from the cards
                         text("不能傳給 root、審查、資安這類格：要它們做事寫在卡上", true)
                     } else if let Some(why) = over(&sent, now, &to) {
