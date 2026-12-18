@@ -20,7 +20,7 @@ const FULL_FOR: i64 = 5 * 3600;
 const USAGE_EVERY: i64 = 10 * 60;
 /// a window this full (%) is at its limit (jay 12/18: a slot is used to 100% before it is left)
 const NEAR_FULL: f64 = 100.0;
-const USE: &str = "用法：kit claude-token setup [--slot 1|2|3] | send [--slot N] | status | check | name N <名字> | use N | next | omp | revoke --slot N|--all | hit --hook|<格>（內部用：額度用完的 hook）";
+const USE: &str = "用法：kit claude-token setup [--slot 1|2|3] | send [--slot N] | status | check | name N <名字> | use N | next | omp | revoke --slot N|--all | hit --hook|--all|<格>（內部用：額度用完的 hook；--all：這台停在額度的格）";
 
 fn file(conf: &Path, n: u32) -> PathBuf {
     conf.join("secret").join(format!("claude-oauth-{n}"))
@@ -254,6 +254,17 @@ fn win_rm(fs: &[String]) -> String {
     ps_cmd(&format!("{WDIR}Remove-Item -LiteralPath {} -Force -ErrorAction SilentlyContinue\n", fs.join(",")))
 }
 #[cfg_attr(not(unix), allow(dead_code))]
+/// what send runs on a machine after its tokens: kit claude-token hit --all there, the restarts in this ssh session (Windows'
+/// sshd ends what a session started with it: a restart left in the background there dies, its lock left; KIT_RELAUNCH_WAIT,
+/// relaunch.rs). On sh: kit where install.sh puts it (no ~/.local/bin in a non-interactive ssh's PATH)
+fn after_send(win: bool) -> String {
+    if win {
+        ps_cmd("$env:KIT_RELAUNCH_WAIT = '1'\nkit claude-token hit --all\n")
+    } else {
+        "KIT_RELAUNCH_WAIT=1 \"$HOME/.local/bin/kit\" claude-token hit --all".into()
+    }
+}
+#[cfg_attr(not(unix), allow(dead_code))]
 const RDIR: &str = "\"$HOME/.config/agentkit/secret\"";
 
 #[cfg_attr(not(unix), allow(dead_code))]
@@ -409,6 +420,12 @@ pub fn main(a: &[B]) -> i32 {
                 }
             }
             say("{}");
+            0
+        }
+        Some(b"hit") if a.len() == 2 && a[1] == b"--all" => {
+            if let Some(m) = hit_all(&sh) {
+                say(&m);
+            }
             0
         }
         Some(b"hit") if a.len() == 2 => match crate::agents::tab_bad(a[1]) {
@@ -869,11 +886,22 @@ fn send(sh: &Sh, ts: &[(u32, B)], say: &dyn Fn(&str)) {
                 continue;
             }
         };
+        let mut got = false;
         for (n, t) in ts {
             let f = format!("claude-oauth-{n}");
             match ssh(&m, &if win { win_put(&f) } else { put_cmd(&f) }, &cat(&[t, b"\n"])) {
-                Ok(_) => say(&format!("第 {n} 份送到 {ms} 了")),
+                Ok(_) => {
+                    got = true;
+                    say(&format!("第 {n} 份送到 {ms} 了"))
+                }
                 Err(e) => say(&format!("第 {n} 份沒送到 {ms}：{e}；等一下再跑一次 kit claude-token send --slot {n}")),
+            }
+        }
+        // (#601 action 69) its tabs stopped at the limit switched now, not at a limit hit that may never come again
+        if got {
+            match ssh(&m, &after_send(win), b"") {
+                Ok(o) => say(&format!("{ms} 停在額度的格：{}", String::from_utf8_lossy(o.trim_ascii()).lines().last().filter(|l| !l.is_empty()).unwrap_or("沒有"))),
+                Err(e) => say(&format!("{ms} 停在額度的格沒當場換：{e}（token 已送到；那邊下次額度用完時會換）")),
             }
         }
     }
@@ -1158,10 +1186,32 @@ pub(crate) fn hit(sh: &Sh, tab: &[u8]) {
     if !crate::relaunch::limited(b"error", &String::from_utf8_lossy(&sc)) {
         return;
     }
-    let m: Vec<String> = [turn(sh, &[(tab.to_vec(), B::new())]), pins(sh)].into_iter().flatten().collect();
+    switch(sh, &[(tab.to_vec(), B::new())], &String::from_utf8_lossy(tab));
+}
+/// (#601 action 69) kit claude-token hit --all: hit for each Claude tab here stopped at the usage limit, and the restarts queued
+/// before run (tokens just sent here: a tab stopped already fires no hook again, and Windows has no patrol timer)
+fn hit_all(sh: &Sh) -> Option<String> {
+    let tabs: Vec<B> = std::fs::read_dir(sh.conf.join("tabs")).into_iter().flatten().flatten().map(|e| e.file_name().into_encoded_bytes()).filter(|id| {
+        let pid = sh.tab_get(id, b"pid");
+        !id.starts_with(b".") && crate::agents::tab_bad(id).is_none() && sh.tab_get(id, b"tool") == b"claude" && !pid.is_empty() && crate::pending::alive(&pid)
+    }).collect();
+    let sc = crate::office::hc_reads(sh, &tabs);
+    let lim: Vec<(B, B)> = tabs.into_iter().zip(sc).filter(|(_, s)| s.as_ref().is_some_and(|s| crate::relaunch::limited(b"error", &String::from_utf8_lossy(s)))).map(|(t, _)| (t, B::new())).collect();
+    if lim.is_empty() {
+        crate::relaunch::patrol(sh);
+        return None;
+    }
+    let names: Vec<String> = lim.iter().map(|x| String::from_utf8_lossy(&x.0).into_owned()).collect();
+    Some(switch(sh, &lim, &names.join(",")))
+}
+/// LIM's tabs at the limit: the switch, the restarts (relaunch.rs), a line in claude-token/hit.log; what it did
+fn switch(sh: &Sh, lim: &[(B, B)], who: &str) -> String {
+    let m: Vec<String> = [turn(sh, lim), pins(sh)].into_iter().flatten().collect();
     crate::relaunch::patrol(sh);
-    let line = format!("{now}\t{}\t{}\n", String::from_utf8_lossy(tab), if m.is_empty() { "沒換（已經換過或沒得換）".into() } else { m.join("；") });
+    let did = if m.is_empty() { "沒換（已經換過或沒得換）".into() } else { m.join("；") };
+    let line = format!("{}\t{who}\t{did}\n", sh.now());
     let _ = std::fs::OpenOptions::new().create(true).append(true).open(sh.conf.join("claude-token").join("hit.log")).and_then(|mut f| std::io::Write::write_all(&mut f, line.as_bytes()));
+    format!("{who}：{did}")
 }
 
 /// the patrol's: the slots set up on this machine more than 80 days ago not asked about yet (made-N; asked-N: the made it was
@@ -1421,6 +1471,12 @@ mod t {
         assert!(s.find("ReparsePoint").unwrap() < s.find("New-Item").unwrap() && s.contains("Move-Item -LiteralPath $p"));
         let r = "$d = Join-Path $env:USERPROFILE '.config\\agentkit\\secret'\nRemove-Item -LiteralPath (Join-Path $d 'claude-oauth-1'),(Join-Path $d 'claude-oauth-3') -Force -ErrorAction SilentlyContinue\n";
         assert_eq!(win_rm(&["claude-oauth-1".into(), "claude-oauth-3".into()]), ps_cmd(r));
+    }
+    #[test]
+    fn after_send_cmd() {
+        // (#601 action 69) the restarts waited for in the ssh session; sh's kit by its path
+        assert_eq!(after_send(false), r#"KIT_RELAUNCH_WAIT=1 "$HOME/.local/bin/kit" claude-token hit --all"#);
+        assert_eq!(after_send(true), ps_cmd("$env:KIT_RELAUNCH_WAIT = '1'\nkit claude-token hit --all\n"));
     }
     #[test]
     fn send_signed() {
