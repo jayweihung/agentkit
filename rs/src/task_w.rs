@@ -1657,6 +1657,51 @@ impl<'a> Run<'a> {
             self.sh.agent_tab(a)
         }
     }
+    /// (#492 action 139 ③, jay 12/12: an urgent card gets the office's resources first) this card just set 緊急: each cell with an
+    /// action not done on another open card told to let it go first where they take the same things (a machine, home-ci, a
+    /// reviewer, a file) and to say on this card what it stopped; who was told, on the card
+    fn urgent_tell(&mut self) -> R<()> {
+        let k = crate::Kit::from_env();
+        let c = crate::card::Ctx::new(k.now);
+        let mut ppl: Vec<(B, B)> = Vec::new();
+        for (nm, d) in k.task_files() {
+            if nm == self.tn {
+                continue;
+            }
+            for (_, at, _, _) in Card::from_bytes(&nm, &d).open_acts(&c) {
+                if !(at.0.is_empty() && at.1.is_empty()) && !ppl.contains(&at) {
+                    ppl.push(at);
+                }
+            }
+        }
+        let me = self.card();
+        let (ch, ti) = (self.chan(), me.title_done().0.to_vec());
+        let msg = bb!(self.tag(&ch), " #", self.tn, " 標成緊急（", ti, "）：你手上的事跟它搶同一批資源的（同一台機器、home-ci 編譯機、CI、審查者、同一個檔）先停或延後，它的 CI、審查、安裝先；停了什麼寫在 #", self.tn, "（kit task say ", self.tn, " \"停了：…，#", self.tn, " 收卡後開回\"）。不搶的照做");
+        let (mut told, mut miss): (Vec<B>, Vec<B>) = (Vec::new(), Vec::new());
+        for (ag, t) in ppl {
+            let mut tab = self.sh.now_tab(&t);
+            if tab.is_empty() && !ag.is_empty() {
+                tab = self.atab(&ag).unwrap_or_default();
+            }
+            let who = if ag.is_empty() { t.clone() } else { ag.clone() };
+            if tab.is_empty() {
+                miss.push(who);
+            } else if !told.contains(&tab) {
+                if self.hc_here() && self.sh.tell_tier(self.tier, &tab, &msg, Some(&bb!("task:", self.tn, ":urgent")), Some("21600")) {
+                    told.push(tab);
+                } else {
+                    miss.push(who);
+                }
+            }
+        }
+        let list = if told.is_empty() { B::new() } else { bb!("（", told.join("、".as_bytes()), "）") };
+        let mut nt = bb!("標成緊急：告訴了 ", n(told.len() as i64), " 格先讓", list, "；各格停了什麼寫在這張卡");
+        if !miss.is_empty() {
+            nt = bb!(nt, "；沒送到：", miss.join("、".as_bytes()));
+        }
+        self.say(bb!("  ", nt));
+        self.notice(&nt, b"")
+    }
     /// [#ch #N] or [#N]
     fn tag(&self, ch: &[u8]) -> B {
         if ch.is_empty() {
@@ -4799,6 +4844,9 @@ impl<'a> Run<'a> {
         self.task_make(&tx, &tc)?;
         if !lvl.is_empty() && lvl != "一般".as_bytes() {
             self.add(b"set", &lvl, b"level", None, b"")?;
+            if lvl == "緊急".as_bytes() {
+                self.urgent_tell()?;
+            }
         }
         if let Some(m) = &cm {
             let who = if !m.1.is_empty() { m.1.clone() } else if !m.2.is_empty() { m.2.clone() } else { "使用者".as_bytes().to_vec() };
@@ -5077,6 +5125,11 @@ impl<'a> Run<'a> {
             b"level" => {
                 let tn = self.tn.clone();
                 self.level_ok(&w2, Some(&tn))?;
+                if w2 == "緊急".as_bytes() && self.card().level() != w2.as_slice() {
+                    self.add(b"set", &w2, &p2, None, b"")?;
+                    self.say(bb!("任務 #", self.tn, " 的 ", p2, " 改成：", w2));
+                    return self.urgent_tell();
+                }
                 w2
             }
             b"sent" | b"reviewed" | b"live" => {

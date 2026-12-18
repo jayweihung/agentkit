@@ -58,13 +58,24 @@ pub fn run(t: &mut Ctx) {
     let e2 = tk(t, "t7", false, &["set", "1", "level", "優先"]);
     let r3 = tk(t, "t7", false, &["set", "2", "level", "不急"]).rc;
     let e4 = tk(t, "", false, &["set", "1", "level", "很急"]);
-    let r5 = tk(t, "", false, &["set", "1", "level", "緊急"]).rc;
+    tk(t, "", false, &["act", "2", "做別的", "--agent", "dev"]);
+    let o5 = tk(t, "", false, &["set", "1", "level", "緊急"]);
+    let o5b = tk(t, "", false, &["set", "1", "level", "緊急"]);
+    let r5 = o5.rc;
     let j1 = tk(t, "t7", true, &["set", "1", "level", "優先", "--json"]);
     let (l2, l1) = (lv(t, "2"), lv(t, "1"));
     t.check(
         "level: none set 一般; a cell may set 一般 or 不急, not 緊急 or 優先 (said who may); a word not one of the four: usage; the owner sets 緊急; --json: the error's code",
         e1.rc == 1 && e2.rc == 1 && e1.has("只有站長和主管（boss）能設 緊急") && r3 == 0 && l2 == "不急" && e4.rc == 1 && e4.has("等級只能是 緊急、優先、一般、不急") && r5 == 0 && l1 == "緊急" && j1.json("error.code") == "not_allowed",
         &[&e1, &e2, &e4, &j1, &l1, &l2],
+    );
+    // (#492 action 139 ③) set 緊急: each cell with an action open on another card told to let it go first (here no hc: not sent,
+    // said by name), noted on the card; set again: not told again
+    let c1 = std::fs::read_to_string(td.join("1.tsv")).unwrap_or_default();
+    t.check(
+        "level 緊急: the cells working on other cards told to yield (no hc here: 沒送到 dev), on the card; again: not again",
+        o5.has("標成緊急：告訴了 0 格先讓") && o5.has("沒送到：dev") && c1.contains("標成緊急") && !o5b.has("標成緊急"),
+        &[&o5, &o5b],
     );
 
     for x in ["三", "四", "五"] {
