@@ -113,11 +113,24 @@ impl Kit {
         };
         ids.sort_by(|a, b| (b.len(), b).cmp(&(a.len(), a)));
         let sh = sh::Sh::new(self.conf.clone());
+        // one status --with patrol calls this ~10 times over 200MB of cards: keep each card's bytes while its mtime and size stay the same
+        static SEEN: std::sync::Mutex<Option<std::collections::HashMap<std::path::PathBuf, (std::time::SystemTime, u64, B)>>> = std::sync::Mutex::new(None);
+        let mut seen = SEEN.lock().unwrap_or_else(|e| e.into_inner());
+        let seen = seen.get_or_insert_with(Default::default);
         let mut v: Vec<(B, B)> = ids
             .into_iter()
             .filter_map(|n| {
                 let p = d.join(format!("{}.tsv", String::from_utf8_lossy(&n)));
-                std::fs::read(p).ok().map(|data| (n, sh.moved(data)))
+                let m = std::fs::metadata(&p).ok()?;
+                let key = (m.modified().ok()?, m.len());
+                if let Some((t, l, data)) = seen.get(&p) {
+                    if (*t, *l) == key {
+                        return Some((n, data.clone()));
+                    }
+                }
+                let data = sh.moved(std::fs::read(&p).ok()?);
+                seen.insert(p, (key.0, key.1, data.clone()));
+                Some((n, data))
             })
             .collect();
         v.sort_by_cached_key(|(_, d)| card::level_of(d)); // once a card, not once a comparison (status --with patrol 21s on the Mac: the phone read nothing); (#300, #355: 緊急 first, 不急 last; the same level newest first, as before)
