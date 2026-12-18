@@ -20,7 +20,7 @@ const FULL_FOR: i64 = 5 * 3600;
 const USAGE_EVERY: i64 = 10 * 60;
 /// a window this full (%) is at its limit (jay 12/18: a slot is used to 100% before it is left)
 const NEAR_FULL: f64 = 100.0;
-const USE: &str = "用法：kit claude-token setup [--slot 1|2|3] | status | check | name N <名字> | use N | next | omp | revoke --slot N|--all | hit --hook|<格>（內部用：額度用完的 hook）";
+const USE: &str = "用法：kit claude-token setup [--slot 1|2|3] | send [--slot N] | status | check | name N <名字> | use N | next | omp | revoke --slot N|--all | hit --hook|<格>（內部用：額度用完的 hook）";
 
 fn file(conf: &Path, n: u32) -> PathBuf {
     conf.join("secret").join(format!("claude-oauth-{n}"))
@@ -182,33 +182,78 @@ fn approved_in(log: &[u8], id: &[u8], since: i64, verify: &mut dyn FnMut(&[u8], 
     })
 }
 
-/// the ssh aliases a token goes to (office.conf claude_token.send=, "," or blank between; default home; "-": none); never this
-/// machine, never a name ssh would read as an option
+/// where a token goes (office.conf claude_token.send=, "," or blank between; default home; "-": none): an ssh alias, or a
+/// route through one ("home/win-build": ssh home, then ssh win-build there); never this machine, never a name ssh would read
+/// as an option
 fn machines(sh: &Sh) -> Vec<B> {
     let v = sh.office_get("claude_token.send");
     let v = if v.is_empty() { b"home".to_vec() } else { v };
     let me = sh.this_machine();
     let ok = |x: &[u8]| !x.is_empty() && x[0] != b'-' && x.iter().all(|&c| c.is_ascii_alphanumeric() || b"._-".contains(&c));
-    v.split(|&c| c == b',' || c == b' ').filter(|x| ok(x) && *x != me.as_slice()).map(<[u8]>::to_vec).collect()
+    v.split(|&c| c == b',' || c == b' ').filter(|x| x.split(|&c| c == b'/').all(ok) && last(x) != me.as_slice()).map(<[u8]>::to_vec).collect()
 }
-/// ssh ALIAS CMD with IN on its stdin (the token's variable never with it): ok, or its first line of error
+/// a route's last machine (the one the file lands on)
+fn last(m: &[u8]) -> &[u8] {
+    m.rsplit(|&c| c == b'/').next().unwrap_or(m)
+}
+#[cfg_attr(not(unix), allow(dead_code))]
+const SSH_O: &str = "-o BatchMode=yes -o ConnectTimeout=15";
+#[cfg_attr(not(unix), allow(dead_code))]
+/// ssh's arguments for running CMD at the end of ROUTE ("a" or "a/b/…"): each hop after the first an ssh run by the one before,
+/// its command in single quotes
+fn ssh_args(route: &[u8], cmd: &str) -> Vec<String> {
+    let hops: Vec<String> = route.split(|&c| c == b'/').map(|h| String::from_utf8_lossy(h).into_owned()).collect();
+    let cmd = hops[1..].iter().rev().fold(cmd.to_string(), |c, h| format!("ssh {SSH_O} {h} '{}'", c.replace('\'', r"'\''")));
+    SSH_O.split(' ').map(String::from).chain([hops[0].clone(), cmd]).collect()
+}
+/// ssh ROUTE CMD with IN on its stdin (the token's variable never with it): its stdout, or its first line of error
 #[cfg(unix)]
-fn ssh(alias: &[u8], cmd: &str, input: &[u8]) -> Result<(), String> {
+fn ssh(route: &[u8], cmd: &str, input: &[u8]) -> Result<B, String> {
     use std::io::Write;
     use std::process::{Command, Stdio};
     let mut c = Command::new("ssh");
-    c.args(["-o", "BatchMode=yes", "-o", "ConnectTimeout=15"]).arg(p(alias)).arg(cmd).env_remove(ENV);
-    let mut ch = c.stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::piped()).spawn().map_err(|e| e.to_string())?;
+    c.args(ssh_args(route, cmd)).env_remove(ENV);
+    let mut ch = c.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|e| e.to_string())?;
     if let Some(mut i) = ch.stdin.take() {
         let _ = i.write_all(input);
     }
     let o = ch.wait_with_output().map_err(|e| e.to_string())?;
     if o.status.success() {
-        return Ok(());
+        return Ok(o.stdout);
     }
     let e = String::from_utf8_lossy(&o.stderr);
     Err(e.lines().next().unwrap_or("").chars().take(160).collect::<String>() + &format!("（ssh 結束碼 {}）", o.status.code().unwrap_or(-1)))
 }
+#[cfg_attr(not(unix), allow(dead_code))]
+/// the remote shell is Windows' (cmd or PowerShell): what `echo $env:OS %OS%` printed there (sh prints ":OS %OS%")
+fn is_windows(echo: &[u8]) -> bool {
+    echo.windows(10).any(|w| w == b"Windows_NT")
+}
+#[cfg_attr(not(unix), allow(dead_code))]
+/// a PowerShell script run by Windows' default ssh shell (cmd or pwsh): no quotes to get wrong, the script UTF-16LE in base64
+/// (no progress records: they come as CLIXML on stderr and hide the error's first line)
+fn ps_cmd(script: &str) -> String {
+    let u: B = format!("$ProgressPreference = 'SilentlyContinue'\n{script}").encode_utf16().flat_map(|c| c.to_le_bytes()).collect();
+    format!("powershell -NoProfile -NonInteractive -EncodedCommand {}", String::from_utf8_lossy(&crate::task_w::meet::b64(&u)))
+}
+#[cfg_attr(not(unix), allow(dead_code))]
+/// Windows kit's secret/ (kit.cmd's AGENTKIT_CONFIG: %USERPROFILE%/.config/agentkit)
+const WDIR: &str = "$d = Join-Path $env:USERPROFILE '.config\\agentkit\\secret'\n";
+#[cfg_attr(not(unix), allow(dead_code))]
+/// put_cmd on Windows: stdin kept as secret/F, secret/ not a link, a temporary file moved over it. No chmod there: the user
+/// profile folder's ACL keeps it to that user
+fn win_put(f: &str) -> String {
+    ps_cmd(&format!(
+        "$ErrorActionPreference = 'Stop'\n{WDIR}if ((Test-Path -LiteralPath $d) -and ((Get-Item -LiteralPath $d -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) {{ [Console]::Error.WriteLine('secret folder is a link, not written'); exit 1 }}\nNew-Item -ItemType Directory -Force -Path $d | Out-Null\n$t = [Console]::In.ReadToEnd()\n$p = Join-Path $d '.{f}.tmp'\n[IO.File]::WriteAllText($p, $t, (New-Object Text.UTF8Encoding $false))\nMove-Item -LiteralPath $p -Destination (Join-Path $d '{f}') -Force\n"
+    ))
+}
+#[cfg_attr(not(unix), allow(dead_code))]
+/// rm -f secret/F… on Windows
+fn win_rm(fs: &[String]) -> String {
+    let fs: Vec<String> = fs.iter().map(|f| format!("(Join-Path $d '{f}')")).collect();
+    ps_cmd(&format!("{WDIR}Remove-Item -LiteralPath {} -Force -ErrorAction SilentlyContinue\n", fs.join(",")))
+}
+#[cfg_attr(not(unix), allow(dead_code))]
 const RDIR: &str = "\"$HOME/.config/agentkit/secret\"";
 
 #[cfg_attr(not(unix), allow(dead_code))]
@@ -335,13 +380,14 @@ pub fn main(a: &[B]) -> i32 {
                 }
                 st_set(&sh.conf, &format!("revoked-{n}"), sh.now()); // (a signed yes before this no longer counts)
             }
-            let fs: Vec<String> = ns.iter().map(|n| format!("{RDIR}/claude-oauth-{n}")).collect();
+            let fs: Vec<String> = ns.iter().map(|n| format!("claude-oauth-{n}")).collect();
             say(&format!("kit：刪掉這台的第 {} 份", ns.iter().map(u32::to_string).collect::<Vec<_>>().join("、")));
             #[cfg(unix)]
             for m in machines(&sh) {
                 let ms = String::from_utf8_lossy(&m).into_owned();
-                match ssh(&m, &format!("rm -f {}", fs.join(" ")), b"") {
-                    Ok(()) => say(&format!("kit：刪掉 {ms} 的")),
+                let rm = |o: B| if is_windows(&o) { win_rm(&fs) } else { format!("rm -f {}", fs.iter().map(|f| format!("{RDIR}/{f}")).collect::<Vec<_>>().join(" ")) };
+                match ssh(&m, "echo $env:OS %OS%", b"").and_then(|o| ssh(&m, &rm(o), b"")) {
+                    Ok(_) => say(&format!("kit：刪掉 {ms} 的")),
                     Err(e) => say(&format!("kit：沒刪到 {ms} 的：{e}；到那台跑 kit claude-token revoke 再刪一次")),
                 }
             }
@@ -367,6 +413,10 @@ pub fn main(a: &[B]) -> i32 {
                 hit(&sh, a[1]);
                 0
             }
+        },
+        Some(b"send") => match slot(&a[1..]) {
+            Err(c) => c,
+            Ok(s) => send_cmd(&sh, s),
         },
         Some(b"setup") => {
             let n = match slot(&a[1..]) {
@@ -646,6 +696,26 @@ fn check(sh: &Sh) -> i32 {
 
 /// kit claude-token setup's: claude setup-token in kit's own pty (never on a screen: what it prints is not shown, only its
 /// web address), the token caught, kept, sent
+/// kit claude-token send [--slot N]: this machine's slots (N, else all) sent to machines() again
+#[cfg(not(unix))]
+fn send_cmd(_: &Sh, _: Option<u32>) -> i32 {
+    put(true, "kit: kit claude-token send 只在 Mac、Linux 跑（Windows 那台不放出 token）\n".as_bytes());
+    1
+}
+#[cfg(unix)]
+fn send_cmd(sh: &Sh, n: Option<u32>) -> i32 {
+    let ts: Vec<(u32, B)> = n.map_or(SLOTS.to_vec(), |n| vec![n]).into_iter().filter_map(|n| Some((n, read(&sh.conf, n)?))).collect();
+    if ts.is_empty() {
+        put(true, "kit: 這台沒有可以送的 Claude token（kit claude-token status 看有哪幾份）\n".as_bytes());
+        return 1;
+    }
+    if machines(sh).is_empty() {
+        put(true, "kit: office.conf 的 claude_token.send= 是「-」，不送別台\n".as_bytes());
+        return 1;
+    }
+    send(sh, &ts, &|m| put(true, format!("kit：{m}\n").as_bytes()));
+    0
+}
 #[cfg(not(unix))]
 fn setup(_: &Sh, _: u32) -> i32 {
     put(true, "kit: kit claude-token setup 只在 Mac、Linux 跑（Windows 那台不放 token）\n".as_bytes());
@@ -662,14 +732,8 @@ fn setup(sh: &Sh, n: u32) -> i32 {
         if !sh.conf.join("notes/pending").join(&id).is_file() {
             let to = machines(sh).iter().map(|m| String::from_utf8_lossy(m).into_owned()).collect::<Vec<_>>().join("、");
             let q = format!("要你簽：kit 存第 {n} 份 Claude 一年期登入 token（你在瀏覽器選的帳號）到這台 secret/{}；kit 開的 Claude 格從環境變數拿到它", if to.is_empty() { String::new() } else { format!("、送到 {to}") });
-            let o = std::process::Command::new(crate::hooks::kit_exe())
-                .args(["pending", "add", "--keep", "--sign", "--id", &id, &q, "--choice", SIGN_OK, "--choice", "不要", "--no-task", "kit 這台自己的事（#601）", "--then", "簽了 kit 自己接著開登入頁（在等的那個分頁或終端機），你在瀏覽器按同意"])
-                .env("QUIET", "1")
-                .env_remove(ENV)
-                .stdin(std::process::Stdio::null())
-                .output();
-            if !o.as_ref().is_ok_and(|o| o.status.success()) {
-                say(&format!("掛不上 {id} 這題：{}", o.map_or_else(|e| e.to_string(), |o| String::from_utf8_lossy(&o.stderr).trim().to_string())));
+            if let Err(e) = ask(&id, &q, "簽了 kit 自己接著開登入頁（在等的那個分頁或終端機），你在瀏覽器按同意") {
+                say(&format!("掛不上 {id} 這題：{e}"));
                 return 1;
             }
         }
@@ -731,16 +795,68 @@ fn setup(sh: &Sh, n: u32) -> i32 {
         st_set(&sh.conf, "current", n as i64);
     }
     say(&format!("已存第 {n} 份 Claude token（sha256 前 8 碼 {}）", sha8(&t)));
-    let f = format!("claude-oauth-{n}");
-    for m in machines(sh) {
-        let ms = String::from_utf8_lossy(&m).into_owned();
-        match ssh(&m, &put_cmd(&f), &cat(&[&t, b"\n"])) {
-            Ok(()) => say(&format!("送到 {ms} 了")),
-            Err(e) => say(&format!("沒送到 {ms}：{e}；那台可以等一下再跑一次 kit claude-token setup --slot {n}")),
-        }
-    }
+    send(sh, &[(n, t)], &say);
     say(&format!("之後 kit 開的 Claude 格用第 {} 份登入；開著的格重開才換（kit claude-token status 看）", current(&sh.conf).unwrap_or(n)));
     0
+}
+
+/// kit pending add of a question only jay's fingerprint answers (同意／不要), kit's own (no card); THEN what is done once signed
+#[cfg(unix)]
+fn ask(id: &str, q: &str, then: &str) -> Result<(), String> {
+    let o = std::process::Command::new(crate::hooks::kit_exe())
+        .args(["pending", "add", "--keep", "--sign", "--id", id, q, "--choice", SIGN_OK, "--choice", "不要", "--no-task", "kit 這台自己的事（#601）", "--then", then])
+        .env("QUIET", "1")
+        .env_remove(ENV)
+        .stdin(std::process::Stdio::null())
+        .output();
+    match o {
+        Ok(o) if o.status.success() => Ok(()),
+        o => Err(o.map_or_else(|e| e.to_string(), |o| String::from_utf8_lossy(&o.stderr).trim().to_string())),
+    }
+}
+/// (#601) the question jay signs before tokens go to M (beyond home, the one he first agreed to)
+#[cfg_attr(not(unix), allow(dead_code))]
+fn to_id(m: &[u8]) -> String {
+    format!("key-claude-token-to-{}", String::from_utf8_lossy(last(m)))
+}
+/// tokens may go to M: home, or one jay signed to_id(M) for in LOG after SINCE
+#[cfg_attr(not(unix), allow(dead_code))]
+fn may_send(m: &[u8], log: &[u8], since: i64, verify: &mut dyn FnMut(&[u8], &[u8]) -> bool) -> bool {
+    m == b"home" || approved_in(log, to_id(m).as_bytes(), since, verify)
+}
+/// the slots' tokens TS sent to each machines(): one not signed for is skipped (its question put up once); a Windows one gets
+/// them through PowerShell
+#[cfg(unix)]
+fn send(sh: &Sh, ts: &[(u32, B)], say: &dyn Fn(&str)) {
+    let since = SLOTS.iter().filter_map(|n| st_get(&sh.conf, &format!("revoked-{n}"))).max().unwrap_or(0);
+    let log = std::fs::read(sh.conf.join("decisions.log")).unwrap_or_default();
+    for m in machines(sh) {
+        let ms = String::from_utf8_lossy(&m).into_owned();
+        if !may_send(&m, &log, since, &mut |x, g| crate::pend_ans::pinned_good(x, g)) {
+            let id = to_id(&m);
+            let q = format!("要你簽：kit 把 Claude 一年期登入 token 也送到 {}（office.conf 的 claude_token.send= 寫了 {ms}），那台 kit 開的 Claude 格額度用完時自己換份", String::from_utf8_lossy(last(&m)));
+            let r = if sh.conf.join("notes/pending").join(&id).is_file() { Ok(()) } else { ask(&id, &q, "簽了 kit 自己送過去") };
+            match r {
+                Ok(()) => say(&format!("沒送 {ms}：要站長簽 {id}（App 裡按指紋同意）；簽了跑 kit claude-token send")),
+                Err(e) => say(&format!("沒送 {ms}：要站長簽 {id}，題目掛不上：{e}")),
+            }
+            continue;
+        }
+        let win = match ssh(&m, "echo $env:OS %OS%", b"") {
+            Ok(o) => is_windows(&o),
+            Err(e) => {
+                say(&format!("沒送到 {ms}：{e}；等一下再跑一次 kit claude-token send"));
+                continue;
+            }
+        };
+        for (n, t) in ts {
+            let f = format!("claude-oauth-{n}");
+            match ssh(&m, &if win { win_put(&f) } else { put_cmd(&f) }, &cat(&[t, b"\n"])) {
+                Ok(_) => say(&format!("第 {n} 份送到 {ms} 了")),
+                Err(e) => say(&format!("第 {n} 份沒送到 {ms}：{e}；等一下再跑一次 kit claude-token send --slot {n}")),
+            }
+        }
+    }
 }
 
 /// (#492 action 140) how long a setup in a terminal waits for jay's signature
@@ -1259,6 +1375,44 @@ mod t {
         let c = put_cmd("claude-oauth-2");
         assert!(c.starts_with("umask 077; d=\"$HOME/.config/agentkit/secret\"; [ ! -L \"$d\" ] || {"), "{c}");
         assert!(c.find("[ ! -L").unwrap() < c.find("mkdir").unwrap() && c.ends_with("mv -f \"$d/.claude-oauth-2.tmp\" \"$d/claude-oauth-2\""), "{c}");
+    }
+    #[test]
+    fn routes() {
+        let o = "-o BatchMode=yes -o ConnectTimeout=15";
+        let v = |r: &str, c: &str| ssh_args(r.as_bytes(), c).join(" ");
+        assert_eq!(v("home", "rm -f 'x'"), format!("{o} home rm -f 'x'"));
+        assert_eq!(v("home/win-build", "echo 'a' b"), format!(r"{o} home ssh {o} win-build 'echo '\''a'\'' b'"));
+        assert_eq!(ssh_args(b"home/win-build", "x").len(), 6); // (the hops' command one argument)
+        assert_eq!(v("a/b/c", "x'y"), format!(r"{o} a ssh {o} b 'ssh {o} c '\''x'\''\'\'''\''y'\'''"));
+        assert_eq!(last(b"home/win-build"), b"win-build");
+        assert_eq!(last(b"home"), b"home");
+    }
+    #[test]
+    fn windows_put() {
+        assert_eq!(crate::task_w::meet::b64(b"hello"), b"aGVsbG8=");
+        assert_eq!(crate::task_w::meet::b64(b"hi!"), b"aGkh");
+        assert_eq!(crate::task_w::meet::b64(b"h"), b"aA==");
+        assert_eq!(ps_cmd("ab"), "powershell -NoProfile -NonInteractive -EncodedCommand JABQAHIAbwBnAHIAZQBzAHMAUAByAGUAZgBlAHIAZQBuAGMAZQAgAD0AIAAnAFMAaQBsAGUAbgB0AGwAeQBDAG8AbgB0AGkAbgB1AGUAJwAKAGEAYgA=");
+        // (cmd prints the line as is, PowerShell Windows_NT and %OS%, sh :OS %OS%)
+        assert!(is_windows(b"$env:OS Windows_NT\r\n") && is_windows(b"Windows_NT\r\n%OS%\r\n"));
+        assert!(!is_windows(b":OS %OS%\n") && !is_windows(b""));
+        let s = "$ErrorActionPreference = 'Stop'\n$d = Join-Path $env:USERPROFILE '.config\\agentkit\\secret'\nif ((Test-Path -LiteralPath $d) -and ((Get-Item -LiteralPath $d -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) { [Console]::Error.WriteLine('secret folder is a link, not written'); exit 1 }\nNew-Item -ItemType Directory -Force -Path $d | Out-Null\n$t = [Console]::In.ReadToEnd()\n$p = Join-Path $d '.claude-oauth-2.tmp'\n[IO.File]::WriteAllText($p, $t, (New-Object Text.UTF8Encoding $false))\nMove-Item -LiteralPath $p -Destination (Join-Path $d 'claude-oauth-2') -Force\n";
+        assert_eq!(win_put("claude-oauth-2"), ps_cmd(s));
+        assert!(s.find("ReparsePoint").unwrap() < s.find("New-Item").unwrap() && s.contains("Move-Item -LiteralPath $p"));
+        let r = "$d = Join-Path $env:USERPROFILE '.config\\agentkit\\secret'\nRemove-Item -LiteralPath (Join-Path $d 'claude-oauth-1'),(Join-Path $d 'claude-oauth-3') -Force -ErrorAction SilentlyContinue\n";
+        assert_eq!(win_rm(&["claude-oauth-1".into(), "claude-oauth-3".into()]), ps_cmd(r));
+    }
+    #[test]
+    fn send_signed() {
+        let row = |id: &str| format!("1800\t{id}\t要你簽：…\t同意\tmac1\t\t\t-\tGOOD\tphone\t\n");
+        let ok = |m: &str, log: String, since| may_send(m.as_bytes(), log.as_bytes(), since, &mut |_, s| s == b"GOOD");
+        assert!(ok("home", String::new(), 0)); // (what jay first agreed to)
+        assert!(!ok("home/win-build", String::new(), 0));
+        assert!(!ok("home/win-build", row("key-claude-token-2"), 0)); // (a slot's yes is not a machine's)
+        assert!(ok("home/win-build", row("key-claude-token-to-win-build"), 0));
+        assert!(!ok("home/win-build", row("key-claude-token-to-win-build"), 1800)); // (revoked since)
+        assert!(!ok("mac2", row("key-claude-token-to-win-build"), 0));
+        assert_eq!(to_id(b"home/win-build"), "key-claude-token-to-win-build");
     }
     #[test]
     fn signed_yes() {
