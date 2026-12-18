@@ -788,21 +788,35 @@ pub fn patrol_main(args: &[B]) -> i32 {
     }
     let as_ = pick(&out, &[b"assigned"], false);
     let mut hd = pick(&out, &[b"held"], false);
+    let mut held: Vec<(B, Vec<B>)> = Vec::new(); // (#648) each tab at its usage limit: the cards it holds up
     if !stop.is_empty() {
         // (#348) 停擺：用量, 等站長：換帳號: a card whose owners all stopped there, an action given to one, not stuck, not nudged
         let r = mk(quiet);
-        let at = |o: &[u8]| -> bool { !o.is_empty() && { let t = sh.addr_here(&sh.agent_tab(o).unwrap_or_else(|| o.to_vec())); stop.iter().any(|a| *a == t) } };
-        let keep = |l: &&[u8]| -> bool {
+        let at = |o: &[u8]| -> Option<B> { if o.is_empty() { return None } let t = sh.addr_here(&sh.agent_tab(o).unwrap_or_else(|| o.to_vec())); stop.iter().any(|a| *a == t).then_some(t) };
+        // the stopped tab a line is held by, None: kept
+        let by = |l: &[u8]| -> Option<B> {
             let f: Vec<&[u8]> = l.split(|&c| c == US).collect();
             match fd(&f, 1) {
-                b"held" => !at(fd(&f, 3)),
-                b"idle" => { let ow = card_on(&r, fd(&f, 0)); ow.is_empty() || !ow.iter().all(|o| at(o)) }
-                b"meet" | b"assigned" => true,
-                _ => !at(fd(&f, 8)),
+                b"held" => at(fd(&f, 3)),
+                b"idle" => { let ow = card_on(&r, fd(&f, 0)); let t: Vec<Option<B>> = ow.iter().map(|o| at(o)).collect(); if !t.is_empty() && t.iter().all(|x| x.is_some()) { t[0].clone() } else { None } }
+                b"meet" | b"assigned" => None,
+                _ => at(fd(&f, 8)),
             }
         };
-        out = out.split(|&c| c == b'\n').filter(&keep).collect::<Vec<_>>().join(&b'\n');
-        hd = hd.split(|&c| c == b'\n').filter(&keep).collect::<Vec<_>>().join(&b'\n');
+        for l in out.split(|&c| c == b'\n').chain(hd.split(|&c| c == b'\n')) {
+            let id = l.split(|&c| c == US).next().unwrap_or(b"");
+            if let Some(t) = by(l).filter(|t| !id.is_empty() && lim.iter().any(|x| x.0 == *t)) {
+                match held.iter_mut().find(|x| x.0 == t) {
+                    Some(x) => { if !x.1.iter().any(|c| c == id) { x.1.push(id.to_vec()) } }
+                    None => held.push((t, vec![id.to_vec()])),
+                }
+            }
+        }
+        out = out.split(|&c| c == b'\n').filter(|l| by(l).is_none()).collect::<Vec<_>>().join(&b'\n');
+        hd = hd.split(|&c| c == b'\n').filter(|l| by(l).is_none()).collect::<Vec<_>>().join(&b'\n');
+    }
+    if env("KIT_RS_AS_BASH").is_empty() {
+        limit_cards(&mut mk(quiet), &held);
     }
     let yd = if env("KIT_RS_AS_BASH").is_empty() { make_way(&k, &mut out) } else { B::new() };
     let jy = jay_close(&k, &pick(&out, &[b"jaywait"], false), sh.now() as f64); // (#377 D)
@@ -1243,6 +1257,43 @@ fn limit_screen(t: &[u8]) -> Option<B> {
     Some(B::new())
 }
 
+/// (#648) Claude's background list (agents view, its input "describe a task for a new session")
+fn bg_list(t: &[u8]) -> bool {
+    index_of(t, b"session moved to the background").is_some() || lines(t).any(|l| l.trim_ascii_start().starts_with("❯".as_bytes()) && index_of(l, b"describe a task for a new session").is_some())
+}
+
+/// (#648) one card per tab at its usage limit, naming the cards it holds up (their actions not nudged one by one, no cause hunt),
+/// done once the tab is no longer at it. notes/stuck/limit-cards "tab TAB card": the list `kit task act --agent` warns of
+/// (暫停派工), written only here
+fn limit_cards(r: &mut Run, held: &[(B, Vec<B>)]) {
+    let f = r.sh.conf.join("notes/stuck/limit-cards");
+    let old = std::fs::read(&f).unwrap_or_default();
+    let mut nw = B::new();
+    for l in lines(&old) {
+        let (t, c) = match l.iter().position(|&c| c == b'\t') { Some(i) => (&l[..i], &l[i + 1..]), None => continue };
+        if held.iter().any(|x| x.0 == t) {
+            nw.extend_from_slice(&bb!(t, "\t", c, "\n"));
+        } else if r.kit_sub(&[b"task", b"done", c, b"--proof", &bb!("巡邏：", t, " 不在 Claude 用量上限了，派工照常")], &[("QUIET", b"1")], false, true) != 0 {
+            nw.extend_from_slice(&bb!(t, "\t", c, "\n")); // (not closed: tried again next round)
+        }
+    }
+    for (t, ids) in held {
+        if lines(&nw).any(|l| l.split(|&c| c == b'\t').next() == Some(&t[..])) {
+            continue;
+        }
+        let cs = ids.iter().map(|c| bb!("#", c)).collect::<Vec<_>>().join(&b' ');
+        if r.task_make(&bb!(t, " 限流：停在 Claude 用量上限，", cs, " 的行動等它（暫停派工）"), b"").is_err() {
+            continue;
+        }
+        let _ = r.notice(&bb!("巡邏：", t, " 停在 Claude 用量上限，", cs, " 的行動不再一張張催、不開根因卡；換到有額度的帳號或額度回來後，巡邏自己收這張"), b"");
+        nw.extend_from_slice(&bb!(t, "\t", r.tn, "\n"));
+        r.say(bb!("開了任務 #", r.tn, "：", t, " 限流（", cs, "）"));
+    }
+    if nw != old && std::fs::create_dir_all(f.parent().unwrap()).is_ok() {
+        let _ = std::fs::write(&f, &nw);
+    }
+}
+
 /// (#348) "2am (UTC)", "10:30pm (Asia/Taipei)", "10am" (no zone: here's): the first such time at or after SINCE; None: no time in it
 /// a day in it (Dec 13, 2pm): that day (#516); shortcut: a summer-time change between is not read
 fn reset_at(rt: &[u8], since: i64) -> Option<i64> {
@@ -1404,7 +1455,8 @@ fn usage(r: &mut Run, ls: &[u8]) -> (Vec<(B, B)>, Vec<B>) {
         let was = lines(&old).map(|l| l.split(|&c| c == b'\t').collect::<Vec<_>>()).find(|f| fd(f, 0) == &x.0[..] && digits(fd(f, 1)));
         let (rt, first, turn) = match scr.get(i).cloned().flatten() {
             Some(sc) => {
-                let Some(rt) = limit_screen(&sc) else { continue };
+                // (#648) Claude's background list (agents view) hides the limit line: in error there, taken as at its limit
+                let Some(rt) = limit_screen(&sc).or_else(|| (x.2 == b"error" && bg_list(&sc)).then(B::new)) else { continue };
                 (rt, was.as_ref().filter(|f| fd(f, 2) == &x.3[..]).map_or(now, |f| n10(fd(f, 1))), x.3.clone())
             }
             // not read (its machine not reached): as the last patrol saw it

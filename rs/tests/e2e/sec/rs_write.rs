@@ -1118,6 +1118,21 @@ pub fn run(t: &mut Ctx) {
             && !grep(&hu1, "^read t9"),
         &[&u1, &u1b, &hu1, &usage],
     );
+    let lc = rd(&p.join("notes/stuck/limit-cards"));
+    let lcn = lc.strip_prefix("t8\t").map(|x| x.trim().to_string()).unwrap_or_default();
+    let lct = rd(&p.join(format!("notes/tasks/{lcn}.tsv")));
+    t.check(
+        "#648: a tab at its usage limit holding a card's action up (t8, card 24): one card 「t8 限流」 naming #24 (暫停派工), listed in notes/stuck/limit-cards",
+        !lcn.is_empty() && lc.lines().count() == 1 && grep(&lct, "t8 限流：停在 Claude 用量上限，#24 的行動等它（暫停派工）"),
+        &[&lc, &lct],
+    );
+    let wa = exec(&rs, &["task", "act", "24", "再做一件", "--agent", "t8"], &files, &pe, None).all();
+    let wb = exec(&rs, &["task", "act", "24", "給別格", "--agent", "t9"], &files, &pe, None).all();
+    t.check(
+        "#648: kit task act --agent a tab on that list: recorded, a reminder it is at its usage limit (暫停派工); another tab: none",
+        grep(&wa, &format!("t8 停在 Claude 用量上限（任務 #{lcn}，暫停派工）")) && grep(&wa, "記下行動") && !grep(&wb, "暫停派工"),
+        &[&wa, &wb],
+    );
     t.w(&hs.join("read-t7"), "  ⎿  ⚠ Usage limit reached\n\n❯ \n");
     t.w(&hs.join("read-home_t2"), "  Usage limit reached · limit resets 10am (Asia/Taipei)\n  ❯ 1. Stop and wait for limit to reset\n    2. Switch to extra usage\n");
     let u2 = pl(n0 + 60, &[]).all();
@@ -1165,6 +1180,12 @@ pub fn run(t: &mut Ctx) {
             && !recs(&u3, "stuck").iter().any(|x| id_is(x, "23"))
             && recs(&u3b, "stuck").iter().any(|x| id_is(x, "23") && why_is(x, "idle")),
         &[&stall, &hu3, &u3, &u3b],
+    );
+    let lc3 = rd(&p.join("notes/stuck/limit-cards"));
+    t.check(
+        "#648: the tab back (its reset passed): its 「限流」 card done by the patrol, the list empty",
+        !lc3.contains("t8") && grep(&rd(&p.join(format!("notes/tasks/{lcn}.tsv"))), "\tdone\t"),
+        &[&lc3],
     );
     pl(nc_ + 60, &[]);
     let hu4 = rd(&hu);
