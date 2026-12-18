@@ -252,6 +252,12 @@ pub fn run(t: &mut Ctx) {
     t.w(&mc.join("office.conf"), format!("{}approvers={}\n", t.read(&mc.join("office.conf")), mc.join("roles").display()));
     t.env("KIT_TAB", "t5");
     let o2 = t.kit_in(&in2, &["mcp-task"]).text().to_string();
+    // (#641 action 56, t10v) the list named but gone: nothing sent, not even to a cell it would not name
+    let oc = t.read(&mc.join("office.conf"));
+    let kept: String = oc.lines().filter(|l| !l.starts_with("approvers=")).map(|l| format!("{l}\n")).collect();
+    t.w(&mc.join("office.conf"), format!("{kept}approvers={}\n", mc.join("roles-gone").display()));
+    let o3 = t.kit_in(&call(32, "send", "{\"task\": 2, \"to\": \"home/t3m\", \"text\": \"名單不見\"}"), &["mcp-task"]).text().to_string();
+    t.w(&mc.join("office.conf"), oc);
     t.unenv("KIT_TAB");
     let (c1, c2) = (kto(t, "t1", &["task", "show", "1"]).text().to_string(), kto(t, "t1", &["task", "show", "2"]).text().to_string());
     let rl = kto(t, "t1", &["recommend", "list"]).text().to_string();
@@ -296,8 +302,9 @@ pub fn run(t: &mut Ctx) {
         && r(&o2, 30).contains("不能傳給 root") && !lg.contains("給審查") && r(&o2, 31).contains("不能傳給 root") && !lg.contains("給資安")
         && r(&o2, 27).contains("太長") && !lg.contains("長長長")
         && r(&o2, 28).ends_with("\"isError\": false}}") && r(&o2, 29).contains("同一格") && !lg.contains("第三則")
-        && c2.contains("請看 第二行");
-    t.check("kit mcp-task send: hc send to an address only, on a card that asked it, the card and the mark first, one line, kept on the card; not to root's nor an approver's address, at most 2000 bytes, 2 to one cell in 10 minutes (#641, t10v)", ok, &[&o2, &lg, &c2]);
+        && c2.contains("請看 第二行")
+        && r(&o3, 32).contains("讀不到審查名單") && r(&o3, 32).ends_with("\"isError\": true}}") && !lg.contains("名單不見");
+    t.check("kit mcp-task send: hc send to an address only, on a card that asked it, the card and the mark first, one line, kept on the card; not to root's nor an approver's address, nothing while the approvers' list named can't be read, at most 2000 bytes, 2 to one cell in 10 minutes (#641, t10v)", ok, &[&o2, &lg, &c2]);
 
     // ---------- 0.32.42: --wait act:<card>#<action>; --wait review:<a file>; reviewer.backup=; a 要你按 whose only way is a page ----------
     let ea = t.dir().join("ev49");

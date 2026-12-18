@@ -216,6 +216,10 @@ impl Sh {
         let x = self.addr_here(a);
         !a.is_empty() && self.roles().iter().flatten().any(|r| r.role != b"server-root" && (r.tab == x || r.role == a))
     }
+    /// (#641 action 56, t10v) office.conf names an approvers' list that can't be read: who is review or security is unknown
+    pub(crate) fn roles_unread(&self) -> bool {
+        self.roles().is_none()
+    }
     /// (#583) A is a reviewer: the role's name, or a tab the approvers' list names reviewer
     pub(crate) fn is_reviewer(&self, a: &[u8]) -> bool {
         let x = self.addr_here(a);
