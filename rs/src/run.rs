@@ -1676,6 +1676,7 @@ pub(crate) fn follow_roles(conf: &Path) -> Vec<(B, B)> {
             crate::sync_hooks::pending_ask(b"relaunch", &cat(&["要你同意：重開 ".as_bytes(), &names.join("、".as_bytes()), "，才讀得到它的 agent 改了的規則".as_bytes()]));
         } else {
             crate::addrm::relaunch_put(&conf.join("relaunch.tsv"), &rows);
+            crate::relaunch::patrol(&sh); // (#633) the idle ones now, not at the next patrol
         }
     }
     out

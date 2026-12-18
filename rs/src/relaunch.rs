@@ -109,6 +109,7 @@ pub fn tab_main(a: &[B]) -> i32 {
     if now && std::fs::create_dir_all(dir(&sh)).and_then(|_| std::fs::write(now_path(&sh, t), cat(&[&pid, b"\n"]))).is_err() {
         return die("寫不了 relaunch/ 的記號");
     }
+    patrol(&sh); // (#633) idle (or --now) restarted there and then, not at the next patrol; held: the patrol tries again
     crate::sh::put(false, format!("kit：排了重開 {}{}\n", s(t), if now { "（現在：不等你離開那格、不等子 agent 做完；停在提示上、輸入框有字或有背景 shell 還是不動）" } else { "（閒著才重開）" }).as_bytes());
     0
 }

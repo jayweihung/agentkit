@@ -336,21 +336,24 @@ fn run_unix(t: &mut Ctx) {
     t.w(&conf.join("relaunch.tsv"), format!("n1\tclaude\trule x\t{}\n", npid["n1"]));
     let (_, l13) = patrol(t, 7400);
     let n1_13 = st(t, "n1");
+    t.w(&log, "");
     let o13 = t.kit(&["tab", "relaunch", "n1", "--now"]);
     let o13b = t.kit(&["tab", "relaunch", "n3", "--now"]);
     let o13c = t.kit(&["tab", "relaunch", "nx", "--now"]);
     let sj13 = t.kit_out(&["status", "--json", "--fields", "relaunch"]).text().to_string();
     let rl13 = t.read(conf.join("relaunch.tsv"));
+    let l13b = t.read(&log);
     let (_, l14) = patrol(t, 7400);
     t.check(
-        "relaunch: kit tab relaunch TAB --now: a subagent at work holds a restart, asked for now it goes once; words in the box hold it all the same, its asking kept; kit status --json says now (#492 actions 144, 145)",
+        "relaunch: kit tab relaunch TAB --now: a subagent at work holds a restart, asked for now it goes once, there and then (not at the next patrol, #633); words in the box hold it all the same, its asking kept for the patrol; kit status --json says now (#492 actions 144, 145)",
         exits(&l13, "n1") == 0 && n1_13.contains("子 agent")
             && o13.rc == 0 && o13b.rc == 0 && o13c.rc != 0
             && rl13.contains(&format!("n1\tclaude\trule x\t{}\n", npid["n1"])) && rl13.contains(&format!("n3\tclaude\tkit tab relaunch 排的\t{}\n", npid["n3"]))
-            && json(&sj13, "relaunch.0.now") == "true" && json(&sj13, "relaunch.1.now") == "true"
-            && exits(&l14, "n1") == 1 && typed(&l14, "n1") == 1 && st(t, "n1").split('\t').nth(5) == Some("ok") && !conf.join("relaunch/.now-n1").exists()
+            && json(&sj13, "relaunch.1.now") == "true"
+            && exits(&l13b, "n1") == 1 && typed(&l13b, "n1") == 1 && st(t, "n1").split('\t').nth(5) == Some("ok") && !conf.join("relaunch/.now-n1").exists()
+            && exits(&l13b, "n3") == 0 && exits(&l14, "n1") == 0
             && exits(&l14, "n3") == 0 && st(t, "n3").contains("輸入框有字") && conf.join("relaunch/.now-n3").exists(),
-        &[&l13, &n1_13, &o13, &o13b, &o13c, &sj13, &rl13, &l14, &st(t, "n1"), &st(t, "n3")],
+        &[&l13, &n1_13, &o13, &o13b, &o13c, &sj13, &rl13, &l13b, &l14, &st(t, "n1"), &st(t, "n3")],
     );
     for mut k in more {
         let _ = k.kill();

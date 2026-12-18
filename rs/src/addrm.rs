@@ -1154,6 +1154,7 @@ pub(crate) fn tell_after(json: bool, tell: bool, verb: &[u8], conf: &[u8], befor
             }
         } else if nrl != 0 {
             relaunch_put(&kc.conf.join("relaunch.tsv"), &rls);
+            crate::relaunch::patrol(&sh); // (#633) the idle ones now, not at the next patrol
         }
     }
     if json {
