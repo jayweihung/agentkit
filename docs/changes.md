@@ -6,6 +6,7 @@
 
 ## 下一版
 
+- **自己掉下來的 Claude 格，巡邏幫它接回（#492）**：Claude 自己結束（當掉、記憶體不夠被系統砍掉），分頁停在 shell、印著「Resume this session with: claude --resume …」卻沒人發現，以前要有人到那一格打 `kit tab resume`。現在 `kit office patrol` 看到 kit open 開的 Claude 格程式不在、前景是 shell、對話 6 小時內還有寫、最後不是 `/exit`，就替它打 `kit tab resume`；同一段對話只補一次，自動重開自己的那次照舊由它處理。root 的格（server-root，要 sudo 密碼）不打字，改掛一題「要你按：<機器>/<格> 的 root Claude 倒了」，那格起來了題目自己收掉。
 - **結論指定的那場會議（#492）**：`kit task meet N --close --meet K "結論"` 結論第 K 場（還開著才行）。以前 `--close` 只收最近開的那場，CI 某一步轉綠時，它為那一步開的會議如果後面還有別場，就一直掛著被巡邏催。
 - **別台的格不再顯示「kit 不能用」（#659）**：Mac 的 Herdr Kit 標籤要問每台 `kit api`、`kit status --json --since-hash …`，home、win-build 的 kit 把這兩個當成別台不能叫的指令擋掉，那幾台的格標籤一律紅字「kit 不能用」。現在這兩個（只讀）放行；`status` 後面再多別的旗標照舊擋。要那台的 kit 更新才好。
 - **要站長貼的指令，帶 `--by-hand` 也擋（#492）**：`kit pending add --by-hand … --step … --copy "<指令>"` 以前照樣掛上，站長得自己找終端機貼（12/19 有一題他貼到了 Windows 的 PowerShell）。現在指令一律派給那台的格在背景跑（`kit task act <卡> "跑：…" --agent <那台的格>`），要他同意就掛 `--choice` 或 `--sign` 的題；只有要他密碼的（含 `sudo`）或接到一格按提示的（`hc attach`）還能給他貼。

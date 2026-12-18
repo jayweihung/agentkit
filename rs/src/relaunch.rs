@@ -407,6 +407,7 @@ pub(crate) fn patrol(sh: &Sh) {
         return;
     }
     rescue(sh);
+    fallen(sh);
     let mut rs = rows(sh);
     if rs.is_empty() {
         return;
@@ -551,6 +552,70 @@ fn rescue(sh: &Sh) {
         let _ = c.status();
         (st.at, st.res, st.rwhy) = (now, b"doing".to_vec(), TYPED.as_bytes().to_vec());
         save(sh, &a, &st);
+    }
+}
+
+/// (#492) a Claude that ended on its own (a crash, the OOM killer) and left its tab at the shell, nobody noticing: a tab kit
+/// open started, its program gone, hc showing its shell in front, its conversation written to within 6 hours and not left
+/// with /exit, no try of this patrol's on it (rescue's): its conversation typed back (kit tab resume), once per conversation.
+/// Root's (server-root: sudo, its password) nothing typed: a question for jay, closed once its program is in front again
+fn fallen(sh: &Sh) {
+    use std::io::{Read, Seek, SeekFrom};
+    let Ok(rd) = std::fs::read_dir(sh.conf.join("tabs")) else { return };
+    let (now, ps) = (sh.now(), crate::sync_files::Paths::from_env());
+    let kit = |x: &[&[u8]]| {
+        let mut c = crate::hooks::kit_self();
+        c.args(x.iter().map(|v| p(v))).env("QUIET", "1").env_remove("HC_TERMINAL_ID").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+        let _ = c.status();
+    };
+    for e in rd.flatten() {
+        let a = e.file_name().into_encoded_bytes();
+        if crate::agents::tab_bad(&a).is_some() || sh.tab_get(&a, b"tool") != b"claude" {
+            continue;
+        }
+        let root = sh.root_cell(&a) || sh.tab_get(&a, b"agent") == b"server-root";
+        let (sid, pid) = (sh.tab_get(&a, b"session"), sh.tab_get(&a, b"pid"));
+        let full = cat(&[&sh.this_machine(), b"/", &a]);
+        let id = cat(&[b"fallen-", &full.iter().map(|&c| if c.is_ascii_alphanumeric() || b"._-".contains(&c) { c } else { b'-' }).collect::<B>()]);
+        let mk = dir(sh).join(format!(".fallen-{}", s(&a)));
+        if root && mk.is_file() {
+            if get(sh, &a).is_some_and(|g| g.live && !g.fname.is_empty() && !shell(&g.fname)) {
+                kit(&[b"pending", b"done", &id]);
+                let _ = std::fs::remove_file(&mk);
+            }
+            continue;
+        }
+        let key = if root { &pid } else { &sid };
+        if key.is_empty() || pid.is_empty() || crate::pending::alive(&pid) || fresh(&lock(sh, &a)) || std::fs::read(&mk).is_ok_and(|x| x.trim_ascii() == key.as_slice()) {
+            continue;
+        }
+        let st = load(sh, &a);
+        if st.at > 0 && now - st.at < 6 * HOUR {
+            continue;
+        }
+        // (root's conversation is not readable here)
+        if !root {
+            let Some(f) = crate::run::conv_file(&ps, &sid) else { continue };
+            let mt = f.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs() as i64);
+            // its last lines name /exit (Claude writes the command it was given): left on purpose
+            let (mut tail, x) = (Vec::new(), b"<command-name>/exit</command-name>");
+            let left = std::fs::File::open(&f).and_then(|mut h| { let n = h.metadata()?.len(); h.seek(SeekFrom::Start(n.saturating_sub(16384)))?; h.read_to_end(&mut tail) }).is_err()
+                || tail.windows(x.len()).any(|w| w == x);
+            if now - mt >= 6 * HOUR || left {
+                continue;
+            }
+        }
+        let Some(g) = get(sh, &a) else { continue };
+        if !g.live || !shell(&g.fname) || std::fs::create_dir_all(dir(sh)).and_then(|_| std::fs::write(&mk, cat(&[key, b"\n"]))).is_err() {
+            continue;
+        }
+        if !root {
+            kit(&[b"tab", b"resume", &a]);
+            continue;
+        }
+        let t = cat(&["要你按：".as_bytes(), &full, " 的 root Claude 倒了：到那格打 sudo root-claude（會問密碼）".as_bytes()]);
+        let at = cat(&[b"hc attach ", &full]); // (machine/tab: pasted on the Mac, a bare tab is the Mac's, #492 action 142)
+        kit(&[b"pending", b"add", b"--keep", b"--id", &id, &t, b"--no-task", "一格的 root Claude 自己結束了，不屬於哪張卡".as_bytes(), b"--by-hand", "要站長的 sudo 密碼".as_bytes(), b"--step", "在任一個終端機貼上這行，接到那一格".as_bytes(), b"--copy", &at, b"--step", "打這行，輸入密碼".as_bytes(), b"--copy", b"sudo root-claude", b"--step", "按 Ctrl+\\ 離開；那格起來了這題會自己收掉".as_bytes()]);
     }
 }
 

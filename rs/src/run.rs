@@ -1394,7 +1394,7 @@ fn other_account(conf: &Path, tab: Option<(&crate::sh::Sh, &[u8])>, f: &Path) ->
     }
 }
 /// conversation ID's file, in whichever of Claude's project folders has it
-fn conv_file(ps: &crate::sync_files::Paths, id: &[u8]) -> Option<PathBuf> {
+pub(crate) fn conv_file(ps: &crate::sync_files::Paths, id: &[u8]) -> Option<PathBuf> {
     let name = p(&cat(&[id, b".jsonl"]));
     std::fs::read_dir(p(&ps.claude_dir).join("projects")).ok()?.flatten().map(|e| e.path().join(&name)).find(|f| f.is_file())
 }

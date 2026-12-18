@@ -424,6 +424,32 @@ fn run_unix(t: &mut Ctx) {
         exits(&l18, "lw1") == 1 && !hs.join("dies-lw1").exists() && typed(&l18, "lw1") == 1 && st(t, "lw1").split('\t').nth(5) == Some("ok"),
         &[&l18, &st(t, "lw1")],
     );
+    // (#492) a Claude that ended on its own (crash, OOM), its tab at the shell, no try of the patrol's on it: typed back once
+    // (f1); one left with /exit (f2): not; the next patrol, f1 at its shell again with the same conversation: not again
+    for (n, last) in [("f1", r#"{"type":"user","message":{"content":"go on"}}"#), ("f2", r#"{"type":"user","message":{"content":"<command-name>/exit</command-name>"}}"#)] {
+        let (dead, id) = (gone(), format!("0000000{}-1111-2222-3333-444455556666", if n == "f1" { "a" } else { "b" }));
+        t.w(&conf.join(format!("tabs/{n}/tab.tsv")), format!("tool\tclaude\ndir\t/nonexistent/{n}\nsession\t{id}\npid\t{dead}\n"));
+        t.w(t.home().join(format!(".claude/projects/-x/{id}.jsonl")), format!("{{}}\n{last}\n"));
+        t.w(hs.join(format!("get-{n}")), get("idle", dead, "bash", "/x"));
+        t.w(hs.join(format!("res-get-{n}")), get("idle", dead + 100000, "claude", "/x"));
+    }
+    // f3: root's (server-root, under sudo): nothing typed, a question for jay, closed once its Claude is in front again
+    let dead = gone();
+    t.w(&conf.join("tabs/f3/tab.tsv"), format!("agent\tserver-root\ntool\tclaude\npid\t{dead}\n"));
+    t.w(hs.join("get-f3"), get("idle", dead, "bash", "/x"));
+    let (_, l19) = patrol(t, 7800);
+    let p19 = t.kit(&["pending"]);
+    t.w(hs.join("get-f1"), get("idle", 1, "bash", "/x"));
+    let (_, l20) = patrol(t, 7900);
+    t.w(hs.join("get-f3"), get("idle", dead + 100000, "claude", "/x"));
+    let _ = patrol(t, 8000);
+    let p21 = t.kit(&["pending"]);
+    t.check(
+        "relaunch: a Claude that ended on its own (its tab at the shell): typed back once; one left with /exit not; not again for the same conversation; root's: nothing typed, a question for jay, closed when it is back (#492)",
+        typed(&l19, "f1") == 1 && typed(&l19, "f2") == 0 && typed(&l20, "f1") == 0 && typed(&l20, "f2") == 0
+            && !l19.contains("--force f3") && p19.has("hm/f3 的 root Claude 倒了") && !p21.has("hm/f3 的 root Claude 倒了"),
+        &[&l19, &l20, &p19, &p21],
+    );
     for mut k in more {
         let _ = k.kill();
         let _ = k.wait();
