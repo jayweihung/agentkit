@@ -862,7 +862,7 @@ pub fn run(t: &mut Ctx) {
             && pd.join(".answered/dq1").is_file()
             && pd.join(".answered/ck1").is_file()
             && sr.join("notes/stuck/howto-h1").is_file()
-            && pd.join("stuck-t9").is_file()
+            && pd.join("stuck-rsm-t9").is_file()
             && pd.join("limit").is_file()
             && grep(&c3, "	give	.*|qa$")
             && nonempty(&sr.join("notes/stuck/review-moved")),

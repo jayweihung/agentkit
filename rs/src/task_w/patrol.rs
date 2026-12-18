@@ -1203,11 +1203,15 @@ fn start_stuck(r: &mut Run, ls: &[u8]) -> i32 {
         return 0;
     }
     let mut nw = B::new();
+    let m = r.sh.this_machine();
     for l in lines(&all) {
         let f: Vec<&[u8]> = l.splitn(5, |&c| c == b'\t').collect();
         // (#589 12/18) a prompt mid-talk (a permission to allow) too, after KIT_PROMPT_MIN: t6q5 waited 5 hours on one nobody saw
         let k = if fd(&f, 4) == b"0" || msg_trust(&r.sh.hc(&[b"get", fd(&f, 0), b"--json"]).1) { "t" } else { "p" };
-        nw.extend_from_slice(&bb!(fd(&f, 0), "\t", fd(&f, 1), "\t", fd(&f, 2), "\t", fd(&f, 3), "\t", k, "\n"));
+        // (#492 action 142) a cell here by its machine too (home/t2, not t2): the machine's own patrol and another's that lists it
+        // ask one question (prompt-home-t2), and hc attach there reaches it from any machine
+        let a = if fd(&f, 0).contains(&b'/') || fd(&f, 0).is_empty() { fd(&f, 0).to_vec() } else { bb!(m, "/", fd(&f, 0)) };
+        nw.extend_from_slice(&bb!(a, "\t", fd(&f, 1), "\t", fd(&f, 2), "\t", fd(&f, 3), "\t", k, "\n"));
     }
     let _ = std::fs::write(d.join(".now"), &nw);
     let (smin, pmin) = (num_env("KIT_STUCK_MIN", 3), num_env("KIT_PROMPT_MIN", 10));

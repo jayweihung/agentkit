@@ -505,6 +505,12 @@ fn pure_wait(t: &[u8], w: &[u8], id: &[u8]) -> bool {
             }
         }
         s = s.replace("：通過就收卡", "就收卡").replace("，通過就收卡", "就收卡").replace("通過就收卡", "就收卡");
+        // (#492 action 141) the card's own 驗收 (accept-N, kit's name for it): the action waiting for it is that 驗收, done once
+        // 通過, whatever else its words say (「驗收（accept-599）過了就收電腦這段，手機等 t56k 行動 3、5」 was moved to a new card
+        // the taker then had to close too); one with something to do after 通過 (…後…) still moved
+        if id.starts_with(b"accept-") && !s.contains('後') {
+            return true;
+        }
         // (#423) the action that hung this question (「…掛驗收給站長（--default 通過）」): hung and answered; nothing after it
         if let Some(i) = s.rfind("掛驗收") {
             let mut d = 0;
@@ -918,6 +924,13 @@ mod t {
             ("掛驗收給站長，過了再發版", "ask:v1", false), ("v1 答了：通過就推 tag；要改就派 t6f", "ask:v1", false),
         ] {
             assert_eq!(pure_wait(t.as_bytes(), w.as_bytes(), b"v1"), done, "{t} {w}");
+        }
+        // (#492 action 141) waiting for the card's own accept-N: done, unless something comes after 通過
+        for (t, w, done) in [
+            ("驗收（accept-599，24 小時沒回照預設通過）過了就收電腦這段，手機等 t56k 行動 3、5", "ask:accept-599", true),
+            ("驗收通過後：合 main", "ask:accept-599", false), ("等站長驗收，過了就合 main", "ask:accept-598", false),
+        ] {
+            assert_eq!(pure_wait(t.as_bytes(), w.as_bytes(), b"accept-599"), done, "{t} {w}");
         }
         assert!(card_done(b"1\tdone\ta\tb\tc\t\n") && !card_done(b"1\tdone\ta\tb\tc\t\n2\tset\ta\tb\tdoing\tstate\n"));
         assert_eq!(cut200(&[b'a'; 300]).len(), 200);
