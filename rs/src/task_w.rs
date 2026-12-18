@@ -554,6 +554,8 @@ pub struct Run<'a> {
     wkey: B,
     weta: Option<i64>,
     wnext: bool,
+    /// (#492) a bare time:HH:MM more than 12 hours away: its hours (12/19 a UTC time from a GitHub log read as Taipei's, 15 hours)
+    wfar: i64,
     wsay: B,
     wtab: B,
     wok: bool,
@@ -1620,6 +1622,7 @@ impl<'a> Run<'a> {
             wkey: B::new(),
             weta: None,
             wnext: false,
+            wfar: 0,
             wsay: B::new(),
             wtab: B::new(),
             wok: false,
@@ -5547,6 +5550,9 @@ impl<'a> Run<'a> {
                         None if k <= s0 => k += 86400,
                         None => {}
                     }
+                    if d.is_none() && k - s0 > 12 * 3600 {
+                        self.wfar = (k - s0) / 3600;
+                    }
                     self.wkey = n(k);
                 } else if let (None, Some((y, mo, da, h, mi))) = (d, Self::ymd(x)) {
                     let y = if y < 0 { n10(date(&["+%Y"]).unwrap_or_default().as_bytes()) } else { y };
@@ -5628,6 +5634,9 @@ impl<'a> Run<'a> {
         let now = self.sh.now();
         let dl: B = if self.wkind == b"time" {
             self.wsay = "，到了就叫醒".into();
+            if self.wfar > 0 {
+                self.wsay = bb!(self.wsay, "；那是 ", n(self.wfar), " 小時後：時間若是照 UTC 看的（GitHub 的 log），台灣要 +8");
+            }
             self.wkey.clone()
         } else if let Some(e) = self.weta {
             self.wsay = bb!("，預計 ", n(e), " 分鐘內");

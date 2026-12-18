@@ -157,6 +157,23 @@ pub fn run(t: &mut Ctx) {
             && o2.text() == "任務 #2 記下行動 #5：再等（等 time:12/31 08:00，到了就叫醒）",
         &[&o1, &o2],
     );
+    // (#492) a bare HH:MM 15 hours away (12/19: a GitHub log's UTC 20:19 read as Taipei's, an urgent card waiting 15 hours): said;
+    // one an hour away, and 明天 HH:MM, not
+    let hm = t.run("date", &["+%H %M"]).text().split_whitespace().map(|v| v.parse::<i64>().unwrap_or(0)).fold(0, |a, v| a * 60 + v);
+    let at = |m: i64| format!("{:02}:{:02}", (hm + m) % 1440 / 60, (hm + m) % 60);
+    let far = t.kit(&["task", "act", "2", "遠", "--wait", &format!("time:{}", at(15 * 60 + 2))]);
+    let near = t.kit(&["task", "act", "2", "近", "--wait", &format!("time:{}", at(62))]);
+    let tm = t.kit(&["task", "act", "2", "明天", "--wait", &format!("time:明天 {}", at(15 * 60 + 2))]);
+    t.check(
+        "task act --wait time:HH:MM over 12 hours away: the hours said with a word on UTC; an hour away or 明天 HH:MM: not (#492)",
+        far.rc == 0
+            && far.text().ends_with("，到了就叫醒；那是 15 小時後：時間若是照 UTC 看的（GitHub 的 log），台灣要 +8）")
+            && near.rc == 0
+            && !near.has("小時後")
+            && tm.rc == 0
+            && !tm.has("小時後"),
+        &[&far, &near, &tm],
+    );
 
     // ---------- a wait changed: the old wake still queued dropped, also in the tab that wrote it (no --agent: whom it wakes; t1cy #77) ----------
     t.hc_on();
