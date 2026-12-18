@@ -139,6 +139,20 @@ pub fn run(t: &mut Ctx) {
         &[&m],
     );
     let _ = std::fs::remove_dir_all(&tmp);
+    t.check("run with built-ins in tools.only: no dontAsk (they would run with no prompt)", !l.contains(&"dontAsk"), &[&o]);
+    // (#641) all MCP tools in tools.only: the role's other MCP tools are denied, not only the listed ones kept
+    let af = tp.join("agents/gerrit.md");
+    let a0 = t.read(&af);
+    t.w(&af, a0.replace("only: [Read, Grep, Glob]", "only: [mcp__gerrit__get_change]"));
+    let o = t.kit(&["run", "gerrit"]);
+    let (l, tmp) = (lines(&o), tmp_of(&o));
+    t.check(
+        "run with only MCP tools in tools.only: dontAsk, allowed = the list + the server's login",
+        l.windows(2).any(|w| w == ["--permission-mode", "dontAsk"]) && l.contains(&"--allowedTools=mcp__gerrit__get_change,mcp__gerrit__authenticate,mcp__gerrit__complete_authentication"),
+        &[&o],
+    );
+    let _ = std::fs::remove_dir_all(&tmp);
+    t.w(&af, a0);
     // (#570) --disallowedTools takes several values: as its own argument it eats kit run's prompt after it
     let o = t.kit(&["run", "gerrit", "say hi"]);
     let (l, tmp) = (lines(&o), tmp_of(&o));

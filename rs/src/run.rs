@@ -467,6 +467,15 @@ fn launch_args(tool: &str, out: &[u8], skdir: &[u8], l: &L, conf: &Path, lib: &P
                 if !l.mcp.iter().any(|(n, _)| n == b"easel") {
                     la.push(b"--disallowedTools=mcp__easel".to_vec());
                 }
+                // (#641) --tools leaves every tool of the role's MCP servers: dontAsk denies what --allowedTools doesn't name.
+                // shortcut: only when the list is all MCP tools; built-ins (WebFetch…) would then run with no prompt, so those roles keep tools.deny
+                if l.only.split(|c| *c == b',').all(|t| t.starts_with(b"mcp__")) {
+                    let mut al = cat(&[b"--allowedTools=", &l.only]);
+                    for (n, _) in &l.mcp {
+                        al.extend(cat(&[b",mcp__", n, b"__authenticate,mcp__", n, b"__complete_authentication"]));
+                    }
+                    la.extend([b"--permission-mode".to_vec(), b"dontAsk".to_vec(), al]);
+                }
             }
             // (#570, t7bb) one argument: --disallowedTools takes several, so "--disallowedTools x" would eat kit run's prompt after it
             for d in l.deny.iter().filter(|d| !d.is_empty()) {

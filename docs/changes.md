@@ -6,6 +6,7 @@
 
 ## 下一版
 
+- **角色的工具白名單只列 MCP 工具時，同一個伺服器的其他工具也擋（#641）**：`tools.only` 交給 Claude 的 `--tools` 只篩內建工具，角色用的 MCP 伺服器每一支工具都還叫得到，以前要在 `tools.deny` 逐一列，伺服器加了新工具就漏。現在白名單全是 MCP 工具時，`kit run`／`kit open` 加 `--permission-mode dontAsk` 和 `--allowedTools`（白名單加上各伺服器的登入工具），沒列的直接拒。白名單裡有內建工具（WebFetch 這類）的角色照舊，因為那樣內建工具會變成不問就跑。
 - **來源資料夾停在已合進的分支上，`kit sync` 自己切回（#492）**：kit 同步用的來源資料夾（`~/agentkit/<來源>`）被切到別的分支、那分支又已經合進預設分支時，以前每次 `kit sync` 都只說「沒辦法更新」，那台的角色檔、規則一直是舊的（12/19 有一台就這樣）。現在資料夾沒有改過的檔、那分支已經在預設分支裡，就切回預設分支再更新，並說一句；有東西會丟的情況照舊不動、說原因。
 - **自己掉下來的 Claude 格，巡邏幫它接回（#492）**：Claude 自己結束（當掉、記憶體不夠被系統砍掉），分頁停在 shell、印著「Resume this session with: claude --resume …」卻沒人發現，以前要有人到那一格打 `kit tab resume`。現在 `kit office patrol` 看到 kit open 開的 Claude 格程式不在、前景是 shell、對話 6 小時內還有寫、最後不是 `/exit`，就替它打 `kit tab resume`；同一段對話只補一次，自動重開自己的那次照舊由它處理。root 的格（server-root，要 sudo 密碼）不打字，改掛一題「要你按：<機器>/<格> 的 root Claude 倒了」，那格起來了題目自己收掉。
 - **等的時間在 12 小時後，會提醒是不是看錯時區（#492）**：`kit task act … --wait time:HH:MM` 只寫時間、而那是 12 小時以後，kit 照常排，但說一句「那是 N 小時後：時間若是照 UTC 看的（GitHub 的 log），台灣要 +8」。12/19 有一格把 GitHub log 的 UTC 時間當台灣時間寫，多等了 15 小時。
