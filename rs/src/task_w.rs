@@ -4405,9 +4405,10 @@ impl<'a> Run<'a> {
         }
         let (tpf, tpfull) = if drop { self.task_text(&self.pf, PEND_MAX, true)? } else { self.task_proof()? };
         if far_tab(&self.htab) {
-            // another machine's tab: only an action given to it
+            // another machine's tab: only an action given to it, or one it wrote (#583: home/t1d closes those of the web
+            // template tabs it opened, which have no kit of their own)
             let d = self.data();
-            let (mut c, mut o) = (0, B::new());
+            let (mut c, mut o, mut by) = (0, B::new(), B::new());
             for l in lines(&d) {
                 let (f, ok) = fields(l);
                 if !ok {
@@ -4417,6 +4418,7 @@ impl<'a> Run<'a> {
                 if f[1] == b"act" {
                     c += 1;
                     if c == k {
+                        by = f[3].to_vec();
                         o = after_bar(e).to_vec();
                         if o.is_empty() {
                             o = f[3].to_vec();
@@ -4430,8 +4432,9 @@ impl<'a> Run<'a> {
                     }
                 }
             }
-            if !(!o.is_empty() && (o == self.htab || o == last_part(&self.htab) || (!self.hagent.is_empty() && o == self.hagent))) {
-                return die("usage", bb!("別台的格只能標派給自己的行動：行動 #", n(k), " 是 ", if o.is_empty() { "沒指定給誰".as_bytes().to_vec() } else { o }, " 的"));
+            let me = |x: &[u8]| !x.is_empty() && (x == self.htab || x == last_part(&self.htab) || (!self.hagent.is_empty() && x == self.hagent));
+            if !me(&o) && !me(&by) {
+                return die("usage", bb!("別台的格只能標派給自己、或自己開的行動：行動 #", n(k), " 是 ", if o.is_empty() { "沒指定給誰".as_bytes().to_vec() } else { o }, " 的"));
             }
         }
         // (#275) a reviewer's 「<sha> 給過」 in --proof: the same as said on the card (review_met); a file's earlier sent version,

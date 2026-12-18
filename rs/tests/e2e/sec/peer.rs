@@ -149,6 +149,17 @@ pub fn run(t: &mut Ctx) {
     let e1 = t.kit(&["event", "ci", &"cd".repeat(20), "ok", "--task", &cn, "--action", "1"]);
     let e2 = t.kit(&["task", "show", &cn]);
     t.check("HC_PEER: event ci ok --task --action does not mark an action not its tab's done", e0.rc == 0 && e2.text().lines().any(|l| l.contains("這台的事") && !l.contains("做完了")), &[&e0, &e1, &e2]);
+    // (#583) an action this far tab wrote for another tab (a web template with no kit): it may mark it done; one it did not
+    // write, given to someone else: not
+    let o1 = t.kit(&["task", "act", &cn, "替範本格開的", "--agent", "far1/t9"]);
+    let no = t.kit(&["task", "act", &cn, "1", "done", "--proof", "看了 #1"]);
+    let yes = t.kit(&["task", "act", &cn, "4", "done", "--proof", "範本格交了 #4"]);
+    let e3 = t.kit(&["task", "show", &cn]);
+    t.check(
+        "HC_PEER: an action this far tab wrote (given to far1/t9) marked done by it; one it did not write still refused (#583)",
+        o1.rc == 0 && no.rc == 1 && no.has("別台的格只能標派給自己、或自己開的行動") && yes.rc == 0 && e3.text().lines().any(|l| l.contains("替範本格開的") && l.contains("做完了")),
+        &[&o1, &no, &yes, &e3],
+    );
     // (#150, t10v) ci_from=home here: event ci／deploy from far1 refused, event pr still taken; far1 listed: taken
     t.w(&pc.join("office.conf"), "machine=cards1\ntasks=cards1\nci_from=home, far9\n");
     let c1 = t.kit(&["event", "ci", &"cd".repeat(20), "ok"]);
