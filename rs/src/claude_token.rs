@@ -4,7 +4,7 @@
 //! aliases; default home; "-": none). kit open gives the slot in use (claude-token/current, a number only) to Claude as
 //! CLAUDE_CODE_OAUTH_TOKEN in its environment alone (never argv, run/, tab.tsv, relaunch.tsv, a log; root's cells none). The
 //! patrol moves to the next slot when a cell on the one in use shows Claude's usage limit, and the tabs on it are restarted
-//! (relaunch.tsv: the same conversation when its account is known the same, else a new one); it asks for a new one 80 days after setup. A token is never printed: its sha256's
+//! (relaunch.tsv: the same conversation when its account is known the same, else carried on with --fork-session); it asks for a new one 80 days after setup. A token is never printed: its sha256's
 //! first 8 hex alone. kit itself drops the variable at its start (main.rs), so nothing kit runs (hc, ssh, git) carries it.
 use crate::sh::{cat, p, put, Sh, B};
 use std::path::{Path, PathBuf};

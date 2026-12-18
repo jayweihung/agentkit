@@ -252,9 +252,9 @@ pub fn run(t: &mut Ctx) {
     let o2 = t.kit(&["open", "claude", "--tab", "t1", "--", "--resume", u2]);
     let a2 = t.read(fb.join("args"));
     t.check(
-        "claude-token: --resume of a conversation opened on another login (the /login; slot 2 now): a new one, the old file said; the same slot: resumed though .claude.json says another account",
-        o1.rc == 7 && !a1.contains("--resume") && !a1.contains(u1) && o1.has("另一份 Claude 登入") && o1.has(&format!("-ct/{u1}.jsonl"))
-            && o2.rc == 7 && a2.contains(&format!("--resume\n{u2}\n")) && !o2.has("改開新對話"),
+        "claude-token: --resume of a conversation opened on another login (the /login; slot 2 now): --fork-session, the old file said; the same slot: resumed though .claude.json says another account",
+        o1.rc == 7 && a1.contains(&format!("--resume\n{u1}\n")) && a1.contains("--fork-session\n") && o1.has("另一份 Claude 登入") && o1.has(&format!("-ct/{u1}.jsonl"))
+            && o2.rc == 7 && a2.contains(&format!("--resume\n{u2}\n")) && !a2.contains("--fork-session"),
         &[&o1, &a1, &o2, &a2],
     );
     conv(t, u3, "acct-two"); // opened on the /login as acct-two: slot 2's account, learned from u2

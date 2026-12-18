@@ -827,7 +827,8 @@ fn home_dir(t: &mut Ctx, tb: &Path, p: &str) {
         o10.rc == 0 && trusted(t, &a1),
         &[&o10, &t.read(&cj)],
     );
-    // (#436) back to a conversation another account had (session-owner): a new one, said; the same account: back as asked
+    // (#436, #601 action 28) back to a conversation another account had (session-owner): carried on with --fork-session (a new id,
+    // not stopped at "This session belongs to another account"), said; the same account: back as asked
     let pj = h.join(".claude/projects").join(sl(&a1).chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect::<String>());
     let _ = std::fs::create_dir_all(&pj);
     t.w(&cj, "{\"oauthAccount\":{\"accountUuid\":\"acct-now\"}}\n");
@@ -838,25 +839,25 @@ fn home_dir(t: &mut Ctx, tb: &Path, p: &str) {
     own(t, "acct-now");
     let c3 = dry(t, &["open", "claude", "--tab", "hm1", "--", "-r", "s7"]);
     t.check(
-        &format!("{p}kit open claude --continue/--resume ID of another account's conversation (#436): a new one, said; the same account: resumed"),
-        c1.rc == 0 && !c1.has("--continue") && c1.has("另一個帳號")
-            && c2.rc == 0 && !c2.has("--resume") && !line(c2.text(), "s7") && c2.has("--model")
-            && c3.rc == 0 && line(c3.text(), "-r") && line(c3.text(), "s7") && !c3.has("另一個帳號"),
+        &format!("{p}kit open claude --continue/--resume ID of another account's conversation (#436, #601): --fork-session added, said; the same account: resumed"),
+        c1.rc == 0 && line(c1.text(), "--continue") && line(c1.text(), "--fork-session") && c1.has("另一個帳號")
+            && c2.rc == 0 && line(c2.text(), "--resume") && line(c2.text(), "s7") && line(c2.text(), "--fork-session") && c2.has("--model")
+            && c3.rc == 0 && line(c3.text(), "-r") && line(c3.text(), "s7") && !c3.has("另一個帳號") && !c3.has("--fork-session"),
         &[&c1, &c2, &c3],
     );
     // (#589) a --resume ID no folder of Claude's has (a tab that never talked): a new one, said
     let c5 = dry(t, &["open", "claude", "--tab", "hm1", "--", "--resume", "9e0f3c1a-77b2-4d0e-9a5b-0c1d2e3f4a5b"]);
     // a name or search word (--resume takes those too): passed on as it is
     let c6 = dry(t, &["open", "claude", "--tab", "hm1", "--", "--resume", "s9"]);
-    // (#492) saved under another folder (the tab's folder changed), another account's: a new one, said (relaunch's resume_goes_fresh asks the same)
+    // (#492) saved under another folder (the tab's folder changed), another account's: --fork-session, said (relaunch's resume_goes_fresh asks the same)
     let u7 = "7a0f3c1a-77b2-4d0e-9a5b-0c1d2e3f4a5b";
     t.w(h.join(".claude").join("projects").join("-elsewhere").join(format!("{u7}.jsonl")), "{\"type\":\"session-owner\",\"accountUuid\":\"acct-old\",\"sessionId\":\"x\"}\n");
     let c7 = dry(t, &["open", "claude", "--tab", "hm1", "--", "--resume", u7]);
     t.check(
-        &format!("{p}kit open claude --resume ID saved nowhere (#589): a new conversation, said (not Claude's \"No conversation found\"); a name: passed on; saved in another folder as another account's (#492): a new one"),
+        &format!("{p}kit open claude --resume ID saved nowhere (#589): a new conversation, said (not Claude's \"No conversation found\"); a name: passed on; saved in another folder as another account's (#492): --fork-session"),
         c5.rc == 0 && !c5.has("--resume") && !c5.has("9e0f3c1a") && c5.has("沒有存下來") && !c3.has("沒有存下來")
             && c6.rc == 0 && line(c6.text(), "--resume") && line(c6.text(), "s9") && !c6.has("沒有存下來")
-            && c7.rc == 0 && !c7.has("--resume") && c7.has("另一個帳號") && c7.has("-elsewhere"),
+            && c7.rc == 0 && line(c7.text(), u7) && line(c7.text(), "--fork-session") && c7.has("另一個帳號") && c7.has("-elsewhere"),
         &[&c5, &c6, &c7],
     );
     // kit open without --tab, in a folder named in Chinese and 𝄞 (two UTF-16 units): Claude's folder a - for each unit, as Claude names it
@@ -869,8 +870,8 @@ fn home_dir(t: &mut Ctx, tb: &Path, p: &str) {
     let c4 = dry(t, &["open", "claude", "--", "--resume", "s8"]);
     t.cd(&h);
     t.check(
-        &format!("{p}kit open claude --resume ID in a folder named in Chinese (#436): Claude's folder found (a - per UTF-16 unit), another account's: a new one"),
-        c4.rc == 0 && !c4.has("--resume") && c4.has("另一個帳號"),
+        &format!("{p}kit open claude --resume ID in a folder named in Chinese (#436): Claude's folder found (a - per UTF-16 unit), another account's: --fork-session"),
+        c4.rc == 0 && line(c4.text(), "s8") && line(c4.text(), "--fork-session") && c4.has("另一個帳號"),
         &[&c4],
     );
     let _ = std::fs::remove_dir_all(&zh);

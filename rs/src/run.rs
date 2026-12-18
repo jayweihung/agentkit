@@ -1346,9 +1346,15 @@ fn fresh_if_other(tool: &str, here: &[u8], rest: &[B], conf: &Path, tab: Option<
         }
     }
     match f.as_ref().and_then(|f| other_account(conf, tab, f).map(|w| (f, w))) {
+        // (#601 action 28) --fork-session: the same conversation carried on under a new id of this login's, not stopped at
+        // "This session belongs to another account" (jay 12/18: 「換帳號他還記得之前的狀態」)
         Some((f, why)) => {
-            put(true, &cat(&["kit：要接回的 Claude 對話".as_bytes(), why.as_bytes(), "，接回去會停在要人按的提示：改開新對話（舊的在 ".as_bytes(), &pb(f), "）\n".as_bytes()]));
-            rest.iter().zip(drop).filter(|(_, d)| !d).map(|(x, _)| x.clone()).collect()
+            put(true, &cat(&["kit：要接回的 Claude 對話".as_bytes(), why.as_bytes(), "：帶著原對話開一個新編號接著（--fork-session；舊的在 ".as_bytes(), &pb(f), "）\n".as_bytes()]));
+            let mut v = rest.to_vec();
+            if !v.iter().any(|x| x == b"--fork-session") {
+                v.push(b"--fork-session".to_vec());
+            }
+            v
         }
         None => rest.to_vec(),
     }
@@ -1399,8 +1405,8 @@ fn owner_of(d: &[u8]) -> Option<B> {
         Some(l[s..].split(|&c| c == b'"').next()?.to_vec())
     })
 }
-/// (#492 action 135) kit open claude --resume ID in tab A starts a new conversation instead (fresh_if_other): ID saved in no
-/// folder of Claude's (a tab that never talked), or another account's (other_account)
+/// (#492 action 135, #601 action 28) kit open claude --resume ID in tab A does not resume ID as it is (fresh_if_other): ID saved
+/// in no folder of Claude's (a tab that never talked: a new one), or another account's (other_account: --fork-session, a new id)
 pub(crate) fn resume_goes_fresh(sh: &crate::sh::Sh, a: &[u8], id: &[u8]) -> bool {
     let ps = crate::sync_files::Paths::from_env();
     if std::fs::read_dir(p(&ps.claude_dir).join("projects")).is_err() {
