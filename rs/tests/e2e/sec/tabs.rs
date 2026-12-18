@@ -620,6 +620,25 @@ pub fn run(t: &mut Ctx) {
             && t.read(&rlf).lines().any(|l| l == format!("r5\tclaude\tagent role485 的規則\t{me}")),
         &[&z4, &z5, &t.read(&rlf), &am4, &format!("relaunch.tsv after the title change: {rl4:?}")],
     );
+    // (#585) an MCP the agent lists whose file changed (oauth_port added): queued, the tab's copy the new one; same file
+    // again: not
+    t.w(&s.join("mcp").join("m585.yaml"), "type: http\nurl: https://m.example.com/mcp\n");
+    t.w(&s.join("agents").join("role485.md"), "---\nname: role485\ntitle: 角色\ndescription: r\nrules: [r485a]\nmcp: [m585]\n---\nrole 2\n");
+    let z6 = t.kit(&["sync"]);
+    let _ = std::fs::remove_file(&rlf);
+    t.w(&s.join("mcp").join("m585.yaml"), "type: http\nurl: https://m.example.com/mcp\noauth_port: 33403\n");
+    let z7 = t.kit(&["sync"]);
+    let rl7 = rlf.is_file().then(|| t.read(&rlf));
+    let _ = std::fs::remove_file(&rlf);
+    let z8 = t.kit(&["sync"]);
+    t.check(
+        &format!("{tag}: kit sync: an MCP the agent lists changed (its file, not its name): the tab's copy follows, queued to start again; again: not (#585)"),
+        z6.rc == 0 && z7.rc == 0 && z7.has("分頁 r5 照它的 agent 更新了：mcp:m585")
+            && t.read(&tb.join("r5").join("mcp").join("m585.yaml")).contains("oauth_port: 33403")
+            && rl7.as_deref().is_some_and(|x| x.lines().any(|l| l == format!("r5\tclaude\tagent role485 的規則\t{me}")))
+            && z8.rc == 0 && !z8.has("照它的 agent 更新了") && !rlf.is_file(),
+        &[&z6, &z7, &z8, &format!("relaunch.tsv after the MCP change: {rl7:?}")],
+    );
     t.kit(&["tab", "rm", "r1", "r2", "r3", "r4", "r5"]);
     t.cd(t.dir());
 }

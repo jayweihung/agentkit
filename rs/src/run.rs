@@ -1515,11 +1515,23 @@ fn tab_follow(ck: &mut Ck, conf: &Path, t: &[u8], ag: &Agent) -> Option<Vec<B>> 
             changed.push(cat(&[kd, b":", n]));
         }
     }
+    // (#585 12/18) an MCP the tab had whose file changed (oauth_port added): Claude reads it only when started, so it too
+    // is a change (t2m kept its 01:43 mcp.json and the login could not come back)
+    let mcp_now = |n: &[u8]| -> B {
+        let pre = cat(&[n, b"."]);
+        let mut v: Vec<(B, B)> = std::fs::read_dir(p(&crate::sh::join(t, b"mcp")))
+            .map(|rd| rd.flatten().filter(|e| e.file_name().as_encoded_bytes().starts_with(&pre)).map(|e| (e.file_name().into_encoded_bytes(), std::fs::read(e.path()).unwrap_or_default())).collect())
+            .unwrap_or_default();
+        v.sort();
+        v.into_iter().flat_map(|(a, b)| [a, b]).collect::<Vec<B>>().concat()
+    };
     let mut items = B::new();
     for (kd, n) in &want {
+        let before = (*kd == b"mcp").then(|| mcp_now(n));
         if crate::addrm::tab_copy(ck, conf, t, kd, n) {
             items.extend_from_slice(&cat(&[b"\nitem\t", kd, b"\t", n, b"\tagent"]));
-            if !had.iter().any(|(k2, n2, f2)| k2.as_slice() == *kd && n2 == *n && f2 == b"agent") {
+            let had_it = had.iter().any(|(k2, n2, f2)| k2.as_slice() == *kd && n2 == *n && f2 == b"agent");
+            if !had_it || before.is_some_and(|b| b != mcp_now(n)) {
                 changed.push(cat(&[kd, b":", n]));
             }
         }
