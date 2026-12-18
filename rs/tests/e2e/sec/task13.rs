@@ -317,6 +317,41 @@ pub fn run(t: &mut Ctx) {
         &[&format!("{p4} {p6}"), &ev, &p5, &st, &st2, &le, &t.read(&x.card(&e))],
     );
 
+    // #641 --fresh: each round /clear typed to the owner's Claude before it is woken; working: not cut off, a line on the card
+    let fb = at(t, "t7", &["task", "act", &e, "巡一次", "--fresh"]);
+    let r3 = at(t, "t7", &["task", "act", &e, "總管醒來", "--every", "on:fresh-x", "--fresh", "--agent", "t8"]);
+    let ls = t.task_dir().join("fakehc/ls.json");
+    t.w(&ls, "{\"terminals\":[{\"address\":\"t8\",\"agent\":\"claude-code\",\"status\":\"idle\"}]}\n");
+    x.log_clear();
+    t.hc_on();
+    t.kit(&["event", "on", "build-x", "done"]);
+    t.kit(&["event", "on", "fresh-x", "done"]);
+    let fl = t.hc_log();
+    t.w(&ls, "{\"terminals\":[{\"address\":\"t8\",\"agent\":\"claude-code\",\"status\":\"working\"}]}\n");
+    x.log_clear();
+    t.kit(&["event", "on", "fresh-x", "done"]);
+    let fw = t.hc_log();
+    t.hc_off();
+    let _ = std::fs::remove_file(&ls);
+    let cl = fl.iter().position(|l| l == "send t8 /clear");
+    let wk = fl.iter().position(|l| l.contains(" t8 ") && l.contains("總管醒來"));
+    let le3 = tko(t, &["every", &e]);
+    t.check(
+        "--every … --fresh: recorded and listed; each round /clear to the owner (Claude, idle) before the wake, once, none for a rule without it; the owner working: no /clear, said on the card; --fresh without --every refused",
+        fb.rc != 0
+            && fb.has("--fresh 只跟 --every 一起用")
+            && r3.has("記下定期 #3：總管醒來（每次 on:fresh-x，每輪先清脈絡，給 t8")
+            && le3.has("定期 #3：總管醒來（每次 on:fresh-x，先清脈絡 → t8）")
+            && show(t, &e).at("every.2.fresh").t()
+            && show(t, &e).at("every.1.fresh").f()
+            && fl.iter().filter(|l| l.contains("/clear")).count() == 1
+            && cl.zip(wk).is_some_and(|(c, w)| c < w)
+            && !fw.iter().any(|l| l.contains("/clear"))
+            && fw.iter().any(|l| l.contains(" t8 ") && l.contains("總管醒來"))
+            && count_in(&x.card(&e), "定期 #3 這輪沒先清脈絡（t8：正在做事，不打斷）") == 1,
+        &[&fb, &r3, &le3, &fl.join("\n"), &fw.join("\n"), &t.read(&x.card(&e))],
+    );
+
     // the card done: its rules stop firing, said so
     let dn = at(t, "t7", &["task", "done", &e, "收", "--proof", "測過 #3", "--all"]);
     t.check("a card done: its live rules named as stopped with it", dn.has("定期 #2 跟著停了"), &[&dn]);

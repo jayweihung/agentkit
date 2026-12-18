@@ -2,6 +2,8 @@
 //! <spec> records one (every: the action's words, "<spec>|<owner>"); each round opens an action with those words for its owner
 //! on the same card and wakes it (everyrun "R|K"; K 0: the round skipped, the last one still open); kit task every N R stop ends
 //! it (everystop, R). Time specs fire from the patrol of the machine with the cards, on:<name> from kit event on <name>.
+//! --fresh ("<spec>|<owner>|fresh", #641): each round sends /clear to the owner's Claude first, so no words read in one round
+//! (another's, maybe written to steer it) carry into the next; compacting would keep them.
 
 use super::*;
 use crate::card::Line;
@@ -85,6 +87,7 @@ pub(crate) struct Rule {
     pub text: B,
     pub spec: B,
     pub owner: B,
+    pub fresh: bool,
     /// the last round's time (the rule's own time before any) and its action (0: none)
     pub last: i64,
     pub k: i64,
@@ -98,8 +101,9 @@ pub(crate) fn rules<'x>(ls: impl Iterator<Item = &'x Line>) -> Vec<Rule> {
         let at = n10(&l.t);
         match l.k.as_slice() {
             b"every" => {
-                let (sp, ow) = l.e.split_at(l.e.iter().position(|&c| c == b'|').unwrap_or(l.e.len()));
-                o.push(Rule { r: o.len() as i64 + 1, text: l.x.clone(), spec: sp.to_vec(), owner: ow.get(1..).unwrap_or_default().to_vec(), last: at, k: 0, stop: None });
+                let mut f = l.e.split(|&c| c == b'|');
+                let (sp, ow, fr) = (f.next().unwrap_or_default(), f.next().unwrap_or_default(), f.next() == Some(b"fresh"));
+                o.push(Rule { r: o.len() as i64 + 1, text: l.x.clone(), spec: sp.to_vec(), owner: ow.to_vec(), fresh: fr, last: at, k: 0, stop: None });
             }
             b"everyrun" | b"everystop" => {
                 let (r, k) = (k0(pbar(&l.e, 1)), k0(pbar(&l.e, 2)).unwrap_or(0));
@@ -133,12 +137,12 @@ pub(crate) fn line(x: &Rule) -> B {
         (None, Some(t)) => bb!("下次 ", when(t)),
         (None, None) => B::new(),
     };
-    bb!("定期 #", n(x.r), "：", x.text, "（", words(&x.spec), " → ", x.owner, if tail.is_empty() { B::new() } else { bb!("；", tail) }, "）")
+    bb!("定期 #", n(x.r), "：", x.text, "（", words(&x.spec), if x.fresh { "，先清脈絡" } else { "" }, " → ", x.owner, if tail.is_empty() { B::new() } else { bb!("；", tail) }, "）")
 }
 pub(crate) fn json(x: &Rule) -> B {
     let nx = if x.stop.is_some() { None } else { next(&x.spec, x.last) };
     bb!(
-        "{\"r\": ", n(x.r), ", \"text\": ", json_s(&x.text), ", \"spec\": ", json_s(&x.spec), ", \"agent\": ", json_s(&x.owner),
+        "{\"r\": ", n(x.r), ", \"text\": ", json_s(&x.text), ", \"spec\": ", json_s(&x.spec), ", \"agent\": ", json_s(&x.owner), ", \"fresh\": ", if x.fresh { "true" } else { "false" },
         ", \"next\": ", nx.map_or(b"null".to_vec(), |t| bb!(n(t), "000")), ", \"stopped\": ", x.stop.as_ref().map_or(b"null".to_vec(), |w| json_s(w)), "}"
     )
 }
@@ -169,14 +173,14 @@ impl Run<'_> {
             self.shell_or_die(&to)?;
             self.root_or_die(&to, &tx)?;
         }
-        self.add(b"every", &tx, &bb!(sp, "|", to), None, b"")?;
+        self.add(b"every", &tx, &bb!(sp, "|", to, if self.fresh { "|fresh" } else { "" }), None, b"")?;
         let rs = rules_of(&self.data());
         let Some(x) = rs.last() else { return Ok(()) };
         if self.json {
             self.out_json(bb!("{\"id\": ", self.tn, ", \"every\": ", json(x), "}"));
         } else {
             let nx = next(&x.spec, x.last).map_or(B::new(), |t| bb!("；下次 ", when(t)));
-            self.say(bb!("任務 #", self.tn, " 記下定期 #", n(x.r), "：", tx, "（", words(&sp), "，給 ", to, nx, "）。每一輪在這張卡開一項給它；停：kit task every ", self.tn, " ", n(x.r), " stop --why \"…\""));
+            self.say(bb!("任務 #", self.tn, " 記下定期 #", n(x.r), "：", tx, "（", words(&sp), if self.fresh { "，每輪先清脈絡" } else { "" }, "，給 ", to, nx, "）。每一輪在這張卡開一項給它；停：kit task every ", self.tn, " ", n(x.r), " stop --why \"…\""));
         }
         Ok(())
     }
@@ -221,12 +225,37 @@ impl Run<'_> {
 
     /// one round of rule R on the card self.tn: its action opened for its owner (woken as any action given), TEXT its words;
     /// the action's number, none when it could not be opened (said)
-    fn every_open(&mut self, r: i64, text: &[u8], owner: &[u8]) -> Option<i64> {
+    fn every_open(&mut self, r: i64, text: &[u8], owner: &[u8], fresh: bool) -> Option<i64> {
+        if fresh {
+            self.every_clear(r, owner);
+        }
         let k = self.count_acts() + 1;
         let mut sub = Run::new(self.sh, true, true);
         let ok = sub.task(&[b"act".to_vec(), self.tn.clone(), text.to_vec(), b"--agent".to_vec(), owner.to_vec()]).is_ok() && self.count_acts() == k;
         let rec = if ok { self.add(b"everyrun", b"", &bb!(n(r), "|", n(k)), None, b"") } else { self.notice(&bb!("定期 #", n(r), " 這輪開不了行動給 ", owner, "（kit task act 被擋）：看 kit task every ", self.tn), b"") };
         (ok && rec.is_ok()).then_some(k)
+    }
+
+    /// --fresh's: /clear typed to OWNER's Claude before the round wakes it; a cell working is not cut off, nor one not Claude
+    /// (said on the card, one line)
+    fn every_clear(&mut self, r: i64, owner: &[u8]) {
+        let (_, o, _) = self.sh.hc(&[b"ls", b"--json"]);
+        let mut rows: std::collections::BTreeMap<B, [B; 3]> = std::collections::BTreeMap::new();
+        for (p, v) in crate::sh::leaves(&o) {
+            if p.len() == 3 && p[0] == b"terminals" {
+                if let Some(i) = [&b"address"[..], b"agent", b"status"].iter().position(|k| p[2] == *k) {
+                    rows.entry(p[1].clone()).or_default()[i] = crate::office::unq(&v);
+                }
+            }
+        }
+        let why: &str = match rows.values().find(|x| x[0] == owner) {
+            Some([_, a, _]) if !matches!(a.as_slice(), b"claude-code" | b"claude") => "不是 Claude 格",
+            Some([_, _, st]) if st == b"working" => "正在做事，不打斷",
+            Some(_) if self.sh.hc(&[b"send", owner, b"/clear"]).0 => return,
+            Some(_) => "送 /clear 失敗",
+            None => "找不到這一格",
+        };
+        let _ = self.notice(&bb!("定期 #", n(r), " 這輪沒先清脈絡（", owner, "：", why, "）"), b"");
     }
 
     /// the patrol's: each card not done, each rule with a time whose round is due: one action (the last one still open: none,
@@ -249,7 +278,7 @@ impl Run<'_> {
                     let _ = self.notice(&bb!("定期 #", n(x.r), " 這輪沒開：上一項（行動 #", n(x.k), "）還沒做完"), b"");
                     continue;
                 }
-                if let Some(j) = self.every_open(x.r, &x.text, &x.owner) {
+                if let Some(j) = self.every_open(x.r, &x.text, &x.owner, x.fresh) {
                     self.say(bb!("任務 #", id, " 定期 #", n(x.r), " 到了：開了行動 #", n(j), " 給 ", x.owner));
                 }
             }
@@ -268,7 +297,7 @@ impl Run<'_> {
                 self.tn = id.clone();
                 self.tf = self.td.join(format!("{}.tsv", s(&id)));
                 let tx = if note.is_empty() { x.text.clone() } else { self.task_text(&bb!(x.text, "：", note), TASK_MAX, true).map(|t| t.0).unwrap_or_else(|_| x.text.clone()) };
-                if let Some(j) = self.every_open(x.r, &tx, &x.owner) {
+                if let Some(j) = self.every_open(x.r, &tx, &x.owner, x.fresh) {
                     c += 1;
                     if !json {
                         self.say(bb!("  任務 #", id, " 定期 #", n(x.r), "：開了行動 #", n(j), " 給 ", x.owner));

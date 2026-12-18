@@ -537,6 +537,7 @@ pub struct Run<'a> {
     eta: B,
     ntx: B, // act K --text
     evy: B, // act --every (#629)
+    fresh: bool, // act --every … --fresh (#641)
     pf: B,
     wy: B,
     ch: B,
@@ -1604,6 +1605,7 @@ impl<'a> Run<'a> {
             eta: B::new(),
             ntx: B::new(),
             evy: B::new(),
+            fresh: false,
             pf: B::new(),
             wy: B::new(),
             ch: B::new(),
@@ -2692,6 +2694,10 @@ impl<'a> Run<'a> {
                     (b"say", b"--page") => {
                         let v = arg(&mut it)?;
                         self.page_arg(&v)?;
+                        continue;
+                    }
+                    (b"act", b"--fresh") => {
+                        self.fresh = true;
                         continue;
                     }
                     (b"say" | b"act", b"--shot") => {
@@ -4043,6 +4049,9 @@ impl<'a> Run<'a> {
         let nk = self.count_acts();
         if !self.evy.is_empty() {
             return self.every_new();
+        }
+        if self.fresh {
+            return die("usage", "--fresh 只跟 --every 一起用：定期的每一輪開始前先清那格的脈絡".into());
         }
         if !self.eta.is_empty() && self.wt.is_empty() {
             return usage();
