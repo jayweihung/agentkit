@@ -276,7 +276,8 @@ pub fn run(t: &mut Ctx) {
     t.w(fb.join("curl-1"), ans("aaaa1111", "allowed", "0.1", now + 3 * 86400));
     t.w(fb.join("curl-2"), ans("bbbb2222", "rejected", "1.0", now + 86400));
     t.w(fb.join("curl.args"), "");
-    t.w(conf.join("claude-token/name-1"), "one@example.com\n");
+    let o = t.kit(&["claude-token", "name", "1", "one@example.com"]);
+    t.check("claude-token name 1: kept", o.rc == 0 && o.has("第 1 份叫「one@example.com」"), &[&o]);
     let o = t.kit(&["claude-token", "check"]);
     let ca = t.read(fb.join("curl.args"));
     t.check(
@@ -301,6 +302,10 @@ pub fn run(t: &mut Ctx) {
     t.kit(&["claude-token", "check"]);
     let o = t.kit_capped(240, &["office", "patrol"]);
     t.check("claude-token: the patrol moves to the slot whose 7-day window resets first (slot 2)", t.read(conf.join("claude-token/current")).trim() == "2", &[&o]);
+    t.kit(&["claude-token", "use", "1"]);
+    let o = t.kit_capped(240, &["office", "patrol"]);
+    t.check("claude-token use 1: the patrol keeps it though slot 2 resets first (only a full slot is left)", t.read(conf.join("claude-token/current")).trim() == "1", &[&o]);
+    t.check("claude-token: the use and name files only this account reads", mode(&conf.join("claude-token/usage-1")) == 0o600 && mode(&conf.join("claude-token/name-1")) == 0o600 && mode(&conf.join("claude-token")) == 0o700, &[]);
 
     // ---------- sync and push leave secret/ alone ----------
     let o = t.kit(&["sync"]);

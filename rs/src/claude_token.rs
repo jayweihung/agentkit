@@ -286,7 +286,8 @@ pub fn main(a: &[B]) -> i32 {
                 return die(&format!("這台沒有第 {n} 份（kit claude-token status 看有哪幾份）"));
             }
             st_set(&sh.conf, "current", n as i64);
-            say(&format!("kit：Claude 用第 {n} 份 token；{}", restart(&sh, n, &[])));
+            st_set(&sh.conf, "held", n as i64); // (the patrol leaves it only when it is full: review 4aef508)
+            say(&format!("kit：Claude 用第 {n} 份 token（巡邏用到滿才換走）；{}", restart(&sh, n, &[])));
             0
         }
         Some(b"next") if a.len() == 1 => {
@@ -367,14 +368,14 @@ fn curl(t: &[u8], rest: &[u8]) -> Result<String, String> {
     }
     Ok(String::from_utf8_lossy(&o.stdout).into_owned())
 }
-/// the email of the account whose organization starts ORG, when it is the one Claude's /login is (its .claude.json): a token
+/// the email of the account whose organization is ORG, when it is the one Claude's /login is (its .claude.json): a token
 /// itself cannot read its account (setup-token's are for inference only)
 fn email_of(org: &str) -> Option<String> {
     let ps = crate::sync_files::Paths::from_env();
     let d = crate::json::Doc::parse(&std::fs::read(p(&ps.claude_json)).ok()?).ok()?;
     let g = |k: &[u8]| -> String { String::from_utf8_lossy(&d.get(k, b"").unwrap_or_default()).trim().trim_matches('"').to_string() };
     let e = g(b"oauthAccount.emailAddress");
-    (!org.is_empty() && g(b"oauthAccount.organizationUuid").starts_with(org) && e.contains('@') && e.len() < 200).then_some(e)
+    (!org.is_empty() && g(b"oauthAccount.organizationUuid") == org && e.contains('@') && e.len() < 200).then_some(e)
 }
 /// the request: one token of Haiku asked
 fn probe(t: &[u8]) -> Result<Probe, String> {
@@ -383,7 +384,7 @@ fn probe(t: &[u8]) -> Result<Probe, String> {
     let (head, rest) = out.split_once("\r\n\r\n").or_else(|| out.split_once("\n\n")).unwrap_or((&out, ""));
     let h = |k: &str| head.lines().find_map(|l| { let (n, v) = l.split_once(':')?; n.trim().eq_ignore_ascii_case(k).then(|| v.trim().to_string()) });
     let code = head.lines().next().unwrap_or("").split(' ').nth(1).unwrap_or("").to_string();
-    let org: String = h("anthropic-organization-id").unwrap_or_default().chars().take(8).collect();
+    let org = h("anthropic-organization-id").unwrap_or_default();
     if org.is_empty() {
         let why: String = rest.chars().filter(|c| !c.is_control()).take(160).collect();
         return Err(format!("HTTP {code}，回應沒有帳號資訊：{why}"));
@@ -396,16 +397,38 @@ fn probe(t: &[u8]) -> Result<Probe, String> {
     let reset = h("anthropic-ratelimit-unified-reset").and_then(|v| v.parse::<i64>().ok());
     Ok(Probe { org, win, status: h("anthropic-ratelimit-unified-status").unwrap_or_default(), reset })
 }
+/// claude-token/NAME := TEXT, only this account reads it (an email, use: t10v 12/18): the folder 700, the file 600 through a
+/// temporary one renamed
+fn put_private(conf: &Path, name: &str, text: &str) {
+    let d = conf.join("claude-token");
+    let t = d.join(format!(".{name}.tmp"));
+    let mut o = std::fs::OpenOptions::new();
+    o.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+        o.mode(0o600);
+        let _ = std::fs::create_dir_all(&d).and_then(|_| std::fs::set_permissions(&d, std::fs::Permissions::from_mode(0o700)));
+    }
+    let _ = std::fs::create_dir_all(&d);
+    let _ = std::fs::remove_file(&t);
+    let _ = o.open(&t).and_then(|mut f| std::io::Write::write_all(&mut f, text.as_bytes())).and_then(|_| std::fs::rename(&t, d.join(name)));
+}
 /// (#601) slot N's use as last asked, claude-token/usage-N: "<at>\t<status>\t<reset>\t<5h %>\t<5h reset>\t<7d %>\t<7d reset>"
-/// ("-": none; a request that failed: status "-", tried again after USAGE_EVERY)
+/// ("-": none; a request that failed: the last answer kept, its time now, so it is tried again after USAGE_EVERY and one
+/// failure moves no tab (review 9268e3a))
 fn usage_put(conf: &Path, n: u32, now: i64, p: Option<&Probe>) {
+    if p.is_none() {
+        if let Some(mut f) = usage_get(conf, n) {
+            f[0] = now.to_string();
+            return put_private(conf, &format!("usage-{n}"), &(f.join("\t") + "\n"));
+        }
+    }
     let o = |x: Option<String>| x.unwrap_or_else(|| "-".into());
     let w = |k: &str| p.and_then(|p| p.win.iter().find(|x| x.0 == k)).map(|x| (format!("{:.1}", x.1), o(x.2.map(|r| r.to_string()))));
     let [w5, w7] = ["5h", "7d"].map(|k| w(k).unwrap_or(("-".into(), "-".into())));
     let row = format!("{now}\t{}\t{}\t{}\t{}\t{}\t{}\n", o(p.map(|p| p.status.clone()).filter(|s| !s.is_empty())), o(p.and_then(|p| p.reset).map(|r| r.to_string())), w5.0, w5.1, w7.0, w7.1);
-    let d = conf.join("claude-token");
-    let t = d.join(format!(".usage-{n}.tmp"));
-    let _ = std::fs::create_dir_all(&d).and_then(|_| std::fs::write(&t, row)).and_then(|_| std::fs::rename(&t, d.join(format!("usage-{n}"))));
+    put_private(conf, &format!("usage-{n}"), &row);
 }
 /// slot N's usage-N fields (7), none kept: none
 fn usage_get(conf: &Path, n: u32) -> Option<Vec<String>> {
@@ -443,12 +466,13 @@ pub(crate) fn watch(sh: &Sh) -> Option<String> {
     let n = pick_next(&have, Some(cur), |n| spent(&sh.conf, n, now), key)?;
     let why = if spent(&sh.conf, cur, now) {
         format!("Claude 第 {cur} 份用量滿了")
-    } else if key(n).saturating_add(3600) < key(cur) {
+    } else if key(n).saturating_add(3600) < key(cur) && st_get(&sh.conf, "held") != Some(cur as i64) {
         format!("Claude 第 {n} 份比在用的第 {cur} 份先重置，先把它用完")
     } else {
         return None;
     };
     st_set(&sh.conf, "current", n as i64);
+    st_rm(&sh.conf, "held");
     Some(format!("{why}，換到第 {n} 份；{}", restart(sh, n, &[])))
 }
 /// status --json's use of slot N: "five_h", "seven_d" ({"pct", "resets"} or null), "limited", "seen" (when asked, or null)
@@ -467,8 +491,7 @@ fn name_get(conf: &Path, n: u32) -> Option<String> {
     Some(std::fs::read_to_string(conf.join("claude-token").join(format!("name-{n}"))).ok()?.trim().to_string()).filter(|x| !x.is_empty())
 }
 fn name_set(conf: &Path, n: u32, v: &str) {
-    let d = conf.join("claude-token");
-    let _ = std::fs::create_dir_all(&d).and_then(|_| std::fs::write(d.join(format!("name-{n}")), format!("{v}\n")));
+    put_private(conf, &format!("name-{n}"), &format!("{v}\n"));
 }
 /// slot N's use as last asked, in words: "7 天 96%（12/23 14:00 重置）　5 小時 …　已滿"; none asked: ""
 fn usage_words(conf: &Path, n: u32, now: i64) -> String {
@@ -508,7 +531,7 @@ fn check(sh: &Sh) -> i32 {
                     format!("{name} {u:.0}%{r}")
                 }).collect();
                 let full = if p.status == "rejected" { "　已滿" } else { "" };
-                say(&format!("第 {n} 份（{who}sha256 前 8 碼 {}）：帳號 org {}　{}{full}", sha8(&t), p.org, w.join("　")));
+                say(&format!("第 {n} 份（{who}sha256 前 8 碼 {}）：帳號 org {}　{}{full}", sha8(&t), p.org.chars().take(8).collect::<String>(), w.join("　")));
                 orgs.push((n, p.org));
             }
         }
@@ -784,6 +807,7 @@ pub(crate) fn turn(sh: &Sh, lim: &[(B, B)]) -> Option<String> {
         return Some(format!("Claude 第 {cur} 份 token 用完額度，沒有別份可以換（kit claude-token setup 加一份）"));
     };
     st_set(&sh.conf, "current", n as i64);
+    st_rm(&sh.conf, "held");
     Some(format!("Claude 第 {cur} 份 token 用完額度，換到第 {n} 份；{}", restart(sh, n, &hit)))
 }
 
@@ -1051,8 +1075,8 @@ mod t {
         usage_put(&d, 3, 100, Some(&p("rejected", 100.0, 5000)));
         assert_eq!([1, 2, 3].map(|n| spent(&d, n, 1000)), [false, true, true]);
         assert_eq!([1, 2, 3].map(|n| spent(&d, n, 6000)), [false, false, false]); // (reset passed)
-        usage_put(&d, 1, 100, None); // (a request that failed: not counted)
-        assert!(!spent(&d, 1, 1000));
+        usage_put(&d, 3, 200, None); // (a request that failed: the last answer kept, its time now)
+        assert!(spent(&d, 3, 1000) && usage_get(&d, 3).unwrap()[0] == "200");
         assert_eq!((reset7(&d, 2, 1000), reset7(&d, 2, 6000), reset7(&d, 1, 1000)), (5000, i64::MAX, i64::MAX));
         assert_eq!(usage_json(&d, 2, 1000), "\"five_h\": null, \"seven_d\": {\"pct\": 100, \"resets\": 5000}, \"limited\": true, \"seen\": 100");
         let _ = std::fs::remove_dir_all(&d);
