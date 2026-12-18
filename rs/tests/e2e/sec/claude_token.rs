@@ -30,6 +30,15 @@ printf '%s\n' "${CLAUDE_CODE_OAUTH_TOKEN-unset}" >> "$FB/ssh.env"
 cat >> "$FB/ssh.in"
 exit 0
 "##;
+// curl (kit claude-token check, the patrol's use): its words and stdin kept apart; the answer $FB/curl-<slot> (by the token on
+// its stdin), none there: a failed request
+const CURL: &str = r##"#!/bin/sh
+printf '%s\n' "$*" >> "$FB/curl.args"
+c=$(cat)
+case "$c" in *testSECOND*) f="$FB/curl-2";; *) f="$FB/curl-1";; esac
+[ -f "$f" ] || { echo "curl: (7) Failed to connect" >&2; exit 7; }
+cat "$f"
+"##;
 const HC: &str = r##"#!/bin/sh
 printf '%s\n' "${CLAUDE_CODE_OAUTH_TOKEN-unset}" >> "$FB/hc.env"
 case "$1" in ls) echo '{"terminals": []}';; esac
@@ -87,7 +96,7 @@ pub fn run(t: &mut Ctx) {
     let (conf, fb) = (t.home().join(".config/agentkit"), d.join("ct-bin"));
     t.w(&conf.join("machine.yaml"), "name: hm\n");
     t.w(&conf.join("office.conf"), "machine=hm\n");
-    for (n, s) in [("claude", CLAUDE), ("ssh", SSH), ("hc", HC)] {
+    for (n, s) in [("claude", CLAUDE), ("ssh", SSH), ("hc", HC), ("curl", CURL)] {
         t.w(fb.join(n), s);
         exe(&fb.join(n));
     }
@@ -206,8 +215,9 @@ pub fn run(t: &mut Ctx) {
     let o = t.kit_out(&["status", "--json"]);
     let sj = o.text();
     t.check(
-        "kit status --json: claude_accounts (slot, has, days), claude_tabs (account, model); no token, no sha",
-        sj.contains("\"claude_accounts\": [{\"slot\": 1, \"has\": true, \"days\": 0}, {\"slot\": 2, \"has\": true, \"days\": 0}, {\"slot\": 3, \"has\": false, \"days\": null}]")
+        "kit status --json: claude_accounts (slot, has, days, name, use), claude_tabs (account, model); no token, no sha",
+        sj.contains("\"claude_accounts\": [{\"slot\": 1, \"has\": true, \"days\": 0, \"name\": null, \"five_h\": null, \"seven_d\": null, \"limited\": false, \"seen\": ")
+            && sj.contains("{\"slot\": 3, \"has\": false, \"days\": null, \"name\": null, \"five_h\": null, \"seven_d\": null, \"limited\": false, \"seen\": null}]")
             && sj.contains("\"claude_current\": 2")
             && sj.contains("\"t1\": {\"account\": \"1\", \"model\": \"sonnet\"}")
             && sj.contains("\"t2\": {\"account\": \"auto\", \"model\": \"opus\"}")
@@ -255,6 +265,38 @@ pub fn run(t: &mut Ctx) {
     let o = t.kit(&["open", "claude", "--tab", "t1"]);
     t.check("claude-token: the tab's own account (3) has no file: said, the one in use given", o.rc == 7 && o.has("第 3 份") && o.has("讀不到") && t.read(fb.join("env")) == TOK2, &[&o]);
     t.w(&tf, keep);
+
+    // ---------- each slot's use (curl, the token on its stdin): check says the accounts; the patrol leaves a slot at 100% ----------
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
+    let ans = |org: &str, st: &str, pct: &str, r: u64| format!("HTTP/2 200\r\nanthropic-organization-id: {org}-0000\r\nanthropic-ratelimit-unified-status: {st}\r\nanthropic-ratelimit-unified-reset: {r}\r\nanthropic-ratelimit-unified-7d-utilization: {pct}\r\nanthropic-ratelimit-unified-7d-reset: {r}\r\n\r\n{{}}");
+    t.w(fb.join("curl-1"), ans("aaaa1111", "allowed", "0.1", now + 3 * 86400));
+    t.w(fb.join("curl-2"), ans("bbbb2222", "rejected", "1.0", now + 86400));
+    t.w(fb.join("curl.args"), "");
+    t.w(conf.join("claude-token/name-1"), "one@example.com\n");
+    let o = t.kit(&["claude-token", "check"]);
+    let ca = t.read(fb.join("curl.args"));
+    t.check(
+        "claude-token check: each slot's account (org) and 7-day use, its name; two accounts said; the token never in curl's argv",
+        o.rc == 0 && o.has("第 1 份（one@example.com，") && o.has("org aaaa1111") && o.has("7 天 10%") && o.has("org bbbb2222") && o.has("已滿") && o.has("2 個不同的帳號")
+            && !ca.is_empty() && !ca.contains("sk-ant") && !o.has("sk-ant"),
+        &[&o, &ca],
+    );
+    t.w(fb.join("curl-1"), ans("aaaa1111", "allowed", "0.1", now + 3 * 86400));
+    t.w(fb.join("curl-2"), ans("aaaa1111", "allowed", "0.1", now + 86400));
+    let o = t.kit(&["claude-token", "check"]);
+    t.check("claude-token check: two slots on one account: said, exit 1", o.rc == 1 && o.has("同一個帳號：第 1 份和第 2 份"), &[&o]);
+    t.w(fb.join("curl-2"), ans("bbbb2222", "rejected", "1.0", now + 86400));
+    t.kit(&["claude-token", "check"]);
+    t.w(conf.join("claude-token/current"), "2\n");
+    let o = t.kit_capped(240, &["office", "patrol"]);
+    t.check("claude-token: the patrol leaves slot 2 at 100% for slot 1", t.read(conf.join("claude-token/current")).trim() == "1", &[&o]);
+    let sj = t.kit_out(&["status", "--json"]).text().to_string();
+    t.check("kit status --json: a slot's name, 7-day use and reset, limited", sj.contains(&format!("\"slot\": 2, \"has\": true, \"days\": 0, \"name\": null, \"five_h\": null, \"seven_d\": {{\"pct\": 100, \"resets\": {}}}, \"limited\": true", now + 86400)) && sj.contains("\"name\": \"one@example.com\""), &[&sj]);
+    // (slot 1's 7-day window resets after slot 2's: once slot 2 has room again, the patrol goes back to use it up first)
+    t.w(fb.join("curl-2"), ans("bbbb2222", "allowed", "0.5", now + 86400));
+    t.kit(&["claude-token", "check"]);
+    let o = t.kit_capped(240, &["office", "patrol"]);
+    t.check("claude-token: the patrol moves to the slot whose 7-day window resets first (slot 2)", t.read(conf.join("claude-token/current")).trim() == "2", &[&o]);
 
     // ---------- sync and push leave secret/ alone ----------
     let o = t.kit(&["sync"]);

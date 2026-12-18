@@ -1418,10 +1418,13 @@ fn usage(r: &mut Run, ls: &[u8]) -> (Vec<(B, B)>, Vec<B>) {
 }
 
 /// (#601) kit claude-token: the cells on the current token at Claude's usage limit: the next token and those cells restarted
-/// (claude_token::turn); a token stored over 80 days: a question for jay (claude-token-N, once a token), taken back once it is
+/// (claude_token::turn), or before that, the one in use near its limit by each slot's use asked every 15 minutes (watch); a token stored over 80 days: a question for jay (claude-token-N, once a token), taken back once it is
 /// renewed or gone
 #[cfg(unix)]
 fn tokens(r: &mut Run, lim: &[(B, B)]) {
+    if let Some(m) = crate::claude_token::watch(r.sh) {
+        r.say(m.into_bytes());
+    }
     if let Some(m) = crate::claude_token::turn(r.sh, lim) {
         r.say(m.into_bytes());
     }

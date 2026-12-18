@@ -15,7 +15,11 @@ const SLOTS: [u32; 3] = [1, 2, 3];
 pub(crate) const OLD_DAYS: i64 = 80;
 /// a slot found at its limit is not moved to again for this long (Claude's 5-hour window)
 const FULL_FOR: i64 = 5 * 3600;
-const USE: &str = "用法：kit claude-token setup [--slot 1|2|3] | status | next | revoke --slot N|--all";
+/// how often the patrol asks each slot's use
+const USAGE_EVERY: i64 = 15 * 60;
+/// a window this full (%) is at its limit (jay 12/18: a slot is used to 100% before it is left)
+const NEAR_FULL: f64 = 100.0;
+const USE: &str = "用法：kit claude-token setup [--slot 1|2|3] | status | check | name N <名字> | next | revoke --slot N|--all";
 
 fn file(conf: &Path, n: u32) -> PathBuf {
     conf.join("secret").join(format!("claude-oauth-{n}"))
@@ -56,10 +60,11 @@ pub(crate) fn current(conf: &Path) -> Option<u32> {
     let h = have(conf);
     st_get(conf, "current").map(|v| v as u32).filter(|c| h.contains(c)).or(h.first().copied())
 }
-/// the next slot after CUR (round) that is HAVE and not FULL
-fn pick_next(have: &[u32], cur: Option<u32>, full: impl Fn(u32) -> bool) -> Option<u32> {
+/// the slot other than CUR that is HAVE and not FULL with the least KEY (its 7-day window's reset: the one to use up first), the
+/// first after CUR (round) among equals
+fn pick_next(have: &[u32], cur: Option<u32>, full: impl Fn(u32) -> bool, key: impl Fn(u32) -> i64) -> Option<u32> {
     let s = cur.unwrap_or(0);
-    (1..=3).map(|i| (s + i - 1) % 3 + 1).find(|&n| Some(n) != cur && have.contains(&n) && !full(n))
+    (1..=3).map(|i| (s + i - 1) % 3 + 1).filter(|&n| Some(n) != cur && have.contains(&n) && !full(n)).min_by_key(|&n| key(n))
 }
 
 #[cfg(unix)]
@@ -249,15 +254,32 @@ pub fn main(a: &[B]) -> i32 {
                 };
                 let days = f.metadata().and_then(|m| m.modified()).ok().and_then(|m| m.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| (sh.now() - d.as_secs() as i64).max(0) / 86400);
                 let old = if days > OLD_DAYS { "（超過 80 天，建議換新）" } else { "" };
-                say(&format!("第 {n} 份：有，sha256 前 8 碼 {}，存了 {days} 天{old}{}", sha8(&t), if cur == Some(n) { "　← 在用" } else { "" }));
+                let who = name_get(&sh.conf, n).map_or(String::new(), |x| format!("{x}，"));
+                let u = usage_words(&sh.conf, n, sh.now());
+                let u = if u.is_empty() { String::new() } else { format!("；{u}") };
+                say(&format!("第 {n} 份：有，{who}sha256 前 8 碼 {}，存了 {days} 天{old}{u}{}", sha8(&t), if cur == Some(n) { "　← 在用" } else { "" }));
             }
             let m = machines(&sh);
             say(&format!("送到：{}（office.conf 的 claude_token.send=）", if m.is_empty() { "不送別台".into() } else { String::from_utf8_lossy(&m.join(&b' ')).into_owned() }));
             0
         }
+        Some(b"check") if a.len() == 1 => check(&sh),
+        Some(b"name") if a.len() == 3 => {
+            let n = match a[1] {
+                b"1" | b"2" | b"3" => (a[1][0] - b'0') as u32,
+                _ => return die("用法：kit claude-token name 1|2|3 <名字或 email>"),
+            };
+            let v = String::from_utf8_lossy(a[2]).trim().to_string();
+            if v.is_empty() || v.len() > 200 || v.chars().any(char::is_control) {
+                return die("名字要一行、200 字以內");
+            }
+            name_set(&sh.conf, n, &v);
+            say(&format!("kit：第 {n} 份叫「{v}」"));
+            0
+        }
         Some(b"next") if a.len() == 1 => {
             let cur = current(&sh.conf);
-            let Some(n) = pick_next(&have(&sh.conf), cur, |_| false) else { return die("沒有別份 token 可以換（kit claude-token status 看有哪幾份）") };
+            let Some(n) = pick_next(&have(&sh.conf), cur, |_| false, |_| 0) else { return die("沒有別份 token 可以換（kit claude-token status 看有哪幾份）") };
             st_set(&sh.conf, "current", n as i64);
             let q = restart(&sh, n, &[]);
             say(&format!("kit：Claude 換到第 {n} 份 token；{q}"));
@@ -274,7 +296,7 @@ pub fn main(a: &[B]) -> i32 {
             };
             for &n in &ns {
                 let _ = std::fs::remove_file(file(&sh.conf, n));
-                for x in ["made", "full", "asked"] {
+                for x in ["made", "full", "asked", "usage", "name"] {
                     st_rm(&sh.conf, &format!("{x}-{n}"));
                 }
                 st_set(&sh.conf, &format!("revoked-{n}"), sh.now()); // (a signed yes before this no longer counts)
@@ -306,6 +328,193 @@ pub fn main(a: &[B]) -> i32 {
         }
         _ => die(USE),
     }
+}
+
+/// what one small request with a token found: its account's organization (first 8), and each window's (5h, 7d) use in % and
+/// reset time (Anthropic's anthropic-ratelimit-unified-* headers)
+pub(crate) struct Probe {
+    pub org: String,
+    pub win: Vec<(&'static str, f64, Option<i64>)>,
+    /// allowed, allowed_warning, rejected (at its limit), and when the limit it names resets
+    pub status: String,
+    pub reset: Option<i64>,
+}
+/// curl with token T and the rest of its config REST (url, what to send) on its stdin, never argv: its output with headers (-i)
+fn curl(t: &[u8], rest: &[u8]) -> Result<String, String> {
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+    let conf = cat(&[b"header = \"Authorization: Bearer ", t, b"\"\nheader = \"anthropic-version: 2023-06-01\"\nheader = \"anthropic-beta: oauth-2025-04-20\"\n", rest]);
+    let mut ch = Command::new("curl").args(["-sS", "-i", "--max-time", "30", "-K", "-"]).env_remove(ENV)
+        .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|e| format!("curl 開不起來：{e}"))?;
+    if let Some(mut i) = ch.stdin.take() {
+        let _ = i.write_all(&conf);
+    }
+    let o = ch.wait_with_output().map_err(|e| e.to_string())?;
+    if !o.status.success() {
+        return Err(String::from_utf8_lossy(&o.stderr).lines().next().unwrap_or("curl 失敗").chars().take(160).collect());
+    }
+    Ok(String::from_utf8_lossy(&o.stdout).into_owned())
+}
+/// the email of the account whose organization starts ORG, when it is the one Claude's /login is (its .claude.json): a token
+/// itself cannot read its account (setup-token's are for inference only)
+fn email_of(org: &str) -> Option<String> {
+    let ps = crate::sync_files::Paths::from_env();
+    let d = crate::json::Doc::parse(&std::fs::read(p(&ps.claude_json)).ok()?).ok()?;
+    let g = |k: &[u8]| -> String { String::from_utf8_lossy(&d.get(k, b"").unwrap_or_default()).trim().trim_matches('"').to_string() };
+    let e = g(b"oauthAccount.emailAddress");
+    (!org.is_empty() && g(b"oauthAccount.organizationUuid").starts_with(org) && e.contains('@') && e.len() < 200).then_some(e)
+}
+/// the request: one token of Haiku asked
+fn probe(t: &[u8]) -> Result<Probe, String> {
+    let body = r#"{"model":"claude-haiku-4-5","max_tokens":1,"system":"You are Claude Code, Anthropic's official CLI for Claude.","messages":[{"role":"user","content":"hi"}]}"#;
+    let out = curl(t, &cat(&[b"url = \"https://api.anthropic.com/v1/messages\"\nheader = \"content-type: application/json\"\ndata = \"", body.replace('"', "\\\"").as_bytes(), b"\"\n"]))?;
+    let (head, rest) = out.split_once("\r\n\r\n").or_else(|| out.split_once("\n\n")).unwrap_or((&out, ""));
+    let h = |k: &str| head.lines().find_map(|l| { let (n, v) = l.split_once(':')?; n.trim().eq_ignore_ascii_case(k).then(|| v.trim().to_string()) });
+    let code = head.lines().next().unwrap_or("").split(' ').nth(1).unwrap_or("").to_string();
+    let org: String = h("anthropic-organization-id").unwrap_or_default().chars().take(8).collect();
+    if org.is_empty() {
+        let why: String = rest.chars().filter(|c| !c.is_control()).take(160).collect();
+        return Err(format!("HTTP {code}，回應沒有帳號資訊：{why}"));
+    }
+    // (a window not in use now has no headers: Anthropic gave 7d alone on 12/18)
+    let win = ["5h", "7d"].into_iter().filter_map(|k| {
+        let u = h(&format!("anthropic-ratelimit-unified-{k}-utilization"))?.parse::<f64>().ok()? * 100.0;
+        Some((k, u, h(&format!("anthropic-ratelimit-unified-{k}-reset")).and_then(|v| v.parse::<i64>().ok())))
+    }).collect();
+    let reset = h("anthropic-ratelimit-unified-reset").and_then(|v| v.parse::<i64>().ok());
+    Ok(Probe { org, win, status: h("anthropic-ratelimit-unified-status").unwrap_or_default(), reset })
+}
+/// (#601) slot N's use as last asked, claude-token/usage-N: "<at>\t<status>\t<reset>\t<5h %>\t<5h reset>\t<7d %>\t<7d reset>"
+/// ("-": none; a request that failed: status "-", tried again after USAGE_EVERY)
+fn usage_put(conf: &Path, n: u32, now: i64, p: Option<&Probe>) {
+    let o = |x: Option<String>| x.unwrap_or_else(|| "-".into());
+    let w = |k: &str| p.and_then(|p| p.win.iter().find(|x| x.0 == k)).map(|x| (format!("{:.1}", x.1), o(x.2.map(|r| r.to_string()))));
+    let [w5, w7] = ["5h", "7d"].map(|k| w(k).unwrap_or(("-".into(), "-".into())));
+    let row = format!("{now}\t{}\t{}\t{}\t{}\t{}\t{}\n", o(p.map(|p| p.status.clone()).filter(|s| !s.is_empty())), o(p.and_then(|p| p.reset).map(|r| r.to_string())), w5.0, w5.1, w7.0, w7.1);
+    let d = conf.join("claude-token");
+    let t = d.join(format!(".usage-{n}.tmp"));
+    let _ = std::fs::create_dir_all(&d).and_then(|_| std::fs::write(&t, row)).and_then(|_| std::fs::rename(&t, d.join(format!("usage-{n}"))));
+}
+/// slot N's usage-N fields (7), none kept: none
+fn usage_get(conf: &Path, n: u32) -> Option<Vec<String>> {
+    let s = std::fs::read_to_string(conf.join("claude-token").join(format!("usage-{n}"))).ok()?;
+    let f: Vec<String> = s.trim_end().split('\t').map(str::to_string).collect();
+    (f.len() == 7).then_some(f)
+}
+/// slot N at its limit at NOW, as last asked: Anthropic said rejected, or a window NEAR_FULL, until that resets
+fn spent(conf: &Path, n: u32, now: i64) -> bool {
+    let Some(f) = usage_get(conf, n) else { return false };
+    let num = |i: usize| f[i].parse::<f64>().ok();
+    let later = |i: usize| num(i).is_some_and(|r| r as i64 > now);
+    (f[1] == "rejected" && later(2)) || [(3, 4), (5, 6)].iter().any(|&(u, r)| num(u).is_some_and(|u| u >= NEAR_FULL) && later(r))
+}
+/// slot N's 7-day window's reset as last asked, still ahead of NOW; none: i64::MAX (the last to use up)
+fn reset7(conf: &Path, n: u32, now: i64) -> i64 {
+    usage_get(conf, n).and_then(|f| f[6].parse::<i64>().ok()).filter(|&r| r > now).unwrap_or(i64::MAX)
+}
+/// the patrol's, each round: the slots not asked for USAGE_EVERY asked (at once); then the slot in use left for another not
+/// spent when it is spent, or when the other's 7-day window resets over an hour sooner (its use would be lost: jay 12/18 「快到
+/// 日期的帳號用滿 100% 再切」): this machine moved to it and its Claude tabs on auto queued. What is said
+pub(crate) fn watch(sh: &Sh) -> Option<String> {
+    let now = sh.now();
+    let have = have(&sh.conf);
+    let due: Vec<(u32, B)> = have.iter().filter(|&&n| usage_get(&sh.conf, n).and_then(|f| f[0].parse::<i64>().ok()).is_none_or(|at| now - at >= USAGE_EVERY))
+        .filter_map(|&n| Some((n, read(&sh.conf, n)?))).collect();
+    let conf: &Path = &sh.conf;
+    std::thread::scope(|s| {
+        for (n, t) in &due {
+            s.spawn(move || usage_put(conf, *n, now, probe(t).ok().as_ref()));
+        }
+    });
+    let cur = current(&sh.conf)?;
+    let key = |n| reset7(&sh.conf, n, now);
+    let n = pick_next(&have, Some(cur), |n| spent(&sh.conf, n, now), key)?;
+    let why = if spent(&sh.conf, cur, now) {
+        format!("Claude 第 {cur} 份用量滿了")
+    } else if key(n).saturating_add(3600) < key(cur) {
+        format!("Claude 第 {n} 份比在用的第 {cur} 份先重置，先把它用完")
+    } else {
+        return None;
+    };
+    st_set(&sh.conf, "current", n as i64);
+    Some(format!("{why}，換到第 {n} 份；{}", restart(sh, n, &[])))
+}
+/// status --json's use of slot N: "five_h", "seven_d" ({"pct", "resets"} or null), "limited", "seen" (when asked, or null)
+fn usage_json(conf: &Path, n: u32, now: i64) -> String {
+    let Some(f) = usage_get(conf, n) else { return "\"five_h\": null, \"seven_d\": null, \"limited\": false, \"seen\": null".into() };
+    let w = |u: usize, r: usize| match f[u].parse::<f64>() {
+        Ok(p) => format!("{{\"pct\": {}, \"resets\": {}}}", p.round() as i64, f[r].parse::<i64>().map_or("null".into(), |r| r.to_string())),
+        Err(_) => "null".into(),
+    };
+    format!("\"five_h\": {}, \"seven_d\": {}, \"limited\": {}, \"seen\": {}", w(3, 4), w(5, 6), spent(conf, n, now), f[0].parse::<i64>().map_or("null".into(), |a| a.to_string()))
+}
+
+/// slot N's account as jay knows it (claude-token/name-N: its email, read from Anthropic or given by kit claude-token name; this
+/// machine and the ones a token goes to only, never git or a card)
+fn name_get(conf: &Path, n: u32) -> Option<String> {
+    Some(std::fs::read_to_string(conf.join("claude-token").join(format!("name-{n}"))).ok()?.trim().to_string()).filter(|x| !x.is_empty())
+}
+fn name_set(conf: &Path, n: u32, v: &str) {
+    let d = conf.join("claude-token");
+    let _ = std::fs::create_dir_all(&d).and_then(|_| std::fs::write(d.join(format!("name-{n}")), format!("{v}\n")));
+}
+/// slot N's use as last asked, in words: "7 天 96%（12/23 14:00 重置）　5 小時 …　已滿"; none asked: ""
+fn usage_words(conf: &Path, n: u32, now: i64) -> String {
+    let Some(f) = usage_get(conf, n) else { return String::new() };
+    let mut w: Vec<String> = [("5 小時", 3, 4), ("7 天", 5, 6)].iter().filter_map(|&(k, u, r)| {
+        let u: f64 = f[u].parse().ok()?;
+        let r = f[r].parse::<i64>().ok().and_then(|r| crate::sh::date_at(r, "+%m/%d %H:%M")).map_or(String::new(), |r| format!("（{r} 重置）"));
+        Some(format!("{k} {u:.0}%{r}"))
+    }).collect();
+    if spent(conf, n, now) {
+        w.push("已滿".into());
+    }
+    w.join("　")
+}
+
+/// kit claude-token check: each slot's account (organization) and use, said; slots on one account named
+fn check(sh: &Sh) -> i32 {
+    let say = |m: &str| put(false, format!("{m}\n").as_bytes());
+    let mut orgs: Vec<(u32, String)> = Vec::new();
+    for n in SLOTS {
+        let Some(t) = read(&sh.conf, n) else {
+            say(&format!("第 {n} 份：沒有"));
+            continue;
+        };
+        let got = probe(&t);
+        usage_put(&sh.conf, n, sh.now(), got.as_ref().ok());
+        if let Some(e) = got.as_ref().ok().filter(|_| name_get(&sh.conf, n).is_none()).and_then(|p| email_of(&p.org)) {
+            name_set(&sh.conf, n, &e);
+        }
+        let who = name_get(&sh.conf, n).map_or(String::new(), |x| format!("{x}，"));
+        match got {
+            Err(e) => say(&format!("第 {n} 份（{who}sha256 前 8 碼 {}）：查不到：{e}", sha8(&t))),
+            Ok(p) => {
+                let w: Vec<String> = p.win.iter().map(|(k, u, r)| {
+                    let name = if *k == "5h" { "5 小時" } else { "7 天" };
+                    let r = r.and_then(|r| crate::sh::date_at(r, "+%m/%d %H:%M")).map_or(String::new(), |r| format!("（{r} 重置）"));
+                    format!("{name} {u:.0}%{r}")
+                }).collect();
+                let full = if p.status == "rejected" { "　已滿" } else { "" };
+                say(&format!("第 {n} 份（{who}sha256 前 8 碼 {}）：帳號 org {}　{}{full}", sha8(&t), p.org, w.join("　")));
+                orgs.push((n, p.org));
+            }
+        }
+    }
+    let mut same = Vec::new();
+    for (i, a) in orgs.iter().enumerate() {
+        for b in &orgs[i + 1..] {
+            if a.1 == b.1 {
+                same.push(format!("第 {} 份和第 {} 份", a.0, b.0));
+            }
+        }
+    }
+    match (orgs.len(), same.is_empty()) {
+        (0, _) => say("一份都沒查到"),
+        (k, true) => say(&format!("查到的 {k} 份是 {k} 個不同的帳號")),
+        (_, false) => say(&format!("同一個帳號：{}（換到另一份不會多額度：到那個帳號以外的帳號重跑 kit claude-token setup --slot N）", same.join("、"))),
+    }
+    if same.is_empty() && !orgs.is_empty() { 0 } else { 1 }
 }
 
 /// kit claude-token setup's: claude setup-token in kit's own pty (never on a screen: what it prints is not shown, only its
@@ -358,6 +567,8 @@ fn setup(sh: &Sh, n: u32) -> i32 {
     }
     st_set(&sh.conf, &format!("made-{n}"), sh.now());
     st_rm(&sh.conf, &format!("full-{n}"));
+    st_rm(&sh.conf, &format!("usage-{n}"));
+    st_rm(&sh.conf, &format!("name-{n}"));
     if st_get(&sh.conf, "current").is_none() {
         st_set(&sh.conf, "current", n as i64);
     }
@@ -444,7 +655,8 @@ pub(crate) fn status_json(sh: &Sh) -> B {
         let f = file(&sh.conf, n);
         let days = f.metadata().and_then(|m| m.modified()).ok().and_then(|m| m.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| ((sh.now() - d.as_secs() as i64).max(0) / 86400).to_string());
         let has = days.is_some() && read(&sh.conf, n).is_some();
-        o.extend_from_slice(format!("{}{{\"slot\": {n}, \"has\": {has}, \"days\": {}}}", if n == 1 { "" } else { ", " }, if has { days.unwrap_or_default() } else { "null".into() }).as_bytes());
+        let name = name_get(&sh.conf, n).map_or(B::from(&b"null"[..]), |x| crate::sh::json_s(x.as_bytes()));
+        o.extend_from_slice(format!("{}{{\"slot\": {n}, \"has\": {has}, \"days\": {}, \"name\": {}, {}}}", if n == 1 { "" } else { ", " }, if has { days.unwrap_or_default() } else { "null".into() }, String::from_utf8_lossy(&name), usage_json(&sh.conf, n, sh.now())).as_bytes());
     }
     let cur = current(&sh.conf).map_or("null".into(), |n| n.to_string());
     o.extend_from_slice(format!("],\n  \"claude_current\": {cur},\n  \"claude_tabs\": {{").as_bytes());
@@ -543,7 +755,8 @@ pub(crate) fn turn(sh: &Sh, lim: &[(B, B)]) -> Option<String> {
     if hit.is_empty() {
         return None;
     }
-    let full = |n: u32| st_get(&sh.conf, &format!("full-{n}")).is_some_and(|t| now - t < FULL_FOR);
+    let marked = |n: u32| st_get(&sh.conf, &format!("full-{n}")).is_some_and(|t| now - t < FULL_FOR);
+    let full = |n: u32| marked(n) || spent(&sh.conf, n, now);
     if !hit.iter().any(|a| sh.tab_get(a, b"oauth") == cur.to_string().as_bytes()) {
         let own: Vec<B> = hit.into_iter().filter(|a| sh.tab_get(a, b"oauth").is_empty()).collect();
         if !own.is_empty() && !full(cur) {
@@ -551,11 +764,11 @@ pub(crate) fn turn(sh: &Sh, lim: &[(B, B)]) -> Option<String> {
         }
         return None;
     }
-    if full(cur) {
+    if marked(cur) {
         return None; // (its move done already)
     }
     st_set(&sh.conf, &format!("full-{cur}"), now);
-    let Some(n) = pick_next(&have(&sh.conf), Some(cur), full) else {
+    let Some(n) = pick_next(&have(&sh.conf), Some(cur), full, |n| reset7(&sh.conf, n, now)) else {
         return Some(format!("Claude 第 {cur} 份 token 用完額度，沒有別份可以換（kit claude-token setup 加一份）"));
     };
     st_set(&sh.conf, "current", n as i64);
@@ -817,13 +1030,32 @@ mod t {
         let _ = std::fs::remove_dir_all(&d);
     }
     #[test]
+    fn spent_by_use() {
+        let d = std::env::temp_dir().join(format!("kit-ct-use-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let p = |st: &str, w7: f64, r7: i64| Probe { org: "o".into(), win: vec![("7d", w7, Some(r7))], status: st.into(), reset: Some(r7) };
+        usage_put(&d, 1, 100, Some(&p("allowed_warning", 96.0, 5000)));
+        usage_put(&d, 2, 100, Some(&p("allowed", 100.0, 5000)));
+        usage_put(&d, 3, 100, Some(&p("rejected", 100.0, 5000)));
+        assert_eq!([1, 2, 3].map(|n| spent(&d, n, 1000)), [false, true, true]);
+        assert_eq!([1, 2, 3].map(|n| spent(&d, n, 6000)), [false, false, false]); // (reset passed)
+        usage_put(&d, 1, 100, None); // (a request that failed: not counted)
+        assert!(!spent(&d, 1, 1000));
+        assert_eq!((reset7(&d, 2, 1000), reset7(&d, 2, 6000), reset7(&d, 1, 1000)), (5000, i64::MAX, i64::MAX));
+        assert_eq!(usage_json(&d, 2, 1000), "\"five_h\": null, \"seven_d\": {\"pct\": 100, \"resets\": 5000}, \"limited\": true, \"seen\": 100");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+    #[test]
     fn next() {
-        assert_eq!(pick_next(&[1, 2, 3], Some(1), |_| false), Some(2));
-        assert_eq!(pick_next(&[1, 3], Some(1), |_| false), Some(3));
-        assert_eq!(pick_next(&[1, 2, 3], Some(3), |_| false), Some(1));
-        assert_eq!(pick_next(&[1, 2, 3], Some(1), |n| n == 2), Some(3));
-        assert_eq!(pick_next(&[1], Some(1), |_| false), None);
-        assert_eq!(pick_next(&[2], None, |_| false), Some(2));
+        let z = |_| 0;
+        assert_eq!(pick_next(&[1, 2, 3], Some(1), |_| false, z), Some(2));
+        assert_eq!(pick_next(&[1, 3], Some(1), |_| false, z), Some(3));
+        assert_eq!(pick_next(&[1, 2, 3], Some(3), |_| false, z), Some(1));
+        assert_eq!(pick_next(&[1, 2, 3], Some(1), |n| n == 2, z), Some(3));
+        assert_eq!(pick_next(&[1], Some(1), |_| false, z), None);
+        assert_eq!(pick_next(&[2], None, |_| false, z), Some(2));
+        // (the one whose 7-day window resets first, not the next in turn)
+        assert_eq!(pick_next(&[1, 2, 3], Some(1), |_| false, |n| [0, 0, 900, 500][n as usize]), Some(3));
     }
     #[cfg(unix)]
     #[test]

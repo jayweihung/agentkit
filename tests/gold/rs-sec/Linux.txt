@@ -952,7 +952,7 @@ kit: machine.yaml 的 sources 有空的一行，私人字眼讀不完整：先�
 @@gold st.1 480
 {
   "kit": "0.1.0",
-  "api": "1.72",
+  "api": "1.73",
   "user": "@U@",
   "self": {"name": "agentkit", "commit": "@C2@", "approved": "@C1@"},
   "approvals": {"serial": 1, "used": null, "valid": true},
@@ -968,7 +968,7 @@ rc 0
 @@gold st.2 330
 {
   "kit": "0.1.0",
-  "api": "1.72",
+  "api": "1.73",
   "user": "@U@",
   "self": {"name": "agentkit", "commit": "@C2@", "approved": null},
   "approvals": {"serial": null, "used": null, "valid": false},
@@ -982,7 +982,7 @@ rc 0
 @@gold st.3 327
 {
   "kit": "0.1.0",
-  "api": "1.72",
+  "api": "1.73",
   "user": "@U@",
   "self": {"name": "agentkit", "commit": "@C2@", "approved": null},
   "approvals": {"serial": 9, "used": null, "valid": false},
@@ -996,7 +996,7 @@ rc 0
 @@gold st.4 327
 {
   "kit": "0.1.0",
-  "api": "1.72",
+  "api": "1.73",
   "user": "@U@",
   "self": {"name": "agentkit", "commit": "@C2@", "approved": null},
   "approvals": {"serial": 1, "used": null, "valid": false},
@@ -1010,7 +1010,7 @@ rc 0
 @@gold st.5 327
 {
   "kit": "0.1.0",
-  "api": "1.72",
+  "api": "1.73",
   "user": "@U@",
   "self": {"name": "agentkit", "commit": "@C2@", "approved": null},
   "approvals": {"serial": 1, "used": null, "valid": false},
@@ -1024,7 +1024,7 @@ rc 0
 @@gold st.6 477
 {
   "kit": "0.1.0",
-  "api": "1.72",
+  "api": "1.73",
   "user": "@U@",
   "self": {"name": "agentkit", "commit": "@C2@", "approved": "@C1@"},
   "approvals": {"serial": 1, "used": 7, "valid": true},
@@ -1040,7 +1040,7 @@ rc 0
 @@gold st.7 480
 {
   "kit": "0.1.0",
-  "api": "1.72",
+  "api": "1.73",
   "user": "@U@",
   "self": {"name": "agentkit", "commit": "@C2@", "approved": "@C1@"},
   "approvals": {"serial": 1, "used": null, "valid": true},
@@ -1056,7 +1056,7 @@ rc 0
 @@gold st.8 516
 {
   "kit": "0.1.0",
-  "api": "1.72",
+  "api": "1.73",
   "user": "@U@",
   "self": {"name": "agentkit", "commit": "@C2@", "approved": "3333333333333333333333333333333333333333"},
   "approvals": {"serial": 1, "used": null, "valid": true},
@@ -1072,7 +1072,7 @@ rc 0
 @@gold st.9 328
 {
   "kit": "0.1.0",
-  "api": "1.72",
+  "api": "1.73",
   "user": "@U@",
   "self": {"name": "agentkit", "commit": "@C1@", "approved": "@C1@"},
   "approvals": {"serial": 1, "used": null, "valid": true},
@@ -1086,7 +1086,7 @@ rc 0
 @@gold st.10 288
 {
   "kit": "0.1.0",
-  "api": "1.72",
+  "api": "1.73",
   "user": "@U@",
   "self": {"name": "agentkit", "commit": "@C2@", "approved": null},
   "approvals": null,
