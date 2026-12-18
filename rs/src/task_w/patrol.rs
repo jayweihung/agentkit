@@ -1175,9 +1175,10 @@ pub(crate) fn stuck_main(sh: &Sh, at: Option<&[u8]>) -> i32 {
     if fd(&f, 2) != b"live" || fd(&f, 3) != b"blocked" {
         return 0;
     }
-    // named as the cards' machine names it (its patrol finds the question there: not asked twice, closed once it moves on)
-    let (me, cards) = (sh.office_get("machine"), sh.office_get("tasks"));
-    let a = if cards.is_empty() || me.is_empty() || cards == me { tab.clone() } else { bb!(me, "/", tab) };
+    // named as start_stuck names it, <this machine>/<tab> on every machine, the cards' one too (#492 action 142, t1h): one
+    // question whichever asks first, closed once it moves on
+    let m = sh.this_machine();
+    let a = if m.is_empty() { tab.clone() } else { bb!(m, "/", tab) };
     let id = stuck_id(&a, true);
     // (t1h) already asked (the patrol's or an earlier hook's): not again, no second notice
     if !r.pd.join(s(&id)).is_file() && ask_stuck(&mut r, &id, &a, fd(&f, 1), fd(&f, 6), true, min) {

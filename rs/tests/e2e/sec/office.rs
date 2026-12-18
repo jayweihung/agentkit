@@ -508,23 +508,28 @@ fn unix(t: &mut Ctx) {
     // (#633) Claude's Notification hook (permission_prompt): the question KIT_PROMPT_MIN minutes on (0: now), not at the patrol;
     // the cell already moved on when it looks: none; the patrol closes a hook's question once the cell moves on
     t.w(&ls, r#"{"terminals":[{"address":"t9","agent":"claude-code","cwd":"/home/x","state":"live","status":"blocked","turn":40},{"address":"t9b","agent":"claude-code","state":"live","status":"working","turn":40}]}"#);
+    // (named <machine>/<tab> as the patrol names it, on the cards' machine too: one question, t1h)
+    let oc = conf.join("office.conf");
+    let oc0 = std::fs::read(&oc).ok();
+    t.w(&oc, &format!("{}machine=m8\n", oc0.as_deref().map(String::from_utf8_lossy).unwrap_or_default()));
     t.env("KIT_PROMPT_MIN", "0");
     t.env("HC_TERMINAL_ID", "t9");
     let h1 = okh(t, at, &fhc, &["office", "patrol", "--stuck-hook"]);
-    let ph = t.read(&pd.join("prompt-t9"));
+    let ph = t.read(&pd.join("prompt-m8-t9"));
     t.env("HC_TERMINAL_ID", "t9b");
     let h2 = okh(t, at, &fhc, &["office", "patrol", "--stuck-hook"]);
-    let pb = pd.join("prompt-t9b").exists();
+    let pb = pd.join("prompt-m8-t9b").exists();
     t.unenv("HC_TERMINAL_ID");
     t.unenv("KIT_PROMPT_MIN");
-    let nf = t.read(conf.join("notes/stuck/prompt-t9")).contains("\nasked"); // (the patrol closes it from there)
+    let nf = t.read(conf.join("notes/stuck/prompt-m8-t9")).contains("\nasked"); // (the patrol closes it from there)
     t.w(&ls, r#"{"terminals":[]}"#);
     okh(t, at, &fhc, &["office", "patrol"]);
-    let pg2 = pd.join("prompt-t9").exists();
+    let pg2 = pd.join("prompt-m8-t9").exists();
+    match &oc0 { Some(b) => t.w(&oc, b), None => { let _ = std::fs::remove_file(&oc); } }
     let _ = std::fs::remove_file(&ls);
     t.check(
         "office patrol --stuck-hook (Claude's Notification hook, permission_prompt): KIT_PROMPT_MIN minutes on, the question that the cell waits at a permission prompt, not at the next patrol; a cell no longer at it by then: none (the hook's event gone stale); the patrol closes the hook's question once the cell moves on (#633)",
-        h1.rc == 0 && h1.text().trim() == "{}" && ph.contains("要你按：t9 的 claude-code 停在權限提示") && ph.contains("hc attach t9") && nf
+        h1.rc == 0 && h1.text().trim() == "{}" && ph.contains("要你按：m8/t9 的 claude-code 停在權限提示") && ph.contains("hc attach m8/t9") && nf
             && h2.rc == 0 && !pb && !pg2,
         &[&h1, &h2, &ph],
     );
