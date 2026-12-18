@@ -154,4 +154,31 @@ pub fn run(t: &mut Ctx) {
     let c = cards(&td).last().copied().unwrap_or(0);
     let l6 = lv(t, "6");
     t.check("a CI red no one waits for: its card 緊急", c == 6 && l6 == "緊急", &[&l6]);
+
+    // (#492 action 139 ③, review 2355cc9a) who is told, with a fake hc keeping what it was asked: dev (t7, open actions on
+    // card 3), not the boss setting it (t9, one there too); a private card: its number, not its title.
+    // shortcut: the fake hc is a sh script, so not on Windows; who is told is the same code there
+    if cfg!(windows) {
+        return;
+    }
+    let fh = t.dir().join("fakehc");
+    let hc = t.bin().join("hc");
+    t.w(&hc, "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$FH/log\"\nexit 0\n");
+    t.run("chmod", &["755", &hc.to_string_lossy()]);
+    let _ = std::fs::create_dir_all(&fh);
+    t.env("FH", &fh);
+    tk(t, "", false, &["act", "3", "boss 的", "--agent", "boss"]);
+    let u1 = tk(t, "t9", false, &["set", "5", "level", "緊急"]);
+    let u2 = tk(t, "", false, &["new", "秘密的事", "--private", "--level", "緊急"]);
+    let lg = t.read(&fh.join("log"));
+    let told: Vec<&str> = lg.split('\n').filter(|l| l.starts_with("send ") && l.contains("標成緊急")).collect();
+    let _ = std::fs::remove_file(&hc);
+    t.unenv("FH");
+    t.check(
+        "level 緊急 with hc: dev's tab told (#5 and its title), not the boss who set it; a private card: #7 told without its title",
+        u1.rc == 0 && u2.rc == 0 && told.len() == 2
+            && told.iter().all(|l| l.contains(" t7 ") && !l.contains(" t9 "))
+            && told[0].contains("#5 標成緊急（五）") && told[1].contains("#7 標成緊急：") && !lg.contains("秘密的事"),
+        &[&u1, &u2, &lg],
+    );
 }

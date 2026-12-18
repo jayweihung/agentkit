@@ -1599,6 +1599,10 @@ impl Card {
     }
 
     /// its level (kit task set N level, kit task new --level; #300, #355): 緊急, 優先, 一般 (none set) or 不急
+    /// kit task new --private / set private 1: its words not shown to others
+    pub fn private(&self) -> bool {
+        self.pv
+    }
     pub fn level(&self) -> &[u8] {
         if self.lvl.is_empty() { "一般".as_bytes() } else { &self.lvl }
     }

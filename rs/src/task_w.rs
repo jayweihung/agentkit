@@ -1675,8 +1675,9 @@ impl<'a> Run<'a> {
             }
         }
         let me = self.card();
-        let (ch, ti) = (self.chan(), me.title_done().0.to_vec());
-        let msg = bb!(self.tag(&ch), " #", self.tn, " 標成緊急（", ti, "）：你手上的事跟它搶同一批資源的（同一台機器、home-ci 編譯機、CI、審查者、同一個檔）先停或延後，它的 CI、審查、安裝先；停了什麼寫在 #", self.tn, "（kit task say ", self.tn, " \"停了：…，#", self.tn, " 收卡後開回\"）。不搶的照做");
+        // (review 2355cc9a) a private card's title stays on the card
+        let (ch, ti) = (self.chan(), if me.private() { B::new() } else { bb!("（", me.title_done().0, "）") });
+        let msg = bb!(self.tag(&ch), " #", self.tn, " 標成緊急", ti, "：你手上的事跟它搶同一批資源的（同一台機器、home-ci 編譯機、CI、審查者、同一個檔）先停或延後，它的 CI、審查、安裝先；停了什麼寫在 #", self.tn, "（kit task say ", self.tn, " \"停了：…，#", self.tn, " 收卡後開回\"）。不搶的照做");
         let (mut told, mut miss): (Vec<B>, Vec<B>) = (Vec::new(), Vec::new());
         for (ag, t) in ppl {
             let mut tab = self.sh.now_tab(&t);
@@ -1684,6 +1685,10 @@ impl<'a> Run<'a> {
                 tab = self.atab(&ag).unwrap_or_default();
             }
             let who = if ag.is_empty() { t.clone() } else { ag.clone() };
+            // not the one setting it, not root's cell (#385: root's gets root's work only)
+            if (!tab.is_empty() && tab == self.htab) || self.sh.root_cell(if tab.is_empty() { &who } else { &tab }) {
+                continue;
+            }
             if tab.is_empty() {
                 miss.push(who);
             } else if !told.contains(&tab) {
@@ -4844,9 +4849,6 @@ impl<'a> Run<'a> {
         self.task_make(&tx, &tc)?;
         if !lvl.is_empty() && lvl != "一般".as_bytes() {
             self.add(b"set", &lvl, b"level", None, b"")?;
-            if lvl == "緊急".as_bytes() {
-                self.urgent_tell()?;
-            }
         }
         if let Some(m) = &cm {
             let who = if !m.1.is_empty() { m.1.clone() } else if !m.2.is_empty() { m.2.clone() } else { "使用者".as_bytes().to_vec() };
@@ -4858,6 +4860,10 @@ impl<'a> Run<'a> {
         }
         if self.flag("priv") {
             self.add(b"set", b"1", b"private", None, b"")?;
+        }
+        // (after private is set: a private card's title not told)
+        if lvl == "緊急".as_bytes() {
+            self.urgent_tell()?;
         }
         if self.flag("bown") {
             self.add(b"set", b"1", b"byowner", None, b"")?;
