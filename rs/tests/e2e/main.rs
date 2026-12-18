@@ -8,6 +8,7 @@
 //!     --changed [<base>]  the sections that test what changed since <base> (default: where this branch left master), uncommitted
 //!              changes too; tests/sections.txt says which (changed.rs)
 //!     --steps  a passed step said too ("ok: NAME")
+//! KIT_TEST_ITEMS=1: each check a line "ITEM<tab>[section] NAME<tab><tab>過|沒過<tab>ok|fail" (#598, app-ci's test items)
 //!     --keep   a section that failed: its folder kept, its path said ("kept: …")
 //!     --rs     taken and ignored (every section is the Rust one; the old scripts, tests/sh and tests/ps, are gone)
 //! KIT_RS: the kit-rs to test (else the one cargo built with this runner). Run from the repo, rs/ or anywhere below (cargo
@@ -201,11 +202,18 @@ fn suite(repo: &Path, kit_rs: &Path, all: &BTreeMap<String, Sec>, run: &[String]
     });
     let _ = std::panic::take_hook();
     let (mut pass, mut fail) = (0u32, 0u32);
+    let items = std::env::var_os("KIT_TEST_ITEMS").is_some_and(|v| v == "1");
     for s in run {
         let text = std::fs::read(o.join(format!("{s}.out"))).map(|b| String::from_utf8_lossy(&b).replace('\r', "")).unwrap_or_default();
         let tl = format!("{LABEL}: ");
         for l in text.lines() {
             if l.starts_with(&tl) && l.ends_with(" failed") && l.contains(" passed, ") || (cfg!(windows) && l.is_empty()) {
+                continue;
+            }
+            if let Some(r) = l.strip_prefix("ITEM\t") {
+                if items {
+                    println!("ITEM\t[{s}] {r}");
+                }
                 continue;
             }
             match l.strip_prefix("FAIL: ") {

@@ -355,6 +355,8 @@ impl Ctx {
     /// a step: NAME passed when OK; failed: "FAIL: NAME" and VALS (each cut to 400 bytes, the whole of a longer one in a file
     /// kept after the run, its path said)
     pub fn check(&self, name: &str, ok: bool, vals: &[&dyn Val]) {
+        // #598: one ITEM line a check (the runner prints them with KIT_TEST_ITEMS=1, app-ci's per-step items): name, how (none), result, state
+        self.say(&format!("ITEM\t{}\t\t{}\t{}", name.replace(['\t', '\n', '\r'], " "), if ok { "過" } else { "沒過" }, if ok { "ok" } else { "fail" }));
         if ok {
             self.pass.set(self.pass.get() + 1);
             if self.steps {
@@ -475,6 +477,7 @@ impl Ctx {
     }
     pub fn fail_one(&self, l: &str) {
         self.fail.set(self.fail.get() + 1);
+        self.say(&format!("ITEM\t{}\t\t沒過\tfail", l.replace(['\t', '\n', '\r'], " ")));
         self.say(&format!("FAIL: {l}"));
     }
 
