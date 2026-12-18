@@ -459,7 +459,7 @@ d conf/ctx
 f conf/ctx/required-deny.txt 94c77ed6827521d68b4af04ea92e913705103ba08a334729e1646420de4c7aea
 f conf/machine.yaml eadf83ddfce4f4dd14345e5364e582030634db660c98b858fdf3544210afef5a
 d conf/notes
-f conf/state.tsv 61018367c67429855a6d674aeb459f5d3d9b6bddd238a508d41eb3230ee3c01c
+f conf/state.tsv 9792cdf6d30dee984ffc679ecce5acf28502f958173ad11ea46f1fc3c7de6e96
 d conf/store
 d conf/store/rules
 f conf/store/rules/r1.md fa347eb70a4d91f765ee8d48e892e3a7e07df3d4d76d1feb2a0feea19d9c83f6
@@ -471,7 +471,7 @@ d home/.agents/skills/s1
 f home/.agents/skills/s1/SKILL.md 290098406203ec12c4dd5cc08267f45322aab776c370b1a1fe3dafebfad6f5f8
 d home/.claude
 f home/.claude/CLAUDE.md e4857a733b51b88d9f5654f61eb43790c528785e6c03f53344398e7cf1605a52
-f home/.claude/settings.json ba174e70f9bc914ae36ae27132555b92b9e065cc56b5177fb4a14dfdd75cb22e
+f home/.claude/settings.json aceda0e7119c2f4f82a8735417caf617a87b7cfa907cdf7b087c4cc2a05a9a52
 d home/.claude/skills
 d home/.claude/skills/s1
 f home/.claude/skills/s1/SKILL.md 290098406203ec12c4dd5cc08267f45322aab776c370b1a1fe3dafebfad6f5f8
@@ -535,7 +535,7 @@ d conf/ctx
 f conf/ctx/required-deny.txt 94c77ed6827521d68b4af04ea92e913705103ba08a334729e1646420de4c7aea
 f conf/machine.yaml eadf83ddfce4f4dd14345e5364e582030634db660c98b858fdf3544210afef5a
 d conf/notes
-f conf/state.tsv b634cac3061d7f234b208787a1815c9d8876145ac4c89335c90a9d0e0f66f0c8
+f conf/state.tsv bf3662a219c6a33b5017b40103569aff51049a2b86928cc289c5088f74ddeeb3
 d conf/store
 d conf/store/rules
 f conf/store/rules/r1.md fa347eb70a4d91f765ee8d48e892e3a7e07df3d4d76d1feb2a0feea19d9c83f6
@@ -547,7 +547,7 @@ d home/.agents/skills/s1
 f home/.agents/skills/s1/SKILL.md 290098406203ec12c4dd5cc08267f45322aab776c370b1a1fe3dafebfad6f5f8
 d home/.claude
 f home/.claude/CLAUDE.md e4857a733b51b88d9f5654f61eb43790c528785e6c03f53344398e7cf1605a52
-f home/.claude/settings.json ba174e70f9bc914ae36ae27132555b92b9e065cc56b5177fb4a14dfdd75cb22e
+f home/.claude/settings.json aceda0e7119c2f4f82a8735417caf617a87b7cfa907cdf7b087c4cc2a05a9a52
 d home/.claude/skills
 d home/.claude/skills/s1
 f home/.claude/skills/s1/SKILL.md 290098406203ec12c4dd5cc08267f45322aab776c370b1a1fe3dafebfad6f5f8
@@ -611,7 +611,7 @@ d conf/ctx
 f conf/ctx/required-deny.txt 94c77ed6827521d68b4af04ea92e913705103ba08a334729e1646420de4c7aea
 f conf/machine.yaml 70a1d9ca8248bfddcc908579aa0549b462d3015665a41277eb62ea3382ea962c
 d conf/notes
-f conf/state.tsv 4ed72f3f76ed948e1f4a3da6c7d3809760a85dc758db774b394bde68311b7783
+f conf/state.tsv e3baa7bc72e0e66fa1a17365842983bd7b5d69cf49df32f061b816a7d339af29
 d conf/store
 d conf/store/rules
 f conf/store/rules/pr.md 68e297410d37954f8b35e667ab1587062b12eca8daaf34f2d7b739f72d4384c7
@@ -624,7 +624,7 @@ d home/.agents/skills/s1
 f home/.agents/skills/s1/SKILL.md 290098406203ec12c4dd5cc08267f45322aab776c370b1a1fe3dafebfad6f5f8
 d home/.claude
 f home/.claude/CLAUDE.md 5cb6b63162fa7f282f83feb69fb702dba278363de0782f451fbc9b39f7b4e183
-f home/.claude/settings.json ba174e70f9bc914ae36ae27132555b92b9e065cc56b5177fb4a14dfdd75cb22e
+f home/.claude/settings.json aceda0e7119c2f4f82a8735417caf617a87b7cfa907cdf7b087c4cc2a05a9a52
 d home/.claude/skills
 d home/.claude/skills/s1
 f home/.claude/skills/s1/SKILL.md 290098406203ec12c4dd5cc08267f45322aab776c370b1a1fe3dafebfad6f5f8
@@ -689,7 +689,7 @@ d conf/ctx
 f conf/ctx/required-deny.txt 01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b
 f conf/machine.yaml 5d536aa932e2ff2894579d17f23bc3a291b12ddafa9045a19e13b09aff07670e
 d conf/notes
-f conf/state.tsv fc9700deccf649ffbb1a6a1af8dcb29e41fd62f3f9acf142d6b74e2f1ee5f8f3
+f conf/state.tsv 604acbae1d9b72e2e1b87c2157a0fc348084897687b3c6562535e514fa256dac
 d conf/store
 d conf/store/rules
 f conf/store/rules/pr.md 68e297410d37954f8b35e667ab1587062b12eca8daaf34f2d7b739f72d4384c7
@@ -700,8 +700,8 @@ d home/.agents
 d home/.agents/skills
 d home/.claude
 f home/.claude/CLAUDE.md 39ef2088fa5ea2fb6c62bd40f8971e49f273982e3c8ff63be28e61fc0b0cbdef
-f home/.claude/settings.json ea0e9663dce00dc5cbd8976e7de48210b172bef50a4ff411ebe95dbc35092396
-f home/.claude/settings.json.kit-backup ba174e70f9bc914ae36ae27132555b92b9e065cc56b5177fb4a14dfdd75cb22e
+f home/.claude/settings.json fc79d75ce4cfc6954d9beef5afbf3f491a792f900fce8ba9ee1159fa331d9c29
+f home/.claude/settings.json.kit-backup aceda0e7119c2f4f82a8735417caf617a87b7cfa907cdf7b087c4cc2a05a9a52
 d home/.claude/skills
 d home/.codex
 f home/.codex/AGENTS.md 745be97e42b22958b4bf250857d3fd9970a55b310f9ad18229811e75b72104eb
@@ -766,7 +766,7 @@ d conf/ctx
 f conf/ctx/required-deny.txt 94c77ed6827521d68b4af04ea92e913705103ba08a334729e1646420de4c7aea
 f conf/machine.yaml 70a1d9ca8248bfddcc908579aa0549b462d3015665a41277eb62ea3382ea962c
 d conf/notes
-f conf/state.tsv 78504e921f9d048a969c2736e2607eb47105223ac8a908aeb1869227c6580bbc
+f conf/state.tsv 50f1cdfda87a997e1f528e26f5e0a85118764e3b66b188057f5434ccc5f7aaf0
 d conf/store
 d conf/store/rules
 f conf/store/rules/pr.md 68e297410d37954f8b35e667ab1587062b12eca8daaf34f2d7b739f72d4384c7
@@ -779,8 +779,8 @@ d home/.agents/skills/s1
 f home/.agents/skills/s1/SKILL.md 290098406203ec12c4dd5cc08267f45322aab776c370b1a1fe3dafebfad6f5f8
 d home/.claude
 f home/.claude/CLAUDE.md 5cb6b63162fa7f282f83feb69fb702dba278363de0782f451fbc9b39f7b4e183
-f home/.claude/settings.json 27bba195296d46621c4b33e5cae4ec8a8840fd9932728681526d6e95df4ccf77
-f home/.claude/settings.json.kit-backup ba174e70f9bc914ae36ae27132555b92b9e065cc56b5177fb4a14dfdd75cb22e
+f home/.claude/settings.json f07267a6a7062b7770b9c4b9559e121f495f6d95c444ecd1177def58736917f0
+f home/.claude/settings.json.kit-backup aceda0e7119c2f4f82a8735417caf617a87b7cfa907cdf7b087c4cc2a05a9a52
 d home/.claude/skills
 d home/.claude/skills/s1
 f home/.claude/skills/s1/SKILL.md 290098406203ec12c4dd5cc08267f45322aab776c370b1a1fe3dafebfad6f5f8
@@ -844,7 +844,7 @@ d conf/ctx
 f conf/ctx/required-deny.txt 94c77ed6827521d68b4af04ea92e913705103ba08a334729e1646420de4c7aea
 f conf/machine.yaml b26724a34ae06b3e558e56edb1f43013d591f27ed1a64c7661f424c1cd192c2a
 d conf/notes
-f conf/state.tsv d1f3e5f0082434843b1fb6fbe88489cd2332f4c8f67277a0f227a58898cdbb81
+f conf/state.tsv c1ca87dccd82af5826f0ce31f2e02d81d7e6b395ab9b5a159e8dd8eede42266f
 d conf/store
 d conf/store/rules
 f conf/store/rules/pr.md 68e297410d37954f8b35e667ab1587062b12eca8daaf34f2d7b739f72d4384c7
@@ -857,8 +857,8 @@ d home/.agents/skills/s1
 f home/.agents/skills/s1/SKILL.md 290098406203ec12c4dd5cc08267f45322aab776c370b1a1fe3dafebfad6f5f8
 d home/.claude
 f home/.claude/CLAUDE.md e4857a733b51b88d9f5654f61eb43790c528785e6c03f53344398e7cf1605a52
-f home/.claude/settings.json 27bba195296d46621c4b33e5cae4ec8a8840fd9932728681526d6e95df4ccf77
-f home/.claude/settings.json.kit-backup ba174e70f9bc914ae36ae27132555b92b9e065cc56b5177fb4a14dfdd75cb22e
+f home/.claude/settings.json f07267a6a7062b7770b9c4b9559e121f495f6d95c444ecd1177def58736917f0
+f home/.claude/settings.json.kit-backup aceda0e7119c2f4f82a8735417caf617a87b7cfa907cdf7b087c4cc2a05a9a52
 d home/.claude/skills
 d home/.claude/skills/s1
 f home/.claude/skills/s1/SKILL.md 290098406203ec12c4dd5cc08267f45322aab776c370b1a1fe3dafebfad6f5f8
@@ -922,7 +922,7 @@ d conf/ctx
 f conf/ctx/required-deny.txt 94c77ed6827521d68b4af04ea92e913705103ba08a334729e1646420de4c7aea
 f conf/machine.yaml b26724a34ae06b3e558e56edb1f43013d591f27ed1a64c7661f424c1cd192c2a
 d conf/notes
-f conf/state.tsv d1f3e5f0082434843b1fb6fbe88489cd2332f4c8f67277a0f227a58898cdbb81
+f conf/state.tsv c1ca87dccd82af5826f0ce31f2e02d81d7e6b395ab9b5a159e8dd8eede42266f
 d conf/store
 d conf/store/rules
 f conf/store/rules/pr.md 68e297410d37954f8b35e667ab1587062b12eca8daaf34f2d7b739f72d4384c7
@@ -942,8 +942,8 @@ d home/.agents/skills/s1
 f home/.agents/skills/s1/SKILL.md 290098406203ec12c4dd5cc08267f45322aab776c370b1a1fe3dafebfad6f5f8
 d home/.claude
 f home/.claude/CLAUDE.md e4857a733b51b88d9f5654f61eb43790c528785e6c03f53344398e7cf1605a52
-f home/.claude/settings.json 27bba195296d46621c4b33e5cae4ec8a8840fd9932728681526d6e95df4ccf77
-f home/.claude/settings.json.kit-backup ba174e70f9bc914ae36ae27132555b92b9e065cc56b5177fb4a14dfdd75cb22e
+f home/.claude/settings.json f07267a6a7062b7770b9c4b9559e121f495f6d95c444ecd1177def58736917f0
+f home/.claude/settings.json.kit-backup aceda0e7119c2f4f82a8735417caf617a87b7cfa907cdf7b087c4cc2a05a9a52
 d home/.claude/skills
 d home/.claude/skills/s1
 f home/.claude/skills/s1/SKILL.md 290098406203ec12c4dd5cc08267f45322aab776c370b1a1fe3dafebfad6f5f8
@@ -1006,7 +1006,7 @@ d conf/ctx
 f conf/ctx/required-deny.txt 94c77ed6827521d68b4af04ea92e913705103ba08a334729e1646420de4c7aea
 f conf/machine.yaml b26724a34ae06b3e558e56edb1f43013d591f27ed1a64c7661f424c1cd192c2a
 d conf/notes
-f conf/state.tsv d1f3e5f0082434843b1fb6fbe88489cd2332f4c8f67277a0f227a58898cdbb81
+f conf/state.tsv c1ca87dccd82af5826f0ce31f2e02d81d7e6b395ab9b5a159e8dd8eede42266f
 d conf/store
 d conf/store/rules
 f conf/store/rules/pr.md 68e297410d37954f8b35e667ab1587062b12eca8daaf34f2d7b739f72d4384c7
@@ -1026,8 +1026,8 @@ d home/.agents/skills/s1
 f home/.agents/skills/s1/SKILL.md 290098406203ec12c4dd5cc08267f45322aab776c370b1a1fe3dafebfad6f5f8
 d home/.claude
 f home/.claude/CLAUDE.md e4857a733b51b88d9f5654f61eb43790c528785e6c03f53344398e7cf1605a52
-f home/.claude/settings.json 27bba195296d46621c4b33e5cae4ec8a8840fd9932728681526d6e95df4ccf77
-f home/.claude/settings.json.kit-backup ba174e70f9bc914ae36ae27132555b92b9e065cc56b5177fb4a14dfdd75cb22e
+f home/.claude/settings.json f07267a6a7062b7770b9c4b9559e121f495f6d95c444ecd1177def58736917f0
+f home/.claude/settings.json.kit-backup aceda0e7119c2f4f82a8735417caf617a87b7cfa907cdf7b087c4cc2a05a9a52
 d home/.claude/skills
 d home/.claude/skills/s1
 f home/.claude/skills/s1/SKILL.md 290098406203ec12c4dd5cc08267f45322aab776c370b1a1fe3dafebfad6f5f8
@@ -1090,7 +1090,7 @@ d conf/ctx
 f conf/ctx/required-deny.txt 94c77ed6827521d68b4af04ea92e913705103ba08a334729e1646420de4c7aea
 f conf/machine.yaml b26724a34ae06b3e558e56edb1f43013d591f27ed1a64c7661f424c1cd192c2a
 d conf/notes
-f conf/state.tsv d1f3e5f0082434843b1fb6fbe88489cd2332f4c8f67277a0f227a58898cdbb81
+f conf/state.tsv c1ca87dccd82af5826f0ce31f2e02d81d7e6b395ab9b5a159e8dd8eede42266f
 d conf/store
 d conf/store/rules
 f conf/store/rules/pr.md 68e297410d37954f8b35e667ab1587062b12eca8daaf34f2d7b739f72d4384c7
@@ -1110,8 +1110,8 @@ d home/.agents/skills/s1
 f home/.agents/skills/s1/SKILL.md 290098406203ec12c4dd5cc08267f45322aab776c370b1a1fe3dafebfad6f5f8
 d home/.claude
 f home/.claude/CLAUDE.md e4857a733b51b88d9f5654f61eb43790c528785e6c03f53344398e7cf1605a52
-f home/.claude/settings.json 27bba195296d46621c4b33e5cae4ec8a8840fd9932728681526d6e95df4ccf77
-f home/.claude/settings.json.kit-backup ba174e70f9bc914ae36ae27132555b92b9e065cc56b5177fb4a14dfdd75cb22e
+f home/.claude/settings.json f07267a6a7062b7770b9c4b9559e121f495f6d95c444ecd1177def58736917f0
+f home/.claude/settings.json.kit-backup aceda0e7119c2f4f82a8735417caf617a87b7cfa907cdf7b087c4cc2a05a9a52
 d home/.claude/skills
 d home/.claude/skills/s1
 f home/.claude/skills/s1/SKILL.md 290098406203ec12c4dd5cc08267f45322aab776c370b1a1fe3dafebfad6f5f8
@@ -1174,7 +1174,7 @@ d conf/ctx
 f conf/ctx/required-deny.txt 94c77ed6827521d68b4af04ea92e913705103ba08a334729e1646420de4c7aea
 f conf/machine.yaml b26724a34ae06b3e558e56edb1f43013d591f27ed1a64c7661f424c1cd192c2a
 d conf/notes
-f conf/state.tsv d1f3e5f0082434843b1fb6fbe88489cd2332f4c8f67277a0f227a58898cdbb81
+f conf/state.tsv c1ca87dccd82af5826f0ce31f2e02d81d7e6b395ab9b5a159e8dd8eede42266f
 d conf/store
 d conf/store/rules
 f conf/store/rules/pr.md 68e297410d37954f8b35e667ab1587062b12eca8daaf34f2d7b739f72d4384c7
@@ -1194,8 +1194,8 @@ d home/.agents/skills/s1
 f home/.agents/skills/s1/SKILL.md 290098406203ec12c4dd5cc08267f45322aab776c370b1a1fe3dafebfad6f5f8
 d home/.claude
 f home/.claude/CLAUDE.md e4857a733b51b88d9f5654f61eb43790c528785e6c03f53344398e7cf1605a52
-f home/.claude/settings.json 27bba195296d46621c4b33e5cae4ec8a8840fd9932728681526d6e95df4ccf77
-f home/.claude/settings.json.kit-backup ba174e70f9bc914ae36ae27132555b92b9e065cc56b5177fb4a14dfdd75cb22e
+f home/.claude/settings.json f07267a6a7062b7770b9c4b9559e121f495f6d95c444ecd1177def58736917f0
+f home/.claude/settings.json.kit-backup aceda0e7119c2f4f82a8735417caf617a87b7cfa907cdf7b087c4cc2a05a9a52
 d home/.claude/skills
 d home/.claude/skills/s1
 f home/.claude/skills/s1/SKILL.md 290098406203ec12c4dd5cc08267f45322aab776c370b1a1fe3dafebfad6f5f8
@@ -1258,7 +1258,7 @@ d conf/ctx
 f conf/ctx/required-deny.txt 94c77ed6827521d68b4af04ea92e913705103ba08a334729e1646420de4c7aea
 f conf/machine.yaml b26724a34ae06b3e558e56edb1f43013d591f27ed1a64c7661f424c1cd192c2a
 d conf/notes
-f conf/state.tsv d1f3e5f0082434843b1fb6fbe88489cd2332f4c8f67277a0f227a58898cdbb81
+f conf/state.tsv c1ca87dccd82af5826f0ce31f2e02d81d7e6b395ab9b5a159e8dd8eede42266f
 d conf/store
 d conf/store/rules
 f conf/store/rules/pr.md 68e297410d37954f8b35e667ab1587062b12eca8daaf34f2d7b739f72d4384c7
@@ -1278,8 +1278,8 @@ d home/.agents/skills/s1
 f home/.agents/skills/s1/SKILL.md 290098406203ec12c4dd5cc08267f45322aab776c370b1a1fe3dafebfad6f5f8
 d home/.claude
 f home/.claude/CLAUDE.md e4857a733b51b88d9f5654f61eb43790c528785e6c03f53344398e7cf1605a52
-f home/.claude/settings.json 27bba195296d46621c4b33e5cae4ec8a8840fd9932728681526d6e95df4ccf77
-f home/.claude/settings.json.kit-backup ba174e70f9bc914ae36ae27132555b92b9e065cc56b5177fb4a14dfdd75cb22e
+f home/.claude/settings.json f07267a6a7062b7770b9c4b9559e121f495f6d95c444ecd1177def58736917f0
+f home/.claude/settings.json.kit-backup aceda0e7119c2f4f82a8735417caf617a87b7cfa907cdf7b087c4cc2a05a9a52
 d home/.claude/skills
 d home/.claude/skills/s1
 f home/.claude/skills/s1/SKILL.md 290098406203ec12c4dd5cc08267f45322aab776c370b1a1fe3dafebfad6f5f8
@@ -1342,7 +1342,7 @@ d conf/ctx
 f conf/ctx/required-deny.txt 94c77ed6827521d68b4af04ea92e913705103ba08a334729e1646420de4c7aea
 f conf/machine.yaml b26724a34ae06b3e558e56edb1f43013d591f27ed1a64c7661f424c1cd192c2a
 d conf/notes
-f conf/state.tsv d1f3e5f0082434843b1fb6fbe88489cd2332f4c8f67277a0f227a58898cdbb81
+f conf/state.tsv c1ca87dccd82af5826f0ce31f2e02d81d7e6b395ab9b5a159e8dd8eede42266f
 d conf/store
 d conf/store/rules
 f conf/store/rules/pr.md 68e297410d37954f8b35e667ab1587062b12eca8daaf34f2d7b739f72d4384c7
@@ -1362,8 +1362,8 @@ d home/.agents/skills/s1
 f home/.agents/skills/s1/SKILL.md 290098406203ec12c4dd5cc08267f45322aab776c370b1a1fe3dafebfad6f5f8
 d home/.claude
 f home/.claude/CLAUDE.md e4857a733b51b88d9f5654f61eb43790c528785e6c03f53344398e7cf1605a52
-f home/.claude/settings.json 27bba195296d46621c4b33e5cae4ec8a8840fd9932728681526d6e95df4ccf77
-f home/.claude/settings.json.kit-backup ba174e70f9bc914ae36ae27132555b92b9e065cc56b5177fb4a14dfdd75cb22e
+f home/.claude/settings.json f07267a6a7062b7770b9c4b9559e121f495f6d95c444ecd1177def58736917f0
+f home/.claude/settings.json.kit-backup aceda0e7119c2f4f82a8735417caf617a87b7cfa907cdf7b087c4cc2a05a9a52
 d home/.claude/skills
 d home/.claude/skills/s1
 f home/.claude/skills/s1/SKILL.md 290098406203ec12c4dd5cc08267f45322aab776c370b1a1fe3dafebfad6f5f8
@@ -1425,7 +1425,7 @@ f conf/codex-block.toml 91b70e478aa837e0f3391cd8330004f214740ca1f16e363c6bd5f169
 d conf/ctx
 f conf/ctx/required-deny.txt 94c77ed6827521d68b4af04ea92e913705103ba08a334729e1646420de4c7aea
 d conf/notes
-f conf/state.tsv d1f3e5f0082434843b1fb6fbe88489cd2332f4c8f67277a0f227a58898cdbb81
+f conf/state.tsv c1ca87dccd82af5826f0ce31f2e02d81d7e6b395ab9b5a159e8dd8eede42266f
 d conf/store
 d conf/store/rules
 f conf/store/rules/pr.md 68e297410d37954f8b35e667ab1587062b12eca8daaf34f2d7b739f72d4384c7
@@ -1444,8 +1444,8 @@ d home/.agents/skills/s1
 f home/.agents/skills/s1/SKILL.md 290098406203ec12c4dd5cc08267f45322aab776c370b1a1fe3dafebfad6f5f8
 d home/.claude
 f home/.claude/CLAUDE.md e4857a733b51b88d9f5654f61eb43790c528785e6c03f53344398e7cf1605a52
-f home/.claude/settings.json 27bba195296d46621c4b33e5cae4ec8a8840fd9932728681526d6e95df4ccf77
-f home/.claude/settings.json.kit-backup ba174e70f9bc914ae36ae27132555b92b9e065cc56b5177fb4a14dfdd75cb22e
+f home/.claude/settings.json f07267a6a7062b7770b9c4b9559e121f495f6d95c444ecd1177def58736917f0
+f home/.claude/settings.json.kit-backup aceda0e7119c2f4f82a8735417caf617a87b7cfa907cdf7b087c4cc2a05a9a52
 d home/.claude/skills
 d home/.claude/skills/s1
 f home/.claude/skills/s1/SKILL.md 290098406203ec12c4dd5cc08267f45322aab776c370b1a1fe3dafebfad6f5f8
@@ -1507,7 +1507,7 @@ d conf/ctx
 f conf/ctx/required-deny.txt 94c77ed6827521d68b4af04ea92e913705103ba08a334729e1646420de4c7aea
 f conf/machine.yaml b26724a34ae06b3e558e56edb1f43013d591f27ed1a64c7661f424c1cd192c2a
 d conf/notes
-f conf/state.tsv 14533000347ccaf4ca6689dcc8130bd502e95a21ef1987ff61e346e729d7319c
+f conf/state.tsv 750c5f41941b15482261eee382e854ed9a2d1a4d814fd9cb5459d2312b033b23
 d conf/store
 d conf/store/rules
 f conf/store/rules/pr.md 68e297410d37954f8b35e667ab1587062b12eca8daaf34f2d7b739f72d4384c7
@@ -1527,8 +1527,8 @@ d home/.agents/skills/s1
 f home/.agents/skills/s1/SKILL.md 290098406203ec12c4dd5cc08267f45322aab776c370b1a1fe3dafebfad6f5f8
 d home/.claude
 f home/.claude/CLAUDE.md e4857a733b51b88d9f5654f61eb43790c528785e6c03f53344398e7cf1605a52
-f home/.claude/settings.json 27bba195296d46621c4b33e5cae4ec8a8840fd9932728681526d6e95df4ccf77
-f home/.claude/settings.json.kit-backup ba174e70f9bc914ae36ae27132555b92b9e065cc56b5177fb4a14dfdd75cb22e
+f home/.claude/settings.json f07267a6a7062b7770b9c4b9559e121f495f6d95c444ecd1177def58736917f0
+f home/.claude/settings.json.kit-backup aceda0e7119c2f4f82a8735417caf617a87b7cfa907cdf7b087c4cc2a05a9a52
 d home/.claude/skills
 d home/.claude/skills/s1
 f home/.claude/skills/s1/SKILL.md 290098406203ec12c4dd5cc08267f45322aab776c370b1a1fe3dafebfad6f5f8
@@ -1593,7 +1593,7 @@ d conf/ctx
 f conf/ctx/required-deny.txt 94c77ed6827521d68b4af04ea92e913705103ba08a334729e1646420de4c7aea
 f conf/machine.yaml 8315ce1cecb7c5bb9a7d3bc4e12b00ef1c5707331c7b174260437bdbac123aa1
 d conf/notes
-f conf/state.tsv 4ca197212065cfce080c16dd01bca43158bb56f87900bee58963f4afd29e15d0
+f conf/state.tsv 5f1e939ccd36ff813c532679f0c2343e42f354c00f8765ec4de1b338264f6b24
 d conf/store
 d conf/store/rules
 f conf/store/rules/pr.md 68e297410d37954f8b35e667ab1587062b12eca8daaf34f2d7b739f72d4384c7
@@ -1615,8 +1615,8 @@ d home/.agents/skills/s2
 f home/.agents/skills/s2/SKILL.md b60e1b647ad239787dafe3fc79d2ace9b1fdb548c7091344528c5dac5637a421
 d home/.claude
 f home/.claude/CLAUDE.md e4857a733b51b88d9f5654f61eb43790c528785e6c03f53344398e7cf1605a52
-f home/.claude/settings.json 27bba195296d46621c4b33e5cae4ec8a8840fd9932728681526d6e95df4ccf77
-f home/.claude/settings.json.kit-backup ba174e70f9bc914ae36ae27132555b92b9e065cc56b5177fb4a14dfdd75cb22e
+f home/.claude/settings.json f07267a6a7062b7770b9c4b9559e121f495f6d95c444ecd1177def58736917f0
+f home/.claude/settings.json.kit-backup aceda0e7119c2f4f82a8735417caf617a87b7cfa907cdf7b087c4cc2a05a9a52
 d home/.claude/skills
 d home/.claude/skills/s1
 f home/.claude/skills/s1/SKILL.md 290098406203ec12c4dd5cc08267f45322aab776c370b1a1fe3dafebfad6f5f8
@@ -1682,7 +1682,7 @@ d conf/ctx
 f conf/ctx/required-deny.txt 94c77ed6827521d68b4af04ea92e913705103ba08a334729e1646420de4c7aea
 f conf/machine.yaml d50a90598d5a224b769a35ee1d61e2503d13054a14631227a3b609f955f6cb02
 d conf/notes
-f conf/state.tsv 78480308c05a66e719d1fb837977367ed55806ed826c6887f025d59f9ccb403f
+f conf/state.tsv e7e43cc3e3893cd626784b4dfe39c0b4a1cd8cac9470e4a7c03e9b32d181e7fb
 d conf/store
 d conf/store/mcp
 f conf/store/mcp/m1.yaml 688db4a3ab5333fcff8bacc3a456762eab941b3d105debb81e8b0265e60c21c4
@@ -1707,8 +1707,8 @@ f home/.agents/skills/s2/SKILL.md b60e1b647ad239787dafe3fc79d2ace9b1fdb548c70913
 d home/.claude
 f home/.claude.json ecd2e3d6ba6e2becfb355a2d811ff3fa1b4656fc831910de04424293ae02251a
 f home/.claude/CLAUDE.md e4857a733b51b88d9f5654f61eb43790c528785e6c03f53344398e7cf1605a52
-f home/.claude/settings.json 27bba195296d46621c4b33e5cae4ec8a8840fd9932728681526d6e95df4ccf77
-f home/.claude/settings.json.kit-backup ba174e70f9bc914ae36ae27132555b92b9e065cc56b5177fb4a14dfdd75cb22e
+f home/.claude/settings.json f07267a6a7062b7770b9c4b9559e121f495f6d95c444ecd1177def58736917f0
+f home/.claude/settings.json.kit-backup aceda0e7119c2f4f82a8735417caf617a87b7cfa907cdf7b087c4cc2a05a9a52
 d home/.claude/skills
 d home/.claude/skills/s1
 f home/.claude/skills/s1/SKILL.md 290098406203ec12c4dd5cc08267f45322aab776c370b1a1fe3dafebfad6f5f8
@@ -1774,7 +1774,7 @@ d conf/ctx
 f conf/ctx/required-deny.txt 94c77ed6827521d68b4af04ea92e913705103ba08a334729e1646420de4c7aea
 f conf/machine.yaml d50a90598d5a224b769a35ee1d61e2503d13054a14631227a3b609f955f6cb02
 d conf/notes
-f conf/state.tsv d1e097295b61cf23a1029da6904269b7bdf1dac0be90e944032cd5983fae6fdc
+f conf/state.tsv 86eeee933fb5dc8ba055b0e14efee487d97de188826b291a7b88354f3b4506a1
 d conf/store
 d conf/store/mcp
 f conf/store/mcp/m1.yaml 688db4a3ab5333fcff8bacc3a456762eab941b3d105debb81e8b0265e60c21c4
@@ -1799,8 +1799,8 @@ f home/.agents/skills/s2/SKILL.md b60e1b647ad239787dafe3fc79d2ace9b1fdb548c70913
 d home/.claude
 f home/.claude.json ecd2e3d6ba6e2becfb355a2d811ff3fa1b4656fc831910de04424293ae02251a
 f home/.claude/CLAUDE.md e4857a733b51b88d9f5654f61eb43790c528785e6c03f53344398e7cf1605a52
-f home/.claude/settings.json 27bba195296d46621c4b33e5cae4ec8a8840fd9932728681526d6e95df4ccf77
-f home/.claude/settings.json.kit-backup ba174e70f9bc914ae36ae27132555b92b9e065cc56b5177fb4a14dfdd75cb22e
+f home/.claude/settings.json f07267a6a7062b7770b9c4b9559e121f495f6d95c444ecd1177def58736917f0
+f home/.claude/settings.json.kit-backup aceda0e7119c2f4f82a8735417caf617a87b7cfa907cdf7b087c4cc2a05a9a52
 d home/.claude/skills
 d home/.claude/skills/s1
 f home/.claude/skills/s1/SKILL.md 290098406203ec12c4dd5cc08267f45322aab776c370b1a1fe3dafebfad6f5f8
@@ -1866,7 +1866,7 @@ d conf/ctx
 f conf/ctx/required-deny.txt 94c77ed6827521d68b4af04ea92e913705103ba08a334729e1646420de4c7aea
 f conf/machine.yaml d50a90598d5a224b769a35ee1d61e2503d13054a14631227a3b609f955f6cb02
 d conf/notes
-f conf/state.tsv d1e097295b61cf23a1029da6904269b7bdf1dac0be90e944032cd5983fae6fdc
+f conf/state.tsv 86eeee933fb5dc8ba055b0e14efee487d97de188826b291a7b88354f3b4506a1
 d conf/store
 d conf/store/mcp
 f conf/store/mcp/m1.yaml 688db4a3ab5333fcff8bacc3a456762eab941b3d105debb81e8b0265e60c21c4
@@ -1891,8 +1891,8 @@ f home/.agents/skills/s2/SKILL.md b60e1b647ad239787dafe3fc79d2ace9b1fdb548c70913
 d home/.claude
 f home/.claude.json ecd2e3d6ba6e2becfb355a2d811ff3fa1b4656fc831910de04424293ae02251a
 f home/.claude/CLAUDE.md e4857a733b51b88d9f5654f61eb43790c528785e6c03f53344398e7cf1605a52
-f home/.claude/settings.json 27bba195296d46621c4b33e5cae4ec8a8840fd9932728681526d6e95df4ccf77
-f home/.claude/settings.json.kit-backup ba174e70f9bc914ae36ae27132555b92b9e065cc56b5177fb4a14dfdd75cb22e
+f home/.claude/settings.json f07267a6a7062b7770b9c4b9559e121f495f6d95c444ecd1177def58736917f0
+f home/.claude/settings.json.kit-backup aceda0e7119c2f4f82a8735417caf617a87b7cfa907cdf7b087c4cc2a05a9a52
 d home/.claude/skills
 d home/.claude/skills/s1
 f home/.claude/skills/s1/SKILL.md 290098406203ec12c4dd5cc08267f45322aab776c370b1a1fe3dafebfad6f5f8
@@ -1958,7 +1958,7 @@ d conf/ctx
 f conf/ctx/required-deny.txt 94c77ed6827521d68b4af04ea92e913705103ba08a334729e1646420de4c7aea
 f conf/machine.yaml d50a90598d5a224b769a35ee1d61e2503d13054a14631227a3b609f955f6cb02
 d conf/notes
-f conf/state.tsv d1e097295b61cf23a1029da6904269b7bdf1dac0be90e944032cd5983fae6fdc
+f conf/state.tsv 86eeee933fb5dc8ba055b0e14efee487d97de188826b291a7b88354f3b4506a1
 d conf/store
 d conf/store/mcp
 f conf/store/mcp/m1.yaml 688db4a3ab5333fcff8bacc3a456762eab941b3d105debb81e8b0265e60c21c4
@@ -1983,8 +1983,8 @@ f home/.agents/skills/s2/SKILL.md b60e1b647ad239787dafe3fc79d2ace9b1fdb548c70913
 d home/.claude
 f home/.claude.json ecd2e3d6ba6e2becfb355a2d811ff3fa1b4656fc831910de04424293ae02251a
 f home/.claude/CLAUDE.md e4857a733b51b88d9f5654f61eb43790c528785e6c03f53344398e7cf1605a52
-f home/.claude/settings.json 27bba195296d46621c4b33e5cae4ec8a8840fd9932728681526d6e95df4ccf77
-f home/.claude/settings.json.kit-backup ba174e70f9bc914ae36ae27132555b92b9e065cc56b5177fb4a14dfdd75cb22e
+f home/.claude/settings.json f07267a6a7062b7770b9c4b9559e121f495f6d95c444ecd1177def58736917f0
+f home/.claude/settings.json.kit-backup aceda0e7119c2f4f82a8735417caf617a87b7cfa907cdf7b087c4cc2a05a9a52
 d home/.claude/skills
 d home/.claude/skills/s1
 f home/.claude/skills/s1/SKILL.md 290098406203ec12c4dd5cc08267f45322aab776c370b1a1fe3dafebfad6f5f8
@@ -2051,7 +2051,7 @@ d conf/ctx
 f conf/ctx/required-deny.txt 94c77ed6827521d68b4af04ea92e913705103ba08a334729e1646420de4c7aea
 f conf/machine.yaml d50a90598d5a224b769a35ee1d61e2503d13054a14631227a3b609f955f6cb02
 d conf/notes
-f conf/state.tsv d1e097295b61cf23a1029da6904269b7bdf1dac0be90e944032cd5983fae6fdc
+f conf/state.tsv 86eeee933fb5dc8ba055b0e14efee487d97de188826b291a7b88354f3b4506a1
 d conf/store
 d conf/store/mcp
 f conf/store/mcp/m1.yaml 688db4a3ab5333fcff8bacc3a456762eab941b3d105debb81e8b0265e60c21c4
@@ -2076,8 +2076,8 @@ f home/.agents/skills/s2/SKILL.md b60e1b647ad239787dafe3fc79d2ace9b1fdb548c70913
 d home/.claude
 f home/.claude.json ecd2e3d6ba6e2becfb355a2d811ff3fa1b4656fc831910de04424293ae02251a
 f home/.claude/CLAUDE.md e4857a733b51b88d9f5654f61eb43790c528785e6c03f53344398e7cf1605a52
-f home/.claude/settings.json 27bba195296d46621c4b33e5cae4ec8a8840fd9932728681526d6e95df4ccf77
-f home/.claude/settings.json.kit-backup ba174e70f9bc914ae36ae27132555b92b9e065cc56b5177fb4a14dfdd75cb22e
+f home/.claude/settings.json f07267a6a7062b7770b9c4b9559e121f495f6d95c444ecd1177def58736917f0
+f home/.claude/settings.json.kit-backup aceda0e7119c2f4f82a8735417caf617a87b7cfa907cdf7b087c4cc2a05a9a52
 d home/.claude/skills
 d home/.claude/skills/s1
 f home/.claude/skills/s1/SKILL.md 290098406203ec12c4dd5cc08267f45322aab776c370b1a1fe3dafebfad6f5f8
@@ -2143,7 +2143,7 @@ d conf/ctx
 f conf/ctx/required-deny.txt 94c77ed6827521d68b4af04ea92e913705103ba08a334729e1646420de4c7aea
 f conf/machine.yaml d50a90598d5a224b769a35ee1d61e2503d13054a14631227a3b609f955f6cb02
 d conf/notes
-f conf/state.tsv d1e097295b61cf23a1029da6904269b7bdf1dac0be90e944032cd5983fae6fdc
+f conf/state.tsv 86eeee933fb5dc8ba055b0e14efee487d97de188826b291a7b88354f3b4506a1
 d conf/store
 d conf/store/mcp
 f conf/store/mcp/m1.yaml 688db4a3ab5333fcff8bacc3a456762eab941b3d105debb81e8b0265e60c21c4
@@ -2168,8 +2168,8 @@ f home/.agents/skills/s2/SKILL.md b60e1b647ad239787dafe3fc79d2ace9b1fdb548c70913
 d home/.claude
 f home/.claude.json ecd2e3d6ba6e2becfb355a2d811ff3fa1b4656fc831910de04424293ae02251a
 f home/.claude/CLAUDE.md e4857a733b51b88d9f5654f61eb43790c528785e6c03f53344398e7cf1605a52
-f home/.claude/settings.json 27bba195296d46621c4b33e5cae4ec8a8840fd9932728681526d6e95df4ccf77
-f home/.claude/settings.json.kit-backup ba174e70f9bc914ae36ae27132555b92b9e065cc56b5177fb4a14dfdd75cb22e
+f home/.claude/settings.json f07267a6a7062b7770b9c4b9559e121f495f6d95c444ecd1177def58736917f0
+f home/.claude/settings.json.kit-backup aceda0e7119c2f4f82a8735417caf617a87b7cfa907cdf7b087c4cc2a05a9a52
 d home/.claude/skills
 d home/.claude/skills/s1
 f home/.claude/skills/s1/SKILL.md 290098406203ec12c4dd5cc08267f45322aab776c370b1a1fe3dafebfad6f5f8
@@ -2234,7 +2234,7 @@ d conf/ctx
 f conf/ctx/required-deny.txt 94c77ed6827521d68b4af04ea92e913705103ba08a334729e1646420de4c7aea
 f conf/machine.yaml 67f23e6175c5f9f96f06dc8ebceb7e264a9da5247b71f556d6cc7528b8717f40
 d conf/notes
-f conf/state.tsv d1e097295b61cf23a1029da6904269b7bdf1dac0be90e944032cd5983fae6fdc
+f conf/state.tsv 86eeee933fb5dc8ba055b0e14efee487d97de188826b291a7b88354f3b4506a1
 d conf/store
 d conf/store/mcp
 f conf/store/mcp/m1.yaml 688db4a3ab5333fcff8bacc3a456762eab941b3d105debb81e8b0265e60c21c4
@@ -2259,8 +2259,8 @@ f home/.agents/skills/s2/SKILL.md b60e1b647ad239787dafe3fc79d2ace9b1fdb548c70913
 d home/.claude
 f home/.claude.json ecd2e3d6ba6e2becfb355a2d811ff3fa1b4656fc831910de04424293ae02251a
 f home/.claude/CLAUDE.md e4857a733b51b88d9f5654f61eb43790c528785e6c03f53344398e7cf1605a52
-f home/.claude/settings.json 27bba195296d46621c4b33e5cae4ec8a8840fd9932728681526d6e95df4ccf77
-f home/.claude/settings.json.kit-backup ba174e70f9bc914ae36ae27132555b92b9e065cc56b5177fb4a14dfdd75cb22e
+f home/.claude/settings.json f07267a6a7062b7770b9c4b9559e121f495f6d95c444ecd1177def58736917f0
+f home/.claude/settings.json.kit-backup aceda0e7119c2f4f82a8735417caf617a87b7cfa907cdf7b087c4cc2a05a9a52
 d home/.claude/skills
 d home/.claude/skills/s1
 f home/.claude/skills/s1/SKILL.md 290098406203ec12c4dd5cc08267f45322aab776c370b1a1fe3dafebfad6f5f8
@@ -2335,7 +2335,7 @@ f conf/plugins/.claude-plugin/marketplace.json 53ad2abbb22b86cd0986b6ddb7961bc2b
 d conf/plugins/p1
 d conf/plugins/p1/.claude-plugin
 f conf/plugins/p1/.claude-plugin/plugin.json 3e327cca1effe585107dbdb6e54d97a65bef37df262827cd9cb798d739e3d5a2
-f conf/state.tsv 80189354be9b880431b2438955101d62ca19ebdb0ffdaf1d7a1e4b26cb0fef12
+f conf/state.tsv 5dd00bb85416331cea1441d97b7db4b4fae6b25e0a7db31480d6601a52061661
 d conf/store
 d conf/store/mcp
 f conf/store/mcp/m1.yaml 688db4a3ab5333fcff8bacc3a456762eab941b3d105debb81e8b0265e60c21c4
@@ -2360,8 +2360,8 @@ f home/.agents/skills/s2/SKILL.md b60e1b647ad239787dafe3fc79d2ace9b1fdb548c70913
 d home/.claude
 f home/.claude.json ecd2e3d6ba6e2becfb355a2d811ff3fa1b4656fc831910de04424293ae02251a
 f home/.claude/CLAUDE.md e4857a733b51b88d9f5654f61eb43790c528785e6c03f53344398e7cf1605a52
-f home/.claude/settings.json 27bba195296d46621c4b33e5cae4ec8a8840fd9932728681526d6e95df4ccf77
-f home/.claude/settings.json.kit-backup ba174e70f9bc914ae36ae27132555b92b9e065cc56b5177fb4a14dfdd75cb22e
+f home/.claude/settings.json f07267a6a7062b7770b9c4b9559e121f495f6d95c444ecd1177def58736917f0
+f home/.claude/settings.json.kit-backup aceda0e7119c2f4f82a8735417caf617a87b7cfa907cdf7b087c4cc2a05a9a52
 d home/.claude/skills
 d home/.claude/skills/s1
 f home/.claude/skills/s1/SKILL.md 290098406203ec12c4dd5cc08267f45322aab776c370b1a1fe3dafebfad6f5f8
@@ -2436,7 +2436,7 @@ f conf/plugins/.claude-plugin/marketplace.json 53ad2abbb22b86cd0986b6ddb7961bc2b
 d conf/plugins/p1
 d conf/plugins/p1/.claude-plugin
 f conf/plugins/p1/.claude-plugin/plugin.json 3e327cca1effe585107dbdb6e54d97a65bef37df262827cd9cb798d739e3d5a2
-f conf/state.tsv 80189354be9b880431b2438955101d62ca19ebdb0ffdaf1d7a1e4b26cb0fef12
+f conf/state.tsv 5dd00bb85416331cea1441d97b7db4b4fae6b25e0a7db31480d6601a52061661
 d conf/store
 d conf/store/mcp
 f conf/store/mcp/m1.yaml 688db4a3ab5333fcff8bacc3a456762eab941b3d105debb81e8b0265e60c21c4
@@ -2461,8 +2461,8 @@ f home/.agents/skills/s2/SKILL.md b60e1b647ad239787dafe3fc79d2ace9b1fdb548c70913
 d home/.claude
 f home/.claude.json ecd2e3d6ba6e2becfb355a2d811ff3fa1b4656fc831910de04424293ae02251a
 f home/.claude/CLAUDE.md e4857a733b51b88d9f5654f61eb43790c528785e6c03f53344398e7cf1605a52
-f home/.claude/settings.json 27bba195296d46621c4b33e5cae4ec8a8840fd9932728681526d6e95df4ccf77
-f home/.claude/settings.json.kit-backup ba174e70f9bc914ae36ae27132555b92b9e065cc56b5177fb4a14dfdd75cb22e
+f home/.claude/settings.json f07267a6a7062b7770b9c4b9559e121f495f6d95c444ecd1177def58736917f0
+f home/.claude/settings.json.kit-backup aceda0e7119c2f4f82a8735417caf617a87b7cfa907cdf7b087c4cc2a05a9a52
 d home/.claude/skills
 d home/.claude/skills/s1
 f home/.claude/skills/s1/SKILL.md 290098406203ec12c4dd5cc08267f45322aab776c370b1a1fe3dafebfad6f5f8
@@ -2538,7 +2538,7 @@ f conf/plugins/.claude-plugin/marketplace.json 53ad2abbb22b86cd0986b6ddb7961bc2b
 d conf/plugins/p1
 d conf/plugins/p1/.claude-plugin
 f conf/plugins/p1/.claude-plugin/plugin.json 3e327cca1effe585107dbdb6e54d97a65bef37df262827cd9cb798d739e3d5a2
-f conf/state.tsv bf1489ba33378d698104d6aecf7c39ee680cfc98fd983308c9a20c5a4bc174ec
+f conf/state.tsv 6d2a9f962bbcf2ad8eb08a1ca65bf54139b45eee5931c9edbd19eb848f2bc1e9
 d conf/store
 d conf/store/mcp
 f conf/store/mcp/m1.yaml 688db4a3ab5333fcff8bacc3a456762eab941b3d105debb81e8b0265e60c21c4
@@ -2563,8 +2563,8 @@ f home/.agents/skills/s2/SKILL.md b60e1b647ad239787dafe3fc79d2ace9b1fdb548c70913
 d home/.claude
 f home/.claude.json ecd2e3d6ba6e2becfb355a2d811ff3fa1b4656fc831910de04424293ae02251a
 f home/.claude/CLAUDE.md e4857a733b51b88d9f5654f61eb43790c528785e6c03f53344398e7cf1605a52
-f home/.claude/settings.json 27bba195296d46621c4b33e5cae4ec8a8840fd9932728681526d6e95df4ccf77
-f home/.claude/settings.json.kit-backup ba174e70f9bc914ae36ae27132555b92b9e065cc56b5177fb4a14dfdd75cb22e
+f home/.claude/settings.json f07267a6a7062b7770b9c4b9559e121f495f6d95c444ecd1177def58736917f0
+f home/.claude/settings.json.kit-backup aceda0e7119c2f4f82a8735417caf617a87b7cfa907cdf7b087c4cc2a05a9a52
 d home/.claude/skills
 d home/.claude/skills/s1
 f home/.claude/skills/s1/SKILL.md 290098406203ec12c4dd5cc08267f45322aab776c370b1a1fe3dafebfad6f5f8
@@ -2643,7 +2643,7 @@ f conf/plugins/.claude-plugin/marketplace.json 53ad2abbb22b86cd0986b6ddb7961bc2b
 d conf/plugins/p1
 d conf/plugins/p1/.claude-plugin
 f conf/plugins/p1/.claude-plugin/plugin.json 3e327cca1effe585107dbdb6e54d97a65bef37df262827cd9cb798d739e3d5a2
-f conf/state.tsv bf1489ba33378d698104d6aecf7c39ee680cfc98fd983308c9a20c5a4bc174ec
+f conf/state.tsv 6d2a9f962bbcf2ad8eb08a1ca65bf54139b45eee5931c9edbd19eb848f2bc1e9
 d conf/store
 d conf/store/mcp
 f conf/store/mcp/m1.yaml 688db4a3ab5333fcff8bacc3a456762eab941b3d105debb81e8b0265e60c21c4
@@ -2668,8 +2668,8 @@ f home/.agents/skills/s2/SKILL.md b60e1b647ad239787dafe3fc79d2ace9b1fdb548c70913
 d home/.claude
 f home/.claude.json ecd2e3d6ba6e2becfb355a2d811ff3fa1b4656fc831910de04424293ae02251a
 f home/.claude/CLAUDE.md e4857a733b51b88d9f5654f61eb43790c528785e6c03f53344398e7cf1605a52
-f home/.claude/settings.json 27bba195296d46621c4b33e5cae4ec8a8840fd9932728681526d6e95df4ccf77
-f home/.claude/settings.json.kit-backup ba174e70f9bc914ae36ae27132555b92b9e065cc56b5177fb4a14dfdd75cb22e
+f home/.claude/settings.json f07267a6a7062b7770b9c4b9559e121f495f6d95c444ecd1177def58736917f0
+f home/.claude/settings.json.kit-backup aceda0e7119c2f4f82a8735417caf617a87b7cfa907cdf7b087c4cc2a05a9a52
 d home/.claude/skills
 d home/.claude/skills/s1
 f home/.claude/skills/s1/SKILL.md 290098406203ec12c4dd5cc08267f45322aab776c370b1a1fe3dafebfad6f5f8
@@ -2748,7 +2748,7 @@ f conf/plugins/.claude-plugin/marketplace.json 53ad2abbb22b86cd0986b6ddb7961bc2b
 d conf/plugins/p1
 d conf/plugins/p1/.claude-plugin
 f conf/plugins/p1/.claude-plugin/plugin.json 3e327cca1effe585107dbdb6e54d97a65bef37df262827cd9cb798d739e3d5a2
-f conf/state.tsv bf1489ba33378d698104d6aecf7c39ee680cfc98fd983308c9a20c5a4bc174ec
+f conf/state.tsv 6d2a9f962bbcf2ad8eb08a1ca65bf54139b45eee5931c9edbd19eb848f2bc1e9
 d conf/store
 d conf/store/mcp
 f conf/store/mcp/m1.yaml 688db4a3ab5333fcff8bacc3a456762eab941b3d105debb81e8b0265e60c21c4
@@ -2773,8 +2773,8 @@ f home/.agents/skills/s2/SKILL.md b60e1b647ad239787dafe3fc79d2ace9b1fdb548c70913
 d home/.claude
 f home/.claude.json ecd2e3d6ba6e2becfb355a2d811ff3fa1b4656fc831910de04424293ae02251a
 f home/.claude/CLAUDE.md e4857a733b51b88d9f5654f61eb43790c528785e6c03f53344398e7cf1605a52
-f home/.claude/settings.json 27bba195296d46621c4b33e5cae4ec8a8840fd9932728681526d6e95df4ccf77
-f home/.claude/settings.json.kit-backup ba174e70f9bc914ae36ae27132555b92b9e065cc56b5177fb4a14dfdd75cb22e
+f home/.claude/settings.json f07267a6a7062b7770b9c4b9559e121f495f6d95c444ecd1177def58736917f0
+f home/.claude/settings.json.kit-backup aceda0e7119c2f4f82a8735417caf617a87b7cfa907cdf7b087c4cc2a05a9a52
 d home/.claude/skills
 d home/.claude/skills/s1
 f home/.claude/skills/s1/SKILL.md 290098406203ec12c4dd5cc08267f45322aab776c370b1a1fe3dafebfad6f5f8
@@ -2854,7 +2854,7 @@ f conf/plugins/.claude-plugin/marketplace.json 53ad2abbb22b86cd0986b6ddb7961bc2b
 d conf/plugins/p1
 d conf/plugins/p1/.claude-plugin
 f conf/plugins/p1/.claude-plugin/plugin.json 3e327cca1effe585107dbdb6e54d97a65bef37df262827cd9cb798d739e3d5a2
-f conf/state.tsv bf1489ba33378d698104d6aecf7c39ee680cfc98fd983308c9a20c5a4bc174ec
+f conf/state.tsv 6d2a9f962bbcf2ad8eb08a1ca65bf54139b45eee5931c9edbd19eb848f2bc1e9
 d conf/store
 d conf/store/mcp
 f conf/store/mcp/m1.yaml 688db4a3ab5333fcff8bacc3a456762eab941b3d105debb81e8b0265e60c21c4
@@ -2879,8 +2879,8 @@ f home/.agents/skills/s2/SKILL.md b60e1b647ad239787dafe3fc79d2ace9b1fdb548c70913
 d home/.claude
 f home/.claude.json ecd2e3d6ba6e2becfb355a2d811ff3fa1b4656fc831910de04424293ae02251a
 f home/.claude/CLAUDE.md e4857a733b51b88d9f5654f61eb43790c528785e6c03f53344398e7cf1605a52
-f home/.claude/settings.json 27bba195296d46621c4b33e5cae4ec8a8840fd9932728681526d6e95df4ccf77
-f home/.claude/settings.json.kit-backup ba174e70f9bc914ae36ae27132555b92b9e065cc56b5177fb4a14dfdd75cb22e
+f home/.claude/settings.json f07267a6a7062b7770b9c4b9559e121f495f6d95c444ecd1177def58736917f0
+f home/.claude/settings.json.kit-backup aceda0e7119c2f4f82a8735417caf617a87b7cfa907cdf7b087c4cc2a05a9a52
 d home/.claude/skills
 d home/.claude/skills/s1
 f home/.claude/skills/s1/SKILL.md 290098406203ec12c4dd5cc08267f45322aab776c370b1a1fe3dafebfad6f5f8
@@ -2962,7 +2962,7 @@ f conf/plugins/.claude-plugin/marketplace.json 53ad2abbb22b86cd0986b6ddb7961bc2b
 d conf/plugins/p1
 d conf/plugins/p1/.claude-plugin
 f conf/plugins/p1/.claude-plugin/plugin.json 3e327cca1effe585107dbdb6e54d97a65bef37df262827cd9cb798d739e3d5a2
-f conf/state.tsv fb9bbddc0ac1beb5af65cdf139d4bcfcaa0b3cef16d716c18147798b136afe61
+f conf/state.tsv 4871fa8fc4e20b9e1c0af398d5bcd1eed873995ee34d78588d913240ad9bba99
 d conf/store
 d conf/store/mcp
 f conf/store/mcp/m1.yaml 688db4a3ab5333fcff8bacc3a456762eab941b3d105debb81e8b0265e60c21c4
@@ -2987,8 +2987,8 @@ f home/.agents/skills/s2/SKILL.md b60e1b647ad239787dafe3fc79d2ace9b1fdb548c70913
 d home/.claude
 f home/.claude.json ecd2e3d6ba6e2becfb355a2d811ff3fa1b4656fc831910de04424293ae02251a
 f home/.claude/CLAUDE.md e4857a733b51b88d9f5654f61eb43790c528785e6c03f53344398e7cf1605a52
-f home/.claude/settings.json 27bba195296d46621c4b33e5cae4ec8a8840fd9932728681526d6e95df4ccf77
-f home/.claude/settings.json.kit-backup ba174e70f9bc914ae36ae27132555b92b9e065cc56b5177fb4a14dfdd75cb22e
+f home/.claude/settings.json f07267a6a7062b7770b9c4b9559e121f495f6d95c444ecd1177def58736917f0
+f home/.claude/settings.json.kit-backup aceda0e7119c2f4f82a8735417caf617a87b7cfa907cdf7b087c4cc2a05a9a52
 d home/.claude/skills
 d home/.claude/skills/s1
 f home/.claude/skills/s1/SKILL.md 290098406203ec12c4dd5cc08267f45322aab776c370b1a1fe3dafebfad6f5f8
@@ -3075,7 +3075,7 @@ f conf/plugins/.claude-plugin/marketplace.json 53ad2abbb22b86cd0986b6ddb7961bc2b
 d conf/plugins/p1
 d conf/plugins/p1/.claude-plugin
 f conf/plugins/p1/.claude-plugin/plugin.json 3e327cca1effe585107dbdb6e54d97a65bef37df262827cd9cb798d739e3d5a2
-f conf/state.tsv fb9bbddc0ac1beb5af65cdf139d4bcfcaa0b3cef16d716c18147798b136afe61
+f conf/state.tsv 4871fa8fc4e20b9e1c0af398d5bcd1eed873995ee34d78588d913240ad9bba99
 d conf/store
 d conf/store/mcp
 f conf/store/mcp/m1.yaml 688db4a3ab5333fcff8bacc3a456762eab941b3d105debb81e8b0265e60c21c4
@@ -3100,8 +3100,8 @@ f home/.agents/skills/s2/SKILL.md b60e1b647ad239787dafe3fc79d2ace9b1fdb548c70913
 d home/.claude
 f home/.claude.json ecd2e3d6ba6e2becfb355a2d811ff3fa1b4656fc831910de04424293ae02251a
 f home/.claude/CLAUDE.md e4857a733b51b88d9f5654f61eb43790c528785e6c03f53344398e7cf1605a52
-f home/.claude/settings.json 27bba195296d46621c4b33e5cae4ec8a8840fd9932728681526d6e95df4ccf77
-f home/.claude/settings.json.kit-backup ba174e70f9bc914ae36ae27132555b92b9e065cc56b5177fb4a14dfdd75cb22e
+f home/.claude/settings.json f07267a6a7062b7770b9c4b9559e121f495f6d95c444ecd1177def58736917f0
+f home/.claude/settings.json.kit-backup aceda0e7119c2f4f82a8735417caf617a87b7cfa907cdf7b087c4cc2a05a9a52
 d home/.claude/skills
 d home/.claude/skills/s1
 f home/.claude/skills/s1/SKILL.md 290098406203ec12c4dd5cc08267f45322aab776c370b1a1fe3dafebfad6f5f8
@@ -3188,7 +3188,7 @@ f conf/plugins/.claude-plugin/marketplace.json 53ad2abbb22b86cd0986b6ddb7961bc2b
 d conf/plugins/p1
 d conf/plugins/p1/.claude-plugin
 f conf/plugins/p1/.claude-plugin/plugin.json 3e327cca1effe585107dbdb6e54d97a65bef37df262827cd9cb798d739e3d5a2
-f conf/state.tsv fb9bbddc0ac1beb5af65cdf139d4bcfcaa0b3cef16d716c18147798b136afe61
+f conf/state.tsv 4871fa8fc4e20b9e1c0af398d5bcd1eed873995ee34d78588d913240ad9bba99
 d conf/store
 d conf/store/mcp
 f conf/store/mcp/m1.yaml 688db4a3ab5333fcff8bacc3a456762eab941b3d105debb81e8b0265e60c21c4
@@ -3213,8 +3213,8 @@ f home/.agents/skills/s2/SKILL.md b60e1b647ad239787dafe3fc79d2ace9b1fdb548c70913
 d home/.claude
 f home/.claude.json ecd2e3d6ba6e2becfb355a2d811ff3fa1b4656fc831910de04424293ae02251a
 f home/.claude/CLAUDE.md e4857a733b51b88d9f5654f61eb43790c528785e6c03f53344398e7cf1605a52
-f home/.claude/settings.json 27bba195296d46621c4b33e5cae4ec8a8840fd9932728681526d6e95df4ccf77
-f home/.claude/settings.json.kit-backup ba174e70f9bc914ae36ae27132555b92b9e065cc56b5177fb4a14dfdd75cb22e
+f home/.claude/settings.json f07267a6a7062b7770b9c4b9559e121f495f6d95c444ecd1177def58736917f0
+f home/.claude/settings.json.kit-backup aceda0e7119c2f4f82a8735417caf617a87b7cfa907cdf7b087c4cc2a05a9a52
 d home/.claude/skills
 d home/.claude/skills/s1
 f home/.claude/skills/s1/SKILL.md 290098406203ec12c4dd5cc08267f45322aab776c370b1a1fe3dafebfad6f5f8
@@ -3301,7 +3301,7 @@ f conf/plugins/.claude-plugin/marketplace.json 53ad2abbb22b86cd0986b6ddb7961bc2b
 d conf/plugins/p1
 d conf/plugins/p1/.claude-plugin
 f conf/plugins/p1/.claude-plugin/plugin.json 3e327cca1effe585107dbdb6e54d97a65bef37df262827cd9cb798d739e3d5a2
-f conf/state.tsv fb9bbddc0ac1beb5af65cdf139d4bcfcaa0b3cef16d716c18147798b136afe61
+f conf/state.tsv 4871fa8fc4e20b9e1c0af398d5bcd1eed873995ee34d78588d913240ad9bba99
 d conf/store
 d conf/store/mcp
 f conf/store/mcp/m1.yaml 688db4a3ab5333fcff8bacc3a456762eab941b3d105debb81e8b0265e60c21c4
@@ -3326,8 +3326,8 @@ f home/.agents/skills/s2/SKILL.md b60e1b647ad239787dafe3fc79d2ace9b1fdb548c70913
 d home/.claude
 f home/.claude.json ecd2e3d6ba6e2becfb355a2d811ff3fa1b4656fc831910de04424293ae02251a
 f home/.claude/CLAUDE.md e4857a733b51b88d9f5654f61eb43790c528785e6c03f53344398e7cf1605a52
-f home/.claude/settings.json 27bba195296d46621c4b33e5cae4ec8a8840fd9932728681526d6e95df4ccf77
-f home/.claude/settings.json.kit-backup ba174e70f9bc914ae36ae27132555b92b9e065cc56b5177fb4a14dfdd75cb22e
+f home/.claude/settings.json f07267a6a7062b7770b9c4b9559e121f495f6d95c444ecd1177def58736917f0
+f home/.claude/settings.json.kit-backup aceda0e7119c2f4f82a8735417caf617a87b7cfa907cdf7b087c4cc2a05a9a52
 d home/.claude/skills
 d home/.claude/skills/s1
 f home/.claude/skills/s1/SKILL.md 290098406203ec12c4dd5cc08267f45322aab776c370b1a1fe3dafebfad6f5f8
@@ -3413,7 +3413,7 @@ f conf/plugins/.claude-plugin/marketplace.json 53ad2abbb22b86cd0986b6ddb7961bc2b
 d conf/plugins/p1
 d conf/plugins/p1/.claude-plugin
 f conf/plugins/p1/.claude-plugin/plugin.json 3e327cca1effe585107dbdb6e54d97a65bef37df262827cd9cb798d739e3d5a2
-f conf/state.tsv fb9bbddc0ac1beb5af65cdf139d4bcfcaa0b3cef16d716c18147798b136afe61
+f conf/state.tsv 4871fa8fc4e20b9e1c0af398d5bcd1eed873995ee34d78588d913240ad9bba99
 d conf/store
 d conf/store/mcp
 f conf/store/mcp/m1.yaml 688db4a3ab5333fcff8bacc3a456762eab941b3d105debb81e8b0265e60c21c4
@@ -3438,8 +3438,8 @@ f home/.agents/skills/s2/SKILL.md b60e1b647ad239787dafe3fc79d2ace9b1fdb548c70913
 d home/.claude
 f home/.claude.json ecd2e3d6ba6e2becfb355a2d811ff3fa1b4656fc831910de04424293ae02251a
 f home/.claude/CLAUDE.md e4857a733b51b88d9f5654f61eb43790c528785e6c03f53344398e7cf1605a52
-f home/.claude/settings.json 27bba195296d46621c4b33e5cae4ec8a8840fd9932728681526d6e95df4ccf77
-f home/.claude/settings.json.kit-backup ba174e70f9bc914ae36ae27132555b92b9e065cc56b5177fb4a14dfdd75cb22e
+f home/.claude/settings.json f07267a6a7062b7770b9c4b9559e121f495f6d95c444ecd1177def58736917f0
+f home/.claude/settings.json.kit-backup aceda0e7119c2f4f82a8735417caf617a87b7cfa907cdf7b087c4cc2a05a9a52
 d home/.claude/skills
 d home/.claude/skills/s1
 f home/.claude/skills/s1/SKILL.md 290098406203ec12c4dd5cc08267f45322aab776c370b1a1fe3dafebfad6f5f8
@@ -3526,7 +3526,7 @@ f conf/plugins/.claude-plugin/marketplace.json 53ad2abbb22b86cd0986b6ddb7961bc2b
 d conf/plugins/p1
 d conf/plugins/p1/.claude-plugin
 f conf/plugins/p1/.claude-plugin/plugin.json 3e327cca1effe585107dbdb6e54d97a65bef37df262827cd9cb798d739e3d5a2
-f conf/state.tsv fb9bbddc0ac1beb5af65cdf139d4bcfcaa0b3cef16d716c18147798b136afe61
+f conf/state.tsv 4871fa8fc4e20b9e1c0af398d5bcd1eed873995ee34d78588d913240ad9bba99
 d conf/store
 d conf/store/mcp
 f conf/store/mcp/m1.yaml 688db4a3ab5333fcff8bacc3a456762eab941b3d105debb81e8b0265e60c21c4
@@ -3551,8 +3551,8 @@ f home/.agents/skills/s2/SKILL.md b60e1b647ad239787dafe3fc79d2ace9b1fdb548c70913
 d home/.claude
 f home/.claude.json ecd2e3d6ba6e2becfb355a2d811ff3fa1b4656fc831910de04424293ae02251a
 f home/.claude/CLAUDE.md e4857a733b51b88d9f5654f61eb43790c528785e6c03f53344398e7cf1605a52
-f home/.claude/settings.json 27bba195296d46621c4b33e5cae4ec8a8840fd9932728681526d6e95df4ccf77
-f home/.claude/settings.json.kit-backup ba174e70f9bc914ae36ae27132555b92b9e065cc56b5177fb4a14dfdd75cb22e
+f home/.claude/settings.json f07267a6a7062b7770b9c4b9559e121f495f6d95c444ecd1177def58736917f0
+f home/.claude/settings.json.kit-backup aceda0e7119c2f4f82a8735417caf617a87b7cfa907cdf7b087c4cc2a05a9a52
 d home/.claude/skills
 d home/.claude/skills/s1
 f home/.claude/skills/s1/SKILL.md 290098406203ec12c4dd5cc08267f45322aab776c370b1a1fe3dafebfad6f5f8
@@ -3640,7 +3640,7 @@ f conf/plugins/.claude-plugin/marketplace.json 53ad2abbb22b86cd0986b6ddb7961bc2b
 d conf/plugins/p1
 d conf/plugins/p1/.claude-plugin
 f conf/plugins/p1/.claude-plugin/plugin.json 3e327cca1effe585107dbdb6e54d97a65bef37df262827cd9cb798d739e3d5a2
-f conf/state.tsv fb9bbddc0ac1beb5af65cdf139d4bcfcaa0b3cef16d716c18147798b136afe61
+f conf/state.tsv 4871fa8fc4e20b9e1c0af398d5bcd1eed873995ee34d78588d913240ad9bba99
 d conf/store
 d conf/store/mcp
 f conf/store/mcp/m1.yaml 688db4a3ab5333fcff8bacc3a456762eab941b3d105debb81e8b0265e60c21c4
@@ -3665,8 +3665,8 @@ f home/.agents/skills/s2/SKILL.md b60e1b647ad239787dafe3fc79d2ace9b1fdb548c70913
 d home/.claude
 f home/.claude.json ecd2e3d6ba6e2becfb355a2d811ff3fa1b4656fc831910de04424293ae02251a
 f home/.claude/CLAUDE.md e4857a733b51b88d9f5654f61eb43790c528785e6c03f53344398e7cf1605a52
-f home/.claude/settings.json 27bba195296d46621c4b33e5cae4ec8a8840fd9932728681526d6e95df4ccf77
-f home/.claude/settings.json.kit-backup ba174e70f9bc914ae36ae27132555b92b9e065cc56b5177fb4a14dfdd75cb22e
+f home/.claude/settings.json f07267a6a7062b7770b9c4b9559e121f495f6d95c444ecd1177def58736917f0
+f home/.claude/settings.json.kit-backup aceda0e7119c2f4f82a8735417caf617a87b7cfa907cdf7b087c4cc2a05a9a52
 d home/.claude/skills
 d home/.claude/skills/s1
 f home/.claude/skills/s1/SKILL.md 290098406203ec12c4dd5cc08267f45322aab776c370b1a1fe3dafebfad6f5f8
@@ -3753,7 +3753,7 @@ f conf/plugins/.claude-plugin/marketplace.json 53ad2abbb22b86cd0986b6ddb7961bc2b
 d conf/plugins/p1
 d conf/plugins/p1/.claude-plugin
 f conf/plugins/p1/.claude-plugin/plugin.json 3e327cca1effe585107dbdb6e54d97a65bef37df262827cd9cb798d739e3d5a2
-f conf/state.tsv fb9bbddc0ac1beb5af65cdf139d4bcfcaa0b3cef16d716c18147798b136afe61
+f conf/state.tsv 4871fa8fc4e20b9e1c0af398d5bcd1eed873995ee34d78588d913240ad9bba99
 d conf/store
 d conf/store/mcp
 f conf/store/mcp/m1.yaml 688db4a3ab5333fcff8bacc3a456762eab941b3d105debb81e8b0265e60c21c4
@@ -3778,8 +3778,8 @@ f home/.agents/skills/s2/SKILL.md b60e1b647ad239787dafe3fc79d2ace9b1fdb548c70913
 d home/.claude
 f home/.claude.json ecd2e3d6ba6e2becfb355a2d811ff3fa1b4656fc831910de04424293ae02251a
 f home/.claude/CLAUDE.md e4857a733b51b88d9f5654f61eb43790c528785e6c03f53344398e7cf1605a52
-f home/.claude/settings.json 27bba195296d46621c4b33e5cae4ec8a8840fd9932728681526d6e95df4ccf77
-f home/.claude/settings.json.kit-backup ba174e70f9bc914ae36ae27132555b92b9e065cc56b5177fb4a14dfdd75cb22e
+f home/.claude/settings.json f07267a6a7062b7770b9c4b9559e121f495f6d95c444ecd1177def58736917f0
+f home/.claude/settings.json.kit-backup aceda0e7119c2f4f82a8735417caf617a87b7cfa907cdf7b087c4cc2a05a9a52
 d home/.claude/skills
 d home/.claude/skills/s1
 f home/.claude/skills/s1/SKILL.md 290098406203ec12c4dd5cc08267f45322aab776c370b1a1fe3dafebfad6f5f8
@@ -3866,7 +3866,7 @@ f conf/plugins/.claude-plugin/marketplace.json 53ad2abbb22b86cd0986b6ddb7961bc2b
 d conf/plugins/p1
 d conf/plugins/p1/.claude-plugin
 f conf/plugins/p1/.claude-plugin/plugin.json 3e327cca1effe585107dbdb6e54d97a65bef37df262827cd9cb798d739e3d5a2
-f conf/state.tsv fb9bbddc0ac1beb5af65cdf139d4bcfcaa0b3cef16d716c18147798b136afe61
+f conf/state.tsv 4871fa8fc4e20b9e1c0af398d5bcd1eed873995ee34d78588d913240ad9bba99
 d conf/store
 d conf/store/mcp
 f conf/store/mcp/m1.yaml 688db4a3ab5333fcff8bacc3a456762eab941b3d105debb81e8b0265e60c21c4
@@ -3891,8 +3891,8 @@ f home/.agents/skills/s2/SKILL.md b60e1b647ad239787dafe3fc79d2ace9b1fdb548c70913
 d home/.claude
 f home/.claude.json ecd2e3d6ba6e2becfb355a2d811ff3fa1b4656fc831910de04424293ae02251a
 f home/.claude/CLAUDE.md e4857a733b51b88d9f5654f61eb43790c528785e6c03f53344398e7cf1605a52
-f home/.claude/settings.json 27bba195296d46621c4b33e5cae4ec8a8840fd9932728681526d6e95df4ccf77
-f home/.claude/settings.json.kit-backup ba174e70f9bc914ae36ae27132555b92b9e065cc56b5177fb4a14dfdd75cb22e
+f home/.claude/settings.json f07267a6a7062b7770b9c4b9559e121f495f6d95c444ecd1177def58736917f0
+f home/.claude/settings.json.kit-backup aceda0e7119c2f4f82a8735417caf617a87b7cfa907cdf7b087c4cc2a05a9a52
 d home/.claude/skills
 d home/.claude/skills/s1
 f home/.claude/skills/s1/SKILL.md 290098406203ec12c4dd5cc08267f45322aab776c370b1a1fe3dafebfad6f5f8
@@ -3979,7 +3979,7 @@ f conf/plugins/.claude-plugin/marketplace.json 53ad2abbb22b86cd0986b6ddb7961bc2b
 d conf/plugins/p1
 d conf/plugins/p1/.claude-plugin
 f conf/plugins/p1/.claude-plugin/plugin.json 3e327cca1effe585107dbdb6e54d97a65bef37df262827cd9cb798d739e3d5a2
-f conf/state.tsv fb9bbddc0ac1beb5af65cdf139d4bcfcaa0b3cef16d716c18147798b136afe61
+f conf/state.tsv 4871fa8fc4e20b9e1c0af398d5bcd1eed873995ee34d78588d913240ad9bba99
 d conf/store
 d conf/store/mcp
 f conf/store/mcp/m1.yaml 688db4a3ab5333fcff8bacc3a456762eab941b3d105debb81e8b0265e60c21c4
@@ -4004,8 +4004,8 @@ f home/.agents/skills/s2/SKILL.md b60e1b647ad239787dafe3fc79d2ace9b1fdb548c70913
 d home/.claude
 f home/.claude.json ecd2e3d6ba6e2becfb355a2d811ff3fa1b4656fc831910de04424293ae02251a
 f home/.claude/CLAUDE.md e4857a733b51b88d9f5654f61eb43790c528785e6c03f53344398e7cf1605a52
-f home/.claude/settings.json 27bba195296d46621c4b33e5cae4ec8a8840fd9932728681526d6e95df4ccf77
-f home/.claude/settings.json.kit-backup ba174e70f9bc914ae36ae27132555b92b9e065cc56b5177fb4a14dfdd75cb22e
+f home/.claude/settings.json f07267a6a7062b7770b9c4b9559e121f495f6d95c444ecd1177def58736917f0
+f home/.claude/settings.json.kit-backup aceda0e7119c2f4f82a8735417caf617a87b7cfa907cdf7b087c4cc2a05a9a52
 d home/.claude/skills
 d home/.claude/skills/s1
 f home/.claude/skills/s1/SKILL.md 290098406203ec12c4dd5cc08267f45322aab776c370b1a1fe3dafebfad6f5f8
@@ -4092,7 +4092,7 @@ f conf/plugins/.claude-plugin/marketplace.json 53ad2abbb22b86cd0986b6ddb7961bc2b
 d conf/plugins/p1
 d conf/plugins/p1/.claude-plugin
 f conf/plugins/p1/.claude-plugin/plugin.json 3e327cca1effe585107dbdb6e54d97a65bef37df262827cd9cb798d739e3d5a2
-f conf/state.tsv fb9bbddc0ac1beb5af65cdf139d4bcfcaa0b3cef16d716c18147798b136afe61
+f conf/state.tsv 4871fa8fc4e20b9e1c0af398d5bcd1eed873995ee34d78588d913240ad9bba99
 d conf/store
 d conf/store/mcp
 f conf/store/mcp/m1.yaml 688db4a3ab5333fcff8bacc3a456762eab941b3d105debb81e8b0265e60c21c4
@@ -4117,8 +4117,8 @@ f home/.agents/skills/s2/SKILL.md b60e1b647ad239787dafe3fc79d2ace9b1fdb548c70913
 d home/.claude
 f home/.claude.json ecd2e3d6ba6e2becfb355a2d811ff3fa1b4656fc831910de04424293ae02251a
 f home/.claude/CLAUDE.md e4857a733b51b88d9f5654f61eb43790c528785e6c03f53344398e7cf1605a52
-f home/.claude/settings.json 27bba195296d46621c4b33e5cae4ec8a8840fd9932728681526d6e95df4ccf77
-f home/.claude/settings.json.kit-backup ba174e70f9bc914ae36ae27132555b92b9e065cc56b5177fb4a14dfdd75cb22e
+f home/.claude/settings.json f07267a6a7062b7770b9c4b9559e121f495f6d95c444ecd1177def58736917f0
+f home/.claude/settings.json.kit-backup aceda0e7119c2f4f82a8735417caf617a87b7cfa907cdf7b087c4cc2a05a9a52
 d home/.claude/skills
 d home/.claude/skills/s1
 f home/.claude/skills/s1/SKILL.md 290098406203ec12c4dd5cc08267f45322aab776c370b1a1fe3dafebfad6f5f8
@@ -4205,7 +4205,7 @@ f conf/plugins/.claude-plugin/marketplace.json 53ad2abbb22b86cd0986b6ddb7961bc2b
 d conf/plugins/p1
 d conf/plugins/p1/.claude-plugin
 f conf/plugins/p1/.claude-plugin/plugin.json 3e327cca1effe585107dbdb6e54d97a65bef37df262827cd9cb798d739e3d5a2
-f conf/state.tsv fb9bbddc0ac1beb5af65cdf139d4bcfcaa0b3cef16d716c18147798b136afe61
+f conf/state.tsv 4871fa8fc4e20b9e1c0af398d5bcd1eed873995ee34d78588d913240ad9bba99
 d conf/store
 d conf/store/mcp
 f conf/store/mcp/m1.yaml 688db4a3ab5333fcff8bacc3a456762eab941b3d105debb81e8b0265e60c21c4
@@ -4234,8 +4234,8 @@ f home/.agents/skills/s2/SKILL.md b60e1b647ad239787dafe3fc79d2ace9b1fdb548c70913
 d home/.claude
 f home/.claude.json ecd2e3d6ba6e2becfb355a2d811ff3fa1b4656fc831910de04424293ae02251a
 f home/.claude/CLAUDE.md e4857a733b51b88d9f5654f61eb43790c528785e6c03f53344398e7cf1605a52
-f home/.claude/settings.json 27bba195296d46621c4b33e5cae4ec8a8840fd9932728681526d6e95df4ccf77
-f home/.claude/settings.json.kit-backup ba174e70f9bc914ae36ae27132555b92b9e065cc56b5177fb4a14dfdd75cb22e
+f home/.claude/settings.json f07267a6a7062b7770b9c4b9559e121f495f6d95c444ecd1177def58736917f0
+f home/.claude/settings.json.kit-backup aceda0e7119c2f4f82a8735417caf617a87b7cfa907cdf7b087c4cc2a05a9a52
 d home/.claude/skills
 d home/.claude/skills/s1
 f home/.claude/skills/s1/SKILL.md 290098406203ec12c4dd5cc08267f45322aab776c370b1a1fe3dafebfad6f5f8
@@ -4322,7 +4322,7 @@ f conf/plugins/.claude-plugin/marketplace.json 53ad2abbb22b86cd0986b6ddb7961bc2b
 d conf/plugins/p1
 d conf/plugins/p1/.claude-plugin
 f conf/plugins/p1/.claude-plugin/plugin.json 3e327cca1effe585107dbdb6e54d97a65bef37df262827cd9cb798d739e3d5a2
-f conf/state.tsv fb9bbddc0ac1beb5af65cdf139d4bcfcaa0b3cef16d716c18147798b136afe61
+f conf/state.tsv 4871fa8fc4e20b9e1c0af398d5bcd1eed873995ee34d78588d913240ad9bba99
 d conf/store
 d conf/store/mcp
 f conf/store/mcp/m1.yaml 688db4a3ab5333fcff8bacc3a456762eab941b3d105debb81e8b0265e60c21c4
@@ -4351,8 +4351,8 @@ f home/.agents/skills/s2/SKILL.md b60e1b647ad239787dafe3fc79d2ace9b1fdb548c70913
 d home/.claude
 f home/.claude.json ecd2e3d6ba6e2becfb355a2d811ff3fa1b4656fc831910de04424293ae02251a
 f home/.claude/CLAUDE.md e4857a733b51b88d9f5654f61eb43790c528785e6c03f53344398e7cf1605a52
-f home/.claude/settings.json 27bba195296d46621c4b33e5cae4ec8a8840fd9932728681526d6e95df4ccf77
-f home/.claude/settings.json.kit-backup ba174e70f9bc914ae36ae27132555b92b9e065cc56b5177fb4a14dfdd75cb22e
+f home/.claude/settings.json f07267a6a7062b7770b9c4b9559e121f495f6d95c444ecd1177def58736917f0
+f home/.claude/settings.json.kit-backup aceda0e7119c2f4f82a8735417caf617a87b7cfa907cdf7b087c4cc2a05a9a52
 d home/.claude/skills
 d home/.claude/skills/s1
 f home/.claude/skills/s1/SKILL.md 290098406203ec12c4dd5cc08267f45322aab776c370b1a1fe3dafebfad6f5f8
@@ -4440,7 +4440,7 @@ f conf/plugins/.claude-plugin/marketplace.json 53ad2abbb22b86cd0986b6ddb7961bc2b
 d conf/plugins/p1
 d conf/plugins/p1/.claude-plugin
 f conf/plugins/p1/.claude-plugin/plugin.json 3e327cca1effe585107dbdb6e54d97a65bef37df262827cd9cb798d739e3d5a2
-f conf/state.tsv fb9bbddc0ac1beb5af65cdf139d4bcfcaa0b3cef16d716c18147798b136afe61
+f conf/state.tsv 4871fa8fc4e20b9e1c0af398d5bcd1eed873995ee34d78588d913240ad9bba99
 d conf/store
 d conf/store/mcp
 f conf/store/mcp/m1.yaml 688db4a3ab5333fcff8bacc3a456762eab941b3d105debb81e8b0265e60c21c4
@@ -4469,8 +4469,8 @@ f home/.agents/skills/s2/SKILL.md b60e1b647ad239787dafe3fc79d2ace9b1fdb548c70913
 d home/.claude
 f home/.claude.json ecd2e3d6ba6e2becfb355a2d811ff3fa1b4656fc831910de04424293ae02251a
 f home/.claude/CLAUDE.md e4857a733b51b88d9f5654f61eb43790c528785e6c03f53344398e7cf1605a52
-f home/.claude/settings.json 27bba195296d46621c4b33e5cae4ec8a8840fd9932728681526d6e95df4ccf77
-f home/.claude/settings.json.kit-backup ba174e70f9bc914ae36ae27132555b92b9e065cc56b5177fb4a14dfdd75cb22e
+f home/.claude/settings.json f07267a6a7062b7770b9c4b9559e121f495f6d95c444ecd1177def58736917f0
+f home/.claude/settings.json.kit-backup aceda0e7119c2f4f82a8735417caf617a87b7cfa907cdf7b087c4cc2a05a9a52
 d home/.claude/skills
 d home/.claude/skills/s1
 f home/.claude/skills/s1/SKILL.md 290098406203ec12c4dd5cc08267f45322aab776c370b1a1fe3dafebfad6f5f8
@@ -4557,7 +4557,7 @@ f conf/plugins/.claude-plugin/marketplace.json 53ad2abbb22b86cd0986b6ddb7961bc2b
 d conf/plugins/p1
 d conf/plugins/p1/.claude-plugin
 f conf/plugins/p1/.claude-plugin/plugin.json 3e327cca1effe585107dbdb6e54d97a65bef37df262827cd9cb798d739e3d5a2
-f conf/state.tsv fb9bbddc0ac1beb5af65cdf139d4bcfcaa0b3cef16d716c18147798b136afe61
+f conf/state.tsv 4871fa8fc4e20b9e1c0af398d5bcd1eed873995ee34d78588d913240ad9bba99
 d conf/store
 d conf/store/mcp
 f conf/store/mcp/m1.yaml 688db4a3ab5333fcff8bacc3a456762eab941b3d105debb81e8b0265e60c21c4
@@ -4590,8 +4590,8 @@ f home/.agents/skills/s2/SKILL.md b60e1b647ad239787dafe3fc79d2ace9b1fdb548c70913
 d home/.claude
 f home/.claude.json ecd2e3d6ba6e2becfb355a2d811ff3fa1b4656fc831910de04424293ae02251a
 f home/.claude/CLAUDE.md e4857a733b51b88d9f5654f61eb43790c528785e6c03f53344398e7cf1605a52
-f home/.claude/settings.json 27bba195296d46621c4b33e5cae4ec8a8840fd9932728681526d6e95df4ccf77
-f home/.claude/settings.json.kit-backup ba174e70f9bc914ae36ae27132555b92b9e065cc56b5177fb4a14dfdd75cb22e
+f home/.claude/settings.json f07267a6a7062b7770b9c4b9559e121f495f6d95c444ecd1177def58736917f0
+f home/.claude/settings.json.kit-backup aceda0e7119c2f4f82a8735417caf617a87b7cfa907cdf7b087c4cc2a05a9a52
 d home/.claude/skills
 d home/.claude/skills/s1
 f home/.claude/skills/s1/SKILL.md 290098406203ec12c4dd5cc08267f45322aab776c370b1a1fe3dafebfad6f5f8
@@ -4678,7 +4678,7 @@ f conf/plugins/.claude-plugin/marketplace.json 53ad2abbb22b86cd0986b6ddb7961bc2b
 d conf/plugins/p1
 d conf/plugins/p1/.claude-plugin
 f conf/plugins/p1/.claude-plugin/plugin.json 3e327cca1effe585107dbdb6e54d97a65bef37df262827cd9cb798d739e3d5a2
-f conf/state.tsv fb9bbddc0ac1beb5af65cdf139d4bcfcaa0b3cef16d716c18147798b136afe61
+f conf/state.tsv 4871fa8fc4e20b9e1c0af398d5bcd1eed873995ee34d78588d913240ad9bba99
 d conf/store
 d conf/store/mcp
 f conf/store/mcp/m1.yaml 688db4a3ab5333fcff8bacc3a456762eab941b3d105debb81e8b0265e60c21c4
@@ -4711,8 +4711,8 @@ f home/.agents/skills/s2/SKILL.md b60e1b647ad239787dafe3fc79d2ace9b1fdb548c70913
 d home/.claude
 f home/.claude.json ecd2e3d6ba6e2becfb355a2d811ff3fa1b4656fc831910de04424293ae02251a
 f home/.claude/CLAUDE.md e4857a733b51b88d9f5654f61eb43790c528785e6c03f53344398e7cf1605a52
-f home/.claude/settings.json 27bba195296d46621c4b33e5cae4ec8a8840fd9932728681526d6e95df4ccf77
-f home/.claude/settings.json.kit-backup ba174e70f9bc914ae36ae27132555b92b9e065cc56b5177fb4a14dfdd75cb22e
+f home/.claude/settings.json f07267a6a7062b7770b9c4b9559e121f495f6d95c444ecd1177def58736917f0
+f home/.claude/settings.json.kit-backup aceda0e7119c2f4f82a8735417caf617a87b7cfa907cdf7b087c4cc2a05a9a52
 d home/.claude/skills
 d home/.claude/skills/s1
 f home/.claude/skills/s1/SKILL.md 290098406203ec12c4dd5cc08267f45322aab776c370b1a1fe3dafebfad6f5f8
@@ -4798,7 +4798,7 @@ f conf/plugins/.claude-plugin/marketplace.json 53ad2abbb22b86cd0986b6ddb7961bc2b
 d conf/plugins/p1
 d conf/plugins/p1/.claude-plugin
 f conf/plugins/p1/.claude-plugin/plugin.json 3e327cca1effe585107dbdb6e54d97a65bef37df262827cd9cb798d739e3d5a2
-f conf/state.tsv fb9bbddc0ac1beb5af65cdf139d4bcfcaa0b3cef16d716c18147798b136afe61
+f conf/state.tsv 4871fa8fc4e20b9e1c0af398d5bcd1eed873995ee34d78588d913240ad9bba99
 d conf/store
 d conf/store/mcp
 f conf/store/mcp/m1.yaml 688db4a3ab5333fcff8bacc3a456762eab941b3d105debb81e8b0265e60c21c4
@@ -4833,8 +4833,8 @@ f home/.agents/skills/s2/SKILL.md b60e1b647ad239787dafe3fc79d2ace9b1fdb548c70913
 d home/.claude
 f home/.claude.json ecd2e3d6ba6e2becfb355a2d811ff3fa1b4656fc831910de04424293ae02251a
 f home/.claude/CLAUDE.md e4857a733b51b88d9f5654f61eb43790c528785e6c03f53344398e7cf1605a52
-f home/.claude/settings.json 27bba195296d46621c4b33e5cae4ec8a8840fd9932728681526d6e95df4ccf77
-f home/.claude/settings.json.kit-backup ba174e70f9bc914ae36ae27132555b92b9e065cc56b5177fb4a14dfdd75cb22e
+f home/.claude/settings.json f07267a6a7062b7770b9c4b9559e121f495f6d95c444ecd1177def58736917f0
+f home/.claude/settings.json.kit-backup aceda0e7119c2f4f82a8735417caf617a87b7cfa907cdf7b087c4cc2a05a9a52
 d home/.claude/skills
 d home/.claude/skills/s1
 f home/.claude/skills/s1/SKILL.md 290098406203ec12c4dd5cc08267f45322aab776c370b1a1fe3dafebfad6f5f8
@@ -4922,7 +4922,7 @@ f conf/plugins/.claude-plugin/marketplace.json 53ad2abbb22b86cd0986b6ddb7961bc2b
 d conf/plugins/p1
 d conf/plugins/p1/.claude-plugin
 f conf/plugins/p1/.claude-plugin/plugin.json 3e327cca1effe585107dbdb6e54d97a65bef37df262827cd9cb798d739e3d5a2
-f conf/state.tsv fb9bbddc0ac1beb5af65cdf139d4bcfcaa0b3cef16d716c18147798b136afe61
+f conf/state.tsv 4871fa8fc4e20b9e1c0af398d5bcd1eed873995ee34d78588d913240ad9bba99
 d conf/store
 d conf/store/mcp
 f conf/store/mcp/m1.yaml 688db4a3ab5333fcff8bacc3a456762eab941b3d105debb81e8b0265e60c21c4
@@ -4957,8 +4957,8 @@ f home/.agents/skills/s2/SKILL.md b60e1b647ad239787dafe3fc79d2ace9b1fdb548c70913
 d home/.claude
 f home/.claude.json ecd2e3d6ba6e2becfb355a2d811ff3fa1b4656fc831910de04424293ae02251a
 f home/.claude/CLAUDE.md e4857a733b51b88d9f5654f61eb43790c528785e6c03f53344398e7cf1605a52
-f home/.claude/settings.json 27bba195296d46621c4b33e5cae4ec8a8840fd9932728681526d6e95df4ccf77
-f home/.claude/settings.json.kit-backup ba174e70f9bc914ae36ae27132555b92b9e065cc56b5177fb4a14dfdd75cb22e
+f home/.claude/settings.json f07267a6a7062b7770b9c4b9559e121f495f6d95c444ecd1177def58736917f0
+f home/.claude/settings.json.kit-backup aceda0e7119c2f4f82a8735417caf617a87b7cfa907cdf7b087c4cc2a05a9a52
 d home/.claude/skills
 d home/.claude/skills/s1
 f home/.claude/skills/s1/SKILL.md 290098406203ec12c4dd5cc08267f45322aab776c370b1a1fe3dafebfad6f5f8
@@ -5045,7 +5045,7 @@ f conf/plugins/.claude-plugin/marketplace.json 53ad2abbb22b86cd0986b6ddb7961bc2b
 d conf/plugins/p1
 d conf/plugins/p1/.claude-plugin
 f conf/plugins/p1/.claude-plugin/plugin.json 3e327cca1effe585107dbdb6e54d97a65bef37df262827cd9cb798d739e3d5a2
-f conf/state.tsv fb9bbddc0ac1beb5af65cdf139d4bcfcaa0b3cef16d716c18147798b136afe61
+f conf/state.tsv 4871fa8fc4e20b9e1c0af398d5bcd1eed873995ee34d78588d913240ad9bba99
 d conf/store
 d conf/store/mcp
 f conf/store/mcp/m1.yaml 688db4a3ab5333fcff8bacc3a456762eab941b3d105debb81e8b0265e60c21c4
@@ -5080,8 +5080,8 @@ f home/.agents/skills/s2/SKILL.md b60e1b647ad239787dafe3fc79d2ace9b1fdb548c70913
 d home/.claude
 f home/.claude.json ecd2e3d6ba6e2becfb355a2d811ff3fa1b4656fc831910de04424293ae02251a
 f home/.claude/CLAUDE.md e4857a733b51b88d9f5654f61eb43790c528785e6c03f53344398e7cf1605a52
-f home/.claude/settings.json 27bba195296d46621c4b33e5cae4ec8a8840fd9932728681526d6e95df4ccf77
-f home/.claude/settings.json.kit-backup ba174e70f9bc914ae36ae27132555b92b9e065cc56b5177fb4a14dfdd75cb22e
+f home/.claude/settings.json f07267a6a7062b7770b9c4b9559e121f495f6d95c444ecd1177def58736917f0
+f home/.claude/settings.json.kit-backup aceda0e7119c2f4f82a8735417caf617a87b7cfa907cdf7b087c4cc2a05a9a52
 d home/.claude/skills
 d home/.claude/skills/s1
 f home/.claude/skills/s1/SKILL.md 290098406203ec12c4dd5cc08267f45322aab776c370b1a1fe3dafebfad6f5f8
@@ -5168,7 +5168,7 @@ f conf/plugins/.claude-plugin/marketplace.json 53ad2abbb22b86cd0986b6ddb7961bc2b
 d conf/plugins/p1
 d conf/plugins/p1/.claude-plugin
 f conf/plugins/p1/.claude-plugin/plugin.json 3e327cca1effe585107dbdb6e54d97a65bef37df262827cd9cb798d739e3d5a2
-f conf/state.tsv fb9bbddc0ac1beb5af65cdf139d4bcfcaa0b3cef16d716c18147798b136afe61
+f conf/state.tsv 4871fa8fc4e20b9e1c0af398d5bcd1eed873995ee34d78588d913240ad9bba99
 d conf/store
 d conf/store/mcp
 f conf/store/mcp/m1.yaml 688db4a3ab5333fcff8bacc3a456762eab941b3d105debb81e8b0265e60c21c4
@@ -5203,8 +5203,8 @@ f home/.agents/skills/s2/SKILL.md b60e1b647ad239787dafe3fc79d2ace9b1fdb548c70913
 d home/.claude
 f home/.claude.json ecd2e3d6ba6e2becfb355a2d811ff3fa1b4656fc831910de04424293ae02251a
 f home/.claude/CLAUDE.md e4857a733b51b88d9f5654f61eb43790c528785e6c03f53344398e7cf1605a52
-f home/.claude/settings.json 27bba195296d46621c4b33e5cae4ec8a8840fd9932728681526d6e95df4ccf77
-f home/.claude/settings.json.kit-backup ba174e70f9bc914ae36ae27132555b92b9e065cc56b5177fb4a14dfdd75cb22e
+f home/.claude/settings.json f07267a6a7062b7770b9c4b9559e121f495f6d95c444ecd1177def58736917f0
+f home/.claude/settings.json.kit-backup aceda0e7119c2f4f82a8735417caf617a87b7cfa907cdf7b087c4cc2a05a9a52
 d home/.claude/skills
 d home/.claude/skills/s1
 f home/.claude/skills/s1/SKILL.md 290098406203ec12c4dd5cc08267f45322aab776c370b1a1fe3dafebfad6f5f8
@@ -5291,7 +5291,7 @@ f conf/plugins/.claude-plugin/marketplace.json 53ad2abbb22b86cd0986b6ddb7961bc2b
 d conf/plugins/p1
 d conf/plugins/p1/.claude-plugin
 f conf/plugins/p1/.claude-plugin/plugin.json 3e327cca1effe585107dbdb6e54d97a65bef37df262827cd9cb798d739e3d5a2
-f conf/state.tsv fb9bbddc0ac1beb5af65cdf139d4bcfcaa0b3cef16d716c18147798b136afe61
+f conf/state.tsv 4871fa8fc4e20b9e1c0af398d5bcd1eed873995ee34d78588d913240ad9bba99
 d conf/store
 d conf/store/mcp
 f conf/store/mcp/m1.yaml 688db4a3ab5333fcff8bacc3a456762eab941b3d105debb81e8b0265e60c21c4
@@ -5326,8 +5326,8 @@ f home/.agents/skills/s2/SKILL.md b60e1b647ad239787dafe3fc79d2ace9b1fdb548c70913
 d home/.claude
 f home/.claude.json ecd2e3d6ba6e2becfb355a2d811ff3fa1b4656fc831910de04424293ae02251a
 f home/.claude/CLAUDE.md e4857a733b51b88d9f5654f61eb43790c528785e6c03f53344398e7cf1605a52
-f home/.claude/settings.json 27bba195296d46621c4b33e5cae4ec8a8840fd9932728681526d6e95df4ccf77
-f home/.claude/settings.json.kit-backup ba174e70f9bc914ae36ae27132555b92b9e065cc56b5177fb4a14dfdd75cb22e
+f home/.claude/settings.json f07267a6a7062b7770b9c4b9559e121f495f6d95c444ecd1177def58736917f0
+f home/.claude/settings.json.kit-backup aceda0e7119c2f4f82a8735417caf617a87b7cfa907cdf7b087c4cc2a05a9a52
 d home/.claude/skills
 d home/.claude/skills/s1
 f home/.claude/skills/s1/SKILL.md 290098406203ec12c4dd5cc08267f45322aab776c370b1a1fe3dafebfad6f5f8
@@ -5414,7 +5414,7 @@ f conf/plugins/.claude-plugin/marketplace.json 53ad2abbb22b86cd0986b6ddb7961bc2b
 d conf/plugins/p1
 d conf/plugins/p1/.claude-plugin
 f conf/plugins/p1/.claude-plugin/plugin.json 3e327cca1effe585107dbdb6e54d97a65bef37df262827cd9cb798d739e3d5a2
-f conf/state.tsv fb9bbddc0ac1beb5af65cdf139d4bcfcaa0b3cef16d716c18147798b136afe61
+f conf/state.tsv 4871fa8fc4e20b9e1c0af398d5bcd1eed873995ee34d78588d913240ad9bba99
 d conf/store
 d conf/store/mcp
 f conf/store/mcp/m1.yaml 688db4a3ab5333fcff8bacc3a456762eab941b3d105debb81e8b0265e60c21c4
@@ -5449,8 +5449,8 @@ f home/.agents/skills/s2/SKILL.md b60e1b647ad239787dafe3fc79d2ace9b1fdb548c70913
 d home/.claude
 f home/.claude.json ecd2e3d6ba6e2becfb355a2d811ff3fa1b4656fc831910de04424293ae02251a
 f home/.claude/CLAUDE.md e4857a733b51b88d9f5654f61eb43790c528785e6c03f53344398e7cf1605a52
-f home/.claude/settings.json 27bba195296d46621c4b33e5cae4ec8a8840fd9932728681526d6e95df4ccf77
-f home/.claude/settings.json.kit-backup ba174e70f9bc914ae36ae27132555b92b9e065cc56b5177fb4a14dfdd75cb22e
+f home/.claude/settings.json f07267a6a7062b7770b9c4b9559e121f495f6d95c444ecd1177def58736917f0
+f home/.claude/settings.json.kit-backup aceda0e7119c2f4f82a8735417caf617a87b7cfa907cdf7b087c4cc2a05a9a52
 d home/.claude/skills
 d home/.claude/skills/s1
 f home/.claude/skills/s1/SKILL.md 290098406203ec12c4dd5cc08267f45322aab776c370b1a1fe3dafebfad6f5f8
@@ -5536,7 +5536,7 @@ f conf/plugins/.claude-plugin/marketplace.json 53ad2abbb22b86cd0986b6ddb7961bc2b
 d conf/plugins/p1
 d conf/plugins/p1/.claude-plugin
 f conf/plugins/p1/.claude-plugin/plugin.json 3e327cca1effe585107dbdb6e54d97a65bef37df262827cd9cb798d739e3d5a2
-f conf/state.tsv fb9bbddc0ac1beb5af65cdf139d4bcfcaa0b3cef16d716c18147798b136afe61
+f conf/state.tsv 4871fa8fc4e20b9e1c0af398d5bcd1eed873995ee34d78588d913240ad9bba99
 d conf/store
 d conf/store/mcp
 f conf/store/mcp/m1.yaml 688db4a3ab5333fcff8bacc3a456762eab941b3d105debb81e8b0265e60c21c4
@@ -5571,8 +5571,8 @@ f home/.agents/skills/s2/SKILL.md b60e1b647ad239787dafe3fc79d2ace9b1fdb548c70913
 d home/.claude
 f home/.claude.json ecd2e3d6ba6e2becfb355a2d811ff3fa1b4656fc831910de04424293ae02251a
 f home/.claude/CLAUDE.md e4857a733b51b88d9f5654f61eb43790c528785e6c03f53344398e7cf1605a52
-f home/.claude/settings.json 27bba195296d46621c4b33e5cae4ec8a8840fd9932728681526d6e95df4ccf77
-f home/.claude/settings.json.kit-backup ba174e70f9bc914ae36ae27132555b92b9e065cc56b5177fb4a14dfdd75cb22e
+f home/.claude/settings.json f07267a6a7062b7770b9c4b9559e121f495f6d95c444ecd1177def58736917f0
+f home/.claude/settings.json.kit-backup aceda0e7119c2f4f82a8735417caf617a87b7cfa907cdf7b087c4cc2a05a9a52
 d home/.claude/skills
 d home/.claude/skills/s1
 f home/.claude/skills/s1/SKILL.md 290098406203ec12c4dd5cc08267f45322aab776c370b1a1fe3dafebfad6f5f8
@@ -5659,7 +5659,7 @@ f conf/plugins/.claude-plugin/marketplace.json 53ad2abbb22b86cd0986b6ddb7961bc2b
 d conf/plugins/p1
 d conf/plugins/p1/.claude-plugin
 f conf/plugins/p1/.claude-plugin/plugin.json 3e327cca1effe585107dbdb6e54d97a65bef37df262827cd9cb798d739e3d5a2
-f conf/state.tsv fb9bbddc0ac1beb5af65cdf139d4bcfcaa0b3cef16d716c18147798b136afe61
+f conf/state.tsv 4871fa8fc4e20b9e1c0af398d5bcd1eed873995ee34d78588d913240ad9bba99
 d conf/store
 d conf/store/mcp
 f conf/store/mcp/m1.yaml 688db4a3ab5333fcff8bacc3a456762eab941b3d105debb81e8b0265e60c21c4
@@ -5696,8 +5696,8 @@ f home/.agents/skills/s2/SKILL.md b60e1b647ad239787dafe3fc79d2ace9b1fdb548c70913
 d home/.claude
 f home/.claude.json ecd2e3d6ba6e2becfb355a2d811ff3fa1b4656fc831910de04424293ae02251a
 f home/.claude/CLAUDE.md e4857a733b51b88d9f5654f61eb43790c528785e6c03f53344398e7cf1605a52
-f home/.claude/settings.json 27bba195296d46621c4b33e5cae4ec8a8840fd9932728681526d6e95df4ccf77
-f home/.claude/settings.json.kit-backup ba174e70f9bc914ae36ae27132555b92b9e065cc56b5177fb4a14dfdd75cb22e
+f home/.claude/settings.json f07267a6a7062b7770b9c4b9559e121f495f6d95c444ecd1177def58736917f0
+f home/.claude/settings.json.kit-backup aceda0e7119c2f4f82a8735417caf617a87b7cfa907cdf7b087c4cc2a05a9a52
 d home/.claude/skills
 d home/.claude/skills/s1
 f home/.claude/skills/s1/SKILL.md 290098406203ec12c4dd5cc08267f45322aab776c370b1a1fe3dafebfad6f5f8
@@ -5784,7 +5784,7 @@ f conf/plugins/.claude-plugin/marketplace.json 53ad2abbb22b86cd0986b6ddb7961bc2b
 d conf/plugins/p1
 d conf/plugins/p1/.claude-plugin
 f conf/plugins/p1/.claude-plugin/plugin.json 3e327cca1effe585107dbdb6e54d97a65bef37df262827cd9cb798d739e3d5a2
-f conf/state.tsv fb9bbddc0ac1beb5af65cdf139d4bcfcaa0b3cef16d716c18147798b136afe61
+f conf/state.tsv 4871fa8fc4e20b9e1c0af398d5bcd1eed873995ee34d78588d913240ad9bba99
 d conf/store
 d conf/store/mcp
 f conf/store/mcp/m1.yaml 688db4a3ab5333fcff8bacc3a456762eab941b3d105debb81e8b0265e60c21c4
@@ -5820,8 +5820,8 @@ f home/.agents/skills/s2/SKILL.md b60e1b647ad239787dafe3fc79d2ace9b1fdb548c70913
 d home/.claude
 f home/.claude.json ecd2e3d6ba6e2becfb355a2d811ff3fa1b4656fc831910de04424293ae02251a
 f home/.claude/CLAUDE.md e4857a733b51b88d9f5654f61eb43790c528785e6c03f53344398e7cf1605a52
-f home/.claude/settings.json 27bba195296d46621c4b33e5cae4ec8a8840fd9932728681526d6e95df4ccf77
-f home/.claude/settings.json.kit-backup ba174e70f9bc914ae36ae27132555b92b9e065cc56b5177fb4a14dfdd75cb22e
+f home/.claude/settings.json f07267a6a7062b7770b9c4b9559e121f495f6d95c444ecd1177def58736917f0
+f home/.claude/settings.json.kit-backup aceda0e7119c2f4f82a8735417caf617a87b7cfa907cdf7b087c4cc2a05a9a52
 d home/.claude/skills
 d home/.claude/skills/s1
 f home/.claude/skills/s1/SKILL.md 290098406203ec12c4dd5cc08267f45322aab776c370b1a1fe3dafebfad6f5f8
@@ -5909,7 +5909,7 @@ f conf/plugins/.claude-plugin/marketplace.json 53ad2abbb22b86cd0986b6ddb7961bc2b
 d conf/plugins/p1
 d conf/plugins/p1/.claude-plugin
 f conf/plugins/p1/.claude-plugin/plugin.json 3e327cca1effe585107dbdb6e54d97a65bef37df262827cd9cb798d739e3d5a2
-f conf/state.tsv fb9bbddc0ac1beb5af65cdf139d4bcfcaa0b3cef16d716c18147798b136afe61
+f conf/state.tsv 4871fa8fc4e20b9e1c0af398d5bcd1eed873995ee34d78588d913240ad9bba99
 d conf/store
 d conf/store/mcp
 f conf/store/mcp/m1.yaml 688db4a3ab5333fcff8bacc3a456762eab941b3d105debb81e8b0265e60c21c4
@@ -5944,8 +5944,8 @@ f home/.agents/skills/s2/SKILL.md b60e1b647ad239787dafe3fc79d2ace9b1fdb548c70913
 d home/.claude
 f home/.claude.json ecd2e3d6ba6e2becfb355a2d811ff3fa1b4656fc831910de04424293ae02251a
 f home/.claude/CLAUDE.md e4857a733b51b88d9f5654f61eb43790c528785e6c03f53344398e7cf1605a52
-f home/.claude/settings.json 27bba195296d46621c4b33e5cae4ec8a8840fd9932728681526d6e95df4ccf77
-f home/.claude/settings.json.kit-backup ba174e70f9bc914ae36ae27132555b92b9e065cc56b5177fb4a14dfdd75cb22e
+f home/.claude/settings.json f07267a6a7062b7770b9c4b9559e121f495f6d95c444ecd1177def58736917f0
+f home/.claude/settings.json.kit-backup aceda0e7119c2f4f82a8735417caf617a87b7cfa907cdf7b087c4cc2a05a9a52
 d home/.claude/skills
 d home/.claude/skills/s1
 f home/.claude/skills/s1/SKILL.md 290098406203ec12c4dd5cc08267f45322aab776c370b1a1fe3dafebfad6f5f8
@@ -6036,7 +6036,7 @@ d conf/plugins/p1
 d conf/plugins/p1/.claude-plugin
 f conf/plugins/p1/.claude-plugin/plugin.json 3e327cca1effe585107dbdb6e54d97a65bef37df262827cd9cb798d739e3d5a2
 f conf/relaunch.tsv ef4db194fa39fe93a54ce179691bf3aeae0a06e46b51d1fafaf9aaa291363c2d
-f conf/state.tsv 536cf962bfd6f8541dde842b49340ba7e784d08d03242289f7da3fc0e8fbde32
+f conf/state.tsv a60f64f2a36227b6f03ee3af762c30e614ee684a0c280db22bb89af66f8cb506
 d conf/store
 d conf/store/mcp
 f conf/store/mcp/m1.yaml 688db4a3ab5333fcff8bacc3a456762eab941b3d105debb81e8b0265e60c21c4
@@ -6074,8 +6074,8 @@ d home/.claude
 f home/.claude.json 8197e21c15ee82a13d4d8cfdc3a36c2cb3ac8567e8aa4731a9624b63fa96e503
 f home/.claude.json.kit-backup ecd2e3d6ba6e2becfb355a2d811ff3fa1b4656fc831910de04424293ae02251a
 f home/.claude/CLAUDE.md e4857a733b51b88d9f5654f61eb43790c528785e6c03f53344398e7cf1605a52
-f home/.claude/settings.json 27bba195296d46621c4b33e5cae4ec8a8840fd9932728681526d6e95df4ccf77
-f home/.claude/settings.json.kit-backup ba174e70f9bc914ae36ae27132555b92b9e065cc56b5177fb4a14dfdd75cb22e
+f home/.claude/settings.json f07267a6a7062b7770b9c4b9559e121f495f6d95c444ecd1177def58736917f0
+f home/.claude/settings.json.kit-backup aceda0e7119c2f4f82a8735417caf617a87b7cfa907cdf7b087c4cc2a05a9a52
 d home/.claude/skills
 d home/.claude/skills/s1
 f home/.claude/skills/s1/SKILL.md 290098406203ec12c4dd5cc08267f45322aab776c370b1a1fe3dafebfad6f5f8
@@ -6164,7 +6164,7 @@ d conf/plugins/p1
 d conf/plugins/p1/.claude-plugin
 f conf/plugins/p1/.claude-plugin/plugin.json 3e327cca1effe585107dbdb6e54d97a65bef37df262827cd9cb798d739e3d5a2
 f conf/relaunch.tsv ef4db194fa39fe93a54ce179691bf3aeae0a06e46b51d1fafaf9aaa291363c2d
-f conf/state.tsv d204b3a9c8edfc241887d63b61faff93148694f1c60cfdb7ee7798b2f5432d8f
+f conf/state.tsv c8046bbe26a5f1ab1718a599f570e7dda802450cb85f8b333d608678b99b5b2a
 d conf/store
 d conf/store/mcp
 f conf/store/mcp/m1.yaml 688db4a3ab5333fcff8bacc3a456762eab941b3d105debb81e8b0265e60c21c4
@@ -6203,8 +6203,8 @@ d home/.claude
 f home/.claude.json 8197e21c15ee82a13d4d8cfdc3a36c2cb3ac8567e8aa4731a9624b63fa96e503
 f home/.claude.json.kit-backup ecd2e3d6ba6e2becfb355a2d811ff3fa1b4656fc831910de04424293ae02251a
 f home/.claude/CLAUDE.md afc761aead802590c38296f1be588014b5b2b9560ddfb6a65ca9ebf1c1afe7bb
-f home/.claude/settings.json 27bba195296d46621c4b33e5cae4ec8a8840fd9932728681526d6e95df4ccf77
-f home/.claude/settings.json.kit-backup ba174e70f9bc914ae36ae27132555b92b9e065cc56b5177fb4a14dfdd75cb22e
+f home/.claude/settings.json f07267a6a7062b7770b9c4b9559e121f495f6d95c444ecd1177def58736917f0
+f home/.claude/settings.json.kit-backup aceda0e7119c2f4f82a8735417caf617a87b7cfa907cdf7b087c4cc2a05a9a52
 d home/.claude/skills
 d home/.claude/skills/s1
 f home/.claude/skills/s1/SKILL.md 290098406203ec12c4dd5cc08267f45322aab776c370b1a1fe3dafebfad6f5f8
@@ -6296,7 +6296,7 @@ d conf/plugins/p1
 d conf/plugins/p1/.claude-plugin
 f conf/plugins/p1/.claude-plugin/plugin.json 3e327cca1effe585107dbdb6e54d97a65bef37df262827cd9cb798d739e3d5a2
 f conf/relaunch.tsv ef4db194fa39fe93a54ce179691bf3aeae0a06e46b51d1fafaf9aaa291363c2d
-f conf/state.tsv 292f9bdeb6e94d303d41610e8eb94b9d740b5a661e8a4f323ee5ed13b4142795
+f conf/state.tsv ffafe6679a5b82de9b78b61857384f5de1433cf9453cafbd870f064783589233
 d conf/store
 d conf/store/mcp
 f conf/store/mcp/m1.yaml 688db4a3ab5333fcff8bacc3a456762eab941b3d105debb81e8b0265e60c21c4
@@ -6335,8 +6335,8 @@ d home/.claude
 f home/.claude.json a05cd25cddbba4c570f51401b0b81c5dc133fb726a5f537af0ad2d7d6b2e9714
 f home/.claude.json.kit-backup ecd2e3d6ba6e2becfb355a2d811ff3fa1b4656fc831910de04424293ae02251a
 f home/.claude/CLAUDE.md afc761aead802590c38296f1be588014b5b2b9560ddfb6a65ca9ebf1c1afe7bb
-f home/.claude/settings.json 27bba195296d46621c4b33e5cae4ec8a8840fd9932728681526d6e95df4ccf77
-f home/.claude/settings.json.kit-backup ba174e70f9bc914ae36ae27132555b92b9e065cc56b5177fb4a14dfdd75cb22e
+f home/.claude/settings.json f07267a6a7062b7770b9c4b9559e121f495f6d95c444ecd1177def58736917f0
+f home/.claude/settings.json.kit-backup aceda0e7119c2f4f82a8735417caf617a87b7cfa907cdf7b087c4cc2a05a9a52
 d home/.claude/skills
 d home/.claude/skills/s1
 f home/.claude/skills/s1/SKILL.md 290098406203ec12c4dd5cc08267f45322aab776c370b1a1fe3dafebfad6f5f8
@@ -6428,7 +6428,7 @@ d conf/plugins/p1
 d conf/plugins/p1/.claude-plugin
 f conf/plugins/p1/.claude-plugin/plugin.json 3e327cca1effe585107dbdb6e54d97a65bef37df262827cd9cb798d739e3d5a2
 f conf/relaunch.tsv ef4db194fa39fe93a54ce179691bf3aeae0a06e46b51d1fafaf9aaa291363c2d
-f conf/state.tsv 292f9bdeb6e94d303d41610e8eb94b9d740b5a661e8a4f323ee5ed13b4142795
+f conf/state.tsv ffafe6679a5b82de9b78b61857384f5de1433cf9453cafbd870f064783589233
 d conf/store
 d conf/store/mcp
 f conf/store/mcp/m1.yaml 688db4a3ab5333fcff8bacc3a456762eab941b3d105debb81e8b0265e60c21c4
@@ -6467,8 +6467,8 @@ d home/.claude
 f home/.claude.json a05cd25cddbba4c570f51401b0b81c5dc133fb726a5f537af0ad2d7d6b2e9714
 f home/.claude.json.kit-backup ecd2e3d6ba6e2becfb355a2d811ff3fa1b4656fc831910de04424293ae02251a
 f home/.claude/CLAUDE.md afc761aead802590c38296f1be588014b5b2b9560ddfb6a65ca9ebf1c1afe7bb
-f home/.claude/settings.json 27bba195296d46621c4b33e5cae4ec8a8840fd9932728681526d6e95df4ccf77
-f home/.claude/settings.json.kit-backup ba174e70f9bc914ae36ae27132555b92b9e065cc56b5177fb4a14dfdd75cb22e
+f home/.claude/settings.json f07267a6a7062b7770b9c4b9559e121f495f6d95c444ecd1177def58736917f0
+f home/.claude/settings.json.kit-backup aceda0e7119c2f4f82a8735417caf617a87b7cfa907cdf7b087c4cc2a05a9a52
 d home/.claude/skills
 d home/.claude/skills/s1
 f home/.claude/skills/s1/SKILL.md 290098406203ec12c4dd5cc08267f45322aab776c370b1a1fe3dafebfad6f5f8
@@ -6564,7 +6564,7 @@ d conf/plugins/p1
 d conf/plugins/p1/.claude-plugin
 f conf/plugins/p1/.claude-plugin/plugin.json 3e327cca1effe585107dbdb6e54d97a65bef37df262827cd9cb798d739e3d5a2
 f conf/relaunch.tsv ef4db194fa39fe93a54ce179691bf3aeae0a06e46b51d1fafaf9aaa291363c2d
-f conf/state.tsv 4a55886b6f3246177a494188c5dc0584af4ef7eb51705a0e0af9b756f5c81e3b
+f conf/state.tsv 4a730a531420fbf0932b8f76a5b488135d5b82c261b38cbb7d28681e42614eec
 d conf/store
 d conf/store/mcp
 f conf/store/mcp/m1.yaml 688db4a3ab5333fcff8bacc3a456762eab941b3d105debb81e8b0265e60c21c4
@@ -6605,8 +6605,8 @@ d home/.claude
 f home/.claude.json a05cd25cddbba4c570f51401b0b81c5dc133fb726a5f537af0ad2d7d6b2e9714
 f home/.claude.json.kit-backup ecd2e3d6ba6e2becfb355a2d811ff3fa1b4656fc831910de04424293ae02251a
 f home/.claude/CLAUDE.md afc761aead802590c38296f1be588014b5b2b9560ddfb6a65ca9ebf1c1afe7bb
-f home/.claude/settings.json 27bba195296d46621c4b33e5cae4ec8a8840fd9932728681526d6e95df4ccf77
-f home/.claude/settings.json.kit-backup ba174e70f9bc914ae36ae27132555b92b9e065cc56b5177fb4a14dfdd75cb22e
+f home/.claude/settings.json f07267a6a7062b7770b9c4b9559e121f495f6d95c444ecd1177def58736917f0
+f home/.claude/settings.json.kit-backup aceda0e7119c2f4f82a8735417caf617a87b7cfa907cdf7b087c4cc2a05a9a52
 d home/.claude/skills
 d home/.claude/skills/s1
 f home/.claude/skills/s1/SKILL.md 290098406203ec12c4dd5cc08267f45322aab776c370b1a1fe3dafebfad6f5f8
@@ -6701,7 +6701,7 @@ d conf/plugins/p1
 d conf/plugins/p1/.claude-plugin
 f conf/plugins/p1/.claude-plugin/plugin.json 3e327cca1effe585107dbdb6e54d97a65bef37df262827cd9cb798d739e3d5a2
 f conf/relaunch.tsv ef4db194fa39fe93a54ce179691bf3aeae0a06e46b51d1fafaf9aaa291363c2d
-f conf/state.tsv 4a55886b6f3246177a494188c5dc0584af4ef7eb51705a0e0af9b756f5c81e3b
+f conf/state.tsv 4a730a531420fbf0932b8f76a5b488135d5b82c261b38cbb7d28681e42614eec
 d conf/store
 d conf/store/mcp
 f conf/store/mcp/m1.yaml 688db4a3ab5333fcff8bacc3a456762eab941b3d105debb81e8b0265e60c21c4
@@ -6742,8 +6742,8 @@ d home/.claude
 f home/.claude.json a05cd25cddbba4c570f51401b0b81c5dc133fb726a5f537af0ad2d7d6b2e9714
 f home/.claude.json.kit-backup ecd2e3d6ba6e2becfb355a2d811ff3fa1b4656fc831910de04424293ae02251a
 f home/.claude/CLAUDE.md afc761aead802590c38296f1be588014b5b2b9560ddfb6a65ca9ebf1c1afe7bb
-f home/.claude/settings.json 27bba195296d46621c4b33e5cae4ec8a8840fd9932728681526d6e95df4ccf77
-f home/.claude/settings.json.kit-backup ba174e70f9bc914ae36ae27132555b92b9e065cc56b5177fb4a14dfdd75cb22e
+f home/.claude/settings.json f07267a6a7062b7770b9c4b9559e121f495f6d95c444ecd1177def58736917f0
+f home/.claude/settings.json.kit-backup aceda0e7119c2f4f82a8735417caf617a87b7cfa907cdf7b087c4cc2a05a9a52
 d home/.claude/skills
 d home/.claude/skills/s1
 f home/.claude/skills/s1/SKILL.md 290098406203ec12c4dd5cc08267f45322aab776c370b1a1fe3dafebfad6f5f8
@@ -6838,7 +6838,7 @@ d conf/plugins/p1
 d conf/plugins/p1/.claude-plugin
 f conf/plugins/p1/.claude-plugin/plugin.json 3e327cca1effe585107dbdb6e54d97a65bef37df262827cd9cb798d739e3d5a2
 f conf/relaunch.tsv ef4db194fa39fe93a54ce179691bf3aeae0a06e46b51d1fafaf9aaa291363c2d
-f conf/state.tsv 4a55886b6f3246177a494188c5dc0584af4ef7eb51705a0e0af9b756f5c81e3b
+f conf/state.tsv 4a730a531420fbf0932b8f76a5b488135d5b82c261b38cbb7d28681e42614eec
 d conf/store
 d conf/store/mcp
 f conf/store/mcp/m1.yaml 688db4a3ab5333fcff8bacc3a456762eab941b3d105debb81e8b0265e60c21c4
@@ -6879,8 +6879,8 @@ d home/.claude
 f home/.claude.json a05cd25cddbba4c570f51401b0b81c5dc133fb726a5f537af0ad2d7d6b2e9714
 f home/.claude.json.kit-backup ecd2e3d6ba6e2becfb355a2d811ff3fa1b4656fc831910de04424293ae02251a
 f home/.claude/CLAUDE.md afc761aead802590c38296f1be588014b5b2b9560ddfb6a65ca9ebf1c1afe7bb
-f home/.claude/settings.json 27bba195296d46621c4b33e5cae4ec8a8840fd9932728681526d6e95df4ccf77
-f home/.claude/settings.json.kit-backup ba174e70f9bc914ae36ae27132555b92b9e065cc56b5177fb4a14dfdd75cb22e
+f home/.claude/settings.json f07267a6a7062b7770b9c4b9559e121f495f6d95c444ecd1177def58736917f0
+f home/.claude/settings.json.kit-backup aceda0e7119c2f4f82a8735417caf617a87b7cfa907cdf7b087c4cc2a05a9a52
 d home/.claude/skills
 d home/.claude/skills/s1
 f home/.claude/skills/s1/SKILL.md 290098406203ec12c4dd5cc08267f45322aab776c370b1a1fe3dafebfad6f5f8
@@ -6975,7 +6975,7 @@ d conf/plugins/p1
 d conf/plugins/p1/.claude-plugin
 f conf/plugins/p1/.claude-plugin/plugin.json 3e327cca1effe585107dbdb6e54d97a65bef37df262827cd9cb798d739e3d5a2
 f conf/relaunch.tsv ef4db194fa39fe93a54ce179691bf3aeae0a06e46b51d1fafaf9aaa291363c2d
-f conf/state.tsv 4a55886b6f3246177a494188c5dc0584af4ef7eb51705a0e0af9b756f5c81e3b
+f conf/state.tsv 4a730a531420fbf0932b8f76a5b488135d5b82c261b38cbb7d28681e42614eec
 d conf/store
 d conf/store/mcp
 f conf/store/mcp/m1.yaml 688db4a3ab5333fcff8bacc3a456762eab941b3d105debb81e8b0265e60c21c4
@@ -7016,8 +7016,8 @@ d home/.claude
 f home/.claude.json a05cd25cddbba4c570f51401b0b81c5dc133fb726a5f537af0ad2d7d6b2e9714
 f home/.claude.json.kit-backup ecd2e3d6ba6e2becfb355a2d811ff3fa1b4656fc831910de04424293ae02251a
 f home/.claude/CLAUDE.md afc761aead802590c38296f1be588014b5b2b9560ddfb6a65ca9ebf1c1afe7bb
-f home/.claude/settings.json 27bba195296d46621c4b33e5cae4ec8a8840fd9932728681526d6e95df4ccf77
-f home/.claude/settings.json.kit-backup ba174e70f9bc914ae36ae27132555b92b9e065cc56b5177fb4a14dfdd75cb22e
+f home/.claude/settings.json f07267a6a7062b7770b9c4b9559e121f495f6d95c444ecd1177def58736917f0
+f home/.claude/settings.json.kit-backup aceda0e7119c2f4f82a8735417caf617a87b7cfa907cdf7b087c4cc2a05a9a52
 d home/.claude/skills
 d home/.claude/skills/s1
 f home/.claude/skills/s1/SKILL.md 290098406203ec12c4dd5cc08267f45322aab776c370b1a1fe3dafebfad6f5f8
@@ -7113,7 +7113,7 @@ d conf/plugins/p1
 d conf/plugins/p1/.claude-plugin
 f conf/plugins/p1/.claude-plugin/plugin.json 3e327cca1effe585107dbdb6e54d97a65bef37df262827cd9cb798d739e3d5a2
 f conf/relaunch.tsv ef4db194fa39fe93a54ce179691bf3aeae0a06e46b51d1fafaf9aaa291363c2d
-f conf/state.tsv 231a614318002e7521da24e19e570e522c7800f0c559139ec0292641f9b3a2ad
+f conf/state.tsv eba62016cf67814770b5625e8d92a2d0727d47f1cb73c5a4ef5f005fe073514d
 d conf/store
 d conf/store/mcp
 f conf/store/mcp/m1.yaml 688db4a3ab5333fcff8bacc3a456762eab941b3d105debb81e8b0265e60c21c4
@@ -7152,8 +7152,8 @@ d home/.claude
 f home/.claude.json a05cd25cddbba4c570f51401b0b81c5dc133fb726a5f537af0ad2d7d6b2e9714
 f home/.claude.json.kit-backup ecd2e3d6ba6e2becfb355a2d811ff3fa1b4656fc831910de04424293ae02251a
 f home/.claude/CLAUDE.md afc761aead802590c38296f1be588014b5b2b9560ddfb6a65ca9ebf1c1afe7bb
-f home/.claude/settings.json 27bba195296d46621c4b33e5cae4ec8a8840fd9932728681526d6e95df4ccf77
-f home/.claude/settings.json.kit-backup ba174e70f9bc914ae36ae27132555b92b9e065cc56b5177fb4a14dfdd75cb22e
+f home/.claude/settings.json f07267a6a7062b7770b9c4b9559e121f495f6d95c444ecd1177def58736917f0
+f home/.claude/settings.json.kit-backup aceda0e7119c2f4f82a8735417caf617a87b7cfa907cdf7b087c4cc2a05a9a52
 d home/.claude/skills
 d home/.claude/skills/s1
 f home/.claude/skills/s1/SKILL.md 290098406203ec12c4dd5cc08267f45322aab776c370b1a1fe3dafebfad6f5f8
@@ -7248,7 +7248,7 @@ d conf/plugins/p1
 d conf/plugins/p1/.claude-plugin
 f conf/plugins/p1/.claude-plugin/plugin.json 3e327cca1effe585107dbdb6e54d97a65bef37df262827cd9cb798d739e3d5a2
 f conf/relaunch.tsv ef4db194fa39fe93a54ce179691bf3aeae0a06e46b51d1fafaf9aaa291363c2d
-f conf/state.tsv 8526c4d324c69dd5f01bd4e69c5fda3f07892fa715ef32a5eaadb779bfb4dd97
+f conf/state.tsv a40cf7c6232ec98ea5982f6f158c8a8a9dc39aa07301c4eea29c09c565303e60
 d conf/store
 d conf/store/mcp
 f conf/store/mcp/m1.yaml 688db4a3ab5333fcff8bacc3a456762eab941b3d105debb81e8b0265e60c21c4
@@ -7285,8 +7285,8 @@ d home/.claude
 f home/.claude.json a05cd25cddbba4c570f51401b0b81c5dc133fb726a5f537af0ad2d7d6b2e9714
 f home/.claude.json.kit-backup ecd2e3d6ba6e2becfb355a2d811ff3fa1b4656fc831910de04424293ae02251a
 f home/.claude/CLAUDE.md afc761aead802590c38296f1be588014b5b2b9560ddfb6a65ca9ebf1c1afe7bb
-f home/.claude/settings.json 27bba195296d46621c4b33e5cae4ec8a8840fd9932728681526d6e95df4ccf77
-f home/.claude/settings.json.kit-backup ba174e70f9bc914ae36ae27132555b92b9e065cc56b5177fb4a14dfdd75cb22e
+f home/.claude/settings.json f07267a6a7062b7770b9c4b9559e121f495f6d95c444ecd1177def58736917f0
+f home/.claude/settings.json.kit-backup aceda0e7119c2f4f82a8735417caf617a87b7cfa907cdf7b087c4cc2a05a9a52
 d home/.claude/skills
 d home/.claude/skills/s1
 f home/.claude/skills/s1/SKILL.md 290098406203ec12c4dd5cc08267f45322aab776c370b1a1fe3dafebfad6f5f8
@@ -7377,7 +7377,7 @@ d conf/plugins/p1
 d conf/plugins/p1/.claude-plugin
 f conf/plugins/p1/.claude-plugin/plugin.json 3e327cca1effe585107dbdb6e54d97a65bef37df262827cd9cb798d739e3d5a2
 f conf/relaunch.tsv ef4db194fa39fe93a54ce179691bf3aeae0a06e46b51d1fafaf9aaa291363c2d
-f conf/state.tsv 8526c4d324c69dd5f01bd4e69c5fda3f07892fa715ef32a5eaadb779bfb4dd97
+f conf/state.tsv a40cf7c6232ec98ea5982f6f158c8a8a9dc39aa07301c4eea29c09c565303e60
 d conf/store
 d conf/store/mcp
 f conf/store/mcp/m1.yaml 688db4a3ab5333fcff8bacc3a456762eab941b3d105debb81e8b0265e60c21c4
@@ -7414,8 +7414,8 @@ d home/.claude
 f home/.claude.json a05cd25cddbba4c570f51401b0b81c5dc133fb726a5f537af0ad2d7d6b2e9714
 f home/.claude.json.kit-backup ecd2e3d6ba6e2becfb355a2d811ff3fa1b4656fc831910de04424293ae02251a
 f home/.claude/CLAUDE.md afc761aead802590c38296f1be588014b5b2b9560ddfb6a65ca9ebf1c1afe7bb
-f home/.claude/settings.json 27bba195296d46621c4b33e5cae4ec8a8840fd9932728681526d6e95df4ccf77
-f home/.claude/settings.json.kit-backup ba174e70f9bc914ae36ae27132555b92b9e065cc56b5177fb4a14dfdd75cb22e
+f home/.claude/settings.json f07267a6a7062b7770b9c4b9559e121f495f6d95c444ecd1177def58736917f0
+f home/.claude/settings.json.kit-backup aceda0e7119c2f4f82a8735417caf617a87b7cfa907cdf7b087c4cc2a05a9a52
 d home/.claude/skills
 d home/.claude/skills/s1
 f home/.claude/skills/s1/SKILL.md 290098406203ec12c4dd5cc08267f45322aab776c370b1a1fe3dafebfad6f5f8
@@ -7507,7 +7507,7 @@ d conf/plugins/p1
 d conf/plugins/p1/.claude-plugin
 f conf/plugins/p1/.claude-plugin/plugin.json 3e327cca1effe585107dbdb6e54d97a65bef37df262827cd9cb798d739e3d5a2
 f conf/relaunch.tsv ef4db194fa39fe93a54ce179691bf3aeae0a06e46b51d1fafaf9aaa291363c2d
-f conf/state.tsv 06e86b28003aa7a127342315b442bd842abfe39ac37611f29c15bf7f9cff8711
+f conf/state.tsv 47f2f7167304d240cc310e0521eba0825060b47bc0a6a90052de9c1a9f5b0f78
 d conf/store
 d conf/store/mcp
 f conf/store/mcp/m1.yaml 688db4a3ab5333fcff8bacc3a456762eab941b3d105debb81e8b0265e60c21c4
@@ -7544,8 +7544,8 @@ d home/.claude
 f home/.claude.json 3c095b504b00a3986b7dc88f892631f5054960aa80b8ecbc71a93753a131dc98
 f home/.claude.json.kit-backup ecd2e3d6ba6e2becfb355a2d811ff3fa1b4656fc831910de04424293ae02251a
 f home/.claude/CLAUDE.md afc761aead802590c38296f1be588014b5b2b9560ddfb6a65ca9ebf1c1afe7bb
-f home/.claude/settings.json 27bba195296d46621c4b33e5cae4ec8a8840fd9932728681526d6e95df4ccf77
-f home/.claude/settings.json.kit-backup ba174e70f9bc914ae36ae27132555b92b9e065cc56b5177fb4a14dfdd75cb22e
+f home/.claude/settings.json f07267a6a7062b7770b9c4b9559e121f495f6d95c444ecd1177def58736917f0
+f home/.claude/settings.json.kit-backup aceda0e7119c2f4f82a8735417caf617a87b7cfa907cdf7b087c4cc2a05a9a52
 d home/.claude/skills
 d home/.claude/skills/s1
 f home/.claude/skills/s1/SKILL.md 290098406203ec12c4dd5cc08267f45322aab776c370b1a1fe3dafebfad6f5f8
@@ -7636,7 +7636,7 @@ d conf/plugins/p1
 d conf/plugins/p1/.claude-plugin
 f conf/plugins/p1/.claude-plugin/plugin.json 3e327cca1effe585107dbdb6e54d97a65bef37df262827cd9cb798d739e3d5a2
 f conf/relaunch.tsv ef4db194fa39fe93a54ce179691bf3aeae0a06e46b51d1fafaf9aaa291363c2d
-f conf/state.tsv 06e86b28003aa7a127342315b442bd842abfe39ac37611f29c15bf7f9cff8711
+f conf/state.tsv 47f2f7167304d240cc310e0521eba0825060b47bc0a6a90052de9c1a9f5b0f78
 d conf/store
 d conf/store/mcp
 f conf/store/mcp/m1.yaml 688db4a3ab5333fcff8bacc3a456762eab941b3d105debb81e8b0265e60c21c4
@@ -7673,8 +7673,8 @@ d home/.claude
 f home/.claude.json 3c095b504b00a3986b7dc88f892631f5054960aa80b8ecbc71a93753a131dc98
 f home/.claude.json.kit-backup ecd2e3d6ba6e2becfb355a2d811ff3fa1b4656fc831910de04424293ae02251a
 f home/.claude/CLAUDE.md afc761aead802590c38296f1be588014b5b2b9560ddfb6a65ca9ebf1c1afe7bb
-f home/.claude/settings.json 27bba195296d46621c4b33e5cae4ec8a8840fd9932728681526d6e95df4ccf77
-f home/.claude/settings.json.kit-backup ba174e70f9bc914ae36ae27132555b92b9e065cc56b5177fb4a14dfdd75cb22e
+f home/.claude/settings.json f07267a6a7062b7770b9c4b9559e121f495f6d95c444ecd1177def58736917f0
+f home/.claude/settings.json.kit-backup aceda0e7119c2f4f82a8735417caf617a87b7cfa907cdf7b087c4cc2a05a9a52
 d home/.claude/skills
 d home/.claude/skills/s1
 f home/.claude/skills/s1/SKILL.md 290098406203ec12c4dd5cc08267f45322aab776c370b1a1fe3dafebfad6f5f8
@@ -7766,7 +7766,7 @@ d conf/plugins/p1
 d conf/plugins/p1/.claude-plugin
 f conf/plugins/p1/.claude-plugin/plugin.json 3e327cca1effe585107dbdb6e54d97a65bef37df262827cd9cb798d739e3d5a2
 f conf/relaunch.tsv ef4db194fa39fe93a54ce179691bf3aeae0a06e46b51d1fafaf9aaa291363c2d
-f conf/state.tsv 06e86b28003aa7a127342315b442bd842abfe39ac37611f29c15bf7f9cff8711
+f conf/state.tsv 47f2f7167304d240cc310e0521eba0825060b47bc0a6a90052de9c1a9f5b0f78
 d conf/store
 d conf/store/mcp
 f conf/store/mcp/m1.yaml 688db4a3ab5333fcff8bacc3a456762eab941b3d105debb81e8b0265e60c21c4
@@ -7803,8 +7803,8 @@ d home/.claude
 f home/.claude.json 3c095b504b00a3986b7dc88f892631f5054960aa80b8ecbc71a93753a131dc98
 f home/.claude.json.kit-backup ecd2e3d6ba6e2becfb355a2d811ff3fa1b4656fc831910de04424293ae02251a
 f home/.claude/CLAUDE.md afc761aead802590c38296f1be588014b5b2b9560ddfb6a65ca9ebf1c1afe7bb
-f home/.claude/settings.json 27bba195296d46621c4b33e5cae4ec8a8840fd9932728681526d6e95df4ccf77
-f home/.claude/settings.json.kit-backup ba174e70f9bc914ae36ae27132555b92b9e065cc56b5177fb4a14dfdd75cb22e
+f home/.claude/settings.json f07267a6a7062b7770b9c4b9559e121f495f6d95c444ecd1177def58736917f0
+f home/.claude/settings.json.kit-backup aceda0e7119c2f4f82a8735417caf617a87b7cfa907cdf7b087c4cc2a05a9a52
 d home/.claude/skills
 d home/.claude/skills/s1
 f home/.claude/skills/s1/SKILL.md 290098406203ec12c4dd5cc08267f45322aab776c370b1a1fe3dafebfad6f5f8
@@ -7896,7 +7896,7 @@ d conf/plugins/p1
 d conf/plugins/p1/.claude-plugin
 f conf/plugins/p1/.claude-plugin/plugin.json 3e327cca1effe585107dbdb6e54d97a65bef37df262827cd9cb798d739e3d5a2
 f conf/relaunch.tsv ef4db194fa39fe93a54ce179691bf3aeae0a06e46b51d1fafaf9aaa291363c2d
-f conf/state.tsv 13e77c8a27019077d86ee1cec89254f98face4e6953d2cc92a3949dfe9a84ea4
+f conf/state.tsv d3d73d7c14f065939e5e6650e473e60460b7e284faa06a22aa983c405996ddc2
 d conf/store
 d conf/store/mcp
 f conf/store/mcp/m1.yaml 688db4a3ab5333fcff8bacc3a456762eab941b3d105debb81e8b0265e60c21c4
@@ -7933,8 +7933,8 @@ d home/.claude
 f home/.claude.json f316ba627ff5d0194419469277841790ee2cc9a178cf33634f6eab4680e8c38a
 f home/.claude.json.kit-backup ecd2e3d6ba6e2becfb355a2d811ff3fa1b4656fc831910de04424293ae02251a
 f home/.claude/CLAUDE.md afc761aead802590c38296f1be588014b5b2b9560ddfb6a65ca9ebf1c1afe7bb
-f home/.claude/settings.json 27bba195296d46621c4b33e5cae4ec8a8840fd9932728681526d6e95df4ccf77
-f home/.claude/settings.json.kit-backup ba174e70f9bc914ae36ae27132555b92b9e065cc56b5177fb4a14dfdd75cb22e
+f home/.claude/settings.json f07267a6a7062b7770b9c4b9559e121f495f6d95c444ecd1177def58736917f0
+f home/.claude/settings.json.kit-backup aceda0e7119c2f4f82a8735417caf617a87b7cfa907cdf7b087c4cc2a05a9a52
 d home/.claude/skills
 d home/.claude/skills/s1
 f home/.claude/skills/s1/SKILL.md 290098406203ec12c4dd5cc08267f45322aab776c370b1a1fe3dafebfad6f5f8
@@ -8021,7 +8021,7 @@ d conf/plugins/p1
 d conf/plugins/p1/.claude-plugin
 f conf/plugins/p1/.claude-plugin/plugin.json 3e327cca1effe585107dbdb6e54d97a65bef37df262827cd9cb798d739e3d5a2
 f conf/relaunch.tsv ef4db194fa39fe93a54ce179691bf3aeae0a06e46b51d1fafaf9aaa291363c2d
-f conf/state.tsv 13e77c8a27019077d86ee1cec89254f98face4e6953d2cc92a3949dfe9a84ea4
+f conf/state.tsv d3d73d7c14f065939e5e6650e473e60460b7e284faa06a22aa983c405996ddc2
 d conf/store
 d conf/store/mcp
 f conf/store/mcp/m1.yaml 688db4a3ab5333fcff8bacc3a456762eab941b3d105debb81e8b0265e60c21c4
@@ -8058,8 +8058,8 @@ d home/.claude
 f home/.claude.json f316ba627ff5d0194419469277841790ee2cc9a178cf33634f6eab4680e8c38a
 f home/.claude.json.kit-backup ecd2e3d6ba6e2becfb355a2d811ff3fa1b4656fc831910de04424293ae02251a
 f home/.claude/CLAUDE.md afc761aead802590c38296f1be588014b5b2b9560ddfb6a65ca9ebf1c1afe7bb
-f home/.claude/settings.json 27bba195296d46621c4b33e5cae4ec8a8840fd9932728681526d6e95df4ccf77
-f home/.claude/settings.json.kit-backup ba174e70f9bc914ae36ae27132555b92b9e065cc56b5177fb4a14dfdd75cb22e
+f home/.claude/settings.json f07267a6a7062b7770b9c4b9559e121f495f6d95c444ecd1177def58736917f0
+f home/.claude/settings.json.kit-backup aceda0e7119c2f4f82a8735417caf617a87b7cfa907cdf7b087c4cc2a05a9a52
 d home/.claude/skills
 d home/.claude/skills/s1
 f home/.claude/skills/s1/SKILL.md 290098406203ec12c4dd5cc08267f45322aab776c370b1a1fe3dafebfad6f5f8
@@ -8146,7 +8146,7 @@ d conf/plugins/p1
 d conf/plugins/p1/.claude-plugin
 f conf/plugins/p1/.claude-plugin/plugin.json 3e327cca1effe585107dbdb6e54d97a65bef37df262827cd9cb798d739e3d5a2
 f conf/relaunch.tsv ef4db194fa39fe93a54ce179691bf3aeae0a06e46b51d1fafaf9aaa291363c2d
-f conf/state.tsv da2f071e4023dd5d0ddc23d9c9f03e5fa5a7a36ba84345ba40a8d181308123ef
+f conf/state.tsv b91ab931d38d0eb1440dccefa63a9a12058058a5940bb5a66bdf4cc4504ce167
 d conf/store
 d conf/store/mcp
 f conf/store/mcp/m1.yaml 688db4a3ab5333fcff8bacc3a456762eab941b3d105debb81e8b0265e60c21c4
@@ -8183,8 +8183,8 @@ d home/.claude
 f home/.claude.json f316ba627ff5d0194419469277841790ee2cc9a178cf33634f6eab4680e8c38a
 f home/.claude.json.kit-backup ecd2e3d6ba6e2becfb355a2d811ff3fa1b4656fc831910de04424293ae02251a
 f home/.claude/CLAUDE.md e4857a733b51b88d9f5654f61eb43790c528785e6c03f53344398e7cf1605a52
-f home/.claude/settings.json 27bba195296d46621c4b33e5cae4ec8a8840fd9932728681526d6e95df4ccf77
-f home/.claude/settings.json.kit-backup ba174e70f9bc914ae36ae27132555b92b9e065cc56b5177fb4a14dfdd75cb22e
+f home/.claude/settings.json f07267a6a7062b7770b9c4b9559e121f495f6d95c444ecd1177def58736917f0
+f home/.claude/settings.json.kit-backup aceda0e7119c2f4f82a8735417caf617a87b7cfa907cdf7b087c4cc2a05a9a52
 d home/.claude/skills
 d home/.claude/skills/s1
 f home/.claude/skills/s1/SKILL.md 290098406203ec12c4dd5cc08267f45322aab776c370b1a1fe3dafebfad6f5f8
@@ -8271,7 +8271,7 @@ d conf/plugins/p1
 d conf/plugins/p1/.claude-plugin
 f conf/plugins/p1/.claude-plugin/plugin.json 3e327cca1effe585107dbdb6e54d97a65bef37df262827cd9cb798d739e3d5a2
 f conf/relaunch.tsv ef4db194fa39fe93a54ce179691bf3aeae0a06e46b51d1fafaf9aaa291363c2d
-f conf/state.tsv da2f071e4023dd5d0ddc23d9c9f03e5fa5a7a36ba84345ba40a8d181308123ef
+f conf/state.tsv b91ab931d38d0eb1440dccefa63a9a12058058a5940bb5a66bdf4cc4504ce167
 d conf/store
 d conf/store/mcp
 f conf/store/mcp/m1.yaml 688db4a3ab5333fcff8bacc3a456762eab941b3d105debb81e8b0265e60c21c4
@@ -8308,8 +8308,8 @@ d home/.claude
 f home/.claude.json f316ba627ff5d0194419469277841790ee2cc9a178cf33634f6eab4680e8c38a
 f home/.claude.json.kit-backup ecd2e3d6ba6e2becfb355a2d811ff3fa1b4656fc831910de04424293ae02251a
 f home/.claude/CLAUDE.md e4857a733b51b88d9f5654f61eb43790c528785e6c03f53344398e7cf1605a52
-f home/.claude/settings.json 27bba195296d46621c4b33e5cae4ec8a8840fd9932728681526d6e95df4ccf77
-f home/.claude/settings.json.kit-backup ba174e70f9bc914ae36ae27132555b92b9e065cc56b5177fb4a14dfdd75cb22e
+f home/.claude/settings.json f07267a6a7062b7770b9c4b9559e121f495f6d95c444ecd1177def58736917f0
+f home/.claude/settings.json.kit-backup aceda0e7119c2f4f82a8735417caf617a87b7cfa907cdf7b087c4cc2a05a9a52
 d home/.claude/skills
 d home/.claude/skills/s1
 f home/.claude/skills/s1/SKILL.md 290098406203ec12c4dd5cc08267f45322aab776c370b1a1fe3dafebfad6f5f8
@@ -8395,7 +8395,7 @@ d conf/plugins/p1
 d conf/plugins/p1/.claude-plugin
 f conf/plugins/p1/.claude-plugin/plugin.json 3e327cca1effe585107dbdb6e54d97a65bef37df262827cd9cb798d739e3d5a2
 f conf/relaunch.tsv ef4db194fa39fe93a54ce179691bf3aeae0a06e46b51d1fafaf9aaa291363c2d
-f conf/state.tsv df2f926db044647d32c3a30c70a5f21f89fa4f0ea26ee44ec377774b0271dbd3
+f conf/state.tsv 2c24a7e19cd57d7da8bb4c53f15075035f972a9804bc20bcb14c8edd3f2ae25e
 d conf/store
 d conf/store/mcp
 f conf/store/mcp/m1.yaml 688db4a3ab5333fcff8bacc3a456762eab941b3d105debb81e8b0265e60c21c4
@@ -8432,8 +8432,8 @@ d home/.claude
 f home/.claude.json f316ba627ff5d0194419469277841790ee2cc9a178cf33634f6eab4680e8c38a
 f home/.claude.json.kit-backup ecd2e3d6ba6e2becfb355a2d811ff3fa1b4656fc831910de04424293ae02251a
 f home/.claude/CLAUDE.md e4857a733b51b88d9f5654f61eb43790c528785e6c03f53344398e7cf1605a52
-f home/.claude/settings.json 27bba195296d46621c4b33e5cae4ec8a8840fd9932728681526d6e95df4ccf77
-f home/.claude/settings.json.kit-backup ba174e70f9bc914ae36ae27132555b92b9e065cc56b5177fb4a14dfdd75cb22e
+f home/.claude/settings.json f07267a6a7062b7770b9c4b9559e121f495f6d95c444ecd1177def58736917f0
+f home/.claude/settings.json.kit-backup aceda0e7119c2f4f82a8735417caf617a87b7cfa907cdf7b087c4cc2a05a9a52
 d home/.claude/skills
 d home/.claude/skills/s1
 f home/.claude/skills/s1/SKILL.md 290098406203ec12c4dd5cc08267f45322aab776c370b1a1fe3dafebfad6f5f8
@@ -8515,7 +8515,7 @@ f conf/plugins/.agents/plugins/marketplace.json 068008fc6cb632f953e92735b500cab5
 d conf/plugins/.claude-plugin
 f conf/plugins/.claude-plugin/marketplace.json ea02101997b7e4b2d4a8b2176de6cd90426807db029d6ee0819baf7ea2591675
 f conf/relaunch.tsv ef4db194fa39fe93a54ce179691bf3aeae0a06e46b51d1fafaf9aaa291363c2d
-f conf/state.tsv 21622570ad294a4c33ce314a815a393c918d03b206ddf396516a890c74ffb8a6
+f conf/state.tsv 1169d45b7a0d9e31f3133dfdc169e61d98359920ab922721bba6c4a81618c493
 d conf/store
 d conf/store/mcp
 f conf/store/mcp/m1.yaml 688db4a3ab5333fcff8bacc3a456762eab941b3d105debb81e8b0265e60c21c4
@@ -8552,8 +8552,8 @@ d home/.claude
 f home/.claude.json f316ba627ff5d0194419469277841790ee2cc9a178cf33634f6eab4680e8c38a
 f home/.claude.json.kit-backup ecd2e3d6ba6e2becfb355a2d811ff3fa1b4656fc831910de04424293ae02251a
 f home/.claude/CLAUDE.md e4857a733b51b88d9f5654f61eb43790c528785e6c03f53344398e7cf1605a52
-f home/.claude/settings.json 27bba195296d46621c4b33e5cae4ec8a8840fd9932728681526d6e95df4ccf77
-f home/.claude/settings.json.kit-backup ba174e70f9bc914ae36ae27132555b92b9e065cc56b5177fb4a14dfdd75cb22e
+f home/.claude/settings.json f07267a6a7062b7770b9c4b9559e121f495f6d95c444ecd1177def58736917f0
+f home/.claude/settings.json.kit-backup aceda0e7119c2f4f82a8735417caf617a87b7cfa907cdf7b087c4cc2a05a9a52
 d home/.claude/skills
 d home/.claude/skills/s1
 f home/.claude/skills/s1/SKILL.md 290098406203ec12c4dd5cc08267f45322aab776c370b1a1fe3dafebfad6f5f8
@@ -8636,7 +8636,7 @@ f conf/plugins/.agents/plugins/marketplace.json 068008fc6cb632f953e92735b500cab5
 d conf/plugins/.claude-plugin
 f conf/plugins/.claude-plugin/marketplace.json ea02101997b7e4b2d4a8b2176de6cd90426807db029d6ee0819baf7ea2591675
 f conf/relaunch.tsv ef4db194fa39fe93a54ce179691bf3aeae0a06e46b51d1fafaf9aaa291363c2d
-f conf/state.tsv 97949127f6f6ca1cd37952806d61f0026064d38afc5c57c8927bad35cee4d4df
+f conf/state.tsv 1350398ebc6891c3c82001b2cfdad9655e84a8f17c67a5f045d09678f2baa500
 d conf/store
 d conf/store/mcp
 f conf/store/mcp/m1.yaml 688db4a3ab5333fcff8bacc3a456762eab941b3d105debb81e8b0265e60c21c4
@@ -8673,8 +8673,8 @@ d home/.claude
 f home/.claude.json f316ba627ff5d0194419469277841790ee2cc9a178cf33634f6eab4680e8c38a
 f home/.claude.json.kit-backup ecd2e3d6ba6e2becfb355a2d811ff3fa1b4656fc831910de04424293ae02251a
 f home/.claude/CLAUDE.md e4857a733b51b88d9f5654f61eb43790c528785e6c03f53344398e7cf1605a52
-f home/.claude/settings.json 27bba195296d46621c4b33e5cae4ec8a8840fd9932728681526d6e95df4ccf77
-f home/.claude/settings.json.kit-backup ba174e70f9bc914ae36ae27132555b92b9e065cc56b5177fb4a14dfdd75cb22e
+f home/.claude/settings.json f07267a6a7062b7770b9c4b9559e121f495f6d95c444ecd1177def58736917f0
+f home/.claude/settings.json.kit-backup aceda0e7119c2f4f82a8735417caf617a87b7cfa907cdf7b087c4cc2a05a9a52
 d home/.claude/skills
 d home/.claude/skills/s1
 f home/.claude/skills/s1/SKILL.md 290098406203ec12c4dd5cc08267f45322aab776c370b1a1fe3dafebfad6f5f8
@@ -8746,7 +8746,7 @@ f conf/plugins/.agents/plugins/marketplace.json 068008fc6cb632f953e92735b500cab5
 d conf/plugins/.claude-plugin
 f conf/plugins/.claude-plugin/marketplace.json ea02101997b7e4b2d4a8b2176de6cd90426807db029d6ee0819baf7ea2591675
 f conf/relaunch.tsv ef4db194fa39fe93a54ce179691bf3aeae0a06e46b51d1fafaf9aaa291363c2d
-f conf/state.tsv 97949127f6f6ca1cd37952806d61f0026064d38afc5c57c8927bad35cee4d4df
+f conf/state.tsv 1350398ebc6891c3c82001b2cfdad9655e84a8f17c67a5f045d09678f2baa500
 d conf/store
 d conf/store/mcp
 f conf/store/mcp/m1.yaml 688db4a3ab5333fcff8bacc3a456762eab941b3d105debb81e8b0265e60c21c4
@@ -8783,8 +8783,8 @@ d home/.claude
 f home/.claude.json f316ba627ff5d0194419469277841790ee2cc9a178cf33634f6eab4680e8c38a
 f home/.claude.json.kit-backup ecd2e3d6ba6e2becfb355a2d811ff3fa1b4656fc831910de04424293ae02251a
 f home/.claude/CLAUDE.md e4857a733b51b88d9f5654f61eb43790c528785e6c03f53344398e7cf1605a52
-f home/.claude/settings.json 27bba195296d46621c4b33e5cae4ec8a8840fd9932728681526d6e95df4ccf77
-f home/.claude/settings.json.kit-backup ba174e70f9bc914ae36ae27132555b92b9e065cc56b5177fb4a14dfdd75cb22e
+f home/.claude/settings.json f07267a6a7062b7770b9c4b9559e121f495f6d95c444ecd1177def58736917f0
+f home/.claude/settings.json.kit-backup aceda0e7119c2f4f82a8735417caf617a87b7cfa907cdf7b087c4cc2a05a9a52
 d home/.claude/skills
 d home/.claude/skills/s1
 f home/.claude/skills/s1/SKILL.md 290098406203ec12c4dd5cc08267f45322aab776c370b1a1fe3dafebfad6f5f8
@@ -8856,7 +8856,7 @@ f conf/plugins/.agents/plugins/marketplace.json 068008fc6cb632f953e92735b500cab5
 d conf/plugins/.claude-plugin
 f conf/plugins/.claude-plugin/marketplace.json ea02101997b7e4b2d4a8b2176de6cd90426807db029d6ee0819baf7ea2591675
 f conf/relaunch.tsv ef4db194fa39fe93a54ce179691bf3aeae0a06e46b51d1fafaf9aaa291363c2d
-f conf/state.tsv 97949127f6f6ca1cd37952806d61f0026064d38afc5c57c8927bad35cee4d4df
+f conf/state.tsv 1350398ebc6891c3c82001b2cfdad9655e84a8f17c67a5f045d09678f2baa500
 d conf/store
 d conf/store/mcp
 f conf/store/mcp/m1.yaml 688db4a3ab5333fcff8bacc3a456762eab941b3d105debb81e8b0265e60c21c4
@@ -8892,8 +8892,8 @@ d home/.claude
 f home/.claude.json f316ba627ff5d0194419469277841790ee2cc9a178cf33634f6eab4680e8c38a
 f home/.claude.json.kit-backup ecd2e3d6ba6e2becfb355a2d811ff3fa1b4656fc831910de04424293ae02251a
 f home/.claude/CLAUDE.md e4857a733b51b88d9f5654f61eb43790c528785e6c03f53344398e7cf1605a52
-f home/.claude/settings.json 27bba195296d46621c4b33e5cae4ec8a8840fd9932728681526d6e95df4ccf77
-f home/.claude/settings.json.kit-backup ba174e70f9bc914ae36ae27132555b92b9e065cc56b5177fb4a14dfdd75cb22e
+f home/.claude/settings.json f07267a6a7062b7770b9c4b9559e121f495f6d95c444ecd1177def58736917f0
+f home/.claude/settings.json.kit-backup aceda0e7119c2f4f82a8735417caf617a87b7cfa907cdf7b087c4cc2a05a9a52
 d home/.claude/skills
 d home/.claude/skills/s1
 f home/.claude/skills/s1/SKILL.md 290098406203ec12c4dd5cc08267f45322aab776c370b1a1fe3dafebfad6f5f8
@@ -8966,7 +8966,7 @@ f conf/plugins/.agents/plugins/marketplace.json 068008fc6cb632f953e92735b500cab5
 d conf/plugins/.claude-plugin
 f conf/plugins/.claude-plugin/marketplace.json ea02101997b7e4b2d4a8b2176de6cd90426807db029d6ee0819baf7ea2591675
 f conf/relaunch.tsv ef4db194fa39fe93a54ce179691bf3aeae0a06e46b51d1fafaf9aaa291363c2d
-f conf/state.tsv 97949127f6f6ca1cd37952806d61f0026064d38afc5c57c8927bad35cee4d4df
+f conf/state.tsv 1350398ebc6891c3c82001b2cfdad9655e84a8f17c67a5f045d09678f2baa500
 d conf/store
 d conf/store/mcp
 f conf/store/mcp/m1.yaml 688db4a3ab5333fcff8bacc3a456762eab941b3d105debb81e8b0265e60c21c4
@@ -9000,8 +9000,8 @@ d home/.claude
 f home/.claude.json f316ba627ff5d0194419469277841790ee2cc9a178cf33634f6eab4680e8c38a
 f home/.claude.json.kit-backup ecd2e3d6ba6e2becfb355a2d811ff3fa1b4656fc831910de04424293ae02251a
 f home/.claude/CLAUDE.md e4857a733b51b88d9f5654f61eb43790c528785e6c03f53344398e7cf1605a52
-f home/.claude/settings.json 27bba195296d46621c4b33e5cae4ec8a8840fd9932728681526d6e95df4ccf77
-f home/.claude/settings.json.kit-backup ba174e70f9bc914ae36ae27132555b92b9e065cc56b5177fb4a14dfdd75cb22e
+f home/.claude/settings.json f07267a6a7062b7770b9c4b9559e121f495f6d95c444ecd1177def58736917f0
+f home/.claude/settings.json.kit-backup aceda0e7119c2f4f82a8735417caf617a87b7cfa907cdf7b087c4cc2a05a9a52
 d home/.claude/skills
 d home/.claude/skills/s1
 f home/.claude/skills/s1/SKILL.md 290098406203ec12c4dd5cc08267f45322aab776c370b1a1fe3dafebfad6f5f8
@@ -9073,7 +9073,7 @@ f conf/plugins/.agents/plugins/marketplace.json 068008fc6cb632f953e92735b500cab5
 d conf/plugins/.claude-plugin
 f conf/plugins/.claude-plugin/marketplace.json ea02101997b7e4b2d4a8b2176de6cd90426807db029d6ee0819baf7ea2591675
 f conf/relaunch.tsv ef4db194fa39fe93a54ce179691bf3aeae0a06e46b51d1fafaf9aaa291363c2d
-f conf/state.tsv 97949127f6f6ca1cd37952806d61f0026064d38afc5c57c8927bad35cee4d4df
+f conf/state.tsv 1350398ebc6891c3c82001b2cfdad9655e84a8f17c67a5f045d09678f2baa500
 d conf/store
 d conf/store/mcp
 f conf/store/mcp/m1.yaml 688db4a3ab5333fcff8bacc3a456762eab941b3d105debb81e8b0265e60c21c4
@@ -9106,8 +9106,8 @@ d home/.claude
 f home/.claude.json f316ba627ff5d0194419469277841790ee2cc9a178cf33634f6eab4680e8c38a
 f home/.claude.json.kit-backup ecd2e3d6ba6e2becfb355a2d811ff3fa1b4656fc831910de04424293ae02251a
 f home/.claude/CLAUDE.md e4857a733b51b88d9f5654f61eb43790c528785e6c03f53344398e7cf1605a52
-f home/.claude/settings.json 27bba195296d46621c4b33e5cae4ec8a8840fd9932728681526d6e95df4ccf77
-f home/.claude/settings.json.kit-backup ba174e70f9bc914ae36ae27132555b92b9e065cc56b5177fb4a14dfdd75cb22e
+f home/.claude/settings.json f07267a6a7062b7770b9c4b9559e121f495f6d95c444ecd1177def58736917f0
+f home/.claude/settings.json.kit-backup aceda0e7119c2f4f82a8735417caf617a87b7cfa907cdf7b087c4cc2a05a9a52
 d home/.claude/skills
 d home/.claude/skills/s1
 f home/.claude/skills/s1/SKILL.md 290098406203ec12c4dd5cc08267f45322aab776c370b1a1fe3dafebfad6f5f8
@@ -9179,7 +9179,7 @@ f conf/plugins/.agents/plugins/marketplace.json 068008fc6cb632f953e92735b500cab5
 d conf/plugins/.claude-plugin
 f conf/plugins/.claude-plugin/marketplace.json ea02101997b7e4b2d4a8b2176de6cd90426807db029d6ee0819baf7ea2591675
 f conf/relaunch.tsv ef4db194fa39fe93a54ce179691bf3aeae0a06e46b51d1fafaf9aaa291363c2d
-f conf/state.tsv 97949127f6f6ca1cd37952806d61f0026064d38afc5c57c8927bad35cee4d4df
+f conf/state.tsv 1350398ebc6891c3c82001b2cfdad9655e84a8f17c67a5f045d09678f2baa500
 d conf/store
 d conf/store/mcp
 f conf/store/mcp/m1.yaml 688db4a3ab5333fcff8bacc3a456762eab941b3d105debb81e8b0265e60c21c4
@@ -9209,8 +9209,8 @@ d home/.claude
 f home/.claude.json f316ba627ff5d0194419469277841790ee2cc9a178cf33634f6eab4680e8c38a
 f home/.claude.json.kit-backup ecd2e3d6ba6e2becfb355a2d811ff3fa1b4656fc831910de04424293ae02251a
 f home/.claude/CLAUDE.md e4857a733b51b88d9f5654f61eb43790c528785e6c03f53344398e7cf1605a52
-f home/.claude/settings.json 27bba195296d46621c4b33e5cae4ec8a8840fd9932728681526d6e95df4ccf77
-f home/.claude/settings.json.kit-backup ba174e70f9bc914ae36ae27132555b92b9e065cc56b5177fb4a14dfdd75cb22e
+f home/.claude/settings.json f07267a6a7062b7770b9c4b9559e121f495f6d95c444ecd1177def58736917f0
+f home/.claude/settings.json.kit-backup aceda0e7119c2f4f82a8735417caf617a87b7cfa907cdf7b087c4cc2a05a9a52
 d home/.claude/skills
 d home/.claude/skills/s1
 f home/.claude/skills/s1/SKILL.md 290098406203ec12c4dd5cc08267f45322aab776c370b1a1fe3dafebfad6f5f8
@@ -9282,7 +9282,7 @@ f conf/plugins/.agents/plugins/marketplace.json 068008fc6cb632f953e92735b500cab5
 d conf/plugins/.claude-plugin
 f conf/plugins/.claude-plugin/marketplace.json ea02101997b7e4b2d4a8b2176de6cd90426807db029d6ee0819baf7ea2591675
 f conf/relaunch.tsv ef4db194fa39fe93a54ce179691bf3aeae0a06e46b51d1fafaf9aaa291363c2d
-f conf/state.tsv 97949127f6f6ca1cd37952806d61f0026064d38afc5c57c8927bad35cee4d4df
+f conf/state.tsv 1350398ebc6891c3c82001b2cfdad9655e84a8f17c67a5f045d09678f2baa500
 d conf/store
 d conf/store/mcp
 f conf/store/mcp/m1.yaml 688db4a3ab5333fcff8bacc3a456762eab941b3d105debb81e8b0265e60c21c4
@@ -9312,8 +9312,8 @@ d home/.claude
 f home/.claude.json f316ba627ff5d0194419469277841790ee2cc9a178cf33634f6eab4680e8c38a
 f home/.claude.json.kit-backup ecd2e3d6ba6e2becfb355a2d811ff3fa1b4656fc831910de04424293ae02251a
 f home/.claude/CLAUDE.md e4857a733b51b88d9f5654f61eb43790c528785e6c03f53344398e7cf1605a52
-f home/.claude/settings.json 27bba195296d46621c4b33e5cae4ec8a8840fd9932728681526d6e95df4ccf77
-f home/.claude/settings.json.kit-backup ba174e70f9bc914ae36ae27132555b92b9e065cc56b5177fb4a14dfdd75cb22e
+f home/.claude/settings.json f07267a6a7062b7770b9c4b9559e121f495f6d95c444ecd1177def58736917f0
+f home/.claude/settings.json.kit-backup aceda0e7119c2f4f82a8735417caf617a87b7cfa907cdf7b087c4cc2a05a9a52
 d home/.claude/skills
 d home/.claude/skills/s1
 f home/.claude/skills/s1/SKILL.md 290098406203ec12c4dd5cc08267f45322aab776c370b1a1fe3dafebfad6f5f8
@@ -9385,7 +9385,7 @@ f conf/plugins/.agents/plugins/marketplace.json 068008fc6cb632f953e92735b500cab5
 d conf/plugins/.claude-plugin
 f conf/plugins/.claude-plugin/marketplace.json ea02101997b7e4b2d4a8b2176de6cd90426807db029d6ee0819baf7ea2591675
 f conf/relaunch.tsv ef4db194fa39fe93a54ce179691bf3aeae0a06e46b51d1fafaf9aaa291363c2d
-f conf/state.tsv 97949127f6f6ca1cd37952806d61f0026064d38afc5c57c8927bad35cee4d4df
+f conf/state.tsv 1350398ebc6891c3c82001b2cfdad9655e84a8f17c67a5f045d09678f2baa500
 d conf/store
 d conf/store/mcp
 f conf/store/mcp/m1.yaml 688db4a3ab5333fcff8bacc3a456762eab941b3d105debb81e8b0265e60c21c4
@@ -9415,8 +9415,8 @@ d home/.claude
 f home/.claude.json f316ba627ff5d0194419469277841790ee2cc9a178cf33634f6eab4680e8c38a
 f home/.claude.json.kit-backup ecd2e3d6ba6e2becfb355a2d811ff3fa1b4656fc831910de04424293ae02251a
 f home/.claude/CLAUDE.md e4857a733b51b88d9f5654f61eb43790c528785e6c03f53344398e7cf1605a52
-f home/.claude/settings.json 27bba195296d46621c4b33e5cae4ec8a8840fd9932728681526d6e95df4ccf77
-f home/.claude/settings.json.kit-backup ba174e70f9bc914ae36ae27132555b92b9e065cc56b5177fb4a14dfdd75cb22e
+f home/.claude/settings.json f07267a6a7062b7770b9c4b9559e121f495f6d95c444ecd1177def58736917f0
+f home/.claude/settings.json.kit-backup aceda0e7119c2f4f82a8735417caf617a87b7cfa907cdf7b087c4cc2a05a9a52
 d home/.claude/skills
 d home/.claude/skills/s1
 f home/.claude/skills/s1/SKILL.md 290098406203ec12c4dd5cc08267f45322aab776c370b1a1fe3dafebfad6f5f8
@@ -9487,7 +9487,7 @@ f conf/plugins/.agents/plugins/marketplace.json 068008fc6cb632f953e92735b500cab5
 d conf/plugins/.claude-plugin
 f conf/plugins/.claude-plugin/marketplace.json ea02101997b7e4b2d4a8b2176de6cd90426807db029d6ee0819baf7ea2591675
 f conf/relaunch.tsv ef4db194fa39fe93a54ce179691bf3aeae0a06e46b51d1fafaf9aaa291363c2d
-f conf/state.tsv 97949127f6f6ca1cd37952806d61f0026064d38afc5c57c8927bad35cee4d4df
+f conf/state.tsv 1350398ebc6891c3c82001b2cfdad9655e84a8f17c67a5f045d09678f2baa500
 d conf/store
 d conf/store/mcp
 f conf/store/mcp/m1.yaml 688db4a3ab5333fcff8bacc3a456762eab941b3d105debb81e8b0265e60c21c4
@@ -9517,8 +9517,8 @@ d home/.claude
 f home/.claude.json f316ba627ff5d0194419469277841790ee2cc9a178cf33634f6eab4680e8c38a
 f home/.claude.json.kit-backup ecd2e3d6ba6e2becfb355a2d811ff3fa1b4656fc831910de04424293ae02251a
 f home/.claude/CLAUDE.md e4857a733b51b88d9f5654f61eb43790c528785e6c03f53344398e7cf1605a52
-f home/.claude/settings.json 27bba195296d46621c4b33e5cae4ec8a8840fd9932728681526d6e95df4ccf77
-f home/.claude/settings.json.kit-backup ba174e70f9bc914ae36ae27132555b92b9e065cc56b5177fb4a14dfdd75cb22e
+f home/.claude/settings.json f07267a6a7062b7770b9c4b9559e121f495f6d95c444ecd1177def58736917f0
+f home/.claude/settings.json.kit-backup aceda0e7119c2f4f82a8735417caf617a87b7cfa907cdf7b087c4cc2a05a9a52
 d home/.claude/skills
 d home/.claude/skills/s1
 f home/.claude/skills/s1/SKILL.md 290098406203ec12c4dd5cc08267f45322aab776c370b1a1fe3dafebfad6f5f8

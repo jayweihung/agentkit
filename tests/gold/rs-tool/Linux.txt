@@ -6322,7 +6322,7 @@ skill	both	x
 skill.agents	both	x
 dir:@T@/tl/proj:skill	both	x
 
-@@gold dcase.67 5673
+@@gold dcase.67 5824
 == rc 0
 == stdout
 kit：在 @T@/tl/home/.config/agentkit/mcp-deps/mnpm 執行 npm install --ignore-scripts --omit=dev --no-audit --no-fund（不跑套件自己的安裝程式）
@@ -6357,7 +6357,7 @@ home/.agents/skills/pyskill/
 home/.agents/skills/pyskill/SKILL.md 674817152 39
 home/.agents/skills/pyskill/requirements.txt 1545458172 148
 home/.claude/
-home/.claude/settings.json 4252533242 1742
+home/.claude/settings.json 2985600492 2008
 home/.claude/settings.json.kit-backup 3938434677 50
 home/.claude/skills/
 home/.claude/skills/both/
@@ -6430,11 +6430,12 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
+hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 ver	claude:skill:packed	3bae7606 T x
 ver	claude:skill:pyskill	de705cb0 T x
 ver	claude:skill:both	d32ce1f7 T x
 
-@@gold dcase.68 4424
+@@gold dcase.68 4575
 == rc 0
 == stdout
 kit：mcp mnpm 的套件已經裝好了（mcp-thing 1.2.3）
@@ -6459,7 +6460,7 @@ home/.agents/skills/pyskill/
 home/.agents/skills/pyskill/SKILL.md 674817152 39
 home/.agents/skills/pyskill/requirements.txt 1545458172 148
 home/.claude/
-home/.claude/settings.json 4252533242 1742
+home/.claude/settings.json 2985600492 2008
 home/.claude/settings.json.kit-backup 3938434677 50
 home/.claude/skills/
 home/.claude/skills/both/
@@ -6531,12 +6532,13 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
+hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 claude_mcp	account	config
 ver	claude:skill:packed	3bae7606 T x
 ver	claude:skill:pyskill	de705cb0 T x
 ver	claude:skill:both	d32ce1f7 T x
 
-@@gold dcase.69 5679
+@@gold dcase.69 5830
 == rc 0
 == stdout
 kit：在 @T@/tl/home/.config/agentkit/mcp-deps/mpip 執行 python3 -m venv venv，再用它的 python -m pip install --only-binary=:all: --no-input --disable-pip-version-check -r requirements.txt（只裝現成的 wheel，不跑套件的安裝程式）
@@ -6572,7 +6574,7 @@ home/.agents/skills/pyskill/
 home/.agents/skills/pyskill/SKILL.md 674817152 39
 home/.agents/skills/pyskill/requirements.txt 1545458172 148
 home/.claude/
-home/.claude/settings.json 4252533242 1742
+home/.claude/settings.json 2985600492 2008
 home/.claude/settings.json.kit-backup 3938434677 50
 home/.claude/skills/
 home/.claude/skills/both/
@@ -6643,6 +6645,7 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
+hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 ver	claude:skill:packed	3bae7606 T x
 ver	claude:skill:pyskill	de705cb0 T x
 ver	claude:skill:both	d32ce1f7 T x

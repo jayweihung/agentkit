@@ -131,7 +131,7 @@ D home drwxr-xr-x
 D home/.config drwxr-xr-x
 D home/.config/agentkit drwxr-xr-x
 
-@@gold case.3 6164
+@@gold case.3 6314
 == rc 1
 == stdout
 == stderr
@@ -176,7 +176,7 @@ F home/.config/agentkit/machine.yaml -rw-r--r-- 2844578338 285
 D home/.config/agentkit/notes drwxr-xr-x
 D home/.config/agentkit/notes/pending drwxr-xr-x
 F home/.config/agentkit/notes/pending/codex-hooks (made by the setup: its time)
-F home/.config/agentkit/state.tsv (mode) 474750480 2306
+F home/.config/agentkit/state.tsv (mode) 2559161555 2455
 D home/.config/agentkit/store drwxr-xr-x
 D home/.config/agentkit/store/mcp drwxr-xr-x
 F home/.config/agentkit/store/mcp/gerrit.yaml -rw-r--r-- 3565884583 197
@@ -278,6 +278,7 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task s
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' claude-token hit --hook","timeout":10}]}
+hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 seen	rule:coding-style	1
 seen	rule:gerrit-flow	1
 seen	rule:security	1
@@ -306,7 +307,7 @@ ver	codex:mcp:gerrit	0685dc37 NOW =
 compact	claude	80
 
 
-@@gold case.4 5926
+@@gold case.4 6076
 == rc 1
 == stdout
 == stderr
@@ -351,7 +352,7 @@ F home/.config/agentkit/machine.yaml -rw-r--r-- 2844578338 285
 D home/.config/agentkit/notes drwxr-xr-x
 D home/.config/agentkit/notes/pending drwxr-xr-x
 F home/.config/agentkit/notes/pending/codex-hooks (made by the setup: its time)
-F home/.config/agentkit/state.tsv (mode) 474750480 2306
+F home/.config/agentkit/state.tsv (mode) 2559161555 2455
 D home/.config/agentkit/store drwxr-xr-x
 D home/.config/agentkit/store/mcp drwxr-xr-x
 F home/.config/agentkit/store/mcp/gerrit.yaml -rw-r--r-- 3565884583 197
@@ -447,6 +448,7 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task s
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' claude-token hit --hook","timeout":10}]}
+hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 seen	rule:coding-style	1
 seen	rule:gerrit-flow	1
 seen	rule:security	1
@@ -1463,7 +1465,7 @@ compaction:
   thresholdPercent: 80
 
 
-@@gold case.13 12289
+@@gold case.13 12705
 == rc 1
 == stdout
 == stderr
@@ -1486,7 +1488,7 @@ F home/.claude.json.kit-backup -rw-r--r-- 912189494 90
 F home/.claude/CLAUDE.md -rw-r--r-- 570696760 206
 D home/.claude/plugins drwxr-xr-x
 F home/.claude/plugins/installed_plugins.json -rw-r--r-- 2703638872 53
-F home/.claude/settings.json -rw-r--r-- 530508876 2165
+F home/.claude/settings.json -rw-r--r-- 3293767778 2431
 F home/.claude/settings.json.kit-backup -rw-r--r-- 2908233332 268
 D home/.claude/skills drwxr-xr-x
 D home/.claude/skills/gerrit-review drwxr-xr-x
@@ -1519,7 +1521,7 @@ F home/.config/agentkit/plugins/demo/.claude-plugin/plugin.json -rw-r--r-- 59706
 D home/.config/agentkit/plugins/kit-mcp drwxr-xr-x
 D home/.config/agentkit/plugins/kit-mcp/.claude-plugin drwxr-xr-x
 F home/.config/agentkit/plugins/kit-mcp/.claude-plugin/plugin.json -rw-r--r-- 2789307164 19
-F home/.config/agentkit/state.tsv (mode) 4221886687 2653
+F home/.config/agentkit/state.tsv (mode) 2338182775 2802
 D home/.config/agentkit/store drwxr-xr-x
 D home/.config/agentkit/store/mcp drwxr-xr-x
 F home/.config/agentkit/store/mcp/gerrit.yaml -rw-r--r-- 3565884583 197
@@ -1636,6 +1638,18 @@ Be brief.
           {
             "type": "command",
             "command": "'KIT/unix/kit-rs' claude-token hit --hook",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Notification": [
+      {
+        "matcher": "permission_prompt",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'KIT/unix/kit-rs' office patrol --stuck-hook",
             "timeout": 10
           }
         ]
@@ -1815,6 +1829,7 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task s
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' claude-token hit --hook","timeout":10}]}
+hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 seen	rule:coding-style	1
 seen	rule:gerrit-flow	1
 seen	rule:security	1
@@ -1865,7 +1880,7 @@ codex	mcp	cxmine	account	-	T/un/home/.codex/config.toml	T/un/home/.codex/config.
 omp	mcp	ompmine	account	-	T/un/home/.omp/agent/mcp.json	T/un/home/.omp/agent/mcp.json	none
 
 
-@@gold case.14 12321
+@@gold case.14 12737
 == rc 1
 == stdout
 == stderr
@@ -1889,7 +1904,7 @@ F home/.claude.json.kit-backup -rw-r--r-- 912189494 90
 F home/.claude/CLAUDE.md -rw-r--r-- 570696760 206
 D home/.claude/plugins drwxr-xr-x
 F home/.claude/plugins/installed_plugins.json -rw-r--r-- 2703638872 53
-F home/.claude/settings.json -rw-r--r-- 530508876 2165
+F home/.claude/settings.json -rw-r--r-- 3293767778 2431
 F home/.claude/settings.json.kit-backup -rw-r--r-- 2908233332 268
 D home/.claude/skills drwxr-xr-x
 D home/.claude/skills/gerrit-review drwxr-xr-x
@@ -1922,7 +1937,7 @@ F home/.config/agentkit/plugins/demo/.claude-plugin/plugin.json -rw-r--r-- 59706
 D home/.config/agentkit/plugins/kit-mcp drwxr-xr-x
 D home/.config/agentkit/plugins/kit-mcp/.claude-plugin drwxr-xr-x
 F home/.config/agentkit/plugins/kit-mcp/.claude-plugin/plugin.json -rw-r--r-- 2789307164 19
-F home/.config/agentkit/state.tsv (mode) 4221886687 2653
+F home/.config/agentkit/state.tsv (mode) 2338182775 2802
 D home/.config/agentkit/store drwxr-xr-x
 D home/.config/agentkit/store/mcp drwxr-xr-x
 F home/.config/agentkit/store/mcp/gerrit.yaml -rw-r--r-- 3565884583 197
@@ -2039,6 +2054,18 @@ Be brief.
           {
             "type": "command",
             "command": "'KIT/unix/kit-rs' claude-token hit --hook",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Notification": [
+      {
+        "matcher": "permission_prompt",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'KIT/unix/kit-rs' office patrol --stuck-hook",
             "timeout": 10
           }
         ]
@@ -2218,6 +2245,7 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task s
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' claude-token hit --hook","timeout":10}]}
+hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 seen	rule:coding-style	1
 seen	rule:gerrit-flow	1
 seen	rule:security	1
@@ -2388,7 +2416,7 @@ compaction:
   thresholdPercent: 80
 
 
-@@gold case.16 6581
+@@gold case.16 6731
 == rc 1
 == stdout
 == stderr
@@ -2431,7 +2459,7 @@ F home/.config/agentkit/machine.yaml -rw-r--r-- 2844578338 285
 D home/.config/agentkit/notes drwxr-xr-x
 D home/.config/agentkit/notes/pending drwxr-xr-x
 F home/.config/agentkit/notes/pending/codex-hooks (made by the setup: its time)
-F home/.config/agentkit/state.tsv (mode) 257627259 2810
+F home/.config/agentkit/state.tsv (mode) 2843664202 2959
 D home/.config/agentkit/store drwxr-xr-x
 D home/.config/agentkit/store/mcp drwxr-xr-x
 F home/.config/agentkit/store/mcp/gerrit.yaml -rw-r--r-- 3565884583 197
@@ -2532,6 +2560,7 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task s
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' claude-token hit --hook","timeout":10}]}
+hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 seen	rule:coding-style	1
 seen	rule:gerrit-flow	1
 seen	rule:security	1
@@ -2693,7 +2722,7 @@ compaction:
   thresholdPercent: 80
 
 
-@@gold case.18 10157
+@@gold case.18 10306
 == rc 1
 == stdout
 == stderr
@@ -2749,7 +2778,7 @@ F home/.config/agentkit/plugins/demo/.claude-plugin/plugin.json -rw-r--r-- 59706
 D home/.config/agentkit/plugins/kit-mcp drwxr-xr-x
 D home/.config/agentkit/plugins/kit-mcp/.claude-plugin drwxr-xr-x
 F home/.config/agentkit/plugins/kit-mcp/.claude-plugin/plugin.json -rw-r--r-- 2789307164 19
-F home/.config/agentkit/state.tsv (mode) 4221886687 2653
+F home/.config/agentkit/state.tsv (mode) 2338182775 2802
 D home/.config/agentkit/store drwxr-xr-x
 D home/.config/agentkit/store/mcp drwxr-xr-x
 F home/.config/agentkit/store/mcp/gerrit.yaml -rw-r--r-- 3565884583 197
@@ -2931,6 +2960,7 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task s
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' claude-token hit --hook","timeout":10}]}
+hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 seen	rule:coding-style	1
 seen	rule:gerrit-flow	1
 seen	rule:security	1
@@ -2981,7 +3011,7 @@ codex	mcp	cxmine	account	-	T/un/home/.codex/config.toml	T/un/home/.codex/config.
 omp	mcp	ompmine	account	-	T/un/home/.omp/agent/mcp.json	T/un/home/.omp/agent/mcp.json	none
 
 
-@@gold case.19 12289
+@@gold case.19 12705
 == rc 1
 == stdout
 == stderr
@@ -3004,7 +3034,7 @@ F home/.claude.json.kit-backup -rw-r--r-- 912189494 90
 F home/.claude/CLAUDE.md -rw-r--r-- 570696760 206
 D home/.claude/plugins drwxr-xr-x
 F home/.claude/plugins/installed_plugins.json -rw-r--r-- 2703638872 53
-F home/.claude/settings.json -rw-r--r-- 530508876 2165
+F home/.claude/settings.json -rw-r--r-- 3293767778 2431
 F home/.claude/settings.json.kit-backup -rw-r--r-- 2908233332 268
 D home/.claude/skills drwxr-xr-x
 D home/.claude/skills/gerrit-review drwxr-xr-x
@@ -3037,7 +3067,7 @@ F home/.config/agentkit/plugins/demo/.claude-plugin/plugin.json -rw-r--r-- 59706
 D home/.config/agentkit/plugins/kit-mcp drwxr-xr-x
 D home/.config/agentkit/plugins/kit-mcp/.claude-plugin drwxr-xr-x
 F home/.config/agentkit/plugins/kit-mcp/.claude-plugin/plugin.json -rw-r--r-- 2789307164 19
-F home/.config/agentkit/state.tsv (mode) 1419124314 2664
+F home/.config/agentkit/state.tsv (mode) 3918293875 2813
 D home/.config/agentkit/store drwxr-xr-x
 D home/.config/agentkit/store/mcp drwxr-xr-x
 F home/.config/agentkit/store/mcp/gerrit.yaml -rw-r--r-- 3565884583 197
@@ -3153,6 +3183,18 @@ Be brief.
           {
             "type": "command",
             "command": "'KIT/unix/kit-rs' claude-token hit --hook",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Notification": [
+      {
+        "matcher": "permission_prompt",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'KIT/unix/kit-rs' office patrol --stuck-hook",
             "timeout": 10
           }
         ]
@@ -3332,6 +3374,7 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task s
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' claude-token hit --hook","timeout":10}]}
+hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 seen	rule:coding-style	1
 seen	rule:gerrit-flow	1
 seen	rule:security	1
@@ -3383,7 +3426,7 @@ codex	mcp	cxmine	account	-	T/un/home/.codex/config.toml	T/un/home/.codex/config.
 omp	mcp	ompmine	account	-	T/un/home/.omp/agent/mcp.json	T/un/home/.omp/agent/mcp.json	none
 
 
-@@gold case.20 12220
+@@gold case.20 12636
 == rc 1
 == stdout
 == stderr
@@ -3406,7 +3449,7 @@ F home/.claude.json.kit-backup -rw-r--r-- 912189494 90
 F home/.claude/CLAUDE.md -rw-r--r-- 570696760 206
 D home/.claude/plugins drwxr-xr-x
 F home/.claude/plugins/installed_plugins.json -rw-r--r-- 2703638872 53
-F home/.claude/settings.json -rw-r--r-- 530508876 2165
+F home/.claude/settings.json -rw-r--r-- 3293767778 2431
 F home/.claude/settings.json.kit-backup -rw-r--r-- 2908233332 268
 D home/.claude/skills drwxr-xr-x
 D home/.claude/skills/gerrit-review drwxr-xr-x
@@ -3439,7 +3482,7 @@ F home/.config/agentkit/plugins/demo/.claude-plugin/plugin.json -rw-r--r-- 59706
 D home/.config/agentkit/plugins/kit-mcp drwxr-xr-x
 D home/.config/agentkit/plugins/kit-mcp/.claude-plugin drwxr-xr-x
 F home/.config/agentkit/plugins/kit-mcp/.claude-plugin/plugin.json -rw-r--r-- 2789307164 19
-F home/.config/agentkit/state.tsv (mode) 4221886687 2653
+F home/.config/agentkit/state.tsv (mode) 2338182775 2802
 D home/.config/agentkit/store drwxr-xr-x
 D home/.config/agentkit/store/mcp drwxr-xr-x
 F home/.config/agentkit/store/mcp/gerrit.yaml -rw-r--r-- 3565884583 197
@@ -3555,6 +3598,18 @@ Be brief.
           {
             "type": "command",
             "command": "'KIT/unix/kit-rs' claude-token hit --hook",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Notification": [
+      {
+        "matcher": "permission_prompt",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'KIT/unix/kit-rs' office patrol --stuck-hook",
             "timeout": 10
           }
         ]
@@ -3731,6 +3786,7 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task s
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' claude-token hit --hook","timeout":10}]}
+hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 seen	rule:coding-style	1
 seen	rule:gerrit-flow	1
 seen	rule:security	1
@@ -3781,7 +3837,7 @@ codex	mcp	cxmine	account	-	T/un/home/.codex/config.toml	T/un/home/.codex/config.
 omp	mcp	ompmine	account	-	T/un/home/.omp/agent/mcp.json	T/un/home/.omp/agent/mcp.json	none
 
 
-@@gold case.21 12421
+@@gold case.21 12837
 == rc 1
 == stdout
 == stderr
@@ -3804,7 +3860,7 @@ F home/.claude.json.kit-backup -rw-r--r-- 912189494 90
 F home/.claude/CLAUDE.md -rw-r--r-- 570696760 206
 D home/.claude/plugins drwxr-xr-x
 F home/.claude/plugins/installed_plugins.json -rw-r--r-- 2703638872 53
-F home/.claude/settings.json -rw-r--r-- 530508876 2165
+F home/.claude/settings.json -rw-r--r-- 3293767778 2431
 F home/.claude/settings.json.kit-backup -rw-r--r-- 2908233332 268
 D home/.claude/skills drwxr-xr-x
 D home/.claude/skills/gerrit-review drwxr-xr-x
@@ -3837,7 +3893,7 @@ F home/.config/agentkit/plugins/demo/.claude-plugin/plugin.json -rw-r--r-- 59706
 D home/.config/agentkit/plugins/kit-mcp drwxr-xr-x
 D home/.config/agentkit/plugins/kit-mcp/.claude-plugin drwxr-xr-x
 F home/.config/agentkit/plugins/kit-mcp/.claude-plugin/plugin.json -rw-r--r-- 2789307164 19
-F home/.config/agentkit/state.tsv (mode) 4221886687 2653
+F home/.config/agentkit/state.tsv (mode) 2338182775 2802
 D home/.config/agentkit/store drwxr-xr-x
 D home/.config/agentkit/store/mcp drwxr-xr-x
 F home/.config/agentkit/store/mcp/gerrit.yaml -rw-r--r-- 3565884583 197
@@ -3958,6 +4014,18 @@ Be brief.
           }
         ]
       }
+    ],
+    "Notification": [
+      {
+        "matcher": "permission_prompt",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'KIT/unix/kit-rs' office patrol --stuck-hook",
+            "timeout": 10
+          }
+        ]
+      }
     ]
   },
   "skillOverrides": {
@@ -4133,6 +4201,7 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task s
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' claude-token hit --hook","timeout":10}]}
+hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 seen	rule:coding-style	1
 seen	rule:gerrit-flow	1
 seen	rule:security	1
@@ -4184,7 +4253,7 @@ omp	mcp	ompmine	account	-	T/un/home/.omp/agent/mcp.json	T/un/home/.omp/agent/mcp
 claude	skill	z	folder	T/un/home	T/un/home/z	T/un/home/bad.json	none
 
 
-@@gold case.22 12285
+@@gold case.22 12701
 == rc 1
 == stdout
 == stderr
@@ -4207,7 +4276,7 @@ F home/.claude.json.kit-backup -rw-r--r-- 912189494 90
 F home/.claude/CLAUDE.md -rw-r--r-- 570696760 206
 D home/.claude/plugins drwxr-xr-x
 F home/.claude/plugins/installed_plugins.json -rw-r--r-- 2703638872 53
-F home/.claude/settings.json -rw-r--r-- 530508876 2165
+F home/.claude/settings.json -rw-r--r-- 3293767778 2431
 F home/.claude/settings.json.kit-backup -rw-r--r-- 2908233332 268
 D home/.claude/skills drwxr-xr-x
 D home/.claude/skills/gerrit-review drwxr-xr-x
@@ -4240,7 +4309,7 @@ F home/.config/agentkit/plugins/demo/.claude-plugin/plugin.json -rw-r--r-- 59706
 D home/.config/agentkit/plugins/kit-mcp drwxr-xr-x
 D home/.config/agentkit/plugins/kit-mcp/.claude-plugin drwxr-xr-x
 F home/.config/agentkit/plugins/kit-mcp/.claude-plugin/plugin.json -rw-r--r-- 2789307164 19
-F home/.config/agentkit/state.tsv (mode) 4112489741 2664
+F home/.config/agentkit/state.tsv (mode) 1208346660 2813
 D home/.config/agentkit/store drwxr-xr-x
 D home/.config/agentkit/store/mcp drwxr-xr-x
 F home/.config/agentkit/store/mcp/gerrit.yaml -rw-r--r-- 3565884583 197
@@ -4356,6 +4425,18 @@ Be brief.
           {
             "type": "command",
             "command": "'KIT/unix/kit-rs' claude-token hit --hook",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Notification": [
+      {
+        "matcher": "permission_prompt",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'KIT/unix/kit-rs' office patrol --stuck-hook",
             "timeout": 10
           }
         ]
@@ -4535,6 +4616,7 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task s
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' claude-token hit --hook","timeout":10}]}
+hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 seen	rule:coding-style	1
 seen	rule:gerrit-flow	1
 seen	rule:security	1
@@ -4586,7 +4668,7 @@ codex	mcp	cxmine	account	-	T/un/home/.codex/config.toml	T/un/home/.codex/config.
 omp	mcp	ompmine	account	-	T/un/home/.omp/agent/mcp.json	T/un/home/.omp/agent/mcp.json	none
 
 
-@@gold case.23 11931
+@@gold case.23 12347
 == rc 1
 == stdout
 == stderr
@@ -4609,7 +4691,7 @@ F home/.claude.json.kit-backup -rw-r--r-- 912189494 90
 F home/.claude/CLAUDE.md -rw-r--r-- 570696760 206
 D home/.claude/plugins drwxr-xr-x
 F home/.claude/plugins/installed_plugins.json -rw-r--r-- 2703638872 53
-F home/.claude/settings.json -rw-r--r-- 530508876 2165
+F home/.claude/settings.json -rw-r--r-- 3293767778 2431
 F home/.claude/settings.json.kit-backup -rw-r--r-- 2908233332 268
 D home/.claude/skills drwxr-xr-x
 D home/.claude/skills/gerrit-review drwxr-xr-x
@@ -4642,7 +4724,7 @@ F home/.config/agentkit/plugins/demo/.claude-plugin/plugin.json -rw-r--r-- 59706
 D home/.config/agentkit/plugins/kit-mcp drwxr-xr-x
 D home/.config/agentkit/plugins/kit-mcp/.claude-plugin drwxr-xr-x
 F home/.config/agentkit/plugins/kit-mcp/.claude-plugin/plugin.json -rw-r--r-- 2789307164 19
-F home/.config/agentkit/state.tsv (mode) 4221886687 2653
+F home/.config/agentkit/state.tsv (mode) 2338182775 2802
 D home/.config/agentkit/store drwxr-xr-x
 D home/.config/agentkit/store/mcp drwxr-xr-x
 F home/.config/agentkit/store/mcp/gerrit.yaml -rw-r--r-- 3565884583 197
@@ -4758,6 +4840,18 @@ Be brief.
           {
             "type": "command",
             "command": "'KIT/unix/kit-rs' claude-token hit --hook",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Notification": [
+      {
+        "matcher": "permission_prompt",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'KIT/unix/kit-rs' office patrol --stuck-hook",
             "timeout": 10
           }
         ]
@@ -4919,6 +5013,7 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task s
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' claude-token hit --hook","timeout":10}]}
+hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 seen	rule:coding-style	1
 seen	rule:gerrit-flow	1
 seen	rule:security	1
@@ -5221,7 +5316,7 @@ compaction:
   thresholdPercent: 80
 
 
-@@gold case.26 10468
+@@gold case.26 10883
 == rc 1
 == stdout
 == stderr
@@ -5242,7 +5337,7 @@ D home/.claude drwxr-xr-x
 F home/.claude.json -rw-r--r-- 2040508422 349
 F home/.claude.json.kit-backup -rw-r--r-- 912189494 90
 F home/.claude/CLAUDE.md -rw-r--r-- 570696760 206
-F home/.claude/settings.json -rw-r--r-- 1485739683 2089
+F home/.claude/settings.json -rw-r--r-- 1051310900 2355
 F home/.claude/settings.json.kit-backup -rw-r--r-- 2908233332 268
 D home/.claude/skills drwxr-xr-x
 D home/.claude/skills/gerrit-review drwxr-xr-x
@@ -5267,7 +5362,7 @@ F home/.config/agentkit/machine.yaml -rw-r--r-- 2844578338 285
 D home/.config/agentkit/notes drwxr-xr-x
 D home/.config/agentkit/notes/pending drwxr-xr-x
 F home/.config/agentkit/notes/pending/codex-hooks (made by the setup: its time)
-F home/.config/agentkit/state.tsv (mode) 2646259110 2513
+F home/.config/agentkit/state.tsv (mode) 3721581550 2662
 D home/.config/agentkit/store drwxr-xr-x
 D home/.config/agentkit/store/mcp drwxr-xr-x
 F home/.config/agentkit/store/mcp/gerrit.yaml -rw-r--r-- 3565884583 197
@@ -5383,6 +5478,18 @@ Be brief.
           {
             "type": "command",
             "command": "'KIT/unix/kit-rs' claude-token hit --hook",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Notification": [
+      {
+        "matcher": "permission_prompt",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'KIT/unix/kit-rs' office patrol --stuck-hook",
             "timeout": 10
           }
         ]
@@ -5559,6 +5666,7 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task s
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' claude-token hit --hook","timeout":10}]}
+hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 seen	rule:coding-style	1
 seen	rule:gerrit-flow	1
 seen	rule:security	1

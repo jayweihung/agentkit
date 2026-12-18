@@ -41,7 +41,7 @@ kit：這些已經刪掉了，不用再擋：
 @@gold bx.3 3
 .0
 
-@@gold bxf.1 6316
+@@gold bxf.1 6735
 == home/.claude/settings.json
 {
   "skillOverrides": {
@@ -133,6 +133,18 @@ kit：這些已經刪掉了，不用再擋：
           {
             "type": "command",
             "command": "'@KIT@/unix/kit-rs' claude-token hit --hook",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Notification": [
+      {
+        "matcher": "permission_prompt",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'@KIT@/unix/kit-rs' office patrol --stuck-hook",
             "timeout": 10
           }
         ]
@@ -244,8 +256,9 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
+hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 
-@@gold bxf.2 6083
+@@gold bxf.2 6502
 == home/.claude/settings.json
 {
   "skillOverrides": {
@@ -336,6 +349,18 @@ hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' clau
           {
             "type": "command",
             "command": "'@KIT@/unix/kit-rs' claude-token hit --hook",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Notification": [
+      {
+        "matcher": "permission_prompt",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'@KIT@/unix/kit-rs' office patrol --stuck-hook",
             "timeout": 10
           }
         ]
@@ -441,10 +466,11 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
+hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 claude_mcp	account	config
 hook.omp	kit.js	1
 
-@@gold bxf.3 6083
+@@gold bxf.3 6502
 == home/.claude/settings.json
 {
   "skillOverrides": {
@@ -535,6 +561,18 @@ hook.omp	kit.js	1
           {
             "type": "command",
             "command": "'@KIT@/unix/kit-rs' claude-token hit --hook",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Notification": [
+      {
+        "matcher": "permission_prompt",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'@KIT@/unix/kit-rs' office patrol --stuck-hook",
             "timeout": 10
           }
         ]
@@ -640,6 +678,7 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
+hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 claude_mcp	account	config
 hook.omp	kit.js	1
 
@@ -974,7 +1013,7 @@ json.awk: unexpected end
 kit: 沒辦法更新 W/home/.claude/settings.json（檔案沒有被改動）
 .1
 
-@@gold csf.1 3100
+@@gold csf.1 3519
 == home/.claude/settings.json
 {
   "permissions": {
@@ -1067,6 +1106,18 @@ kit: 沒辦法更新 W/home/.claude/settings.json（檔案沒有被改動）
           }
         ]
       }
+    ],
+    "Notification": [
+      {
+        "matcher": "permission_prompt",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'@KIT@/unix/kit-rs' office patrol --stuck-hook",
+            "timeout": 10
+          }
+        ]
+      }
     ]
   },
   "statusLine": {
@@ -1093,8 +1144,9 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
+hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 
-@@gold csf.2 3100
+@@gold csf.2 3519
 == home/.claude/settings.json
 {
   "permissions": {
@@ -1187,6 +1239,18 @@ hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' clau
           }
         ]
       }
+    ],
+    "Notification": [
+      {
+        "matcher": "permission_prompt",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'@KIT@/unix/kit-rs' office patrol --stuck-hook",
+            "timeout": 10
+          }
+        ]
+      }
     ]
   },
   "statusLine": {
@@ -1212,9 +1276,10 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
+hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 claude_mcp	account	config
 
-@@gold csf.3 2927
+@@gold csf.3 3346
 == home/.claude/settings.json
 {
   "permissions": {
@@ -1300,6 +1365,18 @@ claude_mcp	account	config
           {
             "type": "command",
             "command": "'@KIT@/unix/kit-rs' claude-token hit --hook",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Notification": [
+      {
+        "matcher": "permission_prompt",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'@KIT@/unix/kit-rs' office patrol --stuck-hook",
             "timeout": 10
           }
         ]
@@ -1326,9 +1403,10 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
+hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 claude_mcp	account	config
 
-@@gold csf.4 2693
+@@gold csf.4 3112
 == home/.claude/settings.json
 {
   "permissions": {
@@ -1418,6 +1496,18 @@ claude_mcp	account	config
           }
         ]
       }
+    ],
+    "Notification": [
+      {
+        "matcher": "permission_prompt",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'@KIT@/unix/kit-rs' office patrol --stuck-hook",
+            "timeout": 10
+          }
+        ]
+      }
     ]
   }
 }
@@ -1434,10 +1524,11 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
+hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 claude_mcp	account	config
 told	statusline-removed	1
 
-@@gold csf.5 2801
+@@gold csf.5 3220
 == home/.claude/settings.json
 {
   "permissions": {
@@ -1529,6 +1620,18 @@ told	statusline-removed	1
           }
         ]
       }
+    ],
+    "Notification": [
+      {
+        "matcher": "permission_prompt",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'@KIT@/unix/kit-rs' office patrol --stuck-hook",
+            "timeout": 10
+          }
+        ]
+      }
     ]
   }
 }
@@ -1545,12 +1648,13 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
+hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 told	statusline-removed	1
 claude_mcp	account	config
 deny	Bash(git push --force)	1
 deny	Bash(rm -rf *)	1
 
-@@gold csf.6 2801
+@@gold csf.6 3220
 == home/.claude/settings.json
 {
   "permissions": {
@@ -1642,6 +1746,18 @@ deny	Bash(rm -rf *)	1
           }
         ]
       }
+    ],
+    "Notification": [
+      {
+        "matcher": "permission_prompt",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'@KIT@/unix/kit-rs' office patrol --stuck-hook",
+            "timeout": 10
+          }
+        ]
+      }
     ]
   }
 }
@@ -1658,12 +1774,13 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
+hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 told	statusline-removed	1
 deny	Bash(git push --force)	1
 deny	Bash(rm -rf *)	1
 claude_mcp	account	config
 
-@@gold csf.7 2693
+@@gold csf.7 3112
 == home/.claude/settings.json
 {
   "permissions": {
@@ -1749,6 +1866,18 @@ claude_mcp	account	config
           {
             "type": "command",
             "command": "'@KIT@/unix/kit-rs' claude-token hit --hook",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Notification": [
+      {
+        "matcher": "permission_prompt",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'@KIT@/unix/kit-rs' office patrol --stuck-hook",
             "timeout": 10
           }
         ]
@@ -1769,10 +1898,11 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
+hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 told	statusline-removed	1
 claude_mcp	account	config
 
-@@gold csf.8 2985
+@@gold csf.8 3404
 == home/.claude/settings.json
 {
   "permissions": {
@@ -1858,6 +1988,18 @@ claude_mcp	account	config
           {
             "type": "command",
             "command": "'@KIT@/unix/kit-rs' claude-token hit --hook",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Notification": [
+      {
+        "matcher": "permission_prompt",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'@KIT@/unix/kit-rs' office patrol --stuck-hook",
             "timeout": 10
           }
         ]
@@ -1883,6 +2025,7 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
+hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 skill	../out	1
 skill	../gone	1
 plugin	../pout	1
@@ -2003,7 +2146,7 @@ kit: W/conf/store/mcp/bad.yaml has no command
 kit: mcp gold not found in any source
 .0
 
-@@gold cxf.1 3367
+@@gold cxf.1 3518
 == home/.codex/config.toml
 # agentkit:top:begin (managed by kit, do not edit)
 project_root_markers = [".git", ".agentkit"]
@@ -2112,9 +2255,10 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
+hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 W/conf/notes
 
-@@gold cxf.2 3300
+@@gold cxf.2 3451
 == home/.codex/config.toml
 model = "x"
 
@@ -2216,6 +2360,7 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
+hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 dir:W/proj:trust	claude	none
 claude_mcp	account	config
 told	codex-sandbox	1
@@ -2223,7 +2368,7 @@ told	codex-markers	1
 told	compact-codex	1
 W/conf/notes
 
-@@gold cxf.3 2811
+@@gold cxf.3 2962
 == home/.codex/config.toml
 model = "x"
 
@@ -2302,6 +2447,7 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
+hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 dir:W/proj:trust	claude	none
 told	codex-sandbox	1
 told	codex-markers	1
@@ -2309,7 +2455,7 @@ told	compact-codex	1
 claude_mcp	account	config
 W/conf/notes
 
-@@gold cxf.4 2780
+@@gold cxf.4 2931
 == home/.codex/config.toml
 model = "x"
 
@@ -2386,6 +2532,7 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
+hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 dir:W/proj:trust	claude	none
 told	codex-sandbox	1
 told	codex-markers	1
@@ -2393,7 +2540,7 @@ told	compact-codex	1
 claude_mcp	account	config
 W/conf/notes
 
-@@gold cxf.5 3000
+@@gold cxf.5 3151
 == home/.codex/config.toml
 model = "x"
 
@@ -2469,6 +2616,7 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
+hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 dir:W/proj:trust	claude	none
 told	codex-sandbox	1
 told	codex-markers	1
@@ -2482,7 +2630,7 @@ deny	mcp__a.b__q r	1
 deny	mcp__aXb__s	1
 W/conf/notes
 
-@@gold cxf.6 2982
+@@gold cxf.6 3133
 == home/.codex/config.toml
 model = "x"
 
@@ -2558,6 +2706,7 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
+hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 dir:W/proj:trust	claude	none
 told	codex-sandbox	1
 told	codex-markers	1
@@ -2637,7 +2786,7 @@ kit: 要你同意：在 Codex 打 /hooks 信任 kit 的 hook（kit sync、contex
 kit：新： rule:r1 rule:r2 skill:s1 mcp:a agent:ag plugin:p1  （要用就 kit add <種類> <名字>）
 .0
 
-@@gold drf.1 3995
+@@gold drf.1 4146
 == d1/.agentkit
 rule:r2
 skill:s1
@@ -2763,8 +2912,9 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
+hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 
-@@gold drf.2 3922
+@@gold drf.2 4073
 == d1/.agentkit
 rule:r2
 skill:s1
@@ -2881,12 +3031,13 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
+hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 told	claude-mcp-json	1
 dir:W/d1:allow	a	1
 claude_mcp	account	config
 hook.omp	kit.js	1
 
-@@gold drf.3 3154
+@@gold drf.3 3305
 == d1/.agentkit
 rule:r2
 == d1/CLAUDE.md
@@ -2958,11 +3109,12 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
+hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 told	claude-mcp-json	1
 claude_mcp	account	config
 hook.omp	kit.js	1
 
-@@gold drf.4 2922
+@@gold drf.4 3073
 == d1/.agentkit
 == d1/CLAUDE.md
 == d1/AGENTS.md
@@ -3023,11 +3175,12 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
+hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 told	claude-mcp-json	1
 claude_mcp	account	config
 hook.omp	kit.js	1
 
-@@gold drf.5 3163
+@@gold drf.5 3314
 == d1/.agentkit
 rule:r2
 skill:-x
@@ -3100,11 +3253,12 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
+hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 told	claude-mcp-json	1
 claude_mcp	account	config
 hook.omp	kit.js	1
 
-@@gold drf.6 3165
+@@gold drf.6 3316
 == d1/.agentkit
 rule:r2
 skill:g*zz
@@ -3177,6 +3331,7 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
+hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 told	claude-mcp-json	1
 claude_mcp	account	config
 hook.omp	kit.js	1
@@ -3206,7 +3361,7 @@ yaml: W/home/.omp/agent/config.yml:2: list must end with ]
 kit: 你拿掉了 kit 放的 statusLine：kit 不會再加回來，畫面程式看 Claude 的 context 用量改從對話紀錄估（要加回來：kit sync --force）
 .0
 
-@@gold fbf.1 3383
+@@gold fbf.1 3802
 == home/.codex/config.toml
 # agentkit:begin (managed by kit, do not edit)
 [sandbox_workspace_write]
@@ -3292,6 +3447,18 @@ writable_roots = ["W/conf/notes"]
           }
         ]
       }
+    ],
+    "Notification": [
+      {
+        "matcher": "permission_prompt",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'@KIT@/unix/kit-rs' office patrol --stuck-hook",
+            "timeout": 10
+          }
+        ]
+      }
     ]
   },
   "statusLine": {
@@ -3319,8 +3486,9 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
+hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 
-@@gold fbf.2 1775
+@@gold fbf.2 1926
 == home/.codex/config.toml
 # agentkit:begin (managed by kit, do not edit)
 [sandbox_workspace_write]
@@ -3346,10 +3514,11 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
+hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 claude_mcp	account	config
 hook.omp	kit.js	1
 
-@@gold fbf.3 1576
+@@gold fbf.3 1727
 == home/.codex/config.toml
 # agentkit:begin (managed by kit, do not edit)
 [sandbox_workspace_write]
@@ -3372,6 +3541,7 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
+hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 claude_mcp	account	config
 hook.omp	kit.js	1
 told	statusline-removed	1
@@ -4158,7 +4328,7 @@ json.awk: unexpected end
 kit: 沒辦法更新 W/home/.codex/hooks.json（檔案沒有被改動）
 .1
 
-@@gold hxf.1 7450
+@@gold hxf.1 7601
 == home/.codex/hooks.json
 {
   "hooks": {
@@ -4310,8 +4480,9 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
+hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 
-@@gold hxf.2 7448
+@@gold hxf.2 7599
 == home/.codex/hooks.json
 {
   "hooks": {
@@ -4460,11 +4631,12 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
+hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 claude_mcp	account	config
 told	codex-guard	1
 hook.omp	kit.js	1
 
-@@gold hxf.3 2474
+@@gold hxf.3 2625
 == home/.codex/hooks.json
 {
   "hooks": {
@@ -4529,6 +4701,7 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
+hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 told	codex-guard	1
 hook.omp	kit.js	1
 claude_mcp	account	config
@@ -4536,7 +4709,7 @@ told	omp-hook	1
 told	compact-omp	1
 compact	claude	60
 
-@@gold hxf.4 7415
+@@gold hxf.4 7566
 == home/.codex/hooks.json
 {
   "hooks": {
@@ -4681,13 +4854,14 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
+hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 told	codex-guard	1
 told	omp-hook	1
 told	compact-omp	1
 claude_mcp	account	config
 hook.omp	kit.js	1
 
-@@gold hxf.5 7430
+@@gold hxf.5 7581
 == home/.codex/hooks.json
 {
   "hooks": {
@@ -4833,13 +5007,14 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
+hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 told	codex-guard	1
 told	omp-hook	1
 told	compact-omp	1
 claude_mcp	account	config
 hook.omp	kit.js	1
 
-@@gold hxf.6 6306
+@@gold hxf.6 6457
 == home/.codex/hooks.json
 {"hooks": [1,
 == home/.omp/agent/hooks/pre/kit.js
@@ -4944,6 +5119,7 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
+hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 told	codex-guard	1
 told	omp-hook	1
 told	compact-omp	1
@@ -10785,7 +10961,7 @@ kit: plugin ghost not found in any source
   removed plugin p1 ← omp
 .0
 
-@@gold pxf.1 2418
+@@gold pxf.1 2569
 conf/plugins
 conf/plugins/.agents
 conf/plugins/.agents/plugins
@@ -10825,8 +11001,9 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
+hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 
-@@gold pxf.2 2926
+@@gold pxf.2 3077
 conf/plugins
 conf/plugins/.agents
 conf/plugins/.agents/plugins
@@ -10873,13 +11050,14 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
+hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 claude_mcp	account	config
 hook.omp	kit.js	1
 plugin	p1	2182453430
 plugin.claude	p1	2182453430
 plugin.omp	p1	2182453430
 
-@@gold pxf.3 2302
+@@gold pxf.3 2453
 conf/plugins
 conf/plugins/.agents
 conf/plugins/.agents/plugins
@@ -10920,10 +11098,11 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
+hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 claude_mcp	account	config
 hook.omp	kit.js	1
 
-@@gold pxf.4 2302
+@@gold pxf.4 2453
 conf/plugins
 conf/plugins/.agents
 conf/plugins/.agents/plugins
@@ -10964,10 +11143,11 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
+hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 claude_mcp	account	config
 hook.omp	kit.js	1
 
-@@gold pxf.5 2951
+@@gold pxf.5 3102
 conf/plugins
 conf/plugins/.agents
 conf/plugins/.agents/plugins
@@ -11018,13 +11198,14 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
+hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 claude_mcp	account	config
 hook.omp	kit.js	1
 plugin	p1	2182453430
 plugin.claude	p1	2182453430
 plugin.omp	p1	2182453430
 
-@@gold pxf.6 3417
+@@gold pxf.6 3568
 conf/plugins
 conf/plugins/.agents
 conf/plugins/.agents/plugins
@@ -11083,6 +11264,7 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
+hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 plugin	p1	2182453430
 made	W/proj/.claude/settings.local.json	1
 dir:W/proj:plugin.claude	p1	2182453430
@@ -11183,7 +11365,7 @@ yaml: @T@/qx/src/mcp/b.yaml:1: list must end with ]
 yaml: @T@/qx/src/mcp/b.yaml:1: list must end with ]
 .0
 
-@@gold qxf.1 1733
+@@gold qxf.1 1884
 == home/.claude.json
 {"mcpServers": {"mine": {"command": "own"}}}
 == conf/plugins/kit-mcp/.mcp.json
@@ -11210,8 +11392,9 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
+hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 
-@@gold qxf.2 1752
+@@gold qxf.2 1903
 == home/.claude.json
 {
   "mcpServers": {
@@ -11250,11 +11433,12 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
+hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 told	claude-mcp-json	1
 mcp	a	1284736947
 claude_mcp	account	config
 
-@@gold qxf.3 2020
+@@gold qxf.3 2171
 == home/.claude.json
 {
   "mcpServers": {
@@ -11290,11 +11474,12 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
+hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 told	claude-mcp-json	1
 mcp.claude	a	kit-mcp
 claude_mcp	account	plugin
 
-@@gold qxf.4 1836
+@@gold qxf.4 1987
 == home/.claude.json
 {
   "mcpServers": {
@@ -11329,10 +11514,11 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
+hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 told	claude-mcp-json	1
 claude_mcp	account	plugin
 
-@@gold qxf.5 2363
+@@gold qxf.5 2514
 == home/.claude.json
 {
   "mcpServers": {
@@ -11344,7 +11530,7 @@ claude_mcp	account	plugin
 == conf/plugins/kit-mcp/.mcp.json
 {"mcpServers":{"a":{"command":"node","args":["a.js"],"env":{"T":"${QX_TOKEN_UNSET}"}},"pk":{"command":"node","args":["W/conf/mcp-deps/pk/node_modules/@x/pk/cli.js"]}}}
 == conf/plugins/kit-mcp/.claude-plugin/plugin.json
-{"name":"kit-mcp","version":"3221948373","description":"kit: MCP servers for Claude"}
+{"name":"kit-mcp","version":"3919542578","description":"kit: MCP servers for Claude"}
 == conf/plugins/.claude-plugin/marketplace.json
 {"name":"kit","owner":{"name":"kit"},"plugins":[{"name":"kit-mcp","source":"./kit-mcp"}]}
 == home/tools.log
@@ -11373,12 +11559,13 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
+hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 told	claude-mcp-json	1
 mcp.claude	a	kit-mcp
 mcp.claude	pk	kit-mcp
 claude_mcp	account	plugin
 
-@@gold qxf.6 2363
+@@gold qxf.6 2514
 == home/.claude.json
 {
   "mcpServers": {
@@ -11390,7 +11577,7 @@ claude_mcp	account	plugin
 == conf/plugins/kit-mcp/.mcp.json
 {"mcpServers":{"a":{"command":"node","args":["a.js"],"env":{"T":"${QX_TOKEN_UNSET}"}},"pk":{"command":"node","args":["W/conf/mcp-deps/pk/node_modules/@x/pk/cli.js"]}}}
 == conf/plugins/kit-mcp/.claude-plugin/plugin.json
-{"name":"kit-mcp","version":"3221948373","description":"kit: MCP servers for Claude"}
+{"name":"kit-mcp","version":"3919542578","description":"kit: MCP servers for Claude"}
 == conf/plugins/.claude-plugin/marketplace.json
 {"name":"kit","owner":{"name":"kit"},"plugins":[{"name":"kit-mcp","source":"./kit-mcp"}]}
 == home/tools.log
@@ -11419,6 +11606,7 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
+hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 told	claude-mcp-json	1
 mcp.claude	a	kit-mcp
 mcp.claude	pk	kit-mcp
@@ -12345,7 +12533,7 @@ kit: 沒辦法刪掉 skill s4（W/home/.claude/skills）
   removed skill s4 ← W/home/.claude/skills
 .0
 
-@@gold skf.1 2308
+@@gold skf.1 2459
 conf/backups: conf/backups:
 drwxr-xr-x skills
  
@@ -12416,8 +12604,9 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
+hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 
-@@gold skf.2 2308
+@@gold skf.2 2459
 conf/backups: conf/backups:
 drwxr-xr-x skills
  
@@ -12484,12 +12673,13 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
+hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 skill	s2	3386518420
 claude_mcp	account	config
 skill.agents	s2	3386518420
 hook.omp	kit.js	1
 
-@@gold skf.3 2419
+@@gold skf.3 2570
 conf/backups: conf/backups:
 drwxr-xr-x skills
  
@@ -12560,13 +12750,14 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
+hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 skill	s2	3386518420
 skill.agents	s2	3386518420
 skill	s1	611505425
 claude_mcp	account	config
 hook.omp	kit.js	1
 
-@@gold skf.4 2195
+@@gold skf.4 2346
 conf/backups: conf/backups:
 drwxr-xr-x skills
  
@@ -12628,11 +12819,12 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
+hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 claude_mcp	account	config
 hook.omp	kit.js	1
 made	W/home/.omp/agent/config.yml	1
 
-@@gold skf.5 2195
+@@gold skf.5 2346
 conf/backups: conf/backups:
 drwxr-xr-x skills
  
@@ -12694,11 +12886,12 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
+hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 made	W/home/.omp/agent/config.yml	1
 claude_mcp	account	config
 hook.omp	kit.js	1
 
-@@gold skf.6 2137
+@@gold skf.6 2288
 conf/backups: conf/backups:
 drwxr-xr-x skills
  
@@ -12757,6 +12950,7 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
+hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 skill	s1	611505425
 skill	s2	3386518420
 claude_mcp	account	config
@@ -12764,7 +12958,7 @@ skill.agents	s1	611505425
 skill.agents	s2	3386518420
 hook.omp	kit.js	1
 
-@@gold skf.7 1822
+@@gold skf.7 1973
 conf/backups: conf/backups:
 drwxr-xr-x skills
  
@@ -12810,11 +13004,12 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
+hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 skill	dp	64867671
 claude_mcp	account	config
 hook.omp	kit.js	1
 
-@@gold skf.8 2492
+@@gold skf.8 2643
 conf/backups: conf/backups:
 drwxr-xr-x skills
  
@@ -12885,6 +13080,7 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
+hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 skill	dp	64867671
 skill	s3	582120214
 skill	s4	551256794
@@ -12894,7 +13090,7 @@ skill.agents	s3	582120214
 skill.agents	s4	551256794
 hook.omp	kit.js	1
 
-@@gold skf.9 2382
+@@gold skf.9 2533
 conf/backups: conf/backups:
 drwxr-xr-x skills
  
@@ -12961,6 +13157,7 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
+hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 skill	dp	64867671
 skill	s3	582120214
 skill	s4	551256794
@@ -12969,7 +13166,7 @@ claude_mcp	account	config
 skill.agents	s3	419000564
 hook.omp	kit.js	1
 
-@@gold skf.10 2279
+@@gold skf.10 2430
 conf/backups: conf/backups:
 drwxr-xr-x skills
  
@@ -13032,6 +13229,7 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
+hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 skill	dp	64867671
 skill.agents	dp	64867671
 skill.agents	s3	419000564
@@ -13159,7 +13357,7 @@ json.awk: unexpected end
 kit: 沒辦法更新 W/home/.claude.json（檔案沒有被改動）
 .1
 
-@@gold smf.1 2291
+@@gold smf.1 2442
 == home/.claude.json
 {
   "mcpServers": {
@@ -13238,6 +13436,7 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
+hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 W/conf/store:
 mcp
 
@@ -13248,7 +13447,7 @@ h.yaml
 mine.yaml
 nocmd.yaml
 
-@@gold smf.2 2291
+@@gold smf.2 2442
 == home/.claude.json
 {
   "mcpServers": {
@@ -13325,6 +13524,7 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
+hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 claude_mcp	account	config
 hook.omp	kit.js	1
 W/conf/store:
@@ -13337,7 +13537,7 @@ h.yaml
 mine.yaml
 nocmd.yaml
 
-@@gold smf.3 1675
+@@gold smf.3 1826
 == home/.claude.json
 {
   "mcpServers": {
@@ -13380,6 +13580,7 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
+hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 mcp	h	753408177
 claude_mcp	account	config
 mcp.omp	h	753408177
@@ -13394,7 +13595,7 @@ h.yaml
 mine.yaml
 nocmd.yaml
 
-@@gold smf.4 1417
+@@gold smf.4 1568
 == home/.claude.json
 {
   "mcpServers": {
@@ -13425,6 +13626,7 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
+hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 claude_mcp	account	config
 hook.omp	kit.js	1
 W/conf/store:
@@ -13437,7 +13639,7 @@ h.yaml
 mine.yaml
 nocmd.yaml
 
-@@gold smf.5 1487
+@@gold smf.5 1638
 == home/.claude.json
 {
   "mcpServers": {
@@ -13471,6 +13673,7 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
+hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 claude_mcp	account	config
 mcp.omp	mine	1939252466
 hook.omp	kit.js	1
@@ -13484,7 +13687,7 @@ h.yaml
 mine.yaml
 nocmd.yaml
 
-@@gold smf.6 1977
+@@gold smf.6 2128
 == home/.claude.json
 {
   "mcpServers": {
@@ -13541,6 +13744,7 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
+hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 mcp	pk	(its home in it)
 mcp	a	(its home in it)
 claude_mcp	account	config
@@ -13558,7 +13762,7 @@ mine.yaml
 nocmd.yaml
 pk.yaml
 
-@@gold smf.7 1617
+@@gold smf.7 1768
 == home/.claude.json
 {
   "mcpServers": {
@@ -13599,6 +13803,7 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
+hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 mcp	a	(its home in it)
 mcp.omp	a	(its home in it)
 claude_mcp	account	config
@@ -13614,7 +13819,7 @@ mine.yaml
 nocmd.yaml
 pk.yaml
 
-@@gold smf.8 1541
+@@gold smf.8 1692
 == home/.claude.json
 {
   "mcpServers": {
@@ -13655,13 +13860,14 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
+hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 mcp	a	(its home in it)
 mcp.omp	a	(its home in it)
 claude_mcp	account	config
 hook.omp	kit.js	1
 W/conf/store
 
-@@gold smf.9 1459
+@@gold smf.9 1610
 == home/.claude.json
 {"mcpServers": [1,
 == home/.claude.json.kit-backup
@@ -13691,6 +13897,7 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
+hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 mcp	a	(its home in it)
 mcp.omp	a	(its home in it)
 claude_mcp	account	config
@@ -13942,7 +14149,7 @@ d:
 home/.claude:
 grep: conf/state.tsv: No such file or directory
 
-@@gold swf.16 1113
+@@gold swf.16 1264
 
 cat: d/.agentkit: No such file or directory
 d:
@@ -13967,34 +14174,9 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
+hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 
-@@gold swf.17 1113
-
-cat: d/.agentkit: No such file or directory
-d:
-
-home/.claude:
-CLAUDE.md
-settings.json
-skills
-
-home/.claude/skills:
-s1
-
-home/.claude/skills/s1:
-SKILL.md
-skill	s1	1573048581
-statusline	claude	{"type":"command","command":"sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' statusline","padding":0}
-hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sync --hook","timeout":10}]}
-hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' handoff-hook","timeout":5}]}
-hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
-hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
-hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
-hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
-claude_mcp	account	config
-
-@@gold swf.18 1113
+@@gold swf.17 1264
 
 cat: d/.agentkit: No such file or directory
 d:
@@ -14018,9 +14200,10 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
+hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 claude_mcp	account	config
 
-@@gold swf.19 1113
+@@gold swf.18 1264
 
 cat: d/.agentkit: No such file or directory
 d:
@@ -14044,9 +14227,37 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
+hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 claude_mcp	account	config
 
-@@gold swf.20 1283
+@@gold swf.19 1264
+
+cat: d/.agentkit: No such file or directory
+d:
+
+home/.claude:
+CLAUDE.md
+settings.json
+skills
+
+home/.claude/skills:
+s1
+
+home/.claude/skills/s1:
+SKILL.md
+skill	s1	1573048581
+statusline	claude	{"type":"command","command":"sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' statusline","padding":0}
+hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
+hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
+hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
+hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
+claude_mcp	account	config
+
+@@gold swf.20 1434
 
 W/d
 # kit：這個資料夾自己的規則、skill、MCP、外掛。只有在這裡（含子資料夾）開的 agent 會讀到，整個帳號和別的資料夾不受影響。
@@ -14069,6 +14280,7 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
+hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 claude_mcp	account	config
 
 @@gold sy.1 3
@@ -14140,7 +14352,7 @@ kit: W/home/code/repo3：commit-msg 鉤子在 git 裡（W/home/code/repo3/hk/com
 @@gold tx.6 3
 .0
 
-@@gold txf.1 2404
+@@gold txf.1 2555
 -rwxr-xr-x repo2/.git/hooks/commit-msg
 -rw-r--r-- repo2/.git/hooks/commit-msg.pre-kit
 -rwxr-xr-x repo2/.git/hooks/commit-msg.sample
@@ -14171,11 +14383,12 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
+hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 seen	rule:r	1
 seen	rule:s	1
 nag	kit_version	99.1.0 @VER@
 
-@@gold txf.2 2418
+@@gold txf.2 2569
 -rwxr-xr-x repo2/.git/hooks/commit-msg
 -rw-r--r-- repo2/.git/hooks/commit-msg.pre-kit
 -rwxr-xr-x repo2/.git/hooks/commit-msg.sample
@@ -14205,13 +14418,14 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
+hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 nag	kit_version	99.1.0 @VER@
 claude_mcp	account	config
 seen	rule:r	1
 seen	rule:s	1
 seen	rule:t	1
 
-@@gold txf.3 2389
+@@gold txf.3 2540
 -rwxr-xr-x repo2/.git/hooks/commit-msg
 -rw-r--r-- repo2/.git/hooks/commit-msg.pre-kit
 -rwxr-xr-x repo2/.git/hooks/commit-msg.sample
@@ -14241,12 +14455,13 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
+hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 claude_mcp	account	config
 seen	rule:r	1
 seen	rule:s	1
 seen	rule:t	1
 
-@@gold txf.4 2427
+@@gold txf.4 2578
 -rwxr-xr-x repo2/.git/hooks/commit-msg
 -rw-r--r-- repo2/.git/hooks/commit-msg.pre-kit
 -rwxr-xr-x repo2/.git/hooks/commit-msg.sample
@@ -14276,6 +14491,7 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
+hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 claude_mcp	account	config
 seen	rule:a	1
 seen	b	1
@@ -14284,7 +14500,7 @@ seen	rule:r	1
 seen	rule:s	1
 seen	rule:t	1
 
-@@gold txf.5 2427
+@@gold txf.5 2578
 -rwxr-xr-x repo2/.git/hooks/commit-msg
 -rw-r--r-- repo2/.git/hooks/commit-msg.pre-kit
 -rwxr-xr-x repo2/.git/hooks/commit-msg.sample
@@ -14314,6 +14530,7 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
+hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 claude_mcp	account	config
 seen	rule:a	1
 seen	b	1
@@ -14322,7 +14539,7 @@ seen	rule:r	1
 seen	rule:s	1
 seen	rule:t	1
 
-@@gold txf.6 2427
+@@gold txf.6 2578
 -rwxr-xr-x repo2/.git/hooks/commit-msg
 -rw-r--r-- repo2/.git/hooks/commit-msg.pre-kit
 -rwxr-xr-x repo2/.git/hooks/commit-msg.sample
@@ -14352,6 +14569,7 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
+hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 claude_mcp	account	config
 seen	rule:a	1
 seen	b	1
@@ -14368,7 +14586,7 @@ kit: kit.yaml 的 compact 要是 1 到 99 的整數（對話用到幾 % 就壓�
 kit：完成。打  kit list  看有哪些
 .0
 
-@@gold vif.1 1175
+@@gold vif.1 1326
 # written by kit - use kit add / kit rm instead of editing
 sources:            # earlier sources win when names repeat
   - @T@/vr/src
@@ -14385,6 +14603,7 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
+hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 
 @@gold vr.1 674
   skill s1 → W/d/.claude/skills
@@ -14415,7 +14634,7 @@ kit: kit.yaml 的 compact 要是 1 到 99 的整數（對話用到幾 % 就壓�
 kit：新： skill:s 2  （要用就 kit add <種類> <名字>）
 .0
 
-@@gold vrf.1 2869
+@@gold vrf.1 3020
 dir:W/d:ver	claude:mcp:m2	570564c1 T =
 dir:W/d:ver	claude:rule:r2	9a6c8d12 T =
 dir:W/d:ver	claude:skill:s1	90116b16 T 2953629756
@@ -14467,6 +14686,7 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
+hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 <!-- agentkit:begin (managed by kit, do not edit) -->
 @W/conf/store/rules/r2.md
 <!-- agentkit:end -->
@@ -14483,7 +14703,7 @@ hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' clau
 @W/conf/store/rules/r2.md
 <!-- agentkit:end -->
 
-@@gold vrf.2 2895
+@@gold vrf.2 3046
 dir:W/d:ver	claude:mcp:m2	570564c1 T =
 dir:W/d:ver	claude:rule:r2	9a6c8d12 T =
 dir:W/d:ver	claude:skill:s1	90116b16 T 2953629756
@@ -14533,6 +14753,7 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
+hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 dir:W/d:trust	claude	none
 claude_mcp	account	config
 hook.omp	kit.js	1
@@ -14552,7 +14773,7 @@ hook.omp	kit.js	1
 @W/conf/store/rules/r2.md
 <!-- agentkit:end -->
 
-@@gold vrf.3 2895
+@@gold vrf.3 3046
 dir:W/d:ver	claude:mcp:m2	570564c1 T =
 dir:W/d:ver	claude:rule:r2	9a6c8d12 T =
 dir:W/d:ver	claude:skill:s1	90116b16 T 1746264427
@@ -14598,6 +14819,7 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
+hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 dir:W/d:trust	claude	none
 dir:W/d:skill	s1	1746264427
 dir:W/d:skill.agents	s1	1746264427
