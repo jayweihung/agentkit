@@ -934,9 +934,10 @@ fn restart(sh: &Sh, n: u32, hit: &[B]) -> String {
         if id.starts_with(b".") || crate::agents::tab_bad(&id).is_some() {
             continue;
         }
-        let (tool, pid, o) = (sh.tab_get(&id, b"tool"), sh.tab_get(&id, b"pid"), sh.tab_get(&id, b"oauth"));
+        let (tool, o) = (sh.tab_get(&id, b"tool"), sh.tab_get(&id, b"oauth"));
         let want = if o.is_empty() { hit.contains(&id) || hit.is_empty() } else { o != ns.as_bytes() };
-        if tool == b"claude" && !pid.is_empty() && crate::pending::alive(&pid) && want && fixed(sh, &id).is_none() {
+        let pid = if tool == b"claude" && want && fixed(sh, &id).is_none() { crate::relaunch::live_pid(sh, &id) } else { None };
+        if let Some(pid) = pid {
             rows.extend_from_slice(&cat(&[&id, b"\tclaude\t", format!("Claude 換到第 {n} 份 token").as_bytes(), b"\t", &pid, b"\n"]));
             names.push(id);
         }
@@ -971,11 +972,12 @@ pub(crate) fn pins(sh: &Sh) -> Option<String> {
         if id.starts_with(b".") || crate::agents::tab_bad(&id).is_some() || crate::sh::lines(&queued).any(|l| l.split(|&c| c == b'\t').next() == Some(&id[..])) {
             continue;
         }
-        let (tool, pid, o) = (sh.tab_get(&id, b"tool"), sh.tab_get(&id, b"pid"), sh.tab_get(&id, b"oauth"));
+        let (tool, o) = (sh.tab_get(&id, b"tool"), sh.tab_get(&id, b"oauth"));
         let Some(f) = fixed(sh, &id) else { continue };
-        if tool != b"claude" || pid.is_empty() || !crate::pending::alive(&pid) || read(&sh.conf, f).is_none() {
+        if tool != b"claude" || read(&sh.conf, f).is_none() {
             continue;
         }
+        let Some(pid) = crate::relaunch::live_pid(sh, &id) else { continue };
         let on = |n: u32| o == n.to_string().as_bytes();
         if spent(&sh.conf, f, now) && on(f) && f != cur && !spent(&sh.conf, cur, now) {
             away.push((id, pid));
@@ -1109,9 +1111,9 @@ pub fn tab_main(a: &[B]) -> i32 {
     let acs = |a: Option<u32>| a.map_or_else(|| format!("auto（現在第 {} 份）", current(&sh.conf).map_or("-".into(), |n| n.to_string())), |n| format!("第 {n} 份"));
     let mut said = format!("{}：帳號 {}、模型 {}", String::from_utf8_lossy(id), acs(a1), String::from_utf8_lossy(&m1));
     if (a0, &m0) != (a1, &m1) {
-        let (tool, pid) = (sh.tab_get(id, b"tool"), sh.tab_get(id, b"pid"));
+        let tool = sh.tab_get(id, b"tool");
         let what = format!("帳號／模型換成 {}、{}", a1.map_or("auto".into(), |n| format!("第 {n} 份")), String::from_utf8_lossy(&m1));
-        if tool == b"claude" && !pid.is_empty() && crate::pending::alive(&pid) {
+        if let Some(pid) = if tool == b"claude" { crate::relaunch::live_pid(&sh, id) } else { None } {
             let q = queue(&sh, cat(&[id, b"\tclaude\t", what.as_bytes(), b"\t", &pid, b"\n"]), vec![id.clone()], &what);
             said = format!("{said}；{q}");
         } else {
@@ -1208,8 +1210,7 @@ pub(crate) fn hit(sh: &Sh, tab: &[u8]) {
 /// before run (tokens just sent here: a tab stopped already fires no hook again, and Windows has no patrol timer)
 fn hit_all(sh: &Sh) -> Option<String> {
     let tabs: Vec<B> = std::fs::read_dir(sh.conf.join("tabs")).into_iter().flatten().flatten().map(|e| e.file_name().into_encoded_bytes()).filter(|id| {
-        let pid = sh.tab_get(id, b"pid");
-        !id.starts_with(b".") && crate::agents::tab_bad(id).is_none() && sh.tab_get(id, b"tool") == b"claude" && !pid.is_empty() && crate::pending::alive(&pid)
+        !id.starts_with(b".") && crate::agents::tab_bad(id).is_none() && sh.tab_get(id, b"tool") == b"claude" && crate::relaunch::live_pid(sh, id).is_some()
     }).collect();
     let sc = crate::office::hc_reads(sh, &tabs);
     // (#601) at Claude's list of background sessions: back to its conversation, its limit seen at the next round

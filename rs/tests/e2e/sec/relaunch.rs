@@ -364,6 +364,31 @@ fn run_unix(t: &mut Ctx) {
             && exits(&l14, "n3") == 0 && st(t, "n3").contains("輸入框有字") && conf.join("relaunch/.now-n3").exists(),
         &[&l13, &n1_13, &o13, &o13b, &o13c, &sj13, &rl13, &l13b, &l14, &st(t, "n1"), &st(t, "n3")],
     );
+    // (#492 action 216) tab.tsv's pid gone while its Claude runs on in front there (home/t2q 12/19, after an OOM): relaunch
+    // takes the one in front and writes it back; a shell in front: still gone
+    let dead = {
+        let mut c = sp("exit 0");
+        let _ = c.wait();
+        c.id()
+    };
+    let lp = sp("exec sleep 120");
+    let lpid = lp.id();
+    more.push(lp);
+    for (n, a0) in [("s1", "/x/bin/claude"), ("s2", "/bin/zsh")] {
+        t.w(&conf.join(format!("tabs/{n}/tab.tsv")), format!("agent\trole{n}\ntool\tclaude\ndir\t/nonexistent/{n}\nsession\t{}\npid\t{dead}\n", sid("r1")));
+        t.w(hs.join(format!("get-{n}")), get("idle", lpid, if n == "s1" { "2.1.352" } else { "zsh" }, "/x").replace("\"cwd\": \"/x\"}", &format!("\"cwd\": \"/x\", \"argv\": [\"{a0}\"]}}")));
+        t.w(hs.join(format!("read-{n}")), IDLE.replace("❯ \n", "❯ 還沒送的字\n"));
+    }
+    let o16 = t.kit(&["tab", "relaunch", "s1"]);
+    let o16b = t.kit(&["tab", "relaunch", "s2"]);
+    let rl16 = t.read(conf.join("relaunch.tsv"));
+    let tsv16 = t.read(conf.join("tabs/s1/tab.tsv"));
+    t.check(
+        "relaunch: kit tab relaunch TAB whose tab.tsv pid is gone while the tool runs on in front there: that one queued and written back to tab.tsv; a shell in front: 程式不在了 (#492 action 216)",
+        o16.rc == 0 && rl16.contains(&format!("s1\tclaude\tkit tab relaunch 排的\t{lpid}\n")) && tsv16.contains(&format!("pid\t{lpid}\n"))
+            && o16b.rc != 0 && o16b.text().contains("程式不在了") && !rl16.contains("s2\t"),
+        &[&o16, &o16b, &rl16, &tsv16],
+    );
     // (#601) at Claude's list of background sessions (its conversation moved there at the limit, no status from hc): one Esc
     // back, no /exit; again within 10 minutes: none; sends to it refused meanwhile; back at its prompt: restarted as any. A
     // Mac's default (relaunch.patrol=token here): only claude-token's rows, a rule's row left to the Kit mod

@@ -94,10 +94,10 @@ pub fn tab_main(a: &[B]) -> i32 {
     if !sh.tab_dir(t).join("tab.tsv").is_file() {
         return die(&format!("這台沒有 {} 這一格（kit open 開的格才排得了重開）", s(t)));
     }
-    let (tool, pid) = (sh.tab_get(t, b"tool"), sh.tab_get(t, b"pid"));
-    if tool.is_empty() || pid.is_empty() || !crate::pending::alive(&pid) {
+    let tool = sh.tab_get(t, b"tool");
+    let Some(pid) = live_pid(&sh, t) else {
         return die(&format!("{} 的程式不在了，不用重開", s(t)));
-    }
+    };
     let f = sh.conf.join("relaunch.tsv");
     let old = std::fs::read(&f).unwrap_or_default();
     let had = crate::sync_files::records(&old).into_iter().find_map(|l| {
@@ -172,6 +172,7 @@ struct G {
     cwd: Vec<B>,
     helpers: bool,
     argv0: B,
+    fargv0: B,
 }
 fn get(sh: &Sh, a: &[u8]) -> Option<G> {
     let (ok, o, _) = sh.hc(&[b"get", a, b"--json"]);
@@ -190,10 +191,31 @@ fn get(sh: &Sh, a: &[u8]) -> Option<G> {
             [b"cwd"] | [b"foreground", b"cwd"] => g.cwd.push(uq(v)),
             [b"records", _, b"state"] => g.helpers |= uq(v) == b"working",
             [b"argv", _] if g.argv0.is_empty() => g.argv0 = uq(v),
+            [b"foreground", b"argv", _] if g.fargv0.is_empty() => g.fargv0 = uq(v),
             _ => {}
         }
     }
     Some(g)
+}
+/// (#492 action 216) the pid of tab ID's tool: tab.tsv's while it runs; gone, the program in front there if it is that tool
+/// (home/t2q 12/19: tab.tsv kept a pid gone since the 04:00 OOM while its Claude ran on; kit tab relaunch said 「程式不在了」
+/// and the account switch passed it over), written back to tab.tsv
+pub(crate) fn live_pid(sh: &Sh, id: &[u8]) -> Option<B> {
+    let (tool, pid) = (sh.tab_get(id, b"tool"), sh.tab_get(id, b"pid"));
+    if tool.is_empty() {
+        return None;
+    }
+    if !pid.is_empty() && crate::pending::alive(&pid) {
+        return Some(pid);
+    }
+    let g = get(sh, id)?;
+    let a0 = g.fargv0.rsplit(|&c| c == b'/' || c == b'\\').next().unwrap_or(b"");
+    let a0 = a0.strip_suffix(b".exe").unwrap_or(a0);
+    if !g.live || a0 != tool.as_slice() || g.fpid.is_empty() || !g.fpid.iter().all(u8::is_ascii_digit) || !crate::pending::alive(&g.fpid) {
+        return None;
+    }
+    sh.tab_set(id, b"pid", &g.fpid);
+    Some(g.fpid)
 }
 /// a shell (its prompt back: the program ended), as context.js shellBack names them (Windows' too)
 pub(crate) fn shell(n: &[u8]) -> bool {
@@ -391,7 +413,7 @@ fn desc(t: &[(i64, i64)], pid: i64) -> Vec<i64> {
 }
 
 /// hc ARGS not as this terminal (typed as is, not in hc's <hc from=…>: a /exit wrapped is only text to it, #377)
-fn hc_anon(sh: &Sh, a: &[&[u8]]) -> bool {
+pub(crate) fn hc_anon(sh: &Sh, a: &[&[u8]]) -> bool {
     let Some(h) = sh.hc_path() else { return false };
     let mut c = std::process::Command::new(h);
     for x in a {
