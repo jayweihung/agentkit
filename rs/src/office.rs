@@ -659,7 +659,7 @@ fn qd(o: &mut B, s: &[u8]) {
     o.push(b'"');
 }
 
-/// chan_list json|line [AGENT] : each channel office.conf names or a card has (done ones too), by name, a line each
+/// chan_list json|line [AGENT] : each channel office.conf names or a card has (done ones too), in channel.order= then by name, a line each
 pub fn chan_list(k: &Kit, json: bool, who: &[u8]) -> Vec<B> {
     let sh = sh::Sh::new(k.conf.clone());
     let boss = sh.boss().0;
@@ -702,6 +702,7 @@ pub fn chan_list(k: &Kit, json: bool, who: &[u8]) -> Vec<B> {
     }
     let mut s: std::collections::BTreeSet<B> = conf.keys().cloned().collect();
     let pa = chan_parents(k);
+    let (ord, mo) = chan_orders(&k.conf);
     let mut n: HashMap<(B, B), i64> = HashMap::new();
     for (id, d) in k.task_files() {
         let c = crate::card::Card::from_bytes(&id, &d);
@@ -772,6 +773,11 @@ pub fn chan_list(k: &Kit, json: bool, who: &[u8]) -> Vec<B> {
                 o.extend_from_slice(b", \"parent\": ");
                 qd(&mut o, p);
             }
+            if let Some(m) = mo.get(&c) {
+                // (#599: only when kit channel order set it)
+                o.extend_from_slice(b", \"order\": ");
+                o.extend_from_slice(&arr(m, false));
+            }
             o.push(b'}');
         } else {
             if pa.contains_key(&c) {
@@ -794,8 +800,9 @@ pub fn chan_list(k: &Kit, json: bool, who: &[u8]) -> Vec<B> {
             let t: Vec<B> = sts.iter().filter(|st| cnt(st) != 0).map(|st| [*st, b" ", cnt(st).to_string().as_bytes()].concat()).collect();
             o.extend_from_slice(&if t.is_empty() { "沒有".as_bytes().to_vec() } else { t.join("、".as_bytes()) });
         }
-        // (#575) text: a sub-channel right under its parent (JSON: by name, as before)
-        let key = match pa.get(&c) { _ if json => c.clone(), Some(p) => [&p[..], b"\x02", &c[..]].concat(), None => [&c[..], b"\x01"].concat() };
+        // (#575) text: a sub-channel right under its parent (JSON: as kit status's); (#599) each by its place in channel.order=
+        let rk = |c: &[u8]| chan_rank(&ord, c);
+        let key = match pa.get(&c) { _ if json => rk(&c), Some(p) => [&rk(p)[..], b"\x02", &rk(&c)[..]].concat(), None => [&rk(&c)[..], b"\x01"].concat() };
         v.push([&key[..], b"\t", &o].concat());
     }
     v.sort();
@@ -892,6 +899,30 @@ pub fn chan_parents(k: &Kit) -> std::collections::BTreeMap<B, B> {
         .map(|(c, p)| (c.clone(), mv.get(p).cloned().unwrap_or_else(|| p.clone())))
         .filter(|(c, p)| p != c && cf.contains_key(p) && !mv.contains_key(p) && !raw.contains_key(p))
         .collect()
+}
+/// (#599) kit channel order: office.conf's channel.order= (the channels, in order) and each channel.X.order= (X's members, in
+/// order), the first line of each
+pub(crate) fn chan_orders(conf: &std::path::Path) -> (Vec<B>, std::collections::BTreeMap<B, B>) {
+    let d = std::fs::read(conf.join("office.conf")).unwrap_or_default();
+    let (mut all, mut m): (Option<Vec<B>>, std::collections::BTreeMap<B, B>) = (None, Default::default());
+    for l in lines(&d) {
+        let l = l.strip_suffix(b"\r").unwrap_or(l);
+        let Some(r) = l.strip_prefix(b"channel.") else { continue };
+        if let Some(v) = r.strip_prefix(b"order=") {
+            all.get_or_insert_with(|| v.split(|&c| c == b',').filter(|x| sh::valid_name(x)).map(|x| x.to_vec()).collect());
+        } else if let Some(e) = r.iter().position(|&c| c == b'.') {
+            if let Some(v) = r[e..].strip_prefix(b".order=") {
+                if sh::valid_name(&r[..e]) {
+                    m.entry(r[..e].to_vec()).or_insert(v.to_vec());
+                }
+            }
+        }
+    }
+    (all.unwrap_or_default(), m)
+}
+/// (#599) a channel's sort key: its place in channel.order= (not in it: after them all), then its name
+pub(crate) fn chan_rank(order: &[B], c: &[u8]) -> B {
+    [format!("{:06}", order.iter().position(|x| x == c).unwrap_or(999_999)).as_bytes(), c].concat()
 }
 
 /// CHAN_AWK json|text over a channel's log: its newest LIM messages, a line each

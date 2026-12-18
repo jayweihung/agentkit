@@ -204,7 +204,7 @@ impl St {
         (chomp(v), err.clone())
     }
 
-    /// chan_list json: each channel office.conf names or a card has, by name
+    /// chan_list json: each channel office.conf names or a card has, in channel.order= then by name
     fn channels(&self) -> B {
         let (ob, _) = self.sh.boss();
         let conf = std::fs::read(self.kit.conf.join("office.conf")).unwrap_or_default();
@@ -311,6 +311,7 @@ impl St {
         };
         let mut out: Vec<B> = Vec::new();
         let pa = crate::office::chan_parents(&self.kit);
+        let (ord, mo) = crate::office::chan_orders(&self.kit.conf);
         for c in &names {
             let conf = cf.iter().find(|x| &x.0 == c);
             let (r, g, l) = conf.map_or((B::new(), B::new(), B::new()), |x| (x.1[0].clone(), x.1[1].clone(), x.1[2].clone()));
@@ -343,9 +344,10 @@ impl St {
                 b", \"lead_tab\": ",
                 &ltab,
                 &pa.get(c).map_or(B::new(), |p| cat(&[b", \"parent\": ", &q(p)])), // (#575: only a sub-channel has it)
+                &mo.get(c).map_or(B::new(), |m| cat(&[b", \"order\": ", &arr(m)])), // (#599: only when kit channel order set it)
                 b"}",
             ]);
-            out.push(cat(&[c, b"\t", &o]));
+            out.push(cat(&[&crate::office::chan_rank(&ord, c), b"\t", &o])); // (#599) in channel.order=, the rest by name
         }
         out.sort();
         let mut o = B::new();

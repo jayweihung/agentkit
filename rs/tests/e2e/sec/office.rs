@@ -543,8 +543,8 @@ fn unix(t: &mut Ctx) {
     let a = t.kit_out(&["api"]);
     let h = t.kit(&["help"]);
     t.check(
-        "api: 1.70; help has kit office",
-        a.text() == "1.70" && h.lines().any(|x| x.starts_with("  kit office say ")) && h.lines().any(|x| x.starts_with("  kit office patrol ")),
+        "api: 1.71; help has kit office",
+        a.text() == "1.71" && h.lines().any(|x| x.starts_with("  kit office say ")) && h.lines().any(|x| x.starts_with("  kit office patrol ")),
         &[&a],
     );
     t.w(&lg, "");
@@ -866,6 +866,48 @@ fn unix(t: &mut Ctx) {
             && lt.text().lines().nth(2).is_some_and(|l| l.starts_with("　└ #classroom")),
         &[&lj, &lt, &sj],
     );
+    // (#599) kit channel order CH [--before CH2] / CH --member WHO [--before WHO2]: one moved, the whole order written back
+    let before = t.read(&pof);
+    let bad = [
+        oj(t, pc, &["channel", "order", "nope", "--json"]),
+        oj(t, pc, &["channel", "order", "nook", "--before", "nope", "--json"]),
+        oj(t, pc, &["channel", "order", "gone", "--json"]),
+        oj(t, pc, &["channel", "order", "Bad", "--json"]),
+        oj(t, pc, &["channel", "order", "nope", "--member", "x1", "--json"]),
+        oj(t, pc, &["channel", "order", "nook", "--before", "nook", "--json"]),
+        oj(t, pc, &["channel", "order", "nook", "library", "--json"]),
+        oj(t, pc, &["channel", "order", "nook", "--member", "x!", "--json"]),
+    ];
+    let codes: Vec<String> = bad.iter().map(|o| if o.rc == 0 { "ok".into() } else { jp(o.text())["error"]["code"].s().to_string() }).collect();
+    t.check(
+        "channel order refused: a channel kit does not know (or --before one), merged away, a bad name, before itself, two channels, a bad member; office.conf as it was",
+        codes == ["not_found", "not_found", "moved", "usage", "not_found", "usage", "usage", "usage"] && t.read(&pof) == before,
+        &[&codes.join(" "), &t.read(&pof)],
+    );
+    let o1 = ok(t, pc, &["channel", "order", "nook", "--before", "library"]);
+    let o2 = ok(t, pc, &["channel", "order", "classroom"]);
+    ok(t, pc, &["channel", "order", "nook", "--member", "x1"]);
+    let o3 = oj(t, pc, &["channel", "order", "nook", "--member", "x1", "--before", "natasha", "--json"]);
+    let lj = oj(t, pc, &["channel", "list", "--json"]);
+    let lt = oj(t, pc, &["channel", "list"]);
+    let sj = oj(t, pc, &["status", "--json"]);
+    let c = jp(lj.text())["channels"].clone();
+    let jn: Vec<String> = c.arr().iter().map(|x| x["name"].s().to_string()).collect();
+    let names: Vec<&str> = lt.text().lines().map(|l| l.trim_start_matches("　└ ").split('　').next().unwrap_or("")).collect();
+    t.check(
+        "channel order: before another, else last; the whole order in one channel.order= line, a member's in channel.nook.order=; list --json / status --json in that order, order only on nook; text: sub-channels under their parent",
+        o1.text() == "頻道順序：#classroom、#nook、#library、#other"
+            && o2.text() == "頻道順序：#nook、#library、#other、#classroom"
+            && jp(o3.text()) == jr(r#"{"name":"nook","order":["x1","natasha"]}"#, &[])
+            && t.read(&pof).lines().filter(|l| l.contains("order=")).collect::<Vec<_>>() == ["channel.order=nook,library,other,classroom", "channel.nook.order=x1,natasha"]
+            && jn == ["nook", "library", "other", "classroom"]
+            && sel(&c, |x| x["name"].s() == "nook")[0]["order"] == jr(r#"["x1","natasha"]"#, &[])
+            && sel(&c, |x| x["name"].s() == "library")[0].keys() == ["name", "repos", "agents", "configured", "tasks", "lead", "lead_tab"]
+            && jp(sj.text())["channels"] == c
+            && names == ["#nook", "#other", "#classroom", "#library"],
+        &[&o1, &o2, &o3, &lj, &lt, &sj, &t.read(&pof)],
+    );
+    t.w(&pof, &t.read(&pof).lines().filter(|l| !l.contains("order=")).map(|l| format!("{l}\n")).collect::<String>());
     // borrowed lead: no lead= (or one with no open tab): the parent's lead= takes it, said so; the members never read parent
     t.w(&pcf.join("tabs/t20/tab.tsv"), "agent\tnatasha\n");
     t.w(&lg, "");
@@ -1703,7 +1745,7 @@ fn win(t: &mut Ctx) {
     let e2 = ok(t, at, &["office", "patrol", "extra"]);
     t.check("office patrol: --idle not digits, a word: refused", e1.rc != 0 && jp(e1.text())["error"]["code"].s() == "usage" && e2.rc != 0, &[&e1, &e2]);
     let a = ok(t, at, &["api"]);
-    t.check("api: 1.70", a.text() == "1.70", &[&a]);
+    t.check("api: 1.71", a.text() == "1.71", &[&a]);
     okh(t, at, &hb, &["office", "say", "登入頁改好了。"]);
     let lo = log(t).join("\n");
     t.check("office say: a sentence already ending in 。: no second 。", lo.contains("] 新的一句話：登入頁改好了。照辦公室流程："), &[&lo]);

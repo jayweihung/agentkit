@@ -665,7 +665,7 @@ fn sh(t: &mut Ctx, x: &Tk) {
     let hp = t.kit(&["help"]);
     t.check("help: kit task meet", hp.lines().any(|l| l.starts_with("  kit task meet <編號> --with ")) && hp.lines().any(|l| l.starts_with("  kit task meet <編號> --close ")), &[&hp]);
     let api = t.kit_out(&["api"]);
-    t.check("api: 1.70", api.text() == "1.70", &[&api]);
+    t.check("api: 1.71", api.text() == "1.71", &[&api]);
     // a tab on another machine (kit-relay) marks done only an action given to it
     let fr = new_id(t, &["別台標做完"]);
     tk(t, &["act", &fr, "給別台", "--agent", "mach/t9"]);

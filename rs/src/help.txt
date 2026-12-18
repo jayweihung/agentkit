@@ -123,6 +123,10 @@ kit - 管理 AI 寫程式工具的 rule、skill、MCP 和 agent
                                     舊頻道併進另一個：之後寫舊名字的都算新的、列表不再列它（舊的要先沒有沒做完的任務；--to -：取消）
   kit channel join|leave <頻道> --agent agent... [--json]
                                     加入、離開頻道
+  kit channel order <頻道> [--before <頻道>] [--json]
+                                    排頻道（Herdr 辦公室左欄，每台和手機一樣）：放到另一個頻道前面，不給 --before 放到最後
+  kit channel order <頻道> --member <成員> [--before <成員>] [--json]
+                                    排頻道底下的成員：放到同頻道另一個成員前面，不給 --before 放到最後
   kit channel say <頻道> "一句話" [--for 格子] [--json]
                                     在頻道問一句：記下，送給負責的格子（沒回，巡邏會追）；--for：替別格轉的話，原說話的格
   kit channel reply <頻道> <訊息編號> "回答" [--json]

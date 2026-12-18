@@ -87,7 +87,7 @@ fn reply(r: &mut Run, nm: &[u8], p2: &[u8], w3: &[u8]) -> R<()> {
     Ok(())
 }
 
-pub const CUSE: &str = "用法：kit channel list [--agent agent] [--json] | kit channel set <頻道> [--repo repo]... [--agent agent]... [--lead agent] [--parent 上層頻道|-] [--json] | kit channel set <舊頻道> --to <併進的頻道> [--json] | kit channel join|leave <頻道> --agent agent... [--json] | kit channel say <頻道> \"一句話\" [--file 路徑]... [--for 格子] [--json] | kit channel reply <頻道> <訊息編號> \"回答\" [--json] | kit channel show <頻道> [--limit 則數] [--json]";
+pub const CUSE: &str = "用法：kit channel list [--agent agent] [--json] | kit channel set <頻道> [--repo repo]... [--agent agent]... [--lead agent] [--parent 上層頻道|-] [--json] | kit channel set <舊頻道> --to <併進的頻道> [--json] | kit channel join|leave <頻道> --agent agent... [--json] | kit channel say <頻道> \"一句話\" [--file 路徑]... [--for 格子] [--json] | kit channel reply <頻道> <訊息編號> \"回答\" [--json] | kit channel show <頻道> [--limit 則數] [--json] | kit channel order <頻道> [--before <頻道>] [--json] | kit channel order <頻道> --member <成員> [--before <成員>] [--json]";
 fn cusage<T>() -> R<T> {
     die("usage", CUSE.as_bytes().to_vec())
 }
@@ -138,6 +138,9 @@ pub fn chan_main(sub: &[u8], args: &[B]) -> i32 {
 }
 
 fn chan_cmd(r: &mut Run, sub: &[u8], args: &[B]) -> R<()> {
+    if sub == b"order" {
+        return order_cmd(r, args);
+    }
     let (mut dd, mut np) = (false, 0);
     let (mut nm, mut w2) = (B::new(), B::new());
     let (mut rp, mut ag, mut ld, mut fl, mut fo) = (B::new(), B::new(), B::new(), B::new(), B::new());
@@ -579,6 +582,95 @@ fn parent_put(r: &mut Run, nm: &[u8], pp: &[u8]) -> R<()> {
     Ok(())
 }
 
+/// (#599) kit channel order CH [--before CH2] : CH moved before CH2 (none or "": last) in the channels' order (the Herdr office's
+/// left column, every machine and the phone); kit channel order CH --member WHO [--before WHO2] : the same in CH's members. The whole
+/// order now (the listed first, the rest after: channels by name, members as agents= has them) written back as channel.order= /
+/// channel.CH.order=: one move a write, so two screens dragging at once do not undo each other's.
+fn order_cmd(r: &mut Run, args: &[B]) -> R<()> {
+    let (mut ch, mut mb, mut bf): (Option<B>, Option<B>, Option<B>) = (None, None, None);
+    let mut i = 0;
+    while i < args.len() {
+        let a = args[i].as_slice();
+        i += 1;
+        match a {
+            b"--json" => {}
+            b"--member" | b"--before" => {
+                let Some(x) = args.get(i).cloned() else { return cusage() };
+                i += 1;
+                let slot = if a == b"--member" { &mut mb } else { &mut bf };
+                if slot.replace(x).is_some() {
+                    return cusage();
+                }
+            }
+            x if x.starts_with(b"-") || ch.is_some() => return cusage(),
+            x => ch = Some(x.to_vec()),
+        }
+    }
+    let Some(ch) = ch else { return cusage() };
+    let bf = bf.filter(|x| !x.is_empty());
+    let mem = mb.is_some();
+    let (cs, ms) = if mem { (vec![&ch], [mb.as_ref(), bf.as_ref()]) } else { (vec![Some(&ch), bf.as_ref()].into_iter().flatten().collect(), [None, None]) };
+    if let Some(x) = cs.iter().find(|x| !valid_name(x)) {
+        return die("usage", bb!("頻道名稱只能有小寫英文字母、數字、-：", x));
+    }
+    if let Some(x) = ms.into_iter().flatten().find(|x| !Run::task_who(x)) {
+        return die("usage", bb!("成員只能是 agent 名稱、格子或 機器/格子：", x));
+    }
+    let k = crate::Kit { conf: r.sh.conf.clone(), now: 0.0 };
+    let (cf, mv) = (crate::office::chan_conf(&k), crate::sh::chan_moves(&k.conf));
+    // the channels kit knows (kit channel list's): office.conf's and the cards'
+    let mut known: Vec<B> = cf.keys().filter(|c| !mv.contains_key(*c)).cloned().collect();
+    for (id, d) in k.task_files() {
+        if let Some((c, _)) = crate::card::Card::from_bytes(&id, &d).chan() {
+            let c = mv.get(c).cloned().unwrap_or_else(|| c.to_vec());
+            if !c.is_empty() && !known.contains(&c) {
+                known.push(c);
+            }
+        }
+    }
+    known.sort();
+    for c in cs {
+        if let Some(t) = mv.get(c) {
+            return die("moved", bb!("#", c, " 併進 #", t, " 了：排 #", t));
+        }
+        if !known.contains(c) {
+            return die("not_found", bb!("沒有頻道 #", c, "（打 kit channel list 看有哪些）"));
+        }
+    }
+    let (ord, mo) = crate::office::chan_orders(&k.conf);
+    let it = if mem { mb.clone().unwrap() } else { ch.clone() };
+    if bf.as_ref() == Some(&it) {
+        return die("usage", bb!(it, " 不能放在自己前面"));
+    }
+    // the order now: the listed (still there) first, the rest after
+    let mut v: Vec<B> = if mem {
+        let ag = cf.get(&ch).map(|x| x[1].clone()).unwrap_or_default();
+        let l = list_add(mo.get(&ch).map_or(&b""[..], |x| x), &ag); // (a member from its role file, not on agents=: kept where it was put)
+        l.split(|&c| c == b',').filter(|x| !x.is_empty()).map(|x| x.to_vec()).collect()
+    } else {
+        ord.iter().filter(|c| known.contains(c)).chain(known.iter().filter(|c| !ord.contains(c))).cloned().collect()
+    };
+    v.retain(|x| x != &it);
+    if let Some(b) = &bf {
+        if !v.contains(b) {
+            v.push(b.clone()); // (a member kit does not list yet: put last, then this one before it)
+        }
+    }
+    let at = bf.as_ref().and_then(|b| v.iter().position(|x| x == b)).unwrap_or(v.len());
+    v.insert(at, it);
+    let (nm, key) = if mem { (ch.clone(), bb!("channel.", ch, ".order=")) } else { (B::new(), b"channel.order=".to_vec()) };
+    conf_put(r, &nm, &bb!(key, v.join(&b','), "\n"), &[b"order="])?;
+    if r.json {
+        let a = v.iter().map(|x| json_s(x)).collect::<Vec<_>>().join(&b", "[..]);
+        r.out_json(if mem { bb!("{\"name\": ", json_s(&ch), ", \"order\": [", a, "]}") } else { bb!("{\"order\": [", a, "]}") });
+    } else if mem {
+        r.say(bb!("#", ch, " 的成員順序：", v.join("、".as_bytes())));
+    } else {
+        r.say(bb!("頻道順序：", v.iter().map(|x| bb!("#", x)).collect::<Vec<_>>().join("、".as_bytes())));
+    }
+    Ok(())
+}
+
 /// kit channel set|join|leave : office.conf's channel.NAME lines (the other lines kept as they are; no LEAD: no lead= line)
 fn chan_put(r: &Run, nm: &[u8], rp: &[u8], ag: &[u8], ld: &[u8]) -> R<()> {
     let mut o = bb!("channel.", nm, ".repos=", rp, "\nchannel.", nm, ".agents=", ag, "\n");
@@ -587,13 +679,13 @@ fn chan_put(r: &Run, nm: &[u8], rp: &[u8], ag: &[u8], ld: &[u8]) -> R<()> {
     }
     conf_put(r, nm, &o, &[b"repos=", b"agents=", b"lead="])
 }
-/// office.conf with channel NM's KEYS lines out, NEW at its end
+/// office.conf with channel NM's KEYS lines out (NM empty: channel.KEY, #599's channel.order=), NEW at its end
 fn conf_put(r: &Run, nm: &[u8], new: &[u8], keys: &[&[u8]]) -> R<()> {
     let f = r.sh.conf.join("office.conf");
     let _ = std::fs::create_dir_all(&r.sh.conf);
     let mut o = B::new();
     if let Ok(d) = std::fs::read(&f) {
-        let pf = bb!("channel.", nm, ".");
+        let pf = if nm.is_empty() { b"channel.".to_vec() } else { bb!("channel.", nm, ".") };
         for l in lines(&d) {
             let x = l.strip_suffix(b"\r").unwrap_or(l);
             if keys.iter().any(|k| x.starts_with(&bb!(pf, k))) {
