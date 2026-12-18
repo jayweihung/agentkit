@@ -294,6 +294,7 @@ pub fn main(a: &[B]) -> i32 {
             let cur = current(&sh.conf);
             let Some(n) = pick_next(&have(&sh.conf), cur, |_| false, |_| 0) else { return die("沒有別份 token 可以換（kit claude-token status 看有哪幾份）") };
             st_set(&sh.conf, "current", n as i64);
+            st_rm(&sh.conf, "held"); // (a use N before: by hand again, the patrol's to move as usual; review 1698bbaf)
             let q = restart(&sh, n, &[]);
             say(&format!("kit：Claude 換到第 {n} 份 token；{q}"));
             0
