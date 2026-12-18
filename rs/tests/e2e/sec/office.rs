@@ -492,11 +492,16 @@ fn unix(t: &mut Ctx) {
     let sr = pd.join("stuck-far9-t1h").exists();
     t.w(&gj, r#"{"status": {"kind": "permission", "msg": "Allow Bash?", "state": "blocked"}}"#);
     okh(t, at, &fhc, &["office", "patrol"]);
-    let sa = pd.join("stuck-far9-t1h").exists();
+    let sa = pd.join("stuck-far9-t1h").exists() || pd.join("prompt-far9-t1h").exists();
+    t.env("KIT_PROMPT_MIN", "0");
+    okh(t, at, &fhc, &["office", "patrol"]);
+    let pp = t.read(&pd.join("prompt-far9-t1h"));
+    t.unenv("KIT_PROMPT_MIN");
     let _ = std::fs::remove_file(&ls);
     let _ = std::fs::remove_file(&gj);
     okh(t, at, &fhc, &["office", "patrol"]);
-    t.check("office patrol: a resumed agent (turn 1193) at the trust prompt (hc get: msg trust this folder) is asked too; another permission prompt mid-talk is not (#213: t1h restarted in ~)", sr && !sa, &[&sr, &sa]);
+    let pg = pd.join("prompt-far9-t1h").exists();
+    t.check("office patrol: a resumed agent (turn 1193) at the trust prompt (hc get: msg trust this folder) is asked too; a permission prompt mid-talk is not before KIT_PROMPT_MIN (10) minutes, then asked as one (#213; #589: a cell waited 5 hours on one), gone when it moves on", sr && !sa && pp.contains("要你按：far9/t1h 的 claude-code 停在權限提示") && pp.contains("hc attach far9/t1h") && !pg, &[&sr, &sa, &pp, &pg]);
     t.unenv("KIT_STUCK_MIN");
     t.w(&ls, r#"{"terminals":[{"address":"t6f","agent":"claude-code","state":"live","status":"error","turn":9},{"address":"far9/t18","agent":"claude-code","state":"live","status":"error","turn":4},{"address":"t7","agent":"claude-code","state":"live","status":"idle","turn":2}]}"#);
     t.w(&gj, r#"{"status": {"app": "claude-code", "msg": "You've hit your weekly limit · resets Dec 10, 10pm (Asia/Taipei)", "state": "error"}}"#);

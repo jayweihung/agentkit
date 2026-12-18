@@ -1041,21 +1041,23 @@ fn start_stuck(r: &mut Run, ls: &[u8]) -> i32 {
     let mut nw = B::new();
     for l in lines(&all) {
         let f: Vec<&[u8]> = l.splitn(5, |&c| c == b'\t').collect();
-        if fd(&f, 4) != b"0" && !msg_trust(&r.sh.hc(&[b"get", fd(&f, 0), b"--json"]).1) {
-            continue;
-        }
-        nw.extend_from_slice(&bb!(fd(&f, 0), "\t", fd(&f, 1), "\t", fd(&f, 2), "\t", fd(&f, 3), "\n"));
+        // (#589 12/18) a prompt mid-talk (a permission to allow) too, after KIT_PROMPT_MIN: t6q5 waited 5 hours on one nobody saw
+        let k = if fd(&f, 4) == b"0" || msg_trust(&r.sh.hc(&[b"get", fd(&f, 0), b"--json"]).1) { "t" } else { "p" };
+        nw.extend_from_slice(&bb!(fd(&f, 0), "\t", fd(&f, 1), "\t", fd(&f, 2), "\t", fd(&f, 3), "\t", k, "\n"));
     }
     let _ = std::fs::write(d.join(".now"), &nw);
-    let smin = num_env("KIT_STUCK_MIN", 3);
-    let idof = |a: &[u8]| -> B { bb!("stuck-", a.iter().map(|&c| if c.is_ascii_alphanumeric() || b"._\n-".contains(&c) { c } else { b'-' }).collect::<B>()) };
+    let (smin, pmin) = (num_env("KIT_STUCK_MIN", 3), num_env("KIT_PROMPT_MIN", 10));
+    let idof = |l: &[u8]| -> B {
+        let f: Vec<&[u8]> = l.split(|&c| c == b'\t').collect();
+        bb!(if fd(&f, 4) == b"p" { "prompt-" } else { "stuck-" }, fd(&f, 0).iter().map(|&c| if c.is_ascii_alphanumeric() || b"._\n-".contains(&c) { c } else { b'-' }).collect::<B>())
+    };
     for l in lines(&nw) {
-        let f: Vec<&[u8]> = l.splitn(4, |&c| c == b'\t').collect();
-        let (a, g, c) = (fd(&f, 0), fd(&f, 1), fd(&f, 3));
+        let f: Vec<&[u8]> = l.splitn(5, |&c| c == b'\t').collect();
+        let (a, g, c, mid) = (fd(&f, 0), fd(&f, 1), fd(&f, 3), fd(&f, 4) == b"p");
         if a.is_empty() {
             continue;
         }
-        let id = idof(a);
+        let id = idof(l);
         let fp = d.join(s(&id));
         if !fp.is_file() {
             let _ = std::fs::write(&fp, bb!(n(now), "\n"));
@@ -1064,19 +1066,29 @@ fn start_stuck(r: &mut Run, ls: &[u8]) -> i32 {
         let t = std::fs::read(&fp).unwrap_or_default();
         let t = t.strip_suffix(b"\n").unwrap_or(&t);
         let t = if digits(t) { n10(t) } else { now };
-        if now - t < smin * 60 || r.pd.join(s(&id)).is_file() {
+        if now - t < if mid { pmin } else { smin } * 60 || r.pd.join(s(&id)).is_file() {
             continue;
         }
         let cq: &[u8] = if c.is_empty() { b"?" } else { c };
-        let Some(t) = fits(vec![bb!("要你按：", a, " 的 ", g, " 開起來就停在第一個提示，多半是「信任這個資料夾嗎」（", cq, "）"), bb!("要你按：", a, " 的 ", g, " 停在第一個提示（多半是信任資料夾）"), bb!("要你按：", a, " 停在第一個提示")]) else { continue };
+        let mn = bb!(n((now - t) / 60));
+        let Some(t) = (if mid {
+            fits(vec![bb!("要你按：", a, " 的 ", g, " 停在權限提示 ", mn, " 分鐘，做到一半在等你允許（", cq, "）"), bb!("要你按：", a, " 的 ", g, " 停在權限提示 ", mn, " 分鐘"), bb!("要你按：", a, " 停在權限提示")])
+        } else {
+            fits(vec![bb!("要你按：", a, " 的 ", g, " 開起來就停在第一個提示，多半是「信任這個資料夾嗎」（", cq, "）"), bb!("要你按：", a, " 的 ", g, " 停在第一個提示（多半是信任資料夾）"), bb!("要你按：", a, " 停在第一個提示")])
+        }) else { continue };
         let at = bb!("hc attach ", a);
-        let args: Vec<&[u8]> = vec![b"pending", b"add", b"--keep", b"--id", &id, &t, b"--no-task", "一格停在信任提示，不屬於哪張卡".as_bytes(), b"--by-hand", "只有站長能按信任提示".as_bytes(), b"--step", "在任一個終端機貼上這行，接到那一格".as_bytes(), b"--copy", &at, b"--step", "看畫面選 Yes（不該信任就選 No 或關掉那格）".as_bytes(), b"--step", "按 Ctrl+\\ 離開，回到原本的終端機；那格動了這題會自己收掉".as_bytes(), b"--then", "那格會接著開工，這題自己收掉".as_bytes()];
+        let (why, pick): (&str, &str) = if mid {
+            ("只有站長能決定允不允許", "看畫面決定允許或拒絕（拒絕了那格會改做別的）")
+        } else {
+            ("只有站長能按信任提示", "看畫面選 Yes（不該信任就選 No 或關掉那格）")
+        };
+        let args: Vec<&[u8]> = vec![b"pending", b"add", b"--keep", b"--id", &id, &t, b"--no-task", "一格停在提示，不屬於哪張卡".as_bytes(), b"--by-hand", why.as_bytes(), b"--step", "在任一個終端機貼上這行，接到那一格".as_bytes(), b"--copy", &at, b"--step", pick.as_bytes(), b"--step", "按 Ctrl+\\ 離開，回到原本的終端機；那格動了這題會自己收掉".as_bytes(), b"--then", "那格會接著做，這題自己收掉".as_bytes()];
         if r.kit_sub(&args, &[("QUIET", b"1")], false, true) != 0 {
             r.warn(bb!("沒掛成 ", id, " 的題（", a, " 停在第一個提示）"));
         }
     }
-    let keep: Vec<B> = lines(&nw).map(|l| idof(l.split(|&c| c == b'\t').next().unwrap_or(b""))).collect();
-    let mut names: Vec<B> = std::fs::read_dir(&d).map(|it| it.flatten().map(|e| e.file_name().into_encoded_bytes()).filter(|x| x.starts_with(b"stuck-")).collect()).unwrap_or_default();
+    let keep: Vec<B> = lines(&nw).map(idof).collect();
+    let mut names: Vec<B> = std::fs::read_dir(&d).map(|it| it.flatten().map(|e| e.file_name().into_encoded_bytes()).filter(|x| x.starts_with(b"stuck-") || x.starts_with(b"prompt-")).collect()).unwrap_or_default();
     names.sort();
     for id in names {
         let fp = d.join(s(&id));
