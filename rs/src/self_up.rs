@@ -148,6 +148,16 @@ fn result(kind: &str, why: &[u8]) {
 fn prev_rs(lib: &[u8]) -> PathBuf {
     bp(&crate::sh::join(lib, if cfg!(windows) { b"kit-rs.prev.exe" } else { b"kit-rs.prev" }))
 }
+/// (Windows) the kit-rs.exe that self-updates moved aside, kit-rs.old*.exe: those nothing runs now removed (a running one stays)
+fn clear_old(lib: &[u8]) {
+    let Ok(rd) = std::fs::read_dir(bp(lib)) else { return };
+    for e in rd.flatten() {
+        let n = e.file_name().into_encoded_bytes();
+        if n.starts_with(b"kit-rs.old") && n.ends_with(b".exe") {
+            let _ = std::fs::remove_file(e.path());
+        }
+    }
+}
 /// a file of kit's folder install.sh, install.ps1 write (kit-rs itself and its .new, .old, .prev, the backup: not)
 fn ours(n: &[u8]) -> bool {
     !(n == b"kit-rs" || n == b"kit-rs.exe" || n.starts_with(b".prev") || n.starts_with(b"install.new") || [&b"kit-rs.new"[..], b"kit-rs.old", b"kit-rs.prev", b"kit-rs.back"].iter().any(|p| n.starts_with(p)))
@@ -343,7 +353,7 @@ impl Up {
         // (Windows: a name of its own, as kit.ps1's: another kit's never read, run or taken away)
         let t = j(&self.lib, &if cfg!(windows) { format!("kit-rs.new.{}.exe", std::process::id()).into_bytes() } else { b"kit-rs.new".to_vec() });
         if cfg!(windows) {
-            let _ = std::fs::remove_file(bp(&j(&self.lib, b"kit-rs.old.exe"))); // (the one an earlier self-update moved aside: gone once nothing runs it)
+            clear_old(&self.lib);
         }
         if is_exec(&kr) && run(&kr, &[b"--commit"], false).1 == c1 {
             if !check {
@@ -464,11 +474,12 @@ impl Up {
         let st = crate::items::State::from_conf(&crate::Kit::from_env().conf);
         if why.is_empty() && cfg!(windows) {
             // a running kit-rs.exe (this one: it does kit self-update) cannot be written over, but can be renamed: moved aside, the
-            // new one (checked above) moved in, the old one back if that fails (kit-rs.old.exe goes at the next self-update)
-            let old = bp(&j(&self.lib, b"kit-rs.old.exe"));
+            // new one (checked above) moved in, the old one back if that fails (the kit-rs.old.*.exe go at a self-update once
+            // nothing runs them). A name of its own each time: one moved aside before and still running (a kit left waiting)
+            // can be neither removed nor renamed over, and every update after it failed
+            let old = bp(&j(&self.lib, format!("kit-rs.old.{}.{}.exe", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs())).as_bytes()));
             why = "kit-rs.exe 正在用，換不掉（下次 kit self-update 再放）".as_bytes().to_vec();
             for i in 0..5 {
-                let _ = std::fs::remove_file(&old);
                 let aside = !bp(&kr).exists() || std::fs::rename(bp(&kr), &old).is_ok();
                 if aside && std::fs::rename(bp(&t), bp(&kr)).is_ok() {
                     why.clear();
