@@ -4435,7 +4435,7 @@ impl<'a> Run<'a> {
             // another machine's tab: only an action given to it, or one it wrote (#583: home/t1d closes those of the web
             // template tabs it opened, which have no kit of their own)
             let d = self.data();
-            let (mut c, mut o, mut by) = (0, B::new(), B::new());
+            let (mut c, mut o, mut by, mut noag) = (0, B::new(), B::new(), false);
             for l in lines(&d) {
                 let (f, ok) = fields(l);
                 if !ok {
@@ -4447,6 +4447,7 @@ impl<'a> Run<'a> {
                     if c == k {
                         by = f[3].to_vec();
                         o = after_bar(e).to_vec();
+                        noag = o.is_empty();
                         if o.is_empty() {
                             o = f[3].to_vec();
                         }
@@ -4461,17 +4462,23 @@ impl<'a> Run<'a> {
             }
             let me = |x: &[u8]| !x.is_empty() && (x == self.htab || x == last_part(&self.htab) || (!self.hagent.is_empty() && x == self.hagent));
             // (t10v on b21eed5) not a review it opened: one given to a reviewer (office.conf reviewer=, reviewer.backup=, the approvers'
-            // list for this channel or setup) or saying 審…; marking it done wakes what waits on act:#N as if the reviewer had
+            // list, a role's name) or with 審 in it; marking it done wakes what waits on act:#N as if the reviewer had
+            // its words as opened: data() has --text's in place of them
+            let raw = std::fs::read(&self.tf).unwrap_or_default();
+            let t0 = lines(&raw).filter(|l| { let (f, ok) = fields(l); ok && f[1] == b"act" }).nth(k as usize - 1).map(|l| fields(l).0[4].to_vec()).unwrap_or_default();
             let rvw = || {
+                let x = self.atab(&o).unwrap_or_else(|| o.clone());
                 let mut l = vec![self.sh.office_get("reviewer"), self.sh.office_get("reviewer.backup")];
                 let t: Vec<B> = l.iter().filter_map(|x| self.atab(x)).collect();
                 l.extend(t);
-                l.extend(self.sh.approvers_of(&self.chan()));
-                l.extend(self.sh.approvers_of(b"setup"));
-                let tx = self.act_text(k);
-                tx.starts_with("審".as_bytes()) || tx.starts_with("重審".as_bytes()) || l.iter().any(|x| !x.is_empty() && self.sh.addr_here(x) == self.sh.addr_here(&o))
+                // (t25, t10v on 7fa1fdc) 審 anywhere in its words, as opened or as --text made them; a role's name; any channel's approver
+                let ask = |t: &[u8]| s(t).contains("審");
+                ask(&t0) || ask(&self.act_text(k)) || self.sh.is_reviewer(&o) || self.sh.approver_any(&o) || self.sh.approver_any(&x)
+                    || l.iter().any(|y| !y.is_empty() && [&o, &x].iter().any(|z| self.sh.addr_here(y) == self.sh.addr_here(z)))
             };
-            if !me(&o) && (!me(&by) || rvw()) {
+            // a review it wrote with no --agent is its own by default: still not its to mark
+            let own = noag && o == by && rvw();
+            if !me(&o) && (!me(&by) || rvw()) || own {
                 return die("usage", bb!("別台的格只能標派給自己、或自己開的行動：行動 #", n(k), " 是 ", if o.is_empty() { "沒指定給誰".as_bytes().to_vec() } else { o }, " 的"));
             }
         }

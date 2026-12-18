@@ -211,6 +211,11 @@ impl Sh {
         }
         self.listed_in(b"reviewer", ch).filter(|t| *t != a)
     }
+    /// (#583 行動 92) A is on the approvers' list for any channel: a tab it names, or a role's name; root's column aside
+    pub(crate) fn approver_any(&self, a: &[u8]) -> bool {
+        let x = self.addr_here(a);
+        !a.is_empty() && self.roles().iter().flatten().any(|r| r.role != b"server-root" && (r.tab == x || r.role == a))
+    }
     /// (#583) A is a reviewer: the role's name, or a tab the approvers' list names reviewer
     pub(crate) fn is_reviewer(&self, a: &[u8]) -> bool {
         let x = self.addr_here(a);

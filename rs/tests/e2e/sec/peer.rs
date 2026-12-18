@@ -1,6 +1,6 @@
 //! HC_PEER (#297): kit run by another machine's core (hc exec sets HC_PEER=<that machine>). It is one of that machine's tabs,
 //! its answers are the terminal's, and no flag runs a command, opens or reads a file here; without HC_PEER nothing changes.
-use crate::ctx::{json, Ctx};
+use crate::ctx::{json, Ctx, Val};
 
 pub fn run(t: &mut Ctx) {
     for v in ["HC_TERMINAL_ID", "HC_PEER", "HC_PEER_OK", "HC_PEER_CI", "KIT_TAB", "KIT_TASKS_HERE", "KIT_SHOT_IN", "KIT_ANSWER_FROM", "CLAUDECODE"] {
@@ -174,6 +174,23 @@ pub fn run(t: &mut Ctx) {
         r1.rc == 0 && r2.rc == 0 && r3.rc == 0 && n5.rc == 1 && n5.has("別台的格只能標派給自己、或自己開的行動") && n6.rc == 1
             && e4.text().lines().any(|l| l.contains("審 X") && !l.contains("做完了")) && e4.text().lines().any(|l| l.contains("等審完") && l.contains("行動 5 做完") && !l.contains("到了")),
         &[&r1, &r2, &r3, &n5, &n6, &e4],
+    );
+    // (t25, t10v on 7fa1fdc) 審 anywhere in it (請再審…), given to the reviewer role by name, worded 審 then --text away, or 審 with
+    // no --agent (its own by default): none marked done by the far tab that wrote it
+    let s1 = t.kit(&["task", "act", &cn, "請再審 Y", "--agent", "far1/t9"]);
+    let s2 = t.kit(&["task", "act", &cn, "看一下", "--agent", "reviewer"]);
+    let s3 = t.kit(&["task", "act", &cn, "審 Z", "--agent", "far1/t9"]);
+    let s4 = t.kit(&["task", "act", &cn, "10", "--text", "看 Z"]);
+    let s5 = t.kit(&["task", "act", &cn, "審 W"]);
+    let m: Vec<_> = ["8", "9", "10", "11"].iter().map(|k| t.kit(&["task", "act", &cn, k, "done", "--proof", &format!("好了 #{k}")])).collect();
+    let e5 = t.kit(&["task", "show", &cn]);
+    let mut all: Vec<&dyn Val> = vec![&s1, &s2, &s3, &s4, &s5, &e5];
+    all.extend(m.iter().map(|r| r as &dyn Val));
+    t.check(
+        "HC_PEER: 審 anywhere, the reviewer role by name, 審 --text'd away, 審 with no --agent: not marked done by the far tab that wrote it (t25, t10v on 7fa1fdc)",
+        [&s1, &s2, &s3, &s4, &s5].iter().all(|r| r.rc == 0) && m.iter().all(|r| r.rc == 1 && r.has("別台的格只能標派給自己、或自己開的行動"))
+            && ["請再審 Y", "看一下", "看 Z", "審 W"].iter().all(|w| e5.text().lines().any(|l| l.contains(w) && !l.contains("做完了"))),
+        &all,
     );
     // (#150, t10v) ci_from=home here: event ci／deploy from far1 refused, event pr still taken; far1 listed: taken
     t.w(&pc.join("office.conf"), "machine=cards1\ntasks=cards1\nci_from=home, far9\n");
