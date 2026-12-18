@@ -1294,7 +1294,7 @@ fn fresh_if_other(tool: &str, here: &[u8], rest: &[B]) -> Vec<B> {
         return rest.to_vec();
     }
     let ps = crate::sync_files::Paths::from_env();
-    let now: B = crate::json::Doc::parse(&std::fs::read(p(&ps.claude_json)).unwrap_or_default()).ok().and_then(|d| d.get(b"oauthAccount.accountUuid", b"")).unwrap_or_default().into_iter().filter(|&c| c != b'"' && c != b'\n').collect();
+    let now = account_now(&ps);
     // Claude's folder of HERE: each UTF-16 unit not an ASCII letter or digit a - (shortcut: Claude shortens paths past 200 characters; those not looked at)
     let slug: String = String::from_utf8_lossy(here).chars().flat_map(|c| std::iter::repeat(if c.is_ascii_alphanumeric() { c } else { '-' }).take(c.len_utf16())).collect();
     let pd = p(&ps.claude_dir).join("projects").join(slug);
@@ -1316,12 +1316,7 @@ fn fresh_if_other(tool: &str, here: &[u8], rest: &[B]) -> Vec<B> {
         }
         i += 1;
     }
-    let d = f.as_ref().and_then(|f| std::fs::read(f).ok()).unwrap_or_default();
-    let (k, so) = (b"\"accountUuid\":\"", b"\"type\":\"session-owner\"");
-    let owner = lines(&d).filter(|l| l.windows(so.len()).any(|w| w == so)).last().and_then(|l| {
-        let s = l.windows(k.len()).position(|w| w == k)? + k.len();
-        Some(l[s..].split(|&c| c == b'"').next()?.to_vec())
-    });
+    let owner = owner_of(&f.as_ref().and_then(|f| std::fs::read(f).ok()).unwrap_or_default());
     // (#589) a --resume id no folder of Claude's has (a tab that never talked: nothing saved) ends at "No conversation found":
     // a new conversation instead, said
     let id_named = rest.iter().any(|x| x == b"-r" || x == b"--resume" || x.starts_with(b"--resume="));
@@ -1345,6 +1340,28 @@ fn fresh_if_other(tool: &str, here: &[u8], rest: &[B]) -> Vec<B> {
         }
         _ => rest.to_vec(),
     }
+}
+/// the account Claude is logged in as now (its .claude.json), empty: none read
+fn account_now(ps: &crate::sync_files::Paths) -> B {
+    crate::json::Doc::parse(&std::fs::read(p(&ps.claude_json)).unwrap_or_default()).ok().and_then(|d| d.get(b"oauthAccount.accountUuid", b"")).unwrap_or_default().into_iter().filter(|&c| c != b'"' && c != b'\n').collect()
+}
+/// the account a conversation's lines D last say own it (its session-owner line), None: none said
+fn owner_of(d: &[u8]) -> Option<B> {
+    let (k, so) = (b"\"accountUuid\":\"", b"\"type\":\"session-owner\"");
+    lines(d).filter(|l| l.windows(so.len()).any(|w| w == so)).last().and_then(|l| {
+        let s = l.windows(k.len()).position(|w| w == k)? + k.len();
+        Some(l[s..].split(|&c| c == b'"').next()?.to_vec())
+    })
+}
+/// (#492 action 135) kit open claude --resume ID starts a new conversation instead (fresh_if_other): ID saved in no folder of
+/// Claude's (a tab that never talked), or saved as another account's (the login changed since)
+pub(crate) fn resume_goes_fresh(id: &[u8]) -> bool {
+    let ps = crate::sync_files::Paths::from_env();
+    let name = p(&cat(&[id, b".jsonl"]));
+    let Ok(rd) = std::fs::read_dir(p(&ps.claude_dir).join("projects")) else { return false };
+    let Some(f) = rd.flatten().map(|e| e.path().join(&name)).find(|f| f.is_file()) else { return true };
+    let now = account_now(&ps);
+    owner_of(&std::fs::read(f).unwrap_or_default()).is_some_and(|o| !now.is_empty() && o != now)
 }
 /// (#296) mkdir D, 0700 (Windows: as it comes); then D a folder, not a link, or the words why not. Ok(true): this kit made it
 fn own_dir(d: &[u8]) -> Result<bool, B> {

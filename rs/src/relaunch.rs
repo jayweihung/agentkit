@@ -520,7 +520,10 @@ fn run(sh: &Sh, a: &[u8]) {
             return end(&mut st, "fail", if !sent { "/exit 沒送出去" } else if waits { "打了 /exit，60 秒還沒在同一格接回" } else { "打了 /exit，30 秒還沒關掉" });
         }
     }
+    // (#492 action 135) a tab that never talked prints no resume line; one whose login changed prints another id: kit open
+    // then starts a new conversation as its role (and says where the old one is), so the shell in front is enough
     match resume_id(&screen(sh, a)) {
+        _ if crate::run::resume_goes_fresh(&sid) => {}
         None => return end(&mut st, "fail", "畫面上找不到它印的接回指令，沒有打"),
         Some(r) if r.as_bytes() != sid.as_slice() => return end(&mut st, "fail", "畫面上的接回指令不是原本那個對話，沒有打"),
         _ => {}

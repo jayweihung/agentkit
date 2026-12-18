@@ -64,7 +64,7 @@ fn run_unix(t: &mut Ctx) {
     // the agents: a sleep each (r2: a shell under it whose command line is Claude's Bash shell's, run_in_background)
     let sp = |c: &str| -> Child { Command::new("sh").arg("-c").arg(c).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap() };
     let mut kids: Vec<Child> = Vec::new();
-    let names = ["r1", "r2", "r3", "r4", "r5", "r6", "r7"];
+    let names = ["r1", "r2", "r3", "r4", "r5", "r6", "r7", "r9"];
     let mark = format!("{}/.claude/shell-snapshots/snapshot-zsh-1.sh", d.display()); // (this section's own: pkill'd at the end)
     for n in names {
         kids.push(if n == "r2" { sp(&format!("sh -c 'sleep 120; : {mark}' & wait")) } else { sp("exec sleep 120") });
@@ -91,7 +91,13 @@ fn run_unix(t: &mut Ctx) {
         // after /exit: the shell, Claude's resume line (r7: another conversation's); after the line typed: Claude again
         t.w(hs.join(format!("exit-get-{n}")), get("idle", p, "zsh", "/x"));
         let rid = if *n == "r7" { "99999999-1111-2222-3333-444455556666".to_string() } else { sid(n) };
-        t.w(hs.join(format!("exit-read-{n}")), format!("Resume this session with:\nclaude --resume {rid}\njay@hm ~ % \n"));
+        // (#492 action 135) r9 never talked: Claude saved nothing and prints no resume line; the others' conversations saved
+        if *n == "r9" {
+            t.w(hs.join(format!("exit-read-{n}")), "jay@hm ~ % \n");
+        } else {
+            t.w(t.home().join(format!(".claude/projects/-x/{}.jsonl", sid(n))), "{}\n");
+            t.w(hs.join(format!("exit-read-{n}")), format!("Resume this session with:\nclaude --resume {rid}\njay@hm ~ % \n"));
+        }
         t.w(hs.join(format!("res-get-{n}")), get("idle", p + 100000, "claude", "/x"));
         tsv += &format!("{n}\tclaude\trule x\t{p}\n");
     }
@@ -134,6 +140,13 @@ fn run_unix(t: &mut Ctx) {
         &[&l1, &st(t, "r7"), &tl],
     );
     t.check(
+        "relaunch: a tab that never talked (r9: nothing saved, no resume line printed): kit open … --resume typed all the same (it opens a new conversation), the try ok",
+        exits(&l1, "r9") == 1
+            && l1.lines().any(|x| x.starts_with("send --force r9 ") && x.ends_with(&format!("--resume {}", sid("r9"))))
+            && st(t, "r9").split('\t').nth(5) == Some("ok"),
+        &[&l1, &st(t, "r9")],
+    );
+    t.check(
         "relaunch: another machine's tab (home/t6) and a Codex (r8, the Kit mod's) never asked",
         !l1.contains("home/t6") && !l1.contains("r8"),
         &[&l1],
@@ -148,10 +161,11 @@ fn run_unix(t: &mut Ctx) {
             && json(&sj, "relaunch.0.since") != "null"
             && json(&sj, "relaunch.1.why").contains("背景 shell")
             && json(&sj, "relaunch.6.last.result") == "fail"
-            && json(&sj, "relaunch.7.address") == "home/t6"
-            && json(&sj, "relaunch.7.tool") == "claude"
-            && json(&sj, "relaunch.7.by").is_empty()
-            && json(&sj, "relaunch.8.tool") == "codex",
+            && json(&sj, "relaunch.7.last.result") == "ok"
+            && json(&sj, "relaunch.8.address") == "home/t6"
+            && json(&sj, "relaunch.8.tool") == "claude"
+            && json(&sj, "relaunch.8.by").is_empty()
+            && json(&sj, "relaunch.9.tool") == "codex",
         &[&sj],
     );
     // 10 minutes on, r1 waits again at its prompt (its files back): not within the hour
