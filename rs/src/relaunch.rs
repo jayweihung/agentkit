@@ -656,8 +656,8 @@ fn run(sh: &Sh, a: &[u8]) {
     // (#589) hc send may say it failed when the program quit as it was typed (home/t1d 12/18: failed 02:28:07, gone 02:28:09):
     // what counts is whether it went, watched below; not sent and still there: failed
     let sent = hc_anon(sh, &[b"send", a, b"/exit"]);
-    let t0 = Instant::now();
-    let mut entered = false;
+    let mut t0 = Instant::now();
+    let (mut entered, mut ended) = (false, false);
     loop {
         std::thread::sleep(Duration::from_millis(500));
         let g = get(sh, a);
@@ -695,6 +695,13 @@ fn run(sh: &Sh, a: &[u8]) {
             entered = true;
         }
         if t0.elapsed() > Duration::from_secs(if waits { 60 } else { 30 }) {
+            // (#601) at its limit with background work, Claude 2.1.352 takes /exit as one more message and keeps the full
+            // login (12/18: eight /exit typed, still there): once, its process is ended, the same wait then for kit open
+            if sent && lim && !ended && g.as_ref().is_some_and(|x| x.fpid == g0.fpid) {
+                end_proc(&g0.fpid);
+                (ended, t0) = (true, Instant::now());
+                continue;
+            }
             return end(&mut st, "fail", if !sent { "/exit 沒送出去" } else if waits { "打了 /exit，60 秒還沒在同一格接回" } else { "打了 /exit，30 秒還沒關掉" });
         }
     }
@@ -820,5 +827,22 @@ mod t {
         // a plain sudo claude; another tree's root-claude; its path only an argument to something else
         let plain = r(&[(1, 0, "init"), (30, 1, "sudo claude --continue"), (33, 30, "claude --continue"), (40, 1, "/bin/bash /usr/local/sbin/root-claude"), (41, 30, "less /usr/local/sbin/root-claude")]);
         assert!(!super::root_claude_in(&plain, 30) && !super::root_claude_in(&plain, 33));
+    }
+}
+
+/// end_proc PID : that program ended (unix SIGTERM: Claude keeps its conversation; Windows taskkill /F)
+fn end_proc(pid: &[u8]) {
+    let Some(n) = std::str::from_utf8(pid).ok().and_then(|x| x.trim().parse::<i32>().ok()).filter(|&n| n > 1) else { return };
+    #[cfg(unix)]
+    {
+        extern "C" {
+            fn kill(p: i32, s: i32) -> i32;
+        }
+        unsafe { kill(n, 15) };
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        let _ = std::process::Command::new("taskkill").args(["/F", "/PID", &n.to_string()]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).creation_flags(0x0800_0000).status();
     }
 }
