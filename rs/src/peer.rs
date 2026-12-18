@@ -114,7 +114,7 @@ pub fn guard(args: &[Vec<u8>]) -> Result<(), String> {
     let as_tab = AS_TAB.iter().any(|(c, subs)| w(0) == *c && subs.contains(&w(1)));
     if !bare && !as_tab {
         return Err(format!(
-            "{peer} 叫的 kit 這台不做「kit {}」：別台只能叫任務卡、題目（task、pending）、頻道的 list／show／say／reply、自己 join／leave、office say、office mine（只看）、event ci／scratch／pr／deploy／on、tab list --json／show，和 --version、status --json、self-update、不帶參數的 sync",
+            "{peer} 叫的 kit 這台不做「kit {}」：別台只能叫任務卡、題目（task、pending）、頻道的 list／show／say／reply、自己 join／leave、office say、office mine（只看）、event ci／scratch／pr／deploy／on、tab list --json／show，和 --version、api、status --json、self-update、不帶參數的 sync",
             [w(0), w(1)].join(" ").trim()
         ));
     }
