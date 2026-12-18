@@ -494,6 +494,8 @@ fn moves(d: &[u8], id: &[u8]) -> (Vec<[B; 9]>, Vec<i64>) {
 /// 刪 收回 …; 過了收卡 / 就收卡 is fine; 「…答了就收卡」 waiting ask:ID need not start with 等), and it waits for this question (ask:ID: about jay or 驗收, 等站長…, 等 jay…) or for nothing (then
 /// 驗收 in it). 「站長驗收 X 通過後：做 Y」, 「驗收後合 main」, 「等站長驗收，過了就合 main」, 「等站長驗收（過了就合 main）」,
 /// 「等站長決定要不要加手機金鑰」: something to do, or not this question, moved
+/// words of a thing to do (pure_wait)
+const DO: [&str; 14] = ["合", "推", "刪", "收回", "上線", "部署", "發", "改", "寫", "做", "跑", "送", "裝", "開"];
 fn pure_wait(t: &[u8], w: &[u8], id: &[u8]) -> bool {
     let ask = w == bb!("ask:", id);
     // (#507) accept() runs on 通過 only: for this question 「…答了：通過就收卡；要改就派 X」's 要改 half is the other answer's
@@ -507,8 +509,9 @@ fn pure_wait(t: &[u8], w: &[u8], id: &[u8]) -> bool {
         s = s.replace("：通過就收卡", "就收卡").replace("，通過就收卡", "就收卡").replace("通過就收卡", "就收卡");
         // (#492 action 141) the card's own 驗收 (accept-N, kit's name for it): the action waiting for it is that 驗收, done once
         // 通過, whatever else its words say (「驗收（accept-599）過了就收電腦這段，手機等 t56k 行動 3、5」 was moved to a new card
-        // the taker then had to close too); one with something to do after 通過 (…後…) still moved
-        if id.starts_with(b"accept-") && !s.contains('後') {
+        // the taker then had to close too); one with something to do after 通過 (…後…, or a thing to do: 合 推 部署 …, as `more`
+        // below; review 9e58653: 「等站長驗收，過了就合 main」 kept moved) still moved
+        if id.starts_with(b"accept-") && !s.contains('後') && !DO.iter().any(|x| s.contains(x)) {
             return true;
         }
         // (#423) the action that hung this question (「…掛驗收給站長（--default 通過）」): hung and answered; nothing after it
@@ -543,7 +546,7 @@ fn pure_wait(t: &[u8], w: &[u8], id: &[u8]) -> bool {
     // (#295: 「…回了就收卡（預設通過，24 小時）」 was moved) a ， in brackets is no next step; ； 就 再 there still are
     let more = ['，', '；', '就', '再'].iter().any(|&c| out.contains(c))
         || ['；', '就', '再'].iter().any(|&c| br.contains(c))
-        || ["合", "推", "刪", "收回", "上線", "部署", "發", "改", "寫", "做", "跑", "送", "裝", "開"].iter().any(|x| br.contains(x));
+        || DO.iter().any(|x| br.contains(x));
     (st("等") || close) && !has("後") && !has("：") && !has(":") && !more && if ask { has("驗收") || has(&String::from_utf8_lossy(id)) || st("等站長") || st("等jay") || st("等 jay") } else { w.is_empty() && has("驗收") }
 }
 
@@ -928,7 +931,8 @@ mod t {
         // (#492 action 141) waiting for the card's own accept-N: done, unless something comes after 通過
         for (t, w, done) in [
             ("驗收（accept-599，24 小時沒回照預設通過）過了就收電腦這段，手機等 t56k 行動 3、5", "ask:accept-599", true),
-            ("驗收通過後：合 main", "ask:accept-599", false), ("等站長驗收，過了就合 main", "ask:accept-598", false),
+            ("驗收通過後：合 main", "ask:accept-599", false), ("等站長驗收，過了就合 main", "ask:accept-599", false),
+            ("驗收通過就部署", "ask:accept-599", false), ("等驗收，通過就推 tag", "ask:accept-599", false),
         ] {
             assert_eq!(pure_wait(t.as_bytes(), w.as_bytes(), b"accept-599"), done, "{t} {w}");
         }
