@@ -399,6 +399,8 @@ impl Src {
             || !self.git_safe(&[b"-C", d, b"fetch", b"--quiet", b"--no-recurse-submodules"], Err::Null).0
             || !self.git(&[b"-C", d, b"status", b"--porcelain"], Err::Null).1.is_empty()
             || !self.git(&[b"-C", d, b"merge-base", b"--is-ancestor", b"HEAD", &def], Err::Null).0
+            // (t1h) at its tip: maybe a branch just made to work on, and nothing to update anyway
+            || self.git(&[b"-C", d, b"rev-parse", b"HEAD"], Err::Null).1 == self.git(&[b"-C", d, b"rev-parse", &def], Err::Null).1
             || !self.git(&[b"-C", d, b"checkout", b"-q", br], Err::Null).0
         {
             return false;

@@ -39,6 +39,13 @@ pub fn run(t: &mut Ctx) {
     t.w(&sw.join("rules/a.md"), "v3\n");
     t.git_commit(&sw, "v3");
     t.git(&sw, &["push", "-q", &bare.to_string_lossy(), "HEAD:main"]);
+    // a commit on it that main lacks: left where it is
+    t.git(&c, &["checkout", "-q", "-b", "side2"]);
+    t.git(&c, &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "mine"]);
+    let o = t.kit(&["sync"]);
+    let br = t.git(&c, &["rev-parse", "--abbrev-ref", "HEAD"]);
+    t.check("sync: a branch with a commit its default one lacks is not left", o.has("沒辦法更新 s") && !o.has("切回") && br.trim() == "side2", &[&o, &br]);
+    t.git(&c, &["checkout", "-q", "main"]);
     t.w(&c.join("rules/a.md"), "mine\n");
     let o = t.kit(&["sync"]);
     t.check("sync: a source with your own changes in the way says so", has_then(o.text(), "沒辦法更新 s（", "自己改過"), &[&o]);
