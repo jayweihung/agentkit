@@ -298,6 +298,9 @@ pub fn run(t: &mut Ctx) {
     a2(ke(t, &[("KIT_TAB", "m2/t9")], false, &["pending", "add", "--choice", "可以", "要你看：取代「q-new」", "--id", "q-f2", "--keep", "--no-task", "t"]));
     a2(ke(t, &[("KIT_TAB", "t7")], false, &["pending", "add", "--choice", "可以", "要你同意：裝 setup 728。同意就在 t2 那格打「728 可以」", "--id", "q-t2", "--keep", "--no-task", "t"]));
     a2(ke(t, &[("KIT_TAB", "t7")], false, &["pending", "add", "要你同意：裝 setup 728。同意就在 t2 那格打「728 可以」", "--id", "q-t2", "--keep", "--no-task", "t", "--by-hand", "root 的終端機"]));
+    // (#492 12/18 prod-readonly-245) 「那格放行」 is going to that tab too
+    let o = ke(t, &[("KIT_TAB", "t7")], false, &["pending", "add", "--choice", "同意", "要你同意：只讀查詢。同意請在 home/t2h 那格放行", "--id", "q-t3", "--keep", "--no-task", "t"]);
+    assert!(o.rc != 0 && o.text().contains("不要叫站長去某一格打字") && !rp.join("notes/pending/q-t3").exists(), "{} {}", o.rc, o.text());
     for x in ["q-sig", "q-s2", "q-s3", "q-new", "q-f2"] {
         r2.push(format!("{x} {}", rp.join("notes/pending").join(x).exists()));
     }

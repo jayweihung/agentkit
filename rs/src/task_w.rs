@@ -1152,8 +1152,8 @@ impl<'a> Run<'a> {
         if ch.is_empty() && !fyi && (!stp.is_empty() || !ck.is_empty() || starts("要你做") || starts("請你")) {
             ch.push("做好了".into());
         }
-        // (#385, jay 12/14 on sec-728「同意就在 t2 那格打」) he answers in the App: buttons, never "go type in that tab"
-        if bh.is_empty() && ["那格打", "那一格打", "那格輸入", "格子裡打", "終端機打"].iter().any(|w| has_(w)) {
+        // (#385, jay 12/14 on sec-728「同意就在 t2 那格打」; #492 12/18 prod-readonly-245「同意請在 home/t2h 那格放行」) he answers in the App: buttons, never "go type in that tab"
+        if bh.is_empty() && ["那格打", "那一格打", "那格輸入", "格子裡打", "終端機打", "那格放行", "那一格放行", "那格同意", "那格按"].iter().any(|w| has_(w)) {
             return tl("usage", "不要叫站長去某一格打字：給 --choice 讓他在 App 按（要簽章的加 --sign，App 用指紋），你的格用 --wait ask:<題名> 等他按；真的只能他手做才加 --by-hand \"為什麼\"");
         }
         let wild = |a: &str, b: &str| index_of(&text, a.as_bytes()).is_some_and(|i| index_of(&text[i + a.len()..], b.as_bytes()).is_some());
