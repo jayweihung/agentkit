@@ -1316,7 +1316,6 @@ fn fresh_if_other(tool: &str, here: &[u8], rest: &[B]) -> Vec<B> {
         }
         i += 1;
     }
-    let owner = owner_of(&f.as_ref().and_then(|f| std::fs::read(f).ok()).unwrap_or_default());
     // (#589) a --resume id no folder of Claude's has (a tab that never talked: nothing saved) ends at "No conversation found":
     // a new conversation instead, said
     let id_named = rest.iter().any(|x| x == b"-r" || x == b"--resume" || x.starts_with(b"--resume="));
@@ -1327,12 +1326,18 @@ fn fresh_if_other(tool: &str, here: &[u8], rest: &[B]) -> Vec<B> {
     };
     if id_named && f.as_ref().is_some_and(|f| !f.is_file() && f.file_name().is_some_and(uuid)) {
         let name = f.as_ref().and_then(|f| f.file_name()).map(|n| n.to_os_string()).unwrap_or_default();
-        let anywhere = std::fs::read_dir(p(&ps.claude_dir).join("projects")).map(|r| r.flatten().any(|e| e.path().join(&name).is_file())).unwrap_or(true);
-        if !anywhere {
-            put(true, "kit：要接回的 Claude 對話沒有存下來（這一格還沒講過話），改開新對話\n".as_bytes());
-            return rest.iter().zip(drop).filter(|(_, d)| !d).map(|(x, _)| x.clone()).collect();
+        if let Ok(r) = std::fs::read_dir(p(&ps.claude_dir).join("projects")) {
+            match r.flatten().map(|e| e.path().join(&name)).find(|x| x.is_file()) {
+                None => {
+                    put(true, "kit：要接回的 Claude 對話沒有存下來（這一格還沒講過話），改開新對話\n".as_bytes());
+                    return rest.iter().zip(drop).filter(|(_, d)| !d).map(|(x, _)| x.clone()).collect();
+                }
+                // saved under another folder (the tab's folder changed): its owner is the one asked about, as relaunch's resume_goes_fresh does
+                found => f = found,
+            }
         }
     }
+    let owner = owner_of(&f.as_ref().and_then(|f| std::fs::read(f).ok()).unwrap_or_default());
     match (owner, f) {
         (Some(o), Some(f)) if !now.is_empty() && o != now => {
             put(true, &cat(&["kit：要接回的 Claude 對話是另一個帳號的（之後換了登入），接回去會停在要人按的提示：改開新對話（舊的在 ".as_bytes(), &pb(&f), "）\n".as_bytes()]));
