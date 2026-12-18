@@ -557,6 +557,27 @@ fn sh(t: &mut Ctx, x: &Tk) {
             && o2.lines().any(|l| l == "還沒接上的事件：ci、pr、review（有行動在等，kit event 卻從沒收過這種）"),
         &[&l.join("\n"), &o2],
     );
+    // (#633) kit office due (the one-off timer's run): a time come woken at once, no patrol; one still to come and a second
+    // run (early, twice) do nothing
+    let yn = last_card(td) + 1;
+    let (p, fut) = (now() - 3600, now() + 3600);
+    let cy = x.card(yn);
+    t.w(&cy, format!("{p}\tnew\t\t\t定時\tweb\n{p}\ttake\tci6\tt6\t\t\n{p}\tact\tci6\tt6\t到點了\t|\n{p}\twait\tci6\tt6\ttime:{}\t1|{}\n{p}\tact\tci6\tt6\t還沒到\t|\n{p}\twait\tci6\tt6\ttime:{fut}\t2|{fut}\n", p + 600, p + 600));
+    x.log_clear();
+    t.hc_on();
+    let d1 = t.kit(&["office", "due"]);
+    let d2 = t.kit(&["office", "due", "--at", &(p + 600).to_string()]);
+    t.hc_off();
+    let l = t.hc_log();
+    let met = grep_cut(&cy, "met", &[2, 5, 6]);
+    t.check(
+        "office due (#633): a time come: met and woken there and then, no patrol; one still to come not; run again: not woken twice",
+        d1.rc == 0 && d2.rc == 0 && met == "met\t\t1|time"
+            && l.iter().filter(|x| x.contains(&format!("[#web #{yn}] 等的時間到了"))).count() == 1
+            && l.iter().any(|x| part(x, &format!("[#web #{yn}] 等的時間到了（{D}{D}:{D}{D}）→ 行動 #1：到點了")))
+            && !l.iter().any(|x| x.contains("還沒到")),
+        &[&d1, &d2, &met, &t.read(&cy), &l.join("\n")],
+    );
     // idle (kit 0.31.4): not when every action not done waits for its event (not met, not past its eta; ask:/on: with no eta too)
     let y = last_card(td) + 1;
     let p = now() - 10800;

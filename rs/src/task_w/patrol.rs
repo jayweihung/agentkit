@@ -559,6 +559,46 @@ fn far_read(r: &Run) {
     }
 }
 
+/// (#633) kit office due [--at EPOCH]: what the patrol does when a time comes, alone: a --wait time: come (met, the cell
+/// woken) and a question's --default time come (answered with it). --at: slept till then first (due_at's run). Only what is
+/// due is done, so early or twice does nothing more; the patrol still does it every round (a run lost to a restart)
+pub fn due_main(args: &[B]) -> i32 {
+    let at = match args {
+        [] => None,
+        [f, v] if f == b"--at" && !v.is_empty() && digits(v) && v.len() <= 12 => Some(n10(v)),
+        _ => {
+            put(true, "kit: 用法：kit office due [--at 時間（Unix 秒）]（巡邏自己排的）\n".as_bytes());
+            return 1;
+        }
+    };
+    let sh = Sh::new(crate::Kit::from_env().conf);
+    if let Some(d) = at.map(|a| a - sh.now()).filter(|&d| d > 0) {
+        std::thread::sleep(std::time::Duration::from_secs(d as u64 + 1));
+    }
+    pend_expire_quiet(&sh);
+    let k = crate::Kit::from_env();
+    let pt = crate::card::Patrol { idle: 7200.0, actidle: 1800.0, evs: bb!(",", crate::office::event_kinds(&k)), down: None, stall: Vec::new(), mine: false };
+    let mut r = Run::new(&sh, true, false);
+    let _ = r.here_tab();
+    timeup(&mut r, &k.task_patrol(&pt))
+}
+/// (#633) a one-off timer for a time written now (a --wait time:, a question's --default time): kit office due --at AT,
+/// detached. Not over 25 hours (the patrol has those) nor in the tests (KIT_DUE_TIMER=0: no sleeper left behind; they run
+/// kit office due themselves)
+pub(crate) fn due_at(sh: &Sh, at: i64) {
+    if env("KIT_DUE_TIMER") == b"0" || at - sh.now() > 25 * 3600 {
+        return;
+    }
+    let mut c = crate::hooks::kit_self();
+    c.args(["office", "due", "--at"]).arg(at.to_string()).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
+    c.env_remove("HC_SCOPE"); // (#589) herdr-core ends what an hc exec started when it ends
+    #[cfg(unix)]
+    std::os::unix::process::CommandExt::process_group(&mut c, 0);
+    #[cfg(windows)]
+    std::os::windows::process::CommandExt::creation_flags(&mut c, 0x0000_0008 | 0x0000_0200); // DETACHED_PROCESS, CREATE_NEW_PROCESS_GROUP
+    let _ = c.spawn();
+}
+
 pub fn patrol_main(args: &[B]) -> i32 {
     let (mut json, mut nudge, mut idle, mut here, mut moved) = (false, false, 120i64, false, B::new());
     json |= args.iter().take_while(|a| *a != b"--").any(|a| a == b"--json");

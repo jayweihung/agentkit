@@ -1411,6 +1411,9 @@ impl<'a> Run<'a> {
         if std::fs::write(&tmp, &o).is_err() || std::fs::rename(&tmp, &f).is_err() {
             return die("no-write", bb!("寫不進 ", pb(&self.pd)));
         }
+        if !auto.is_empty() {
+            patrol::due_at(&self.sh, n10(&auto)); // (#633) answered with its --default when its time comes, not at the next patrol
+        }
         if !tn.is_empty() && self.td.join(format!("{}.tsv", s(&tn))).metadata().is_ok_and(|m| m.len() > 0) {
             self.tn = tn.clone();
             self.tf = self.td.join(format!("{}.tsv", s(&tn)));
@@ -5624,6 +5627,9 @@ impl<'a> Run<'a> {
         let om = if m && !w.is_empty() { w } else { B::new() };
         let wk = bb!(self.wkind, ":", self.wkey);
         self.add_at(Some(now), b"wait", &wk, &bb!(n(k), "|", dl), None, b"")?;
+        if self.wkind == b"time" {
+            patrol::due_at(&self.sh, n10(&dl)); // (#633) woken when it comes, not at the next patrol
+        }
         if !om.is_empty() {
             self.notice(&bb!("行動 #", n(k), " 等的 ", self.wait_show(&om), " 到了，改等 ", self.wait_show(&wk)), b"")?;
         }
