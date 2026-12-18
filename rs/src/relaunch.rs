@@ -206,7 +206,13 @@ fn asks(r: &[String]) -> bool {
 /// its error state nor its background shells keep it from the restart onto another token
 pub(crate) fn limited(status: &[u8], sc: &str) -> bool {
     let r = lines(sc);
-    status == b"error" && r[r.len().saturating_sub(15)..].iter().any(|l| { let l = l.to_lowercase(); l.contains("limit") && l.contains("reset") })
+    // (30 lines: Claude's /exit menu for its background work may sit under it)
+    status == b"error" && r[r.len().saturating_sub(30)..].iter().any(|l| { let l = l.to_lowercase(); ((l.contains("hit your") && l.contains("limit")) || l.contains("limit reached")) && l.contains("reset") })
+}
+/// Claude's limit menu with the cursor on "Stop and wait for limit to reset" (its last lines)
+fn stop_wait(sc: &str) -> bool {
+    let r = lines(sc);
+    r[r.len().saturating_sub(12)..].iter().any(|l| l.starts_with("❯ 1. Stop and wait for limit to reset"))
 }
 const SHELLS: &str = "畫面下方說有背景工作在跑，不重開";
 /// why the screen S says it does not wait at an empty prompt (context.js screenWaits, questionOn), None: it does
@@ -516,6 +522,14 @@ fn run(sh: &Sh, a: &[u8]) {
     if let Some(m) = kids.iter().find_map(|c| MARKS.iter().find(|m| c.contains(*m) && !(lim && **m == "shell-snapshots"))) {
         return skip(&mut st, if *m == "shell-snapshots" { "有背景 shell 在跑（run_in_background、Monitor），不重開" } else { "在跑 setup test、install-hold swap 或 ci-heavy，不重開" });
     }
+    // (#601) at its limit Claude may ask "1. Stop and wait for limit to reset / 2. Switch to extra usage": Enter only with the
+    // cursor on 1 (2 spends money), then its empty prompt
+    let mut sc0 = sc0;
+    if lim && stop_wait(&sc0) {
+        hc_anon(sh, &[b"keys", a, b"enter"]);
+        std::thread::sleep(Duration::from_millis(1500));
+        sc0 = screen(sh, a);
+    }
     if let Some(w) = not_waiting(&sc0).filter(|w| !(*w == SHELLS && lim)) {
         return skip(&mut st, w);
     }
@@ -565,6 +579,12 @@ fn run(sh: &Sh, a: &[u8]) {
         // Claude's menu after /exit: its background work (Esc keeps it: not restarted), its feedback question (yours), else Enter
         if sent && !entered && t0.elapsed() >= Duration::from_millis(1500) && g.as_ref().is_some_and(|x| x.fpid == g0.fpid) {
             let sc = screen(sh, a);
+            // (#601) at its usage limit its background work is stuck as it is: Enter on 1. Exit and stop tasks (only under the cursor)
+            if sc.contains("Background work is running") && lim && lines(&sc).iter().any(|l| l.trim_start().starts_with("❯ 1. Exit and stop tasks")) {
+                hc_anon(sh, &[b"keys", a, b"enter"]);
+                entered = true;
+                continue;
+            }
             if sc.contains("Background work is running") {
                 hc_anon(sh, &[b"keys", a, b"esc"]);
                 return end(&mut st, "skip", "它還有背景工作：按了 Esc 留下，沒有重開");
@@ -674,6 +694,13 @@ mod t {
         let lim = "  ⎿ You've hit your weekly limit · resets Dec 23 at 2pm (Asia/Taipei)\n❯ \n  · 3 shells · ↓ to manage\n";
         assert!(limited(b"error", lim) && !limited(b"idle", lim) && !limited(b"error", "❯ \n"));
         assert!(!limited(b"error", "Autocompact is thrashing: the context refilled to the limit\n❯ \n"));
+        assert!(limited(b"error", "  Usage limit reached · limit resets 10am (Asia/Taipei)\n") && limited(b"error", "  5-hour limit reached ∙ resets 3pm\n") && !limited(b"error", "the rate limit middleware resets the counter\n"));
+        // (#601) its /exit menu for background work under the limit line: 16 lines down, still seen
+        let menu = format!("{lim}Background work is running\n The following will stop when you exit:\n{}  ❯ 1. Exit and stop tasks\n    2. Move to background and exit\n    3. Stay\n  enter to confirm · esc to cancel\n", "  shell · a\n".repeat(9));
+        assert!(limited(b"error", &menu) && super::lines(&menu).len() > 16);
+        // (#601) its limit menu: Enter only on 1, never on 2 (extra usage costs money)
+        let ask = "  Usage limit reached · limit resets 10am (Asia/Taipei)\n  ❯ 1. Stop and wait for limit to reset\n    2. Switch to extra usage\n";
+        assert!(limited(b"error", ask) && super::stop_wait(ask) && !super::stop_wait(&ask.replace("❯ 1.", "  1.").replace("  2. Switch", "❯ 2. Switch")));
         assert!(not_waiting("✻ Working… (esc to interrupt)\n❯ \n").is_some());
         assert!(not_waiting("no prompt at all\n").is_some());
         // after /exit: a permission prompt that came up meanwhile is never Entered; Claude's menu or its /exit still in the box is

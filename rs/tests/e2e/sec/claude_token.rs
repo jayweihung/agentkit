@@ -347,6 +347,8 @@ pub fn run(t: &mut Ctx) {
     let r1 = t.read(conf.join("relaunch.tsv"));
     let o1 = t.kit(&["open", "claude", "--tab", "t3"]);
     let e1 = t.read(fb.join("env"));
+    // (relaunched on slot 1 and running: kit open's own claude here exits at once)
+    t.w(conf.join("tabs/t3/tab.tsv"), format!("tool\tclaude\ndir\t/nonexistent/t3\noauth\t1\nclaude.account\t2\npid\t{}\n", sl.id()));
     t.w(fb.join("curl-2"), ans("bbbb2222", "allowed", "0.5", now + 86400));
     t.kit(&["claude-token", "check"]);
     t.w(conf.join("relaunch.tsv"), "");

@@ -21,7 +21,7 @@ case "$1 $2" in
     "machine ls") echo '{"machines": [{"name": "off", "state": "disconnected"}, {"name": "home", "state": "connected"}]}'; exit 0;;
     "get t9") echo '{"foreground": {"name": "bash"}}'; exit 0;;
     "ls --json") echo '{"terminals": [{"address": "t9", "agent": "claude", "state": "live", "status": "blocked", "turn": 0, "where": "w", "cwd": "/x"}, {"address": "home/t5", "agent": "claude", "state": "live", "status": "error", "turn": 3}]}'; exit 0;;
-    "get home/t5") echo '{"foreground": {"name": "claude"}, "msg": "You have hit your limit · resets 3am"}'; exit 0;;
+    "get home/t5") printf '%s\n' '{"foreground": {"name": "claude"}, "cwd": "C:\\Users\\x", "msg": "You have hit your limit · resets 3am"}'; exit 0;;
     "get lead1") echo '{"foreground": {"name": "claude"}, "status": "idle", "status_ms": 1796700000000}'; exit 0;;
     "get t7"|"get t8"|"get home/t77") echo '{"foreground": {"name": "claude"}}'; exit 0;;
     get*) exit 3;;

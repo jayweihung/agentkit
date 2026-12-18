@@ -151,7 +151,7 @@ impl Edit {
 
 /// prune_deny : each of these in settings.json (ED's file) whose value is [] or {}, deleted (a json_edit each)
 pub(crate) fn prune_deny(ed: &Edit) -> R<()> {
-    for p in [&b"permissions.deny"[..], b"permissions", b"hooks.SessionStart", b"hooks.UserPromptSubmit", b"hooks.Stop", b"hooks.SubagentStop", b"hooks.PreToolUse", b"hooks.PostToolUse", b"hooks", b"env"] {
+    for p in [&b"permissions.deny"[..], b"permissions", b"hooks.SessionStart", b"hooks.UserPromptSubmit", b"hooks.Stop", b"hooks.SubagentStop", b"hooks.PreToolUse", b"hooks.PostToolUse", b"hooks.StopFailure", b"hooks", b"env"] {
         let v = get_tr(&ed.f, p, b" \n");
         if v == b"[]" || v == b"{}" {
             ed.apply(&cat(&[b"del\t", p, b"\n"]))?;
