@@ -158,7 +158,7 @@ pub fn run(t: &mut Ctx) {
     t.check("a CI red no one waits for: its card 緊急", c == 6 && l6 == "緊急", &[&l6]);
 
     // (#492 action 139 ③, review 2355cc9a) who is told, with a fake hc keeping what it was asked: dev (t7, open actions on
-    // card 3), not the boss setting it (t9, one there too); a private card: its number, not its title.
+    // card 3), not the boss setting it (t9, one there too), nor root's cell (server-root, one there too); a private card: its number, not its title.
     // shortcut: the fake hc is a sh script, so not on Windows; who is told is the same code there
     if cfg!(windows) {
         return;
@@ -170,6 +170,7 @@ pub fn run(t: &mut Ctx) {
     let _ = std::fs::create_dir_all(&fh);
     t.env("FH", &fh);
     tk(t, "", false, &["act", "3", "boss 的", "--agent", "boss"]);
+    tk(t, "", false, &["act", "3", "root 的", "--agent", "server-root"]);
     let u1 = tk(t, "t9", false, &["set", "5", "level", "緊急"]);
     let u2 = tk(t, "t9", false, &["new", "秘密的事", "--private", "--level", "緊急"]);
     let lg = t.read(&fh.join("log"));
@@ -177,8 +178,8 @@ pub fn run(t: &mut Ctx) {
     let _ = std::fs::remove_file(&hc);
     t.unenv("FH");
     t.check(
-        "level 緊急 with hc: dev's tab told (#5 and its title), not the boss who set it; a private card: #7 told without its title",
-        u1.rc == 0 && u2.rc == 0 && told.len() == 2
+        "level 緊急 with hc: dev's tab told (#5 and its title), not the boss who set it, nor root's cell; a private card: #7 told without its title",
+        u1.rc == 0 && u2.rc == 0 && told.len() == 2 && !lg.contains("server-root")
             && told.iter().all(|l| l.contains(" t7 ") && !l.contains(" t9 "))
             && told[0].contains("#5 標成緊急（五）") && told[1].contains("#7 標成緊急：") && !lg.contains("秘密的事"),
         &[&u1, &u2, &lg],
