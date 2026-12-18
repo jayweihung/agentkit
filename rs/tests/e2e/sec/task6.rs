@@ -476,14 +476,18 @@ pub fn run(t: &mut Ctx) {
     let u1 = k3(t, &["task", "act", "9", &format!("審 setup 833（sha256 {fs}）"), "--agent", "t8"]);
     let u2 = both(t, "t8", &["task", "say", "9", &format!("{fs} 轉給你：setup 不歸我核，我看過沒退回什麼")]);
     let u3 = both(t, "t8", &["task", "say", "9", "c9c9c91234000000 轉給 t9 看：我沒退"]);
+    let u6 = both(t, "t8", &["task", "say", "9", &format!("{fs} 給過")]);
     let u4 = both(t, "t6", &["task", "say", "9", &format!("{fs} 給過")]);
     let u5 = both(t, "t8", &["task", "say", "9", "c9c9c91234000000 給過"]);
+    // (t2j, t10v on 0c62a46) a 轉給 line saying 「K 要改」 is still a verdict
+    let u8_ = as_(t, "KIT_TAB", "t3", &["task", "act", "9", "再送", "--wait", &format!("review:c9c9c95678{}", "0".repeat(30))]);
+    let u7 = both(t, "t8", &["task", "say", "9", "c9c9c95678000000 要改，轉給作者"]);
     t.check(
-        "a setup's sha256 (setup 833) on a qt-app card: sent to qt-app's reviewer said to be setup's; its line not kept, setup's reviewer's 給過 is; a 轉給 line no verdict (#585)",
+        "a setup's sha256 (setup 833) on a qt-app card: sent to qt-app's reviewer said to be setup's; its line not kept (給過 too), setup's reviewer's 給過 is; a 轉給 line no verdict unless 「K 要改」 (#585)",
         u1.contains("提醒：t8 不核准 setup（核准清單），setup 的審查格是") && u1.contains("記下行動")
-            && !u2.contains("記下審查") && !u3.contains("記下審查")
-            && u4.contains("記下審查：cdcdcdcd 給過") && u5.contains("記下審查：c9c9c912 給過"),
-        &[&u1, &u2, &u3, &u4, &u5],
+            && !u2.contains("記下審查") && !u3.contains("記下審查") && !u6.contains("記下審查")
+            && u4.contains("記下審查：cdcdcdcd 給過") && u5.contains("記下審查：c9c9c912 給過") && u7.contains("記下審查：c9c9c956 要改"),
+        &[&u1, &u2, &u3, &u6, &u4, &u5, &u8_, &u7],
     );
     // a root cell only gets what needs root (#385)
     let r = [k3(t, &["task", "act", "2", "看 log", "--agent", "t5"]), k3(t, &["task", "act", "2", "裝 setup 700", "--agent", "t5"]), k3(t, &["task", "act", "2", "4", "--agent", "t5"])];

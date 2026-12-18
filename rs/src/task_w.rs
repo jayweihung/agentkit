@@ -3636,8 +3636,9 @@ impl<'a> Run<'a> {
         // count only where nothing in their clause waits for or asks it (等 請 待 要 才 會 能 先 不 沒 未 before, 前 後 嗎 再 才 right after);
         // 「<sha> 給過」 or 「給過 <sha>」 said so: ok whatever else the line says (「…給過，對。不過…」); a bare 不過 is "but"
         let q = has(tx, "嗎".as_bytes()) || has(tx, "？".as_bytes()) || has(tx, b"?");
-        // (#585 action 48) a line handing the review on (轉給 轉派 改派) is no verdict unless it says 「K 給過」 (t2j's 「…轉給你…沒退」 read as 要改)
-        if ["轉給", "轉派", "改派"].iter().any(|w| has(tx, w.as_bytes())) && !explicit_ok(tx, &k) {
+        // (#585 action 48) a line handing the review on (轉給 轉派 改派) is no verdict unless it says 「K 給過」 or 「K 要改」
+        // (t2j's 「…轉給你…沒退」 read as 要改; t2j, t10v: 「K 要改，轉給作者」 still is one)
+        if ["轉給", "轉派", "改派"].iter().any(|w| has(tx, w.as_bytes())) && !explicit_ok(tx, &k) && !explicit_fail(tx, &k) {
             return (B::new(), false);
         }
         let fails = ["要改", "不給過", "審不過", "還不過", "沒過", "退", "不行", "不可以", "沒通過", "不通過", "未通過", "不能放", "先別", "別合", "不要合", "改好", "再改"];
@@ -4459,7 +4460,18 @@ impl<'a> Run<'a> {
                 }
             }
             let me = |x: &[u8]| !x.is_empty() && (x == self.htab || x == last_part(&self.htab) || (!self.hagent.is_empty() && x == self.hagent));
-            if !me(&o) && !me(&by) {
+            // (t10v on b21eed5) not a review it opened: one given to a reviewer (office.conf reviewer=, reviewer.backup=, the approvers'
+            // list for this channel or setup) or saying 審…; marking it done wakes what waits on act:#N as if the reviewer had
+            let rvw = || {
+                let mut l = vec![self.sh.office_get("reviewer"), self.sh.office_get("reviewer.backup")];
+                let t: Vec<B> = l.iter().filter_map(|x| self.atab(x)).collect();
+                l.extend(t);
+                l.extend(self.sh.approvers_of(&self.chan()));
+                l.extend(self.sh.approvers_of(b"setup"));
+                let tx = self.act_text(k);
+                tx.starts_with("審".as_bytes()) || tx.starts_with("重審".as_bytes()) || l.iter().any(|x| !x.is_empty() && self.sh.addr_here(x) == self.sh.addr_here(&o))
+            };
+            if !me(&o) && (!me(&by) || rvw()) {
                 return die("usage", bb!("別台的格只能標派給自己、或自己開的行動：行動 #", n(k), " 是 ", if o.is_empty() { "沒指定給誰".as_bytes().to_vec() } else { o }, " 的"));
             }
         }
@@ -5863,6 +5875,30 @@ fn names_setup(t: &[u8]) -> bool {
 }
 fn explicit_ok(tx: &[u8], k: &[u8]) -> bool {
     ok_shas(tx).iter().any(|w| sha_hit(k, w))
+}
+/// 「K 要改」「K：要改」: a sha of K right before 要改
+fn explicit_fail(tx: &[u8], k: &[u8]) -> bool {
+    let f = "要改".as_bytes();
+    let mut i = 0;
+    while i < tx.len() {
+        let s = i;
+        while i < tx.len() && tx[i].is_ascii_alphanumeric() {
+            i += 1;
+        }
+        if i == s {
+            i += 1;
+            continue;
+        }
+        let w = tx[s..i].to_ascii_lowercase();
+        let mut a = &tx[i..];
+        while let Some(r) = a.strip_prefix(b" ").or_else(|| a.strip_prefix(b":")).or_else(|| a.strip_prefix("：".as_bytes())) {
+            a = r;
+        }
+        if (7..=64).contains(&w.len()) && w.iter().all(u8::is_ascii_hexdigit) && sha_hit(k, &w) && a.starts_with(f) {
+            return true;
+        }
+    }
+    false
 }
 /// (#275) the shas TX says 給過 of (explicit_ok's 「<sha> 給過」 or 「給過 <sha>」), lower case, as they come
 fn ok_shas(tx: &[u8]) -> Vec<B> {

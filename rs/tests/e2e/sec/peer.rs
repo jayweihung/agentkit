@@ -160,6 +160,21 @@ pub fn run(t: &mut Ctx) {
         o1.rc == 0 && no.rc == 1 && no.has("別台的格只能標派給自己、或自己開的行動") && yes.rc == 0 && e3.text().lines().any(|l| l.contains("替範本格開的") && l.contains("做完了")),
         &[&o1, &no, &yes, &e3],
     );
+    // (t10v on b21eed5) but not a review it opened: 「審…」, or given to the reviewer (office.conf reviewer=); what waits on it stays
+    let oc = t.read(&pc.join("office.conf"));
+    t.w(&pc.join("office.conf"), &format!("{oc}reviewer=far1/t8\n"));
+    let r1 = t.kit(&["task", "act", &cn, "審 X abcdef1234567890", "--agent", "far1/t9"]);
+    let r2 = t.kit(&["task", "act", &cn, "看看這個", "--agent", "far1/t8"]);
+    let r3 = t.kit(&["task", "act", &cn, "等審完", "--agent", "far1/t9", "--wait", &format!("act:{cn}#5")]);
+    let (n5, n6) = (t.kit(&["task", "act", &cn, "5", "done", "--proof", "審完了 #5"]), t.kit(&["task", "act", &cn, "6", "done", "--proof", "看完了 #6"]));
+    let e4 = t.kit(&["task", "show", &cn]);
+    t.w(&pc.join("office.conf"), &oc);
+    t.check(
+        "HC_PEER: a review this far tab opened (審…, or given to reviewer=) not marked done by it, what waits on it not woken (t10v)",
+        r1.rc == 0 && r2.rc == 0 && r3.rc == 0 && n5.rc == 1 && n5.has("別台的格只能標派給自己、或自己開的行動") && n6.rc == 1
+            && e4.text().lines().any(|l| l.contains("審 X") && !l.contains("做完了")) && e4.text().lines().any(|l| l.contains("等審完") && l.contains("行動 5 做完") && !l.contains("到了")),
+        &[&r1, &r2, &r3, &n5, &n6, &e4],
+    );
     // (#150, t10v) ci_from=home here: event ci／deploy from far1 refused, event pr still taken; far1 listed: taken
     t.w(&pc.join("office.conf"), "machine=cards1\ntasks=cards1\nci_from=home, far9\n");
     let c1 = t.kit(&["event", "ci", &"cd".repeat(20), "ok"]);
