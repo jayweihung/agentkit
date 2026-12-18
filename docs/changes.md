@@ -6,6 +6,7 @@
 
 ## 下一版
 
+- **結論指定的那場會議（#492）**：`kit task meet N --close --meet K "結論"` 結論第 K 場（還開著才行）。以前 `--close` 只收最近開的那場，CI 某一步轉綠時，它為那一步開的會議如果後面還有別場，就一直掛著被巡邏催。
 - **別台的格不再顯示「kit 不能用」（#659）**：Mac 的 Herdr Kit 標籤要問每台 `kit api`、`kit status --json --since-hash …`，home、win-build 的 kit 把這兩個當成別台不能叫的指令擋掉，那幾台的格標籤一律紅字「kit 不能用」。現在這兩個（只讀）放行；`status` 後面再多別的旗標照舊擋。要那台的 kit 更新才好。
 - **要站長貼的指令，帶 `--by-hand` 也擋（#492）**：`kit pending add --by-hand … --step … --copy "<指令>"` 以前照樣掛上，站長得自己找終端機貼（12/19 有一題他貼到了 Windows 的 PowerShell）。現在指令一律派給那台的格在背景跑（`kit task act <卡> "跑：…" --agent <那台的格>`），要他同意就掛 `--choice` 或 `--sign` 的題；只有要他密碼的（含 `sudo`）或接到一格按提示的（`hc attach`）還能給他貼。
 - **定期規則可以每輪先清脈絡（#641）**：`kit task act N "…" --every <規則> --fresh --agent <格>`：每一輪開行動、叫醒那格之前，kit 先對它送 `/clear`，新的一輪從空的脈絡開始，上一輪讀到的別人寫的字不會留到下一輪（壓縮會把它摘要留下來）。那格正在做事不打斷、不是 Claude 的格不送，卡上各寫一行「這輪沒先清脈絡」。`kit task every N` 和 `--json` 的 `fresh` 看得到。

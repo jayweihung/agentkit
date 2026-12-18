@@ -2537,6 +2537,7 @@ impl<'a> Run<'a> {
         let (mut lst, mut lsn, mut find) = (B::new(), B::new(), B::new());
         let (mut og, mut od, mut ow, mut sm, mut cl, mut wi, mut mst, mut mop, mut mrc) = (B::new(), B::new(), B::new(), B::new(), false, B::new(), B::new(), Vec::<B>::new(), B::new());
         let mut w0 = B::new();
+        let mut mk = B::new(); // meet --close --meet K (#492): that meeting, not the newest open one
         let mut it = pre.into_iter();
         while let Some(x) = it.next() {
             if !self.dd {
@@ -2545,6 +2546,10 @@ impl<'a> Run<'a> {
                     (b"say" | b"act" | b"new" | b"set" | b"list" | b"show" | b"page" | b"meet" | b"every", b"--json") => continue,
                     (b"meet", b"--close") => {
                         cl = true;
+                        continue;
+                    }
+                    (b"meet", b"--meet") => {
+                        mk = arg(&mut it)?;
                         continue;
                     }
                     (b"meet", b"--step" | b"--option" | b"--recommend" | b"--with") | (b"goal", b"--owner" | b"--due" | b"--when") => {
@@ -2888,7 +2893,7 @@ impl<'a> Run<'a> {
                 // (a meeting's agents: "a,b," as bash reads them, its trailing commas gone)
                 let w = wi.iter().rposition(|&c| c != b',').map_or(&wi[..0], |e| &wi[..e + 1]).to_vec();
                 let w = if wi.is_empty() { wi.clone() } else { w };
-                self.meet_cmd(cl, &w, &mst, &mop, &mrc)
+                self.meet_cmd(cl, &w, &mst, &mop, &mrc, &mk)
             }
             b"mine" | b"page" => {
                 if su == b"mine" && self.np != 0 {

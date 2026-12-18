@@ -158,6 +158,10 @@ impl<'a> Run<'a> {
     // ---------- kit task meet ----------
     /// the last meeting of the card not closed yet
     fn meet_open(&self) -> Option<i64> {
+        self.meets_open().pop()
+    }
+    /// the card's meetings not closed yet, oldest first
+    fn meets_open(&self) -> Vec<i64> {
         let d = self.data();
         let (mut n, mut c) = (0i64, std::collections::HashSet::new());
         for l in lines(&d) {
@@ -168,11 +172,14 @@ impl<'a> Run<'a> {
                 c.insert(n10(fd(&f, 5)));
             }
         }
-        (1..=n).rev().find(|i| !c.contains(i))
+        (1..=n).filter(|i| !c.contains(i)).collect()
     }
-    pub(super) fn meet_cmd(&mut self, cl: bool, wi: &[u8], mst: &[u8], mop: &[B], mrc: &[u8]) -> R<()> {
+    pub(super) fn meet_cmd(&mut self, cl: bool, wi: &[u8], mst: &[u8], mop: &[B], mrc: &[u8], mk: &[u8]) -> R<()> {
         let p1 = self.p1.clone();
         self.task_n(&p1)?;
+        if !mk.is_empty() && !cl {
+            return usage();
+        }
         if !mst.is_empty() || !mop.is_empty() || !mrc.is_empty() {
             if self.np != 1 || cl || !wi.is_empty() {
                 return usage();
@@ -225,7 +232,17 @@ impl<'a> Run<'a> {
             if !wi.is_empty() {
                 return usage();
             }
-            let Some(k) = self.meet_open() else { return die("not_found", bb!("任務 #", self.tn, " 沒有開著的會議")) };
+            // (#492) --meet K: that one (app-ci concludes the meeting it opened for a step, an older one left open no longer)
+            let k = if mk.is_empty() {
+                self.meet_open()
+            } else if !digits(mk) || mk.len() > 6 {
+                return die("usage", bb!("--meet 是第幾場會議（數字）：", mk));
+            } else {
+                self.meets_open().into_iter().find(|&i| i == n10(mk))
+            };
+            let Some(k) = k else {
+                return die("not_found", if mk.is_empty() { bb!("任務 #", self.tn, " 沒有開著的會議") } else { bb!("任務 #", self.tn, " 沒有開著的會議 #", mk) });
+            };
             self.add(b"meetend", &tx, &n(k), None, b"")?;
             self.meet_unqueue(k);
             if self.meet_topic(k).as_deref() == Some("分工".as_bytes()) {

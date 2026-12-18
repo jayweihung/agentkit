@@ -382,6 +382,30 @@ fn sh(t: &mut Ctx, x: &Tk) {
             && o8.has("沒有開著的會議"),
         &[&o1, &o2, &format!("{m:?}"), &o6, &o8],
     );
+    // (#492) --close --meet K: that meeting, the newer one left open (app-ci closing the one it opened for a step)
+    let w2 = new_id(t, &["兩場會議"]);
+    tt(t, "t7", &["meet", &w2, "--with", "dev", "第一場"]);
+    tt(t, "t7", &["meet", &w2, "--with", "qa", "第二場"]);
+    let q1 = tk(t, &["meet", &w2, "--close", "--meet", "1", "收第一場"]);
+    let q2 = show(t, &w2);
+    let q3 = tk(t, &["meet", &w2, "--close", "--meet", "1", "又一次"]);
+    let q4 = tk(t, &["meet", &w2, "--close", "--meet", "x", "不是數字"]);
+    let q5 = tk(t, &["meet", &w2, "--meet", "2", "沒有 --close"]);
+    tk(t, &["meet", &w2, "--close", "收第二場"]);
+    let q6 = show(t, &w2);
+    t.check(
+        "task meet --close --meet K: meeting K concluded, the newer one still open; K closed already: not_found; not a number, without --close: refused",
+        q1.rc == 0
+            && q1.has("會議 #1 的結論：收第一場")
+            && q2.at("meets.0.conclusion").is_s("收第一場")
+            && q2.at("meets.1.conclusion").null()
+            && q3.rc != 0
+            && q3.has("沒有開著的會議 #1")
+            && q4.rc != 0
+            && q5.rc != 0
+            && q6.at("meets.1.conclusion").is_s("收第二場"),
+        &[&q1, &format!("{q2:?}"), &q3, &q4, &q5],
+    );
     tt(t, "t7", &["take", &v]);
     tt(t, "t7", &["act", &v, "先做的"]);
     tt(t, "t7", &["act", &v, "後面的", "--after", "2"]);

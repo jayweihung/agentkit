@@ -97,7 +97,7 @@ kit - 管理 AI 寫程式工具的 rule、skill、MCP 和 agent
                                     列出卡上的定期行動；stop 停掉一條（卡做完了也不再開）
   kit task meet <編號> --with agent,agent... "題目" [--json]
                                     開會：把題目送給那幾個 agent，請它們用 kit task say 回看法（1 到 6 個）
-  kit task meet <編號> --close "結論" [--json]
+  kit task meet <編號> --close [--meet 第幾場] "結論" [--json]
                                     最近一個開著的會議做結論
   kit task meet <編號> [--step 1-4] [--option "做法"]... [--recommend 第幾個] [--json]
                                     最近一個開著的會議到第幾步、主管整理的做法、建議哪個
