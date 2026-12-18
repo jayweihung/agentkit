@@ -15,13 +15,16 @@ const USE: &str = "用法：kit recommend add <https 網址> --saves \"幫它省
 /// id, status (new, take, drop), role, url, saves, license, updated, task, by, time
 const COLS: usize = 10;
 
+/// one line of words: control characters (C0, DEL, C1) and direction marks as a space, at most MAX characters (t10v)
 fn clean(x: &[u8]) -> B {
-    x.iter().map(|&c| if c < 0x20 { b' ' } else { c }).collect()
+    const MAX: usize = 500;
+    let s = String::from_utf8_lossy(x);
+    s.chars().map(|c| if c.is_control() || matches!(c, '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}') { ' ' } else { c }).take(MAX).collect::<String>().into_bytes()
 }
 
 fn read(f: &std::path::Path) -> Vec<Vec<B>> {
     let d = std::fs::read(f).unwrap_or_default();
-    lines(&d).map(|l| l.split(|&c| c == b'\t').map(|x| x.to_vec()).collect::<Vec<B>>()).filter(|r| r.len() == COLS).collect()
+    lines(&d).map(|l| l.split(|&c| c == b'\t').map(|x| x.to_vec()).collect::<Vec<B>>()).filter(|r| r.len() == COLS && !r[0].is_empty() && r[0].iter().all(u8::is_ascii_digit)).collect()
 }
 
 fn write(f: &std::path::Path, rows: &[Vec<B>]) -> bool {
@@ -53,8 +56,12 @@ pub fn main(args: &[B]) -> i32 {
     match args.first().map(|a| a.as_slice()) {
         Some(b"add") => {
             let url = args.get(1).map(|u| clean(u)).unwrap_or_default();
-            if !url.starts_with(b"https://") || url.contains(&b' ') || saves.is_empty() {
+            if !url.starts_with(b"https://") || url.len() > 300 || !url.iter().all(|&c| c.is_ascii_graphic()) || saves.is_empty() {
                 return stop(json, "usage", USE.as_bytes());
+            }
+            // shortcut: no lock, two adds at the same moment can lose one; a cap on the list, as a page could make tool-scout flood it
+            if rows.len() >= 200 && !rows.iter().any(|r| r[3] == url && r[2] == role) {
+                return stop(json, "full", "推薦清單滿了（200 筆）：先在 Agents 面板把不要的 drop 掉".as_bytes());
             }
             let by = { let t = env("KIT_TAB"); if t.is_empty() { env("HC_TERMINAL_ID") } else { t } };
             let now = sh.now().to_string().into_bytes();
@@ -112,7 +119,10 @@ pub fn main(args: &[B]) -> i32 {
                 let what = bb!("收推薦 #", r[0], " ", r[3], " 給 ", to, "：kit collect 收進來、security 看過，再 kit agent ", if r[2].is_empty() { "<角色>".as_bytes() } else { &r[2] }, " add …");
                 let t = String::from_utf8_lossy(&r[7]).into_owned();
                 let w = String::from_utf8_lossy(&what).into_owned();
-                let _ = std::process::Command::new(std::env::current_exe().unwrap_or_else(|_| "kit".into())).args(["task", "act", &t, &w, "--agent", "herdr-kit-architecture"]).status();
+                let ok = std::process::Command::new(std::env::current_exe().unwrap_or_else(|_| "kit".into())).args(["task", "act", &t, &w, "--agent", "herdr-kit-architecture"]).stdout(std::process::Stdio::null()).status().is_ok_and(|s| s.success());
+                if !ok {
+                    put(true, &bb!("kit：推薦 #", r[0], " 記成要收，但在卡 #", r[7], " 開行動沒成功：請在那張卡手動開一項\n"));
+                }
             }
             put(false, &if json { bb!("{\"id\": ", r[0], ", \"status\": ", json_s(w), "}\n") } else { bb!("kit：推薦 #", r[0], if w == b"take" { " 要收進來".as_bytes() } else { " 不要了".as_bytes() }, "\n") });
             0

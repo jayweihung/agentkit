@@ -169,9 +169,9 @@ fn recommend(t: &mut Ctx) {
     let a = t.kit(&["recommend", "add", "https://example.org/reg-cli", "--role", "qt-app", "--saves", "截圖前後\t對照", "--license", "MIT"]);
     let b = t.kit(&["recommend", "add", "https://example.org/other", "--saves", "x"]);
     let a2 = t.kit(&["recommend", "add", "https://example.org/reg-cli", "--role", "qt-app", "--saves", "新的說法"]);
-    let bad = [t.kit(&["recommend", "add", "http://example.org/x", "--saves", "x"]), t.kit(&["recommend", "add", "https://example.org/x"]), t.kit(&["recommend", "add", "https://example.org/x", "--saves", "x", "--role", "a/b"])];
+    let bad = [t.kit(&["recommend", "add", "http://example.org/x", "--saves", "x"]), t.kit(&["recommend", "add", "https://example.org/x"]), t.kit(&["recommend", "add", "https://example.org/x", "--saves", "x", "--role", "a/b"]), t.kit(&["recommend", "add", "https://example.org/\u{202e}x", "--saves", "x"]), t.kit(&["recommend", "add", &format!("https://example.org/{}", "a".repeat(300)), "--saves", "x"])];
     t.check(
-        "recommend add: #1, #2; the same url and role again keeps #1 with the newer words; not https, no --saves, a bad role -> usage",
+        "recommend add: #1, #2; the same url and role again keeps #1 with the newer words; not https, no --saves, a bad role, a url not plain ASCII or over 300 -> usage",
         a.rc == 0 && a.text() == "kit：記下推薦 #1（Agents 面板看得到）" && b.rc == 0 && b.has("#2") && a2.has("#1") && bad.iter().all(|o| o.rc == 1 && o.has("用法：kit recommend")) && t.read(&f).lines().count() == 2 && t.read(&f).lines().all(|x| x.split('\t').count() == 10),
         &[&a, &b, &a2, &bad[0], &t.read(&f)],
     );
