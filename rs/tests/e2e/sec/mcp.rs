@@ -444,6 +444,17 @@ chmod +x "$3/bin/python"
             && cj["mcpServers"]["events"]["type"].s() == "sse",
         &[&cjs],
     );
+    // (#585 action 62) oauth_port: Claude Code's fixed OAuth callback port; a port not all digits is dropped
+    t.w(&my("oa.yaml"), "type: http\nurl: https://o.example.com/mcp\noauth_port: 47621\n");
+    t.w(&my("ob.yaml"), "type: http\nurl: https://o.example.com/mcp\noauth_port: 47x\n");
+    let oe = t.kit2(&["add", "mcp", "oa"]).err + &t.kit2(&["add", "mcp", "ob"]).err;
+    let cj2 = jf(&cjp);
+    t.check(
+        "Claude: http with oauth_port gets oauth.callbackPort, a bad port none (#585)",
+        cj2["mcpServers"]["oa"] == jp(r#"{"type":"http","url":"https://o.example.com/mcp","oauth":{"callbackPort":47621}}"#)
+            && cj2["mcpServers"]["ob"] == jp(r#"{"type":"http","url":"https://o.example.com/mcp"}"#),
+        &[&t.read(&cjp), &oe],
+    );
     let om = jf(&mh.join(".omp/agent/mcp.json"));
     t.check("omp: the same JSON", om["mcpServers"]["web"]["type"].s() == "http" && om["mcpServers"]["web"]["headers"]["Authorization"].s() == "Bearer ${WEB_TOKEN}", &[]);
     let ctp = mh.join(".codex/config.toml");
