@@ -148,7 +148,7 @@ fn win(t: &mut Ctx) {
     let o = t.kit(&["list", "--json", "--dir", &d, "--pid", &me]);
     t.check("list --json --pid: no agent there", o.has("\"user\": null, \"agent\": null, \"folder\": {"), &[&o]);
     let o = t.kit(&["api"]);
-    t.check("api: one line, major.minor (1.71)", o.rc == 0 && o.text() == "1.71", &[&o]);
+    t.check("api: one line, major.minor (1.72)", o.rc == 0 && o.text() == "1.72", &[&o]);
     t.env("AGENTKIT_CONFIG", t.dir().join("noconf"));
     let o = t.kit_out(&["list", "--json"]);
     t.check(

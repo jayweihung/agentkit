@@ -73,7 +73,9 @@ pub(crate) fn give(c: &mut std::process::Command, conf: &Path, tab: Option<(&Sh,
     let root = unsafe { geteuid() } == 0;
     #[cfg(not(unix))]
     let root = false;
-    let got = if root { None } else { current(conf).and_then(|n| Some((n, read(conf, n)?))) };
+    // (a tab's own account, its file here: that one; else the one in use)
+    let own = tab.and_then(|(sh, id)| fixed(sh, id)).filter(|&n| file(conf, n).is_file());
+    let got = if root { None } else { own.or_else(|| current(conf)).and_then(|n| Some((n, read(conf, n)?))) };
     c.env_remove(ENV);
     if let Some((_, t)) = &got {
         c.env(ENV, p(t));
@@ -284,22 +286,150 @@ fn restart(sh: &Sh, n: u32, hit: &[B]) -> String {
         }
         let (tool, pid, o) = (sh.tab_get(&id, b"tool"), sh.tab_get(&id, b"pid"), sh.tab_get(&id, b"oauth"));
         let want = if o.is_empty() { hit.contains(&id) || hit.is_empty() } else { o != ns.as_bytes() };
-        if tool == b"claude" && !pid.is_empty() && crate::pending::alive(&pid) && want {
+        if tool == b"claude" && !pid.is_empty() && crate::pending::alive(&pid) && want && fixed(sh, &id).is_none() {
             rows.extend_from_slice(&cat(&[&id, b"\tclaude\t", format!("Claude 換到第 {n} 份 token").as_bytes(), b"\t", &pid, b"\n"]));
             names.push(id);
         }
     }
+    queue(sh, rows, names, "換到另一份 Claude token")
+}
+/// ROWS (relaunch.tsv's, of the tabs NAMES) queued: the patrol restarts each when idle (relaunch=ask: a question first); what is said
+fn queue(sh: &Sh, rows: B, mut names: Vec<B>, why: &str) -> String {
     if names.is_empty() {
         return "沒有開著的格要重開".into();
     }
     names.sort();
     let l = names.join("、".as_bytes());
     if sh.office_get("relaunch") == b"ask" {
-        crate::sync_hooks::pending_ask(b"relaunch", &cat(&["要你同意：重開 ".as_bytes(), &l, "，換到另一份 Claude token".as_bytes()]));
+        crate::sync_hooks::pending_ask(b"relaunch", &cat(&["要你同意：重開 ".as_bytes(), &l, format!("，{why}").as_bytes()]));
         return format!("重開 {} 要你同意（kit pending）", String::from_utf8_lossy(&l));
     }
     crate::addrm::relaunch_put(&sh.conf.join("relaunch.tsv"), &rows);
     format!("排了重開 {}（閒著才重開，接回同一個對話）", String::from_utf8_lossy(&l))
+}
+
+/// a tab's own account (tab.tsv claude.account: 1-3), none: auto (the office's one in use)
+pub(crate) fn fixed(sh: &Sh, id: &[u8]) -> Option<u32> {
+    match sh.tab_get(id, b"claude.account").as_slice() {
+        b"1" => Some(1),
+        b"2" => Some(2),
+        b"3" => Some(3),
+        _ => None,
+    }
+}
+/// a tab's own model (tab.tsv claude.model), "default" when none
+pub(crate) fn model(sh: &Sh, id: &[u8]) -> B {
+    let m = sh.tab_get(id, b"claude.model");
+    if m.is_empty() {
+        b"default".to_vec()
+    } else {
+        m
+    }
+}
+/// kit open's words for a tab's model: --model M, none for default
+pub(crate) fn model_args(sh: &Sh, id: &[u8]) -> Vec<B> {
+    let m = model(sh, id);
+    if m == b"default" {
+        vec![]
+    } else {
+        vec![b"--model".to_vec(), m]
+    }
+}
+/// kit status --json's: "claude_accounts" (each slot: here, days kept; never a token or its sha) and "claude_tabs" (each Claude
+/// tab's account, model)
+pub(crate) fn status_json(sh: &Sh) -> B {
+    let mut o = B::from(&b",\n  \"claude_accounts\": ["[..]);
+    for n in SLOTS {
+        let f = file(&sh.conf, n);
+        let days = f.metadata().and_then(|m| m.modified()).ok().and_then(|m| m.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| ((sh.now() - d.as_secs() as i64).max(0) / 86400).to_string());
+        let has = days.is_some() && read(&sh.conf, n).is_some();
+        o.extend_from_slice(format!("{}{{\"slot\": {n}, \"has\": {has}, \"days\": {}}}", if n == 1 { "" } else { ", " }, if has { days.unwrap_or_default() } else { "null".into() }).as_bytes());
+    }
+    let cur = current(&sh.conf).map_or("null".into(), |n| n.to_string());
+    o.extend_from_slice(format!("],\n  \"claude_current\": {cur},\n  \"claude_tabs\": {{").as_bytes());
+    let mut ids: Vec<B> = std::fs::read_dir(sh.conf.join("tabs")).map(|r| r.flatten().map(|e| e.file_name().into_encoded_bytes()).filter(|i| crate::agents::tab_bad(i).is_none()).collect()).unwrap_or_default();
+    ids.sort();
+    let mut first = true;
+    for id in ids {
+        if sh.tab_get(&id, b"tool") != b"claude" {
+            continue;
+        }
+        let a = fixed(sh, &id).map_or("auto".into(), |n| n.to_string());
+        o.extend_from_slice(&cat(&[if first { b"" } else { b"," }, b"\n    ", &crate::sh::json_s(&id), b": {\"account\": ", &crate::sh::json_s(a.as_bytes()), b", \"model\": ", &crate::sh::json_s(&model(sh, &id)), b"}"]));
+        first = false;
+    }
+    o.extend_from_slice(if first { b"}" } else { b"\n  }" });
+    o
+}
+const TUSE: &str = "用法：kit tab claude <分頁> [--account 1|2|3|auto] [--model opus|sonnet|default]";
+/// kit tab claude TAB [--account A] [--model M]: the tab's own account and model kept (tab.tsv, not secret/), it restarted
+/// (relaunch.tsv) when they changed; none: said as they are
+pub fn tab_main(a: &[B]) -> i32 {
+    let die = |m: &str| {
+        put(true, format!("kit: {m}\n").as_bytes());
+        2
+    };
+    let (mut id, mut acc, mut mo): (Option<&B>, Option<&B>, Option<&B>) = (None, None, None);
+    let mut i = 0;
+    while i < a.len() {
+        match a[i].as_slice() {
+            b"--account" if i + 1 < a.len() => {
+                acc = Some(&a[i + 1]);
+                i += 1;
+            }
+            b"--model" if i + 1 < a.len() => {
+                mo = Some(&a[i + 1]);
+                i += 1;
+            }
+            x if !x.starts_with(b"-") && id.is_none() => id = Some(&a[i]),
+            _ => return die(TUSE),
+        }
+        i += 1;
+    }
+    let Some(id) = id else { return die(TUSE) };
+    if let Some(m) = crate::agents::tab_bad(id) {
+        return die(&String::from_utf8_lossy(&m));
+    }
+    let k = crate::Kit::from_env();
+    let sh = Sh::new(k.conf.clone());
+    if !sh.tab_dir(id).join("tab.tsv").is_file() {
+        return die(&format!("沒有分頁 {}（kit open --tab 開過、還沒清掉的才有）", String::from_utf8_lossy(id)));
+    }
+    let (a0, m0) = (fixed(&sh, id), model(&sh, id));
+    if let Some(x) = acc {
+        match x.as_slice() {
+            b"auto" => {}
+            b"1" | b"2" | b"3" => {
+                let n = (x[0] - b'0') as u32;
+                if read(&sh.conf, n).is_none() {
+                    return die(&format!("這台沒有第 {n} 份 Claude token（先 kit claude-token setup --slot {n}；kit claude-token status 看有哪幾份）"));
+                }
+            }
+            _ => return die(TUSE),
+        }
+        sh.tab_set(id, b"claude.account", if x == b"auto" { b"" } else { x });
+    }
+    if let Some(x) = mo {
+        if !matches!(x.as_slice(), b"opus" | b"sonnet" | b"default") {
+            return die(TUSE);
+        }
+        sh.tab_set(id, b"claude.model", if x == b"default" { b"" } else { x });
+    }
+    let (a1, m1) = (fixed(&sh, id), model(&sh, id));
+    let acs = |a: Option<u32>| a.map_or_else(|| format!("auto（現在第 {} 份）", current(&sh.conf).map_or("-".into(), |n| n.to_string())), |n| format!("第 {n} 份"));
+    let mut said = format!("{}：帳號 {}、模型 {}", String::from_utf8_lossy(id), acs(a1), String::from_utf8_lossy(&m1));
+    if (a0, &m0) != (a1, &m1) {
+        let (tool, pid) = (sh.tab_get(id, b"tool"), sh.tab_get(id, b"pid"));
+        let what = format!("帳號／模型換成 {}、{}", a1.map_or("auto".into(), |n| format!("第 {n} 份")), String::from_utf8_lossy(&m1));
+        if tool == b"claude" && !pid.is_empty() && crate::pending::alive(&pid) {
+            let q = queue(&sh, cat(&[id, b"\tclaude\t", what.as_bytes(), b"\t", &pid, b"\n"]), vec![id.clone()], &what);
+            said = format!("{said}；{q}");
+        } else {
+            said = format!("{said}；下次開這格時用");
+        }
+    }
+    put(false, format!("{said}\n").as_bytes());
+    0
 }
 
 /// the patrol's (LIM: the cells it saw at Claude's usage limit, this machine's hc ls): one on the slot in use moves this machine
@@ -308,7 +438,7 @@ fn restart(sh: &Sh, n: u32, hit: &[B]) -> String {
 pub(crate) fn turn(sh: &Sh, lim: &[(B, B)]) -> Option<String> {
     let cur = current(&sh.conf)?;
     let now = sh.now();
-    let hit: Vec<B> = lim.iter().map(|x| x.0.clone()).filter(|a| crate::agents::tab_bad(a).is_none() && sh.tab_get(a, b"tool") == b"claude").collect();
+    let hit: Vec<B> = lim.iter().map(|x| x.0.clone()).filter(|a| crate::agents::tab_bad(a).is_none() && sh.tab_get(a, b"tool") == b"claude" && fixed(sh, a).is_none()).collect();
     if hit.is_empty() {
         return None;
     }

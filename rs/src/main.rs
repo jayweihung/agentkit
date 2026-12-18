@@ -227,6 +227,7 @@ fn main() {
         std::process::exit(match sub {
             b"bind" => kit_rs::agents::tab_bind_main(rest),
             b"resume" => kit_rs::agents::tab_resume_main(rest),
+            b"claude" => kit_rs::claude_token::tab_main(rest), // (#601) the tab's Claude account and model
             _ => kit_rs::agents::tab_main(sub, rest),
         }); // kit tab show, rm, keep, bind, resume (agents.rs)
     }

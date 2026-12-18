@@ -172,6 +172,37 @@ pub fn run(t: &mut Ctx) {
         o.rc == 0 && o.has("第 2 份") && cur.trim() == "2" && rl.lines().any(|l| l.starts_with("t2\tclaude\t")) && !rl.contains("sk-ant"),
         &[&o, &rl, &cur],
     );
+
+    // ---------- kit tab claude: a tab's own account and model ----------
+    let o = t.kit(&["tab", "claude", "t1", "--model", "sonnet", "--account", "1"]);
+    t.kit(&["open", "claude", "--tab", "t1"]);
+    let (ar, en) = (t.read(fb.join("args")), t.read(fb.join("env")));
+    t.check(
+        "kit tab claude --model sonnet --account 1: kit open gives Claude --model sonnet and slot 1's token though slot 2 is in use",
+        o.rc == 0 && o.has("模型 sonnet") && ar.contains("--model\nsonnet\n") && en == TOK,
+        &[&o, &ar, &en],
+    );
+    let o = t.kit(&["tab", "claude", "t1", "--account", "3"]);
+    t.check("kit tab claude --account 3 (no slot 3 here): refused, nothing changed", o.rc != 0 && o.has("沒有第 3 份") && t.read(conf.join("tabs/t1/tab.tsv")).contains("claude.account\t1"), &[&o]);
+    let o = t.kit(&["tab", "claude", "t1", "--model", "gpt"]);
+    t.check("kit tab claude --model gpt: refused", o.rc != 0 && o.has("opus|sonnet|default"), &[&o]);
+    let o = t.kit(&["tab", "claude", "t1"]);
+    t.check("kit tab claude t1: says its account and model", o.rc == 0 && o.has("t1：帳號 第 1 份、模型 sonnet"), &[&o]);
+    let o = t.kit(&["tab", "claude", "t2", "--model", "opus"]);
+    let rl = t.read(conf.join("relaunch.tsv"));
+    t.check("kit tab claude t2 --model opus (running): queued to restart, why said", o.rc == 0 && o.has("排了重開") && rl.contains("帳號／模型換成 auto、opus"), &[&o, &rl]);
+    let o = t.kit_out(&["status", "--json"]);
+    let sj = o.text();
+    t.check(
+        "kit status --json: claude_accounts (slot, has, days), claude_tabs (account, model); no token, no sha",
+        sj.contains("\"claude_accounts\": [{\"slot\": 1, \"has\": true, \"days\": 0}, {\"slot\": 2, \"has\": true, \"days\": 0}, {\"slot\": 3, \"has\": false, \"days\": null}]")
+            && sj.contains("\"claude_current\": 2")
+            && sj.contains("\"t1\": {\"account\": \"1\", \"model\": \"sonnet\"}")
+            && sj.contains("\"t2\": {\"account\": \"auto\", \"model\": \"opus\"}")
+            && !sj.contains("sk-ant") && !sj.contains(&sha8(TOK)) && !sj.contains(&sha8(TOK2)),
+        &[&o],
+    );
+    t.kit(&["tab", "claude", "t1", "--model", "default", "--account", "auto"]);
     let _ = sl.kill();
     let _ = sl.wait();
 

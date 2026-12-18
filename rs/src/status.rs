@@ -536,6 +536,11 @@ impl St {
         if self.want("channels") {
             o.extend_from_slice(&cat(&[b",\n  \"channels\": [", &self.channels(), b"]"]));
         }
+        // (#601) the Claude tokens (no token, no sha) and each Claude tab's account and model: Windows keeps none; not where
+        // kit-rs is compared with bash's bytes
+        if self.want("claude") && cfg!(unix) && env("KIT_RS_AS_BASH").is_empty() {
+            o.extend_from_slice(&crate::claude_token::status_json(&self.sh));
+        }
         if self.want("sources") {
             let (src, err) = self.yget(b"sources");
             put(true, &err);

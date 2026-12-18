@@ -12,6 +12,7 @@
 - **從沒用過的格也會照常重開（#585）**：剛開、還沒問過話的 Claude 格，輸入框裡有一行灰色的「Try "…"」示範字，重開巡邏以為有人在打字，一直不重開，角色或 MCP 的新設定換不上。現在這行當成空的輸入框。
 - **辦公室左欄的頻道和成員可以拖著排（#599）**：Herdr 辦公室左欄的頻道、頻道底下的成員，拖到另一列上就放到它前面，拖到最底下放到最後。順序存在 kit（`kit channel order <頻道> [--before <頻道>]`、`kit channel order <頻道> --member <成員> [--before <成員>]`），每台和手機看到同一個順序；沒排過的照名字接在後面。kit api 1.71。
 - **Claude 額度用完不用每格各自 /login（#601）**：`kit claude-token setup` 存一份 Claude 長期 token（站長在瀏覽器按一次同意，最多三份對三個帳號），kit 送到會開 Claude 格的別台（預設 home）；之後 kit 開的 Claude 格都用它登入。一份額度用完，巡邏換到下一份、把那些格排進重開（閒著才重開、接回同一個對話），也可以 `kit claude-token next` 手動換。`kit claude-token status` 看每份存了幾天，超過 80 天巡邏掛一題提醒換新；`revoke` 刪掉本機和別台的檔。token 只放在 `~/.config/agentkit/secret/`（只有自己讀得到），不寫進參數、紀錄、sync 或 push，Claude 的權限設定擋讀那個資料夾，hook 擋 `env`、`printenv` 這類會把整個環境印出來的指令。
+- **每一格可以選自己的 Claude 帳號和模型（#601）**：`kit tab claude <格> --account 2 --model sonnet` 讓那格固定用第 2 份 token、用 Sonnet（`--account auto` 跟著全辦公室在用的那份，`--model default` 照 Claude 自己的預設）；改了那格排進重開（閒著才重開、接回同一個對話）。`kit status --json` 多 `claude_accounts`（每份有沒有、存了幾天，不帶 token）和 `claude_tabs`（每格的帳號、模型），讓 Herdr 的右鍵選單列選項。kit api 1.72。
 - **MCP 設定改了，用到它的格也會重開（#585）**：以前 kit sync 只看角色多了或少了哪個 MCP，MCP 檔本身改了（例如加 oauth_port）格不會重開，Claude 一直用開格時的舊設定。現在檔內容變了也算，照常排進重開（閒著才重開、接回同一個對話）。
 - **kit 開的 Claude 格不再顯示「建議下一句」灰字（#585）**：灰字在畫面上跟打了字一樣，巡邏以為有人在打字，那格一直不重開。現在 kit 開 Claude 時把這個建議關掉。
 
