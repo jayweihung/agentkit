@@ -41,7 +41,7 @@ pub fn run(t: &mut Ctx) {
 
     // ---------- api, version, help, a command kit does not have ----------
     let o = t.kit(&["api"]);
-    own(t, "api", &o, o.rc == 0 && o.text() == "1.73");
+    own(t, "api", &o, o.rc == 0 && o.text() == "1.74");
     let v = t.ver();
     for w in ["version", "--version"] {
         let o = t.kit(&[w]);

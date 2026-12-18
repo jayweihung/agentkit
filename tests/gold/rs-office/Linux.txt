@@ -1111,7 +1111,7 @@ exec --on far1 --timeout 60 --env KIT_TASKS_HERE=1 --env KIT_TAB=rsm/@U@ -- kit 
 
 @@gold step.100 892
 == o
-{"kit": "@VER@", "api": "1.73", "tab": "ts1", "tool": "claude", "agent": "gerrit", "dir": "@T@/ostate/work/proj/sub", "made": 1796600000, "live": true,
+{"kit": "@VER@", "api": "1.74", "tab": "ts1", "tool": "claude", "agent": "gerrit", "dir": "@T@/ostate/work/proj/sub", "made": 1796600000, "live": true,
  "items": [
   {"kind": "skill", "name": "s1", "from": "agent", "below": "account", "restart": false},
   {"kind": "rule", "name": "security", "from": "", "below": "account", "restart": true},
@@ -1128,7 +1128,7 @@ exec --on far1 --timeout 60 --env KIT_TASKS_HERE=1 --env KIT_TAB=rsm/@U@ -- kit 
 
 @@gold step.101 612
 == o
-{"kit": "@VER@", "api": "1.73", "tab": "ts2", "tool": "codex", "agent": null, "dir": "@T@/ostate/work/old", "made": 0, "live": false,
+{"kit": "@VER@", "api": "1.74", "tab": "ts2", "tool": "codex", "agent": null, "dir": "@T@/ostate/work/old", "made": 0, "live": false,
  "items": [
   {"kind": "plugin", "name": "pg", "from": "you", "below": "folder", "restart": true},
   {"kind": "x", "name": "y", "from": "", "below": null, "restart": true}
@@ -1143,7 +1143,7 @@ exec --on far1 --timeout 60 --env KIT_TASKS_HERE=1 --env KIT_TAB=rsm/@U@ -- kit 
 
 @@gold step.102 362
 == o
-{"kit": "@VER@", "api": "1.73", "tab": "ts3", "tool": "omp", "agent": null, "dir": "/nonexistent/x", "made": 0, "live": false,
+{"kit": "@VER@", "api": "1.74", "tab": "ts3", "tool": "omp", "agent": null, "dir": "/nonexistent/x", "made": 0, "live": false,
  "items": [],
  "folder": {"dir": null, "items": []},
  "account": [{"kind": "rule", "name": "security"}, {"kind": "skill", "name": "s2"}, {"kind": "skill", "name": "s1"}, {"kind": "rule", "name": "p1"}]}

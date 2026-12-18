@@ -228,6 +228,7 @@ fn main() {
             b"bind" => kit_rs::agents::tab_bind_main(rest),
             b"resume" => kit_rs::agents::tab_resume_main(rest),
             b"claude" => kit_rs::claude_token::tab_main(rest), // (#601) the tab's Claude account and model
+            b"relaunch" => kit_rs::relaunch::tab_main(rest), // (#492) a tab restarted, --now: not waiting for its subagents or for jay to leave it
             _ => kit_rs::agents::tab_main(sub, rest),
         }); // kit tab show, rm, keep, bind, resume (agents.rs)
     }

@@ -6,6 +6,7 @@
 
 ## 下一版
 
+- **要某格現在重開（#492）**：`kit tab relaunch <格> --now` 把那格排進重開，而且不等它的子 agent 做完、不管 Herdr 視窗目前停在哪一格（站長要馬上換帳號時用）；停在提示上、輸入框有字、有背景 shell、還在忙的，照舊不動，等下一輪。不帶 `--now` 跟一般排重開一樣（閒著才重開）。`kit status --json` 的 relaunch 那一列多 `"now": true`。kit api 1.74。
 - **換帳號也記得原本的對話（#601）**：Claude 格換到另一份帳號重開時，以前 kit 改開新對話（接回別的帳號的對話，Claude 會停在「This session belongs to another account」要人按）。現在 kit 用 `--fork-session` 接回：原對話的內容都帶著，換成這個帳號的新編號接著講，舊的檔留著不動。
 - **Claude 三份帳號看得到用量，用滿才換、先用快重置的（#601）**：`kit claude-token check` 每份送一個最小請求，列出帳號（org 前 8 碼）、5 小時／7 天用量和重置時間，兩份是同一個帳號會說（換過去不會多額度）。巡邏每 15 分鐘查一次各份用量：在用的那份用到 100% 才換；換的時候、或別份的 7 天額度比在用的早一小時以上重置時，挑還有額度、7 天最早重置的那份（快重置的額度不用就浪費了），跟著全辦公室的 Claude 格排進重開；格自己指定帳號的不動。`kit claude-token status` 也列出用量；`kit claude-token use N` 直接換到第 N 份（跟著辦公室的格排進重開），`kit claude-token name N <email>` 給一份取名字（跟 /login 同一個帳號的，kit 從 Claude 的設定自己認出 email），只存在這台。`kit status --json` 的 `claude_accounts` 每份多 `name`、`five_h`、`seven_d`（`{"pct", "resets"}` 或 null）、`limited`、`seen`。token 照舊只經 curl 的標準輸入送出，不進參數。三份要都是自己的個人帳號：公司或團隊帳號不要放進輪換（換份時對話會帶到另一個帳號）。kit api 1.73。
 - **找到的工具有地方放（#615）**：工具情報員找到的工具用 `kit recommend add <網址> --saves "幫它省什麼" --role <角色> --task N` 記下（存在任務卡那台的 `recommend.tsv`），`kit recommend list --json` 列出來，Herdr 的 Agents 面板會顯示；按「收進來」（`kit recommend take N`）會在推薦它的那張卡開一項收進來的行動（kit collect、security 看過再套給角色），「不要」是 `kit recommend drop N`。

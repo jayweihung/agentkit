@@ -65,6 +65,53 @@ fn save(sh: &Sh, a: &[u8], st: &St) {
 fn lock(sh: &Sh, a: &[u8]) -> PathBuf {
     dir(sh).join(format!("{}.lock", s(a)))
 }
+/// (#492 actions 144, 145) relaunch/.now-TAB: its program's pid, a restart asked for now (kit tab relaunch TAB --now: jay, or
+/// the tab itself). Not held back by the hour, a failed try, its subagents at work or the Kit mod's "you are in that tab";
+/// a prompt, words in its box, background shells, not idle still hold it. Gone once a try starts (one try per asking)
+fn now_path(sh: &Sh, a: &[u8]) -> PathBuf {
+    dir(sh).join(format!(".now-{}", s(a)))
+}
+pub(crate) fn asked_now(sh: &Sh, a: &[u8], pid: &[u8]) -> bool {
+    !pid.is_empty() && std::fs::read(now_path(sh, a)).is_ok_and(|x| x.trim_ascii() == pid)
+}
+const TUSE: &str = "用法：kit tab relaunch <分頁> [--now]";
+/// kit tab relaunch TAB [--now]: TAB (a tab of this machine kit open started) put in relaunch.tsv, its own reason kept when
+/// listed; --now: asked for now (now_path). Who restarts it is as before (this patrol, or the Kit mod in the window)
+pub fn tab_main(a: &[B]) -> i32 {
+    let die = |m: &str| {
+        crate::sh::put(true, format!("kit: {m}\n").as_bytes());
+        1
+    };
+    let (t, now) = match a {
+        [t] => (t, false),
+        [t, f] if f == b"--now" => (t, true),
+        _ => return die(TUSE),
+    };
+    if let Some(m) = crate::agents::tab_bad(t) {
+        return die(&s(&m));
+    }
+    let sh = Sh::new(crate::Kit::from_env().conf);
+    if !sh.tab_dir(t).join("tab.tsv").is_file() {
+        return die(&format!("這台沒有 {} 這一格（kit open 開的格才排得了重開）", s(t)));
+    }
+    let (tool, pid) = (sh.tab_get(t, b"tool"), sh.tab_get(t, b"pid"));
+    if tool.is_empty() || pid.is_empty() || !crate::pending::alive(&pid) {
+        return die(&format!("{} 的程式不在了，不用重開", s(t)));
+    }
+    let f = sh.conf.join("relaunch.tsv");
+    let old = std::fs::read(&f).unwrap_or_default();
+    let had = crate::sync_files::records(&old).into_iter().find_map(|l| {
+        let x: Vec<&[u8]> = l.split(|&c| c == b'\t').collect();
+        (x.first() == Some(&t.as_slice()) && x.get(3).map(|p| p.trim_ascii()) == Some(pid.as_slice())).then(|| x.get(2).unwrap_or(&&b""[..]).to_vec())
+    });
+    let what = had.filter(|w| !w.is_empty()).unwrap_or_else(|| "kit tab relaunch 排的".as_bytes().to_vec());
+    crate::addrm::relaunch_put(&f, &cat(&[t, b"\t", &tool, b"\t", &what, b"\t", &pid, b"\n"]));
+    if now && std::fs::create_dir_all(dir(&sh)).and_then(|_| std::fs::write(now_path(&sh, t), cat(&[&pid, b"\n"]))).is_err() {
+        return die("寫不了 relaunch/ 的記號");
+    }
+    crate::sh::put(false, format!("kit：排了重開 {}{}\n", s(t), if now { "（現在：不等你離開那格、不等子 agent 做完；停在提示上、輸入框有字或有背景 shell 還是不動）" } else { "（閒著才重開）" }).as_bytes());
+    0
+}
 
 /// the patrol restarts agents here (not as bash: KIT_RS_AS_BASH, the gold sections)
 pub(crate) fn on(sh: &Sh) -> bool {
@@ -288,9 +335,10 @@ pub(crate) fn patrol(sh: &Sh) {
         }
         st.what = what;
         let role = sh.tab_get(&a, b"agent");
-        let why = if st.res == b"fail" && st.tpid == pid {
+        let urgent = asked_now(sh, &a, &pid);
+        let why = if st.res == b"fail" && st.tpid == pid && !urgent {
             Some("上次重開失敗：不自己再試，等人看")
-        } else if st.at > 0 && now - st.at < HOUR && st.res != b"doing" {
+        } else if !urgent && st.at > 0 && now - st.at < HOUR && st.res != b"doing" {
             // (doing: its run went away before it ended, no lock now: tried again)
             Some("一小時內重開過，晚點再試")
         } else {
@@ -411,7 +459,8 @@ fn run(sh: &Sh, a: &[u8]) {
     let now = sh.now();
     let Some([_, tool, _, pid]) = rows(sh).into_iter().find(|r| r[0] == a) else { return };
     let mut st = load(sh, a);
-    if !mine(sh, a, &tool) || st.pid != pid || (st.res == b"fail" && st.tpid == pid) || (st.at > 0 && now - st.at < HOUR && st.res != b"doing") {
+    let urgent = asked_now(sh, a, &pid);
+    if !mine(sh, a, &tool) || st.pid != pid || (!urgent && ((st.res == b"fail" && st.tpid == pid) || (st.at > 0 && now - st.at < HOUR && st.res != b"doing"))) {
         return;
     }
     let skip = |st: &mut St, w: &str| {
@@ -435,8 +484,8 @@ fn run(sh: &Sh, a: &[u8]) {
     if !matches!(g.status.as_slice(), b"idle" | b"done") {
         return skip(&mut st, "等它停下來");
     }
-    if g.helpers {
-        return skip(&mut st, "它的子 agent 還在做事");
+    if g.helpers && !urgent {
+        return skip(&mut st, "它的子 agent 還在做事，做完才重開（kit tab relaunch <格> --now 不等）");
     }
     if sh.root_cell(a) || sh.tab_get(a, b"agent") == b"server-root" || g.cwd.iter().any(|c| c == b"/root" || c.starts_with(b"/root/")) {
         return skip(&mut st, "root 的格不重開");
@@ -461,6 +510,7 @@ fn run(sh: &Sh, a: &[u8]) {
     // ---------- a try from here: once an hour; a failed one not again for this program ----------
     (st.at, st.tpid, st.res, st.rwhy, st.why) = (now, pid.clone(), b"doing".to_vec(), B::new(), B::new());
     save(sh, a, &st);
+    let _ = std::fs::remove_file(now_path(sh, a));
     let end = |st: &mut St, res: &str, w: &str| {
         (st.res, st.rwhy) = (res.as_bytes().to_vec(), w.as_bytes().to_vec());
         save(sh, a, st);
@@ -565,8 +615,9 @@ pub(crate) fn rows_json(sh: &Sh, rows: &[[B; 4]]) -> B {
         if !o.is_empty() {
             o.extend_from_slice(b", ");
         }
+        let urgent: &[u8] = if !old && asked_now(sh, a, pid) { b", \"now\": true" } else { b"" };
         if old || !mine(sh, a, t) {
-            o.extend_from_slice(&cat(&[b"{\"address\": ", &json_s(a), b", \"tool\": ", &json_s(t), b", \"what\": ", &json_s(w), b"}"]));
+            o.extend_from_slice(&cat(&[b"{\"address\": ", &json_s(a), b", \"tool\": ", &json_s(t), b", \"what\": ", &json_s(w), urgent, b"}"]));
             continue;
         }
         seen.push(a.clone());
@@ -575,7 +626,7 @@ pub(crate) fn rows_json(sh: &Sh, rows: &[[B; 4]]) -> B {
         let since = if same && st.since > 0 { st.since } else { at };
         o.extend_from_slice(&cat(&[
             b"{\"address\": ", &json_s(a), b", \"what\": ", &json_s(w), b", \"by\": \"patrol\", \"since\": ", since.to_string().as_bytes(),
-            b"000, \"why\": ", &nul(if same { st.why.as_slice() } else { &[] }), b", \"last\": ", &last(&st), b"}",
+            b"000, \"why\": ", &nul(if same { st.why.as_slice() } else { &[] }), b", \"last\": ", &last(&st), urgent, b"}",
         ]));
     }
     if old {
