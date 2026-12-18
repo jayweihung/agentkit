@@ -939,8 +939,8 @@ fn win(t: &mut Ctx) {
     let i = a.iter().position(|x| *x == "--settings");
     let mem = i.and_then(|i| a.get(i + 1)).and_then(|x| jv(x, "autoMemoryDirectory")).unwrap_or_default();
     t.check(
-        "tabs: Claude's memory in the tab, the JSON whole through Windows' quoting",
-        i.is_some_and(|i| i > 0) && sl(&mem) == tbs("t1/memory"),
+        "tabs: Claude's memory in the tab, no grey prompt guess (#585), the JSON whole through Windows' quoting",
+        i.is_some_and(|i| i > 0) && sl(&mem) == tbs("t1/memory") && i.and_then(|i| a.get(i + 1)).is_some_and(|x| x.contains("\"promptSuggestionEnabled\":false")),
         &[&ar, &mem],
     );
     t.check(

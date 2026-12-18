@@ -475,9 +475,9 @@ fn launch_args(tool: &str, out: &[u8], skdir: &[u8], l: &L, conf: &Path, lib: &P
             for d in l.plugins.iter().filter(|d| !d.is_empty()) {
                 la.extend([b"--plugin-dir".to_vec(), d.clone()]);
             }
-            if !l.mem.is_empty() {
-                la.extend([b"--settings".to_vec(), cat(&[b"{\"autoMemoryDirectory\":", &crate::claude::json_str(&l.mem), b"}"])]);
-            }
+            // (#585) no grey "next prompt" guess: the patrol reads it as typed words and never relaunches the tab
+            let mem = if l.mem.is_empty() { Vec::new() } else { cat(&[b",\"autoMemoryDirectory\":", &crate::claude::json_str(&l.mem)]) };
+            la.extend([b"--settings".to_vec(), cat(&[b"{\"promptSuggestionEnabled\":false", &mem, b"}"])]);
         }
         "codex" => {
             la.extend([b"-c".to_vec(), cat(&[b"developer_instructions=", &arg_toml(&if cfg!(windows) { pr.clone() } else { chomp(pr) })])]);
