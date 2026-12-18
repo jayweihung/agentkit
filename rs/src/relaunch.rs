@@ -710,6 +710,8 @@ fn run(sh: &Sh, a: &[u8]) {
     // --fork-session, #601 action 28; the SessionStart hook notes the new id as the tab's session), so the shell in front is enough
     match resume_id(&screen(sh, a)) {
         _ if crate::run::resume_goes_fresh(sh, a, &sid) => {}
+        // (#601) ended by kit (end_proc), it may print no resume line: the conversation kit read before (sid) is typed back
+        None if ended => {}
         None => return end(&mut st, "fail", "畫面上找不到它印的接回指令，沒有打"),
         Some(r) if r.as_bytes() != sid.as_slice() => return end(&mut st, "fail", "畫面上的接回指令不是原本那個對話，沒有打"),
         _ => {}

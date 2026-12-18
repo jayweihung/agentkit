@@ -7,7 +7,8 @@ use crate::ctx::{json, Ctx};
 use std::process::{Child, Command, Stdio};
 
 // an hc that logs each call and answers get / read from $HS/get-<tab>, read-<tab>; `send <tab> /exit` puts exit-get-, exit-read-
-// in their place (the agent quit: its shell back), `send --force <tab> …` res-get- (the line typed: Claude up again)
+// in their place (the agent quit: its shell back), `send --force <tab> …` res-get- (the line typed: Claude up again); once
+// the pid in dies-<tab> is gone, get puts dget-, dread- in their place (the agent ended by kit, not by /exit)
 const HC: &str = r##"#!/bin/sh
 printf '%s\n' "$*" >> "$HCLOG"
 [ "$1" = send ] && [ -n "$HC_SCOPE" ] && printf 'scoped %s\n' "$*" >> "$HCLOG"
@@ -15,7 +16,8 @@ case "$*" in *--help) echo "usage: --ttl --queue"; exit 0;; esac
 mvp() { [ -f "$HS/$1-$3" ] && mv "$HS/$1-$3" "$HS/$2-$3"; return 0; }
 case "$1" in
     ls) echo '{"terminals": []}';;
-    get) [ -f "$HS/get-$2" ] || exit 3; cat "$HS/get-$2";;
+    get) [ -f "$HS/dies-$2" ] && ! kill -0 "$(cat "$HS/dies-$2")" 2>/dev/null && { rm -f "$HS/dies-$2"; mvp dget get "$2"; mvp dread read "$2"; }
+        [ -f "$HS/get-$2" ] || exit 3; cat "$HS/get-$2";;
     read) [ -f "$HS/read-$2" ] && cat "$HS/read-$2";;
     send)
         if [ "$2" = --force ]; then mvp res-get get "$3"
@@ -399,6 +401,27 @@ fn run_unix(t: &mut Ctx) {
             && esc(&l17) == 0 && exits(&l17, "v1") == 1 && !d17.contains("背景工作清單") && !conf.join("relaunch/.view-v1").exists()
             && [&l15, &l16, &l17].iter().all(|l| !l.contains("read v2") && exits(l, "v2") == 0),
         &[&l15, &sv1, &d15, &l16, &l17, &d17, &st(t, "v1")],
+    );
+    // (#601 12/18) at its limit with background work Claude takes /exit as one more message: 30 s on, kit ends its process
+    // once, and with no resume line printed types back the conversation it read before
+    let wp = d.join("rl/w1.pid");
+    more.push(sp(&format!("sleep 120 & echo $! > {}; wait", wp.display())));
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    let w = t.read(&wp).trim().parse::<u32>().unwrap();
+    t.w(&conf.join("tabs/w1/tab.tsv"), format!("tool\tclaude\ndir\t/nonexistent/w1\nsession\t{}\npid\t{w}\n", sid("r1")));
+    t.w(&conf.join(format!("ctx/claude-{w}.json")), format!("{{\"session\": \"{}\", \"cwd\": \"/nonexistent/w1\"}}", sid("r1")));
+    t.w(hs.join("get-w1"), get("error", w, "claude", "/x"));
+    t.w(hs.join("read-w1"), "⏺ 好了\n  ⎿  You've hit your weekly limit · resets Dec 23 at 2pm (Asia/Taipei)\n\n❯ /exit\n────────\n❯ \n────────\n");
+    t.w(hs.join("dies-w1"), w.to_string());
+    t.w(hs.join("dget-w1"), get("idle", w, "zsh", "/x"));
+    t.w(hs.join("dread-w1"), "jay@hm ~ % \n");
+    t.w(hs.join("res-get-w1"), get("idle", w + 100000, "claude", "/x"));
+    t.w(&conf.join("relaunch.tsv"), format!("w1\tclaude\tClaude 換到第 1 份 token\t{w}\n"));
+    let (_, l18) = patrol(t, 7700);
+    t.check(
+        "relaunch: a Claude at its limit still there 30 s after /exit: its process ended once, the conversation typed back with no resume line on the screen (#601)",
+        exits(&l18, "w1") == 1 && !hs.join("dies-w1").exists() && typed(&l18, "w1") == 1 && st(t, "w1").split('\t').nth(5) == Some("ok"),
+        &[&l18, &st(t, "w1")],
     );
     for mut k in more {
         let _ = k.kill();
