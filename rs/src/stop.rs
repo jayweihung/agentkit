@@ -562,8 +562,6 @@ fn said_kind(m: &[u8], ids: &[B]) -> Option<bool> {
     let has = |x: &[u8], t: &str| index_of(x, t.as_bytes());
     let cues: &[&str] = &["等你", "要你", "請你", "你要", "你按", "你決定", "你簽"];
     let cues = if ["不用你處理", "不用你做", "不需要你"].iter().any(|t| has(m, t).is_some()) { &cues[..3] } else { cues };
-    // (#492 12/19) 「在找我的」 said: what he has to do is already a question (maybe another tab's), as this hook asks
-    let cues: &[&str] = if has(m, "在找我的").is_some() { &[] } else { cues };
     let later = |x: &[u8]| ["到時", "之後", "以後", "排在最後"].iter().any(|t| has(x, t).is_some());
     let (mut ask, mut short) = (false, false);
     let mut seen: Vec<&[u8]> = Vec::new();
@@ -573,6 +571,10 @@ fn said_kind(m: &[u8], ids: &[B]) -> Option<bool> {
             // (#492 12/19: 「副作用你要知道」 tells him, asks nothing)
             let st = ["沒有要你", "不需要你", "不要你", "你要知道", "你要注意"].iter().fold(st.to_string(), |x, t| x.replace(t, ""));
             let st = st.as_bytes();
+            // (#492 12/19) a sentence saying 「在找我的」: that thing is a question already (maybe another tab's), as this hook asks
+            if has(st, "在找我的").is_some() {
+                continue;
+            }
             ask |= cues.iter().filter_map(|c| has(st, c)).min().is_some_and(|i| !later(&st[..i]));
         }
         let mut c: i64 = -1;
@@ -801,6 +803,7 @@ mod t {
         assert_eq!(said_kind("請你按通過，按了之後會上線。".as_bytes(), &ids), Some(false));
         assert_eq!(said_kind("有一個副作用你要知道：分類 #644 做完才恢復。".as_bytes(), &ids), None);
         assert_eq!(said_kind("它在等你登入，那題已經在「在找我的」裡。".as_bytes(), &ids), None);
+    assert_eq!(said_kind("它在等你登入，那題已經在「在找我的」裡。另外請你按通過。".as_bytes(), &ids), Some(false));
         assert_eq!(said_kind("之後會再修。你按一下通過。".as_bytes(), &ids), Some(false));
         assert_eq!(ifs_read(b"1\t/r\t\tw\tt3", 5), vec![b"1".to_vec(), b"/r".to_vec(), b"w".to_vec(), b"t3".to_vec(), B::new()]);
         assert_eq!(ifs_read(b"1\t/r\tl\tw\tt3\tx", 5)[4], b"t3\tx".to_vec());
