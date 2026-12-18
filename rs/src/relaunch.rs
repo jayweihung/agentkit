@@ -164,7 +164,10 @@ fn not_waiting(sc: &str) -> Option<&'static str> {
         return Some("停在提示上（權限、信任或問題），不重開");
     }
     let Some(i) = r.iter().rposition(|l| l.starts_with('❯')) else { return Some("畫面上看不到它的輸入框，不確定，不重開") };
-    if !r[i]['❯'.len_utf8()..].trim().is_empty() {
+    let typed = r[i]['❯'.len_utf8()..].trim();
+    // (#585) a tab that never had a turn shows Claude's grey placeholder `Try "…"` (hc gets no colours): that box is empty
+    let hint = typed.starts_with("Try \"") && typed.ends_with('"');
+    if !typed.is_empty() && !hint {
         return Some("輸入框有字或停在選項上，不重開");
     }
     // Claude's footer says its background work (N shells, background tasks)
@@ -597,6 +600,7 @@ mod t {
         let idle = "⏺ 好了\n\n────\n❯ \n────\n  Opus 5.5 · context 17%\n  ⏵⏵ auto mode on (shift+tab to cycle)\n";
         assert_eq!(not_waiting(idle), None);
         assert!(not_waiting("────\n❯ 我在打字\n────\n").is_some());
+        assert_eq!(not_waiting("────\n❯ Try \"write a test for <filepath>\"\n────\n"), None);
         assert!(not_waiting("Do you want to proceed?\n❯ 1. Yes\n  2. No\n\nEsc to cancel\n").is_some());
         assert!(not_waiting("❯ \n  · 2 shells · ↓ to manage\n").is_some());
         assert!(not_waiting("✻ Working… (esc to interrupt)\n❯ \n").is_some());
