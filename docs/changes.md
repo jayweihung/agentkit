@@ -6,7 +6,7 @@
 
 ## 下一版
 
-- **Claude 三份帳號看得到用量，用滿才換、先用快重置的（#601）**：`kit claude-token check` 每份送一個最小請求，列出帳號（org 前 8 碼）、5 小時／7 天用量和重置時間，兩份是同一個帳號會說（換過去不會多額度）。巡邏每 15 分鐘查一次各份用量：在用的那份用到 100% 才換；換的時候、或別份的 7 天額度比在用的早一小時以上重置時，挑還有額度、7 天最早重置的那份（快重置的額度不用就浪費了），跟著全辦公室的 Claude 格排進重開；格自己指定帳號的不動。`kit claude-token status` 也列出用量；`kit claude-token name N <email>` 給一份取名字（跟 /login 同一個帳號的，kit 從 Claude 的設定自己認出 email），只存在這台。`kit status --json` 的 `claude_accounts` 每份多 `name`、`five_h`、`seven_d`（`{"pct", "resets"}` 或 null）、`limited`、`seen`。token 照舊只經 curl 的標準輸入送出，不進參數。kit api 1.73。
+- **Claude 三份帳號看得到用量，用滿才換、先用快重置的（#601）**：`kit claude-token check` 每份送一個最小請求，列出帳號（org 前 8 碼）、5 小時／7 天用量和重置時間，兩份是同一個帳號會說（換過去不會多額度）。巡邏每 15 分鐘查一次各份用量：在用的那份用到 100% 才換；換的時候、或別份的 7 天額度比在用的早一小時以上重置時，挑還有額度、7 天最早重置的那份（快重置的額度不用就浪費了），跟著全辦公室的 Claude 格排進重開；格自己指定帳號的不動。`kit claude-token status` 也列出用量；`kit claude-token use N` 直接換到第 N 份（跟著辦公室的格排進重開），`kit claude-token name N <email>` 給一份取名字（跟 /login 同一個帳號的，kit 從 Claude 的設定自己認出 email），只存在這台。`kit status --json` 的 `claude_accounts` 每份多 `name`、`five_h`、`seven_d`（`{"pct", "resets"}` 或 null）、`limited`、`seen`。token 照舊只經 curl 的標準輸入送出，不進參數。kit api 1.73。
 - **找到的工具有地方放（#615）**：工具情報員找到的工具用 `kit recommend add <網址> --saves "幫它省什麼" --role <角色> --task N` 記下（存在任務卡那台的 `recommend.tsv`），`kit recommend list --json` 列出來，Herdr 的 Agents 面板會顯示；按「收進來」（`kit recommend take N`）會在推薦它的那張卡開一項收進來的行動（kit collect、security 看過再套給角色），「不要」是 `kit recommend drop N`。
 - **按需開的角色沒開時不列在左欄（#613）**：角色檔寫 `on_demand: true`（例如 gerrit，Gerrit 面板要問時自己開），`kit agents --json` 那個 agent 的 `on_demand` 是 `true`（其他是 `false`）；Herdr 辦公室左欄在它沒開時不列出來。
 - **沒講過話、換過帳號的格也接得回來（#492）**：自動重開時，從沒講過話（沒存對話）或換了登入帳號的格，畫面上沒有原本那個對話的接回指令，以前記失敗、要人手動接回。現在照樣重開，kit 改開新對話，並說舊紀錄在哪。

@@ -193,6 +193,10 @@ pub fn run(t: &mut Ctx) {
         o.rc == 0 && o.has("第 2 份") && cur.trim() == "2" && rl.lines().any(|l| l.starts_with("t2\tclaude\t")) && !rl.contains("sk-ant"),
         &[&o, &rl, &cur],
     );
+    let o = t.kit(&["claude-token", "use", "3"]);
+    t.check("claude-token use 3 (none here): refused, the one in use kept", o.rc != 0 && o.has("沒有第 3 份") && t.read(conf.join("claude-token/current")).trim() == "2", &[&o]);
+    let o = t.kit(&["claude-token", "use", "2"]);
+    t.check("claude-token use 2: slot 2 in use, said", o.rc == 0 && o.has("用第 2 份") && t.read(conf.join("claude-token/current")).trim() == "2", &[&o]);
 
     // ---------- kit tab claude: a tab's own account and model ----------
     let o = t.kit(&["tab", "claude", "t1", "--model", "sonnet", "--account", "1"]);

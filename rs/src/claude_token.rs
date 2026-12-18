@@ -19,7 +19,7 @@ const FULL_FOR: i64 = 5 * 3600;
 const USAGE_EVERY: i64 = 15 * 60;
 /// a window this full (%) is at its limit (jay 12/18: a slot is used to 100% before it is left)
 const NEAR_FULL: f64 = 100.0;
-const USE: &str = "用法：kit claude-token setup [--slot 1|2|3] | status | check | name N <名字> | next | revoke --slot N|--all";
+const USE: &str = "用法：kit claude-token setup [--slot 1|2|3] | status | check | name N <名字> | use N | next | revoke --slot N|--all";
 
 fn file(conf: &Path, n: u32) -> PathBuf {
     conf.join("secret").join(format!("claude-oauth-{n}"))
@@ -275,6 +275,18 @@ pub fn main(a: &[B]) -> i32 {
             }
             name_set(&sh.conf, n, &v);
             say(&format!("kit：第 {n} 份叫「{v}」"));
+            0
+        }
+        Some(b"use") if a.len() == 2 => {
+            let n = match a[1] {
+                b"1" | b"2" | b"3" => (a[1][0] - b'0') as u32,
+                _ => return die("用法：kit claude-token use 1|2|3"),
+            };
+            if read(&sh.conf, n).is_none() {
+                return die(&format!("這台沒有第 {n} 份（kit claude-token status 看有哪幾份）"));
+            }
+            st_set(&sh.conf, "current", n as i64);
+            say(&format!("kit：Claude 用第 {n} 份 token；{}", restart(&sh, n, &[])));
             0
         }
         Some(b"next") if a.len() == 1 => {
