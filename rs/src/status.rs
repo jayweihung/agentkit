@@ -470,6 +470,9 @@ impl St {
     }
 
     fn build(&self, with: &[B]) -> B {
+        // patrol and mine are their own processes (seconds each: they ask every tab): start them now, all at once, and take them at the end
+        let lite = self.lite;
+        let office: Vec<_> = with.iter().map(|w| { let w = w.clone(); std::thread::spawn(move || office_json(&w, lite)) }).collect();
         let (aj, valid, appr) = self.approvals(&ksrc());
         // awk -v n=NAME '$1 == n { print $2; exit }' on the approved lines (kit.ps1's Appr-Sha)
         let approved = |n: &[u8]| -> B {
@@ -581,9 +584,9 @@ impl St {
         if self.want("compact") {
             o.extend_from_slice(&cat(&[b",\n  \"compact\": [", &self.compact(), b"]"]));
         }
-        for w in with {
+        for (w, h) in with.iter().zip(office) {
             o.extend_from_slice(&cat(&[b",\n  \"", w, b"\": "]));
-            let h = office_json(w, self.lite);
+            let h = h.join().unwrap_or_default();
             o.extend_from_slice(if h.is_empty() { b"null" } else { &h });
         }
         o.extend_from_slice(b"\n}\n");
