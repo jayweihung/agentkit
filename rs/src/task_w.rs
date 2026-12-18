@@ -1163,14 +1163,16 @@ impl<'a> Run<'a> {
         if (starts("要你做") || (told_done && ck.is_empty())) && stp.is_empty() && sy.is_empty() && pg.is_empty() && !has_("http://") && !has_("https://") {
             return tl("usage", "「要你做」、選項有「做好了」的題要寫怎麼做：每一步一個 --step（要打的加 --copy \"指令\"，要開的加 --open 網址或說明頁），或把連結寫在題目裡");
         }
-        if !fyi && bh.is_empty() && (!stp.is_empty() || !sy.is_empty() || starts("要你做")) {
+        // (#492: "…要你在 Mac 貼一行" mid-sentence passed) words telling him to paste count as a step wherever they are
+        let paste = ["貼一行", "貼上這", "貼這行", "貼到終端"].iter().any(|w| has_(w));
+        if !fyi && bh.is_empty() && (!stp.is_empty() || !sy.is_empty() || starts("要你做") || paste) {
             let mut x: Vec<String> = Vec::new();
             // #433: 「同一連結按三次」 is three steps for him, not one
             let ns: usize = if stp.is_empty() { times(&text) } else { stp.iter().map(|t| times(&t[0])).sum() };
             if ns > 2 {
                 x.push(format!("{} 步", ns));
             }
-            if !sy.is_empty() || stp.iter().any(|t| !t[1].is_empty()) {
+            if !sy.is_empty() || stp.iter().any(|t| !t[1].is_empty()) || paste {
                 x.push("要他貼指令".into());
             }
             let all = bb!(text, " ", sy, " ", stp.iter().map(|t| bb!(t.join(&b'\t'), "\n")).collect::<Vec<B>>().concat());

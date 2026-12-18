@@ -314,6 +314,13 @@ pub fn run(t: &mut Ctx) {
         h1.rc != 0 && in_order(h1.text(), &["3 步", "要他貼指令", "要他限時貼回", "--by-hand"]) && rh2 == 0 && rh3 == 0 && rh4 != 0 && gp.join("h248b").exists() && !gp.join("h248a").exists(),
         &[&h1, &rh2, &rh3, &rh4],
     );
+    let p1 = t.kit(&["pending", "add", "--no-task", "t", "--keep", "--id", "p492a", "簽 agents 檔：要你在 Mac 貼一行 kit sign，好了按做好了", "--choice", "做好了"]);
+    let rp2 = t.kit(&["pending", "add", "--no-task", "t", "--keep", "--id", "p492b", "簽 agents 檔：要你在 Mac 貼一行 kit sign", "--choice", "做好了", "--by-hand", "只有他的指紋"]).rc;
+    t.check(
+        "pending add telling him to paste a line mid-sentence (no --copy, --say or 要你做): refused as 要他貼指令; --by-hand: posted (#492)",
+        p1.rc != 0 && p1.has("要他貼指令") && !gp.join("p492a").exists() && rp2 == 0 && gp.join("p492b").exists(),
+        &[&p1, &rp2],
+    );
     let n1 = t.kit(&["pending", "add", "--no-task", "t", "--keep", "--id", "n433a", "要你做：三台授權", "--step", "同一個連結按三次", "--open", "https://example.test/ok"]);
     let rn2 = t.kit(&["pending", "add", "--no-task", "t", "--keep", "--id", "n433b", "要你做：授權", "--step", "打開連結按一次", "--open", "https://example.test/ok"]).rc;
     t.check(
