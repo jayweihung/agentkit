@@ -6,6 +6,7 @@
 
 ## 下一版
 
+- **事件卡標完最後一項就收（#633）**：CI 綠了、PR 合了的事件卡（`kit event` 開的），以前要等下一輪巡邏（最多 10 分鐘）才自動收；現在 `kit task act N K done` 標掉最後一項時當場收，卡上寫「任務 #N 自動收了：…」。巡邏照舊收漏掉的。
 - **Claude token 簽了自動接著登入（#492）**：`kit claude-token setup` 掛的 `key-claude-token-N` 簽了之後，不用再有人跑一次 setup。在終端機裡跑的會在原地等簽章（最多 30 分鐘），簽了就接著開登入頁；不在終端機（例如 agent 跑的）而在 Herdr 裡的，kit 開一個「Claude 第 N 份登入」分頁在那裡等，頁面給的代碼貼在那個分頁。已經有一個在等就不再開。
 - **要某格現在重開（#492）**：`kit tab relaunch <格> --now` 把那格排進重開，而且不等它的子 agent 做完、不管 Herdr 視窗目前停在哪一格（站長要馬上換帳號時用）；停在提示上、輸入框有字、有背景 shell、還在忙的，照舊不動，等下一輪。不帶 `--now` 跟一般排重開一樣（閒著才重開）。`kit status --json` 的 relaunch 那一列多 `"now": true`。kit api 1.74。
 - **換帳號也記得原本的對話（#601）**：Claude 格換到另一份帳號重開時，以前 kit 改開新對話（接回別的帳號的對話，Claude 會停在「This session belongs to another account」要人按）。現在 kit 用 `--fork-session` 接回：原對話的內容都帶著，換成這個帳號的新編號接著講，舊的檔留著不動。

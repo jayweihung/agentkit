@@ -241,4 +241,29 @@ pub fn run(t: &mut Ctx) {
     let ad1 = format!("{}\n{}", py(j.at("stuck")), since.div_euclid(1000) - n);
     let want = format!("行動 #1 等 home/t2 回（t1，home/t2 {hmv} 回了：一二三四五六七八九十一二三四五六七八九十一二三四五六七八九十一二三四五六七八九十…）\n-3600");
     t.check("ask:<cell> that said something on the card since: its time and first 40 characters, stuck from then (#257)", j.there() && ad1 == want, &[&ad1, &want]);
+
+    // (#633) an event card whose CI went green while an action of its own was open: that action marked done closes the card at
+    // once, not at the next patrol; the green never came (the event missed): left open, for the patrol
+    fresh(&ek);
+    sub(t, &x, &ec, &ew, true);
+    t.kit(&["event", "ci", "5555eee", "fail", "--channel", "ops"]);
+    t.kit(&["event", "ci", "6666fff", "fail", "--channel", "ops"]);
+    let k = |o: &str| o.split("記下行動 #").nth(1).map(|r| r.chars().take_while(|c| c.is_ascii_digit()).collect::<String>()).unwrap_or_default();
+    let (k1, k2) = (k(t.kit(&["task", "act", "1", "看一下 log"]).text()), k(t.kit(&["task", "act", "2", "看一下 log"]).text()));
+    let ev = ec.join("notes/tasks/events.tsv");
+    std::fs::write(&ev, rd(&ev) + &format!("{}\tci\t5555eee\tok\t\t\t\n", now())).unwrap();
+    let o1 = t.kit(&["task", "act", "1", &k1, "done", "--proof", "#1 看過 log"]);
+    let o2 = t.kit(&["task", "act", "2", &k2, "done", "--proof", "#2 看過 log"]);
+    back(t, &x);
+    let (c1, c2) = (rd(&ec.join("notes/tasks/1.tsv")), rd(&ec.join("notes/tasks/2.tsv")));
+    t.check(
+        "act K done, the event card's CI green already: closed at once (自動收), said (#633)",
+        !k1.is_empty() && o1.has("任務 #1 自動收了：CI 5555eee 綠 ") && c1.lines().any(|l| l.split('\t').nth(1) == Some("done")),
+        &[&o1, &c1],
+    );
+    t.check(
+        "act K done, no green came for that card: not closed (the patrol stays the backstop) (#633)",
+        !k2.is_empty() && !o2.has("自動收了") && !c2.lines().any(|l| l.split('\t').nth(1) == Some("done")),
+        &[&o2, &c2],
+    );
 }

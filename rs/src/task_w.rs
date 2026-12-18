@@ -4565,6 +4565,10 @@ impl<'a> Run<'a> {
             let p3 = self.p3.clone();
             self.event(&[b"act", &x, &p3, b"--note", &office_cut(&bb!("#", self.tn, " 行動 #", n(k), "：", tx), 200)], &[("QUIET", b"1")]);
         }
+        // (#633) an event card whose PR merged or CI went green while this was still open: closed now, not at the next patrol
+        if let Some(ecp) = self.event_close()? {
+            self.say(bb!("任務 #", self.tn, " 自動收了：", ecp));
+        }
         // another tab wrote it and was on this card minutes ago: told
         let d = self.data();
         let (mut c, mut w, mut tt) = (0, B::new(), std::collections::HashMap::<B, B>::new());
