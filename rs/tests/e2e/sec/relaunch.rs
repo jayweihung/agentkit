@@ -403,25 +403,26 @@ fn run_unix(t: &mut Ctx) {
         &[&l15, &sv1, &d15, &l16, &l17, &d17, &st(t, "v1")],
     );
     // (#601 12/18) at its limit with background work Claude takes /exit as one more message: 30 s on, kit ends its process
-    // once, and with no resume line printed types back the conversation it read before
-    let wp = d.join("rl/w1.pid");
+    // once, and with no resume line printed types back the conversation it read before (a tab of its own: w1's exit-get-
+    // from the #585 round is still there and would bring its shell back at /exit)
+    let wp = d.join("rl/lw1.pid");
     more.push(sp(&format!("sleep 120 & echo $! > {}; wait", wp.display())));
     std::thread::sleep(std::time::Duration::from_millis(300));
     let w = t.read(&wp).trim().parse::<u32>().unwrap();
-    t.w(&conf.join("tabs/w1/tab.tsv"), format!("tool\tclaude\ndir\t/nonexistent/w1\nsession\t{}\npid\t{w}\n", sid("r1")));
-    t.w(&conf.join(format!("ctx/claude-{w}.json")), format!("{{\"session\": \"{}\", \"cwd\": \"/nonexistent/w1\"}}", sid("r1")));
-    t.w(hs.join("get-w1"), get("error", w, "claude", "/x"));
-    t.w(hs.join("read-w1"), "⏺ 好了\n  ⎿  You've hit your weekly limit · resets Dec 23 at 2pm (Asia/Taipei)\n\n❯ /exit\n────────\n❯ \n────────\n");
-    t.w(hs.join("dies-w1"), w.to_string());
-    t.w(hs.join("dget-w1"), get("idle", w, "zsh", "/x"));
-    t.w(hs.join("dread-w1"), "jay@hm ~ % \n");
-    t.w(hs.join("res-get-w1"), get("idle", w + 100000, "claude", "/x"));
-    t.w(&conf.join("relaunch.tsv"), format!("w1\tclaude\tClaude 換到第 1 份 token\t{w}\n"));
+    t.w(&conf.join("tabs/lw1/tab.tsv"), format!("tool\tclaude\ndir\t/nonexistent/lw1\nsession\t{}\npid\t{w}\n", sid("r1")));
+    t.w(&conf.join(format!("ctx/claude-{w}.json")), format!("{{\"session\": \"{}\", \"cwd\": \"/nonexistent/lw1\"}}", sid("r1")));
+    t.w(hs.join("get-lw1"), get("error", w, "claude", "/x"));
+    t.w(hs.join("read-lw1"), "⏺ 好了\n  ⎿  You've hit your weekly limit · resets Dec 23 at 2pm (Asia/Taipei)\n\n❯ /exit\n────────\n❯ \n────────\n");
+    t.w(hs.join("dies-lw1"), w.to_string());
+    t.w(hs.join("dget-lw1"), get("idle", w, "zsh", "/x"));
+    t.w(hs.join("dread-lw1"), "jay@hm ~ % \n");
+    t.w(hs.join("res-get-lw1"), get("idle", w + 100000, "claude", "/x"));
+    t.w(&conf.join("relaunch.tsv"), format!("lw1\tclaude\tClaude 換到第 1 份 token\t{w}\n"));
     let (_, l18) = patrol(t, 7700);
     t.check(
         "relaunch: a Claude at its limit still there 30 s after /exit: its process ended once, the conversation typed back with no resume line on the screen (#601)",
-        exits(&l18, "w1") == 1 && !hs.join("dies-w1").exists() && typed(&l18, "w1") == 1 && st(t, "w1").split('\t').nth(5) == Some("ok"),
-        &[&l18, &st(t, "w1")],
+        exits(&l18, "lw1") == 1 && !hs.join("dies-lw1").exists() && typed(&l18, "lw1") == 1 && st(t, "lw1").split('\t').nth(5) == Some("ok"),
+        &[&l18, &st(t, "lw1")],
     );
     for mut k in more {
         let _ = k.kill();

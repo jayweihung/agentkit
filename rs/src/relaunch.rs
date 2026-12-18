@@ -449,10 +449,11 @@ pub(crate) fn patrol(sh: &Sh) {
         } else {
             match get(sh, &a) {
                 None => Some("讀不到這一格（hc get）"),
-                Some(_) if viewing(sh, &a) => Some(agents_back(sh, &a)),
-                Some(g) if !matches!(g.status.as_slice(), b"idle" | b"done") && !(g.status == b"error" && limited(&g.status, &screen(sh, &a))) => Some("等它停下來"),
                 Some(_) if going.len() >= AT_ONCE => Some("這台同時重開的格夠多了，等前面的接回"),
                 Some(_) if !role.is_empty() && going.iter().any(|g| sh.tab_get(g, b"agent") == role) => Some("同一個角色的另一格正在重開，等它接回"),
+                // (hc gives it no status: looked at before "等它停下來"; one at work is not read)
+                Some(g) if !matches!(g.status.as_slice(), b"working" | b"blocked") && viewing(sh, &a) => Some(agents_back(sh, &a)),
+                Some(g) if !matches!(g.status.as_slice(), b"idle" | b"done") && !(g.status == b"error" && limited(&g.status, &screen(sh, &a))) => Some("等它停下來"),
                 // (#585 12/18) looked at before it takes a place: two with words in the box took both every round, the run
                 // said so a second later and the tab a kit change was for (t2m) waited 8 rounds
                 Some(g) => {
