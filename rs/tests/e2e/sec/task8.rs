@@ -168,7 +168,7 @@ pub fn run(t: &mut Ctx) {
     let c = new_id(t, &["do 卡"]);
     t.kit(&["task", "take", &c]);
     let chk = format!("test -f '{}' || {{ echo 還沒有 flag 檔; exit 1; }}", flag.display());
-    t.kit(&["pending", "add", "--by-hand", "t", "要你做：建 flag", "--id", "do198", "--keep", "--task", &c, "--step", "到終端機貼上", "--copy", "touch flag", "--note", "建一個空檔", "--step", "看說明", "--open", "https://example.com/do.html", "--check", &chk, "--check-what", "flag 檔在不在"]);
+    t.kit(&["pending", "add", "--by-hand", "t", "要你做：建 flag", "--id", "do198", "--keep", "--task", &c, "--step", "到終端機貼上", "--copy", "sudo touch flag", "--note", "建一個空檔", "--step", "看說明", "--open", "https://example.com/do.html", "--check", &chk, "--check-what", "flag 檔在不在"]);
     t.kit(&["pending", "add", "--no-task", "t", "請你看一下", "--id", "do198b", "--keep"]);
     t.kit(&["pending", "add", "--no-task", "t", "選一個", "--id", "do198c", "--keep", "--choice", "A", "--choice", "B"]);
     let mut out = Vec::new();
@@ -210,7 +210,7 @@ pub fn run(t: &mut Ctx) {
     t.kit(&["pending", "done", "do198c"]);
     t.unenv("HC_TERMINAL_ID");
     let st = out.join("\n");
-    let want = "copy-before-step refused\ncheck-what-alone refused\ndo198 ['做好了'] [('到終端機貼上', 'touch flag', '建一個空檔', None), ('看說明', None, None, 'https://example.com/do.html')] flag 檔在不在 None\ndo198b ['做好了'] [] None None\ndo198c ['A', 'B'] [] None None\nkit: 還沒好：還沒有 flag 檔（題目留著，好了再按一次）\nrc=1\n[('fail', '還沒有 flag 檔')]\ndo198 檢查過了（flag 檔在不在）：當成你答「做好了」\ndo198\t做好了\tcheck\n[kit 檢查過了] 要你做：建 flag：做好了\n['doing']\n['doing', 'waiting']";
+    let want = "copy-before-step refused\ncheck-what-alone refused\ndo198 ['做好了'] [('到終端機貼上', 'sudo touch flag', '建一個空檔', None), ('看說明', None, None, 'https://example.com/do.html')] flag 檔在不在 None\ndo198b ['做好了'] [] None None\ndo198c ['A', 'B'] [] None None\nkit: 還沒好：還沒有 flag 檔（題目留著，好了再按一次）\nrc=1\n[('fail', '還沒有 flag 檔')]\ndo198 檢查過了（flag 檔在不在）：當成你答「做好了」\ndo198\t做好了\tcheck\n[kit 檢查過了] 要你做：建 flag：做好了\n['doing']\n['doing', 'waiting']";
     // #433: a check that exits 3 is part done: its last line the progress, check_result partial (not fail), the question stays
     t.kit(&["pending", "add", "--by-hand", "t", "--no-task", "t", "要你做：按三台", "--id", "do433", "--keep", "--step", "每台按一次", "--check", "echo 2/3 已到，再按一次給 Mac; exit 10"]);
     let o = t.kit2(&["pending", "answer", "do433", "做好了"]);

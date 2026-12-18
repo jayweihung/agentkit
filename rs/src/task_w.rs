@@ -1164,6 +1164,12 @@ impl<'a> Run<'a> {
             return tl("usage", "「要你做」、選項有「做好了」的題要寫怎麼做：每一步一個 --step（要打的加 --copy \"指令\"，要開的加 --open 網址或說明頁），或把連結寫在題目裡");
         }
         // (#492: "…要你在 Mac 貼一行" mid-sentence passed) words telling him to paste count as a step wherever they are
+        // (#492 行動 205, 12/19 sign-agents-624d: --by-hand 「金鑰只在他的 Mac」 and a line to paste; he pasted it into Windows'
+        // PowerShell) a command is what a cell on that machine runs, not his hands: only one asking his password (sudo) or
+        // taking him to a tab's prompt (hc attach, the patrol's) is his to paste
+        if !fyi && !bh.is_empty() && stp.iter().any(|t| !t[1].is_empty() && !t[1].starts_with(b"hc attach") && index_of(&t[1], b"sudo").is_none()) {
+            return tl("usage", "要貼的指令不用站長貼：派給那台的格在背景跑（kit task act <卡> \"跑：…\" --agent <那台的格>；Mac 是 mac-main），要他同意就掛 --choice 或 --sign 的題；只有要他密碼（sudo）或接到一格（hc attach）才給他貼");
+        }
         let paste = ["貼一行", "貼上這", "貼這行", "貼到終端"].iter().any(|w| has_(w));
         if !fyi && bh.is_empty() && (!stp.is_empty() || !sy.is_empty() || starts("要你做") || paste) {
             let mut x: Vec<String> = Vec::new();

@@ -316,10 +316,15 @@ pub fn run(t: &mut Ctx) {
     );
     let p1 = t.kit(&["pending", "add", "--no-task", "t", "--keep", "--id", "p492a", "簽 agents 檔：要你在 Mac 貼一行 kit sign，好了按做好了", "--choice", "做好了", "--step", "開這個網址", "--open", "https://example.test/ok"]);
     let rp2 = t.kit(&["pending", "add", "--no-task", "t", "--keep", "--id", "p492b", "簽 agents 檔：要你在 Mac 貼一行 kit sign", "--choice", "做好了", "--step", "開這個網址", "--open", "https://example.test/ok", "--by-hand", "只有他的指紋"]).rc;
+    // (#492 行動 205) --by-hand does not make a command his to paste: a cell on that machine runs it; his password (sudo) or a tab's prompt (hc attach): his
+    let p3 = t.kit(&["pending", "add", "--no-task", "t", "--keep", "--id", "p492c", "簽 agents 檔", "--by-hand", "金鑰只在他的 Mac", "--step", "在 Mac 貼上這行", "--copy", "scripts/sign.sh && git push"]);
+    let rp4 = t.kit(&["pending", "add", "--no-task", "t", "--keep", "--id", "p492d", "裝更新", "--by-hand", "要他的管理員密碼", "--step", "在 Mac 貼上這行", "--copy", "sudo softwareupdate -i -a"]).rc;
+    let rp5 = t.kit(&["pending", "add", "--no-task", "t", "--keep", "--id", "p492e", "那格停在提示", "--by-hand", "選哪個只能他", "--step", "貼上這行接到那一格", "--copy", "hc attach t9"]).rc;
     t.check(
-        "pending add telling him to paste a line mid-sentence (no --copy, --say or 要你做): refused as 要他貼指令; --by-hand: posted (#492)",
-        p1.rc != 0 && p1.has("要他貼指令") && !gp.join("p492a").exists() && rp2 == 0 && gp.join("p492b").exists(),
-        &[&p1, &rp2],
+        "pending add telling him to paste a line mid-sentence (no --copy, --say or 要你做): refused as 要他貼指令; --by-hand: posted; --by-hand and a --copy a cell could run: refused, says send it to that machine's cell; sudo or hc attach: posted (#492)",
+        p1.rc != 0 && p1.has("要他貼指令") && !gp.join("p492a").exists() && rp2 == 0 && gp.join("p492b").exists()
+            && p3.rc != 0 && p3.has("派給那台的格") && !gp.join("p492c").exists() && rp4 == 0 && rp5 == 0,
+        &[&p1, &rp2, &p3, &rp4, &rp5],
     );
     let dc = new_id(t, &["決定卡"]);
     t.kit(&["task", "say", &dc, "--decision", "後端不再自己叫 Claude，交給頻道的格"]);
