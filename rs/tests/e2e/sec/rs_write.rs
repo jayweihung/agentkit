@@ -1122,8 +1122,8 @@ pub fn run(t: &mut Ctx) {
     let lcn = lc.strip_prefix("t8\t").map(|x| x.trim().to_string()).unwrap_or_default();
     let lct = rd(&p.join(format!("notes/tasks/{lcn}.tsv")));
     t.check(
-        "#648: a tab at its usage limit holding a card's action up (t8, card 24): one card 「t8 限流」 naming #24 (暫停派工), listed in notes/stuck/limit-cards",
-        !lcn.is_empty() && lc.lines().count() == 1 && grep(&lct, "t8 限流：停在 Claude 用量上限，#24 的行動等它（暫停派工）"),
+        "#648: a tab at its usage limit holding a card's action up (t8, card 24): one card 「t8 限流」 naming #24 and the other cards its actions are on (暫停派工), listed in notes/stuck/limit-cards",
+        !lcn.is_empty() && lc.lines().count() == 1 && grep(&lct, "t8 限流：停在 Claude 用量上限，#24 #9 #5 #3 #1 的行動等它（暫停派工）"),
         &[&lc, &lct],
     );
     let wa = exec(&rs, &["task", "act", "24", "再做一件", "--agent", "t8"], &files, &pe, None).all();

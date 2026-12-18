@@ -1270,7 +1270,7 @@ fn limit_cards(r: &mut Run, held: &[(B, Vec<B>)]) {
         let (t, c) = match l.iter().position(|&c| c == b'\t') { Some(i) => (&l[..i], &l[i + 1..]), None => continue };
         if held.iter().any(|x| x.0 == t) {
             nw.extend_from_slice(&bb!(t, "\t", c, "\n"));
-        } else if r.kit_sub(&[b"task", b"done", c, b"--proof", &bb!("巡邏：", t, " 不在 Claude 用量上限了，派工照常")], &[("QUIET", b"1")], false, true) != 0 {
+        } else if r.kit_sub(&[b"task", b"done", c, b"--proof", &bb!("巡邏：", t, " 不在 Claude 用量上限了，派工照常")], &[("QUIET", b"1"), ("KIT_AUTODONE", b"1")], false, true) != 0 {
             nw.extend_from_slice(&bb!(t, "\t", c, "\n")); // (not closed: tried again next round)
         }
     }
