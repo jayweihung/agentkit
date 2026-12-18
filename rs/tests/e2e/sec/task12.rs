@@ -745,6 +745,38 @@ pub fn run(t: &mut Ctx) {
         let _ = std::fs::rename(&real, &cf);
         t.check("#437: office.conf a link: left a link, the supervisor told once in two patrols", told == 1 && still, &[&q1, &q2, &sq]);
     }
+    // (#633) a tab's Claude starting (SessionStart: kit sync --hook): the actions given to the cell its agent was in go to it
+    // there and then, not at the next patrol; a tab no cell moved to: nothing
+    tab(t, "t60", "mover", "0");
+    kt(t, "t3", &["task", "act", "1", "給要搬的", "--agent", "t60"]);
+    tab(t, "t60", "mover", "999999999");
+    t.kit(&["tab", "keep"]);
+    tab(t, "t61", "mover", "0");
+    sends(t);
+    let cp = c6.join("notes").join("tasks").join("1.tsv");
+    let c0 = t.read(&cp);
+    let m0 = kt(t, "t3", &["office", "patrol", "--moved", "t3"]);
+    let c1 = t.read(&cp);
+    t.w(&c6.join("last-sync"), ""); // (no kit sync due: only the move)
+    let hk = kt(t, "t61", &["sync", "--hook"]);
+    let mut c2 = String::new();
+    for _ in 0..100 {
+        c2 = t.read(&cp);
+        if c2.contains("開格時：t60") {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    std::thread::sleep(std::time::Duration::from_millis(300)); // (its send logged)
+    let sm = sends(t);
+    t.check(
+        "#633: a tab's Claude starting (SessionStart hook): the action given to the cell its agent was in goes to it at once (told, the card says so); kit office patrol --moved for a tab no cell moved to: the card as it was",
+        m0.rc == 0 && c1 == c0 && hk.rc == 0
+            && c2.contains("開格時：t60 不在了，同一個 agent 現在在 t61：行動 #")
+            && c2.lines().any(|l| l.split('\t').nth(1) == Some("give") && l.ends_with("|t61"))
+            && to(&sm, "t61", "改給你"),
+        &[&m0, &hk, &c2, &sm],
+    );
     let o7 = kt(t, "t30", &["task", "say", "1", "給遠端舊格", "--to", "far/t1h"]);
     let s7 = sends(t);
     let far = t.read(&c6.join("tabs/.far"));

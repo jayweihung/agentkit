@@ -225,11 +225,33 @@ pub fn hook_main() -> i32 {
     let stamp = k.conf.join("last-sync");
     let due = k.conf.join("machine.yaml").is_file() && !(stamp.is_file() && !older_10min(&stamp, k.now));
     transcript_check();
-    tab_session(&Sh::new(k.conf.clone()));
+    let sh = Sh::new(k.conf.clone());
+    tab_session(&sh);
+    moved_bg(&sh);
     if due {
         start_bg(&k);
     }
     0
+}
+
+/// (#633) a tab of an agent kit opened, the cards here: kit office patrol --moved TAB in the background (Claude's hook does not
+/// wait for it): what the cards gave the cell its agent was in goes to this tab now, not at the next patrol
+fn moved_bg(sh: &Sh) {
+    let mut id = env("KIT_TAB");
+    if id.is_empty() {
+        id = env("HC_TERMINAL_ID");
+    }
+    if !crate::sh::valid_name(&id) || sh.tab_get(&id, b"agent").is_empty() || !sh.office_get("tasks").is_empty() {
+        return;
+    }
+    let mut c = std::process::Command::new(crate::hooks::kit_exe());
+    c.args(["office", "patrol", "--moved"]).arg(crate::sh::p(&id)).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        c.creation_flags(0x0000_0008 | 0x0000_0200); // DETACHED_PROCESS, CREATE_NEW_PROCESS_GROUP
+    }
+    let _ = c.spawn();
 }
 
 /// sync_hook's background sync: kit's lock (none: another sync is running), last-sync touched, sync.log kept short, then

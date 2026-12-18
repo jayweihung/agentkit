@@ -560,7 +560,7 @@ fn far_read(r: &Run) {
 }
 
 pub fn patrol_main(args: &[B]) -> i32 {
-    let (mut json, mut nudge, mut idle, mut here) = (false, false, 120i64, false);
+    let (mut json, mut nudge, mut idle, mut here, mut moved) = (false, false, 120i64, false, B::new());
     json |= args.iter().take_while(|a| *a != b"--").any(|a| a == b"--json");
     let pusage = |m: &[u8]| {
         put(true, &bb!("kit: ", m, "\n"));
@@ -575,6 +575,11 @@ pub fn patrol_main(args: &[B]) -> i32 {
             b"--json" => {}
             b"--nudge" => nudge = true,
             b"--here" => here = true,
+            // (#633) a tab's Claude started: the cards' actions for the cell its agent was in moved to it now (sync.rs)
+            b"--moved" if i + 1 < args.len() && valid_name(&args[i + 1]) => {
+                i += 1;
+                moved = args[i].clone();
+            }
             b"--idle" if i + 1 < args.len() => {
                 i += 1;
                 let v = &args[i];
@@ -595,6 +600,9 @@ pub fn patrol_main(args: &[B]) -> i32 {
         None => PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".config/agentkit"),
     };
     let sh = Sh::new(conf);
+    if !moved.is_empty() {
+        return cell_moved(&mut Run::new(&sh, true, false), &moved);
+    }
     if env("KIT_RS_PID").is_empty() {
         std::env::set_var("KIT_RS_PID", crate::os::parent_id().to_string()); // (Windows: kit.cmd; unix: main.rs set it)
     }
@@ -684,7 +692,7 @@ pub fn patrol_main(args: &[B]) -> i32 {
     super::metrics::goals_check(&mut mk(quiet));
     if env("KIT_RS_AS_BASH").is_empty() {
         far_read(&mk(true));
-        cell_moved(&mut mk(quiet));
+        cell_moved(&mut mk(quiet), b"");
     }
     let (lim, acct) = {
         let ls = if sh.hc_path().is_some() { chomp(crate::office::hc_ls()) } else { B::new() };
@@ -1711,8 +1719,9 @@ fn review_fallback(r: &mut Run) -> i32 {
 /// (#437) cell_moved: where the cards are, a cell (an address, a tab of kit's here) named by a card's open action, a meeting not
 /// closed or a channel's agents= that is gone: its agent in another tab now (Sh::now_tab): the actions given there (kit task act N
 /// K --agent NEW, which tells it), each card told, the channel's agents= changed (a meeting's seats read as the new tab: Sh::moved);
-/// none took over: the supervisor told at once which wait on it, once a cell (notes/stuck/cell-moved)
-fn cell_moved(r: &mut Run) -> i32 {
+/// none took over: the supervisor told at once which wait on it, once a cell (notes/stuck/cell-moved). ONLY (a tab here, #633: its
+/// Claude's SessionStart, kit office patrol --moved): only the cells whose agent is in ONLY now, none called gone, no hc get
+fn cell_moved(r: &mut Run, only: &[u8]) -> i32 {
     let sh = r.sh;
     if !sh.office_get("tasks").is_empty() || !r.hc_here() {
         return 0;
@@ -1778,6 +1787,9 @@ fn cell_moved(r: &mut Run) -> i32 {
             return None;
         }
         let nt = sh.now_tab(&a);
+        if !only.is_empty() {
+            return (nt != a && nt == only).then_some((a, nt));
+        }
         if nt != a {
             return Some((a, nt));
         }
@@ -1786,10 +1798,13 @@ fn cell_moved(r: &mut Run) -> i32 {
     }).collect();
     let sf = sh.conf.join("notes/stuck/cell-moved");
     if gone.is_empty() {
-        let _ = std::fs::remove_file(&sf); // (one back: told again if it goes again)
+        if only.is_empty() {
+            let _ = std::fs::remove_file(&sf); // (one back: told again if it goes again)
+        }
         return 0;
     }
     let seen = std::fs::read(&sf).unwrap_or_default();
+    let by: &str = if only.is_empty() { "巡邏：" } else { "開格時：" };
     let env: [(&str, &[u8]); 4] = [("QUIET", b"1"), ("KIT_TAB", b""), ("HC_TERMINAL_ID", b""), ("KIT_TAB_PARENTS", b"0")];
     let (ob, bok) = sh.boss();
     let mut kept = B::new();
@@ -1832,7 +1847,7 @@ fn cell_moved(r: &mut Run) -> i32 {
                 continue;
             }
             r.on_card(c);
-            let _ = r.add(b"notice", &bb!("巡邏：", a, " 不在了，同一個 agent 現在在 ", nt, "：", done.join("、".as_bytes()), " 改由 ", nt, " 接（#437）"), b"", Some((b"", b"")), b"");
+            let _ = r.add(b"notice", &bb!(by, a, " 不在了，同一個 agent 現在在 ", nt, "：", done.join("、".as_bytes()), " 改由 ", nt, " 接（#437）"), b"", Some((b"", b"")), b"");
             r.say(bb!("任務 #", c, "：", a, " 的 ", done.join("、".as_bytes()), " 改給 ", nt));
         }
     }
@@ -1866,6 +1881,10 @@ fn cell_moved(r: &mut Run) -> i32 {
             let _ = std::fs::remove_file(&tmp);
             r.warn("頻道成員沒改到：寫不進 office.conf".into());
         }
+    }
+    if !only.is_empty() {
+        // (only some cells looked at: the others the patrol noted kept)
+        kept = bb!(seen, lines(&kept).filter(|l| !lines(&seen).any(|x| x == *l)).map(|l| bb!(l, "\n")).collect::<Vec<B>>().concat());
     }
     if std::fs::create_dir_all(sh.conf.join("notes/stuck")).is_ok() {
         let _ = std::fs::write(&sf, kept);
