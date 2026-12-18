@@ -38,12 +38,13 @@ pub fn run(t: &mut Ctx) {
         );
         // #570: an agent file's channels (a template shown under its channels while none of its cells is open); none: []
         let tc = tp.join("agents/teacher.md");
-        t.w(&tc, "---\nname: teacher\ndescription: t\nchannels: [nook, herdr]\nmachine: home\ntitle: 英文老師\n---\nx\n");
+        t.w(&tc, "---\nname: teacher\ndescription: t\nchannels: [nook, herdr]\nmachine: home\ntitle: 英文老師\non_demand: true\n---\nx\n");
         let o = t.kit(&["agents", "--json"]);
         let jc = o.text().to_string();
         t.check(
-            "agents --json: an agent's channels",
-            jc.contains("\"tools_deny\": [], \"channels\": [\"nook\", \"herdr\"], \"machine\": \"home\", \"title\": \"英文老師\",") && jc.contains("\"tools_deny\": [\"mcp__gerrit__submit_change\"], \"channels\": [], \"machine\": \"\", \"title\": \"\","),
+            "agents --json: an agent's channels; on_demand (#613: true only when the file says so)",
+            jc.contains("\"tools_deny\": [], \"channels\": [\"nook\", \"herdr\"], \"machine\": \"home\", \"title\": \"英文老師\", \"on_demand\": true,")
+                && jc.contains("\"tools_deny\": [\"mcp__gerrit__submit_change\"], \"channels\": [], \"machine\": \"\", \"title\": \"\", \"on_demand\": false,"),
             &[&o],
         );
         let _ = std::fs::remove_file(&tc);

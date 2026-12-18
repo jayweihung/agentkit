@@ -357,13 +357,13 @@ pub fn tab_main(sub: &[u8], a: &[B]) -> i32 {
         if !out.is_empty() {
             out.push(b',');
         }
-        out.extend_from_slice(&cat(&[b"\n  {\"kind\": ", &json_s(kd), b", \"name\": ", &json_s(nm), b", \"from\": ", &json_s(from), b", \"below\": ", &tab_null(below(kd, nm)), b", \"restart\": ", if restart { b"true" } else { b"false" }, b"}"]));
+        out.extend_from_slice(&cat(&[b"\n  {\"kind\": ", &json_s(kd), b", \"name\": ", &json_s(nm), b", \"from\": ", &json_s(from), b", \"below\": ", &tab_null(below(kd, nm)), b", \"restart\": ", if restart { &b"true"[..] } else { &b"false"[..] }, b"}"]));
     }
     let made = get(b"made");
     let live = tab_alive(&d);
     let o = cat(&[
         b"{\"kit\": ", &json_s(&ver), b", \"api\": ", &json_s(&api), b", \"tab\": ", &json_s(id), b", \"tool\": ", &tab_null(&tool), b", \"agent\": ", &tab_null(&ag),
-        b", \"dir\": ", &tab_null(&dir), b", \"made\": ", if made.is_empty() { b"0" } else { &made }, b", \"live\": ", if live { b"true" } else { b"false" }, b",\n \"items\": [", &out,
+        b", \"dir\": ", &tab_null(&dir), b", \"made\": ", if made.is_empty() { b"0" } else { &made }, b", \"live\": ", if live { &b"true"[..] } else { &b"false"[..] }, b",\n \"items\": [", &out,
         if out.is_empty() { b"" } else { b"\n " }, b"],\n \"folder\": {\"dir\": ", &tab_null(&fo), b", \"items\": [", &tab_kinds(&fi), b"]},\n \"account\": [", &tab_kinds(&acct), b"]}\n",
     ]);
     put(false, &o);
@@ -933,6 +933,8 @@ pub fn agents_main(a: &[B]) -> i32 {
             b", \"machine\": ", &json_s(&fm_val(&fm, b"machine").into_iter().next().unwrap_or_default()),
             // #581: the name people see (Herdr's left column, Agents panel, tab name), e.g. 產業情報員; none: "" (show name)
             b", \"title\": ", &json_s(&fm_val(&fm, b"title").into_iter().next().unwrap_or_default()),
+            // #613: on_demand: true, a role something opens when it needs it (the Gerrit panel its gerrit): not listed while none is open
+            b", \"on_demand\": ", if fm_val(&fm, b"on_demand").first().is_some_and(|v| v == b"true") { &b"true"[..] } else { &b"false"[..] },
             b",\n     \"prompt\": ", &json_s(&fm_body(&f)), b"}",
         ]));
     }
