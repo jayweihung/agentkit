@@ -1125,7 +1125,14 @@ fn start_limit(r: &mut Run, ls: &[u8]) -> i32 {
         if a.is_empty() || !a.iter().all(|&c| c.is_ascii_alphanumeric() || b"._/-".contains(&c)) || fd(&f, 2) != b"live" || fd(&f, 3) != b"error" {
             continue;
         }
-        let m = msg_of(&r.sh.hc(&[b"get", a, b"--json"]).1);
+        let g = r.sh.hc(&[b"get", a, b"--json"]).1;
+        // (#633) kit moves these to an account with room by itself: no question. Another machine's cells: its own patrol asks,
+        // but a Windows one's (its kit has no rotation yet) still here
+        let far = a.contains(&b'/');
+        if (!far && crate::claude_token::switches(r.sh, a)) || (far && index_of(&g, br#":\\"#).is_none()) {
+            continue;
+        }
+        let m = msg_of(&g);
         // (#492: 「Autocompact is thrashing: the context refilled to the limit」 is no usage limit; those all say when it resets)
         if (index_of(&m, b"limit").is_some() || index_of(&m, b"Limit").is_some()) && (index_of(&m, b"reset").is_some() || index_of(&m, b"Reset").is_some()) {
             if !l.is_empty() {
@@ -1159,7 +1166,7 @@ fn start_limit(r: &mut Run, ls: &[u8]) -> i32 {
     let first = index_of(&l, "、".as_bytes()).map(|i| l[..i].to_vec()).unwrap_or_else(|| l.clone());
     let rq: B = if rs.is_empty() { "恢復時間看那格".as_bytes().to_vec() } else { rs.clone() };
     let Some(t) = fits(vec![bb!("要你知道：", l, " 的 Claude 用完額度停了（", rq, "）"), bb!("要你知道：", l, " 的 Claude 用完額度停了"), bb!("要你知道：有格的 Claude 用完額度停了（", first, " 等）")]) else { return 0 };
-    let args: Vec<&[u8]> = vec![b"pending", b"add", b"--keep", b"--id", b"limit", &t, b"--no-task", "Claude 額度用完，不屬於哪張卡".as_bytes(), b"--by-hand", "換帳號登入只能站長做".as_bytes(), b"--step", "要它們馬上接著做：在那台任一格的 Claude 打 /login 換帳號（同一台的格共用登入）".as_bytes(), b"--step", "回到停住的格打「繼續」；有跳出選項框的，選不花錢的那個".as_bytes(), b"--step", "不換也行：時間到它們自己能再動，這題會自己收掉".as_bytes(), b"--then", "停住的格接著做；不換的話額度恢復後它們自己動".as_bytes()];
+    let args: Vec<&[u8]> = vec![b"pending", b"add", b"--keep", b"--id", b"limit", &t, b"--no-task", "Claude 額度用完，不屬於哪張卡".as_bytes(), b"--by-hand", "換帳號登入只能站長做".as_bytes(), b"--step", "這些格 kit 換不了帳號（root 的、不是 kit 開的、Windows 的，或三份都滿了）。要它們馬上接著做：在那台任一格的 Claude 打 /login 換帳號（同一台的格共用登入）".as_bytes(), b"--step", "回到停住的格打「繼續」；有跳出選項框的，選不花錢的那個".as_bytes(), b"--step", "不換也行：時間到它們自己能再動，這題會自己收掉".as_bytes(), b"--then", "停住的格接著做；不換的話額度恢復後它們自己動".as_bytes()];
     if r.kit_sub(&args, &[("QUIET", b"1")], false, true) != 0 {
         r.warn(bb!("沒掛成 limit 的題（", l, " 用完額度）"));
     }
@@ -1421,7 +1428,7 @@ fn usage(r: &mut Run, ls: &[u8]) -> (Vec<(B, B)>, Vec<B>) {
 }
 
 /// (#601) kit claude-token: the cells on the current token at Claude's usage limit: the next token and those cells restarted
-/// (claude_token::turn), or before that, the one in use near its limit by each slot's use asked every 15 minutes (watch); a token stored over 80 days: a question for jay (claude-token-N, once a token), taken back once it is
+/// (claude_token::turn), or before that, the one in use near its limit by each slot's use asked every 10 minutes (watch); a token stored over 80 days: a question for jay (claude-token-N, once a token), taken back once it is
 /// renewed or gone
 #[cfg(unix)]
 fn tokens(r: &mut Run, lim: &[(B, B)]) {
@@ -1430,6 +1437,14 @@ fn tokens(r: &mut Run, lim: &[(B, B)]) {
     }
     if let Some(m) = crate::claude_token::turn(r.sh, lim) {
         r.say(m.into_bytes());
+    }
+    if let Some(m) = crate::claude_token::pins(r.sh) {
+        r.say(m.into_bytes());
+    }
+    if crate::claude_token::omp_due(&r.sh.conf, r.sh.now()) {
+        if let Some(m) = crate::claude_token::to_omp(&r.sh.conf, r.sh.now()) {
+            r.say(m.into_bytes());
+        }
     }
     let (ask, gone) = crate::claude_token::old(r.sh);
     for (n, days) in ask {

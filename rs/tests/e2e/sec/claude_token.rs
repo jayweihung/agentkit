@@ -39,9 +39,15 @@ case "$c" in *testSECOND*) f="$FB/curl-2";; *) f="$FB/curl-1";; esac
 [ -f "$f" ] || { echo "curl: (7) Failed to connect" >&2; exit 7; }
 cat "$f"
 "##;
+// omp (the patrol gives it each slot: omp auth import -): its words and stdin kept apart
+const OMP: &str = r##"#!/bin/sh
+printf '%s\n' "$*" >> "$FB/omp.args"
+cat > "$FB/omp.in"
+exit 0
+"##;
 const HC: &str = r##"#!/bin/sh
 printf '%s\n' "${CLAUDE_CODE_OAUTH_TOKEN-unset}" >> "$FB/hc.env"
-case "$1" in ls) echo '{"terminals": []}';; esac
+case "$1" in ls) echo '{"terminals": []}';; read) [ -f "$FB/screen" ] && cat "$FB/screen";; esac
 exit 0
 "##;
 
@@ -96,7 +102,7 @@ pub fn run(t: &mut Ctx) {
     let (conf, fb) = (t.home().join(".config/agentkit"), d.join("ct-bin"));
     t.w(&conf.join("machine.yaml"), "name: hm\n");
     t.w(&conf.join("office.conf"), "machine=hm\n");
-    for (n, s) in [("claude", CLAUDE), ("ssh", SSH), ("hc", HC), ("curl", CURL)] {
+    for (n, s) in [("claude", CLAUDE), ("ssh", SSH), ("hc", HC), ("curl", CURL), ("omp", OMP)] {
         t.w(fb.join(n), s);
         exe(&fb.join(n));
     }
@@ -200,6 +206,12 @@ pub fn run(t: &mut Ctx) {
     t.kit_capped(240, &["office", "patrol"]);
     let he = t.read(fb.join("hc.env"));
     t.check("claude-token: hc run by kit (the patrol's) without CLAUDE_CODE_OAUTH_TOKEN", !he.is_empty() && he.lines().all(|l| l == "unset"), &[&he]);
+    let (oa, oi) = (t.read(fb.join("omp.args")), t.read(fb.join("omp.in")));
+    t.check(
+        "claude-token: the patrol gives omp both slots (omp auth import, on its stdin, never argv)",
+        oa == "auth import -\n" && oi.contains(TOK) && oi.contains(TOK2) && oi.contains("\"provider\": \"anthropic\"") && oi.contains("\"type\": \"oauth\""),
+        &[&oa],
+    );
 
     // ---------- next: another slot, the running tabs restarted (relaunch.tsv, no token) ----------
     let mut sl = std::process::Command::new("sleep").arg("120").spawn().unwrap();
@@ -324,6 +336,59 @@ pub fn run(t: &mut Ctx) {
     t.kit(&["claude-token", "use", "1"]);
     let o = t.kit_capped(240, &["office", "patrol"]);
     t.check("claude-token use 1: the patrol keeps it though slot 2 resets first (only a full slot is left)", t.read(conf.join("claude-token/current")).trim() == "1", &[&o]);
+    // (#601 action 51) a tab with its own slot (2) at its limit: queued onto the one in use, kit open gives slot 1's and says
+    // why; slot 2 with room again: queued back, kit open gives slot 2's
+    let mut sl = std::process::Command::new("sleep").arg("120").spawn().unwrap();
+    t.w(conf.join("tabs/t3/tab.tsv"), format!("tool\tclaude\ndir\t/nonexistent/t3\noauth\t2\nclaude.account\t2\npid\t{}\n", sl.id()));
+    t.w(fb.join("curl-2"), ans("bbbb2222", "rejected", "1.0", now + 86400));
+    t.kit(&["claude-token", "check"]);
+    t.w(conf.join("relaunch.tsv"), "");
+    let p1 = t.kit_capped(240, &["office", "patrol"]);
+    let r1 = t.read(conf.join("relaunch.tsv"));
+    let o1 = t.kit(&["open", "claude", "--tab", "t3"]);
+    let e1 = t.read(fb.join("env"));
+    t.w(fb.join("curl-2"), ans("bbbb2222", "allowed", "0.5", now + 86400));
+    t.kit(&["claude-token", "check"]);
+    t.w(conf.join("relaunch.tsv"), "");
+    let p2 = t.kit_capped(240, &["office", "patrol"]);
+    let r2 = t.read(conf.join("relaunch.tsv"));
+    let o2 = t.kit(&["open", "claude", "--tab", "t3"]);
+    let e2 = t.read(fb.join("env"));
+    let _ = sl.kill();
+    let _ = sl.wait();
+    t.check(
+        "claude-token: a tab's own slot at its limit: queued onto the one in use (1), kit open gives slot 1's and says so; its slot with room again: queued back, slot 2's given",
+        r1.lines().any(|l| l.starts_with("t3\tclaude\t") && l.contains("用量滿了")) && o1.has("那份用量滿了") && e1 == TOK
+            && r2.lines().any(|l| l.starts_with("t3\tclaude\t") && l.contains("換回")) && !o2.has("那份用量滿了") && e2 == TOK2
+            && t.read(conf.join("claude-token/current")).trim() == "1",
+        &[&p1, &r1, &o1, &p2, &r2, &o2],
+    );
+    let _ = std::fs::remove_dir_all(conf.join("tabs/t3"));
+    // (#601) the StopFailure hook's kit claude-token hit TAB: a screen at the usage limit switches and queues the restart at
+    // once (not at the next patrol); a screen at another error: nothing
+    let mut sl = std::process::Command::new("sleep").arg("120").spawn().unwrap();
+    t.w(conf.join("tabs/t4/tab.tsv"), format!("tool\tclaude\ndir\t/nonexistent/t4\noauth\t1\npid\t{}\n", sl.id()));
+    t.w(conf.join("relaunch.tsv"), "");
+    t.w(fb.join("screen"), "⏺ 好了\n  ⎿  API Error: 500 Internal server error\n────\n❯ \n");
+    let h1 = t.kit(&["claude-token", "hit", "t5"]);
+    let c1 = t.read(conf.join("claude-token/current"));
+    t.w(fb.join("screen"), "⏺ 好了\n  ⎿  You've hit your weekly limit · resets Dec 23 at 2pm (Asia/Taipei)\n     /usage-credits to finish what you’re working on.\n────\n❯ \n");
+    let h2 = t.kit(&["claude-token", "hit", "t4"]);
+    let (c2, r2, lg) = (t.read(conf.join("claude-token/current")), t.read(conf.join("relaunch.tsv")), t.read(conf.join("claude-token/hit.log")));
+    let _ = sl.kill();
+    let _ = sl.wait();
+    t.check(
+        "claude-token hit TAB: another error on its screen: nothing; at the usage limit: slot 1 left for 2 at once, the tab queued to restart, hit.log says so",
+        h1.rc == 0 && c1.trim() == "1" && h2.rc == 0 && c2.trim() == "2" && r2.lines().any(|l| l.starts_with("t4\tclaude\t")) && lg.contains("\tt4\t") && lg.contains("換到第 2 份"),
+        &[&h1, &h2, &r2, &lg],
+    );
+    let _ = std::fs::remove_dir_all(conf.join("tabs/t4"));
+    let _ = std::fs::remove_file(fb.join("screen"));
+    t.w(conf.join("claude-token/current"), "1\n");
+    let _ = std::fs::remove_file(conf.join("claude-token/full-1"));
+    let o = t.kit(&["claude-token", "omp"]);
+    let oa = t.read(fb.join("omp.args"));
+    t.check("claude-token: omp given each token once (patrols since, kit claude-token omp: nothing again)", oa == "auth import -\n" && o.rc == 0 && o.has("omp 已經有"), &[&o, &oa]);
     t.check("claude-token: the use and name files only this account reads", mode(&conf.join("claude-token/usage-1")) == 0o600 && mode(&conf.join("claude-token/name-1")) == 0o600 && mode(&conf.join("claude-token")) == 0o700, &[]);
 
     // ---------- sync and push leave secret/ alone ----------

@@ -4,7 +4,8 @@
 //! aliases; default home; "-": none). kit open gives the slot in use (claude-token/current, a number only) to Claude as
 //! CLAUDE_CODE_OAUTH_TOKEN in its environment alone (never argv, run/, tab.tsv, relaunch.tsv, a log; root's cells none). The
 //! patrol moves to the next slot when a cell on the one in use shows Claude's usage limit, and the tabs on it are restarted
-//! (relaunch.tsv: the same conversation when its account is known the same, else carried on with --fork-session); it asks for a new one 80 days after setup. A token is never printed: its sha256's
+//! (relaunch.tsv: the same conversation when its account is known the same, else carried on with --fork-session); it asks for a new one 80 days after setup.
+//! omp keeps logins of its own and moves between them itself: the patrol gives it each slot once (to_omp). Codex: none (not Claude). A token is never printed: its sha256's
 //! first 8 hex alone. kit itself drops the variable at its start (main.rs), so nothing kit runs (hc, ssh, git) carries it.
 use crate::sh::{cat, p, put, Sh, B};
 use std::path::{Path, PathBuf};
@@ -16,10 +17,10 @@ pub(crate) const OLD_DAYS: i64 = 80;
 /// a slot found at its limit is not moved to again for this long (Claude's 5-hour window)
 const FULL_FOR: i64 = 5 * 3600;
 /// how often the patrol asks each slot's use
-const USAGE_EVERY: i64 = 15 * 60;
+const USAGE_EVERY: i64 = 10 * 60;
 /// a window this full (%) is at its limit (jay 12/18: a slot is used to 100% before it is left)
 const NEAR_FULL: f64 = 100.0;
-const USE: &str = "用法：kit claude-token setup [--slot 1|2|3] | status | check | name N <名字> | use N | next | revoke --slot N|--all";
+const USE: &str = "用法：kit claude-token setup [--slot 1|2|3] | status | check | name N <名字> | use N | next | omp | revoke --slot N|--all | hit --hook|<格>（內部用：額度用完的 hook）";
 
 fn file(conf: &Path, n: u32) -> PathBuf {
     conf.join("secret").join(format!("claude-oauth-{n}"))
@@ -55,6 +56,12 @@ fn read(conf: &Path, n: u32) -> Option<B> {
 fn have(conf: &Path) -> Vec<u32> {
     SLOTS.into_iter().filter(|&n| file(conf, n).is_file()).collect()
 }
+/// (#633) a tab of this machine kit itself moves off a used-up Claude account (its patrol and StopFailure hook): a Claude tab kit
+/// opened, with a slot set up here that still has room; jay is not asked about it
+pub(crate) fn switches(sh: &Sh, tab: &[u8]) -> bool {
+    let now = sh.now();
+    sh.tab_get(tab, b"tool") == b"claude" && have(&sh.conf).into_iter().any(|n| !spent(&sh.conf, n, now))
+}
 /// the slot in use: claude-token/current when its file is here, else the first one here
 pub(crate) fn current(conf: &Path) -> Option<u32> {
     let h = have(conf);
@@ -77,7 +84,8 @@ fn pick(conf: &Path, tab: Option<(&Sh, &[u8])>) -> Option<(u32, B)> {
     let root = unsafe { geteuid() } == 0;
     #[cfg(not(unix))]
     let root = false;
-    let own = tab.and_then(|(sh, id)| fixed(sh, id)).filter(|&n| file(conf, n).is_file());
+    // (#601 action 51) a tab's own slot at its limit: the one in use until it resets (pins() moves it back)
+    let own = tab.and_then(|(sh, id)| fixed(sh, id).filter(|&n| file(conf, n).is_file() && !spent(conf, n, sh.now())));
     if root {
         return None;
     }
@@ -90,6 +98,11 @@ pub(crate) fn give(c: &mut std::process::Command, conf: &Path, tab: Option<(&Sh,
     if let Some((sh, id)) = tab {
         if let Some(n) = fixed(sh, id).filter(|&n| read(conf, n).is_none()) {
             put(true, format!("kit：這格指定用第 {n} 份 Claude 登入，但讀不到（沒有檔或格式不對），這次照全辦公室在用的那份；kit claude-token setup --slot {n} 重設，或 kit tab claude <格> --account auto\n").as_bytes());
+        }
+    }
+    if let Some((sh, id)) = tab {
+        if let Some(n) = fixed(sh, id).filter(|&n| read(conf, n).is_some() && spent(conf, n, sh.now())) {
+            put(true, format!("kit：這格指定用第 {n} 份 Claude 登入，那份用量滿了，這次照全辦公室在用的那份；那份重置後巡邏換回\n").as_bytes());
         }
     }
     let got = pick(conf, tab);
@@ -299,6 +312,13 @@ pub fn main(a: &[B]) -> i32 {
             say(&format!("kit：Claude 換到第 {n} 份 token；{q}"));
             0
         }
+        Some(b"omp") if a.len() == 1 => {
+            if crate::sh::in_path("omp").is_none() {
+                return die("這台沒有 omp");
+            }
+            say(&to_omp(&sh.conf, sh.now()).unwrap_or_else(|| "kit：omp 已經有這台每一份 Claude 登入".into()));
+            0
+        }
         Some(b"revoke") => {
             let ns: Vec<u32> = match &a[1..] {
                 [b"--all"] => SLOTS.to_vec(),
@@ -329,6 +349,25 @@ pub fn main(a: &[B]) -> i32 {
             say("kit：檔案刪了，token 本身還有效：到 claude.ai 的設定裡把它撤銷（登入那個帳號，設定裡的 Claude Code／OAuth token），才真的不能用");
             0
         }
+        Some(b"hit") if a.len() == 2 && a[1] == b"--hook" => {
+            let mut hin = Vec::new();
+            let _ = std::io::Read::read_to_end(&mut std::io::stdin(), &mut hin);
+            let tab = [crate::hooks::env("KIT_TAB"), crate::hooks::env("HC_TERMINAL_ID")].into_iter().find(|t| !t.is_empty()).unwrap_or_default();
+            if limit_err(&hin) && crate::agents::tab_bad(&tab).is_none() {
+                if let Ok(me) = std::env::current_exe() {
+                    hit_bg(&me, &tab);
+                }
+            }
+            say("{}");
+            0
+        }
+        Some(b"hit") if a.len() == 2 => match crate::agents::tab_bad(a[1]) {
+            Some(m) => die(&String::from_utf8_lossy(&m)),
+            None => {
+                hit(&sh, a[1]);
+                0
+            }
+        },
         Some(b"setup") => {
             let n = match slot(&a[1..]) {
                 Err(c) => return c,
@@ -397,6 +436,57 @@ fn probe(t: &[u8]) -> Result<Probe, String> {
     }).collect();
     let reset = h("anthropic-ratelimit-unified-reset").and_then(|v| v.parse::<i64>().ok());
     Ok(Probe { org, win, status: h("anthropic-ratelimit-unified-status").unwrap_or_default(), reset })
+}
+/// (jay 12/18「codex/omp都要考慮好」) omp keeps Claude logins of its own and uses them before any variable (tried 12/18), and
+/// at a usage limit moves to the next one it keeps by itself: each slot here given to omp's store too (omp auth import, the
+/// JSON on its stdin, never argv), once a token (claude-token/omp-N: its sha256's first 8 hex as a number); what is said,
+/// none when nothing new. shortcut: a revoked slot stays in omp until omp signs it out at its first refusal
+pub(crate) fn to_omp(conf: &Path, now: i64) -> Option<String> {
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+    let omp = crate::sh::in_path("omp")?;
+    let (mut cr, mut give) = (Vec::new(), Vec::new());
+    for n in SLOTS {
+        let Some(t) = read(conf, n) else { continue };
+        let id = i64::from_str_radix(&sha8(&t), 16).unwrap_or(0);
+        if st_get(conf, &format!("omp-{n}")) == Some(id) {
+            continue;
+        }
+        let em = name_get(conf, n).map_or(String::new(), |e| format!(", \"email\": {}", String::from_utf8_lossy(&crate::sh::json_s(e.as_bytes()))));
+        // (valid(): sk-ant-oat, letters, digits, - and _ only: nothing to escape; a setup-token has no refresh, a year's life)
+        cr.push(format!("{{\"provider\": \"anthropic\", \"credential\": {{\"type\": \"oauth\", \"access\": \"{}\", \"refresh\": \"\", \"expires\": {}{em}}}}}", String::from_utf8_lossy(&t), (now + 365 * 86400) * 1000));
+        give.push((n, id));
+    }
+    if give.is_empty() {
+        return None;
+    }
+    let ns = give.iter().map(|g| g.0.to_string()).collect::<Vec<_>>().join("、");
+    let j = format!("{{\"version\": 1, \"credentials\": [{}]}}", cr.join(", "));
+    let run = || -> Result<(), String> {
+        let mut ch = Command::new(omp).args(["auth", "import", "-"]).stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::piped()).spawn().map_err(|e| e.to_string())?;
+        ch.stdin.take().ok_or("沒有 stdin")?.write_all(j.as_bytes()).map_err(|e| e.to_string())?;
+        let o = ch.wait_with_output().map_err(|e| e.to_string())?;
+        // (what omp said, its first line; a line with a token in it never)
+        let e = String::from_utf8_lossy(&o.stderr).lines().find(|l| !l.trim().is_empty()).unwrap_or("").chars().take(160).collect::<String>();
+        if o.status.success() { Ok(()) } else { Err(if e.contains("sk-ant") { format!("omp 結束碼 {:?}", o.status.code()) } else { e }) }
+    };
+    Some(match run() {
+        Ok(()) => {
+            for (n, id) in give {
+                st_set(conf, &format!("omp-{n}"), id);
+            }
+            st_rm(conf, "omp-fail");
+            format!("kit：omp 也用第 {ns} 份 Claude 登入了（omp 用到額度滿會自己換下一份）")
+        }
+        Err(e) => {
+            st_set(conf, "omp-fail", now); // (the patrol: again a day later, not each round)
+            format!("kit：第 {ns} 份 Claude 登入給 omp 沒成功：{e}")
+        }
+    })
+}
+/// the patrol's turn to give omp the slots: not within a day of a failed try
+pub(crate) fn omp_due(conf: &Path, now: i64) -> bool {
+    st_get(conf, "omp-fail").is_none_or(|t| now - t >= 86400)
 }
 /// claude-token/NAME := TEXT, only this account reads it (an email, use: t10v 12/18): the folder 700, the file 600 through a
 /// temporary one renamed
@@ -703,6 +793,45 @@ fn queue(sh: &Sh, rows: B, mut names: Vec<B>, why: &str) -> String {
     format!("排了重開 {}（閒著才重開；帳號沒變的接回同一個對話，換了帳號的開新對話）", String::from_utf8_lossy(&l))
 }
 
+/// (#601 action 51) the patrol's, each round: a Claude tab with its own slot, running on it while that slot is at its limit,
+/// queued onto the one in use (the choice kept); running on another while its own is not at its limit, queued back onto
+/// its own. Tabs queued already are left. What is said
+pub(crate) fn pins(sh: &Sh) -> Option<String> {
+    let (now, cur) = (sh.now(), current(&sh.conf)?);
+    let queued = std::fs::read(sh.conf.join("relaunch.tsv")).unwrap_or_default();
+    let rd = std::fs::read_dir(sh.conf.join("tabs")).ok()?;
+    let (mut away, mut back): (Vec<(B, B)>, Vec<(B, B)>) = (Vec::new(), Vec::new());
+    for e in rd.flatten() {
+        let id = e.file_name().into_encoded_bytes();
+        if id.starts_with(b".") || crate::agents::tab_bad(&id).is_some() || crate::sh::lines(&queued).any(|l| l.split(|&c| c == b'\t').next() == Some(&id[..])) {
+            continue;
+        }
+        let (tool, pid, o) = (sh.tab_get(&id, b"tool"), sh.tab_get(&id, b"pid"), sh.tab_get(&id, b"oauth"));
+        let Some(f) = fixed(sh, &id) else { continue };
+        if tool != b"claude" || pid.is_empty() || !crate::pending::alive(&pid) || read(&sh.conf, f).is_none() {
+            continue;
+        }
+        let on = |n: u32| o == n.to_string().as_bytes();
+        if spent(&sh.conf, f, now) && on(f) && f != cur && !spent(&sh.conf, cur, now) {
+            away.push((id, pid));
+        } else if !spent(&sh.conf, f, now) && !on(f) {
+            back.push((id, pid));
+        }
+    }
+    let mut said = Vec::new();
+    for (l, n, why) in [(away, cur, "指定的那份用量滿了，先用在用的那份"), (back, 0, "指定的那份重置了，換回")] {
+        if l.is_empty() {
+            continue;
+        }
+        let mut rows = B::new();
+        for (id, pid) in &l {
+            let to = if n == 0 { fixed(sh, id).unwrap_or(cur) } else { n };
+            rows.extend_from_slice(&cat(&[id, b"\tclaude\t", format!("Claude 換到第 {to} 份 token（{why}）").as_bytes(), b"\t", pid, b"\n"]));
+        }
+        said.push(format!("{why}：{}", queue(sh, rows, l.into_iter().map(|x| x.0).collect(), why)));
+    }
+    (!said.is_empty()).then(|| said.join("；"))
+}
 /// a tab's own account (tab.tsv claude.account: 1-3), none: auto (the office's one in use)
 pub(crate) fn fixed(sh: &Sh, id: &[u8]) -> Option<u32> {
     match sh.tab_get(id, b"claude.account").as_slice() {
@@ -857,6 +986,45 @@ pub(crate) fn turn(sh: &Sh, lim: &[(B, B)]) -> Option<String> {
     st_set(&sh.conf, "current", n as i64);
     st_rm(&sh.conf, "held");
     Some(format!("Claude 第 {cur} 份 token 用完額度，換到第 {n} 份；{}", restart(sh, n, &hit)))
+}
+
+/// a StopFailure hook's input (Claude Code: the turn ended on an API error): at a usage or rate limit, or an error not known
+/// (the screen decides in hit); not for the errors that are no limit
+fn limit_err(hin: &[u8]) -> bool {
+    let l = hin.to_ascii_lowercase();
+    let has = |n: &str| l.windows(n.len()).any(|w| w == n.as_bytes());
+    has("limit") || !["authentication_failed", "invalid_request", "server_error", "max_output_tokens"].iter().any(|e| has(e))
+}
+/// kit claude-token hit TAB in the background, out of the hook's process group (Claude doesn't wait for it, nor kill it)
+fn hit_bg(me: &Path, tab: &[u8]) {
+    #[cfg(unix)]
+    {
+        let mut c = std::process::Command::new(me);
+        c.args(["claude-token", "hit"]).arg(p(tab)).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
+        std::os::unix::process::CommandExt::process_group(&mut c, 0);
+        let _ = c.spawn();
+    }
+    #[cfg(windows)]
+    crate::os::spawn_detached(me, &format!("claude-token hit {}", String::from_utf8_lossy(tab)));
+}
+/// (#601) kit claude-token hit TAB: its Claude stopped at the usage limit (the StopFailure hook): the switch and its restart
+/// now, not at the next patrol; once a minute a tab at most; what it did in claude-token/hit.log
+pub(crate) fn hit(sh: &Sh, tab: &[u8]) {
+    let k = format!("hit-{}", String::from_utf8_lossy(tab));
+    let now = sh.now();
+    if st_get(&sh.conf, &k).is_some_and(|t| now - t < 60) {
+        return;
+    }
+    st_set(&sh.conf, &k, now);
+    std::thread::sleep(std::time::Duration::from_secs(5)); // (the limit's lines on its screen first)
+    let sc = crate::office::hc_reads(sh, &[tab.to_vec()]).into_iter().next().flatten().unwrap_or_default();
+    if !crate::relaunch::limited(b"error", &String::from_utf8_lossy(&sc)) {
+        return;
+    }
+    let m: Vec<String> = [turn(sh, &[(tab.to_vec(), B::new())]), pins(sh)].into_iter().flatten().collect();
+    crate::relaunch::patrol(sh);
+    let line = format!("{now}\t{}\t{}\n", String::from_utf8_lossy(tab), if m.is_empty() { "沒換（已經換過或沒得換）".into() } else { m.join("；") });
+    let _ = std::fs::OpenOptions::new().create(true).append(true).open(sh.conf.join("claude-token").join("hit.log")).and_then(|mut f| std::io::Write::write_all(&mut f, line.as_bytes()));
 }
 
 /// the patrol's: the slots set up on this machine more than 80 days ago not asked about yet (made-N; asked-N: the made it was
@@ -1050,6 +1218,13 @@ mod pty {
 #[cfg(test)]
 mod t {
     use super::*;
+    #[test]
+    fn stop_failure() {
+        assert!(limit_err(br#"{"hook_event_name":"StopFailure","error":"rate_limit"}"#));
+        assert!(limit_err(br#"{"hook_event_name":"StopFailure"}"#)); // (not known: the screen decides)
+        assert!(!limit_err(br#"{"hook_event_name":"StopFailure","error":"server_error"}"#));
+        assert!(!limit_err(br#"{"hook_event_name":"StopFailure","error":"max_output_tokens"}"#));
+    }
     #[test]
     fn shapes() {
         let tk = format!("sk-ant-oat01-{}", "aB3_-".repeat(18));

@@ -201,6 +201,14 @@ fn lines(sc: &str) -> Vec<String> {
 fn asks(r: &[String]) -> bool {
     r[r.len().saturating_sub(12)..].iter().any(|l| ["Enter to confirm", "Esc to cancel", "Do you trust", "Do you want to"].iter().any(|w| l.contains(w)))
 }
+/// (#601 12/18 17:5x: t56k, t7bb, home/t2, home/t2j sat at the limit with a switch queued) a Claude at its usage limit
+/// (hc says error; the screen's last lines name a limit and when it resets): it does nothing more on this login, so neither
+/// its error state nor its background shells keep it from the restart onto another token
+pub(crate) fn limited(status: &[u8], sc: &str) -> bool {
+    let r = lines(sc);
+    status == b"error" && r[r.len().saturating_sub(15)..].iter().any(|l| { let l = l.to_lowercase(); l.contains("limit") && l.contains("reset") })
+}
+const SHELLS: &str = "畫面下方說有背景工作在跑，不重開";
 /// why the screen S says it does not wait at an empty prompt (context.js screenWaits, questionOn), None: it does
 fn not_waiting(sc: &str) -> Option<&'static str> {
     let r = lines(sc);
@@ -219,7 +227,7 @@ fn not_waiting(sc: &str) -> Option<&'static str> {
     }
     // Claude's footer says its background work (N shells, background tasks)
     if r[i + 1..].iter().any(|l| { let l = l.to_lowercase(); l.contains("background") || l.contains(" shell") || l.starts_with("shell") }) {
-        return Some("畫面下方說有背景工作在跑，不重開");
+        return Some(SHELLS);
     }
     None
 }
@@ -344,12 +352,15 @@ pub(crate) fn patrol(sh: &Sh) {
         } else {
             match get(sh, &a) {
                 None => Some("讀不到這一格（hc get）"),
-                Some(g) if !matches!(g.status.as_slice(), b"idle" | b"done") => Some("等它停下來"),
+                Some(g) if !matches!(g.status.as_slice(), b"idle" | b"done") && !(g.status == b"error" && limited(&g.status, &screen(sh, &a))) => Some("等它停下來"),
                 Some(_) if going.len() >= AT_ONCE => Some("這台同時重開的格夠多了，等前面的接回"),
                 Some(_) if !role.is_empty() && going.iter().any(|g| sh.tab_get(g, b"agent") == role) => Some("同一個角色的另一格正在重開，等它接回"),
                 // (#585 12/18) looked at before it takes a place: two with words in the box took both every round, the run
                 // said so a second later and the tab a kit change was for (t2m) waited 8 rounds
-                Some(_) => not_waiting(&screen(sh, &a)),
+                Some(g) => {
+                    let sc = screen(sh, &a);
+                    not_waiting(&sc).filter(|w| !(*w == SHELLS && limited(&g.status, &sc)))
+                }
             }
         };
         if let Some(w) = why {
@@ -481,10 +492,12 @@ fn run(sh: &Sh, a: &[u8]) {
     if waits && sh.tab_get(a, b"waits") != b"1" {
         return skip(&mut st, "這格直接跑 kit open（Agents 面板開的），是舊版 kit 開的：/exit 會把整格關掉。下次開這格後就能自動重開");
     }
-    if !matches!(g.status.as_slice(), b"idle" | b"done") {
+    let sc0 = screen(sh, a);
+    let lim = limited(&g.status, &sc0);
+    if !matches!(g.status.as_slice(), b"idle" | b"done") && !lim {
         return skip(&mut st, "等它停下來");
     }
-    if g.helpers && !urgent {
+    if g.helpers && !urgent && !lim {
         return skip(&mut st, "它的子 agent 還在做事，做完才重開（kit tab relaunch <格> --now 不等）");
     }
     if sh.root_cell(a) || sh.tab_get(a, b"agent") == b"server-root" || g.cwd.iter().any(|c| c == b"/root" || c.starts_with(b"/root/")) {
@@ -500,10 +513,10 @@ fn run(sh: &Sh, a: &[u8]) {
             None => return skip(&mut st, "讀不到它底下的程式，不確定有沒有背景工作，不重開"),
         }
     }
-    if let Some(m) = kids.iter().find_map(|c| MARKS.iter().find(|m| c.contains(*m))) {
+    if let Some(m) = kids.iter().find_map(|c| MARKS.iter().find(|m| c.contains(*m) && !(lim && **m == "shell-snapshots"))) {
         return skip(&mut st, if *m == "shell-snapshots" { "有背景 shell 在跑（run_in_background、Monitor），不重開" } else { "在跑 setup test、install-hold swap 或 ci-heavy，不重開" });
     }
-    if let Some(w) = not_waiting(&screen(sh, a)) {
+    if let Some(w) = not_waiting(&sc0).filter(|w| !(*w == SHELLS && lim)) {
         return skip(&mut st, w);
     }
     let Some(sid) = crate::agents::claude_sid(&sh.conf, n10(&pid), &sh.tab_get(a, b"dir")) else { return skip(&mut st, "找不到它的對話 id") };
@@ -651,13 +664,16 @@ pub(crate) fn rows_json(sh: &Sh, rows: &[[B; 4]]) -> B {
 mod t {
     #[test]
     fn screens() {
-        use super::{not_waiting, resume_id};
+        use super::{limited, not_waiting, resume_id};
         let idle = "⏺ 好了\n\n────\n❯ \n────\n  Opus 5.5 · context 17%\n  ⏵⏵ auto mode on (shift+tab to cycle)\n";
         assert_eq!(not_waiting(idle), None);
         assert!(not_waiting("────\n❯ 我在打字\n────\n").is_some());
         assert_eq!(not_waiting("────\n❯ Try \"write a test for <filepath>\"\n────\n"), None);
         assert!(not_waiting("Do you want to proceed?\n❯ 1. Yes\n  2. No\n\nEsc to cancel\n").is_some());
         assert!(not_waiting("❯ \n  · 2 shells · ↓ to manage\n").is_some());
+        let lim = "  ⎿ You've hit your weekly limit · resets Dec 23 at 2pm (Asia/Taipei)\n❯ \n  · 3 shells · ↓ to manage\n";
+        assert!(limited(b"error", lim) && !limited(b"idle", lim) && !limited(b"error", "❯ \n"));
+        assert!(!limited(b"error", "Autocompact is thrashing: the context refilled to the limit\n❯ \n"));
         assert!(not_waiting("✻ Working… (esc to interrupt)\n❯ \n").is_some());
         assert!(not_waiting("no prompt at all\n").is_some());
         // after /exit: a permission prompt that came up meanwhile is never Entered; Claude's menu or its /exit still in the box is

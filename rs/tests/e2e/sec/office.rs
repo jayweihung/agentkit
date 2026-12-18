@@ -504,7 +504,8 @@ fn unix(t: &mut Ctx) {
     t.check("office patrol: a resumed agent (turn 1193) at the trust prompt (hc get: msg trust this folder) is asked too; a permission prompt mid-talk is not before KIT_PROMPT_MIN (10) minutes, then asked as one (#213; #589: a cell waited 5 hours on one), gone when it moves on", sr && !sa && pp.contains("要你按：far9/t1h 的 claude-code 停在權限提示") && pp.contains("hc attach far9/t1h") && !pg, &[&sr, &sa, &pp, &pg]);
     t.unenv("KIT_STUCK_MIN");
     t.w(&ls, r#"{"terminals":[{"address":"t6f","agent":"claude-code","state":"live","status":"error","turn":9},{"address":"far9/t18","agent":"claude-code","state":"live","status":"error","turn":4},{"address":"t7","agent":"claude-code","state":"live","status":"idle","turn":2}]}"#);
-    t.w(&gj, r#"{"status": {"app": "claude-code", "msg": "You've hit your weekly limit · resets Dec 10, 10pm (Asia/Taipei)", "state": "error"}}"#);
+    // (far9/t18 a Windows cell: its kit has no account rotation, so it is asked about here)
+    t.w(&gj, r#"{"cwd": "C:\\Users\\x", "status": {"app": "claude-code", "msg": "You've hit your weekly limit · resets Dec 10, 10pm (Asia/Taipei)", "state": "error"}}"#);
     for _ in 0..2 {
         okh(t, at, &fhc, &["office", "patrol"]);
     }
@@ -512,12 +513,37 @@ fn unix(t: &mut Ctx) {
     t.w(&ls, r#"{"terminals":[]}"#);
     okh(t, at, &fhc, &["office", "patrol"]);
     let sn = pd.join("limit").exists();
+    t.check(
+        "office patrol: agents out of Claude usage (hc: error, msg …limit · resets …): one question naming them and when it resets, with how to switch the account; gone when none is left (#236)",
+        sm.contains("要你知道：t6f、far9/t18 的 Claude 用完額度停了（Dec 10, 10pm (Asia/Taipei)）") && sm.contains("/login") && sm.contains("kit 換不了帳號") && !sm.contains("t7") && !sn,
+        &[&sm],
+    );
+    // (#633, jay 12/18 「這個不對啊 都要自動了」) t6f a Claude tab kit opened with an account set up here: kit moves it (patrol,
+    // StopFailure hook), no question; far9/t18 on Linux: its own machine's patrol does; once no account is left here (the switch
+    // did not come) t6f is asked about again
+    t.w(&ls, r#"{"terminals":[{"address":"t6f","agent":"claude-code","state":"live","status":"error","turn":9},{"address":"far9/t18","agent":"claude-code","state":"live","status":"error","turn":4}]}"#);
+    t.w(&gj, r#"{"cwd": "/home/x", "status": {"app": "claude-code", "msg": "You've hit your weekly limit · resets Dec 10, 10pm (Asia/Taipei)", "state": "error"}}"#);
+    t.w(&conf.join("tabs/t6f/tab.tsv"), "tool\tclaude\n");
+    let slot = conf.join("secret").join("claude-oauth-2");
+    t.w(&slot, "x\n");
+    for _ in 0..2 {
+        okh(t, at, &fhc, &["office", "patrol"]);
+    }
+    let sk = pd.join("limit").exists();
+    let _ = std::fs::remove_file(&slot);
+    for _ in 0..2 {
+        okh(t, at, &fhc, &["office", "patrol"]);
+    }
+    let sa = t.read(&pd.join("limit"));
+    let _ = std::fs::remove_file(conf.join("tabs/t6f/tab.tsv"));
+    t.w(&ls, r#"{"terminals":[]}"#);
+    okh(t, at, &fhc, &["office", "patrol"]);
     let _ = std::fs::remove_file(&ls);
     let _ = std::fs::remove_file(&gj);
     t.check(
-        "office patrol: agents out of Claude usage (hc: error, msg …limit · resets …): one question naming them and when it resets, with how to switch the account; gone when none is left (#236)",
-        sm.contains("要你知道：t6f、far9/t18 的 Claude 用完額度停了（Dec 10, 10pm (Asia/Taipei)）") && sm.contains("/login") && !sm.contains("t7") && !sn,
-        &[&sm],
+        "office patrol: a kit-opened Claude tab with an account left here and another Linux machine's cell are not asked about (kit switches them); with no account left the tab is again (#633)",
+        !sk && sa.contains("要你知道：t6f 的 Claude 用完額度停了") && !sa.contains("far9"),
+        &[&sk, &sa],
     );
     t.w(&ls, r#"{"terminals":[{"address":"t6f","agent":"claude-code","state":"live","status":"error","turn":9}]}"#);
     t.w(&gj, r#"{"status": {"app": "claude-code", "msg": "Autocompact is thrashing: the context refilled to the limit within 3 turns of the previous compact, 3 times in a row.", "state": "error"}}"#);

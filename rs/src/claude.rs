@@ -247,6 +247,7 @@ fn run() -> R<()> {
         (b"PostToolUse", hook_json(&lib, b"task stopcheck --mid", b"10")), // (#454: what came in a long turn)
         (b"PreToolUse", cat(&[b"{\"matcher\":\"Bash\",", &hook_json(&lib, b"task sendcheck --hook", b"10")[1..]])),
         (b"SubagentStop", hook_json(&lib, b"subagent-hook", b"10")),
+        (b"StopFailure", hook_json(&lib, b"claude-token hit --hook", b"10")), // (#601: at the usage limit, the switch at once)
     ];
     let mut hook_new = Vec::new();
     for (ev, hj) in &hooks {
