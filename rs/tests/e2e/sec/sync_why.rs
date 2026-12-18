@@ -27,6 +27,18 @@ pub fn run(t: &mut Ctx) {
     t.w(&sw.join("rules/a.md"), "v2\n");
     t.git_commit(&sw, "v2");
     t.git(&sw, &["push", "-q", &bare.to_string_lossy(), "HEAD:main"]);
+    // (#492) left on a branch already in main (no upstream: pull fails): back on main, updated, said
+    t.git(&c, &["checkout", "-q", "-b", "side"]);
+    let o = t.kit(&["sync"]);
+    let br = t.git(&c, &["rev-parse", "--abbrev-ref", "HEAD"]);
+    t.check(
+        "sync: a source left on a branch already in its default one goes back to it and updates",
+        o.has("kit：s 停在分支 side（已經在 main 裡），切回 main") && !o.has("沒辦法更新 s") && br.trim() == "main" && t.read(&c.join("rules/a.md")) == "v2\n",
+        &[&o, &br],
+    );
+    t.w(&sw.join("rules/a.md"), "v3\n");
+    t.git_commit(&sw, "v3");
+    t.git(&sw, &["push", "-q", &bare.to_string_lossy(), "HEAD:main"]);
     t.w(&c.join("rules/a.md"), "mine\n");
     let o = t.kit(&["sync"]);
     t.check("sync: a source with your own changes in the way says so", has_then(o.text(), "沒辦法更新 s（", "自己改過"), &[&o]);

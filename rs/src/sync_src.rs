@@ -389,6 +389,24 @@ impl Src {
         }
         cat(&["到 ".as_bytes(), d, " 打 git pull 看原因".as_bytes()])
     }
+    /// (#492) a source left on another branch (12/19: a rules source on a merged branch with no upstream, so no role on
+    /// that machine updated): back on its default branch when nothing is lost (no changes, the branch already in it); said
+    fn back_home(&self, d: &[u8], s: &[u8]) -> bool {
+        let (ok, def, _) = self.git(&[b"-C", d, b"symbolic-ref", b"--short", b"refs/remotes/origin/HEAD"], Err::Null);
+        let Some(br) = def.strip_prefix(b"origin/").filter(|b| ok && !b.is_empty()) else { return false };
+        let cur = self.git(&[b"-C", d, b"symbolic-ref", b"-q", b"--short", b"HEAD"], Err::Null).1;
+        if cur == br
+            || !self.git_safe(&[b"-C", d, b"fetch", b"--quiet", b"--no-recurse-submodules"], Err::Null).0
+            || !self.git(&[b"-C", d, b"status", b"--porcelain"], Err::Null).1.is_empty()
+            || !self.git(&[b"-C", d, b"merge-base", b"--is-ancestor", b"HEAD", &def], Err::Null).0
+            || !self.git(&[b"-C", d, b"checkout", b"-q", br], Err::Null).0
+        {
+            return false;
+        }
+        let was = if cur.is_empty() { "沒有分支的 commit".as_bytes().to_vec() } else { cat(&["分支 ".as_bytes(), &cur]) };
+        self.say(&cat(&["kit：".as_bytes(), crate::check::src_name(s), " 停在".as_bytes(), &was, "（已經在 ".as_bytes(), br, " 裡），切回 ".as_bytes(), br]));
+        true
+    }
     /// fetch_source: clone or fast-forward one source
     fn fetch(&mut self, s: &[u8]) {
         if !is_url(s) {
@@ -407,7 +425,11 @@ impl Src {
             return self.fetch_approved(s, &d);
         }
         if is_dir(&cat(&[&d, b"/.git"])) {
-            let (ok, e) = self.git_safe(&[b"-C", &d, b"pull", b"--ff-only", b"--quiet", b"--no-recurse-submodules"], Err::Keep);
+            let pull: [&[u8]; 6] = [b"-C", &d, b"pull", b"--ff-only", b"--quiet", b"--no-recurse-submodules"];
+            let (mut ok, mut e) = self.git_safe(&pull, Err::Keep);
+            if !ok && self.back_home(&d, s) {
+                (ok, e) = self.git_safe(&pull, Err::Keep);
+            }
             if !ok {
                 let why = self.pull_why(&d);
                 self.warn(&cat(&["沒辦法更新 ".as_bytes(), crate::check::src_name(s), "（".as_bytes(), &why, "）".as_bytes()]));
