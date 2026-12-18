@@ -293,11 +293,14 @@ fn run_unix(t: &mut Ctx) {
     }
     t.w(hs.join("get-w2"), get("idle", w2pid, "claude", "/x"));
     let (_, l12) = patrol(t, 7400);
+    // (#585) w2 and w1 (words in their boxes) looked at before they take one of the round's places: no run sent for either,
+    // so the last one sent stays w3 (live, a run sent for each held a place while the others waited)
+    let last12 = std::fs::read_to_string(conf.join("relaunch").join(".last")).unwrap_or_default();
     t.check(
-        "relaunch: the patrol starts after the last one it sent and remembers the new last; that one restarted and gone from the list: the next round goes on after it all the same, not from the top (#589)",
+        "relaunch: the patrol starts after the last one it sent and remembers the new last; one with words in its box does not take the one place left (#585); that one restarted and gone from the list: the next round goes on after it all the same, not from the top (#589)",
         at(&l11, "w1") < at(&l11, "w3") && exits(&l11, "w3") == 1 && at(&l11, "w2") == usize::MAX && last11 == "w3"
-            && at(&l12, "w2") < at(&l12, "w1") && at(&l12, "w1") != usize::MAX,
-        &[&l11, &last11, &l12, &st(t, "w1"), &st(t, "w3")],
+            && at(&l12, "w2") < at(&l12, "w1") && at(&l12, "w1") != usize::MAX && last12 == "w3" && st(t, "w1").contains("輸入框有字"),
+        &[&l11, &last11, &l12, &last12, &st(t, "w1"), &st(t, "w3")],
     );
     for mut k in more {
         let _ = k.kill();

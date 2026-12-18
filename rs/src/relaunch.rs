@@ -296,7 +296,9 @@ pub(crate) fn patrol(sh: &Sh) {
                 Some(g) if !matches!(g.status.as_slice(), b"idle" | b"done") => Some("等它停下來"),
                 Some(_) if going.len() >= AT_ONCE => Some("這台同時重開的格夠多了，等前面的接回"),
                 Some(_) if !role.is_empty() && going.iter().any(|g| sh.tab_get(g, b"agent") == role) => Some("同一個角色的另一格正在重開，等它接回"),
-                Some(_) => None,
+                // (#585 12/18) looked at before it takes a place: two with words in the box took both every round, the run
+                // said so a second later and the tab a kit change was for (t2m) waited 8 rounds
+                Some(_) => not_waiting(&screen(sh, &a)),
             }
         };
         if let Some(w) = why {
