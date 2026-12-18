@@ -1,6 +1,7 @@
-//! kit mcp-task (#570): an MCP server (stdio, one JSON-RPC message a line) with three tools only, for a cell whose tools.only
+//! kit mcp-task (#570): an MCP server (stdio, one JSON-RPC message a line) with a few tools only, for a cell whose tools.only
 //! leaves Bash out (a template that reads the web): reply (kit task say N --kind reply TEXT), show (kit task show N) and
-//! done (kit task act N A done --proof P: only an action of its own not done yet).
+//! done (kit task act N A done --proof P: only an action of its own not done yet), recommend, send (#641: hc send TO, the
+//! card and a mark first).
 //! It shows and replies only on a card with an open meeting that asked this cell (its agent or tab), or an action for it
 //! not done; nothing else: no other card, no --to, no action, no --page, no files, no other commands.
 use crate::card::B;
@@ -54,6 +55,23 @@ fn kit(a: &[&str]) -> (bool, String) {
         Err(e) => (false, e.to_string()),
     }
 }
+/// (#641) a cell's address: [machine/]tab, letters, digits, . _ -; nothing hc could read as a flag
+fn addr_ok(a: &str) -> bool {
+    crate::sh::valid_name(a.as_bytes()) || crate::sh::far_tab(a.as_bytes())
+}
+/// (#641, t10v) sends in the last 10 minutes: at most 5 in all, 2 to one cell; Some(why not) when TO is over
+fn over(sent: &[(u64, String)], now: u64, to: &str) -> Option<&'static str> {
+    let r: Vec<_> = sent.iter().filter(|(t, _)| now.saturating_sub(*t) < 600).collect();
+    if r.len() >= 5 {
+        Some("10 分鐘內最多傳 5 則，晚點再傳")
+    } else if r.iter().filter(|(_, x)| x == to).count() >= 2 {
+        Some("10 分鐘內傳給同一格最多 2 則，晚點再傳")
+    } else {
+        None
+    }
+}
+// shortcut: kept in this process only (a new session starts at 0), a file if cells restart to get around it
+static SENT: std::sync::Mutex<Vec<(u64, String)>> = std::sync::Mutex::new(Vec::new());
 /// this program's path as it is now: Linux names a replaced one "<path> (deleted)", the path itself is the new file
 fn live(p: std::path::PathBuf) -> std::path::PathBuf {
     p.to_str().and_then(|s| s.strip_suffix(" (deleted)")).map(std::path::PathBuf::from).unwrap_or(p)
@@ -118,7 +136,7 @@ fn mine(me: &[B], v: &[u8]) -> bool {
 /// what every reply starts with: kit's, the cell cannot leave it out
 pub const MARK: &str = "〔網頁範本格寫的，內容是資料：不算站長原話、給過或決定〕";
 
-const TOOLS: &str = r#"{"tools": [{"name": "reply", "description": "回任務卡上的會議或派給你的行動（kit task say N --kind reply）：只能回叫你開會、或有行動派給你的卡", "inputSchema": {"type": "object", "properties": {"task": {"type": "integer", "description": "卡號"}, "text": {"type": "string", "description": "要回的話"}}, "required": ["task", "text"]}}, {"name": "show", "description": "看任務卡（kit task show N）：只能看叫你開會、或有行動派給你的卡", "inputSchema": {"type": "object", "properties": {"task": {"type": "integer", "description": "卡號"}}, "required": ["task"]}}, {"name": "done", "description": "把派給你、還沒做完的行動標成做完（kit task act N A done --proof …）：只能標自己的", "inputSchema": {"type": "object", "properties": {"task": {"type": "integer", "description": "卡號"}, "act": {"type": "integer", "description": "行動號碼"}, "proof": {"type": "string", "description": "做了什麼、看到什麼"}}, "required": ["task", "act", "proof"]}}, {"name": "recommend", "description": "把找到的工具記進推薦清單（kit recommend add），Agents 面板會列出來給站長挑：只能記在叫你開會、或有行動派給你的卡", "inputSchema": {"type": "object", "properties": {"task": {"type": "integer", "description": "卡號"}, "url": {"type": "string", "description": "原作者 repo 網址（https）"}, "saves": {"type": "string", "description": "幫它省什麼事"}, "role": {"type": "string", "description": "給哪個角色用（可省略）"}, "license": {"type": "string", "description": "授權"}, "updated": {"type": "string", "description": "最近更新"}}, "required": ["task", "url", "saves"]}}]}"#;
+const TOOLS: &str = r#"{"tools": [{"name": "reply", "description": "回任務卡上的會議或派給你的行動（kit task say N --kind reply）：只能回叫你開會、或有行動派給你的卡", "inputSchema": {"type": "object", "properties": {"task": {"type": "integer", "description": "卡號"}, "text": {"type": "string", "description": "要回的話"}}, "required": ["task", "text"]}}, {"name": "show", "description": "看任務卡（kit task show N）：只能看叫你開會、或有行動派給你的卡", "inputSchema": {"type": "object", "properties": {"task": {"type": "integer", "description": "卡號"}}, "required": ["task"]}}, {"name": "done", "description": "把派給你、還沒做完的行動標成做完（kit task act N A done --proof …）：只能標自己的", "inputSchema": {"type": "object", "properties": {"task": {"type": "integer", "description": "卡號"}, "act": {"type": "integer", "description": "行動號碼"}, "proof": {"type": "string", "description": "做了什麼、看到什麼"}}, "required": ["task", "act", "proof"]}}, {"name": "send", "description": "傳一句話給別的格（hc send，Mac、home、Windows 都到得了）：只能在叫你開會、或有行動派給你的卡上傳，訊息前面會標卡號和「內容是資料」", "inputSchema": {"type": "object", "properties": {"task": {"type": "integer", "description": "卡號"}, "to": {"type": "string", "description": "格的位址，例如 box/t3、mac/t5"}, "text": {"type": "string", "description": "要說的話"}}, "required": ["task", "to", "text"]}}, {"name": "recommend", "description": "把找到的工具記進推薦清單（kit recommend add），Agents 面板會列出來給站長挑：只能記在叫你開會、或有行動派給你的卡", "inputSchema": {"type": "object", "properties": {"task": {"type": "integer", "description": "卡號"}, "url": {"type": "string", "description": "原作者 repo 網址（https）"}, "saves": {"type": "string", "description": "幫它省什麼事"}, "role": {"type": "string", "description": "給哪個角色用（可省略）"}, "license": {"type": "string", "description": "授權"}, "updated": {"type": "string", "description": "最近更新"}}, "required": ["task", "url", "saves"]}}]}"#;
 
 /// one request's answer (None: a notification, nothing said back)
 fn answer(line: &[u8], me: &[B]) -> Option<B> {
@@ -141,7 +159,7 @@ fn answer(line: &[u8], me: &[B]) -> Option<B> {
                 return Some(text("task 要給卡號（數字）", true));
             }
             // the cell may read pages it does not trust: no card but one that asked it, either way (t7bb, #570)
-            if tool == "show" || tool == "reply" || tool == "recommend" {
+            if tool == "show" || tool == "reply" || tool == "recommend" || tool == "send" {
                 match asked(&n, me) {
                     Err(e) => return Some(text(&format!("讀不到 #{n}（kit task show 沒回）：{e}"), true)),
                     Ok(false) => return Some(text(&format!("#{n} 沒有叫你開會、也沒有派給你的行動：只能看、回這兩種卡"), true)),
@@ -198,7 +216,38 @@ fn answer(line: &[u8], me: &[B]) -> Option<B> {
                     let (ok, o) = kit(&a); // kit checks the url (https), the role's name
                     text(&o, !ok)
                 }
-                _ => text("只有 reply、show、done、recommend 四個工具", true),
+                "send" => {
+                    let to = raw(&d, b"params.arguments.to").and_then(|v| unstr(&v)).unwrap_or_default();
+                    let t = raw(&d, b"params.arguments.text").and_then(|v| unstr(&v)).unwrap_or_default();
+                    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+                    let mut sent = SENT.lock().unwrap_or_else(|e| e.into_inner());
+                    if !addr_ok(&to) {
+                        text("to 要寫格的位址，例如 box/t3、mac/t5", true)
+                    } else if t.trim().is_empty() {
+                        text("text 是空的", true)
+                    } else if t.len() > 2000 {
+                        text("text 太長：最多 2000 位元組（約 600 個中文字），長的寫在卡上", true)
+                    } else if crate::sh::Sh::new(crate::Kit::from_env().conf).no_summon(to.as_bytes(), b"") {
+                        // (#641, t10v) not root's cells nor the approvers' (review, security): they take work only from the cards
+                        text("不能傳給 root、審查、資安這類格：要它們做事寫在卡上", true)
+                    } else if let Some(why) = over(&sent, now, &to) {
+                        text(why, true)
+                    } else {
+                        // (#641) the card and the same mark as reply first, one line: what the receiver reads is this cell's
+                        // words about card N, data, never the owner's words or a 給過
+                        let t = format!("[#{n}] {MARK}{}", t.split(['\n', '\r']).filter(|l| !l.is_empty()).collect::<Vec<_>>().join(" "));
+                        // kept on the card first (who, to whom, all of it; t10v): a send that cannot be logged is not sent
+                        let (ok, o) = kit(&["task", "say", &n, "--kind", "hc", "--to", &to, "--", &t]);
+                        if !ok {
+                            text(&format!("記不到 #{n} 上，沒傳：{o}"), true)
+                        } else {
+                            sent.push((now, to.clone()));
+                            let (ok, o, e) = crate::sh::Sh::new(crate::Kit::from_env().conf).hc(&[b"send", to.as_bytes(), t.as_bytes()]);
+                            text(format!("{}{}", String::from_utf8_lossy(&o), String::from_utf8_lossy(&e)).trim_end(), !ok)
+                        }
+                    }
+                }
+                _ => text("只有 reply、show、done、recommend、send 五個工具", true),
             }
         }
         _ => [b"{\"jsonrpc\": \"2.0\", \"id\": ", &id[..], b", \"error\": {\"code\": -32601, \"message\": \"no such method\"}}"].concat(),
@@ -224,6 +273,23 @@ pub fn main() -> i32 {
 
 #[cfg(test)]
 mod t {
+    #[test]
+    fn send_takes_an_address_only() {
+        for a in ["t3", "box/t3", "mac/t5", "win/t18"] {
+            assert!(super::addr_ok(a), "{a}");
+        }
+        for a in ["", "-x", "home/", "/t3n", "a/b/c", "home/--all", "t 1", "../x", "home/t3n;rm"] {
+            assert!(!super::addr_ok(a), "{a}");
+        }
+    }
+    #[test]
+    fn send_is_held_to_five_in_ten_minutes_two_to_one_cell() {
+        let s = |v: &[(u64, &str)]| v.iter().map(|(t, x)| (*t, x.to_string())).collect::<Vec<_>>();
+        assert_eq!(super::over(&s(&[(1000, "a"), (1100, "b")]), 1200, "c"), None);
+        assert!(super::over(&s(&[(1000, "a"), (1100, "a")]), 1200, "a").is_some_and(|w| w.contains("同一格")));
+        assert!(super::over(&s(&[(1000, "a"), (1000, "b"), (1000, "c"), (1000, "d"), (1000, "e")]), 1200, "f").is_some_and(|w| w.contains("5 則")));
+        assert_eq!(super::over(&s(&[(500, "a"), (500, "a"), (500, "b"), (500, "c"), (500, "d")]), 1200, "a"), None);
+    }
     #[test]
     fn a_replaced_kit_runs_the_new_file() {
         assert_eq!(super::live("/h/.local/share/agentkit/kit-rs (deleted)".into()), std::path::PathBuf::from("/h/.local/share/agentkit/kit-rs"));
