@@ -11,7 +11,7 @@ const KEEP: [&str; 6] = ["KIT_TASKS_HERE", "KIT_SHOT_IN", "KIT_TAB", "KIT_AGENT"
 /// what another machine's tab may ask of the cards here (#297, t10v's and t1h's list): the first word, the second ("": none, "*":
 /// any); the flags checked below, a few forms more after it
 const AS_TAB: [(&str, &[&str]); 5] = [
-    ("task", &["say", "act", "new", "take", "set", "done", "list", "show", "goal", "shot", "design", "meet", "mine", "page", "stopcheck"]),
+    ("task", &["say", "act", "new", "take", "set", "done", "list", "show", "goal", "shot", "design", "meet", "mine", "page", "stopcheck", "every"]),
     ("pending", &["", "--json", "list", "add", "done", "answer", "undo", "notify", "sign-message", "recheck"]),
     // (t10v 15:38: join, leave only for KIT_TAB itself; office mine to read, not --clear)
     ("channel", &["list", "show", "say", "reply", "join", "leave"]),

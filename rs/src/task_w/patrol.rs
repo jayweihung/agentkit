@@ -709,6 +709,9 @@ pub fn patrol_main(args: &[B]) -> i32 {
         run(b"pr-checks", b"", None, quiet);
     }
     run(b"event-close", b"", None, quiet);
+    if env("KIT_RS_AS_BASH").is_empty() {
+        mk(quiet).every_due(); // (#629) the cards' recurring rules whose round is due
+    }
     sub(b"autodone", None, quiet);
     let k = crate::Kit::from_env();
     let dw = String::from_utf8_lossy(&crate::office::down_win(&k)).into_owned();

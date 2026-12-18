@@ -19,6 +19,7 @@ pub mod meet;
 pub mod office_w;
 #[cfg_attr(windows, allow(dead_code))] // (as metrics)
 pub mod patrol;
+pub mod every;
 pub mod metrics;
 pub use ev::event_main;
 
@@ -535,6 +536,7 @@ pub struct Run<'a> {
     wt: B,
     eta: B,
     ntx: B, // act K --text
+    evy: B, // act --every (#629)
     pf: B,
     wy: B,
     ch: B,
@@ -1585,6 +1587,7 @@ impl<'a> Run<'a> {
             wt: B::new(),
             eta: B::new(),
             ntx: B::new(),
+            evy: B::new(),
             pf: B::new(),
             wy: B::new(),
             ch: B::new(),
@@ -2500,7 +2503,7 @@ impl<'a> Run<'a> {
         self.ton = task_on; // (--on: task_far's machine)
         let mut args = pre.clone();
         let su = sub.as_slice();
-        if matches!(su, b"say" | b"act" | b"new" | b"take" | b"set" | b"done" | b"mine" | b"page" | b"meet" | b"goal") {
+        if matches!(su, b"say" | b"act" | b"new" | b"take" | b"set" | b"done" | b"mine" | b"page" | b"meet" | b"goal" | b"every") {
             self.here_tab()?; // (the reads: no tab needed)
         }
         for x in &pre {
@@ -2521,7 +2524,7 @@ impl<'a> Run<'a> {
             if !self.dd {
                 let arg = |it: &mut std::vec::IntoIter<B>| -> R<B> { it.next().ok_or(()).or_else(|_| usage()) };
                 match (su, x.as_slice()) {
-                    (b"say" | b"act" | b"new" | b"set" | b"list" | b"show" | b"page" | b"meet", b"--json") => continue,
+                    (b"say" | b"act" | b"new" | b"set" | b"list" | b"show" | b"page" | b"meet" | b"every", b"--json") => continue,
                     (b"meet", b"--close") => {
                         cl = true;
                         continue;
@@ -2607,7 +2610,7 @@ impl<'a> Run<'a> {
                         self.pf = arg(&mut it)?;
                         continue;
                     }
-                    (b"act", b"--why") => {
+                    (b"act" | b"every", b"--why") => {
                         self.wy = arg(&mut it)?;
                         continue;
                     }
@@ -2680,7 +2683,7 @@ impl<'a> Run<'a> {
                         self.shot_arg(&v)?;
                         continue;
                     }
-                    (b"say", b"--to" | b"--kind" | b"--answers") | (b"act", b"--agent" | b"--after" | b"--wait" | b"--eta" | b"--text") => {
+                    (b"say", b"--to" | b"--kind" | b"--answers") | (b"act", b"--agent" | b"--after" | b"--wait" | b"--eta" | b"--text" | b"--every") => {
                         let v = arg(&mut it)?;
                         match x.as_slice() {
                             b"--answers" => {
@@ -2692,6 +2695,7 @@ impl<'a> Run<'a> {
                             b"--wait" => self.wt = v,
                             b"--eta" => self.eta = v,
                             b"--text" => self.ntx = v,
+                            b"--every" => self.evy = v,
                             b"--kind" => self.kind = v,
                             b"--to" => {
                                 let a = self.sh.addr_here(&v);
@@ -2739,7 +2743,7 @@ impl<'a> Run<'a> {
         if !self.pf.is_empty() && su != b"done" && !(np == 3 && p3 == b"done") {
             return usage();
         }
-        if !self.wy.is_empty() && !(np == 3 && p3 == b"drop") {
+        if !self.wy.is_empty() && !(np == 3 && (p3 == b"drop" || (su == b"every" && p3 == b"stop"))) {
             return usage();
         }
         if !self.shots.is_empty() && su != b"say" && !(su == b"act" && np == 3 && p3 == b"done") {
@@ -2823,6 +2827,7 @@ impl<'a> Run<'a> {
         match su {
             b"say" => self.say_cmd(),
             b"act" => self.act_cmd(),
+            b"every" => self.every_cmd(),
             b"new" => self.new_cmd(&w0),
             b"take" => self.take_cmd().map(|()| self.label()),
             b"set" => self.set_cmd(),
@@ -4020,6 +4025,9 @@ impl<'a> Run<'a> {
         let p1 = self.p1.clone();
         self.task_n(&p1)?;
         let nk = self.count_acts();
+        if !self.evy.is_empty() {
+            return self.every_new();
+        }
         if !self.eta.is_empty() && self.wt.is_empty() {
             return usage();
         }
@@ -5371,6 +5379,9 @@ impl<'a> Run<'a> {
             }
         }
         self.say(bb!("任務 #", self.tn, " 做完了，記下了下次怎麼改"));
+        for x in every::rules_of(&self.data()).iter().filter(|x| x.stop.is_none()) {
+            self.say(bb!("定期 #", n(x.r), " 跟著停了（卡做完了不再開）：", x.text));
+        }
         if !x.is_empty() {
             self.say(bb!("沒做完的行動跟著關了（不會再叫醒、不會再列）：", xs));
         }

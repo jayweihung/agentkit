@@ -170,7 +170,7 @@ fn cells_in(x: &[u8]) -> Vec<B> {
 }
 
 /// the card files have a done line or state done, as task_cards reads them (more than one: those left out)
-fn card_done(d: &[u8]) -> bool {
+pub(super) fn card_done(d: &[u8]) -> bool {
     let mut dn = false;
     for l in lines(d) {
         let (f, ok) = fields(l);
@@ -783,6 +783,8 @@ impl<'a> Run<'a> {
                 let _ = std::fs::rename(&tmp, &ev);
             }
         }
+        // (#629) the rules waiting for it open their round, whether or not an action waits
+        let ne = if kd == b"on" && !o.sub && env("KIT_RS_AS_BASH").is_empty() { self.every_on(&wkey, &note, json) } else { 0 };
         let mut out = self.ev_list(&kd, &wkey);
         for x in &cs {
             out.extend(self.ev_list(b"ci", x));
@@ -1013,7 +1015,7 @@ impl<'a> Run<'a> {
             if !json {
                 self.say("  沒有行動在等：只記下來".into());
             }
-        } else if js.is_empty() && (o.sub || dw || md) {
+        } else if js.is_empty() && (o.sub || dw || md || ne > 0) {
             // (deploy from pr deployed: the pr event says it; it woke deploy:N; an Action: marked done: not "none")
         } else if js.is_empty() {
             // none waited: said where it belongs, not only kept

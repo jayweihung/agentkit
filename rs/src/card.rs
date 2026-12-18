@@ -1453,6 +1453,11 @@ impl Card {
         if folded > 0 {
             pl(&[b"  ", folded.to_string().as_bytes(), u(" 個做完的行動沒列（kit task show "), &self.id, u(" --all 看全部，--act K 看一項）")]);
         }
+        if act.is_none() {
+            for x in crate::task_w::every::rules(self.lines.iter()) {
+                pl(&[&crate::task_w::every::line(&x)]);
+            }
+        }
         if let Some(a) = act {
             if a == 0 || a > self.ci.len() {
                 pl(&[u("沒有行動 #"), a.to_string().as_bytes(), u("：這張卡有 "), self.ci.len().to_string().as_bytes(), u(" 項")]);
@@ -2618,6 +2623,11 @@ impl Card {
                 }
                 None => s(&mut o, "null"),
             }
+            // (#629) the recurring rules
+            s(&mut o, ", \"every\": [");
+            let ev: Vec<B> = crate::task_w::every::rules(self.lines.iter()).iter().map(crate::task_w::every::json).collect();
+            o.extend_from_slice(&ev.join(&b", "[..]));
+            s(&mut o, "]");
         }
         s(&mut o, "}\n");
         Some(o)

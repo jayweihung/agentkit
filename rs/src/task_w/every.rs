@@ -1,0 +1,301 @@
+//! (#629) a card's recurring rules (jay 12/18: some cards are upkeep that comes back, not done once): kit task act N "…" --every
+//! <spec> records one (every: the action's words, "<spec>|<owner>"); each round opens an action with those words for its owner
+//! on the same card and wakes it (everyrun "R|K"; K 0: the round skipped, the last one still open); kit task every N R stop ends
+//! it (everystop, R). Time specs fire from the patrol of the machine with the cards, on:<name> from kit event on <name>.
+
+use super::*;
+use crate::card::Line;
+use super::ev::card_done;
+
+pub(crate) enum Spec {
+    /// every so many seconds, from the last round (a round missed while asleep: one, not many)
+    Gap(i64),
+    /// at H:M on the days in the mask (bit 0 Monday … bit 6 Sunday), local time
+    At(i64, i64, u8),
+    On(B),
+}
+
+const DAYS: [&str; 7] = ["一", "二", "三", "四", "五", "六", "日"];
+
+pub(crate) fn spec(x: &[u8]) -> Option<Spec> {
+    if let Some(nm) = x.strip_prefix(b"on:") {
+        let ok = !nm.is_empty() && nm.len() <= 40 && nm.iter().all(|&c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-');
+        return ok.then(|| Spec::On(nm.to_vec()));
+    }
+    if let Some(&u) = x.last().filter(|u| b"mhd".contains(u)) {
+        let v = &x[..x.len() - 1];
+        if v.is_empty() || v.len() > 6 || !digits(v) {
+            return None;
+        }
+        let s = n10(v) * match u { b'm' => 60, b'h' => 3600, _ => 86400 };
+        return (600..=30 * 86400).contains(&s).then_some(Spec::Gap(s));
+    }
+    let st = s(x);
+    let (days, t) = match st.split_once(' ') {
+        None => (0x7f, st.as_str()),
+        Some(("平日", t)) => (0x1f, t),
+        Some((d, t)) => (1u8 << DAYS.iter().position(|w| d.strip_prefix("週") == Some(*w))?, t),
+    };
+    let (h, m) = hhmm(t.as_bytes())?;
+    Some(Spec::At(h, m, days))
+}
+
+/// the spec in words: 每 30 分、每小時、每天、每週、每天 06:30、平日 06:30、每週一 09:00、每次 on:x
+pub(crate) fn words(x: &[u8]) -> B {
+    match spec(x) {
+        Some(Spec::Gap(g)) => match g {
+            3600 => "每小時".into(),
+            86400 => "每天".into(),
+            604800 => "每週".into(),
+            g if g % 86400 == 0 => format!("每 {} 天", g / 86400).into_bytes(),
+            g if g % 3600 == 0 => format!("每 {} 小時", g / 3600).into_bytes(),
+            g => format!("每 {} 分", g / 60).into_bytes(),
+        },
+        Some(Spec::At(h, m, d)) => {
+            let w = match d {
+                0x7f => "每天".to_string(),
+                0x1f => "平日".to_string(),
+                d => format!("每週{}", DAYS[d.trailing_zeros() as usize]),
+            };
+            format!("{w} {h:02}:{m:02}").into_bytes()
+        }
+        Some(Spec::On(nm)) => bb!("每次 on:", nm),
+        None => x.to_vec(),
+    }
+}
+
+/// the next round after BASE (unix seconds); on: none
+pub(crate) fn next(x: &[u8], base: i64) -> Option<i64> {
+    match spec(x)? {
+        Spec::Gap(g) => Some(base + g),
+        Spec::At(h, m, days) => {
+            let v = crate::sh::date_at(base, "+%H %M %S %u")?;
+            let f: Vec<i64> = v.split_whitespace().map(|w| n10(w.as_bytes())).collect();
+            let (hh, mm, ss, u) = (*f.first()?, *f.get(1)?, *f.get(2)?, *f.get(3)?);
+            let mid = base - hh * 3600 - mm * 60 - ss;
+            // shortcut: a day is 86400 here, so a DST change moves a round by an hour; the offices are in Taiwan and UTC (no DST)
+            (0..8).map(|d| (d, mid + d * 86400 + h * 3600 + m * 60)).find(|&(d, t)| t > base && days & (1 << ((u - 1 + d) % 7)) != 0).map(|x| x.1)
+        }
+        Spec::On(_) => None,
+    }
+}
+
+pub(crate) struct Rule {
+    pub r: i64,
+    pub text: B,
+    pub spec: B,
+    pub owner: B,
+    /// the last round's time (the rule's own time before any) and its action (0: none)
+    pub last: i64,
+    pub k: i64,
+    pub stop: Option<B>,
+}
+
+/// the card's rules, in the order written
+pub(crate) fn rules<'x>(ls: impl Iterator<Item = &'x Line>) -> Vec<Rule> {
+    let mut o: Vec<Rule> = Vec::new();
+    for l in ls {
+        let at = n10(&l.t);
+        match l.k.as_slice() {
+            b"every" => {
+                let (sp, ow) = l.e.split_at(l.e.iter().position(|&c| c == b'|').unwrap_or(l.e.len()));
+                o.push(Rule { r: o.len() as i64 + 1, text: l.x.clone(), spec: sp.to_vec(), owner: ow.get(1..).unwrap_or_default().to_vec(), last: at, k: 0, stop: None });
+            }
+            b"everyrun" | b"everystop" => {
+                let (r, k) = (k0(pbar(&l.e, 1)), k0(pbar(&l.e, 2)).unwrap_or(0));
+                let Some(x) = r.and_then(|r| o.get_mut(r as usize - 1)) else { continue };
+                if l.k == b"everystop" {
+                    x.stop = Some(l.x.clone());
+                } else {
+                    x.last = at;
+                    if k > 0 {
+                        x.k = k;
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    o
+}
+pub(crate) fn rules_of(d: &[u8]) -> Vec<Rule> {
+    let ls: Vec<Line> = lines(d).filter_map(Line::parse).collect();
+    rules(ls.iter())
+}
+
+fn when(t: i64) -> B {
+    crate::sh::date_at(t, "+%m/%d %H:%M").unwrap_or_default().trim().as_bytes().to_vec()
+}
+/// 定期 #R：<text>（<spec in words> → owner；下次 …／停了：…）
+pub(crate) fn line(x: &Rule) -> B {
+    let tail = match (&x.stop, next(&x.spec, x.last)) {
+        (Some(w), _) => bb!("停了：", w),
+        (None, Some(t)) => bb!("下次 ", when(t)),
+        (None, None) => B::new(),
+    };
+    bb!("定期 #", n(x.r), "：", x.text, "（", words(&x.spec), " → ", x.owner, if tail.is_empty() { B::new() } else { bb!("；", tail) }, "）")
+}
+pub(crate) fn json(x: &Rule) -> B {
+    let nx = if x.stop.is_some() { None } else { next(&x.spec, x.last) };
+    bb!(
+        "{\"r\": ", n(x.r), ", \"text\": ", json_s(&x.text), ", \"spec\": ", json_s(&x.spec), ", \"agent\": ", json_s(&x.owner),
+        ", \"next\": ", nx.map_or(b"null".to_vec(), |t| bb!(n(t), "000")), ", \"stopped\": ", x.stop.as_ref().map_or(b"null".to_vec(), |w| json_s(w)), "}"
+    )
+}
+
+impl Run<'_> {
+    /// kit task act N "…" --every SPEC [--agent X]: a rule, not an action
+    pub(super) fn every_new(&mut self) -> R<()> {
+        if !self.wt.is_empty() || !self.aft.is_empty() || !self.eta.is_empty() || !self.ntx.is_empty() {
+            return die("usage", "--every 不能跟 --wait、--after、--eta、--text 一起用：每一輪開的行動照常叫醒給的那格".into());
+        }
+        let sp = self.evy.clone();
+        if spec(&sp).is_none() {
+            return die("usage", bb!("--every 寫成 30m、2h、7d（10 分到 30 天）、HH:MM（每天）、平日 HH:MM、週一 HH:MM（每週，週一到週日）或 on:<名字>（每次 kit event on <名字> done）：", sp));
+        }
+        let (tx, _) = self.task_text(&self.w1, TASK_MAX, false)?;
+        let mut to = self.to.clone();
+        if to.is_empty() {
+            to = if self.hagent.is_empty() { self.htab.clone() } else { self.hagent.clone() };
+        }
+        if to.is_empty() {
+            return die("usage", "定期的行動要給誰：加 --agent <格或角色>".into());
+        }
+        if !self.to.is_empty() {
+            self.owner_or_die(&to)?;
+            Self::who_or_die(&to)?;
+            self.reach_or_die(&to, false)?;
+            self.shell_or_die(&to)?;
+            self.root_or_die(&to, &tx)?;
+        }
+        self.add(b"every", &tx, &bb!(sp, "|", to), None, b"")?;
+        let rs = rules_of(&self.data());
+        let Some(x) = rs.last() else { return Ok(()) };
+        if self.json {
+            self.out_json(bb!("{\"id\": ", self.tn, ", \"every\": ", json(x), "}"));
+        } else {
+            let nx = next(&x.spec, x.last).map_or(B::new(), |t| bb!("；下次 ", when(t)));
+            self.say(bb!("任務 #", self.tn, " 記下定期 #", n(x.r), "：", tx, "（", words(&sp), "，給 ", to, nx, "）。每一輪在這張卡開一項給它；停：kit task every ", self.tn, " ", n(x.r), " stop --why \"…\""));
+        }
+        Ok(())
+    }
+
+    /// kit task every N [R stop --why …]
+    pub(super) fn every_cmd(&mut self) -> R<()> {
+        let p1 = self.p1.clone();
+        self.task_n(&p1)?;
+        let rs = rules_of(&self.data());
+        if self.np == 1 {
+            if self.json {
+                self.out_json(bb!("{\"id\": ", self.tn, ", \"every\": [", rs.iter().map(json).collect::<Vec<B>>().join(&b", "[..]), "]}"));
+            } else if rs.is_empty() {
+                self.say(bb!("任務 #", self.tn, " 沒有定期的行動（記一條：kit task act ", self.tn, " \"…\" --every 7d --agent <格>）"));
+            } else {
+                for x in &rs {
+                    self.say(line(x));
+                }
+            }
+            return Ok(());
+        }
+        if !(self.np == 3 && self.p3 == b"stop") || self.wy.is_empty() {
+            return die("usage", "用法：kit task every N（列出）｜kit task every N R stop --why \"為什麼不再做\"".into());
+        }
+        let r = self.p2.clone();
+        let Some(x) = rs.iter().find(|x| digits(&r) && r.len() <= 9 && x.r == n10(&r)) else {
+            return die("not_found", bb!("任務 #", self.tn, " 沒有定期 #", r));
+        };
+        if x.stop.is_some() {
+            return die("exists", bb!("任務 #", self.tn, " 的定期 #", n(x.r), " 已經停了"));
+        }
+        let (why, _) = self.task_text(&self.wy.clone(), PEND_MAX, true)?;
+        let (rr, tx) = (x.r, x.text.clone());
+        self.add(b"everystop", &why, &n(rr), None, b"")?;
+        if self.json {
+            self.out_json(bb!("{\"id\": ", self.tn, ", \"r\": ", n(rr), ", \"stopped\": true}"));
+        } else {
+            self.say(bb!("任務 #", self.tn, " 的定期 #", n(rr), " 停了：", tx, "（開過、沒做完的行動照舊在卡上）"));
+        }
+        Ok(())
+    }
+
+    /// one round of rule R on the card self.tn: its action opened for its owner (woken as any action given), TEXT its words;
+    /// the action's number, none when it could not be opened (said)
+    fn every_open(&mut self, r: i64, text: &[u8], owner: &[u8]) -> Option<i64> {
+        let k = self.count_acts() + 1;
+        let mut sub = Run::new(self.sh, true, true);
+        let ok = sub.task(&[b"act".to_vec(), self.tn.clone(), text.to_vec(), b"--agent".to_vec(), owner.to_vec()]).is_ok() && self.count_acts() == k;
+        let rec = if ok { self.add(b"everyrun", b"", &bb!(n(r), "|", n(k)), None, b"") } else { self.notice(&bb!("定期 #", n(r), " 這輪開不了行動給 ", owner, "（kit task act 被擋）：看 kit task every ", self.tn), b"") };
+        (ok && rec.is_ok()).then_some(k)
+    }
+
+    /// the patrol's: each card not done, each rule with a time whose round is due: one action (the last one still open: none,
+    /// said once on the card for the round)
+    pub(crate) fn every_due(&mut self) {
+        let k = crate::Kit::from_env();
+        let now = self.sh.now();
+        for (id, d) in k.task_files() {
+            if card_done(&d) {
+                continue;
+            }
+            for x in rules_of(&d).into_iter().filter(|x| x.stop.is_none()) {
+                if !next(&x.spec, x.last).is_some_and(|t| t <= now) {
+                    continue;
+                }
+                self.tn = id.clone();
+                self.tf = self.td.join(format!("{}.tsv", s(&id)));
+                if x.k > 0 && !self.act_done(x.k) {
+                    let _ = self.add(b"everyrun", b"", &bb!(n(x.r), "|0"), None, b"");
+                    let _ = self.notice(&bb!("定期 #", n(x.r), " 這輪沒開：上一項（行動 #", n(x.k), "）還沒做完"), b"");
+                    continue;
+                }
+                if let Some(j) = self.every_open(x.r, &x.text, &x.owner) {
+                    self.say(bb!("任務 #", id, " 定期 #", n(x.r), " 到了：開了行動 #", n(j), " 給 ", x.owner));
+                }
+            }
+        }
+    }
+
+    /// kit event on NAME: each rule waiting for it on a card not done opens an action, the event's note after its words; how many
+    pub(super) fn every_on(&mut self, name: &[u8], note: &[u8], json: bool) -> usize {
+        let k = crate::Kit::from_env();
+        let mut c = 0;
+        for (id, d) in k.task_files() {
+            if card_done(&d) {
+                continue;
+            }
+            for x in rules_of(&d).into_iter().filter(|x| x.stop.is_none() && x.spec.strip_prefix(b"on:") == Some(name)) {
+                self.tn = id.clone();
+                self.tf = self.td.join(format!("{}.tsv", s(&id)));
+                let tx = if note.is_empty() { x.text.clone() } else { self.task_text(&bb!(x.text, "：", note), TASK_MAX, true).map(|t| t.0).unwrap_or_else(|_| x.text.clone()) };
+                if let Some(j) = self.every_open(x.r, &tx, &x.owner) {
+                    c += 1;
+                    if !json {
+                        self.say(bb!("  任務 #", id, " 定期 #", n(x.r), "：開了行動 #", n(j), " 給 ", x.owner));
+                    }
+                }
+            }
+        }
+        c
+    }
+}
+
+#[cfg(test)]
+mod t {
+    use super::*;
+    #[test]
+    fn specs() {
+        assert!(matches!(spec(b"30m"), Some(Spec::Gap(1800))));
+        assert!(matches!(spec(b"7d"), Some(Spec::Gap(604800))));
+        assert!(spec(b"5m").is_none() && spec(b"31d").is_none() && spec(b"m").is_none() && spec(b"1w").is_none());
+        assert!(matches!(spec("平日 06:30".as_bytes()), Some(Spec::At(6, 30, 0x1f))));
+        assert!(matches!(spec("週一 09:00".as_bytes()), Some(Spec::At(9, 0, 1))));
+        assert!(matches!(spec("週日 23:59".as_bytes()), Some(Spec::At(23, 59, 0x40))));
+        assert!(matches!(spec(b"06:30"), Some(Spec::At(6, 30, 0x7f))));
+        assert!(spec("週八 09:00".as_bytes()).is_none() && spec(b"24:00").is_none() && spec(b"on:A").is_none());
+        assert!(matches!(spec(b"on:daily-report"), Some(Spec::On(_))));
+        assert_eq!(s(&words(b"7d")), "每週");
+        assert_eq!(s(&words(b"90m")), "每 90 分");
+        assert_eq!(s(&words("週三 08:05".as_bytes())), "每週三 08:05");
+        assert_eq!(s(&words(b"on:x")), "每次 on:x");
+    }
+}

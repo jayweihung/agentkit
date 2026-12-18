@@ -90,6 +90,11 @@ kit - 管理 AI 寫程式工具的 rule、skill、MCP 和 agent
                                     改派：還沒做完的行動改給別人，叫醒他
   kit task act <編號> <行動編號> --after 行動編號... [--json]
                                     改接：還沒做完的行動改等別的行動做完（它等的被收掉時用）
+  kit task act <編號> "行動" --every 規則 [--agent agent] [--json]
+                                    定期的行動：每一輪在這張卡開一項給那格、叫醒它（上一項還沒做完這輪就不開）。規則：30m、2h、7d（每隔多久）、
+                                    HH:MM（每天）、"平日 HH:MM"、"週一 HH:MM"（每週）、on:<名字>（每次 kit event on <名字> done，--note 接在文字後面）
+  kit task every <編號> [<定期編號> stop --why "為什麼"] [--json]
+                                    列出卡上的定期行動；stop 停掉一條（卡做完了也不再開）
   kit task meet <編號> --with agent,agent... "題目" [--json]
                                     開會：把題目送給那幾個 agent，請它們用 kit task say 回看法（1 到 6 個）
   kit task meet <編號> --close "結論" [--json]

@@ -224,4 +224,100 @@ pub fn run(t: &mut Ctx) {
         jz.at("decisions").is_arr() && jz.at("decisions").arr().is_empty() && jz.at("health").null() && !sz.has("定了的事") && !sz.has("進度："),
         &[&format!("{jz:?}"), &sz],
     );
+
+    // ---------- #629: a recurring rule on a card (act --every), fired by the patrol and by kit event on ----------
+    let e = new_id(t, &["定期卡"]);
+    at(t, "t7", &["task", "take", &e]);
+    let bad = at(t, "t7", &["task", "act", &e, "巡一次", "--every", "5m"]);
+    let bad2 = at(t, "t7", &["task", "act", &e, "巡一次", "--every", "1h", "--wait", "time:10:00"]);
+    let r1 = at(t, "t7", &["task", "act", &e, "巡一次", "--every", "1h"]);
+    let r2 = at(t, "t7", &["task", "act", &e, "看建置結果", "--every", "on:build-x", "--agent", "t8"]);
+    let t0: i64 = kind_lines(&x.card(&e), "every").first().map(|l| cut(l, &[1])).unwrap_or_default().get(..10).and_then(|v| v.parse().ok()).unwrap_or(0);
+    let je = show(t, &e);
+    let se = tko(t, &["show", &e]);
+    let acts = |x: &Tk| kind_lines(&x.card(&e), "act").len();
+    t.check(
+        "act --every: a rule, not an action; said back with its number and next time; show lists it (text and --json every); a spec under 10m or with --wait: refused",
+        bad.rc != 0
+            && bad.has("10 分到 30 天")
+            && bad2.rc != 0
+            && r1.rc == 0
+            && r1.has(&format!("任務 #{e} 記下定期 #1：巡一次（每小時，給 t7"))
+            && r2.has("記下定期 #2：看建置結果（每次 on:build-x，給 t8")
+            && acts(&x) == 0
+            && t0 > 0
+            && je.at("every").ids("r") == vec![1, 2]
+            && je.at("every.0.spec").is_s("1h")
+            && je.at("every.0.agent").is_s("t7")
+            && je.at("every.0.next").is_n(((t0 + 3600) * 1000) as f64)
+            && je.at("every.1.next").null()
+            && je.at("every.1.stopped").null()
+            && se.has("定期 #1：巡一次（每小時 → t7；下次 ")
+            && se.has("定期 #2：看建置結果（每次 on:build-x → t8）"),
+        &[&bad, &bad2, &r1, &r2, &format!("t0 {t0} {je:?}"), &se],
+    );
+
+    // the patrol at the due time: one action, the owner woken; again before the next: none; the last one still open: none, a notice once
+    x.log_clear();
+    t.hc_on();
+    t.env("KIT_RS_NOW", (t0 + 3599).to_string());
+    t.kit(&["office", "patrol"]);
+    let p0 = acts(&x);
+    t.env("KIT_RS_NOW", (t0 + 3600).to_string());
+    t.kit(&["office", "patrol"]);
+    let p1 = acts(&x);
+    let woke = t.hc_log();
+    t.env("KIT_RS_NOW", (t0 + 3700).to_string());
+    t.kit(&["office", "patrol"]);
+    let p2 = acts(&x);
+    t.env("KIT_RS_NOW", (t0 + 7300).to_string());
+    t.kit(&["office", "patrol"]);
+    t.kit(&["office", "patrol"]);
+    let p3 = acts(&x);
+    let held = count_in(&x.card(&e), "定期 #1 這輪沒開：上一項（行動 #1）還沒做完");
+    t.hc_off();
+    t.check(
+        "the patrol: before due nothing; at due one action (same words, the owner's), the owner woken; again before the next none; due with the last one open: none, a notice once",
+        p0 == 0
+            && p1 == 1
+            && kind_lines(&x.card(&e), "act").first().is_some_and(|l| cut(l, &[5, 6]) == "巡一次\t1|t7")
+            && woke.iter().any(|l| l.contains(" t7 ") && l.contains("巡一次"))
+            && p2 == 1
+            && p3 == 1
+            && held == 1,
+        &[&format!("{p0} {p1} {p2} {p3} held {held}"), &woke.join("\n"), &t.read(&x.card(&e))],
+    );
+
+    // that one done: the next round opens again; a round missed opens once
+    at(t, "t7", &["task", "act", &e, "1", "done", "--proof", "巡過了"]);
+    t.env("KIT_RS_NOW", (t0 + 30000).to_string());
+    t.kit(&["office", "patrol"]);
+    t.kit(&["office", "patrol"]);
+    let p4 = acts(&x);
+    // kit event on: the rule waiting for it opens one, the note after its words; stopped: never again
+    let ev = t.kit(&["event", "on", "build-x", "done", "--note", "紅了 3 個"]);
+    let p5 = kind_lines(&x.card(&e), "act").last().map(|l| cut(l, &[5, 6])).unwrap_or_default();
+    let st = at(t, "t7", &["task", "every", &e, "1", "stop", "--why", "不用巡了"]);
+    let st2 = at(t, "t7", &["task", "every", &e, "1", "stop", "--why", "又停"]);
+    at(t, "t7", &["task", "act", &e, "2", "done", "--proof", "巡過了"]);
+    t.env("KIT_RS_NOW", (t0 + 90000).to_string());
+    t.kit(&["office", "patrol"]);
+    let p6 = acts(&x);
+    let le = tko(t, &["every", &e]);
+    t.unenv("KIT_RS_NOW");
+    t.check(
+        "the last one done: the next round opens once; kit event on NAME done --note: an action <words>：<note> to the rule's owner; stop: listed stopped, no more rounds, stopping again refused",
+        p4 == 2
+            && ev.rc == 0
+            && p5 == "看建置結果：紅了 3 個\t3|t8"
+            && st.rc == 0
+            && st2.rc != 0
+            && p6 == 3
+            && le.has("定期 #1：巡一次（每小時 → t7；停了：不用巡了）"),
+        &[&format!("{p4} {p6}"), &ev, &p5, &st, &st2, &le, &t.read(&x.card(&e))],
+    );
+
+    // the card done: its rules stop firing, said so
+    let dn = at(t, "t7", &["task", "done", &e, "收", "--proof", "測過", "--all"]);
+    t.check("a card done: its live rules named as stopped with it", dn.has("定期 #2 跟著停了"), &[&dn]);
 }
