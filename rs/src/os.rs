@@ -625,6 +625,18 @@ mod tests {
             std::fs::remove_dir(d).unwrap();
         }
     }
+    /// (#601) the StopFailure hook's kit claude-token hit: started with no window, on its own (a missing program: false)
+    #[cfg(windows)]
+    #[test]
+    fn detached_runs() {
+        let d = super::mktemp_d("kit-ostest").unwrap();
+        let f = d.join("ran");
+        let cmd = std::path::PathBuf::from(std::env::var_os("ComSpec").unwrap_or_else(|| "C:\\Windows\\System32\\cmd.exe".into()));
+        assert!(super::spawn_detached(&cmd, &format!("/c echo x> \"{}\"", f.display())));
+        assert!((0..100).any(|_| f.is_file() || { std::thread::sleep(std::time::Duration::from_millis(100)); false }));
+        assert!(!super::spawn_detached(&d.join("none.exe"), ""));
+        let _ = std::fs::remove_dir_all(d);
+    }
 }
 
 // ---------- the shell's tools kit sync uses: on Unix the tools themselves (their own words, as bash's), on Windows the same

@@ -501,6 +501,7 @@ fn put_private(conf: &Path, name: &str, text: &str) {
         o.mode(0o600);
         let _ = std::fs::create_dir_all(&d).and_then(|_| std::fs::set_permissions(&d, std::fs::Permissions::from_mode(0o700)));
     }
+    // (Windows: no modes; the profile folder's ACL keeps it to the account)
     let _ = std::fs::create_dir_all(&d);
     let _ = std::fs::remove_file(&t);
     let _ = o.open(&t).and_then(|mut f| std::io::Write::write_all(&mut f, text.as_bytes())).and_then(|_| std::fs::rename(&t, d.join(name)));

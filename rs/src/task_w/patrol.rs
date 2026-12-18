@@ -686,7 +686,6 @@ pub fn patrol_main(args: &[B]) -> i32 {
         far_read(&mk(true));
         cell_moved(&mut mk(quiet));
     }
-    #[cfg(unix)]
     let (lim, acct) = {
         let ls = if sh.hc_path().is_some() { chomp(crate::office::hc_ls()) } else { B::new() };
         let ls = bb!(ls, "\n");
@@ -701,8 +700,6 @@ pub fn patrol_main(args: &[B]) -> i32 {
         run(b"review-fallback", b"", None, quiet);
         la
     };
-    #[cfg(windows)]
-    let (lim, acct): (Vec<(B, B)>, Vec<B>) = Default::default();
     // (and those at Claude's which-account prompt: 等站長：換帳號)
     let stop: Vec<B> = lim.iter().map(|x| x.0.clone()).chain(acct.iter().cloned()).collect();
     if env("KIT_RS_AS_BASH").is_empty() {
@@ -1176,7 +1173,6 @@ fn start_limit(r: &mut Run, ls: &[u8]) -> i32 {
 /// (#348) the screen (hc read) of an agent stopped at Claude's usage limit ("You've hit your weekly limit · resets 2am (UTC)",
 /// "Usage limit reached · limit resets 10am", "⚠ Usage limit reached", the menu "Stop and wait for limit to reset"): the words of
 /// its reset ("2am (UTC)"; none: empty); None: no such words, or Claude said something (⏺) after them
-#[cfg(unix)] // (the usage stall: hc ls, unix only; not on Windows, as kit.ps1)
 fn limit_screen(t: &[u8]) -> Option<B> {
     let ls: Vec<&[u8]> = lines(t).collect();
     let hit = |l: &[u8]| {
@@ -1201,7 +1197,6 @@ fn limit_screen(t: &[u8]) -> Option<B> {
 
 /// (#348) "2am (UTC)", "10:30pm (Asia/Taipei)", "10am" (no zone: here's): the first such time at or after SINCE; None: no time in it
 /// a day in it (Dec 13, 2pm): that day (#516); shortcut: a summer-time change between is not read
-#[cfg(unix)]
 fn reset_at(rt: &[u8], since: i64) -> Option<i64> {
     let lo = rt.to_ascii_lowercase();
     let mut hm = None;
@@ -1244,7 +1239,6 @@ fn reset_at(rt: &[u8], since: i64) -> Option<i64> {
 }
 
 /// "dec 16, 2pm ..." (lower case): (12, 16); no month first: None
-#[cfg(unix)]
 fn month_day(lo: &[u8]) -> Option<(i64, i64)> {
     const MON: [&[u8]; 12] = [b"jan ", b"feb ", b"mar ", b"apr ", b"may ", b"jun ", b"jul ", b"aug ", b"sep ", b"oct ", b"nov ", b"dec "];
     let mo = MON.iter().position(|x| lo.starts_with(x))?;
@@ -1255,7 +1249,6 @@ fn month_day(lo: &[u8]) -> Option<(i64, i64)> {
 }
 
 /// days since 1970-01-01 of Y-M-D (proleptic Gregorian)
-#[cfg(unix)]
 fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
     let y = if m <= 2 { y - 1 } else { y };
     let era = y.div_euclid(400);
@@ -1265,7 +1258,6 @@ fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
 }
 
 /// the year of a day since 1970-01-01
-#[cfg(unix)]
 fn civil_year(z: i64) -> i64 {
     let z = z + 719468;
     let era = z.div_euclid(146097);
@@ -1277,24 +1269,29 @@ fn civil_year(z: i64) -> i64 {
 }
 
 /// a zone's offset from UTC now, in seconds (date +%z with TZ=ZONE; none, or a zone date does not read: here's)
-#[cfg(unix)]
 fn tz_off(z: Option<&[u8]>) -> i64 {
-    use crate::os::OsStrExt;
     let z = z.filter(|z| !z.is_empty() && z.iter().all(|&c| c.is_ascii_alphanumeric() || b"_/+-".contains(&c)));
     if matches!(z, Some(b"UTC" | b"GMT")) {
         return 0;
     }
-    let mut c = Command::new("date");
-    c.arg("+%z").stdin(Stdio::null()).stderr(Stdio::null());
-    if let Some(z) = z {
-        c.env("TZ", std::ffi::OsStr::from_bytes(z));
-    }
-    let o = c.output().map(|o| o.stdout).unwrap_or_default();
-    let o = o.trim_ascii();
-    match o {
-        [g @ (b'+' | b'-'), d @ ..] if d.len() == 4 && digits(d) => (n10(&d[..2]) * 3600 + n10(&d[2..]) * 60) * if *g == b'-' { -1 } else { 1 },
-        _ if z.is_some() => tz_off(None),
-        _ => 0,
+    // shortcut: Windows has no date or TZ database: a named zone is read as this machine's (Claude names its own machine's); read the name if another is ever seen
+    #[cfg(windows)]
+    return crate::os::utc_offset();
+    #[cfg(unix)]
+    {
+        use crate::os::OsStrExt;
+        let mut c = Command::new("date");
+        c.arg("+%z").stdin(Stdio::null()).stderr(Stdio::null());
+        if let Some(z) = z {
+            c.env("TZ", std::ffi::OsStr::from_bytes(z));
+        }
+        let o = c.output().map(|o| o.stdout).unwrap_or_default();
+        let o = o.trim_ascii();
+        match o {
+            [g @ (b'+' | b'-'), d @ ..] if d.len() == 4 && digits(d) => (n10(&d[..2]) * 3600 + n10(&d[2..]) * 60) * if *g == b'-' { -1 } else { 1 },
+            _ if z.is_some() => tz_off(None),
+            _ => 0,
+        }
     }
 }
 
@@ -1321,7 +1318,6 @@ fn card_on(r: &Run, id: &[u8]) -> Vec<B> {
 /// patrol does not count it, stall_wins), a notice, each agent told once to look at its cards. Its (address, reset) of each one;
 /// and the agents whose screen shows Claude's which-account prompt (acct_screen): a question for jay each (acct_ask), taken back
 /// when a screen read no longer shows it
-#[cfg(unix)]
 fn usage(r: &mut Run, ls: &[u8]) -> (Vec<(B, B)>, Vec<B>) {
     if !r.hc_here() {
         return Default::default();
@@ -1430,7 +1426,6 @@ fn usage(r: &mut Run, ls: &[u8]) -> (Vec<(B, B)>, Vec<B>) {
 /// (#601) kit claude-token: the cells on the current token at Claude's usage limit: the next token and those cells restarted
 /// (claude_token::turn), or before that, the one in use near its limit by each slot's use asked every 10 minutes (watch); a token stored over 80 days: a question for jay (claude-token-N, once a token), taken back once it is
 /// renewed or gone
-#[cfg(unix)]
 fn tokens(r: &mut Run, lim: &[(B, B)]) {
     if let Some(m) = crate::claude_token::watch(r.sh) {
         r.say(m.into_bytes());
@@ -2477,7 +2472,6 @@ mod t {
     }
 
     #[test]
-    #[cfg(unix)]
     fn a_weekly_limit_resets_on_its_day() {
         // 2026-12-15 06:49 Taipei (22:49 UTC the 14th); the weekly limit's "Dec 16, 2pm (UTC)": 2026-12-16 14:00 UTC
         let since = 1797288594;
@@ -2487,6 +2481,12 @@ mod t {
         assert_eq!(super::reset_at(b"Jan 2, 1am (UTC)", since), Some(1798851600));
         assert_eq!(super::days_from_civil(1970, 1, 1), 0);
         assert_eq!(super::civil_year(super::days_from_civil(2026, 12, 31)), 2026);
+        // (#601) the limit's screen, on every machine (Windows' patrol too)
+        let lim = "  ⎿ You've hit your weekly limit · resets Dec 16, 2pm (UTC)\n\n❯ \n";
+        assert_eq!(super::limit_screen(lim.as_bytes()), Some(b"Dec 16, 2pm (UTC)".to_vec()));
+        assert_eq!(super::limit_screen(format!("{lim}⏺ 好了\n").as_bytes()), None);
+        assert_eq!(super::limit_screen("What do you want to do?\n❯ 1. Stop and wait for limit to reset\n".as_bytes()), Some(Vec::new()));
+        assert_eq!(super::reset_at(b"2pm (UTC)", since), super::reset_at(b"2pm (GMT)", since));
     }
     use super::*;
     #[test]

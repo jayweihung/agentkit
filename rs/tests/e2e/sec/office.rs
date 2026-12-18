@@ -1643,7 +1643,8 @@ fn win(t: &mut Ctx) {
     t.env("FH", &fh);
     let hb = fh.join("bin");
     let lg = fh.join("log");
-    let log = |t: &Ctx| t.read(&lg).lines().filter(|x| !x.is_empty()).map(String::from).collect::<Vec<_>>();
+    // (#601) the patrol's own hc ls (the usage stall, the Claude account switch: Windows too now) is no message
+    let log = |t: &Ctx| t.read(&lg).lines().filter(|x| !x.is_empty() && *x != "ls --json").map(String::from).collect::<Vec<_>>();
     let at = At { cwd: &wd, conf: &conf };
     let f = |td: &Path, n: &str| td.join(format!("{n}.tsv"));
 

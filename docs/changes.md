@@ -8,6 +8,7 @@
 
 - **事件卡標完最後一項就收（#633）**：CI 綠了、PR 合了的事件卡（`kit event` 開的），以前要等下一輪巡邏（最多 10 分鐘）才自動收；現在 `kit task act N K done` 標掉最後一項時當場收，卡上寫「任務 #N 自動收了：…」。巡邏照舊收漏掉的。
 - **任務卡可以記定期的事（#629）**：`kit task act N "行動" --every <多久>` 在卡上記一條定期規則，不是一項行動：`30m`、`2h`、`7d`（10 分到 30 天）、`09:00`（每天）、`"平日 09:00"`、`"週一 09:00"`（每週），時間照這台的時區；或 `on:<名字>`（每次 `kit event on <名字> done`，帶 `--note` 時接在行動文字後面）。時間到了巡邏在那張卡開一項一樣的行動給 `--agent`（沒寫就是記的那格）並叫醒它；上一項還沒做完就這輪不開、在卡上說一次；錯過好幾輪只開一次。`kit task every N` 列出規則，`kit task every N R stop --why "…"` 停掉一條；卡做完了規則跟著停，收卡時會說。`kit task show` 列出規則，有規則的卡 `--json` 多 `every`。只在放卡那台的巡邏跑。
+- **Windows 也會自己換 Claude 帳號（#601）**：以前 Windows 的 kit 不看格停在「You've hit your … limit」的畫面，也不查各份帳號用量，額度用完就停在那裡等人。現在 Windows 的 kit 跟 Mac、Linux 做一樣的事：Claude 停在額度畫面時，hook 馬上換到還有額度的那份、排進重開；在 Windows 跑完整的巡邏也會查用量、換份。前提是那台放了 Claude token（`kit claude-token status` 看）、`kit sync` 過；還沒放的照舊停著。畫面上寫的時區在 Windows 一律當成這台的時區。
 - **Claude 額度一用完就換帳號、重開，不等巡邏（#601）**：kit 給 Claude 加一個 hook（StopFailure：這一輪因為錯誤停下來時跑），停在「You've hit your … limit」的格，馬上換到還有額度的那份、把它排進重開，不用等下一輪巡邏（最多 10 分鐘）。同一格一分鐘最多一次；做了什麼記在 `~/.config/agentkit/claude-token/hit.log`。Codex、omp 沒有這個 hook，照舊靠巡邏。`kit sync` 之後新開的 Claude 格才有。
 - **額度用完的題不再問 kit 自己會換的格（#601、#633）**：「要你知道：…的 Claude 用完額度停了」以前列出所有停在額度畫面的格、叫你 /login。現在這台 kit 開的 Claude 格、這台還有一份沒滿的帳號時不列（kit 自己換帳號重開）；別台 Linux、Mac 的格由那台自己的巡邏處理，不在這台列。只列 kit 換不了的：root 的、不是 kit 開的、Windows 的，或三份都滿了。
 - **停在額度用完的格也會重開（#601）**：以前重開只等格閒著（idle、done），停在額度畫面的格是錯誤狀態、常常還有背景 shell，一直不重開（12/18 四格卡在那裡）。現在畫面最後幾行說到額度和重置時間的格，錯誤狀態、背景 shell 都不擋它重開（ci-heavy、install-hold、setup test 照舊擋）。
