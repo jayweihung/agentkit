@@ -502,6 +502,29 @@ fn unix(t: &mut Ctx) {
     okh(t, at, &fhc, &["office", "patrol"]);
     let pg = pd.join("prompt-far9-t1h").exists();
     t.check("office patrol: a resumed agent (turn 1193) at the trust prompt (hc get: msg trust this folder) is asked too; a permission prompt mid-talk is not before KIT_PROMPT_MIN (10) minutes, then asked as one (#213; #589: a cell waited 5 hours on one), gone when it moves on", sr && !sa && pp.contains("要你按：far9/t1h 的 claude-code 停在權限提示") && pp.contains("hc attach far9/t1h") && !pg, &[&sr, &sa, &pp, &pg]);
+    // (#633) Claude's Notification hook (permission_prompt): the question KIT_PROMPT_MIN minutes on (0: now), not at the patrol;
+    // the cell already moved on when it looks: none; the patrol closes a hook's question once the cell moves on
+    t.w(&ls, r#"{"terminals":[{"address":"t9","agent":"claude-code","cwd":"/home/x","state":"live","status":"blocked","turn":40},{"address":"t9b","agent":"claude-code","state":"live","status":"working","turn":40}]}"#);
+    t.env("KIT_PROMPT_MIN", "0");
+    t.env("HC_TERMINAL_ID", "t9");
+    let h1 = okh(t, at, &fhc, &["office", "patrol", "--stuck-hook"]);
+    let ph = t.read(&pd.join("prompt-t9"));
+    t.env("HC_TERMINAL_ID", "t9b");
+    let h2 = okh(t, at, &fhc, &["office", "patrol", "--stuck-hook"]);
+    let pb = pd.join("prompt-t9b").exists();
+    t.unenv("HC_TERMINAL_ID");
+    t.unenv("KIT_PROMPT_MIN");
+    let nf = !conf.join("notes/stuck/prompt-t9").exists();
+    t.w(&ls, r#"{"terminals":[]}"#);
+    okh(t, at, &fhc, &["office", "patrol"]);
+    let pg2 = pd.join("prompt-t9").exists();
+    let _ = std::fs::remove_file(&ls);
+    t.check(
+        "office patrol --stuck-hook (Claude's Notification hook, permission_prompt): KIT_PROMPT_MIN minutes on, the question that the cell waits at a permission prompt, not at the next patrol; a cell no longer at it by then: none (the hook's event gone stale); the patrol closes the hook's question once the cell moves on (#633)",
+        h1.rc == 0 && h1.text().trim() == "{}" && ph.contains("要你按：t9 的 claude-code 停在權限提示") && ph.contains("hc attach t9") && nf
+            && h2.rc == 0 && !pb && !pg2,
+        &[&h1, &h2, &ph],
+    );
     t.unenv("KIT_STUCK_MIN");
     t.w(&ls, r#"{"terminals":[{"address":"t6f","agent":"claude-code","state":"live","status":"error","turn":9},{"address":"far9/t18","agent":"claude-code","state":"live","status":"error","turn":4},{"address":"t7","agent":"claude-code","state":"live","status":"idle","turn":2}]}"#);
     // (far9/t18 a Windows cell: its kit has no account rotation, so it is asked about here)

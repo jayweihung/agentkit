@@ -601,6 +601,7 @@ pub(crate) fn due_at(sh: &Sh, at: i64) {
 
 pub fn patrol_main(args: &[B]) -> i32 {
     let (mut json, mut nudge, mut idle, mut here, mut moved) = (false, false, 120i64, false, B::new());
+    let mut stuck: Option<Option<B>> = None; // (#633) --stuck-hook (Claude's Notification hook), --stuck-at TAB (its look later)
     json |= args.iter().take_while(|a| *a != b"--").any(|a| a == b"--json");
     let pusage = |m: &[u8]| {
         put(true, &bb!("kit: ", m, "\n"));
@@ -619,6 +620,11 @@ pub fn patrol_main(args: &[B]) -> i32 {
             b"--moved" if i + 1 < args.len() && valid_name(&args[i + 1]) => {
                 i += 1;
                 moved = args[i].clone();
+            }
+            b"--stuck-hook" => stuck = Some(None),
+            b"--stuck-at" if i + 1 < args.len() => {
+                i += 1;
+                stuck = Some(Some(args[i].clone()));
             }
             b"--idle" if i + 1 < args.len() => {
                 i += 1;
@@ -642,6 +648,9 @@ pub fn patrol_main(args: &[B]) -> i32 {
     let sh = Sh::new(conf);
     if !moved.is_empty() {
         return cell_moved(&mut Run::new(&sh, true, false), &moved);
+    }
+    if let Some(t) = &stuck {
+        return stuck_main(&sh, t.as_deref());
     }
     if env("KIT_RS_PID").is_empty() {
         std::env::set_var("KIT_RS_PID", crate::os::parent_id().to_string()); // (Windows: kit.cmd; unix: main.rs set it)
@@ -1083,6 +1092,93 @@ fn layout_mods_missing(home: &std::path::Path) -> Vec<(B, B)> {
     v
 }
 
+/// the question for jay that cell A (agent G, folder C) stops at a prompt (MID: a permission mid-talk, else its first prompt)
+/// MN minutes: id ID; where it went is said
+fn ask_stuck(r: &mut Run, id: &[u8], a: &[u8], g: &[u8], c: &[u8], mid: bool, mn: i64) {
+    let cq: &[u8] = if c.is_empty() { b"?" } else { c };
+    let mn = bb!(n(mn));
+    let Some(t) = (if mid {
+        fits(vec![bb!("要你按：", a, " 的 ", g, " 停在權限提示 ", mn, " 分鐘，做到一半在等你允許（", cq, "）"), bb!("要你按：", a, " 的 ", g, " 停在權限提示 ", mn, " 分鐘"), bb!("要你按：", a, " 停在權限提示")])
+    } else {
+        fits(vec![bb!("要你按：", a, " 的 ", g, " 開起來就停在第一個提示，多半是「信任這個資料夾嗎」（", cq, "）"), bb!("要你按：", a, " 的 ", g, " 停在第一個提示（多半是信任資料夾）"), bb!("要你按：", a, " 停在第一個提示")])
+    }) else { return };
+    let at = bb!("hc attach ", a);
+    let (why, pick): (&str, &str) = if mid {
+        ("只有站長能決定允不允許", "看畫面決定允許或拒絕（拒絕了那格會改做別的）")
+    } else {
+        ("只有站長能按信任提示", "看畫面選 Yes（不該信任就選 No 或關掉那格）")
+    };
+    let args: Vec<&[u8]> = vec![b"pending", b"add", b"--keep", b"--id", id, &t, b"--no-task", "一格停在提示，不屬於哪張卡".as_bytes(), b"--by-hand", why.as_bytes(), b"--step", "在任一個終端機貼上這行，接到那一格".as_bytes(), b"--copy", &at, b"--step", pick.as_bytes(), b"--step", "按 Ctrl+\\ 離開，回到原本的終端機；那格動了這題會自己收掉".as_bytes(), b"--then", "那格會接著做，這題自己收掉".as_bytes()];
+    if r.kit_sub(&args, &[("QUIET", b"1")], false, true) != 0 {
+        r.warn(bb!("沒掛成 ", id, " 的題（", a, " 停在提示）"));
+    }
+}
+
+/// the question's id for cell A stopped at a prompt (MID: a permission mid-talk)
+fn stuck_id(a: &[u8], mid: bool) -> B {
+    bb!(if mid { "prompt-" } else { "stuck-" }, a.iter().map(|&c| if c.is_ascii_alphanumeric() || b"._\n-".contains(&c) { c } else { b'-' }).collect::<B>())
+}
+
+/// (#633) kit office patrol --stuck-hook: Claude's Notification hook (permission_prompt): KIT_PROMPT_MIN minutes on (in the
+/// background), the question if the cell still waits there, not at the cards' patrol 10-20 minutes on. --stuck-at TAB: that
+/// look. The patrol's start_stuck stays: a hook that did not come, the first prompt (no hook there), another tool's cells
+pub(crate) fn stuck_main(sh: &Sh, at: Option<&[u8]>) -> i32 {
+    let tab = match at {
+        Some(t) => t.to_vec(),
+        None => {
+            let _ = stdin_all(); // (the hook's input: what it says is not needed, the tab is this one)
+            let t = [env("HC_TERMINAL_ID"), env("KIT_TAB")].into_iter().find(|t| !t.is_empty()).unwrap_or_default();
+            if t.contains(&b'/') || crate::agents::tab_bad(&t).is_some() || crate::sh::is_root() {
+                put(false, b"{}\n");
+                return 0;
+            }
+            let min = num_env("KIT_PROMPT_MIN", 10);
+            if min > 0 {
+                if let Ok(me) = std::env::current_exe() {
+                    #[cfg(unix)]
+                    {
+                        let mut c = std::process::Command::new(&me);
+                        c.args(["office", "patrol", "--stuck-at"]).arg(p(&t)).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
+                        std::os::unix::process::CommandExt::process_group(&mut c, 0); // (Claude neither waits for it nor ends it)
+                        let _ = c.spawn();
+                    }
+                    #[cfg(windows)]
+                    crate::os::spawn_detached(&me, &format!("office patrol --stuck-at {}", s(&t)));
+                }
+                put(false, b"{}\n");
+                return 0;
+            }
+            t
+        }
+    };
+    if crate::agents::tab_bad(&tab).is_some() {
+        return 1;
+    }
+    let min = num_env("KIT_PROMPT_MIN", 10);
+    if at.is_some() {
+        std::thread::sleep(std::time::Duration::from_secs(min as u64 * 60));
+    }
+    let mut r = Run::new(sh, true, false);
+    let _ = r.here_tab();
+    if !r.hc_here() {
+        return 0;
+    }
+    let ls = crate::office::hc_ls();
+    let Some(f) = lines(&ls).map(|l| l.split(|&c| c == US).collect::<Vec<&[u8]>>()).find(|f| fd(f, 0) == tab.as_slice()) else { return 0 };
+    if fd(&f, 2) != b"live" || fd(&f, 3) != b"blocked" {
+        return 0;
+    }
+    // named as the cards' machine names it (its patrol finds the question there: not asked twice, closed once it moves on)
+    let (me, cards) = (sh.office_get("machine"), sh.office_get("tasks"));
+    let a = if cards.is_empty() || me.is_empty() || cards == me { tab.clone() } else { bb!(me, "/", tab) };
+    let id = stuck_id(&a, true);
+    ask_stuck(&mut r, &id, &a, fd(&f, 1), fd(&f, 6), true, min);
+    if at.is_none() {
+        put(false, b"{}\n");
+    }
+    0
+}
+
 /// start_stuck: an agent stopped at its first prompt STUCK_MIN minutes: a question for jay saying where; gone when it moves on
 fn start_stuck(r: &mut Run, ls: &[u8]) -> i32 {
     if !r.hc_here() {
@@ -1114,7 +1210,7 @@ fn start_stuck(r: &mut Run, ls: &[u8]) -> i32 {
     let (smin, pmin) = (num_env("KIT_STUCK_MIN", 3), num_env("KIT_PROMPT_MIN", 10));
     let idof = |l: &[u8]| -> B {
         let f: Vec<&[u8]> = l.split(|&c| c == b'\t').collect();
-        bb!(if fd(&f, 4) == b"p" { "prompt-" } else { "stuck-" }, fd(&f, 0).iter().map(|&c| if c.is_ascii_alphanumeric() || b"._\n-".contains(&c) { c } else { b'-' }).collect::<B>())
+        stuck_id(fd(&f, 0), fd(&f, 4) == b"p")
     };
     for l in lines(&nw) {
         let f: Vec<&[u8]> = l.splitn(5, |&c| c == b'\t').collect();
@@ -1134,30 +1230,18 @@ fn start_stuck(r: &mut Run, ls: &[u8]) -> i32 {
         if now - t < if mid { pmin } else { smin } * 60 || r.pd.join(s(&id)).is_file() {
             continue;
         }
-        let cq: &[u8] = if c.is_empty() { b"?" } else { c };
-        let mn = bb!(n((now - t) / 60));
-        let Some(t) = (if mid {
-            fits(vec![bb!("要你按：", a, " 的 ", g, " 停在權限提示 ", mn, " 分鐘，做到一半在等你允許（", cq, "）"), bb!("要你按：", a, " 的 ", g, " 停在權限提示 ", mn, " 分鐘"), bb!("要你按：", a, " 停在權限提示")])
-        } else {
-            fits(vec![bb!("要你按：", a, " 的 ", g, " 開起來就停在第一個提示，多半是「信任這個資料夾嗎」（", cq, "）"), bb!("要你按：", a, " 的 ", g, " 停在第一個提示（多半是信任資料夾）"), bb!("要你按：", a, " 停在第一個提示")])
-        }) else { continue };
-        let at = bb!("hc attach ", a);
-        let (why, pick): (&str, &str) = if mid {
-            ("只有站長能決定允不允許", "看畫面決定允許或拒絕（拒絕了那格會改做別的）")
-        } else {
-            ("只有站長能按信任提示", "看畫面選 Yes（不該信任就選 No 或關掉那格）")
-        };
-        let args: Vec<&[u8]> = vec![b"pending", b"add", b"--keep", b"--id", &id, &t, b"--no-task", "一格停在提示，不屬於哪張卡".as_bytes(), b"--by-hand", why.as_bytes(), b"--step", "在任一個終端機貼上這行，接到那一格".as_bytes(), b"--copy", &at, b"--step", pick.as_bytes(), b"--step", "按 Ctrl+\\ 離開，回到原本的終端機；那格動了這題會自己收掉".as_bytes(), b"--then", "那格會接著做，這題自己收掉".as_bytes()];
-        if r.kit_sub(&args, &[("QUIET", b"1")], false, true) != 0 {
-            r.warn(bb!("沒掛成 ", id, " 的題（", a, " 停在第一個提示）"));
-        }
+        ask_stuck(r, &id, a, g, c, mid, (now - t) / 60);
     }
     let keep: Vec<B> = lines(&nw).map(idof).collect();
-    let mut names: Vec<B> = std::fs::read_dir(&d).map(|it| it.flatten().map(|e| e.file_name().into_encoded_bytes()).filter(|x| x.starts_with(b"stuck-") || x.starts_with(b"prompt-")).collect()).unwrap_or_default();
+    // (#633) and the questions with no file here: a hook asked them before this patrol saw the cell
+    let ours = |x: &B| x.starts_with(b"stuck-") || x.starts_with(b"prompt-");
+    let mut names: Vec<B> = std::fs::read_dir(&d).map(|it| it.flatten().map(|e| e.file_name().into_encoded_bytes()).filter(ours).collect()).unwrap_or_default();
+    names.extend(std::fs::read_dir(&r.pd).map(|it| it.flatten().filter(|e| e.path().is_file()).map(|e| e.file_name().into_encoded_bytes()).filter(ours).collect::<Vec<B>>()).unwrap_or_default());
     names.sort();
+    names.dedup();
     for id in names {
         let fp = d.join(s(&id));
-        if !fp.is_file() || keep.contains(&id) {
+        if keep.contains(&id) {
             continue;
         }
         let _ = std::fs::remove_file(&fp);
