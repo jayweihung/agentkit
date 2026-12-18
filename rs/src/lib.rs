@@ -120,7 +120,7 @@ impl Kit {
                 std::fs::read(p).ok().map(|data| (n, sh.moved(data)))
             })
             .collect();
-        v.sort_by_key(|(_, d)| card::level_of(d)); // (#300, #355: 緊急 first, 不急 last; the same level newest first, as before)
+        v.sort_by_cached_key(|(_, d)| card::level_of(d)); // once a card, not once a comparison (status --with patrol 21s on the Mac: the phone read nothing); (#300, #355: 緊急 first, 不急 last; the same level newest first, as before)
         v
     }
 

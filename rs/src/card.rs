@@ -2827,6 +2827,10 @@ pub fn level_rank(l: &[u8]) -> usize {
 pub fn level_of(data: &[u8]) -> usize {
     let mut r = 2;
     for l in data.split(|&c| c == b'\n') {
+        // only a line with "level" in it can be one: a card is up to MBs, parse only those (task_files sorts every card by it)
+        if !l.windows(5).any(|w| w == b"level") {
+            continue;
+        }
         if let Some(x) = Line::parse(l).filter(|x| x.k == b"set" && x.e == b"level") {
             r = level_rank(&x.x);
         }
