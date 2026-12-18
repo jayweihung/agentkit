@@ -836,14 +836,17 @@ fn home_dir(t: &mut Ctx, tb: &Path, p: &str) {
     own(t, "acct-old");
     let c1 = dry(t, &["open", "claude", "--tab", "hm1", "--", "--continue"]);
     let c2 = dry(t, &["open", "claude", "--tab", "hm1", "--", "--resume", "s7", "--model", "x"]);
+    // a first message after --: --fork-session before it, not taken as words
+    let c8 = dry(t, &["open", "claude", "--tab", "hm1", "--", "--resume", "s7", "--", "接著做"]);
     own(t, "acct-now");
     let c3 = dry(t, &["open", "claude", "--tab", "hm1", "--", "-r", "s7"]);
     t.check(
         &format!("{p}kit open claude --continue/--resume ID of another account's conversation (#436, #601): --fork-session added, said; the same account: resumed"),
         c1.rc == 0 && line(c1.text(), "--continue") && line(c1.text(), "--fork-session") && c1.has("另一個帳號")
             && c2.rc == 0 && line(c2.text(), "--resume") && line(c2.text(), "s7") && line(c2.text(), "--fork-session") && c2.has("--model")
-            && c3.rc == 0 && line(c3.text(), "-r") && line(c3.text(), "s7") && !c3.has("另一個帳號") && !c3.has("--fork-session"),
-        &[&c1, &c2, &c3],
+            && c3.rc == 0 && line(c3.text(), "-r") && line(c3.text(), "s7") && !c3.has("另一個帳號") && !c3.has("--fork-session")
+            && c8.rc == 0 && c8.has("s7\n--fork-session\n--\n接著做"),
+        &[&c1, &c2, &c3, &c8],
     );
     // (#589) a --resume ID no folder of Claude's has (a tab that never talked): a new one, said
     let c5 = dry(t, &["open", "claude", "--tab", "hm1", "--", "--resume", "9e0f3c1a-77b2-4d0e-9a5b-0c1d2e3f4a5b"]);

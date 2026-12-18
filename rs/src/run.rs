@@ -1352,7 +1352,9 @@ fn fresh_if_other(tool: &str, here: &[u8], rest: &[B], conf: &Path, tab: Option<
             put(true, &cat(&["kit：要接回的 Claude 對話".as_bytes(), why.as_bytes(), "：帶著原對話開一個新編號接著（--fork-session；舊的在 ".as_bytes(), &pb(f), "）\n".as_bytes()]));
             let mut v = rest.to_vec();
             if !v.iter().any(|x| x == b"--fork-session") {
-                v.push(b"--fork-session".to_vec());
+                // before a -- (what follows it is the first message)
+                let at = v.iter().position(|x| x == b"--").unwrap_or(v.len());
+                v.insert(at, b"--fork-session".to_vec());
             }
             v
         }
