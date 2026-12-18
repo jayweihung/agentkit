@@ -6,6 +6,7 @@
 
 ## 下一版
 
+- **收回 Claude 登入時提醒 omp 那份（#601）**：`kit claude-token revoke` 會說 omp 自己也存了一份、要在 omp 裡登出（kit 刪不到），並清掉「給過 omp」的紀錄；給 omp 之後若它的登入資料夾（`~/.omp/agent`）被放寬，kit 收回成只給自己讀。
 - **事件卡標完最後一項就收（#633）**：CI 綠了、PR 合了的事件卡（`kit event` 開的），以前要等下一輪巡邏（最多 10 分鐘）才自動收；現在 `kit task act N K done` 標掉最後一項時當場收，卡上寫「任務 #N 自動收了：…」。巡邏照舊收漏掉的。
 - **任務卡可以記定期的事（#629）**：`kit task act N "行動" --every <多久>` 在卡上記一條定期規則，不是一項行動：`30m`、`2h`、`7d`（10 分到 30 天）、`09:00`（每天）、`"平日 09:00"`、`"週一 09:00"`（每週），時間照這台的時區；或 `on:<名字>`（每次 `kit event on <名字> done`，帶 `--note` 時接在行動文字後面）。時間到了巡邏在那張卡開一項一樣的行動給 `--agent`（沒寫就是記的那格）並叫醒它；上一項還沒做完就這輪不開、在卡上說一次；錯過好幾輪只開一次。`kit task every N` 列出規則，`kit task every N R stop --why "…"` 停掉一條；卡做完了規則跟著停，收卡時會說。`kit task show` 列出規則，有規則的卡 `--json` 多 `every`。只在放卡那台的巡邏跑。
 - **Claude token 也能送到 Windows、再送一次（#601）**：`office.conf` 的 `claude_token.send=` 可以寫經過別台的路線，例如 `home/win-build`（先 ssh 到 home、再從那台 ssh 到 win-build）。kit 先問那台是不是 Windows，是的話用 PowerShell 寫進那台的 `%USERPROFILE%\.config\agentkit\secret`（資料夾是連結就不寫；靠使用者資料夾的權限保護，Windows 沒有 chmod），`kit claude-token revoke` 也一樣刪得到。新指令 `kit claude-token send [--slot N]` 把這台已經有的 token 再送一次（只在 Mac、Linux）。home 以外的目的地要站長先簽 `key-claude-token-to-<名字>`：沒簽就掛題、跳過那台，簽了再跑一次 `kit claude-token send`。

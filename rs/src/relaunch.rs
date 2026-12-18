@@ -207,6 +207,8 @@ fn asks(r: &[String]) -> bool {
 pub(crate) fn limited(status: &[u8], sc: &str) -> bool {
     let r = lines(sc);
     // (30 lines: Claude's /exit menu for its background work may sit under it)
+    // (#601 t10v) keep status == error here: the Enter on the limit menus (stop_wait, Exit and stop tasks) trusts the screen's
+    // words, and a screen printing a fake limit line over a permission prompt would get its default yes without this gate
     status == b"error" && r[r.len().saturating_sub(30)..].iter().any(|l| { let l = l.to_lowercase(); ((l.contains("hit your") && l.contains("limit")) || l.contains("limit reached")) && l.contains("reset") })
 }
 /// Claude's limit menu with the cursor on "Stop and wait for limit to reset" (its last lines)

@@ -375,7 +375,7 @@ pub fn main(a: &[B]) -> i32 {
             };
             for &n in &ns {
                 let _ = std::fs::remove_file(file(&sh.conf, n));
-                for x in ["made", "full", "asked", "usage", "name"] {
+                for x in ["made", "full", "asked", "usage", "name", "omp"] {
                     st_rm(&sh.conf, &format!("{x}-{n}"));
                 }
                 st_set(&sh.conf, &format!("revoked-{n}"), sh.now()); // (a signed yes before this no longer counts)
@@ -392,6 +392,10 @@ pub fn main(a: &[B]) -> i32 {
                 }
             }
             let _ = fs;
+            // (#601 action 64, t10v) omp keeps its own copy (to_omp), which kit does not delete
+            if crate::sh::in_path("omp").is_some() {
+                say("kit：omp 自己也存了一份（kit 給的），kit 刪不到：在 omp 裡把那個帳號的登入登出；撤銷之後 omp 第一次被拒也會自己登出");
+            }
             say("kit：檔案刪了，token 本身還有效：到 claude.ai 的設定裡把它撤銷（登入那個帳號，設定裡的 Claude Code／OAuth token），才真的不能用");
             0
         }
@@ -526,6 +530,7 @@ pub(crate) fn to_omp(conf: &Path, now: i64) -> Option<String> {
                 st_set(conf, &format!("omp-{n}"), id);
             }
             st_rm(conf, "omp-fail");
+            omp_private();
             format!("kit：omp 也用第 {ns} 份 Claude 登入了（omp 用到額度滿會自己換下一份）")
         }
         Err(e) => {
@@ -533,6 +538,21 @@ pub(crate) fn to_omp(conf: &Path, now: i64) -> Option<String> {
             format!("kit：第 {ns} 份 Claude 登入給 omp 沒成功：{e}")
         }
     })
+}
+/// (#601 action 64, t10v) omp's store (~/.omp/agent) now holds the tokens too: this account's alone, as omp makes it (0700);
+/// one opened wider is closed again. Windows: the user profile's ACL, as kit's own secret folder
+fn omp_private() {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let Some(h) = std::env::var_os("HOME") else { return };
+        let d = Path::new(&h).join(".omp/agent");
+        if let Ok(m) = std::fs::symlink_metadata(&d) {
+            if m.is_dir() && m.permissions().mode() & 0o077 != 0 {
+                let _ = std::fs::set_permissions(&d, std::fs::Permissions::from_mode(0o700));
+            }
+        }
+    }
 }
 /// the patrol's turn to give omp the slots: not within a day of a failed try
 pub(crate) fn omp_due(conf: &Path, now: i64) -> bool {
