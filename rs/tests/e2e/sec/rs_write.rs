@@ -1128,10 +1128,11 @@ pub fn run(t: &mut Ctx) {
     );
     let wa = exec(&rs, &["task", "act", "24", "再做一件", "--agent", "t8"], &files, &pe, None).all();
     let wb = exec(&rs, &["task", "act", "24", "給別格", "--agent", "t9"], &files, &pe, None).all();
+    let wc = exec(&rs, &["task", "act", "24", "給別台同名的", "--agent", "box/t8"], &files, &pe, None).all();
     t.check(
-        "#648: kit task act --agent a tab on that list: recorded, a reminder it is at its usage limit (暫停派工); another tab: none",
-        grep(&wa, &format!("t8 停在 Claude 用量上限（任務 #{lcn}，暫停派工）")) && grep(&wa, "記下行動") && !grep(&wb, "暫停派工"),
-        &[&wa, &wb],
+        "#648: kit task act --agent a tab on that list: recorded, a reminder it is at its usage limit (暫停派工); another tab, or one of its name on another machine: none",
+        grep(&wa, &format!("t8 停在 Claude 用量上限（任務 #{lcn}，暫停派工）")) && grep(&wa, "記下行動") && !grep(&wb, "暫停派工") && grep(&wc, "記下行動") && !grep(&wc, "暫停派工"),
+        &[&wa, &wb, &wc],
     );
     t.w(&hs.join("read-t7"), "  ⎿  ⚠ Usage limit reached\n\n❯ \n");
     t.w(&hs.join("read-home_t2"), "  Usage limit reached · limit resets 10am (Asia/Taipei)\n  ❯ 1. Stop and wait for limit to reset\n    2. Switch to extra usage\n");

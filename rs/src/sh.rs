@@ -692,9 +692,10 @@ impl Sh {
     }
     /// (#648) the patrol found TO at its Claude usage limit (notes/stuck/limit-cards, a tab a line): what is typed there is lost
     pub fn at_limit(&self, to: &[u8]) -> bool {
-        let cut = |x: &[u8]| x.iter().position(|&c| c == b'/').map_or(x, |p| &x[p + 1..]).to_vec();
+        // the list's tabs are addr_here's (here bare, another machine's box/tN): box/t2 at it is not this machine's t2 (t1h)
+        let x = self.addr_here(to);
         let f = std::fs::read(self.conf.join("notes/stuck/limit-cards")).unwrap_or_default();
-        !to.is_empty() && f.split(|&c| c == b'\n').filter_map(|l| l.split(|&c| c == b'\t').next()).any(|t| !t.is_empty() && (t == to || cut(t) == to || t == cut(to)))
+        !to.is_empty() && f.split(|&c| c == b'\n').filter_map(|l| l.split(|&c| c == b'\t').next()).any(|t| !t.is_empty() && t == x)
     }
     /// tell_send ADDRESS TEXT [KEY [TTL]] : true when hc took it (queued, or, an old hc, typed when it is idle).
     pub fn tell_send(&self, to: &[u8], text: &[u8], key: Option<&[u8]>, ttl: Option<&str>) -> bool {
@@ -1317,4 +1318,20 @@ pub fn is_root() -> bool {
     }
     #[cfg(not(unix))]
     false
+}
+
+#[cfg(test)]
+mod tests {
+    /// (#648, t1h) the limit list's box/t2 is not this machine's t2: each machine has a t2
+    #[test]
+    fn at_limit_same_name_on_another_machine() {
+        let d = std::env::temp_dir().join(format!("kit-at-limit-{}", std::process::id()));
+        std::fs::create_dir_all(d.join("notes/stuck")).unwrap();
+        std::fs::write(d.join("office.conf"), "machine=here\n").unwrap();
+        std::fs::write(d.join("notes/stuck/limit-cards"), "box/t2\t9\nt5\t8\n").unwrap();
+        let s = super::Sh::new(d.clone());
+        let got = [&b"box/t2"[..], b"t2", b"t5", b"here/t5", b"box/t5"].map(|a| s.at_limit(a));
+        let _ = std::fs::remove_dir_all(&d);
+        assert_eq!(got, [true, false, true, true, false]);
+    }
 }

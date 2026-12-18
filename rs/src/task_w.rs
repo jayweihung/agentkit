@@ -4172,7 +4172,7 @@ impl<'a> Run<'a> {
             return;
         }
         // (#648) 暫停派工: a tab the patrol found at its usage limit (notes/stuck/limit-cards, only the patrol writes it)
-        if let Some(c) = lines(&std::fs::read(self.sh.conf.join("notes/stuck/limit-cards")).unwrap_or_default()).find_map(|l| l.split(|&c| c == b'\t').collect::<Vec<_>>().split_first().filter(|(t, _)| cell_same(t, to)).map(|(_, c)| c.first().map(|c| c.to_vec()).unwrap_or_default())) {
+        if let Some(c) = lines(&std::fs::read(self.sh.conf.join("notes/stuck/limit-cards")).unwrap_or_default()).find_map(|l| l.split(|&c| c == b'\t').collect::<Vec<_>>().split_first().filter(|(t, _)| t.to_vec() == self.sh.addr_here(to)).map(|(_, c)| c.first().map(|c| c.to_vec()).unwrap_or_default())) {
             self.warn(bb!("提醒：", to, " 停在 Claude 用量上限（任務 #", c, "，暫停派工）：記下了，但它換帳號或額度回來前不會動；急的改派給別格"));
         }
         let no = crate::Kit::from_env().open_acts().iter().filter(|x| cell_same(if x.2 .0.is_empty() { &x.2 .1 } else { &x.2 .0 }, to)).count();
