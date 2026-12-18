@@ -61,6 +61,8 @@ pub fn run(t: &mut Ctx) {
     tk(t, "", false, &["act", "2", "做別的", "--agent", "dev"]);
     let o5 = tk(t, "", false, &["set", "1", "level", "緊急"]);
     let o5b = tk(t, "", false, &["set", "1", "level", "緊急"]);
+    // (dropped again: dev's open actions are counted below)
+    tk(t, "", false, &["act", "2", "1", "drop", "--why", "只是讓 dev 在別張卡有事"]);
     let r5 = o5.rc;
     let j1 = tk(t, "t7", true, &["set", "1", "level", "優先", "--json"]);
     let (l2, l1) = (lv(t, "2"), lv(t, "1"));
@@ -163,13 +165,13 @@ pub fn run(t: &mut Ctx) {
     }
     let fh = t.dir().join("fakehc");
     let hc = t.bin().join("hc");
-    t.w(&hc, "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$FH/log\"\nexit 0\n");
+    t.w(&hc, "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$FH/log\"\necho '{\"queued\":true}'\n");
     t.run("chmod", &["755", &hc.to_string_lossy()]);
     let _ = std::fs::create_dir_all(&fh);
     t.env("FH", &fh);
     tk(t, "", false, &["act", "3", "boss 的", "--agent", "boss"]);
     let u1 = tk(t, "t9", false, &["set", "5", "level", "緊急"]);
-    let u2 = tk(t, "", false, &["new", "秘密的事", "--private", "--level", "緊急"]);
+    let u2 = tk(t, "t9", false, &["new", "秘密的事", "--private", "--level", "緊急"]);
     let lg = t.read(&fh.join("log"));
     let told: Vec<&str> = lg.split('\n').filter(|l| l.starts_with("send ") && l.contains("標成緊急")).collect();
     let _ = std::fs::remove_file(&hc);

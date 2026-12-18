@@ -1690,7 +1690,9 @@ impl<'a> Run<'a> {
                 continue;
             }
             if tab.is_empty() {
-                miss.push(who);
+                if !miss.contains(&who) {
+                    miss.push(who);
+                }
             } else if !told.contains(&tab) {
                 if self.hc_here() && self.sh.tell_tier(self.tier, &tab, &msg, Some(&bb!("task:", self.tn, ":urgent")), Some("21600")) {
                     told.push(tab);
