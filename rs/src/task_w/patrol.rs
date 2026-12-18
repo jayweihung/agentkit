@@ -1172,7 +1172,10 @@ pub(crate) fn stuck_main(sh: &Sh, at: Option<&[u8]>) -> i32 {
     let (me, cards) = (sh.office_get("machine"), sh.office_get("tasks"));
     let a = if cards.is_empty() || me.is_empty() || cards == me { tab.clone() } else { bb!(me, "/", tab) };
     let id = stuck_id(&a, true);
-    ask_stuck(&mut r, &id, &a, fd(&f, 1), fd(&f, 6), true, min);
+    // (t1h) already asked (the patrol's or an earlier hook's): not again, no second notice
+    if !r.pd.join(s(&id)).is_file() {
+        ask_stuck(&mut r, &id, &a, fd(&f, 1), fd(&f, 6), true, min);
+    }
     if at.is_none() {
         put(false, b"{}\n");
     }
