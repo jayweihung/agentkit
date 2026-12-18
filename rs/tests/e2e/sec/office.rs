@@ -522,14 +522,17 @@ fn unix(t: &mut Ctx) {
     t.unenv("HC_TERMINAL_ID");
     t.unenv("KIT_PROMPT_MIN");
     let nf = t.read(conf.join("notes/stuck/prompt-m8-t9")).contains("\nasked"); // (the patrol closes it from there)
+    // (a patrol round while t9 still waits at it: the hook's question kept, not a second one)
+    okh(t, at, &fhc, &["office", "patrol"]);
+    let pk = pd.join("prompt-m8-t9").exists() && !pd.join("prompt-t9").exists();
     t.w(&ls, r#"{"terminals":[]}"#);
     okh(t, at, &fhc, &["office", "patrol"]);
     let pg2 = pd.join("prompt-m8-t9").exists();
     match &oc0 { Some(b) => t.w(&oc, b), None => { let _ = std::fs::remove_file(&oc); } }
     let _ = std::fs::remove_file(&ls);
     t.check(
-        "office patrol --stuck-hook (Claude's Notification hook, permission_prompt): KIT_PROMPT_MIN minutes on, the question that the cell waits at a permission prompt, not at the next patrol; a cell no longer at it by then: none (the hook's event gone stale); the patrol closes the hook's question once the cell moves on (#633)",
-        h1.rc == 0 && h1.text().trim() == "{}" && ph.contains("要你按：m8/t9 的 claude-code 停在權限提示") && ph.contains("hc attach m8/t9") && nf
+        "office patrol --stuck-hook (Claude's Notification hook, permission_prompt): KIT_PROMPT_MIN minutes on, the question that the cell waits at a permission prompt, not at the next patrol; a cell no longer at it by then: none (the hook's event gone stale); kept while it still waits there, closed once the cell moves on (#633)",
+        h1.rc == 0 && h1.text().trim() == "{}" && ph.contains("要你按：m8/t9 的 claude-code 停在權限提示") && ph.contains("hc attach m8/t9") && nf && pk
             && h2.rc == 0 && !pb && !pg2,
         &[&h1, &h2, &ph],
     );
