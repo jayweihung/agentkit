@@ -17,6 +17,7 @@ pub mod mcp;
 pub mod mcp_task;
 pub mod check;
 pub mod claude;
+pub mod claude_token;
 pub mod collect;
 pub mod list;
 pub mod list_json;

@@ -477,7 +477,8 @@ fn launch_args(tool: &str, out: &[u8], skdir: &[u8], l: &L, conf: &Path, lib: &P
             }
             // (#585) no grey "next prompt" guess: the patrol reads it as typed words and never relaunches the tab
             let mem = if l.mem.is_empty() { Vec::new() } else { cat(&[b",\"autoMemoryDirectory\":", &crate::claude::json_str(&l.mem)]) };
-            la.extend([b"--settings".to_vec(), cat(&[b"{\"promptSuggestionEnabled\":false", &mem, b"}"])]);
+            // (#601) the login tokens kit keeps: not read by the agent
+            la.extend([b"--settings".to_vec(), cat(&[b"{\"promptSuggestionEnabled\":false", &mem, b",\"permissions\":{\"deny\":[\"Read(~/.config/agentkit/secret/**)\"]}}"])]);
         }
         "codex" => {
             la.extend([b"-c".to_vec(), cat(&[b"developer_instructions=", &arg_toml(&if cfg!(windows) { pr.clone() } else { chomp(pr) })])]);
@@ -954,6 +955,9 @@ fn open_temp(k: &crate::Kit, tool: &str, name: &[u8], rest: &[B]) -> i32 {
     let Some(tp) = tp else { return no_tool(tool) };
     let mut c = tool_cmd(&tp, &args);
     c.env("_", &tp); // (bash sets it for a command it runs; not for exec)
+    if tool == "claude" {
+        crate::claude_token::give(&mut c, conf, None); // (#601)
+    }
     if tool == "codex" {
         c.env("KIT_CODEX_ONLY", os(&l.only)).env("KIT_CODEX_DENY", os(&chomp(l.deny.join(&b'\n'))));
     }
@@ -1183,6 +1187,9 @@ fn open_tab(k: &crate::Kit, tool: &str, agent: &[u8], id: &[u8], rest: &[B]) -> 
     let Some(tp) = tp else { return no_tool(tool) };
     let mut c = tool_cmd(&tp, &args);
     c.env("KIT_TAB", os(id));
+    if tool == "claude" {
+        crate::claude_token::give(&mut c, conf, Some((&sh, id))); // (#601)
+    }
     if tool == "codex" {
         c.env("KIT_CODEX_ONLY", os(&l.only)).env("KIT_CODEX_DENY", os(&chomp(l.deny.join(&b'\n'))));
     }

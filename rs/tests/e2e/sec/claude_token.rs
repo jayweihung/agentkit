@@ -1,0 +1,218 @@
+//! (#601) kit claude-token: setup catches the token from claude setup-token in kit's own pty, says its sha256's first 8 hex
+//! alone, keeps it 600 in a 700 secret/, sends it to the ssh alias on stdin (never argv, never the variable); kit open gives it
+//! to Claude in its environment alone (not argv, not run/ or any file outside secret/); kit drops the variable for all it runs
+//! (hc); the hook refuses env / printenv / a secret/ read; next moves to another slot and queues the tabs' restart (the token
+//! not in relaunch.tsv); the patrol asks for a new one after 80 days; revoke takes the files away here and there; sync and push
+//! never carry secret/. Fake claude, ssh and hc in sh: unix only.
+use crate::ctx::Ctx;
+use std::path::Path;
+
+const TOK: &str = "sk-ant-oat01-testAAAAbbbbCCCCddddEEEEffffGGGGhhhhIIIIjjjjKKKKllllMMMMnnnnOOOOpppp_QQQQ-rrrr";
+const TOK2: &str = "sk-ant-oat01-testSECONDxxxxyyyyzzzz0000111122223333444455556666777788889999aaaabbbb";
+
+// setup-token: only in a terminal (kit's pty), a web address then the token among escapes; else (kit open) its words and
+// the variable kept in $FB
+const CLAUDE: &str = r##"#!/bin/sh
+case "$1" in
+    --version) echo "2.1.352 (Claude Code)"; exit 0;;
+    setup-token)
+        [ -t 0 ] && [ -t 1 ] || { echo "not a terminal"; exit 2; }
+        printf 'Opening https://claude.ai/oauth/authorize?code=true&x=1\r\n'
+        printf '\033[32m✓ Long-lived authentication token created successfully!\033[0m\r\n\r\nYour OAuth token (valid for 1 year):\r\n\r\n\033[1m%s\033[0m\r\n\r\nStore this token securely.\r\n' "$(cat "$FB/next-token")"
+        exit 0;;
+esac
+case "$*" in *--settings*) printf '%s\n' "$@" > "$FB/args"; printf '%s' "${CLAUDE_CODE_OAUTH_TOKEN-unset}" > "$FB/env"; exit 7;; esac
+exit 0
+"##;
+const SSH: &str = r##"#!/bin/sh
+printf '%s\n' "$*" >> "$FB/ssh.args"
+printf '%s\n' "${CLAUDE_CODE_OAUTH_TOKEN-unset}" >> "$FB/ssh.env"
+cat >> "$FB/ssh.in"
+exit 0
+"##;
+const HC: &str = r##"#!/bin/sh
+printf '%s\n' "${CLAUDE_CODE_OAUTH_TOKEN-unset}" >> "$FB/hc.env"
+case "$1" in ls) echo '{"terminals": []}';; esac
+exit 0
+"##;
+
+#[cfg(unix)]
+fn mode(p: &Path) -> u32 {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::metadata(p).map(|m| m.permissions().mode() & 0o777).unwrap_or(0)
+}
+#[cfg(not(unix))]
+fn mode(_: &Path) -> u32 {
+    0
+}
+#[cfg(unix)]
+fn exe(p: &Path) {
+    use std::os::unix::fs::PermissionsExt;
+    let _ = std::fs::set_permissions(p, std::fs::Permissions::from_mode(0o755));
+}
+#[cfg(not(unix))]
+fn exe(_: &Path) {}
+/// the files under D (secret/ left out) whose bytes hold TOK
+fn holding(d: &Path, tok: &str, out: &mut Vec<String>) {
+    let Ok(rd) = std::fs::read_dir(d) else { return };
+    for e in rd.flatten() {
+        let p = e.path();
+        if p.file_name().is_some_and(|n| n == "secret") {
+            continue;
+        }
+        if p.is_dir() && !p.is_symlink() {
+            holding(&p, tok, out);
+        } else if std::fs::read(&p).is_ok_and(|b| b.windows(tok.len()).any(|w| w == tok.as_bytes())) {
+            out.push(p.display().to_string());
+        }
+    }
+}
+/// kit task sendcheck --hook's stdout for the Bash command CMD
+fn hk(t: &Ctx, cmd: &str) -> String {
+    let j = format!("{{\"tool_name\":\"Bash\",\"tool_input\":{{\"command\":\"{}\"}}}}", cmd.replace('\\', "\\\\").replace('"', "\\\""));
+    let k = t.kit_rs().display().to_string();
+    t.run("sh", &["-c", "printf '%s' \"$1\" | \"$0\" task sendcheck --hook 2>/dev/null", &k, &j]).text().to_string()
+}
+
+pub fn run(t: &mut Ctx) {
+    if t.win() {
+        return t.skip("unix only (fake claude, ssh, hc in sh; Windows keeps no token)");
+    }
+    let team = t.team();
+    t.kit(&["init", &team]);
+    let d = t.dir();
+    let (conf, fb) = (t.home().join(".config/agentkit"), d.join("ct-bin"));
+    t.w(&conf.join("machine.yaml"), "name: hm\n");
+    t.w(&conf.join("office.conf"), "machine=hm\n");
+    for (n, s) in [("claude", CLAUDE), ("ssh", SSH), ("hc", HC)] {
+        t.w(fb.join(n), s);
+        exe(&fb.join(n));
+    }
+    t.w(fb.join("next-token"), TOK);
+    t.env("FB", &fb);
+    t.path_first(&[&fb]);
+    // the caller's own token in kit's environment: never passed on to what kit runs
+    t.env("CLAUDE_CODE_OAUTH_TOKEN", "sk-ant-oat01-callerLEAKcallerLEAKcallerLEAKcallerLEAKcallerLEAK00");
+    for k in ["KIT_RS_AS_BASH", "HC_TERMINAL_ID", "KIT_TAB"] {
+        t.unenv(k);
+    }
+    let sha8 = |x: &str| kit_rs::sha::sha256(x.as_bytes())[..4].iter().map(|b| format!("{b:02x}")).collect::<String>();
+
+    // ---------- setup ----------
+    let o = t.kit_in("", &["claude-token", "setup"]);
+    let f1 = conf.join("secret/claude-oauth-1");
+    let tf = t.read(&f1);
+    t.check(
+        "claude-token setup: the token caught from the pty (escapes gone), slot 1, only its sha256's first 8 hex said, the web address said",
+        o.rc == 0 && tf == format!("{TOK}\n") && o.has(&sha8(TOK)) && !o.has(TOK) && !o.has("sk-ant-oat") && o.has("https://claude.ai/oauth/authorize"),
+        &[&o, &tf],
+    );
+    t.check("claude-token setup: secret/ 700, the file 600", mode(&conf.join("secret")) == 0o700 && mode(&f1) == 0o600, &[&format!("{:o} {:o}", mode(&conf.join("secret")), mode(&f1))]);
+    let (sa, se, si) = (t.read(fb.join("ssh.args")), t.read(fb.join("ssh.env")), t.read(fb.join("ssh.in")));
+    t.check(
+        "claude-token setup: sent to home (the default) by ssh, the token on stdin alone, not in its words or environment",
+        sa.contains("home") && sa.contains("BatchMode=yes") && !sa.contains("sk-ant") && se.trim() == "unset" && si == format!("{TOK}\n") && o.has("送到 home"),
+        &[&sa, &se, &si, &o],
+    );
+    t.w(fb.join("next-token"), TOK2);
+    t.w(fb.join("ssh.in"), "");
+    let o = t.kit_in("", &["claude-token", "setup", "--slot", "2"]);
+    t.check("claude-token setup --slot 2: a second one, slot 1 still in use", o.rc == 0 && t.read(conf.join("secret/claude-oauth-2")) == format!("{TOK2}\n") && o.has("第 1 份登入"), &[&o]);
+    t.w(fb.join("next-token"), "not-a-token");
+    let o = t.kit_in("", &["claude-token", "setup", "--slot", "3"]);
+    t.check("claude-token setup: words not shaped like a token: nothing kept", o.rc != 0 && !conf.join("secret/claude-oauth-3").exists() && !o.has("not-a-token"), &[&o]);
+    let o = t.kit(&["claude-token", "setup", "--slot", "4"]);
+    t.check("claude-token setup --slot 4: refused", o.rc != 0 && o.has("1、2、3"), &[&o]);
+
+    // ---------- status ----------
+    let o = t.kit(&["claude-token", "status"]);
+    t.check(
+        "claude-token status: each slot, its sha8 and days, the one in use, where it goes; no token",
+        o.rc == 0 && o.has(&format!("第 1 份：有，sha256 前 8 碼 {}，存了 0 天", sha8(TOK))) && o.has("← 在用") && o.has("第 3 份：沒有") && o.has("送到：home") && !o.has("sk-ant"),
+        &[&o],
+    );
+
+    // ---------- kit open: the token in Claude's environment alone ----------
+    let o = t.kit(&["open", "claude", "--tab", "t1"]);
+    let (ar, en) = (t.read(fb.join("args")), t.read(fb.join("env")));
+    let tsv = t.read(conf.join("tabs/t1/tab.tsv"));
+    t.check(
+        "claude-token: kit open claude --tab: CLAUDE_CODE_OAUTH_TOKEN is slot 1's, not in its words; the tab noted oauth 1; the settings deny reading secret/",
+        o.rc == 7 && en == TOK && !ar.contains("sk-ant") && tsv.contains("oauth\t1") && ar.contains("Read(~/.config/agentkit/secret/**)"),
+        &[&o, &en, &ar, &tsv],
+    );
+    let mut hold = Vec::new();
+    holding(&conf, TOK, &mut hold);
+    holding(&conf, TOK2, &mut hold);
+    holding(&t.home().join(".claude"), TOK, &mut hold);
+    t.check("claude-token: no file outside secret/ (run/, tabs/, logs, relaunch.tsv, Claude's) holds a token", hold.is_empty(), &[&hold.join(" ")]);
+
+    // ---------- the hook ----------
+    for c in ["env", "printenv", "set", "export -p", "declare -x", "cat /proc/self/environ", "echo $CLAUDE_CODE_OAUTH_TOKEN", "cat ~/.config/agentkit/secret/claude-oauth-1"] {
+        let h = hk(t, c);
+        t.check(&format!("claude-token: the hook refuses {c}"), h.contains("\"deny\"") && h.contains("#601"), &[&h]);
+    }
+    let h = hk(t, "env FOO=1 ls");
+    t.check("claude-token: the hook lets env VAR=x CMD through", !h.contains("#601"), &[&h]);
+
+    // ---------- what kit runs (hc) never gets the variable ----------
+    t.w(fb.join("hc.env"), "");
+    t.kit_capped(240, &["office", "patrol"]);
+    let he = t.read(fb.join("hc.env"));
+    t.check("claude-token: hc run by kit (the patrol's) without CLAUDE_CODE_OAUTH_TOKEN", !he.is_empty() && he.lines().all(|l| l == "unset"), &[&he]);
+
+    // ---------- next: another slot, the running tabs restarted (relaunch.tsv, no token) ----------
+    let mut sl = std::process::Command::new("sleep").arg("120").spawn().unwrap();
+    t.w(conf.join("tabs/t2/tab.tsv"), format!("tool\tclaude\ndir\t/nonexistent/t2\noauth\t1\npid\t{}\n", sl.id()));
+    let o = t.kit(&["claude-token", "next"]);
+    let rl = t.read(conf.join("relaunch.tsv"));
+    let cur = t.read(conf.join("claude-token/current"));
+    t.check(
+        "claude-token next: slot 2 in use, t2 (on slot 1) queued to restart, no token in relaunch.tsv",
+        o.rc == 0 && o.has("第 2 份") && cur.trim() == "2" && rl.lines().any(|l| l.starts_with("t2\tclaude\t")) && !rl.contains("sk-ant"),
+        &[&o, &rl, &cur],
+    );
+    let _ = sl.kill();
+    let _ = sl.wait();
+
+    // ---------- 80 days: the patrol asks once ----------
+    let old = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() - 85 * 86400;
+    t.w(conf.join("claude-token/made-2"), format!("{old}\n"));
+    t.kit_capped(240, &["office", "patrol"]);
+    let q = conf.join("notes/pending/claude-token-2");
+    t.check("claude-token: a token kept 85 days: the patrol asks for a new one (a plain question)", q.is_file() && t.read(&q).contains("第 2 份"), &[&t.read(&q)]);
+
+    // ---------- sync and push leave secret/ alone ----------
+    let o = t.kit(&["sync"]);
+    t.check("claude-token: kit sync leaves secret/ as it was", t.read(&f1) == format!("{TOK}\n") && mode(&f1) == 0o600, &[&o]);
+    let dw = d.join("ctpush/work");
+    let r1 = d.join("ctpush/one.git");
+    std::fs::create_dir_all(&dw).unwrap();
+    t.git(&d, &["init", "-q", "--bare", &r1.to_string_lossy()]);
+    t.git(&dw, &["init", "-q"]);
+    t.w(dw.join("kit.yaml"), "name: mine\npush: direct\nallowed_hosts: [gitea.example]\n");
+    t.w(dw.join("rules/mine.md"), "Mine.\n");
+    for a in [&["config", "user.name", "tester"][..], &["config", "user.email", "me@home.example"], &["add", "-A"], &["commit", "-qm", "init"], &["remote", "add", "one", &r1.to_string_lossy()], &["push", "-q", "one", "master"], &["fetch", "-q", "one"]] {
+        t.git(&dw, a);
+    }
+    t.w(dw.join("rules/mine.md"), "Mine, changed.\n");
+    t.w(dw.join("secret/claude-oauth-1"), format!("{TOK}\n"));
+    t.w(dw.join("skills/x/claude-oauth-2"), format!("{TOK}\n"));
+    t.cd(&dw);
+    let o = t.kit_out(&["push", "--dry-run", "--json"]);
+    t.check("claude-token: kit push never takes a secret/ or claude-oauth file", o.text().contains("rules/mine.md") && !o.has("claude-oauth") && !o.has("secret/"), &[&o]);
+    t.cd(&d);
+
+    // ---------- revoke ----------
+    t.w(fb.join("ssh.args"), "");
+    let o = t.kit(&["claude-token", "revoke", "--all"]);
+    let sa = t.read(fb.join("ssh.args"));
+    t.check(
+        "claude-token revoke --all: the files gone here and at home, the claude.ai reminder said",
+        o.rc == 0 && !f1.exists() && !conf.join("secret/claude-oauth-2").exists() && sa.contains("home") && sa.contains("rm -f") && o.has("claude.ai"),
+        &[&o, &sa],
+    );
+    let o = t.kit(&["open", "claude", "--tab", "t1"]);
+    let en = t.read(fb.join("env"));
+    t.check("claude-token: none kept: kit open gives no token (the caller's not passed on)", o.rc == 7 && en == "unset" && !t.read(conf.join("tabs/t1/tab.tsv")).contains("oauth\t1"), &[&o, &en]);
+}

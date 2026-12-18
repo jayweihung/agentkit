@@ -644,7 +644,7 @@ impl Push {
             m
         }
     }
-    /// changed_files: what git status names (a rename: both), Python's caches left out
+    /// changed_files: what git status names (a rename: both), Python's caches and Claude login tokens (#601) left out
     fn changed(&mut self, e: Err) -> Vec<B> {
         let o = self.cap(self.cmd("git", &[b"status", b"--porcelain", b"-z", b"--untracked-files=all"]), e).1;
         let mut all: Vec<B> = Vec::new();
@@ -664,7 +664,7 @@ impl Push {
             }
             all.push(l.get(3..).unwrap_or(b"").to_vec());
         }
-        all.retain(|l| !(l.split(|&c| c == b'/').any(|p| p == b"__pycache__") || l.ends_with(b".pyc") || l.ends_with(b".pyo")));
+        all.retain(|l| !(l.split(|&c| c == b'/').any(|p| p == b"__pycache__") || l.ends_with(b".pyc") || l.ends_with(b".pyo") || crate::claude_token::secret_path(l)));
         all
     }
     /// git_add_commit MSG FILE...: exactly these files; git (or a hook) says no: nothing left staged

@@ -1002,7 +1002,8 @@ impl Col {
         let pre = cat(&[src, b"/"]);
         for f in all {
             let rel = f[pre.len()..].to_vec();
-            if has(&cat(&[b"/", &rel]), b"/.") {
+            // (#601) kit's secret/ and Claude login tokens are never collected
+            if has(&cat(&[b"/", &rel]), b"/.") || crate::claude_token::secret_path(&rel) {
                 continue;
             }
             if is_link(&f) {

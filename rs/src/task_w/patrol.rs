@@ -695,6 +695,9 @@ pub fn patrol_main(args: &[B]) -> i32 {
         // (#348, not KIT_RS_AS_BASH) the agents stopped at Claude's usage limit, the office's stall (before the cards: its time not counted)
         let nb = env("KIT_RS_AS_BASH").is_empty();
         let la = if nb { usage(&mut mk(quiet), &ls) } else { Default::default() };
+        if nb {
+            tokens(&mut mk(quiet), &la.0);
+        }
         run(b"review-fallback", b"", None, quiet);
         la
     };
@@ -1412,6 +1415,32 @@ fn usage(r: &mut Run, ls: &[u8]) -> (Vec<(B, B)>, Vec<B>) {
         r.say(bb!("辦公室恢復：", body));
     }
     (lim, acct)
+}
+
+/// (#601) kit claude-token: the cells on the current token at Claude's usage limit: the next token and those cells restarted
+/// (claude_token::turn); a token stored over 80 days: a question for jay (claude-token-N, once a token), taken back once it is
+/// renewed or gone
+#[cfg(unix)]
+fn tokens(r: &mut Run, lim: &[(B, B)]) {
+    if let Some(m) = crate::claude_token::turn(r.sh, lim) {
+        r.say(m.into_bytes());
+    }
+    let (ask, gone) = crate::claude_token::old(r.sh);
+    for (n, days) in ask {
+        let id = format!("claude-token-{n}");
+        let t = format!("要你換：Claude 第 {n} 份 token 存了 {days} 天，建議換新（token 一年到期，90 天換一次）");
+        let st = format!("在任一格跑 kit claude-token setup --slot {n}，瀏覽器按同意");
+        let args: Vec<&[u8]> = vec![b"pending", b"add", b"--keep", b"--id", id.as_bytes(), t.as_bytes(), b"--no-task", "kit 這台自己的事".as_bytes(), b"--by-hand", "瀏覽器按同意只能站長做".as_bytes(), b"--step", st.as_bytes(), b"--step", "到 claude.ai 的設定撤銷舊的那份".as_bytes(), b"--then", "換好後這題自己收掉".as_bytes()];
+        if r.pd.join(&id).is_file() || r.kit_sub(&args, &[("QUIET", b"1")], false, true) == 0 {
+            crate::claude_token::asked(r.sh, n);
+        }
+    }
+    for n in gone {
+        let id = format!("claude-token-{n}");
+        if r.pd.join(&id).is_file() {
+            r.kit_sub(&[b"pending", b"done", id.as_bytes()], &[("QUIET", b"1")], false, true);
+        }
+    }
 }
 
 /// (#348 action 2) Claude's which-account prompt on a screen: "Started as …", "Logged in as …", its first choice Exit Claude Code

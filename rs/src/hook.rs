@@ -191,6 +191,43 @@ fn shell_c(r: &[u8]) -> Option<B> {
     }
     Some(o)
 }
+/// (#601, t10v ⑤) a command that prints the whole environment, Claude's login token with it, into the conversation: env or
+/// printenv, set with no words, export -p, declare/typeset with no name, ps's e, /proc/…/environ; the token's variable read
+/// ($NAME, ${NAME, environ and NAME); kit's secret/ named. Where a command starts (not quoted words, a heredoc); bash -c '…' too
+fn env_dump(cmd: &[u8]) -> bool {
+    let n = crate::claude_token::ENV.as_bytes();
+    let has = |x: &[u8]| index_of(cmd, x).is_some();
+    if has(&cat(&[b"$", n])) || has(&cat(&[b"${", n])) || (has(b"environ") && (has(n) || has(b"/proc/"))) || has(b"agentkit/secret") {
+        return true;
+    }
+    fn at(c: &[u8]) -> bool {
+        cmd_starts(c, &mut |r| {
+            let o = r.as_ptr() as usize - c.as_ptr() as usize;
+            // (cmd_starts took sudo, env, VAR=x off: looked at again here, from the command's start)
+            let lead = &c[c[..o].iter().rposition(|x| b";&|(`\n".contains(x)).map_or(0, |i| i + 1)..o];
+            let seg = &r[..r.iter().position(|x| b";&|)`<>".contains(x)).unwrap_or(r.len())];
+            let v: Vec<&[u8]> = lead.split(|&x| bl(x)).chain(seg.split(|&x| bl(x))).filter(|x| !x.is_empty()).collect();
+            dumps(&v) || shell_c(&c[o..]).is_some_and(|x| at(&x))
+        })
+    }
+    at(cmd)
+}
+/// the words of one command (V) print the environment
+fn dumps(v: &[&[u8]]) -> bool {
+    let var = |w: &[u8]| w.first().is_some_and(|c| c.is_ascii_alphabetic() || *c == b'_') && w.contains(&b'=');
+    let i = v.iter().position(|w| !(matches!(*w, b"sudo" | b"command" | b"exec" | b"builtin" | b"then" | b"do" | b"else" | b"{" | b"time" | b"nohup") || var(w))).unwrap_or(v.len());
+    let Some(&w0) = v.get(i) else { return false };
+    let rest = &v[i + 1..];
+    match w0.rsplit(|&c| c == b'/').next().unwrap_or(w0) {
+        b"printenv" => true,
+        b"env" => rest.iter().all(|x| x.starts_with(b"-") || var(x)),
+        b"set" => rest.is_empty(),
+        b"export" => rest.iter().all(|x| *x == b"-p"),
+        b"declare" | b"typeset" => rest.iter().all(|x| x.starts_with(b"-")),
+        b"ps" => rest.first().is_some_and(|x| if x.starts_with(b"-") { x.contains(&b'E') } else { x.iter().all(u8::is_ascii_alphabetic) && x.contains(&b'e') }),
+        _ => false,
+    }
+}
 /// lockf … mac-heavy.lock … JOB with no taskpolicy … -b (the command up to its first ; & |)
 fn lockf_bare(r: &[u8]) -> bool {
     if !w(r, "lockf").is_some_and(|x| x.first().is_some_and(|&c| bl(c))) {
@@ -688,6 +725,9 @@ pub(crate) fn sendcheck(kit: &Kit, sh: &Sh, claude: bool, hin: &[u8]) -> B {
     if grep_lines(&cmd, &plugin_core) {
         return deny("裝外掛、MCP、skill 只能走 kit：別人寫的用 kit collect <原作者 repo> --to <來源> 再 kit add plugin|skill <名字>，MCP 用 kit new mcp --config；直接裝會讓每個開著的 Claude 停下來問要不要開（#246 12/9）".as_bytes());
     }
+    if env_dump(&cmd) {
+        return deny("這個指令會把整個環境變數（或 kit 的 secret/）印進對話紀錄：Claude 格的環境裡有登入 token（CLAUDE_CODE_OAUTH_TOKEN），印出來就外洩了（#601）。要看某個變數用 echo \"$名字\"，看有沒有設用 [ -n \"$名字\" ] && echo 有；token 本身用 kit claude-token status 看（只印 sha256 前 8 碼）".as_bytes());
+    }
     if mac_heavy(&cmd) {
         return deny("Mac 上的編譯和長測試要排鎖、只用省電核心：lockf -k ~/.cache/qt-app/mac-heavy.lock taskpolicy -b <這個指令>（cargo 加 -j 2，gradle 加 --max-workers=2；有 cd 就先 cd 再接 lockf；幾秒的小測試也一樣包，hook 看不出多久，鎖被占著就加 -t 60 最多等一分鐘）。12/10 半夜幾個一起跑，沒風扇的 Mac 過熱、WindowServer 沒回應，整台當機重開（ci-first）；能交給 CI 的就推 ci，Linux 能跑的送編譯機（ssh home 'ssh -o BatchMode=yes home-ci-appbuild …'）".as_bytes());
     }
@@ -1068,6 +1108,18 @@ fn act_list(a: &[u8]) -> Option<Vec<u32>> {
 #[cfg(test)]
 mod t {
     use super::*;
+    #[test]
+    fn env_dumps() {
+        for c in ["env", "printenv", "printenv HOME", "cd x && env | grep A", "sudo env -0", "set", "x; set", "export -p", "export", "declare -x", "typeset -p",
+            "ps auxe", "ps -E", "cat /proc/1/environ", "echo $CLAUDE_CODE_OAUTH_TOKEN", "echo \"${CLAUDE_CODE_OAUTH_TOKEN:0:5}\"",
+            "python3 -c 'import os; print(os.environ)' /proc/self", "cat ~/.config/agentkit/secret/claude-oauth-1", "bash -c 'env'", "(env)", "FOO=1 env"] {
+            assert!(env_dump(c.as_bytes()), "{c}");
+        }
+        for c in ["env FOO=1 cargo test", "env -i PATH=/bin sh x", "set -euo pipefail", "export FOO=1", "declare -A m", "ps aux", "ps -ef", "echo env",
+            "grep -n printenv x.rs", "git commit -m 'set'", "echo \"$HOME\"", "kit claude-token status", "cat <<EOF\nenv\nEOF"] {
+            assert!(!env_dump(c.as_bytes()), "{c}");
+        }
+    }
     #[test]
     fn small() {
         assert!(grep_lines(b"cd /tmp && claude plugin install x@y", &plugin_core) && grep_lines(b"x\nomp  skill\tinstall", &plugin_core));

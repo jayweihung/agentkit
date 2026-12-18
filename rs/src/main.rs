@@ -31,6 +31,8 @@ fn main() {
         kit_rs::sh::put(true, format!("kit: {e}\n").as_bytes());
         std::process::exit(1);
     }
+    // (#601) the Claude login token kit open gives a Claude cell: never in what kit runs (hc, ssh, git, kit open's other tools)
+    std::env::remove_var(kit_rs::claude_token::ENV);
     // the kit process an agent ran (hooks.rs kit_pid): this one; a kit-rs this one runs directly (current_exe) keeps it
     #[cfg(unix)]
     if std::env::var_os("KIT_RS_PID").is_none_or(|v| v.is_empty()) {
@@ -161,6 +163,9 @@ fn main() {
     }
     if !raw.is_empty() && matches!(raw[0].as_slice(), b"run" | b"open") {
         std::process::exit(kit_rs::run::main(&raw[0], &raw[1..])); // exec'd at the top of unix/kit (run.rs): the tool in this process
+    }
+    if !raw.is_empty() && raw[0] == b"claude-token" {
+        std::process::exit(kit_rs::claude_token::main(&raw[1..])); // (#601) claude_token.rs
     }
     if !raw.is_empty() && raw[0] == b"export-self" {
         std::process::exit(kit_rs::export_self::main(&raw[1..])); // export_self.rs
