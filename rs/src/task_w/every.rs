@@ -142,7 +142,7 @@ pub(crate) fn line(x: &Rule) -> B {
 pub(crate) fn json(x: &Rule) -> B {
     let nx = if x.stop.is_some() { None } else { next(&x.spec, x.last) };
     bb!(
-        "{\"r\": ", n(x.r), ", \"text\": ", json_s(&x.text), ", \"spec\": ", json_s(&x.spec), ", \"agent\": ", json_s(&x.owner), ", \"fresh\": ", if x.fresh { "true" } else { "false" },
+        "{\"r\": ", n(x.r), ", \"text\": ", json_s(&x.text), ", \"spec\": ", json_s(&x.spec), ", \"words\": ", json_s(&words(&x.spec)), ", \"agent\": ", json_s(&x.owner), ", \"fresh\": ", if x.fresh { "true" } else { "false" },
         ", \"next\": ", nx.map_or(b"null".to_vec(), |t| bb!(n(t), "000")), ", \"stopped\": ", x.stop.as_ref().map_or(b"null".to_vec(), |w| json_s(w)), "}"
     )
 }

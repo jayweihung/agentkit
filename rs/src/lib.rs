@@ -143,9 +143,10 @@ impl Kit {
         c
     }
 
-    /// kit task list [--json] [--all] [--find X] [--state S] [--since D]: lsn already worked out (unix seconds).
-    pub fn task_list(&self, json: bool, all: bool, find: &[u8], lst: &[u8], lsn: &[u8]) -> B {
+    /// kit task list [--json] [--all] [--find X] [--state S] [--since D] [--every]: lsn already worked out (unix seconds).
+    pub fn task_list(&self, json: bool, all: bool, find: &[u8], lst: &[u8], lsn: &[u8], every: bool) -> B {
         let mut c = self.ctx();
+        c.every = every;
         c.all = all || !lst.is_empty() || !lsn.is_empty();
         c.find = find.to_vec();
         c.lst = lst.to_vec();

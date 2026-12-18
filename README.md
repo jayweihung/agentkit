@@ -470,7 +470,7 @@ agent 停下來等你點頭（例如要你同意才能裝、才能上線）時�
 ## 任務卡：`kit task`（0.23.0 起）
 
     kit task new "一句話" [--channel 頻道 [--from-msg 訊息編號]] [--to agent] [--level 緊急|優先|一般|不急] [--private] [--by-owner] [--json]   開一張任務卡
-    kit task list [--all] [--find 字] [--state 狀態] [--since 2h] [--json]   還沒做完的任務（--all：做完的也列；--state done --since 2h：兩小時內收的，0.32.40 起）
+    kit task list [--all] [--find 字] [--state 狀態] [--since 2h] [--every] [--json]   還沒做完的任務（--all：做完的也列；--state done --since 2h：兩小時內收的，0.32.40 起；--every：只列有定期規則的卡，--json 帶 every）
     kit task show <編號> [--all] [--json]                                     看一張和它的討論（分工會議的回覆收成一行「N 則分工會議回覆」、列出會議結論；--all 全列，0.32.40 起）
     kit task say <編號> "話" [--kind reply|fyi|notice] [--page 說明頁]... [--shot 圖檔]... [--to agent]... [--on 機器] [--json]   在任務上說一句（--to 可以給好幾個：--to a --to b 或 a,b，0.32.40 起；超過 1500 bytes 截到上限存，全文另存一則）
     kit task shot <編號> <截圖名> [--base64|--path]                          卡上的一張截圖：base64（預設）或它在放卡片那台的路徑（0.32.37 起）

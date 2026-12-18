@@ -53,7 +53,7 @@ kit - 管理 AI 寫程式工具的 rule、skill、MCP 和 agent
                                     驗 decisions.log 裡要簽的決定（在伺服器上用 root 釘住的公鑰）；有不對或沒簽的就列出來
   kit task new "一句話" [--channel 頻道 [--from-msg 訊息編號]] [--to agent] [--private] [--by-owner] [--json]
                                     開一張任務卡（頻道預設：repos= 有這個資料夾的 git repo 的頻道，不然是 repo 名；--to：交給那個 agent）
-  kit task list [--all] [--find 字] [--state new|doing|review|verify|done] [--since 2h] [--json] | kit task show <編號> [--all] [--act K] [--json]
+  kit task list [--all] [--find 字] [--state new|doing|review|verify|done] [--since 2h] [--every] [--json] | kit task show <編號> [--all] [--act K] [--json]
                                     還沒做完的任務（--all：做完的也列）、看一張和它的討論
   kit task say <編號> "話" [--kind reply|fyi|notice] [--answers 行動,行動] [--pass sha|--fail sha [--record 審查紀錄]] [--page 說明頁]... [--shot 圖檔]... [--to agent] [--on 機器] [--json]
                                     在任務上說一句：記在任務裡，再送給接了它的格子（notice：只記不送）

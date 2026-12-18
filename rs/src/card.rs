@@ -266,6 +266,8 @@ pub struct Ctx {
     pub find: B,
     pub lst: B,
     pub lsn: B,
+    /// kit task list --every (#656): only the cards with a recurring rule
+    pub every: bool,
     pub max: i64,
     pub cnt: std::cell::Cell<i64>,
 }
@@ -281,6 +283,7 @@ impl Ctx {
             find: B::new(),
             lst: B::new(),
             lsn: B::new(),
+            every: false,
             max: 0,
             cnt: std::cell::Cell::new(0),
         }
@@ -2158,8 +2161,10 @@ impl Card {
         }
         // left out
         let json_like = matches!(mode, Mode::Json | Mode::Line);
+        let evs = if mode == Mode::Status { Vec::new() } else { crate::task_w::every::rules(self.lines.iter()) };
         if self.since.is_empty()
             || !hit
+            || (c.every && evs.is_empty())
             || (mode != Mode::Show && !c.all && self.st == b"done")
             || (json_like
                 && ((!c.lst.is_empty() && self.st != c.lst) || (!c.lsn.is_empty() && self.l(n).tn() < num(&c.lsn))))
@@ -2628,13 +2633,12 @@ impl Card {
                 }
                 None => s(&mut o, "null"),
             }
-            // (#629) the recurring rules; a card without any prints as before
-            let ev: Vec<B> = crate::task_w::every::rules(self.lines.iter()).iter().map(crate::task_w::every::json).collect();
-            if !ev.is_empty() {
-                s(&mut o, ", \"every\": [");
-                o.extend_from_slice(&ev.join(&b", "[..]));
-                s(&mut o, "]");
-            }
+        }
+        // (#629) the recurring rules (show, and list's since #656: its --every page); a card without any prints as before
+        if mode != Mode::Status && !evs.is_empty() {
+            s(&mut o, ", \"every\": [");
+            o.extend_from_slice(&evs.iter().map(crate::task_w::every::json).collect::<Vec<B>>().join(&b", "[..]));
+            s(&mut o, "]");
         }
         s(&mut o, "}\n");
         Some(o)

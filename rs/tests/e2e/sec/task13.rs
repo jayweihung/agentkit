@@ -257,6 +257,29 @@ pub fn run(t: &mut Ctx) {
         &[&bad, &bad2, &r1, &r2, &format!("t0 {t0} {je:?}"), &se],
     );
 
+    // #656: kit task list --every: only the cards with a rule (the Kit mod's 定期 page), each rule with its spec in words
+    let le0 = jp(&tko(t, &["list", "--every", "--json"]));
+    let la = jp(&tko(t, &["list", "--json"]));
+    let en: i64 = e.parse().unwrap_or(0);
+    let other = la.at("tasks").arr().iter().find(|c| !c.at("id").is_n(en as f64)).map(|c| c.at("every").there());
+    let lt = tko(t, &["list", "--every"]);
+    t.check(
+        "list --every --json: only the card with rules, its every as show's (words: the spec in words); list --json: every on that card only; list --every: its line",
+        le0.at("tasks").ids("id") == vec![en]
+            && le0.at("tasks.0.title").is_s("定期卡")
+            && le0.at("tasks.0.tabs").strs_are(&["t7"])
+            && le0.at("tasks.0.every.0.words").is_s("每小時")
+            && le0.at("tasks.0.every.1.words").is_s("每次 on:build-x")
+            && le0.at("tasks.0.every.1.agent").is_s("t8")
+            && le0.at("tasks.0.every.0.next").is_n(((t0 + 3600) * 1000) as f64)
+            && je.at("every.0.words").is_s("每小時")
+            && la.at("tasks").find("id", en as f64).at("every").arr().len() == 2
+            && other == Some(false)
+            && lt.has("定期卡")
+            && lt.text().lines().count() == 1,
+        &[&format!("{le0:?}"), &format!("{other:?}"), &lt],
+    );
+
     // the patrol at the due time: one action, the owner woken; again before the next: none; the last one still open: none, a notice once
     x.log_clear();
     t.hc_on();

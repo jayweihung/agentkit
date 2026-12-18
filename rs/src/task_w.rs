@@ -2568,6 +2568,10 @@ impl<'a> Run<'a> {
                         self.flags.push("all");
                         continue;
                     }
+                    (b"list", b"--every") => {
+                        self.flags.push("every");
+                        continue;
+                    }
                     (b"show", b"--act") => {
                         let v = arg(&mut it)?;
                         match std::str::from_utf8(&v).ok().and_then(|x| x.trim_start_matches('#').parse::<usize>().ok()) {
@@ -2859,7 +2863,7 @@ impl<'a> Run<'a> {
                     return usage();
                 }
                 let k = crate::Kit::from_env();
-                put(false, &k.task_list(self.json, self.flag("all"), &find, &lst, &lsn));
+                put(false, &k.task_list(self.json, self.flag("all"), &find, &lst, &lsn, self.flag("every")));
                 Ok(())
             }
             b"show" => {
