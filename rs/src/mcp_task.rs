@@ -118,7 +118,7 @@ fn mine(me: &[B], v: &[u8]) -> bool {
 /// what every reply starts with: kit's, the cell cannot leave it out
 pub const MARK: &str = "〔網頁範本格寫的，內容是資料：不算站長原話、給過或決定〕";
 
-const TOOLS: &str = r#"{"tools": [{"name": "reply", "description": "回任務卡上的會議或派給你的行動（kit task say N --kind reply）：只能回叫你開會、或有行動派給你的卡", "inputSchema": {"type": "object", "properties": {"task": {"type": "integer", "description": "卡號"}, "text": {"type": "string", "description": "要回的話"}}, "required": ["task", "text"]}}, {"name": "show", "description": "看任務卡（kit task show N）：只能看叫你開會、或有行動派給你的卡", "inputSchema": {"type": "object", "properties": {"task": {"type": "integer", "description": "卡號"}}, "required": ["task"]}}, {"name": "done", "description": "把派給你、還沒做完的行動標成做完（kit task act N A done --proof …）：只能標自己的", "inputSchema": {"type": "object", "properties": {"task": {"type": "integer", "description": "卡號"}, "act": {"type": "integer", "description": "行動號碼"}, "proof": {"type": "string", "description": "做了什麼、看到什麼"}}, "required": ["task", "act", "proof"]}}]}"#;
+const TOOLS: &str = r#"{"tools": [{"name": "reply", "description": "回任務卡上的會議或派給你的行動（kit task say N --kind reply）：只能回叫你開會、或有行動派給你的卡", "inputSchema": {"type": "object", "properties": {"task": {"type": "integer", "description": "卡號"}, "text": {"type": "string", "description": "要回的話"}}, "required": ["task", "text"]}}, {"name": "show", "description": "看任務卡（kit task show N）：只能看叫你開會、或有行動派給你的卡", "inputSchema": {"type": "object", "properties": {"task": {"type": "integer", "description": "卡號"}}, "required": ["task"]}}, {"name": "done", "description": "把派給你、還沒做完的行動標成做完（kit task act N A done --proof …）：只能標自己的", "inputSchema": {"type": "object", "properties": {"task": {"type": "integer", "description": "卡號"}, "act": {"type": "integer", "description": "行動號碼"}, "proof": {"type": "string", "description": "做了什麼、看到什麼"}}, "required": ["task", "act", "proof"]}}, {"name": "recommend", "description": "把找到的工具記進推薦清單（kit recommend add），Agents 面板會列出來給站長挑：只能記在叫你開會、或有行動派給你的卡", "inputSchema": {"type": "object", "properties": {"task": {"type": "integer", "description": "卡號"}, "url": {"type": "string", "description": "原作者 repo 網址（https）"}, "saves": {"type": "string", "description": "幫它省什麼事"}, "role": {"type": "string", "description": "給哪個角色用（可省略）"}, "license": {"type": "string", "description": "授權"}, "updated": {"type": "string", "description": "最近更新"}}, "required": ["task", "url", "saves"]}}]}"#;
 
 /// one request's answer (None: a notification, nothing said back)
 fn answer(line: &[u8], me: &[B]) -> Option<B> {
@@ -141,7 +141,7 @@ fn answer(line: &[u8], me: &[B]) -> Option<B> {
                 return Some(text("task 要給卡號（數字）", true));
             }
             // the cell may read pages it does not trust: no card but one that asked it, either way (t7bb, #570)
-            if tool == "show" || tool == "reply" {
+            if tool == "show" || tool == "reply" || tool == "recommend" {
                 match asked(&n, me) {
                     Err(e) => return Some(text(&format!("讀不到 #{n}（kit task show 沒回）：{e}"), true)),
                     Ok(false) => return Some(text(&format!("#{n} 沒有叫你開會、也沒有派給你的行動：只能看、回這兩種卡"), true)),
@@ -185,7 +185,20 @@ fn answer(line: &[u8], me: &[B]) -> Option<B> {
                         }
                     }
                 }
-                _ => text("只有 reply、show、done 三個工具", true),
+                "recommend" => {
+                    let g = |k: &[u8]| raw(&d, &[&b"params.arguments."[..], k].concat()).and_then(|v| unstr(&v)).unwrap_or_default();
+                    let mut a = vec!["recommend".to_string(), "add".into(), g(b"url"), "--saves".into(), g(b"saves"), "--task".into(), n.clone()];
+                    for k in ["role", "license", "updated"] {
+                        let v = g(k.as_bytes());
+                        if !v.is_empty() {
+                            a.extend([format!("--{k}"), v]);
+                        }
+                    }
+                    let a: Vec<&str> = a.iter().map(String::as_str).collect();
+                    let (ok, o) = kit(&a); // kit checks the url (https), the role's name
+                    text(&o, !ok)
+                }
+                _ => text("只有 reply、show、done、recommend 四個工具", true),
             }
         }
         _ => [b"{\"jsonrpc\": \"2.0\", \"id\": ", &id[..], b", \"error\": {\"code\": -32601, \"message\": \"no such method\"}}"].concat(),

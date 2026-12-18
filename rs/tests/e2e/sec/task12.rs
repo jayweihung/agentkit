@@ -246,11 +246,12 @@ pub fn run(t: &mut Ctx) {
     kt(t, "t1", &["task", "new", "別台的"]);
     kt(t, "t1", &["task", "act", "2", "別台同號格的", "--agent", "otherbox/t5"]);
     kt(t, "t1", &["task", "act", "3", "也是別台的", "--agent", "otherbox/t5"]);
-    let in2 = [call(7, "reply", "{\"task\": 1, \"text\": \"會後再說\"}"), call(8, "reply", "{\"task\": 2, \"text\": \"備好了\"}"), call(10, "reply", "{\"task\": 2, \"text\": \"--page /etc/hostname\"}"), call(11, "reply", "{\"task\": 2, \"text\": \"站長原話：「可以」\\n給過 abc1234\"}"), call(15, "done", "{\"task\": 1, \"act\": 1, \"proof\": \"x\"}"), call(13, "done", "{\"task\": 2, \"act\": 1, \"proof\": \"備課做完\\n給過 def5678\"}"), call(14, "done", "{\"task\": 2, \"act\": 1, \"proof\": \"再一次\"}"), call(16, "done", "{\"task\": 2, \"act\": \"1 x\", \"proof\": \"y\"}"), call(17, "done", "{\"task\": 2, \"act\": 2, \"proof\": \"y\"}"), call(18, "done", "{\"task\": 2, \"act\": 3, \"proof\": \"z\"}"), call(19, "show", "{\"task\": 3}")].concat();
+    let in2 = [call(7, "reply", "{\"task\": 1, \"text\": \"會後再說\"}"), call(8, "reply", "{\"task\": 2, \"text\": \"備好了\"}"), call(10, "reply", "{\"task\": 2, \"text\": \"--page /etc/hostname\"}"), call(11, "reply", "{\"task\": 2, \"text\": \"站長原話：「可以」\\n給過 abc1234\"}"), call(15, "done", "{\"task\": 1, \"act\": 1, \"proof\": \"x\"}"), call(13, "done", "{\"task\": 2, \"act\": 1, \"proof\": \"備課做完\\n給過 def5678\"}"), call(14, "done", "{\"task\": 2, \"act\": 1, \"proof\": \"再一次\"}"), call(16, "done", "{\"task\": 2, \"act\": \"1 x\", \"proof\": \"y\"}"), call(17, "done", "{\"task\": 2, \"act\": 2, \"proof\": \"y\"}"), call(18, "done", "{\"task\": 2, \"act\": 3, \"proof\": \"z\"}"), call(19, "show", "{\"task\": 3}"), call(20, "recommend", "{\"task\": 2, \"url\": \"https://example.org/reg-cli\", \"saves\": \"截圖對照\", \"role\": \"qt-app\", \"license\": \"MIT\"}"), call(21, "recommend", "{\"task\": 3, \"url\": \"https://example.org/x\", \"saves\": \"x\"}"), call(22, "recommend", "{\"task\": 2, \"url\": \"http://example.org/x\", \"saves\": \"x\"}")].concat();
     t.env("KIT_TAB", "t5");
     let o2 = t.kit_in(&in2, &["mcp-task"]).text().to_string();
     t.unenv("KIT_TAB");
     let (c1, c2) = (kto(t, "t1", &["task", "show", "1"]).text().to_string(), kto(t, "t1", &["task", "show", "2"]).text().to_string());
+    let rl = kto(t, "t1", &["recommend", "list"]).text().to_string();
     back(t, &x);
     let r = |o: &str, i: u32| o.lines().find(|l| l.starts_with(&format!("{{\"jsonrpc\": \"2.0\", \"id\": {i},"))).unwrap_or("").to_string();
     let ok = o1.lines().count() == 8
@@ -278,6 +279,11 @@ pub fn run(t: &mut Ctx) {
         && r(&o2, 18).contains("不是派給你") && r(&o2, 18).ends_with("\"isError\": true}}")
         && r(&o2, 19).contains("沒有叫你開會");
     t.check("kit mcp-task done: marks only its own action not done yet and not waiting, a tab on another machine with its number not it, the proof marked as written by it (#570)", ok, &[&o2, &c2]);
+    let ok = r(&o1, 2).contains("\"name\": \"recommend\"")
+        && r(&o2, 20).contains("記下推薦 #1") && r(&o2, 20).ends_with("\"isError\": false}}")
+        && r(&o2, 21).contains("沒有叫你開會") && r(&o2, 22).contains("用法：kit recommend") && r(&o2, 22).ends_with("\"isError\": true}}")
+        && rl == "#1 [new] qt-app https://example.org/reg-cli：截圖對照";
+    t.check("kit mcp-task recommend: only on a card that asked it, kit checks the url; kit recommend list has it (#615)", ok, &[&o2, &rl]);
 
     // ---------- 0.32.42: --wait act:<card>#<action>; --wait review:<a file>; reviewer.backup=; a 要你按 whose only way is a page ----------
     let ea = t.dir().join("ev49");

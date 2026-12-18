@@ -160,6 +160,37 @@ pub fn run(t: &mut Ctx) {
         line(&t.read(&hr), "Rule v4.") && line(&r(t, ".codex/AGENTS.md"), "Rule v4."),
         &[&t.read(&hr)],
     );
+    recommend(t);
+}
+
+/// #615 kit recommend: what tool-scout found, the Agents panel's list; take/drop only change its status (no card here: no action)
+fn recommend(t: &mut Ctx) {
+    let f = t.home().join(".config/agentkit/recommend.tsv");
+    let a = t.kit(&["recommend", "add", "https://example.org/reg-cli", "--role", "qt-app", "--saves", "截圖前後\t對照", "--license", "MIT"]);
+    let b = t.kit(&["recommend", "add", "https://example.org/other", "--saves", "x"]);
+    let a2 = t.kit(&["recommend", "add", "https://example.org/reg-cli", "--role", "qt-app", "--saves", "新的說法"]);
+    let bad = [t.kit(&["recommend", "add", "http://example.org/x", "--saves", "x"]), t.kit(&["recommend", "add", "https://example.org/x"]), t.kit(&["recommend", "add", "https://example.org/x", "--saves", "x", "--role", "a/b"])];
+    t.check(
+        "recommend add: #1, #2; the same url and role again keeps #1 with the newer words; not https, no --saves, a bad role -> usage",
+        a.rc == 0 && a.text() == "kit：記下推薦 #1（Agents 面板看得到）" && b.rc == 0 && b.has("#2") && a2.has("#1") && bad.iter().all(|o| o.rc == 1 && o.has("用法：kit recommend")) && t.read(&f).lines().count() == 2 && t.read(&f).lines().all(|x| x.split('\t').count() == 10),
+        &[&a, &b, &a2, &bad[0], &t.read(&f)],
+    );
+    let l = t.kit_out(&["recommend", "list", "--json", "--role", "qt-app"]);
+    let d = t.kit(&["recommend", "drop", "2"]);
+    let tk = t.kit(&["recommend", "take", "1"]);
+    let l2 = t.kit_out(&["recommend", "list", "--json"]);
+    let all = t.kit(&["recommend", "list", "--all"]);
+    let no = t.kit(&["recommend", "take", "9"]);
+    t.check(
+        "recommend list --json: the role's and the ones for any role; drop, take change the status (list: only new; --all: every one); no such id -> 1",
+        l.has(r#"{"recommend": [{"id": 1, "status": "new", "role": "qt-app", "url": "https://example.org/reg-cli", "saves": "新的說法", "license": "", "#) && l.has(r#""id": 2, "status": "new", "role": """#),
+        &[&l],
+    );
+    t.check(
+        "recommend take/drop: status written, list skips them, --all shows them, an unknown id -> not found",
+        d.rc == 0 && d.text() == "kit：推薦 #2 不要了" && tk.rc == 0 && tk.text() == "kit：推薦 #1 要收進來" && l2.text() == r#"{"recommend": []}"# && all.has("#1 [take] qt-app https://example.org/reg-cli：新的說法") && all.has("#2 [drop] (all) https://example.org/other：x") && no.rc == 1 && no.has("沒有推薦 #9"),
+        &[&d, &tk, &l2, &all, &no],
+    );
 }
 
 /// tests/ps/hold.ps1: kit hold KIND NAME [--off], its words and state.tsv line

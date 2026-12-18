@@ -29,6 +29,7 @@ pub mod hooks;
 pub mod ctx_detail;
 pub mod note;
 pub mod pending;
+pub mod recommend;
 pub mod pend_ans;
 pub mod relaunch;
 pub mod peer;

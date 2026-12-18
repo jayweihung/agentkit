@@ -247,6 +247,7 @@ fn main() {
         Some(b"context") => std::process::exit(kit_rs::hooks::context_main(&raw[1..])), // the Kit panel's, each agent (ctx_detail.rs)
         Some(b"note") => std::process::exit(kit_rs::note::main(&raw[1..])), // kit note (note.rs); 3: Windows only, the cards elsewhere
         Some(b"status") => std::process::exit(kit_rs::status::main(&raw[1..])), // kit status --json (status.rs)
+        Some(b"recommend") => std::process::exit(kit_rs::recommend::main(&raw[1..])), // kit recommend (recommend.rs, #615)
         _ => {}
     }
     let a: Vec<String> = std::env::args().skip(1).collect();

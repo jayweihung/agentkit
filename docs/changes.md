@@ -6,6 +6,7 @@
 
 ## 下一版
 
+- **找到的工具有地方放（#615）**：工具情報員找到的工具用 `kit recommend add <網址> --saves "幫它省什麼" --role <角色> --task N` 記下（存在任務卡那台的 `recommend.tsv`），`kit recommend list --json` 列出來，Herdr 的 Agents 面板會顯示；按「收進來」（`kit recommend take N`）會在推薦它的那張卡開一項收進來的行動（kit collect、security 看過再套給角色），「不要」是 `kit recommend drop N`。
 - **按需開的角色沒開時不列在左欄（#613）**：角色檔寫 `on_demand: true`（例如 gerrit，Gerrit 面板要問時自己開），`kit agents --json` 那個 agent 的 `on_demand` 是 `true`（其他是 `false`）；Herdr 辦公室左欄在它沒開時不列出來。
 - **沒講過話、換過帳號的格也接得回來（#492）**：自動重開時，從沒講過話（沒存對話）或換了登入帳號的格，畫面上沒有原本那個對話的接回指令，以前記失敗、要人手動接回。現在照樣重開，kit 改開新對話，並說舊紀錄在哪。
 - **從沒用過的格也會照常重開（#585）**：剛開、還沒問過話的 Claude 格，輸入框裡有一行灰色的「Try "…"」示範字，重開巡邏以為有人在打字，一直不重開，角色或 MCP 的新設定換不上。現在這行當成空的輸入框。
