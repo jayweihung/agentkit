@@ -45,9 +45,14 @@ printf '%s\n' "$*" >> "$FB/omp.args"
 cat > "$FB/omp.in"
 exit 0
 "##;
+// ps (#601 action 53, only while $FB/rows is there): the process list it says
+const PS: &str = r##"#!/bin/sh
+[ -f "$FB/rows" ] && exec cat "$FB/rows"
+exec /bin/ps "$@"
+"##;
 const HC: &str = r##"#!/bin/sh
 printf '%s\n' "${CLAUDE_CODE_OAUTH_TOKEN-unset}" >> "$FB/hc.env"
-case "$1" in ls) echo '{"terminals": []}';; read) [ -f "$FB/screen" ] && cat "$FB/screen";; esac
+case "$1" in ls) echo '{"terminals": []}';; read) [ -f "$FB/screen" ] && cat "$FB/screen";; get) [ -f "$FB/get" ] && cat "$FB/get";; send) printf '%s\n' "$*" >> "$FB/hc.send";; esac
 exit 0
 "##;
 
@@ -388,6 +393,38 @@ pub fn run(t: &mut Ctx) {
     let _ = std::fs::remove_file(fb.join("screen"));
     t.w(conf.join("claude-token/current"), "1\n");
     let _ = std::fs::remove_file(conf.join("claude-token/full-1"));
+    // (#601 action 53) root's cell (the approvers' list's server-root, not a kit tab) at the limit: under a plain sudo claude
+    // no /exit (it would drop to the shell); under root-claude the slot at its limit moved on, then one /exit; in 10 minutes none
+    let cf = conf.join("office.conf");
+    let oc = t.read(&cf);
+    t.w(d.join("ct-roles"), "hm/t9 server-root setup\n");
+    t.w(&cf, format!("{oc}approvers={}\n", d.join("ct-roles").display()));
+    t.w(fb.join("ps"), PS);
+    exe(&fb.join("ps"));
+    t.w(fb.join("get"), r#"{"state": "live", "status": "error", "foreground": {"pid": 300, "name": "sudo"}}"#);
+    t.w(fb.join("screen"), "⏺ 好了\n  ⎿  You've hit your weekly limit · resets Dec 23 at 2pm (Asia/Taipei)\n────\n❯ \n");
+    t.w(fb.join("rows"), "  1     0 init\n  200   1 -zsh\n  300 200 sudo claude --continue\n  303 300 claude --continue\n  400   1 /bin/bash /usr/local/sbin/root-claude\n");
+    let q1 = t.kit(&["claude-token", "hit", "--all"]);
+    let s1 = t.read(fb.join("hc.send"));
+    t.w(fb.join("rows"), "  1     0 init\n  200   1 -zsh\n  300 200 sudo root-claude\n  302 300 /bin/bash /usr/local/sbin/root-claude --continue\n  303 302 claude --continue\n");
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
+    t.w(conf.join("claude-token/full-1"), format!("{now}\n"));
+    let q2 = t.kit(&["claude-token", "hit", "--all"]);
+    let q3 = t.kit(&["claude-token", "hit", "--all"]);
+    let (s3, c3, lg) = (t.read(fb.join("hc.send")), t.read(conf.join("claude-token/current")), t.read(conf.join("claude-token/hit.log")));
+    t.check(
+        "claude-token hit --all: root's cell at the limit under a plain sudo claude: no /exit; under root-claude: slot 1 (at its limit) left for 2, one /exit typed; again within 10 minutes: none",
+        q1.rc == 0 && !s1.contains("t9") && q2.rc == 0 && q2.has("root-claude 用第 2 份接回") && c3.trim() == "2" && s3.lines().filter(|l| *l == "send t9 /exit").count() == 1 && q3.rc == 0 && !q3.has("t9") && lg.contains("\tt9\t"),
+        &[&q1, &s1, &q2, &q3, &s3, &c3, &lg],
+    );
+    t.w(&cf, oc);
+    for f in ["ps", "rows", "get", "screen", "hc.send"] {
+        let _ = std::fs::remove_file(fb.join(f));
+    }
+    for f in ["full-1", "full-2", "root-exit-t9"] {
+        let _ = std::fs::remove_file(conf.join("claude-token").join(f));
+    }
+    t.w(conf.join("claude-token/current"), "1\n");
     let o = t.kit(&["claude-token", "omp"]);
     let oa = t.read(fb.join("omp.args"));
     t.check("claude-token: omp given each token once (patrols since, kit claude-token omp: nothing again)", oa == "auth import -\n" && o.rc == 0 && o.has("omp 已經有"), &[&o, &oa]);

@@ -255,9 +255,9 @@ fn resume_id(sc: &str) -> Option<String> {
     None
 }
 
-/// the command lines of every process under PID (None: the list could not be read)
+/// every process: (pid, ppid, its command line); None: the list could not be read
 #[cfg(unix)]
-fn under(pid: i64) -> Option<Vec<String>> {
+fn ps_table() -> Option<Vec<(i64, i64, String)>> {
     let o = crate::sh::cmd_out("ps", &["-A", "-o", "pid=", "-o", "ppid=", "-o", "args="])?;
     let t: Vec<(i64, i64, String)> = String::from_utf8_lossy(&o)
         .lines()
@@ -267,11 +267,61 @@ fn under(pid: i64) -> Option<Vec<String>> {
             Some((p, pp, w.collect::<Vec<_>>().join(" ")))
         })
         .collect();
-    if t.is_empty() {
-        return None;
-    }
+    (!t.is_empty()).then_some(t)
+}
+/// the command lines of every process under PID (None: the list could not be read)
+#[cfg(unix)]
+fn under(pid: i64) -> Option<Vec<String>> {
+    let t = ps_table()?;
     let pp: Vec<(i64, i64)> = t.iter().map(|x| (x.0, x.1)).collect();
     Some(desc(&pp, pid).into_iter().filter_map(|p| t.iter().find(|x| x.0 == p).map(|x| x.2.clone())).collect())
+}
+
+/// setup 842's loop for root's cell: Claude started again on kit's slot in use (--continue) each time it quits
+#[cfg_attr(not(unix), allow(dead_code))]
+const ROOT_CLAUDE: &str = "/usr/local/sbin/root-claude";
+/// (#601 action 53) root's tab A is a Claude at its usage limit that root-claude runs (in the chain of its foreground program:
+/// sudo above it or Claude under it); a plain sudo claude is not (a /exit would leave root's cell at a shell), nor anything
+/// not read
+#[cfg(unix)]
+pub(crate) fn root_limited(sh: &Sh, a: &[u8]) -> bool {
+    let Some(g) = get(sh, a).filter(|g| g.live && !g.fpid.is_empty() && g.fpid.iter().all(u8::is_ascii_digit)) else { return false };
+    limited(&g.status, &screen(sh, a)) && ps_table().is_some_and(|t| root_claude_in(&t, n10(&g.fpid)))
+}
+/// in T, PID, what is under it or above it runs ROOT_CLAUDE (as the program, or the script a shell runs)
+#[cfg_attr(not(unix), allow(dead_code))]
+fn root_claude_in(t: &[(i64, i64, String)], pid: i64) -> bool {
+    let pp: Vec<(i64, i64)> = t.iter().map(|x| (x.0, x.1)).collect();
+    let mut fam = desc(&pp, pid);
+    let mut x = pid;
+    while x > 1 && !fam.contains(&x) && fam.len() < 2000 {
+        fam.push(x);
+        x = t.iter().find(|r| r.0 == x).map_or(0, |r| r.1);
+    }
+    t.iter().filter(|r| fam.contains(&r.0)).any(|r| {
+        let w: Vec<&str> = r.2.split_whitespace().collect();
+        w.first() == Some(&ROOT_CLAUDE) || (w.first().is_some_and(|c| c.ends_with("bash") || c.ends_with("/sh")) && w.get(1) == Some(&ROOT_CLAUDE))
+    })
+}
+/// (#601 action 53) /exit to root's tab A at its limit (root_limited), typed as is: its limit menu's "Stop and wait" taken
+/// first, Claude's background-work menu after it ("Exit and stop tasks", under the cursor); never an Enter on another prompt
+/// (only jay answers there); what was done
+#[cfg(unix)]
+pub(crate) fn root_exit(sh: &Sh, a: &[u8]) -> &'static str {
+    if stop_wait(&screen(sh, a)) {
+        hc_anon(sh, &[b"keys", a, b"enter"]);
+        std::thread::sleep(Duration::from_millis(1500));
+    }
+    if asks(&lines(&screen(sh, a))) {
+        return "停在提示上要人選，沒送 /exit";
+    }
+    let sent = hc_anon(sh, &[b"send", a, b"/exit"]);
+    std::thread::sleep(Duration::from_millis(1500));
+    let sc = screen(sh, a);
+    if sc.contains("Background work is running") && lines(&sc).iter().any(|l| l.trim_start().starts_with("❯ 1. Exit and stop tasks")) {
+        hc_anon(sh, &[b"keys", a, b"enter"]);
+    }
+    if sent { "送了 /exit" } else { "送 /exit 時 hc 說失敗" }
 }
 /// Windows: the Toolhelp list, each one's command line (its program's name when that can't be read)
 #[cfg(windows)]
@@ -715,5 +765,15 @@ mod t {
         assert_eq!(resume_id("claude --resume\n$ kit open claude\n"), None);
         assert!(super::shell(b"-zsh") && super::shell(b"pwsh.exe") && super::shell(b"bash") && !super::shell(b"claude"));
         assert_eq!(super::desc(&[(2, 1), (3, 2), (4, 9), (5, 3)], 1), vec![2, 3, 5]);
+    }
+    #[test]
+    fn root_claude_chain() {
+        let r = |v: &[(i64, i64, &str)]| v.iter().map(|x| (x.0, x.1, x.2.to_string())).collect::<Vec<_>>();
+        let up = r(&[(1, 0, "init"), (20, 1, "-zsh"), (30, 20, "sudo root-claude"), (31, 30, "sudo root-claude"), (32, 31, "/bin/bash /usr/local/sbin/root-claude --continue"), (33, 32, "claude --continue"), (40, 1, "/bin/bash /usr/local/sbin/root-claude")]);
+        // the foreground program sudo (it under), or Claude (it above)
+        assert!(super::root_claude_in(&up, 30) && super::root_claude_in(&up, 33));
+        // a plain sudo claude; another tree's root-claude; its path only an argument to something else
+        let plain = r(&[(1, 0, "init"), (30, 1, "sudo claude --continue"), (33, 30, "claude --continue"), (40, 1, "/bin/bash /usr/local/sbin/root-claude"), (41, 30, "less /usr/local/sbin/root-claude")]);
+        assert!(!super::root_claude_in(&plain, 30) && !super::root_claude_in(&plain, 33));
     }
 }

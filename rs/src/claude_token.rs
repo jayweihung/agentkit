@@ -1132,25 +1132,35 @@ pub(crate) fn turn(sh: &Sh, lim: &[(B, B)]) -> Option<String> {
     if hit.is_empty() {
         return None;
     }
-    let marked = |n: u32| st_get(&sh.conf, &format!("full-{n}")).is_some_and(|t| now - t < FULL_FOR);
-    let full = |n: u32| marked(n) || spent(&sh.conf, n, now);
     if !hit.iter().any(|a| sh.tab_get(a, b"oauth") == cur.to_string().as_bytes()) {
         let own: Vec<B> = hit.into_iter().filter(|a| sh.tab_get(a, b"oauth").is_empty()).collect();
-        if !own.is_empty() && !full(cur) {
+        if !own.is_empty() && !full(&sh.conf, cur, now) {
             restart(sh, cur, &own);
         }
         return None;
     }
-    if marked(cur) {
+    if marked(&sh.conf, cur, now) {
         return None; // (its move done already)
     }
-    st_set(&sh.conf, &format!("full-{cur}"), now);
-    let Some(n) = pick_next(&have(&sh.conf), Some(cur), full, |n| reset7(&sh.conf, n, now)) else {
+    let Some(n) = advance(sh, cur, now) else {
         return Some(format!("Claude 第 {cur} 份 token 用完額度，沒有別份可以換（kit claude-token setup 加一份）"));
     };
+    Some(format!("Claude 第 {cur} 份 token 用完額度，換到第 {n} 份；{}", restart(sh, n, &hit)))
+}
+/// slot N was seen at its limit in the last FULL_FOR
+fn marked(conf: &Path, n: u32, now: i64) -> bool {
+    st_get(conf, &format!("full-{n}")).is_some_and(|t| now - t < FULL_FOR)
+}
+fn full(conf: &Path, n: u32, now: i64) -> bool {
+    marked(conf, n, now) || spent(conf, n, now)
+}
+/// the slot in use CUR at its limit: marked so, this machine moved to the next one not at its limit (None: none to move to)
+fn advance(sh: &Sh, cur: u32, now: i64) -> Option<u32> {
+    st_set(&sh.conf, &format!("full-{cur}"), now);
+    let n = pick_next(&have(&sh.conf), Some(cur), |n| full(&sh.conf, n, now), |n| reset7(&sh.conf, n, now))?;
     st_set(&sh.conf, "current", n as i64);
     st_rm(&sh.conf, "held");
-    Some(format!("Claude 第 {cur} 份 token 用完額度，換到第 {n} 份；{}", restart(sh, n, &hit)))
+    Some(n)
 }
 
 /// a StopFailure hook's input (Claude Code: the turn ended on an API error): at a usage or rate limit, or an error not known
@@ -1197,18 +1207,59 @@ fn hit_all(sh: &Sh) -> Option<String> {
     }).collect();
     let sc = crate::office::hc_reads(sh, &tabs);
     let lim: Vec<(B, B)> = tabs.into_iter().zip(sc).filter(|(_, s)| s.as_ref().is_some_and(|s| crate::relaunch::limited(b"error", &String::from_utf8_lossy(s)))).map(|(t, _)| (t, B::new())).collect();
-    if lim.is_empty() {
+    let mine = if lim.is_empty() {
         crate::relaunch::patrol(sh);
-        return None;
+        None
+    } else {
+        let names: Vec<String> = lim.iter().map(|x| String::from_utf8_lossy(&x.0).into_owned()).collect();
+        Some(switch(sh, &lim, &names.join(",")))
+    };
+    let m: Vec<String> = [mine, root_exit(sh)].into_iter().flatten().collect();
+    (!m.is_empty()).then(|| m.join("\n"))
+}
+/// (#601 action 53) root's tabs here (the approvers' list's server-root) at Claude's usage limit under root-claude (setup 842):
+/// the slot in use moved on when it is at its limit, then one /exit; root-claude starts Claude again with --continue on the
+/// slot in use. Never a resume line, relaunch.tsv or a new tab; a tab once in 10 minutes; what was done (also in hit.log).
+/// Unix only: root-claude is Linux's
+#[cfg(unix)]
+pub(crate) fn root_exit(sh: &Sh) -> Option<String> {
+    let now = sh.now();
+    let mut said = Vec::new();
+    for a in sh.root_tabs() {
+        let k = format!("root-exit-{}", String::from_utf8_lossy(&a));
+        if crate::agents::tab_bad(&a).is_some() || st_get(&sh.conf, &k).is_some_and(|t| now - t < 600) || !crate::relaunch::root_limited(sh, &a) {
+            continue;
+        }
+        let Some(mut cur) = current(&sh.conf) else { break }; // (no slot set up here: root keeps its own login)
+        st_set(&sh.conf, &k, now);
+        let who = String::from_utf8_lossy(&a).into_owned();
+        if full(&sh.conf, cur, now) {
+            match advance(sh, cur, now) {
+                Some(n) => cur = n,
+                None => {
+                    said.push(log_hit(sh, &who, &format!("root 的格停在額度上限，第 {cur} 份也滿了，沒有別份可以換，沒送 /exit")));
+                    continue;
+                }
+            }
+        }
+        let did = crate::relaunch::root_exit(sh, &a);
+        said.push(log_hit(sh, &who, &format!("root 的格停在額度上限：{did}，root-claude 用第 {cur} 份接回")));
     }
-    let names: Vec<String> = lim.iter().map(|x| String::from_utf8_lossy(&x.0).into_owned()).collect();
-    Some(switch(sh, &lim, &names.join(",")))
+    (!said.is_empty()).then(|| said.join("\n"))
+}
+#[cfg(not(unix))]
+pub(crate) fn root_exit(_: &Sh) -> Option<String> {
+    None
 }
 /// LIM's tabs at the limit: the switch, the restarts (relaunch.rs), a line in claude-token/hit.log; what it did
 fn switch(sh: &Sh, lim: &[(B, B)], who: &str) -> String {
     let m: Vec<String> = [turn(sh, lim), pins(sh)].into_iter().flatten().collect();
     crate::relaunch::patrol(sh);
     let did = if m.is_empty() { "沒換（已經換過或沒得換）".into() } else { m.join("；") };
+    log_hit(sh, who, &did)
+}
+/// a line in claude-token/hit.log; "WHO：DID"
+fn log_hit(sh: &Sh, who: &str, did: &str) -> String {
     let line = format!("{}\t{who}\t{did}\n", sh.now());
     let _ = std::fs::OpenOptions::new().create(true).append(true).open(sh.conf.join("claude-token").join("hit.log")).and_then(|mut f| std::io::Write::write_all(&mut f, line.as_bytes()));
     format!("{who}：{did}")

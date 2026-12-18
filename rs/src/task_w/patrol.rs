@@ -1481,6 +1481,10 @@ fn tokens(r: &mut Run, lim: &[(B, B)]) {
     if let Some(m) = crate::claude_token::turn(r.sh, lim) {
         r.say(m.into_bytes());
     }
+    // (#601 action 53) root's cell is no kit tab (turn skips it): its own /exit under root-claude
+    if let Some(m) = crate::claude_token::root_exit(r.sh) {
+        r.say(m.into_bytes());
+    }
     if let Some(m) = crate::claude_token::pins(r.sh) {
         r.say(m.into_bytes());
     }
