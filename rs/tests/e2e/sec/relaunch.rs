@@ -349,7 +349,7 @@ fn run_unix(t: &mut Ctx) {
         exits(&l13, "n1") == 0 && n1_13.contains("子 agent")
             && o13.rc == 0 && o13b.rc == 0 && o13c.rc != 0
             && rl13.contains(&format!("n1\tclaude\trule x\t{}\n", npid["n1"])) && rl13.contains(&format!("n3\tclaude\tkit tab relaunch 排的\t{}\n", npid["n3"]))
-            && json(&sj13, "relaunch.1.now") == "true"
+            && json(&sj13, "relaunch.0.address") == "n3" && json(&sj13, "relaunch.0.now") == "true"
             && exits(&l13b, "n1") == 1 && typed(&l13b, "n1") == 1 && st(t, "n1").split('\t').nth(5) == Some("ok") && !conf.join("relaunch/.now-n1").exists()
             && exits(&l13b, "n3") == 0 && exits(&l14, "n1") == 0
             && exits(&l14, "n3") == 0 && st(t, "n3").contains("輸入框有字") && conf.join("relaunch/.now-n3").exists(),
