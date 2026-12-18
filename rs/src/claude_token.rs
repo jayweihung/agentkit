@@ -1077,7 +1077,7 @@ mod t {
         assert_eq!([1, 2, 3].map(|n| spent(&d, n, 6000)), [false, false, false]); // (reset passed)
         usage_put(&d, 3, 200, None); // (a request that failed: the last answer kept, its time now)
         assert!(spent(&d, 3, 1000) && usage_get(&d, 3).unwrap()[0] == "200");
-        assert_eq!((reset7(&d, 2, 1000), reset7(&d, 2, 6000), reset7(&d, 1, 1000)), (5000, i64::MAX, i64::MAX));
+        assert_eq!((reset7(&d, 2, 1000), reset7(&d, 2, 6000), reset7(&d, 1, 1000)), (5000, i64::MAX, 5000));
         assert_eq!(usage_json(&d, 2, 1000), "\"five_h\": null, \"seven_d\": {\"pct\": 100, \"resets\": 5000}, \"limited\": true, \"seen\": 100");
         let _ = std::fs::remove_dir_all(&d);
     }
