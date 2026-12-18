@@ -777,7 +777,7 @@ fn names_of<'a>(ag: &'a Agent, kd: &[u8]) -> &'a [B] {
 /// (#570 action 63, t10v) the tools Claude really got (its transcript's api-request-shape lines) beyond what the agent allows:
 /// tools.only (a name, Name(...) or prefix*), its MCP servers' (mcp__NAME__) and Claude Code's own three, which act on nothing
 /// outside the chat. By what Claude sent, not by names kit blocks: one Claude Code adds later shows up here
-pub(crate) fn tools_beyond(tr: &[u8], only: &[B], mcp: &[B]) -> Vec<B> {
+pub(crate) fn tools_beyond(tr: &[u8], only: &[B], mcp: &[B], since: f64) -> Vec<B> {
     let only: Vec<&[u8]> = only.iter().flat_map(|o| o.split(|&c| c == b',')).map(|o| o.split(|&c| c == b'(').next().unwrap_or(&[]).trim_ascii()).filter(|o| !o.is_empty()).collect();
     let ok = |t: &[u8]| {
         [&b"EndConversation"[..], b"DeferredToolPlaceholder", b"advisor"].contains(&t)
@@ -786,7 +786,12 @@ pub(crate) fn tools_beyond(tr: &[u8], only: &[B], mcp: &[B]) -> Vec<B> {
     };
     let mut v: Vec<B> = Vec::new();
     for l in lines(tr).filter(|l| crate::sh::index_of(l, b"\"api-request-shape\"").is_some()) {
-        for (k, x) in crate::sh::leaves(l) {
+        let lv = crate::sh::leaves(l);
+        // (#641) a cell restarted on its old conversation (relaunch: --resume): the shapes before this start are another launch's
+        if lv.iter().find(|(k, _)| k.len() == 1 && k[0] == b"timestamp").and_then(|(_, x)| crate::list_json::ep(x)).is_some_and(|t| t < since) {
+            continue;
+        }
+        for (k, x) in lv {
             if k.len() == 4 && k[0] == b"shape" && k[1] == b"tools" && k[3] == b"name" {
                 let t = x.strip_prefix(b"\"").and_then(|x| x.strip_suffix(b"\"")).unwrap_or(&x).to_vec();
                 if !ok(&t) && !v.contains(&t) {
@@ -816,7 +821,7 @@ pub(crate) fn tools_beyond_here(sh: &crate::sh::Sh, alive: impl Fn(&[u8]) -> boo
             continue;
         }
         let Some(tr) = crate::hooks::claude_transcript_of(&pid, &g(b"dir")).and_then(|f| std::fs::read(f).ok()) else { continue };
-        let x = tools_beyond(&tr, &only, names_of(&a, b"mcp")).join(&b',');
+        let x = tools_beyond(&tr, &only, names_of(&a, b"mcp"), crate::ctx_detail::proc_started(&pid).unwrap_or(0.0)).join(&b',');
         if x.is_empty() || g(b"toolsbeyond") == x {
             continue;
         }
@@ -1723,7 +1728,7 @@ mod t {
     /// a transcript's two api-request-shape lines (one with Chrome and easel, as Claude Code 2.1.351 sent them for #570's hello)
     const TR: &[u8] = br#"{"type":"user","message":{"content":"name"}}
 {"type":"api-request-shape","shape":{"system":[],"tools":[{"name":"EndConversation","input_schema":{"properties":{"name":{"type":"string"}}}},{"name":"Read"},{"name":"DeferredToolPlaceholder"},{"name":"advisor"}]}}
-{"type":"api-request-shape","shape":{"tools":[{"name":"Read"},{"name":"mcp__kit-task__reply"},{"name":"mcp__claude-in-chrome__navigate"},{"name":"mcp__easel__chart"},{"name":"WebFetch"}]}}
+{"type":"api-request-shape","timestamp":"2026-12-18T14:53:09.014Z","shape":{"tools":[{"name":"Read"},{"name":"mcp__kit-task__reply"},{"name":"mcp__claude-in-chrome__navigate"},{"name":"mcp__easel__chart"},{"name":"WebFetch"}]}}
 "#;
     fn b(v: &[&str]) -> Vec<B> {
         v.iter().map(|x| x.as_bytes().to_vec()).collect()
@@ -1731,12 +1736,14 @@ mod t {
     #[test]
     fn beyond() {
         // tools.only Read and the kit-task MCP: Chrome, easel and WebFetch are more
-        assert_eq!(tools_beyond(TR, &b(&["Read"]), &b(&["kit-task"])), b(&["WebFetch", "mcp__claude-in-chrome__navigate", "mcp__easel__chart"]));
+        assert_eq!(tools_beyond(TR, &b(&["Read"]), &b(&["kit-task"]), 0.0), b(&["WebFetch", "mcp__claude-in-chrome__navigate", "mcp__easel__chart"]));
         // all of them allowed (Name(...), prefix*, an MCP server): nothing
-        assert!(tools_beyond(TR, &b(&["Read(*)", "WebFetch,mcp__kit-task__*", "mcp__claude-in-chrome__*"]), &b(&["easel"])).is_empty());
+        assert!(tools_beyond(TR, &b(&["Read(*)", "WebFetch,mcp__kit-task__*", "mcp__claude-in-chrome__*"]), &b(&["easel"]), 0.0).is_empty());
         // a bare * is no prefix: not everything
-        assert_eq!(tools_beyond(TR, &b(&["Read", "*"]), &b(&["kit-task", "easel"])), b(&["WebFetch", "mcp__claude-in-chrome__navigate"]));
+        assert_eq!(tools_beyond(TR, &b(&["Read", "*"]), &b(&["kit-task", "easel"]), 0.0), b(&["WebFetch", "mcp__claude-in-chrome__navigate"]));
         // no api-request-shape line: nothing to say
-        assert!(tools_beyond(b"{\"type\":\"user\"}\n", &b(&["Read"]), &[]).is_empty());
+        assert!(tools_beyond(b"{\"type\":\"user\"}\n", &b(&["Read"]), &[], 0.0).is_empty());
+        // (#641) started after the second shape (relaunched on the same conversation): only the first, undated, is read
+        assert!(tools_beyond(TR, &b(&["Read"]), &b(&["kit-task"]), 1_797_634_000.0).is_empty());
     }
 }
