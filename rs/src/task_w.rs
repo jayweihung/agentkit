@@ -1432,6 +1432,11 @@ impl<'a> Run<'a> {
         }
         let tail: B = if rpl.is_empty() { B::new() } else { bb!("；取代 ", rpl, "：收掉了，等它的 ", n(rpn), " 個行動改等 ", id, if rpt.is_empty() { B::new() } else { bb!("，已告訴 ", rpt) }) };
         self.say(bb!("記下了：", id, "（等到了跑 kit pending done ", id, "）", tail));
+        // (#492) a question that a decision on its card already settles: the tab that asked it sees them (not stopped)
+        let ds = if self.tn.is_empty() { Vec::new() } else { self.card().last_decisions(3) };
+        if !ds.is_empty() {
+            self.say(bb!("卡 #", self.tn, " 定了的事（掛題前先對照，衝突就別掛）：", ds.iter().map(|d| format!("\n  {d}")).collect::<String>()));
+        }
         Ok(())
     }
 

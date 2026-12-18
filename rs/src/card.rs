@@ -839,6 +839,11 @@ impl Card {
         let l = self.l(d.i);
         l.k == b"answer" || (l.a.is_empty() && l.b.is_empty() && (l.k == b"reply" || l.k == b"fyi"))
     }
+    /// (#492) the last N decisions still holding, in words, each cut to 80 characters (a question asked on the card checked against them)
+    pub fn last_decisions(&self, n: usize) -> Vec<String> {
+        let live: Vec<&Dec> = self.dc.iter().filter(|d| d.live()).collect();
+        live[live.len().saturating_sub(n)..].iter().map(|d| { let t = String::from_utf8_lossy(&self.dec_text(d)).into_owned(); if t.chars().count() > 80 { t.chars().take(80).collect::<String>() + "…" } else { t } }).collect()
+    }
     /// (#300) decision K in words for people: the answer's question with it
     fn dec_text(&self, d: &Dec) -> B {
         let l = self.l(d.i);

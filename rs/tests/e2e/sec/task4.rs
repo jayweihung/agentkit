@@ -321,6 +321,21 @@ pub fn run(t: &mut Ctx) {
         p1.rc != 0 && p1.has("要他貼指令") && !gp.join("p492a").exists() && rp2 == 0 && gp.join("p492b").exists(),
         &[&p1, &rp2],
     );
+    let dc = new_id(t, &["決定卡"]);
+    t.kit(&["task", "say", &dc, "--decision", "後端不再自己叫 Claude，交給頻道的格"]);
+    let d1 = t.kit(&["pending", "add", "--task", &dc, "--keep", "--id", "d177a", "要你同意：恢復每日自動日報"]);
+    let nd = new_id(t, &["沒決定的卡"]);
+    let d2 = t.kit(&["pending", "add", "--task", &nd, "--keep", "--id", "d177b", "要你同意：別的事"]);
+    t.check(
+        "pending add on a card with decisions: posted, the card's decisions listed under it for the asker to check against; a card without: none (#492)",
+        d1.rc == 0
+            && has_line(d1.text(), &format!("卡 #{dc} 定了的事（掛題前先對照，衝突就別掛）："))
+            && has_line(d1.text(), "  後端不再自己叫 Claude，交給頻道的格")
+            && gp.join("d177a").exists()
+            && d2.rc == 0
+            && !d2.has("定了的事"),
+        &[&d1, &d2],
+    );
     let n1 = t.kit(&["pending", "add", "--no-task", "t", "--keep", "--id", "n433a", "要你做：三台授權", "--step", "同一個連結按三次", "--open", "https://example.test/ok"]);
     let rn2 = t.kit(&["pending", "add", "--no-task", "t", "--keep", "--id", "n433b", "要你做：授權", "--step", "打開連結按一次", "--open", "https://example.test/ok"]).rc;
     t.check(
