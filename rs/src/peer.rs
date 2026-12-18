@@ -20,8 +20,9 @@ const AS_TAB: [(&str, &[&str]); 5] = [
     ("event", &["ci", "scratch", "pr", "deploy", "on"]),
 ];
 /// asked with no tab, these words exactly (tab show: any after it): home's CI (#297 771's exec list), the patrol's, metrics'
-// (t10v 15:1x, draft v4) kit sync bare only: 771 kit-versions calls it
-const BARE: [&[&str]; 7] = [&["--version"], &["--commit"], &["status", "--json"], &["self-update"], &["sync"], &["tab", "list", "--json"], &["office", "metrics", "--raw"]];
+// (t10v 15:1x, draft v4) kit sync bare only: 771 kit-versions calls it; (#659) kit api: the Kit mod's ask of a machine's
+// cells (refused, every one there showed "kit 不能用")
+const BARE: [&[&str]; 8] = [&["--version"], &["--commit"], &["api"], &["status", "--json"], &["self-update"], &["sync"], &["tab", "list", "--json"], &["office", "metrics", "--raw"]];
 
 /// the steps kit sync runs as kit again (sync_run.rs, addrm.rs, deps.rs, run.rs: parts.run)
 const SYNC_STEPS: [&str; 17] = [
@@ -107,7 +108,9 @@ pub fn guard(args: &[Vec<u8>]) -> Result<(), String> {
         std::env::set_var("KIT_PEER_RELAY", &peer);
     }
     let w = |i: usize| args.get(i).map_or("", |a| std::str::from_utf8(a).unwrap_or("\u{fffd}"));
-    let bare = BARE.iter().any(|b| b.len() == args.len() && b.iter().enumerate().all(|(i, x)| w(i) == *x)) || (w(0) == "tab" && w(1) == "show");
+    let bare = BARE.iter().any(|b| b.len() == args.len() && b.iter().enumerate().all(|(i, x)| w(i) == *x)) || (w(0) == "tab" && w(1) == "show")
+        // (#659) the Kit mod's status --json --since-hash <its last hash> (kit api 1.67): the same read, unchanged said as {"same": true}
+        || (args.len() == 4 && w(0) == "status" && w(1) == "--json" && w(2) == "--since-hash");
     let as_tab = AS_TAB.iter().any(|(c, subs)| w(0) == *c && subs.contains(&w(1)));
     if !bare && !as_tab {
         return Err(format!(

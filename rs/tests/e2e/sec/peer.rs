@@ -28,6 +28,15 @@ pub fn run(t: &mut Ctx) {
     // only what a far call or home's CI asks (a list of commands), each in plain words; home's bare ones need no tab
     let v1 = t.kit(&["--version"]);
     let c1 = t.kit(&["--commit"]); // (#297 399: self-update's check of the new kit-rs, kit.cmd's every run, by CI's hc exec)
+    // (#659) the Kit mod's asks of a machine: kit api, status --json --since-hash; with another flag after it refused
+    let a1 = t.kit(&["api"]);
+    let s1 = t.kit(&["status", "--json", "--since-hash", ""]);
+    let s2 = t.kit(&["status", "--json", "--since-hash", "", "--with", "patrol"]);
+    t.check(
+        "HC_PEER: kit api and status --json --since-hash taken without a tab; one more flag after it refused",
+        a1.rc == 0 && a1.text().starts_with("1.") && s1.rc == 0 && !s1.has("這台不做") && s2.rc == 1 && s2.has("這台不做"),
+        &[&a1, &s1, &s2],
+    );
     t.env("KIT_TAB", "far1/t3"); // (refused for what they are, not for a tab not said)
     let refused: Vec<_> = [&["approve", "x", "y"][..], &["push"], &["collect", "https://example.com/r"], &["sync", "--all"], &["task", "check-commit", "/etc/hostname"], &["task", "sendcheck"], &["task", "stopcheck", "--hook"], &["task", "list", "--patrol"], &["task", "list", "--autodone"], &["task", "list", "--status"], &["channel", "join", "x", "--agent", "far1/t4"], &["office", "mine", "--clear", "a1"], &["office", "report"], &["office", "say", "--by-owner", "--", "x"], &["event", "review", "abc", "ok"], &["tab", "bind", "t1"]]
         .iter()
