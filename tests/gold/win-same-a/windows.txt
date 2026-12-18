@@ -383,7 +383,7 @@ kit: 用法：kit decisions verify [--pub <公鑰 base64|@檔案>] [--json]
 -- after
 
 
-@@gold same: hold rule --off 1211
+@@gold same: hold rule --off 1322
 rc 0
 -- out
 kit：rule security 不再固定，kit sync 會換成來源最新的
@@ -400,6 +400,7 @@ hook	Stop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --
 hook	PostToolUse	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd subagent-hook","timeout":10}]}
+hook	StopFailure	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd claude-token hit --hook","timeout":10}]}
 ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
 ver	claude:rule:security	b03f0fb5 <T> =
 ver	claude:rule:coding-style	39ad4195 <T> =
@@ -412,7 +413,7 @@ seen	agent:gerrit	1
 seen	skill:gerrit-workflow	1
 
 
-@@gold same: hold skill 1309
+@@gold same: hold skill 1420
 rc 0
 -- out
 kit：skill gerrit-workflow 固定在這台現在用的這一版：kit sync 也不換它；要換：kit sync --only skill:gerrit-workflow
@@ -429,6 +430,7 @@ hook	Stop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --
 hook	PostToolUse	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd subagent-hook","timeout":10}]}
+hook	StopFailure	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd claude-token hit --hook","timeout":10}]}
 ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
 ver	claude:rule:security	b03f0fb5 <T> =
 ver	claude:rule:coding-style	39ad4195 <T> =
@@ -442,7 +444,7 @@ seen	skill:gerrit-workflow	1
 held	skill:gerrit-workflow	T
 
 
-@@gold same: hold: hold 1204
+@@gold same: hold: hold 1315
 rc 1
 -- out
 
@@ -459,6 +461,7 @@ hook	Stop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --
 hook	PostToolUse	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd subagent-hook","timeout":10}]}
+hook	StopFailure	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd claude-token hit --hook","timeout":10}]}
 ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
 ver	claude:rule:security	b03f0fb5 <T> =
 ver	claude:rule:coding-style	39ad4195 <T> =
@@ -471,7 +474,7 @@ seen	agent:gerrit	1
 seen	skill:gerrit-workflow	1
 
 
-@@gold same: hold: hold skill 1204
+@@gold same: hold: hold skill 1315
 rc 1
 -- out
 
@@ -488,6 +491,7 @@ hook	Stop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --
 hook	PostToolUse	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd subagent-hook","timeout":10}]}
+hook	StopFailure	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd claude-token hit --hook","timeout":10}]}
 ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
 ver	claude:rule:security	b03f0fb5 <T> =
 ver	claude:rule:coding-style	39ad4195 <T> =
@@ -500,7 +504,7 @@ seen	agent:gerrit	1
 seen	skill:gerrit-workflow	1
 
 
-@@gold same: hold: hold skill  1204
+@@gold same: hold: hold skill  1315
 rc 1
 -- out
 
@@ -517,6 +521,7 @@ hook	Stop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --
 hook	PostToolUse	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd subagent-hook","timeout":10}]}
+hook	StopFailure	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd claude-token hit --hook","timeout":10}]}
 ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
 ver	claude:rule:security	b03f0fb5 <T> =
 ver	claude:rule:coding-style	39ad4195 <T> =
@@ -529,7 +534,7 @@ seen	agent:gerrit	1
 seen	skill:gerrit-workflow	1
 
 
-@@gold same: hold: hold skill ..\x 1202
+@@gold same: hold: hold skill ..\x 1313
 rc 1
 -- out
 
@@ -546,6 +551,7 @@ hook	Stop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --
 hook	PostToolUse	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd subagent-hook","timeout":10}]}
+hook	StopFailure	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd claude-token hit --hook","timeout":10}]}
 ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
 ver	claude:rule:security	b03f0fb5 <T> =
 ver	claude:rule:coding-style	39ad4195 <T> =
@@ -558,7 +564,7 @@ seen	agent:gerrit	1
 seen	skill:gerrit-workflow	1
 
 
-@@gold same: hold: hold skill gerrit-workflow. 1211
+@@gold same: hold: hold skill gerrit-workflow. 1322
 rc 1
 -- out
 
@@ -575,6 +581,7 @@ hook	Stop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --
 hook	PostToolUse	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd subagent-hook","timeout":10}]}
+hook	StopFailure	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd claude-token hit --hook","timeout":10}]}
 ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
 ver	claude:rule:security	b03f0fb5 <T> =
 ver	claude:rule:coding-style	39ad4195 <T> =
@@ -587,7 +594,7 @@ seen	agent:gerrit	1
 seen	skill:gerrit-workflow	1
 
 
-@@gold same: hold: hold skill nope 1199
+@@gold same: hold: hold skill nope 1310
 rc 1
 -- out
 
@@ -604,6 +611,7 @@ hook	Stop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --
 hook	PostToolUse	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd subagent-hook","timeout":10}]}
+hook	StopFailure	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd claude-token hit --hook","timeout":10}]}
 ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
 ver	claude:rule:security	b03f0fb5 <T> =
 ver	claude:rule:coding-style	39ad4195 <T> =
@@ -616,7 +624,7 @@ seen	agent:gerrit	1
 seen	skill:gerrit-workflow	1
 
 
-@@gold same: hold: hold skill x --of 1204
+@@gold same: hold: hold skill x --of 1315
 rc 1
 -- out
 
@@ -633,6 +641,7 @@ hook	Stop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --
 hook	PostToolUse	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd subagent-hook","timeout":10}]}
+hook	StopFailure	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd claude-token hit --hook","timeout":10}]}
 ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
 ver	claude:rule:security	b03f0fb5 <T> =
 ver	claude:rule:coding-style	39ad4195 <T> =
@@ -645,7 +654,7 @@ seen	agent:gerrit	1
 seen	skill:gerrit-workflow	1
 
 
-@@gold same: hold: hold thing x 1204
+@@gold same: hold: hold thing x 1315
 rc 1
 -- out
 
@@ -662,6 +671,7 @@ hook	Stop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --
 hook	PostToolUse	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd subagent-hook","timeout":10}]}
+hook	StopFailure	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd claude-token hit --hook","timeout":10}]}
 ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
 ver	claude:rule:security	b03f0fb5 <T> =
 ver	claude:rule:coding-style	39ad4195 <T> =
@@ -674,7 +684,7 @@ seen	agent:gerrit	1
 seen	skill:gerrit-workflow	1
 
 
-@@gold same: hold: no machine.yaml 1200
+@@gold same: hold: no machine.yaml 1311
 rc 1
 -- out
 
@@ -691,6 +701,7 @@ hook	Stop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --
 hook	PostToolUse	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd subagent-hook","timeout":10}]}
+hook	StopFailure	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd claude-token hit --hook","timeout":10}]}
 ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
 ver	claude:rule:security	b03f0fb5 <T> =
 ver	claude:rule:coding-style	39ad4195 <T> =
