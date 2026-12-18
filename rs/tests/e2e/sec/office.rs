@@ -496,12 +496,15 @@ fn unix(t: &mut Ctx) {
     t.env("KIT_PROMPT_MIN", "0");
     okh(t, at, &fhc, &["office", "patrol"]);
     let pp = t.read(&pd.join("prompt-far9-t1h"));
+    let _ = std::fs::remove_file(pd.join("prompt-far9-t1h"));
+    okh(t, at, &fhc, &["office", "patrol"]);
+    let pr = pd.join("prompt-far9-t1h").exists();
     t.unenv("KIT_PROMPT_MIN");
     let _ = std::fs::remove_file(&ls);
     let _ = std::fs::remove_file(&gj);
     okh(t, at, &fhc, &["office", "patrol"]);
-    let pg = pd.join("prompt-far9-t1h").exists();
-    t.check("office patrol: a resumed agent (turn 1193) at the trust prompt (hc get: msg trust this folder) is asked too; a permission prompt mid-talk is not before KIT_PROMPT_MIN (10) minutes, then asked as one (#213; #589: a cell waited 5 hours on one), gone when it moves on", sr && !sa && pp.contains("要你按：far9/t1h 的 claude-code 停在權限提示") && pp.contains("hc attach far9/t1h") && !pg, &[&sr, &sa, &pp, &pg]);
+    let pg = pd.join("prompt-far9-t1h").exists() || conf.join("notes/stuck/prompt-far9-t1h").exists();
+    t.check("office patrol: a resumed agent (turn 1193) at the trust prompt (hc get: msg trust this folder) is asked too; a permission prompt mid-talk is not before KIT_PROMPT_MIN (10) minutes, then asked as one (#213; #589: a cell waited 5 hours on one), not asked again once put (kept on the cards' machine, not here: #492 prompt-t2), gone when it moves on", sr && !sa && pp.contains("要你按：far9/t1h 的 claude-code 停在權限提示") && pp.contains("hc attach far9/t1h") && !pr && !pg, &[&sr, &sa, &pp, &pr, &pg]);
     // (#633) Claude's Notification hook (permission_prompt): the question KIT_PROMPT_MIN minutes on (0: now), not at the patrol;
     // the cell already moved on when it looks: none; the patrol closes a hook's question once the cell moves on
     t.w(&ls, r#"{"terminals":[{"address":"t9","agent":"claude-code","cwd":"/home/x","state":"live","status":"blocked","turn":40},{"address":"t9b","agent":"claude-code","state":"live","status":"working","turn":40}]}"#);
@@ -514,7 +517,7 @@ fn unix(t: &mut Ctx) {
     let pb = pd.join("prompt-t9b").exists();
     t.unenv("HC_TERMINAL_ID");
     t.unenv("KIT_PROMPT_MIN");
-    let nf = !conf.join("notes/stuck/prompt-t9").exists();
+    let nf = t.read(conf.join("notes/stuck/prompt-t9")).contains("\nasked"); // (the patrol closes it from there)
     t.w(&ls, r#"{"terminals":[]}"#);
     okh(t, at, &fhc, &["office", "patrol"]);
     let pg2 = pd.join("prompt-t9").exists();

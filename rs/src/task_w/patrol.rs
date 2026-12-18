@@ -1092,16 +1092,21 @@ fn layout_mods_missing(home: &std::path::Path) -> Vec<(B, B)> {
     v
 }
 
+/// a notes/stuck marker whose question was put (its second line): the question may live on another machine
+fn asked(raw: &[u8]) -> bool {
+    raw.split(|&c| c == b'\n').nth(1) == Some(b"asked")
+}
+
 /// the question for jay that cell A (agent G, folder C) stops at a prompt (MID: a permission mid-talk, else its first prompt)
-/// MN minutes: id ID; where it went is said
-fn ask_stuck(r: &mut Run, id: &[u8], a: &[u8], g: &[u8], c: &[u8], mid: bool, mn: i64) {
+/// MN minutes: id ID; where it went is said. true: put
+fn ask_stuck(r: &mut Run, id: &[u8], a: &[u8], g: &[u8], c: &[u8], mid: bool, mn: i64) -> bool {
     let cq: &[u8] = if c.is_empty() { b"?" } else { c };
     let mn = bb!(n(mn));
     let Some(t) = (if mid {
         fits(vec![bb!("要你按：", a, " 的 ", g, " 停在權限提示 ", mn, " 分鐘，做到一半在等你允許（", cq, "）"), bb!("要你按：", a, " 的 ", g, " 停在權限提示 ", mn, " 分鐘"), bb!("要你按：", a, " 停在權限提示")])
     } else {
         fits(vec![bb!("要你按：", a, " 的 ", g, " 開起來就停在第一個提示，多半是「信任這個資料夾嗎」（", cq, "）"), bb!("要你按：", a, " 的 ", g, " 停在第一個提示（多半是信任資料夾）"), bb!("要你按：", a, " 停在第一個提示")])
-    }) else { return };
+    }) else { return false };
     let at = bb!("hc attach ", a);
     let (why, pick): (&str, &str) = if mid {
         ("只有站長能決定允不允許", "看畫面決定允許或拒絕（拒絕了那格會改做別的）")
@@ -1111,7 +1116,9 @@ fn ask_stuck(r: &mut Run, id: &[u8], a: &[u8], g: &[u8], c: &[u8], mid: bool, mn
     let args: Vec<&[u8]> = vec![b"pending", b"add", b"--keep", b"--id", id, &t, b"--no-task", "一格停在提示，不屬於哪張卡".as_bytes(), b"--by-hand", why.as_bytes(), b"--step", "在任一個終端機貼上這行，接到那一格".as_bytes(), b"--copy", &at, b"--step", pick.as_bytes(), b"--step", "按 Ctrl+\\ 離開，回到原本的終端機；那格動了這題會自己收掉".as_bytes(), b"--then", "那格會接著做，這題自己收掉".as_bytes()];
     if r.kit_sub(&args, &[("QUIET", b"1")], false, true) != 0 {
         r.warn(bb!("沒掛成 ", id, " 的題（", a, " 停在提示）"));
+        return false;
     }
+    true
 }
 
 /// the question's id for cell A stopped at a prompt (MID: a permission mid-talk)
@@ -1173,8 +1180,12 @@ pub(crate) fn stuck_main(sh: &Sh, at: Option<&[u8]>) -> i32 {
     let a = if cards.is_empty() || me.is_empty() || cards == me { tab.clone() } else { bb!(me, "/", tab) };
     let id = stuck_id(&a, true);
     // (t1h) already asked (the patrol's or an earlier hook's): not again, no second notice
-    if !r.pd.join(s(&id)).is_file() {
-        ask_stuck(&mut r, &id, &a, fd(&f, 1), fd(&f, 6), true, min);
+    if !r.pd.join(s(&id)).is_file() && ask_stuck(&mut r, &id, &a, fd(&f, 1), fd(&f, 6), true, min) {
+        // (the patrol's marker: asked, so it is closed from here once the cell moves on, wherever the question lives)
+        let d = r.sh.conf.join("notes/stuck");
+        if std::fs::create_dir_all(&d).is_ok() {
+            let _ = std::fs::write(d.join(s(&id)), bb!(n(r.sh.now() - min * 60), "\nasked\n"));
+        }
     }
     if at.is_none() {
         put(false, b"{}\n");
@@ -1231,13 +1242,15 @@ fn start_stuck(r: &mut Run, ls: &[u8]) -> i32 {
             let _ = std::fs::write(&fp, bb!(n(now), "\n"));
             continue;
         }
-        let t = std::fs::read(&fp).unwrap_or_default();
-        let t = t.strip_suffix(b"\n").unwrap_or(&t);
+        let raw = std::fs::read(&fp).unwrap_or_default();
+        let t = raw.split(|&c| c == b'\n').next().unwrap_or_default();
         let t = if digits(t) { n10(t) } else { now };
-        if now - t < if mid { pmin } else { smin } * 60 || r.pd.join(s(&id)).is_file() {
+        if now - t < if mid { pmin } else { smin } * 60 || asked(&raw) || r.pd.join(s(&id)).is_file() {
             continue;
         }
-        ask_stuck(r, &id, a, g, c, mid, (now - t) / 60);
+        if ask_stuck(r, &id, a, g, c, mid, (now - t) / 60) {
+            let _ = std::fs::write(&fp, bb!(n(t), "\nasked\n"));
+        }
     }
     let keep: Vec<B> = lines(&nw).map(idof).collect();
     // (#633) and the questions with no file here: a hook asked them before this patrol saw the cell
@@ -1251,8 +1264,11 @@ fn start_stuck(r: &mut Run, ls: &[u8]) -> i32 {
         if keep.contains(&id) {
             continue;
         }
+        let was = asked(&std::fs::read(&fp).unwrap_or_default());
         let _ = std::fs::remove_file(&fp);
-        if r.pd.join(s(&id)).is_file() {
+        // (#492 12/18) asked from another machine, the question is kept on the cards' one (pending done goes there), not in
+        // r.pd: home's prompt-t2 stayed 2 hours after t2 moved on
+        if was || r.pd.join(s(&id)).is_file() {
             r.kit_sub(&[b"pending", b"done", &id], &[("QUIET", b"1")], false, true);
         }
     }
