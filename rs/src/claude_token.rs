@@ -1,5 +1,5 @@
 //! (#601) kit claude-token: Claude's one-year login tokens (claude setup-token), one a slot (1-3: jay's three accounts), so a
-//! machine logs in once and not each cell. Kept in secret/claude-oauth-<slot> (folder 700, file 600, written to a temporary
+//! machine logs in once and not each cell. Nothing kept or sent before jay signed key-claude-token-<slot> (kit asks it). Kept in secret/claude-oauth-<slot> (folder 700, file 600, written to a temporary
 //! file and renamed), sent over ssh on stdin to the machines that open Claude cells (office.conf claude_token.send=, the ssh
 //! aliases; default home; "-": none). kit open gives the slot in use (claude-token/current, a number only) to Claude as
 //! CLAUDE_CODE_OAUTH_TOKEN in its environment alone (never argv, run/, tab.tsv, relaunch.tsv, a log; root's cells none). The
@@ -139,6 +139,31 @@ pub(crate) fn note_session(conf: &Path, sid: &[u8], oauth: &[u8]) {
     let _ = std::fs::create_dir_all(&d).and_then(|_| std::fs::write(&t, out)).and_then(|_| std::fs::rename(&t, d.join("sessions")));
 }
 
+/// the remote shell's words keeping stdin as secret/F there: umask 077, secret/ 700 and not a link, a temporary file renamed
+#[cfg_attr(not(unix), allow(dead_code))]
+fn put_cmd(f: &str) -> String {
+    format!("umask 077; d={RDIR}; [ ! -L \"$d\" ] || {{ echo \"$d 是連結，不寫\" >&2; exit 1; }}; mkdir -p \"$d\" && chmod 700 \"$d\" && cat > \"$d/.{f}.tmp\" && mv -f \"$d/.{f}.tmp\" \"$d/{f}\"")
+}
+/// (t10v ⑦) the question jay signs before slot N is kept or sent, and the answer that lets it
+#[cfg_attr(not(unix), allow(dead_code))]
+fn sign_id(n: u32) -> String {
+    format!("key-claude-token-{n}")
+}
+#[cfg_attr(not(unix), allow(dead_code))]
+const SIGN_OK: &str = "同意";
+/// a row of decisions.log LOG answering ID with 同意 after SINCE (the slot's last revoke), its signature one VERIFY finds good
+/// (the message kit pending answer --sig checks: herdr-decision-v1, id, card, question, answer, time, host)
+#[cfg_attr(not(unix), allow(dead_code))]
+fn approved_in(log: &[u8], id: &[u8], since: i64, verify: &mut dyn FnMut(&[u8], &[u8]) -> bool) -> bool {
+    crate::sh::lines(log).any(|l| {
+        let f: Vec<&[u8]> = l.split(|&c| c == b'\t').collect();
+        let g = |i: usize| f.get(i).copied().unwrap_or(b"");
+        let at = std::str::from_utf8(g(0)).ok().and_then(|x| x.parse::<i64>().ok());
+        g(1) == id && g(3) == SIGN_OK.as_bytes() && !g(8).is_empty() && at.is_some_and(|a| a > since)
+            && verify(&cat(&[b"herdr-decision-v1\n", id, b"\n", g(7), b"\n", g(2), b"\n", g(3), b"\n", g(0), b"\n", g(4)]), g(8))
+    })
+}
+
 /// the ssh aliases a token goes to (office.conf claude_token.send=, "," or blank between; default home; "-": none); never this
 /// machine, never a name ssh would read as an option
 fn machines(sh: &Sh) -> Vec<B> {
@@ -252,6 +277,7 @@ pub fn main(a: &[B]) -> i32 {
                 for x in ["made", "full", "asked"] {
                     st_rm(&sh.conf, &format!("{x}-{n}"));
                 }
+                st_set(&sh.conf, &format!("revoked-{n}"), sh.now()); // (a signed yes before this no longer counts)
             }
             let fs: Vec<String> = ns.iter().map(|n| format!("{RDIR}/claude-oauth-{n}")).collect();
             say(&format!("kit：刪掉這台的第 {} 份", ns.iter().map(u32::to_string).collect::<Vec<_>>().join("、")));
@@ -292,6 +318,28 @@ fn setup(_: &Sh, _: u32) -> i32 {
 #[cfg(unix)]
 fn setup(sh: &Sh, n: u32) -> i32 {
     let say = |m: &str| put(true, format!("kit：{m}\n").as_bytes());
+    // (t10v ⑦) nothing kept or sent before jay signed key-claude-token-N (his fingerprint; the patrol's claude-token-N reminder is no yes)
+    let id = sign_id(n);
+    let since = st_get(&sh.conf, &format!("revoked-{n}")).unwrap_or(0);
+    let log = std::fs::read(sh.conf.join("decisions.log")).unwrap_or_default();
+    if !approved_in(&log, id.as_bytes(), since, &mut |m, g| crate::pend_ans::pinned_good(m, g)) {
+        if !sh.conf.join("notes/pending").join(&id).is_file() {
+            let to = machines(sh).iter().map(|m| String::from_utf8_lossy(m).into_owned()).collect::<Vec<_>>().join("、");
+            let q = format!("要你簽：kit 存第 {n} 份 Claude 一年期登入 token（你在瀏覽器選的帳號）到這台 secret/{}；kit 開的 Claude 格從環境變數拿到它", if to.is_empty() { String::new() } else { format!("、送到 {to}") });
+            let o = std::process::Command::new(crate::hooks::kit_exe())
+                .args(["pending", "add", "--keep", "--sign", "--id", &id, &q, "--choice", SIGN_OK, "--choice", "不要", "--no-task", "kit 這台自己的事（#601）", "--then", "簽了再跑一次 kit claude-token setup 才存"])
+                .env("QUIET", "1")
+                .env_remove(ENV)
+                .stdin(std::process::Stdio::null())
+                .output();
+            if !o.as_ref().is_ok_and(|o| o.status.success()) {
+                say(&format!("掛不上 {id} 這題：{}", o.map_or_else(|e| e.to_string(), |o| String::from_utf8_lossy(&o.stderr).trim().to_string())));
+                return 1;
+            }
+        }
+        say(&format!("等站長簽 {id}（App 裡按指紋同意）；簽了再跑一次 kit claude-token setup --slot {n}。這次沒存、沒送"));
+        return 1;
+    }
     let Some(claude) = crate::sh::in_path("claude") else {
         say("找不到 claude（Claude Code）");
         return 1;
@@ -317,8 +365,7 @@ fn setup(sh: &Sh, n: u32) -> i32 {
     let f = format!("claude-oauth-{n}");
     for m in machines(sh) {
         let ms = String::from_utf8_lossy(&m).into_owned();
-        let cmd = format!("umask 077; d={RDIR}; [ ! -L \"$d\" ] || {{ echo \"$d 是連結，不寫\" >&2; exit 1; }}; mkdir -p \"$d\" && chmod 700 \"$d\" && cat > \"$d/.{f}.tmp\" && mv -f \"$d/.{f}.tmp\" \"$d/{f}\"");
-        match ssh(&m, &cmd, &cat(&[&t, b"\n"])) {
+        match ssh(&m, &put_cmd(&f), &cat(&[&t, b"\n"])) {
             Ok(()) => say(&format!("送到 {ms} 了")),
             Err(e) => say(&format!("沒送到 {ms}：{e}；那台可以等一下再跑一次 kit claude-token setup --slot {n}")),
         }
@@ -717,6 +764,42 @@ mod t {
         for (r, y) in [("secret/claude-oauth-1", true), ("skills/x/claude-oauth-2", true), ("secret/x", true), ("skills/secret/SKILL.md", false), ("rules/a.md", false)] {
             assert_eq!(secret_path(r.as_bytes()), y, "{r}");
         }
+    }
+    #[cfg(unix)]
+    #[test]
+    fn kept_600() {
+        use std::os::unix::fs::PermissionsExt;
+        let d = std::env::temp_dir().join(format!("kit-ct-store-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let tk = format!("sk-ant-oat01-{}", "t".repeat(80));
+        store(&d, 2, tk.as_bytes()).unwrap();
+        let m = |p: &Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
+        assert_eq!((m(&d.join("secret")), m(&file(&d, 2))), (0o700, 0o600));
+        assert_eq!(read(&d, 2), Some(tk.into_bytes()));
+        let _ = std::fs::remove_dir_all(d.join("secret"));
+        std::os::unix::fs::symlink(std::env::temp_dir(), d.join("secret")).unwrap();
+        assert!(store(&d, 1, b"x").is_err()); // (secret/ a link: refused)
+        let _ = std::fs::remove_dir_all(&d);
+    }
+    #[test]
+    fn remote_put() {
+        let c = put_cmd("claude-oauth-2");
+        assert!(c.starts_with("umask 077; d=\"$HOME/.config/agentkit/secret\"; [ ! -L \"$d\" ] || {"), "{c}");
+        assert!(c.find("[ ! -L").unwrap() < c.find("mkdir").unwrap() && c.ends_with("mv -f \"$d/.claude-oauth-2.tmp\" \"$d/claude-oauth-2\""), "{c}");
+    }
+    #[test]
+    fn signed_yes() {
+        let row = |at: &str, id: &str, an: &str, sig: &str| format!("{at}\t{id}\t要你簽：…\t{an}\tmac1\t\t\t-\t{sig}\tphone\t\n");
+        let good = |m: &[u8], s: &[u8]| s == b"GOOD" && m == "herdr-decision-v1\nkey-claude-token-2\n-\n要你簽：…\n同意\n1800\nmac1".as_bytes();
+        let ok = |log: String, since| approved_in(log.as_bytes(), b"key-claude-token-2", since, &mut |m, s| good(m, s));
+        assert!(ok(row("1800", "key-claude-token-2", "同意", "GOOD"), 0));
+        assert!(!ok(row("1800", "key-claude-token-2", "同意", "GOOD"), 1800)); // (revoked since)
+        assert!(!ok(row("1800", "key-claude-token-2", "同意", ""), 0)); // (not signed)
+        assert!(!ok(row("1800", "key-claude-token-2", "同意", "BAD"), 0));
+        assert!(!ok(row("1800", "key-claude-token-2", "不要", "GOOD"), 0));
+        assert!(!ok(row("1800", "key-claude-token-1", "同意", "GOOD"), 0));
+        assert!(!ok(row("1800", "claude-token-2", "同意", "GOOD"), 0)); // (the patrol's reminder)
+        assert!(ok(format!("{}{}", row("1700", "key-claude-token-2", "不要", "X"), row("1800", "key-claude-token-2", "同意", "GOOD")), 0));
     }
     #[test]
     fn sessions_kept() {

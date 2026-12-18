@@ -46,12 +46,15 @@ fn mode(_: &Path) -> u32 {
     0
 }
 #[cfg(unix)]
-fn exe(p: &Path) {
+fn chmod(p: &Path, m: u32) {
     use std::os::unix::fs::PermissionsExt;
-    let _ = std::fs::set_permissions(p, std::fs::Permissions::from_mode(0o755));
+    let _ = std::fs::set_permissions(p, std::fs::Permissions::from_mode(m));
 }
 #[cfg(not(unix))]
-fn exe(_: &Path) {}
+fn chmod(_: &Path, _: u32) {}
+fn exe(p: &Path) {
+    chmod(p, 0o755)
+}
 /// the files under D (secret/ left out) whose bytes hold TOK
 fn holding(d: &Path, tok: &str, out: &mut Vec<String>) {
     let Ok(rd) = std::fs::read_dir(d) else { return };
@@ -98,29 +101,38 @@ pub fn run(t: &mut Ctx) {
     }
     let sha8 = |x: &str| kit_rs::sha::sha256(x.as_bytes())[..4].iter().map(|b| format!("{b:02x}")).collect::<String>();
 
-    // ---------- setup ----------
+    // ---------- setup: nothing kept or sent before jay signs key-claude-token-1 (t10v ⑦) ----------
     let o = t.kit_in("", &["claude-token", "setup"]);
     let f1 = conf.join("secret/claude-oauth-1");
-    let tf = t.read(&f1);
+    let q = conf.join("notes/pending/key-claude-token-1");
+    let qt = t.read(&q);
     t.check(
-        "claude-token setup: the token caught from the pty (escapes gone), slot 1, only its sha256's first 8 hex said, the web address said",
-        o.rc == 0 && tf == format!("{TOK}\n") && o.has(&sha8(TOK)) && !o.has(TOK) && !o.has("sk-ant-oat") && o.has("https://claude.ai/oauth/authorize"),
-        &[&o, &tf],
+        "claude-token setup, not signed: nothing kept or sent, setup-token not run; key-claude-token-1 asked to sign (a one-year token, slot 1, kept here and sent to home, Claude cells get it)",
+        o.rc != 0 && o.has("等站長簽 key-claude-token-1") && !f1.exists() && !fb.join("ssh.args").exists() && !o.has("https://claude.ai/oauth")
+            && qt.contains("\tsign") && qt.contains("第 1 份") && qt.contains("一年期") && qt.contains("送到 home") && qt.contains("Claude 格"),
+        &[&o, &qt],
     );
-    t.check("claude-token setup: secret/ 700, the file 600", mode(&conf.join("secret")) == 0o700 && mode(&f1) == 0o600, &[&format!("{:o} {:o}", mode(&conf.join("secret")), mode(&f1))]);
-    let (sa, se, si) = (t.read(fb.join("ssh.args")), t.read(fb.join("ssh.env")), t.read(fb.join("ssh.in")));
+    // a yes written into decisions.log by hand (its signature made up; root's pinned key, if any here, never signed it)
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
+    t.w(conf.join("decisions.log"), format!("{now}\tkey-claude-token-1\tq\t同意\thm\t\t\t-\tAAAA\tphone\t\n"));
+    let o = t.kit_in("", &["claude-token", "setup", "--slot", "1"]);
     t.check(
-        "claude-token setup: sent to home (the default) by ssh (refused there when secret/ is a link), the token on stdin alone, not in its words or environment",
-        sa.contains("home") && sa.contains("BatchMode=yes") && sa.contains("[ ! -L") && !sa.contains("sk-ant") && se.trim() == "unset" && si == format!("{TOK}\n") && o.has("送到 home"),
-        &[&sa, &se, &si, &o],
+        "claude-token setup: a 同意 in decisions.log no pinned key signed: still nothing kept or sent",
+        o.rc != 0 && o.has("等站長簽 key-claude-token-1") && !f1.exists() && !fb.join("ssh.args").exists(),
+        &[&o],
     );
-    t.w(fb.join("next-token"), TOK2);
-    t.w(fb.join("ssh.in"), "");
-    let o = t.kit_in("", &["claude-token", "setup", "--slot", "2"]);
-    t.check("claude-token setup --slot 2: a second one, slot 1 still in use", o.rc == 0 && t.read(conf.join("secret/claude-oauth-2")) == format!("{TOK2}\n") && o.has("第 1 份登入"), &[&o]);
-    t.w(fb.join("next-token"), "not-a-token");
-    let o = t.kit_in("", &["claude-token", "setup", "--slot", "3"]);
-    t.check("claude-token setup: words not shaped like a token: nothing kept", o.rc != 0 && !conf.join("secret/claude-oauth-3").exists() && !o.has("not-a-token"), &[&o]);
+    let _ = std::fs::remove_file(&q);
+    // (a signed setup: only root's pinned key's signature lets it, which no test makes; the pty's catch, the 600 file and the
+    // remote words are the unit tests'. The files as it leaves them)
+    std::fs::create_dir_all(conf.join("secret")).unwrap();
+    chmod(&conf.join("secret"), 0o700);
+    for (n, tk) in [(1, TOK), (2, TOK2)] {
+        let f = conf.join(format!("secret/claude-oauth-{n}"));
+        t.w(&f, format!("{tk}\n"));
+        chmod(&f, 0o600);
+        t.w(conf.join(format!("claude-token/made-{n}")), format!("{now}\n"));
+    }
+    t.w(conf.join("claude-token/current"), "1\n");
     let o = t.kit(&["claude-token", "setup", "--slot", "4"]);
     t.check("claude-token setup --slot 4: refused", o.rc != 0 && o.has("1、2、3"), &[&o]);
 
@@ -268,12 +280,14 @@ pub fn run(t: &mut Ctx) {
     // ---------- revoke ----------
     t.w(fb.join("ssh.args"), "");
     let o = t.kit(&["claude-token", "revoke", "--all"]);
-    let sa = t.read(fb.join("ssh.args"));
+    let (sa, se) = (t.read(fb.join("ssh.args")), t.read(fb.join("ssh.env")));
     t.check(
-        "claude-token revoke --all: the files gone here and at home, the claude.ai reminder said",
-        o.rc == 0 && !f1.exists() && !conf.join("secret/claude-oauth-2").exists() && sa.contains("home") && sa.contains("rm -f") && o.has("claude.ai"),
-        &[&o, &sa],
+        "claude-token revoke --all: the files gone here and at home (ssh without the variable), the claude.ai reminder said",
+        o.rc == 0 && !f1.exists() && !conf.join("secret/claude-oauth-2").exists() && sa.contains("home") && sa.contains("BatchMode=yes") && sa.contains("rm -f") && se.lines().all(|l| l == "unset") && !se.is_empty() && o.has("claude.ai"),
+        &[&o, &sa, &se],
     );
+    let o = t.kit_in("", &["claude-token", "setup", "--slot", "1"]);
+    t.check("claude-token setup after revoke: a yes signed before it no longer counts (asked again)", o.rc != 0 && o.has("等站長簽") && !f1.exists(), &[&o]);
     let o = t.kit(&["open", "claude", "--tab", "t1"]);
     let en = t.read(fb.join("env"));
     t.check("claude-token: none kept: kit open gives no token (the caller's not passed on)", o.rc == 7 && en == "unset" && !t.read(conf.join("tabs/t1/tab.tsv")).contains("oauth\t1"), &[&o, &en]);

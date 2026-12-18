@@ -192,12 +192,14 @@ fn shell_c(r: &[u8]) -> Option<B> {
     Some(o)
 }
 /// (#601, t10v ⑤) a command that prints the whole environment, Claude's login token with it, into the conversation: env or
-/// printenv, set with no words, export -p, declare/typeset with no name, ps's e, /proc/…/environ; the token's variable read
-/// ($NAME, ${NAME, environ and NAME); kit's secret/ named. Where a command starts (not quoted words, a heredoc); bash -c '…' too
+/// printenv, set with no words, export -p, declare/typeset with no name, ps's e, /proc/…/environ; the token's variable
+/// named at all, or a name looked up through another (${!x}, ${(P)x}); kit's secret/ named. Where a command starts (not quoted words, a heredoc); bash -c '…' too
 fn env_dump(cmd: &[u8]) -> bool {
     let n = crate::claude_token::ENV.as_bytes();
     let has = |x: &[u8]| index_of(cmd, x).is_some();
-    if has(&cat(&[b"$", n])) || has(&cat(&[b"${", n])) || (has(b"environ") && (has(n) || has(b"/proc/"))) || has(b"agentkit/secret") {
+    // (t10v on 4cd0f5d) the variable named at all (declare -p / typeset -p / printenv NAME, $NAME), a name looked up through
+    // another (bash ${!x}, zsh ${(P)x}): refused too
+    if has(n) || has(b"${!") || has(b"${(P") || (has(b"environ") && has(b"/proc/")) || has(b"agentkit/secret") {
         return true;
     }
     fn at(c: &[u8]) -> bool {
@@ -1112,7 +1114,9 @@ mod t {
     fn env_dumps() {
         for c in ["env", "printenv", "printenv HOME", "cd x && env | grep A", "sudo env -0", "set", "x; set", "export -p", "export", "declare -x", "typeset -p",
             "ps auxe", "ps -E", "cat /proc/1/environ", "echo $CLAUDE_CODE_OAUTH_TOKEN", "echo \"${CLAUDE_CODE_OAUTH_TOKEN:0:5}\"",
-            "python3 -c 'import os; print(os.environ)' /proc/self", "cat ~/.config/agentkit/secret/claude-oauth-1", "bash -c 'env'", "(env)", "FOO=1 env"] {
+            "python3 -c 'import os; print(os.environ)' /proc/self", "cat ~/.config/agentkit/secret/claude-oauth-1", "bash -c 'env'", "(env)", "FOO=1 env",
+            "declare -p CLAUDE_CODE_OAUTH_TOKEN", "typeset -p CLAUDE_CODE_OAUTH_TOKEN", "v=CLAUDE_CODE_OAUTH_TOKEN; echo ${!v}", "echo ${!CLAUDE*}", "echo ${(P)v}",
+            "printenv CLAUDE_CODE_OAUTH_TOKEN", "python3 -c 'import os; print(os.environ[\"CLAUDE_CODE_OAUTH_TOKEN\"])'"] {
             assert!(env_dump(c.as_bytes()), "{c}");
         }
         for c in ["env FOO=1 cargo test", "env -i PATH=/bin sh x", "set -euo pipefail", "export FOO=1", "declare -A m", "ps aux", "ps -ef", "echo env",

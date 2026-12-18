@@ -800,6 +800,21 @@ fn sig_check(r: &Run, msg: &[u8], sig: &[u8], at: &[u8]) -> R<()> {
     die("bad-sig", "簽章不對（簽的訊息要跟 kit 組的一字不差：herdr-decision-v1、id、卡、問題、回答、時間、主機）".into())
 }
 
+/// (#601, t10v ⑦) MSG signed SIG by one of root's pinned keys (the file and its folder root's, neither writable here: as
+/// sig_check), for an answer kept in decisions.log read again before kit acts on it; no key here or nothing to check with: false
+#[cfg(unix)]
+pub(crate) fn pinned_good(msg: &[u8], sig: &[u8]) -> bool {
+    use crate::os::MetadataExt;
+    let f = Path::new(SIGN_PUB_PINNED);
+    let dir = f.parent().unwrap_or(Path::new("/"));
+    let root = |x: &Path| std::fs::symlink_metadata(x).is_ok_and(|m| m.uid() == 0);
+    if sig.is_empty() || !(f.is_file() && !pending::writable(f) && root(f) && !pending::writable(dir) && root(dir)) {
+        return false;
+    }
+    let keys = std::fs::read(f).unwrap_or_default();
+    keys.split(|&c| c == b'\n').map(|k| k.iter().copied().filter(|&c| !matches!(c, b' ' | b'\r' | 0)).collect::<B>()).filter(|k| !k.is_empty()).any(|k| dec_check(msg, sig, &k) == 0)
+}
+
 /// run C ARGS with IN on stdin : (ok, stdout)
 fn pipe(c: &Path, args: &[&[u8]], input: &[u8]) -> (bool, B) {
     use std::io::Write as _;
