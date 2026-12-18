@@ -251,7 +251,8 @@ impl Run<'_> {
         let why: &str = match rows.values().find(|x| x[0] == owner) {
             Some([_, a, _]) if !matches!(a.as_slice(), b"claude-code" | b"claude") => "不是 Claude 格",
             Some([_, _, st]) if st == b"working" => "正在做事，不打斷",
-            Some(_) if self.sh.hc(&[b"send", owner, b"/clear"]).0 => return,
+            // typed as is, not as this cell: in hc's <hc from=…> it is only words to Claude (12/19: nothing cleared)
+            Some(_) if crate::relaunch::hc_anon(self.sh, &[b"send", owner, b"/clear"]) => return,
             Some(_) => "送 /clear 失敗",
             None => "找不到這一格",
         };

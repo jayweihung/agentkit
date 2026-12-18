@@ -348,7 +348,10 @@ pub fn run(t: &mut Ctx) {
     x.log_clear();
     t.hc_on();
     t.kit(&["event", "on", "build-x", "done"]);
-    t.kit(&["event", "on", "fresh-x", "done"]);
+    // (fired from a cell: /clear typed as is, not as that cell (hc's <hc from=…> around it is only words to Claude, 12/19))
+    t.w(t.task_dir().join("fakehc/as"), "");
+    at(t, "t7", &["event", "on", "fresh-x", "done"]);
+    let _ = std::fs::remove_file(t.task_dir().join("fakehc/as"));
     let fl = t.hc_log();
     t.w(&ls, "{\"terminals\":[{\"address\":\"t8\",\"agent\":\"claude-code\",\"status\":\"working\"}]}\n");
     x.log_clear();
@@ -356,7 +359,7 @@ pub fn run(t: &mut Ctx) {
     let fw = t.hc_log();
     t.hc_off();
     let _ = std::fs::remove_file(&ls);
-    let cl = fl.iter().position(|l| l == "send t8 /clear");
+    let cl = fl.iter().position(|l| l == "send t8 /clear [as ]");
     let wk = fl.iter().position(|l| l.contains(" t8 ") && l.contains("總管醒來"));
     let le3 = tko(t, &["every", &e]);
     let sj = show(t, &e);

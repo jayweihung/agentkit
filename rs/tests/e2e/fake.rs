@@ -60,6 +60,8 @@ pub fn run() -> Option<i32> {
                 return Some(0);
             }
             let line = if cfg!(windows) { no_time(&j) } else { j.split('\n').map(no_time).collect::<Vec<_>>().join("\n") };
+            // ($FH/as there: which terminal it is sent as, hc's <hc from=…> around it, #641)
+            let line = if Path::new(arg).join("as").exists() { format!("{line} [as {}]", std::env::var("HC_TERMINAL_ID").unwrap_or_default()) } else { line };
             append(&Path::new(arg).join("log"), &format!("{line}\n"));
             if args.first().map(String::as_str) == Some("send") && Path::new(arg).join("refuse").exists() {
                 let _ = write!(std::io::stderr(), "refused: a root terminal{nl}");
