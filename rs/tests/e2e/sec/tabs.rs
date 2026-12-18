@@ -694,7 +694,7 @@ fn home_dir(t: &mut Ctx, tb: &Path, p: &str) {
     let o1 = dry(t, &["open", "claude", "--tab", "hm1"]);
     t.check(
         &format!("{p}home folder (#425): ~/agents/<tab> kit made: Claude trusts it; the home folder not"),
-        trusted(t, &a1) && !trusted(t, &h) && !trusted(t, &ag),
+        trusted(t, &a1) && !trusted(t, &h) && !trusted(t, &ag) && trusted(t, &tb.join("hm1")),
         &[&o1, &t.read(&cj)],
     );
     // a folder of the user's own there before: kit opens in it, never trusts it
@@ -818,7 +818,7 @@ fn home_dir(t: &mut Ctx, tb: &Path, p: &str) {
     let rec = |x: &str| st.lines().any(|l| l.starts_with("agents-dir\t") && l.contains(x));
     t.check(
         &format!("{p}home folder (#425): kit tab rm: ~/agents/<tab>'s trust kit added gone from ~/.claude.json; its agents-dir record kept while the folder is (gone with it); the user's own trust kept"),
-        was && !trusted(t, &a1) && !t.read(&cj).contains(&k(&a1)) && trusted(t, &a6) && rec("hm1") && !rec("hm2"),
+        was && !trusted(t, &a1) && !t.read(&cj).contains(&k(&a1)) && !t.read(&cj).contains(&k(&tb.join("hm1"))) && trusted(t, &a6) && rec("hm1") && !rec("hm2"),
         &[&o9, &t.read(&cj), &st],
     );
     let o10 = dry(t, &["open", "claude", "--tab", "hm1"]);

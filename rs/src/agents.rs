@@ -259,6 +259,7 @@ pub fn tab_main(sub: &[u8], a: &[B]) -> i32 {
                 if t.is_dir() && std::fs::remove_dir_all(&t).is_ok() {
                     d.iter().for_each(|d| sh0.tab_was(id, d));
                     crate::run::untrust_cell(id);
+                    crate::sync_dirs::close_trust(t.as_os_str().as_encoded_bytes()); // (#601) what kit open's open_trust gave it
                     n += 1;
                 }
             }
@@ -279,6 +280,7 @@ pub fn tab_main(sub: &[u8], a: &[B]) -> i32 {
                 if std::fs::remove_dir_all(&t).is_ok() {
                     d.iter().for_each(|d| sh0.tab_was(&id, d));
                     crate::run::untrust_cell(&id);
+                    crate::sync_dirs::close_trust(t.as_os_str().as_encoded_bytes());
                     n += 1;
                 }
             }

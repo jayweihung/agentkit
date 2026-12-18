@@ -1174,6 +1174,9 @@ fn open_tab(k: &crate::Kit, tool: &str, agent: &[u8], id: &[u8], rest: &[B]) -> 
         let m = sh.tab_get(id, b"memory");
         l.mem = if m.is_empty() { cat(&[&t, b"/memory"]) } else { m };
         let _ = std::fs::create_dir_all(p(&l.mem));
+        // (#601) the tab's folder kit made (--add-dir, the memory): a session taken on with --fork-session (another login)
+        // stops at "Adding a new directory" for it (win-build 12/18) unless Claude trusts it
+        crate::sync_dirs::open_trust(&t);
     }
     rm_rf(&p(&cat(&[&t, b"/run"])));
     let Some(la) = launch_args(tool, &cat(&[&t, b"/run"]), &cat(&[&t, b"/.claude/skills"]), &l, conf, &lib()) else { return back() };
