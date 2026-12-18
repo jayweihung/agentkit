@@ -467,6 +467,24 @@ pub fn run(t: &mut Ctx) {
             && v4.contains("的行動 #2 等 review:") && v5.starts_with("1 ") && v5.contains("行動 #3 是請 t8 審"),
         &[&v1, &v2, &v3, &s8, &v4, &v5],
     );
+    // (#585 action 48) a setup's sha256 on a qt-app card (「setup 833」): only setup's reviewer counts, as setup-install; sent to the
+    // channel's reviewer: said which; a line handing a review on (轉給) is no verdict, whatever else it says (沒退)
+    let (fs, cm) = ("cd".repeat(32), format!("c9c9c91234{}", "0".repeat(30)));
+    as_(t, "KIT_TAB", "t3", &["task", "new", "單 9", "--channel", "qt-app"]);
+    as_(t, "KIT_TAB", "t3", &["task", "act", "9", "要 root：裝 setup 833", "--agent", "t5", "--wait", &format!("review:{fs}")]);
+    as_(t, "KIT_TAB", "t3", &["task", "act", "9", "送審", "--wait", &format!("review:{cm}")]);
+    let u1 = k3(t, &["task", "act", "9", &format!("審 setup 833（sha256 {fs}）"), "--agent", "t8"]);
+    let u2 = both(t, "t8", &["task", "say", "9", &format!("{fs} 轉給你：setup 不歸我核，我看過沒退回什麼")]);
+    let u3 = both(t, "t8", &["task", "say", "9", "c9c9c91234000000 轉給 t9 看：我沒退"]);
+    let u4 = both(t, "t6", &["task", "say", "9", &format!("{fs} 給過")]);
+    let u5 = both(t, "t8", &["task", "say", "9", "c9c9c91234000000 給過"]);
+    t.check(
+        "a setup's sha256 (setup 833) on a qt-app card: sent to qt-app's reviewer said to be setup's; its line not kept, setup's reviewer's 給過 is; a 轉給 line no verdict (#585)",
+        u1.contains("提醒：t8 不核准 setup（核准清單），setup 的審查格是") && u1.contains("記下行動")
+            && !u2.contains("記下審查") && !u3.contains("記下審查")
+            && u4.contains("記下審查：cdcdcdcd 給過") && u5.contains("記下審查：c9c9c912 給過"),
+        &[&u1, &u2, &u3, &u4, &u5],
+    );
     // a root cell only gets what needs root (#385)
     let r = [k3(t, &["task", "act", "2", "看 log", "--agent", "t5"]), k3(t, &["task", "act", "2", "裝 setup 700", "--agent", "t5"]), k3(t, &["task", "act", "2", "4", "--agent", "t5"])];
     let no = "1 kit: t5 是 root 格，只接要 root 的事（裝 setup、放 ok/、approved/ 的放行檔）：這件不用 root 就給頻道裡管它的格；真的要 root，文字裡寫「要 root：為什麼」";

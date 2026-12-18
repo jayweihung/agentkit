@@ -3636,6 +3636,10 @@ impl<'a> Run<'a> {
         // count only where nothing in their clause waits for or asks it (等 請 待 要 才 會 能 先 不 沒 未 before, 前 後 嗎 再 才 right after);
         // 「<sha> 給過」 or 「給過 <sha>」 said so: ok whatever else the line says (「…給過，對。不過…」); a bare 不過 is "but"
         let q = has(tx, "嗎".as_bytes()) || has(tx, "？".as_bytes()) || has(tx, b"?");
+        // (#585 action 48) a line handing the review on (轉給 轉派 改派) is no verdict unless it says 「K 給過」 (t2j's 「…轉給你…沒退」 read as 要改)
+        if ["轉給", "轉派", "改派"].iter().any(|w| has(tx, w.as_bytes())) && !explicit_ok(tx, &k) {
+            return (B::new(), false);
+        }
         let fails = ["要改", "不給過", "審不過", "還不過", "沒過", "退", "不行", "不可以", "沒通過", "不通過", "未通過", "不能放", "先別", "別合", "不要合", "改好", "再改"];
         let res: &[u8] = if !q && explicit_ok(tx, &k) {
             b"ok"
@@ -3803,6 +3807,13 @@ impl<'a> Run<'a> {
         );
         (m, was == Some(true))
     }
+    /// (#585 action 48) K is a setup's file sha256: a whole sha256 an action on the card (act, give) names with 「setup NNN」
+    fn setup_sha(&self, k: &[u8]) -> bool {
+        k.len() == 64 && lines(&self.data()).any(|l| {
+            let (f, ok) = fields(l);
+            ok && (f[1] == b"act" || f[1] == b"give") && has(fd(&f, 4), k) && names_setup(fd(&f, 4))
+        })
+    }
     /// (#152) who may say on the card that review K passed or not, once office.conf names a reviewer: it, reviewer.backup=, or
     /// a tab the approvers' list names for the card's channel (setup for a file's sha256); never the one whose open action
     /// waits for that review (its author, or one passing on another's word). No reviewer= set: anyone, as before.
@@ -3820,6 +3831,12 @@ impl<'a> Run<'a> {
         let rk = bb!("review:", k);
         if o.iter().any(|x| x.2 == rk && same(&x.1)) {
             return false;
+        }
+        // (#585 action 48) a setup's sha256 (the card names it with 「setup NNN」): only who setup-install takes, the list's setup
+        // tabs (833: the #nook reviewer's line handing it on was read as 要改, and setup's reviewer's 給過 then found no wait)
+        let su = self.sh.approvers_of(b"setup");
+        if !su.is_empty() && self.setup_sha(k) {
+            return su.iter().any(|x| same(x));
         }
         let mut ok = vec![rv, self.sh.office_get("reviewer.backup")];
         let tabs: Vec<B> = ok.iter().filter_map(|x| self.atab(x)).collect();
@@ -3868,7 +3885,11 @@ impl<'a> Run<'a> {
         let mv = crate::sh::chan_moves(&self.sh.conf);
         let now = |c: &[u8]| crate::sh::chan_now(&mv, c);
         // a file's sha256: setup, or (#492 action 68) a ~/ci/bin script the card's channel's reviewer approves
-        let what: Vec<B> = [now(&self.chan()), if k.len() == 64 { b"setup".to_vec() } else { B::new() }].into_iter().filter(|x| !x.is_empty()).collect();
+        let what: Vec<B> = if self.setup_sha(k) {
+            vec![b"setup".to_vec()]
+        } else {
+            [now(&self.chan()), if k.len() == 64 { b"setup".to_vec() } else { B::new() }].into_iter().filter(|x| !x.is_empty()).collect()
+        };
         let may = |w: &[&[u8]]| w[2].split(|&c| c == b',').any(|x| what.contains(&now(x)));
         if what.is_empty() || !rows.iter().any(|w| may(w)) {
             return B::new();
@@ -4289,7 +4310,12 @@ impl<'a> Run<'a> {
         // (#492 行動 126) a review sent by address to a reviewer that doesn't approve this card's channel: said, not moved
         // (one may be asked for its reading only)
         if tx.starts_with("審".as_bytes()) || tx.starts_with("重審".as_bytes()) {
-            if let Some(t) = self.sh.reviewer_for(&to, &self.chan()) {
+            // (#585 action 48) a setup's sha256: setup's reviewer, as setup-install takes it, not the channel's
+            if names_setup(&tx) && tx.split(|c| !c.is_ascii_alphanumeric()).any(|w| w.len() == 64 && w.iter().all(u8::is_ascii_hexdigit)) {
+                if let Some(t) = self.sh.reviewer_for(&to, b"setup") {
+                    self.warn(bb!("提醒：", to, " 不核准 setup（核准清單），setup 的審查格是 ", t, "；要它核准就改派：kit task act ", self.tn, " ", n(nk + 1), " --agent ", t));
+                }
+            } else if let Some(t) = self.sh.reviewer_for(&to, &self.chan()) {
                 self.warn(bb!("提醒：", to, " 不核准 #", self.chan(), " 的卡（核准清單），這張的審查格是 ", t, "；要它核准就改派：kit task act ", self.tn, " ", n(nk + 1), " --agent reviewer（kit 照頻道挑格）"));
             }
         }
@@ -5831,6 +5857,10 @@ fn say_cut(k: &[u8]) -> &[u8] {
     &k[..k.len().min(if k.len() >= 40 { 16 } else { 8 })]
 }
 /// (#305) TX says 「<sha> 給過」 or 「給過 <sha>」 (spaces between allowed), that 給過 clean_at, of a sha that is K or a prefix either way
+/// (#585 action 48) TX names a setup by number: 「setup 833」 (setup-install, ~/setup/ are not)
+fn names_setup(t: &[u8]) -> bool {
+    t.windows(5).enumerate().any(|(i, w)| w.eq_ignore_ascii_case(b"setup") && t[i + 5..].iter().find(|&&c| c != b' ').is_some_and(u8::is_ascii_digit))
+}
 fn explicit_ok(tx: &[u8], k: &[u8]) -> bool {
     ok_shas(tx).iter().any(|w| sha_hit(k, w))
 }
