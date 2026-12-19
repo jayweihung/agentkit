@@ -39,6 +39,9 @@ impl Line {
 const PATROL: &[u8] = "巡邏：".as_bytes();
 /// (#150 action 22) how the patrol's 「close it」 to the taker starts: once after the last action done
 pub const CLOSEUP: &str = "巡邏：行動都做完 2 小時了";
+/// (#743) more tabs than this on a card (took it, given an action, wrote on it): a word naming no one goes to its first
+/// tab only (Card::say_to), a reply to the one who opened it, not the one who spoke last
+pub const CROWD: usize = 8;
 fn patrol(x: &[u8]) -> bool {
     starts(x, PATROL)
 }
@@ -896,6 +899,23 @@ impl Card {
     }
 
     /// TASK_AWK's tabs: the channel, then (tab, agent) of each that has it, in the order they first took it; none: no new line.
+    /// (#743) more tabs than this on a card: a word naming no one goes to its first tab only (say_to)
+    /// (each action's one and each who wrote on it, tab or else agent, counted once)
+    pub fn crowded(&self) -> bool {
+        let mut who = std::collections::HashSet::new();
+        for &i in &self.ci {
+            let (a, t) = self.wto(i);
+            who.insert(if t.is_empty() { a } else { t });
+        }
+        for l in &self.lines {
+            if l.k == b"reply" || l.k == b"fyi" {
+                who.insert(if l.b.is_empty() { l.a.clone() } else { l.b.clone() });
+            }
+        }
+        who.remove(&B::new());
+        who.len() > CROWD
+    }
+
     pub fn tabs(&self) -> Option<(B, Vec<(B, B)>)> {
         if self.since.is_empty() {
             return None;
@@ -909,6 +929,11 @@ impl Card {
     /// counted). One that took it once, did its part and left the card is not told again.
     pub fn say_to(&self, now: i64) -> Vec<(B, B)> {
         let Some((_, took)) = self.tabs() else { return Vec::new() };
+        // (#743 12/20: one action to each of 50 cells; each one's report went to the other 49, which each spent a turn
+        // saying it wasn't theirs) a crowded card: its first tab only, the others hear what is named to them
+        if took.len() > CROWD || self.crowded() {
+            return took.into_iter().take(1).collect();
+        }
         let open: Vec<(B, B)> = (1..=self.ci.len()).filter(|j| !self.dn.contains_key(&(*j as i64))).map(|j| self.wto(self.ci[j - 1])).collect();
         let since = (now - 86400) as f64;
         took.into_iter()

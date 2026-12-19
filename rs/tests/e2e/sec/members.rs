@@ -77,4 +77,27 @@ pub fn run(t: &mut Ctx) {
     t.kit(&["pending", "answer", "acc2", "通過"]);
     let v3 = v(t);
     t.check(&format!("task show --json verified: 通過 closed the card: done ({:?})", v3.at("state")), v3.at("state").is_s("done"), &[]);
+
+    // (#743 12/20) an action to each of ten cells: each one's report goes to the one who opened the card, not to the one
+    // that reported before it (fifty cells answered each other that night)
+    at(t, "t7", &["task", "new", "大家各跑一次"]);
+    let card = "2".to_string(); // (card 1 above)
+    for i in 10..20 {
+        t.w(&x.conf.join(format!("tabs/t{i}/tab.tsv")), format!("agent\tw{i}\n"));
+        at(t, "t7", &["task", "act", &card, "跑一次", "--agent", &format!("t{i}")]);
+    }
+    x.log_clear();
+    t.hc_on();
+    let r1 = at(t, "t10", &["task", "say", &card, "跑完了", "--kind", "reply"]);
+    let l1 = t.hc_log();
+    x.log_clear();
+    let r2 = at(t, "t11", &["task", "say", &card, "我也跑完了", "--kind", "reply"]);
+    let l2 = t.hc_log();
+    t.hc_off();
+    let to = |l: &[String], tb: &str| l.iter().any(|x| x.starts_with("send ") && x.contains(&format!(" {tb} ")));
+    t.check(
+        "a crowded card (#743): a reply goes to the one who opened it, not to the one who spoke last",
+        to(&l1, "t7") && to(&l2, "t7") && !to(&l2, "t10") && (12..20).all(|i| !to(&l1, &format!("t{i}")) && !to(&l2, &format!("t{i}"))),
+        &[&l1.join("\n"), &l2.join("\n"), &r1, &r2, &card],
+    );
 }

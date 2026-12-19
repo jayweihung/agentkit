@@ -3408,7 +3408,20 @@ impl<'a> Run<'a> {
                     self.warn(bb!("沒人接任務 #", self.tn, "，這則只記在卡上、沒送給誰；要接就 kit task take ", self.tn, "，要給誰看就加 --to"));
                 }
             }
-            if to.is_empty() && kx == b"reply" && !tx.starts_with("巡邏：".as_bytes()) {
+            // (#743 12/20: an action to each of 50 cells; each report went to the one that spoke last, which answered it
+            // wasn't theirs, and on down the line) a crowded card: a reply goes to the one who opened it
+            let crowded = self.card().crowded();
+            if to.is_empty() && kx == b"reply" && crowded {
+                let d = self.data();
+                let first = lines(&d).find_map(|l| {
+                    let f: Vec<&[u8]> = l.split(|&c| c == b'\t').collect();
+                    (digits(fd(&f, 0)) && fd(&f, 1) == b"new").then(|| fd(&f, 3).to_vec())
+                });
+                if let Some(t) = first.filter(|t| !t.is_empty() && *t != self.htab && !self.sh.tab_gone(t)) {
+                    tabs.push(t);
+                }
+            }
+            if to.is_empty() && kx == b"reply" && !tx.starts_with("巡邏：".as_bytes()) && !crowded {
                 // the one who said something last on the card (not this tab)
                 let d = self.data();
                 let (mut w, mut mine, mut wat): (Option<(B, B)>, usize, i64) = (None, 0, 0);
