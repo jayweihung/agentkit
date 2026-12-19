@@ -1159,6 +1159,11 @@ impl<'a> Run<'a> {
         if bh.is_empty() && ["那格打", "那一格打", "那格輸入", "格子裡打", "終端機打", "那格放行", "那一格放行", "那格同意", "那格按"].iter().any(|w| has_(w)) {
             return tl("usage", "不要叫站長去某一格打字：給 --choice 讓他在 App 按（要簽章的加 --sign，App 用指紋），你的格用 --wait ask:<題名> 等他按；真的只能他手做才加 --by-hand \"為什麼\"");
         }
+        // (#492 12/19 book-curator-reconnect「重連…的連線，讓它叫得到新的兩個查詢工具」) a cell's MCP connects again when
+        // it restarts, with the login kept: kit tab relaunch, not his hands
+        if bh.is_empty() && ["重連", "重新連線", "重新連接"].iter().any(|w| has_(w)) {
+            return tl("usage", "MCP 重連不用站長：kit tab relaunch <那格>（閒著才重開，存著的登入會重連、新工具就有）；還沒登入過的 MCP 走 kit link。真的只能他手做才加 --by-hand \"為什麼\"");
+        }
         let wild = |a: &str, b: &str| index_of(&text, a.as_bytes()).is_some_and(|i| index_of(&text[i + a.len()..], b.as_bytes()).is_some());
         if !starts("驗收") && (has_("審自己") || has_("自己的 PR") || has_("自己的PR") || has_("自己開的 PR") || has_("自己開的PR") || wild("approve", "own") || wild("review", "own")) {
             return tl("self-review", "不能審、放行自己開的 PR 不用問站長：請別格開同一支 PR（kit task act <卡> \"重開這支 PR\" --agent <別格>），由你來審，或交給 t1h／t2 審");

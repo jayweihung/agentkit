@@ -318,6 +318,9 @@ pub fn run(t: &mut Ctx) {
     // (#492 12/18 prod-readonly-245) 「那格放行」 is going to that tab too
     let o = ke(t, &[("KIT_TAB", "t7")], false, &["pending", "add", "--choice", "同意", "要你同意：只讀查詢。同意請在 home/t2h 那格放行", "--id", "q-t3", "--keep", "--no-task", "t"]);
     assert!(o.rc != 0 && o.text().contains("不要叫站長去某一格打字") && !rp.join("notes/pending/q-t3").exists(), "{} {}", o.rc, o.text());
+    // (#492 12/19 book-curator-reconnect) an MCP reconnect is a relaunch, not his
+    let o = ke(t, &[("KIT_TAB", "t7")], false, &["pending", "add", "--choice", "已重連", "重連書籍策展員的 wiki 連線，讓它叫得到新的兩個查詢工具", "--id", "q-t4", "--keep", "--no-task", "t"]);
+    assert!(o.rc != 0 && o.text().contains("kit tab relaunch") && !rp.join("notes/pending/q-t4").exists(), "{} {}", o.rc, o.text());
     for x in ["q-sig", "q-s2", "q-s3", "q-new", "q-f2"] {
         r2.push(format!("{x} {}", rp.join("notes/pending").join(x).exists()));
     }
