@@ -182,6 +182,19 @@ pub fn run(t: &mut Ctx) {
         o.rc == 0 && o.has(&format!("第 1 份：有，sha256 前 8 碼 {}，存了 0 天", sha8(TOK))) && o.has("← 在用") && o.has("第 3 份：沒有") && o.has("送到：home") && !o.has("sk-ant"),
         &[&o],
     );
+    // (#601 action 93) the modes, so no one measures them: 700 / 600 as they should be, a looser folder marked
+    if cfg!(unix) {
+        chmod(&conf.join("secret"), 0o700);
+        let a = t.kit(&["claude-token", "status"]);
+        chmod(&conf.join("secret"), 0o755);
+        let b = t.kit(&["claude-token", "status"]);
+        chmod(&conf.join("secret"), 0o700);
+        t.check(
+            "claude-token status: the folder's and each slot's mode; not 700 or 600: marked (#601-93)",
+            a.has("權限：secret 目錄 700；第 1 份 600、第 2 份 600") && !a.has("✗") && b.has("權限：secret 目錄 755 ✗（應是 700、擁有者是這個帳號）；第 1 份 600"),
+            &[&a, &b],
+        );
+    }
 
     // ---------- kit open: the token in Claude's environment alone ----------
     let o = t.kit(&["open", "claude", "--tab", "t1"]);

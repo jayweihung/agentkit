@@ -328,6 +328,24 @@ pub fn main(a: &[B]) -> i32 {
                 let u = if u.is_empty() { String::new() } else { format!("；{u}") };
                 say(&format!("第 {n} 份：有，{who}sha256 前 8 碼 {}，存了 {days} 天{old}{u}{}", sha8(&t), if cur == Some(n) { "　← 在用" } else { "" }));
             }
+            // (#601 action 93, t10v) the folder's and each slot's mode, so no one has to measure them (never the contents)
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::{MetadataExt, PermissionsExt};
+                let me = std::fs::metadata(&sh.conf).map(|m| m.uid()).ok();
+                let one = |p: &Path, want: u32| {
+                    let m = std::fs::symlink_metadata(p).ok()?;
+                    if m.file_type().is_symlink() {
+                        return Some("是連結 ✗".to_string());
+                    }
+                    let md = m.permissions().mode() & 0o777;
+                    Some(if md == want && Some(m.uid()) == me { format!("{md:o}") } else { format!("{md:o} ✗（應是 {want:o}、擁有者是這個帳號）") })
+                };
+                if let Some(d) = one(&sh.conf.join("secret"), 0o700) {
+                    let f: Vec<String> = SLOTS.iter().filter_map(|&n| one(&file(&sh.conf, n), 0o600).map(|x| format!("第 {n} 份 {x}"))).collect();
+                    say(&format!("權限：secret 目錄 {d}{}", if f.is_empty() { String::new() } else { format!("；{}", f.join("、")) }));
+                }
+            }
             let m = machines(&sh);
             say(&format!("送到：{}（office.conf 的 claude_token.send=）", if m.is_empty() { "不送別台".into() } else { String::from_utf8_lossy(&m.join(&b' ')).into_owned() }));
             0
