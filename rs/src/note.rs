@@ -331,7 +331,7 @@ fn bg() -> bool {
     false
 }
 
-const NUSE: &str = "用法：kit note [\"做了什麼；下一步\"] [--task 編號] [--page] [--tab 格子] | kit note --page [--json] | kit note --clear | kit note --pid <pid> [--json] | kit note --history [--dir 資料夾 | --agent 名字] [--json]";
+const NUSE: &str = "用法：kit note [\"做了什麼；下一步\"] [--task 編號] [--page] [--tab 格子] | kit note --page [--json] | kit note --page-head | kit note --clear | kit note --pid <pid> [--json] | kit note --history [--dir 資料夾 | --agent 名字] [--json]";
 /// die_c CODE MSG : kit: MSG on stderr, and (JSON: json_mode on, after the words were read) the error as JSON on stdout; 1
 fn die(json: bool, code: &str, m: &[u8]) -> i32 {
     put(true, &cat(&[b"kit: ", m, b"\n"]));
@@ -341,8 +341,17 @@ fn die(json: bool, code: &str, m: &[u8]) -> i32 {
     1
 }
 
+/// (#743) what a cell's page (agent-page) puts after its <style>: Herdr's theme and fonts from the URL's #, pictures zoom on a
+/// click. Printed by kit note --page-head, not written out in the progress-note rule every cell loads each time (2 KB)
+const PAGE_HEAD: &str = r#"<script>(function(){var own;function a(){var p=new URLSearchParams(location.hash.slice(1)),r=document.documentElement,m=p.get("mode");if(m!=="light"&&m!=="dark")return;if(own===undefined)own=!!getComputedStyle(r).getPropertyValue("--bg").trim();r.dataset.theme=m;r.style.colorScheme=m;["bg","panel","fg","muted","line","accent"].forEach(function(k){var v=p.get(k);if(/^#[0-9a-f]{3,8}$/i.test(v||""))r.style.setProperty("--"+k,v)});var c=function(k){return(p.get(k)||"").replace(/[^\p{L}\p{N} ._-]/gu,"")},f=c("font"),o=c("mono"),s=document.getElementById("herdr-font")||document.head.appendChild(Object.assign(document.createElement("style"),{id:"herdr-font"}));s.textContent=(own?"":"html,body{background:var(--bg)!important;color:var(--fg)!important}a{color:var(--accent)}")+(f?'body{font-family:"'+f+'",system-ui,sans-serif!important}':"")+(o?'code,pre,kbd,samp{font-family:"'+o+'",ui-monospace,monospace!important}':"")}a();addEventListener("hashchange",a)})();(function(){var c=document.createElement("style");c.textContent="img{cursor:zoom-in}.img-zoom{position:fixed;inset:0;z-index:999;background:rgba(0,0,0,.88);display:flex;align-items:center;justify-content:center;overflow:auto;cursor:zoom-out}.img-zoom img{width:auto!important;height:auto!important;margin:0!important;max-width:96vw!important;max-height:96vh!important;object-fit:contain}.img-zoom.full{display:block}.img-zoom.full img{max-width:none!important;max-height:none!important}";document.head.appendChild(c);addEventListener("click",function(e){var t=e.target,z=document.querySelector(".img-zoom");if(z){if(t.tagName==="IMG"&&!z.classList.contains("full")&&(t.naturalWidth>innerWidth||t.naturalHeight>innerHeight))z.classList.add("full");else z.remove();return}if(t.tagName==="IMG"&&!t.closest("a")){z=document.createElement("div");z.className="img-zoom";var i=new Image();i.src=t.src;i.alt=t.alt;z.appendChild(i);document.body.appendChild(z)}});addEventListener("keydown",function(e){var z=document.querySelector(".img-zoom");if(e.key==="Escape"&&z)z.remove()})})();</script>
+"#;
+
 /// kit note ARGS (the words after note): its exit code
 pub fn main(args: &[B]) -> i32 {
+    if args.len() == 1 && args[0] == b"--page-head" {
+        put(false, PAGE_HEAD.as_bytes());
+        return 0;
+    }
     let (mut ag, mut pid, mut dir, mut tk, mut text) = (None::<B>, B::new(), B::new(), None::<B>, B::new());
     let (mut json, mut clear, mut hist, mut pg, mut ntab) = (false, false, false, false, None::<B>);
     let mut i = 0;

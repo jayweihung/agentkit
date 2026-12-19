@@ -787,6 +787,14 @@ pub fn run(t: &mut Ctx) {
         o.rc == 0 && jp(&so(&o))["file"].s().ends_with("/.pages/t7/status.json") && !ap.join(".pages/t8").exists(),
         &[&o],
     );
+    // (#743) the page head the progress-note rule no longer spells out: printed whole; with anything else, usage
+    let o = k(t, &["note", "--page-head"]);
+    let o2 = k(t, &["note", "--page-head", "x"]);
+    t.check(
+        "note --page-head: the <script> a page puts after its <style> (theme from the #, the zoom); with more words: usage",
+        o.rc == 0 && so(&o).starts_with("<script>(function(){var own;") && so(&o).trim_end().ends_with("</script>") && so(&o).contains("herdr-font") && so(&o).contains("img-zoom") && o2.rc != 0,
+        &[&o, &o2],
+    );
     k(t, &["pending", "done", "f2"]);
     k(t, &["pending", "done", "r1"]);
 }

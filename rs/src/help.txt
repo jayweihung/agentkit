@@ -37,6 +37,7 @@ kit - 管理 AI 寫程式工具的 rule、skill、MCP 和 agent
   kit note --history --agent <名字>   用這個 agent 的格子最近寫的進度（換過格子也在）
   kit note --pid <pid> [--json]     某個 agent 的進度（--json 給程式讀）；--clear 清掉自己的
   kit note --page [--json]          照 kit 的紀錄重寫這一格說明頁的 status.json（之後每次 kit note 自動重寫）
+  kit note --page-head              印出說明頁 <style> 後面要貼的那段（跟 Herdr 的主題、字型，圖點了放大）
   kit pending add "要你同意：…" [--id 名字] [--choice 選項]... [--task 編號] [--sign | --fyi]
                  [--say "你要打的那一句" [--in 格子]] [--blocking] [--page 說明頁]... [--then "按了之後會怎樣"]
                                     agent 或服務在等你同意時記一筆（畫面程式會提醒你）；kit pending done <名字> 拿掉
