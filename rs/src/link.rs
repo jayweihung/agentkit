@@ -131,7 +131,7 @@ fn call(site: &str, path: &str, body: Option<&str>, id: Option<&str>) -> Result<
         let sig = sign(&key()?, msg.as_bytes())?;
         c += &format!("header = \"X-Machine-Id: {}\"\nheader = \"X-Machine-Ts: {ts}\"\nheader = \"X-Machine-Nonce: {nonce}\"\nheader = \"X-Machine-Sig: {sig}\"\n", q(id));
     }
-    let mut ch = Command::new("curl").args(["-sS", "--max-time", "20", "-w", "\n%{http_code}", "-K", "-"]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|e| format!("curl 開不起來：{e}"))?;
+    let mut ch = Command::new("curl").args(["-q", "-sS", "--max-time", "20", "-w", "\n%{http_code}", "-K", "-"]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|e| format!("curl 開不起來：{e}"))?;
     if let Some(mut i) = ch.stdin.take() {
         let _ = i.write_all(c.as_bytes());
     }
@@ -250,7 +250,10 @@ fn token(name: &str) -> Result<Option<String>, String> {
     }
     match err(&nd).as_deref() {
         Some("revoked") => {
-            let _ = keep(&stopped(name), format!("{}\n", now()).as_bytes());
+            // the mark first: unwritten, the (revoked) pair stays and the next call meets revoked again, never asks anew
+            if !keep(&stopped(name), format!("{}\n", now()).as_bytes()) {
+                return Err(format!("{}（{} 寫不進去）", stopped_say(name), stopped(name).display()));
+            }
             let _ = std::fs::remove_file(&f);
             return Err(stopped_say(name));
         }
