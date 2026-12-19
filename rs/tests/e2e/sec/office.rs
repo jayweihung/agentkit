@@ -520,8 +520,8 @@ fn unix(t: &mut Ctx) {
     let _ = std::fs::remove_file(&ls);
     let _ = std::fs::remove_file(&gj);
     t.check(
-        "office patrol: a cell whose messages hc held an hour while it says a shell still runs: a question naming it, how many, how long, where to click; a long turn with no shell: none; none held: gone (#492 home/t2)",
-        !h0 && hq.contains("far9/t2") && hq.contains("39 則訊息扣了 233 分鐘") && hq.contains("點開「主機 / 1」") && !hg,
+        "office patrol: a cell whose messages hc held an hour while it says a shell still runs: a question naming it, since when (no count: it goes stale), where to click; a long turn with no shell: none; none held: gone (#492 home/t2)",
+        !h0 && hq.contains("far9/t2") && hq.contains("的訊息從 ") && hq.contains(" 起送不進去") && !hq.contains("39") && hq.contains("點開「主機 / 1」") && !hg,
         &[&h0, &hq, &hg],
     );
     // (#633) Claude's Notification hook (permission_prompt): the question KIT_PROMPT_MIN minutes on (0: now), not at the patrol;

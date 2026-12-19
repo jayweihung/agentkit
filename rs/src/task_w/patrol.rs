@@ -1306,7 +1306,7 @@ fn held_stuck(r: &mut Run, ls: &[u8]) -> i32 {
         }
         let lv = crate::sh::leaves(&g);
         let get = |k: &[u8]| lv.iter().find(|(p, _)| p.join(&b'\t') == k).map(|(_, v)| crate::office::unq(v)).unwrap_or_default();
-        let (cnt, old, msg) = (get(b"held\tcount"), get(b"held\toldest_s"), get(b"status\tmsg"));
+        let (old, msg) = (get(b"held\toldest_s"), get(b"status\tmsg"));
         if !digits(&old) || n10(&old) < min * 60 || index_of(&msg, b"still running").is_none() {
             continue;
         }
@@ -1317,8 +1317,9 @@ fn held_stuck(r: &mut Run, ls: &[u8]) -> i32 {
         if fp.is_file() || r.pd.join(s(&id)).is_file() {
             continue;
         }
-        let mn = bb!(n(n10(&old) / 60));
-        let Some(q) = fits(vec![bb!("要你打一句：", a, " 停在輸入框，但它還有 shell 在跑，Herdr 當它在忙，", cnt, " 則訊息扣了 ", mn, " 分鐘送不進去"), bb!("要你打一句：", a, " 有 ", cnt, " 則訊息扣了 ", mn, " 分鐘送不進去"), bb!("要你打一句：", a, " 收不到訊息")]) else { continue };
+        // (a start time, not how many or how long: the question is asked once and those would go stale)
+        let since = crate::sh::date_at(r.sh.now() - n10(&old), "+%H:%M").map(|v| v.into_bytes()).unwrap_or_default();
+        let Some(q) = fits(vec![bb!("要你打一句：", a, " 停在輸入框，但它還有 shell 在跑，Herdr 當它在忙，別格的訊息從 ", since, " 起送不進去"), bb!("要你打一句：", a, " 的訊息從 ", since, " 起送不進去"), bb!("要你打一句：", a, " 收不到訊息")]) else { continue };
         let w = fd(&f, 5);
         let open = if w.is_empty() { bb!("在任一個終端機貼上 hc attach ", a, "，接到那一格") } else { bb!("在 Herdr 點開「", w, "」那一格（", a, "）") };
         let args: Vec<&[u8]> = vec![b"pending", b"add", b"--keep", b"--id", &id, &q, b"--no-task", "一格收不到訊息，不屬於哪張卡".as_bytes(), b"--by-hand", "別格的訊息正是被扣住的那些（root 的格也不讓別格打字）".as_bytes(), b"--step", &open, b"--step", "打「看卡上給你的最新行動」按 Enter".as_bytes(), b"--then", "扣住的訊息跟著送進去，它接著做；這題自己收掉".as_bytes()];
