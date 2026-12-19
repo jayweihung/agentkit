@@ -283,8 +283,10 @@ impl Kit {
     pub fn task_show(&self, n: &[u8]) -> Option<B> {
         let p = self.task_dir().join(format!("{}.tsv", String::from_utf8_lossy(n)));
         let d = std::fs::read(p).ok().filter(|d| !d.is_empty())?;
-        let d = sh::Sh::new(self.conf.clone()).moved(d);
-        let c = self.ctx();
+        let shh = sh::Sh::new(self.conf.clone());
+        let d = shh.moved(d);
+        let mut c = self.ctx();
+        c.mach = shh.this_machine();
         Some(Card::from_bytes(n, &d).render(&c, Mode::Show).unwrap_or_default())
     }
 

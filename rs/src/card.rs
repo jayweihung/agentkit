@@ -270,6 +270,8 @@ pub struct Ctx {
     pub every: bool,
     pub max: i64,
     pub cnt: std::cell::Cell<i64>,
+    /// this machine's name (kit task show: members' "<it>/tN" said as "tN", as this machine's own tabs are)
+    pub mach: B,
 }
 
 impl Ctx {
@@ -284,6 +286,7 @@ impl Ctx {
             lst: B::new(),
             lsn: B::new(),
             every: false,
+            mach: B::new(),
             max: 0,
             cnt: std::cell::Cell::new(0),
         }
@@ -2553,6 +2556,85 @@ impl Card {
         s(&mut o, ", \"for_you_why\": ");
         q(&mut o, &fw);
         if mode == Mode::Show {
+            // (#731, jay 12/20 03:2x: who is on it, what each does) one per tab or agent on the card: who took it, then who
+            // wrote on it, then the actions' and meetings' people; an action named by its agent (herdr-design) is that agent's
+            // tab when one wrote here. This machine's "<it>/tN" said as "tN"
+            struct Mb {
+                tab: B,
+                agent: B,
+                took: bool,
+                open: Vec<usize>,
+                done: Vec<usize>,
+                meets: Vec<usize>,
+            }
+            let mut ms: Vec<Mb> = Vec::new();
+            let pre = cat(&[&c.mach, b"/"]);
+            let norm = |t: &[u8]| -> B { if c.mach.is_empty() { t.to_vec() } else { t.strip_prefix(&pre[..]).unwrap_or(t).to_vec() } };
+            let addr = |t: &[u8]| t.contains(&b'/') || (t.first() == Some(&b't') && t.get(1).is_some_and(u8::is_ascii_digit) && t[1..].iter().all(|c| c.is_ascii_digit() || c.is_ascii_lowercase()));
+            fn put(ms: &mut Vec<Mb>, tab: B, agent: &[u8]) -> usize {
+                if let Some(i) = ms.iter().position(|m| !tab.is_empty() && m.tab == tab) {
+                    if ms[i].agent.is_empty() {
+                        ms[i].agent = agent.to_vec();
+                    }
+                    return i;
+                }
+                ms.push(Mb { tab, agent: agent.to_vec(), took: false, open: Vec::new(), done: Vec::new(), meets: Vec::new() });
+                ms.len() - 1
+            }
+            let named = |ms: &mut Vec<Mb>, x: &[u8]| -> usize {
+                let x = norm(x);
+                if let Some(i) = ms.iter().position(|m| m.tab == x).or_else(|| ms.iter().position(|m| !addr(&x) && m.agent == x)) {
+                    return i;
+                }
+                if addr(&x) { put(ms, x, b"") } else { put(ms, B::new(), &x) }
+            };
+            for kk in &self.ord {
+                let Some(&j) = self.on.get(kk) else { continue };
+                let lj = self.l(j);
+                let i = if lj.b.is_empty() { named(&mut ms, &lj.a) } else { put(&mut ms, norm(&lj.b), &lj.a) };
+                ms[i].took = true;
+            }
+            for i in 1..=n {
+                let l = self.l(i);
+                if !l.b.is_empty() {
+                    put(&mut ms, norm(&l.b), &l.a);
+                }
+            }
+            for j in 1..=nc {
+                let li = self.l(self.ci[j - 1]);
+                let ag = ax(&li.e);
+                let i = named(&mut ms, if !ag.is_empty() { ag } else { &li.a });
+                if dn(j as i64) { ms[i].done.push(j) } else { ms[i].open.push(j) }
+            }
+            for j in 1..=nm {
+                for gx in awk::split1(&self.l(self.mi[j - 1]).e, b',') {
+                    if !gx.is_empty() {
+                        let i = named(&mut ms, gx);
+                        if !ms[i].meets.contains(&j) {
+                            ms[i].meets.push(j);
+                        }
+                    }
+                }
+            }
+            let nums = |o: &mut B, v: &[usize]| o.extend_from_slice(v.iter().map(|x| x.to_string()).collect::<Vec<_>>().join(", ").as_bytes());
+            s(&mut o, ", \"members\": [");
+            for (i, m) in ms.iter().enumerate() {
+                if i > 0 {
+                    s(&mut o, ", ");
+                }
+                s(&mut o, "{\"tab\": ");
+                qn(&mut o, &m.tab);
+                s(&mut o, ", \"agent\": ");
+                qn(&mut o, &m.agent);
+                s(&mut o, if m.took { ", \"took\": true, \"open\": [" } else { ", \"took\": false, \"open\": [" });
+                nums(&mut o, &m.open);
+                s(&mut o, "], \"done\": [");
+                nums(&mut o, &m.done);
+                s(&mut o, "], \"meets\": [");
+                nums(&mut o, &m.meets);
+                s(&mut o, "]}");
+            }
+            s(&mut o, "]");
             s(&mut o, ", \"goal\": ");
             qn(&mut o, &self.go);
             s(&mut o, ", \"goal_card\": ");
