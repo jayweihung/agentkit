@@ -142,6 +142,10 @@ pub(crate) fn fields(f: &[u8], n: &[u8], conf: &[u8], o: &mut Out) -> R<Option<V
                 o.told(&cat(&[n, b":url"]), &cat(&["Codex 的網址不能用 ${…}：".as_bytes(), n, " 不放進 Codex".as_bytes()]));
                 return Ok(None);
             }
+            if yget(&l, b"headers_helper").iter().any(|x| !x.is_empty()) {
+                o.told(&cat(&[n, b":headers_helper"]), &cat(&["Codex 不能跑 headers_helper：".as_bytes(), n, " 不放進 Codex（Claude Code 照樣有）".as_bytes()]));
+                return Ok(None);
+            }
             v.push((b"url".to_vec(), json_str(&a)));
             said(o);
             let (mut bear, mut lit, mut envh) = (B::new(), Vec::new(), Vec::new());

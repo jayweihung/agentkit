@@ -152,7 +152,10 @@ pub(crate) fn mcp_json(f: &[u8], _name: &[u8], conf: &std::path::Path, out: &mut
             // a port 1-65535 written as a number (04762 is no JSON number, 70000 no port): anything else, none
             let port = yget(&l, b"oauth_port").into_iter().next().and_then(|x| std::str::from_utf8(&x).ok()?.trim().parse::<u16>().ok()).filter(|&p| p > 0);
             let oa = port.map_or(B::new(), |p| cat(&[b",\"oauth\":{\"callbackPort\":", p.to_string().as_bytes(), b"}"]));
-            return Ok(Some(cat(&[b"{\"type\":\"", &t, b"\",\"url\":", &json_str(&a), &map_json(&l, b"headers"), &oa, b"}"])));
+            // (#679) headers_helper: a command Claude runs at each connect, its stdout a JSON object of headers (kit link header
+            // <name> prints the Authorization it keeps refreshed): the token in no file Claude or kit writes, nor in argv
+            let hh = yget(&l, b"headers_helper").into_iter().next().filter(|x| !x.is_empty()).map_or(B::new(), |x| cat(&[b",\"headersHelper\":", &json_str(&home(&x, &env("HOME")))]));
+            return Ok(Some(cat(&[b"{\"type\":\"", &t, b"\",\"url\":", &json_str(&a), &map_json(&l, b"headers"), &hh, &oa, b"}"])));
         }
         b"stdio" => {}
         _ => {

@@ -170,6 +170,9 @@ fn main() {
     if !raw.is_empty() && raw[0] == b"claude-token" {
         std::process::exit(kit_rs::claude_token::main(&raw[1..])); // (#601) claude_token.rs
     }
+    if !raw.is_empty() && raw[0] == b"link" {
+        std::process::exit(kit_rs::link::main(&raw[1..])); // (#679) link.rs
+    }
     if !raw.is_empty() && raw[0] == b"export-self" {
         std::process::exit(kit_rs::export_self::main(&raw[1..])); // export_self.rs
     }

@@ -110,6 +110,89 @@ fn pypi(d: PathBuf) -> u16 {
     port
 }
 
+/// (#679) a site for kit link: it registers the machine key it is sent, checks every signed call with ssh-keygen -Y verify
+/// against it (a call it cannot verify: 401), and answers as the site does (a link pending once, then tokens; refresh r1 -> r2,
+/// r2 revoked). LOG: each call's method, path, "ok", "bad" or "unsigned" (the registration: its proof in its body)
+fn link_site(d: PathBuf, log: std::sync::Arc<std::sync::Mutex<Vec<String>>>) -> u16 {
+    use std::io::{BufRead, BufReader, Read, Write};
+    let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = l.local_addr().unwrap().port();
+    std::fs::create_dir_all(&d).unwrap();
+    std::thread::spawn(move || {
+        let mut polls = 0;
+        for mut s in l.incoming().flatten() {
+            let mut r = BufReader::new(&s);
+            let mut first = String::new();
+            let _ = r.read_line(&mut first);
+            let mut hs = std::collections::HashMap::new();
+            loop {
+                let mut h = String::new();
+                if r.read_line(&mut h).unwrap_or(0) <= 2 {
+                    break;
+                }
+                if let Some((k, v)) = h.split_once(':') {
+                    hs.insert(k.trim().to_ascii_lowercase(), v.trim().to_string());
+                }
+            }
+            let mut body = vec![0u8; hs.get("content-length").and_then(|x| x.parse().ok()).unwrap_or(0)];
+            let _ = r.read_exact(&mut body);
+            let body = String::from_utf8_lossy(&body).to_string();
+            let (m, path) = {
+                let mut w = first.split(' ');
+                (w.next().unwrap_or("").to_string(), w.next().unwrap_or("").to_string())
+            };
+            let field = |k: &str| body.split(&format!("\"{k}\":\"")).nth(1).and_then(|x| x.split('"').next()).unwrap_or("").to_string();
+            let hv = |k: &str| hs.get(k).cloned().unwrap_or_default();
+            // a signed call: the message kit signs, verified with the key registered
+            let ok = hs.contains_key("x-machine-sig") && {
+                let bh: String = kit_rs::sha::sha256(body.as_bytes()).iter().map(|b| format!("{b:02x}")).collect();
+                let msg = format!("{m}\n{path}\n{}\n{}\n{bh}", hv("x-machine-ts"), hv("x-machine-nonce"));
+                let sig = hv("x-machine-sig");
+                let wrapped: String = sig.as_bytes().chunks(70).map(|c| format!("{}\n", String::from_utf8_lossy(c))).collect();
+                std::fs::write(d.join("sig"), format!("-----BEGIN SSH SIGNATURE-----\n{wrapped}-----END SSH SIGNATURE-----\n")).unwrap();
+                let pk = std::fs::read_to_string(d.join("pub")).unwrap_or_default();
+                std::fs::write(d.join("allowed"), format!("{} {}\n", hv("x-machine-id"), pk.trim())).unwrap();
+                let mut c = std::process::Command::new("ssh-keygen");
+                c.args(["-Y", "verify", "-f"]).arg(d.join("allowed")).args(["-I", &hv("x-machine-id"), "-n", "kit-link", "-s"]).arg(d.join("sig"));
+                c.stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
+                c.spawn().ok().is_some_and(|mut ch| {
+                    let _ = ch.stdin.take().unwrap().write_all(msg.as_bytes());
+                    ch.wait().is_ok_and(|x| x.success())
+                })
+            };
+            log.lock().unwrap().push(format!("{m} {path} {}", if ok { "ok" } else if hs.contains_key("x-machine-sig") { "bad" } else { "unsigned" }));
+            let reg = path == "/api/v1/auth/machines";
+            let a = match path.as_str() {
+                "/api/v1/auth/machines" if !d.join("open").exists() => {
+                    std::fs::write(d.join("open"), "").unwrap(); // (the first: jay has not opened the window yet)
+                    r#"{"detail":"站長沒有開放登記"}"#.to_string()
+                }
+                "/api/v1/auth/machines" => {
+                    std::fs::write(d.join("pub"), field("pubkey")).unwrap();
+                    r#"{"reg_id":"r9","approve_url":"https://example.com/links/r9","interval":1}"#.to_string()
+                }
+                _ if !ok => r#"{"error":"bad_signature"}"#.to_string(),
+                "/api/v1/auth/machines/r9" => r#"{"status":"approved","machine_id":"m9"}"#.to_string(),
+                "/api/v1/auth/links" if body == r#"{"scopes":["knowledge:read","classroom:read"]}"# => r#"{"link_id":"l9","device_code":"dc9","interval":1}"#.to_string(),
+                "/api/v1/auth/links/token" => {
+                    polls += 1;
+                    if polls == 1 {
+                        r#"{"error":"authorization_pending"}"#.into()
+                    } else {
+                        r#"{"access_token":"a1","refresh_token":"r1","expires_in":30}"#.into()
+                    }
+                }
+                "/api/v1/auth/links/refresh" if field("refresh_token") == "r1" => r#"{"access_token":"a2","refresh_token":"r2","expires_in":30}"#.to_string(),
+                "/api/v1/auth/links/refresh" => r#"{"detail":{"error":"revoked"}}"#.to_string(),
+                _ => "{}".to_string(),
+            };
+            let code = if reg && a.contains("detail") { "403 Forbidden" } else if ok || reg { "200 OK" } else { "401 Unauthorized" };
+            let _ = write!(s, "HTTP/1.0 {code}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{a}", a.len());
+        }
+    });
+    port
+}
+
 // ---------- Linux, macOS (tests/sh/mcp.sh) ----------
 fn unix(t: &mut Ctx) {
     let (s1, s2, s3, s4) = (s1(), s2(), s3(), s4());
@@ -459,6 +542,60 @@ chmod +x "$3/bin/python"
             && cj2["mcpServers"]["od"]["oauth"]["callbackPort"] == jp("4762"),
         &[&t.read(&cjp), &oe],
     );
+    // (#679) headers_helper: Claude's headersHelper, ${HOME} made this home; Codex cannot run one: left out, said
+    t.w(&my("oh.yaml"), "type: http\nurl: https://o.example.com/mcp\nheaders_helper: ${HOME}/bin/kit link header oh\n");
+    let he = t.kit2(&["add", "mcp", "oh"]).err;
+    let cj3 = jf(&cjp);
+    let ct3 = t.read(&mh.join(".codex/config.toml"));
+    t.check(
+        "Claude: headers_helper gets headersHelper with ${HOME} filled; Codex leaves it out and says so (#679)",
+        cj3["mcpServers"]["oh"]["headersHelper"].s() == format!("{}/bin/kit link header oh", mh.display())
+            && !ct3.contains("mcp_servers.oh")
+            && he.contains("headers_helper"),
+        &[&t.read(&cjp), &ct3, &he],
+    );
+    // (#679) kit link: the machine key registered, every call after signed with it (the site verifies), the link waited
+    // for, the tokens kept 600; header gives the access token, refreshed when near its end; revoked: the file gone, asked again
+    let log = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let lp = link_site(mt.join("site"), log.clone());
+    t.w(&my("lk.yaml"), &format!("type: http\nurl: http://127.0.0.1:{lp}/mcp\nheaders_helper: kit link header lk\nlink_scopes: [knowledge:read, classroom:read]\n"));
+    let lo = t.kit(&["link", "lk"]);
+    let ld = mh.join(".config/agentkit").join("secret").join("link");
+    let tj = t.read(&ld.join("lk.json"));
+    let calls = log.lock().unwrap().join(" | ");
+    t.check(
+        "kit link: registered (refused until jay opens it: said, tried again), every signed call verified, the yaml's scopes asked, pending then the tokens kept (#679)",
+        lo.rc == 0
+            && lo.has("連上了")
+            && lo.has("站長沒有開放登記")
+            && tj.contains("\"access_token\":\"a1\"")
+            && !calls.contains("bad")
+            && calls.starts_with("POST /api/v1/auth/machines unsigned | POST /api/v1/auth/machines unsigned | ")
+            && calls.contains("GET /api/v1/auth/machines/r9 ok")
+            && calls.matches("POST /api/v1/auth/links/token ok").count() == 2,
+        &[&lo, &calls, &tj],
+    );
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let m = |p: &Path| std::fs::metadata(p).map(|x| x.permissions().mode() & 0o777).unwrap_or(0);
+        t.check("kit link: lk.json 600, the machine key 600, its folder 700", (m(&ld.join("lk.json")), m(&ld.join("machine")), m(&ld)) == (0o600, 0o600, 0o700), &[]);
+    }
+    let h1 = t.kit2(&["link", "header", "lk"]);
+    let tj2 = t.read(&ld.join("lk.json"));
+    t.check(
+        "kit link header: near its end, refreshed first (r1 -> a2), the Authorization JSON on stdout alone",
+        h1.rc == 0 && h1.out.trim() == r#"{"Authorization":"Bearer a2"}"# && tj2.contains("\"refresh_token\":\"r2\"") && !h1.err.contains("a2"),
+        &[&h1.out, &h1.err, &tj2],
+    );
+    let h2 = t.kit2(&["link", "header", "lk"]);
+    t.check(
+        "kit link header: revoked: the file gone, nothing on stdout, exit 1, asked again",
+        h2.rc == 1 && h2.out.is_empty() && !ld.join("lk.json").exists() && h2.err.contains("Nook"),
+        &[&h2.out, &h2.err],
+    );
+    let o = t.kit(&["link", "bad/name"]);
+    t.check("kit link: a name not letters, digits, - or _: the usage, exit 2", o.rc == 2, &[&o]);
     let om = jf(&mh.join(".omp/agent/mcp.json"));
     t.check("omp: the same JSON", om["mcpServers"]["web"]["type"].s() == "http" && om["mcpServers"]["web"]["headers"]["Authorization"].s() == "Bearer ${WEB_TOKEN}", &[]);
     let ctp = mh.join(".codex/config.toml");

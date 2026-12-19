@@ -1,0 +1,310 @@
+//! (#679) kit link: a machine's cells reach an http MCP with a token jay grants in his app, not a /mcp login in each cell.
+//! The machine has one key (ed25519 by ssh-keygen; secret/link/machine, 600), registered once at each site (jay approves it on
+//! the site with a Passkey). Every call to the site after is signed with it: ssh-keygen -Y sign, namespace kit-link, over
+//! METHOD, path, time, nonce and the body's sha256, a line each. kit link NAME asks a link for the MCP NAME (the site is its
+//! yaml's url's origin) and waits for jay's yes; the token pair kept in secret/link/NAME.json (600). kit link header NAME is the
+//! MCP's headersHelper (headers_helper: in its yaml): the Authorization header as JSON on stdout, refreshed first when near its
+//! end (a lock: one refresh for every cell at once), a link started in the background when there is none. A token is never in
+//! argv, a log or kit's output elsewhere.
+use crate::sh::{put, B};
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+
+const USE: &str = "用法：kit link <MCP 名字> | header <MCP 名字> | status";
+const NS: &str = "kit-link";
+const API_MACHINES: &str = "/api/v1/auth/machines";
+/// an access token this near its end is refreshed before it is given
+const EARLY: i64 = 60;
+/// how long kit link waits for jay's yes (the site's request lives 10 minutes)
+const WAIT: i64 = 600;
+
+fn now() -> i64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64)
+}
+fn dir() -> PathBuf {
+    crate::Kit::from_env().conf.join("secret").join("link")
+}
+fn say(m: &str) {
+    put(true, format!("kit link: {m}\n").as_bytes());
+}
+/// a JSON value's text: a string without its quotes (one with an escape in it: none, kit's tokens and ids have none)
+fn jv(d: &crate::json::Doc, k: &str) -> Option<String> {
+    let v = String::from_utf8_lossy(&d.get(k.as_bytes(), b"")?).trim().to_string();
+    match v.strip_prefix('"').and_then(|x| x.strip_suffix('"')) {
+        Some(x) if x.contains('\\') => None,
+        Some(x) => Some(x.to_string()),
+        None => (v != "null").then_some(v),
+    }
+}
+/// the error the site gave: error, detail.error or detail
+fn err(d: &crate::json::Doc) -> Option<String> {
+    jv(d, "error").or_else(|| jv(d, "detail.error")).or_else(|| jv(d, "detail").filter(|x| !x.starts_with('{')))
+}
+/// the scopes the MCP NAME's yaml asks (link_scopes: [a, b]); none: refused, the site takes one set only
+fn scopes(name: &str) -> Result<Vec<String>, String> {
+    let f = crate::check::Ck::from_env().find_item(b"mcp", name.as_bytes()).ok().flatten().ok_or(format!("沒有叫 {name} 的 MCP"))?;
+    let (l, _) = crate::sync_mcp::yl(&f);
+    let v: Vec<String> = crate::sync_mcp::yget(&l, b"link_scopes").iter().map(|x| String::from_utf8_lossy(x).trim().to_string()).filter(|x| !x.is_empty()).collect();
+    if v.is_empty() || v.iter().any(|x| !x.bytes().all(|c| c.is_ascii_alphanumeric() || b":_-.".contains(&c))) {
+        return Err(format!("{name} 的 yaml 沒寫 link_scopes（例如 [knowledge:read, classroom:read]）"));
+    }
+    Ok(v)
+}
+/// the site of the MCP NAME: its yaml's url, scheme and host only
+fn site(name: &str) -> Result<String, String> {
+    let f = crate::check::Ck::from_env().find_item(b"mcp", name.as_bytes()).ok().flatten().ok_or(format!("沒有叫 {name} 的 MCP"))?;
+    let (l, _) = crate::sync_mcp::yl(&f);
+    let u = String::from_utf8_lossy(&crate::sync_mcp::yget(&l, b"url").into_iter().next().unwrap_or_default()).to_string();
+    // (http only to this machine itself: a site on it, or the tests')
+    let (sch, rest) = u.split_once("://").ok_or(format!("{name} 的 url 看不出網站"))?;
+    let host = rest.split(['/', '?', '#']).next().unwrap_or("");
+    let local = matches!(host.split(':').next(), Some("127.0.0.1" | "localhost"));
+    if host.is_empty() || host.contains(['@', '$', ' ', '\\', '"']) || !(sch == "https" || sch == "http" && local) {
+        return Err(format!("{name} 的 url 要是 https"));
+    }
+    Ok(format!("{sch}://{host}"))
+}
+fn host(site: &str) -> String {
+    site.split("://").nth(1).unwrap_or(site).replace(':', "_")
+}
+
+/// secret/link, made (700)
+fn mkdir() -> std::io::Result<PathBuf> {
+    let d = dir();
+    std::fs::create_dir_all(&d)?;
+    #[cfg(unix)]
+    std::fs::set_permissions(&d, std::os::unix::fs::PermissionsExt::from_mode(0o700))?;
+    Ok(d)
+}
+/// write F (600 from its making, through a temporary file renamed)
+fn keep(f: &Path, b: &[u8]) -> bool {
+    let t = f.with_extension(format!("{}.tmp", std::process::id()));
+    let _ = std::fs::remove_file(&t);
+    let mut o = std::fs::OpenOptions::new();
+    o.write(true).create_new(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut o, 0o600);
+    let ok = mkdir().is_ok() && o.open(&t).and_then(|mut w| std::io::Write::write_all(&mut w, b)).and_then(|_| std::fs::rename(&t, f)).is_ok();
+    let _ = std::fs::remove_file(&t);
+    ok
+}
+
+/// the machine key, made when there is none
+fn key() -> Result<PathBuf, String> {
+    let k = mkdir().map_err(|e| e.to_string())?.join("machine");
+    if k.is_file() {
+        return Ok(k);
+    }
+    let ok = Command::new("ssh-keygen").args(["-q", "-t", "ed25519", "-N", "", "-C", "kit-link", "-f"]).arg(&k).stdin(Stdio::null()).status().is_ok_and(|s| s.success());
+    ok.then_some(k).ok_or("ssh-keygen 產不出機器金鑰".into())
+}
+
+/// the SSHSIG of MSG with the machine key: its base64 alone (the armor's lines joined)
+fn sign(k: &Path, msg: &[u8]) -> Result<String, String> {
+    let f = mkdir().map_err(|e| e.to_string())?.join(format!("msg.{}", std::process::id()));
+    let sf = f.with_extension(format!("{}.sig", std::process::id())); // (ssh-keygen writes FILE.sig)
+    let ok = std::fs::write(&f, msg).is_ok()
+        && Command::new("ssh-keygen").args(["-q", "-Y", "sign", "-n", NS, "-f"]).arg(k).arg(&f).stdin(Stdio::null()).stdout(Stdio::null()).status().is_ok_and(|s| s.success());
+    let sig = std::fs::read_to_string(&sf).unwrap_or_default();
+    let _ = (std::fs::remove_file(&f), std::fs::remove_file(&sf));
+    let b: String = sig.lines().filter(|l| !l.starts_with("-----")).collect();
+    if !ok || b.is_empty() {
+        return Err("ssh-keygen 簽不了".into());
+    }
+    Ok(b)
+}
+
+/// a call to SITE PATH (POST with BODY, else GET), signed as ID (none: unsigned) : its HTTP code and body. All of it to curl
+/// on its stdin (its config), never argv.
+fn call(site: &str, path: &str, body: Option<&str>, id: Option<&str>) -> Result<(u16, crate::json::Doc), String> {
+    use std::io::Write;
+    let q = |s: &str| s.replace('\\', "\\\\").replace('"', "\\\"");
+    let mut c = format!("url = \"{}{}\"\nheader = \"accept: application/json\"\n", q(site), q(path));
+    if let Some(b) = body {
+        c += &format!("header = \"content-type: application/json\"\ndata = \"{}\"\n", q(b));
+    }
+    if let Some(id) = id {
+        let ts = now().to_string();
+        let nonce = crate::sha::dashed(&crate::sha::sha256(format!("{}.{}.{ts}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos())).as_bytes())[..16]).replace('-', "").to_lowercase();
+        let bh = crate::sha::dashed(&crate::sha::sha256(body.unwrap_or("").as_bytes())).replace('-', "").to_lowercase();
+        let msg = format!("{}\n{path}\n{ts}\n{nonce}\n{bh}", if body.is_some() { "POST" } else { "GET" });
+        let sig = sign(&key()?, msg.as_bytes())?;
+        c += &format!("header = \"X-Machine-Id: {}\"\nheader = \"X-Machine-Ts: {ts}\"\nheader = \"X-Machine-Nonce: {nonce}\"\nheader = \"X-Machine-Sig: {sig}\"\n", q(id));
+    }
+    let mut ch = Command::new("curl").args(["-sS", "--max-time", "20", "-w", "\n%{http_code}", "-K", "-"]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|e| format!("curl 開不起來：{e}"))?;
+    if let Some(mut i) = ch.stdin.take() {
+        let _ = i.write_all(c.as_bytes());
+    }
+    let o = ch.wait_with_output().map_err(|e| e.to_string())?;
+    if !o.status.success() {
+        return Err(String::from_utf8_lossy(&o.stderr).lines().next().unwrap_or("curl 失敗").chars().take(160).collect());
+    }
+    let out = String::from_utf8_lossy(&o.stdout);
+    let (b, code) = out.rsplit_once('\n').unwrap_or(("", &out));
+    let d = crate::json::Doc::parse(if b.trim().is_empty() { b"{}" } else { b.as_bytes() }).map_err(|_| format!("網站回的不是 JSON（HTTP {code}）"))?;
+    Ok((code.trim().parse().unwrap_or(0), d))
+}
+
+/// poll SITE PATH (signed as ID, BODY) every interval until it is no longer pending: the last answer
+fn poll(site: &str, path: &str, body: Option<&str>, id: &str, mut every: i64) -> Result<crate::json::Doc, String> {
+    let end = now() + WAIT;
+    while now() < end {
+        std::thread::sleep(std::time::Duration::from_secs(every.clamp(2, 60) as u64));
+        let (_, d) = call(site, path, body, Some(id))?;
+        match err(&d).or_else(|| jv(&d, "status")).as_deref() {
+            Some("authorization_pending") | Some("pending") => {}
+            Some("slow_down") => every += 5,
+            _ => return Ok(d),
+        }
+    }
+    Err("10 分鐘沒有人按同意".into())
+}
+
+/// the machine's id at SITE: registered (jay's yes on the site) when it has none
+fn machine(site: &str) -> Result<String, String> {
+    let f = dir().join(format!("{}.id", host(site)));
+    if let Some(id) = std::fs::read_to_string(&f).ok().map(|s| s.trim().to_string()).filter(|s| !s.is_empty()) {
+        return Ok(id);
+    }
+    let k = key()?;
+    let pubk = std::fs::read_to_string(k.with_extension("pub")).map_err(|e| e.to_string())?.trim().to_string();
+    let sig = sign(&k, format!("register\n{pubk}").as_bytes())?;
+    let body = format!("{{\"pubkey\":{},\"sig\":{}}}", json(&pubk), json(&sig));
+    let end = now() + WAIT;
+    let (code, d) = loop {
+        let (code, d) = call(site, API_MACHINES, Some(&body), None)?;
+        // (403: jay has not opened the site's window for a new machine (a Passkey, 10 minutes): said, tried again)
+        if code != 403 || now() >= end {
+            break (code, d);
+        }
+        say(&format!("這台的金鑰還不能登記：{}", err(&d).unwrap_or_else(|| "請站長在 Nook 按「允許新機器登記」".into())));
+        std::thread::sleep(std::time::Duration::from_secs(10));
+    };
+    let reg = jv(&d, "reg_id").ok_or(format!("網站不收這台的登記（HTTP {code}）：{}", err(&d).unwrap_or_default()))?;
+    say(&format!("這台的金鑰要登記：到 Nook 按同意（或開 {}）", jv(&d, "approve_url").unwrap_or_default()));
+    let d = poll(site, &format!("{API_MACHINES}/{reg}"), None, &reg, jv(&d, "interval").and_then(|x| x.parse().ok()).unwrap_or(5))?;
+    let id = jv(&d, "machine_id").filter(|_| jv(&d, "status").as_deref() == Some("approved")).ok_or(format!("登記沒成：{}", jv(&d, "status").unwrap_or_default()))?;
+    keep(&f, format!("{id}\n").as_bytes()).then_some(id).ok_or("存不了機器 id".into())
+}
+fn json(s: &str) -> String {
+    String::from_utf8_lossy(&crate::claude::json_str(s.as_bytes())).into_owned()
+}
+
+/// the token pair in D kept as NAME's (its access token's end from expires_in)
+fn store(name: &str, d: &crate::json::Doc) -> Result<String, String> {
+    let (Some(a), Some(r)) = (jv(d, "access_token"), jv(d, "refresh_token")) else {
+        return Err(format!("沒拿到 token：{}", err(d).unwrap_or_default()));
+    };
+    let exp = now() + jv(d, "expires_in").and_then(|x| x.parse::<i64>().ok()).unwrap_or(900);
+    let j = format!("{{\"access_token\":{},\"refresh_token\":{},\"expires_at\":{exp}}}\n", json(&a), json(&r));
+    keep(&dir().join(format!("{name}.json")), j.as_bytes()).then_some(a).ok_or("存不了 token".into())
+}
+
+/// kit link NAME: a link asked and waited for, its tokens kept
+fn link(name: &str) -> Result<(), String> {
+    let (s, sc) = (site(name)?, scopes(name)?);
+    let id = machine(&s)?;
+    let (code, d) = call(&s, "/api/v1/auth/links", Some(&format!("{{\"scopes\":[{}]}}", sc.iter().map(|x| json(x)).collect::<Vec<_>>().join(","))), Some(&id))?;
+    let dc = jv(&d, "device_code").ok_or(format!("網站不收連結請求（HTTP {code}）：{}", err(&d).unwrap_or_default()))?;
+    say(&format!("{name} 要連結：到 Nook 按同意"));
+    let d = poll(&s, "/api/v1/auth/links/token", Some(&format!("{{\"device_code\":{}}}", json(&dc))), &id, jv(&d, "interval").and_then(|x| x.parse().ok()).unwrap_or(5))?;
+    store(name, &d)?;
+    say(&format!("{name} 連上了"));
+    Ok(())
+}
+
+/// NAME's access token, refreshed when near its end; None: no link (a revoked one's file gone)
+fn token(name: &str) -> Result<Option<String>, String> {
+    let f = dir().join(format!("{name}.json"));
+    if !f.is_file() {
+        return Ok(None);
+    }
+    let lk = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(dir().join(format!("{name}.lock"))).map_err(|e| e.to_string())?;
+    lk.lock().map_err(|e| e.to_string())?; // (one refresh for every cell: a second one waits, then reads the new pair)
+    let d = crate::json::Doc::parse(&std::fs::read(&f).map_err(|e| e.to_string())?).map_err(|_| "token 檔壞了".to_string())?;
+    let exp = jv(&d, "expires_at").and_then(|x| x.parse::<i64>().ok()).unwrap_or(0);
+    if exp - now() > EARLY {
+        return Ok(jv(&d, "access_token"));
+    }
+    let s = site(name)?;
+    let id = machine(&s)?;
+    let r = jv(&d, "refresh_token").unwrap_or_default();
+    let (code, nd) = call(&s, "/api/v1/auth/links/refresh", Some(&format!("{{\"refresh_token\":{}}}", json(&r))), Some(&id))?;
+    if jv(&nd, "access_token").is_some() {
+        return store(name, &nd).map(Some);
+    }
+    if matches!(err(&nd).as_deref(), Some("revoked" | "invalid_grant" | "expired_token")) {
+        let _ = std::fs::remove_file(&f); // (jay stopped it in Nook, or its 30 days are up: asked again, from the start)
+        return Ok(None);
+    }
+    Err(format!("換不了 token（HTTP {code}）"))
+}
+
+/// kit link header NAME (the MCP's headersHelper): {"Authorization":"Bearer …"} on stdout; none: a link started in the
+/// background (jay's yes in Nook), and exit 1 so Claude says the MCP could not connect yet
+fn header(name: &str) -> i32 {
+    match token(name) {
+        Ok(Some(t)) => {
+            put(false, format!("{{\"Authorization\":{}}}\n", json(&format!("Bearer {t}"))).as_bytes());
+            0
+        }
+        Ok(None) => {
+            let busy = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(mkdir().unwrap_or_else(|_| dir()).join(format!("{name}.asking"))).map(|f| f.try_lock().is_err()).unwrap_or(true);
+            if !busy {
+                let me = std::env::current_exe().map(|x| x.into_os_string()).unwrap_or_else(|_| "kit".into());
+                let _ = Command::new(me).args(["link", name, "--asking"]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn();
+            }
+            say(&format!("{name} 還沒連結：已送出請求，到 Nook 按同意後重連（/mcp）"));
+            1
+        }
+        Err(e) => {
+            say(&format!("{name}：{e}"));
+            1
+        }
+    }
+}
+
+fn status() -> i32 {
+    let Ok(rd) = std::fs::read_dir(dir()) else {
+        say("這台還沒有連結");
+        return 0;
+    };
+    let mut v: Vec<String> = rd.flatten().filter_map(|e| e.file_name().to_str()?.strip_suffix(".json").map(str::to_string)).collect();
+    v.sort();
+    for n in &v {
+        let d = std::fs::read(dir().join(format!("{n}.json"))).ok().and_then(|b| crate::json::Doc::parse(&b).ok());
+        let left = d.and_then(|d| jv(&d, "expires_at")).and_then(|x| x.parse::<i64>().ok()).map_or(0, |e| e - now());
+        put(false, format!("{n}\t{}\n", if left > 0 { format!("access 還有 {} 分", left / 60) } else { "access 到期，下次用時換".into() }).as_bytes());
+    }
+    if v.is_empty() {
+        say("這台還沒有連結");
+    }
+    0
+}
+
+pub fn main(a: &[B]) -> i32 {
+    let a: Vec<String> = a.iter().map(|x| String::from_utf8_lossy(x).into_owned()).collect();
+    let ok = |n: &str| !n.is_empty() && n.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-' || c == b'_');
+    match a.iter().map(String::as_str).collect::<Vec<_>>()[..] {
+        ["status"] => status(),
+        ["header", n] if ok(n) => header(n),
+        [n] | [n, "--asking"] if ok(n) && n != "header" => {
+            // (--asking: started by header; held so a second cell does not ask again while this one waits)
+            let _hold = (a.len() == 2).then(|| std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(mkdir().unwrap_or_else(|_| dir()).join(format!("{n}.asking"))).ok().filter(|f| f.try_lock().is_ok())).flatten();
+            if a.len() == 2 && _hold.is_none() {
+                return 0;
+            }
+            match link(n) {
+                Ok(()) => 0,
+                Err(e) => {
+                    say(&e);
+                    1
+                }
+            }
+        }
+        _ => {
+            put(true, format!("{USE}\n").as_bytes());
+            2
+        }
+    }
+}
