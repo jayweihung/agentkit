@@ -585,11 +585,15 @@ fn accept(r: &mut Run, id: &[u8]) -> R<()> {
                 r.add(b"take", b"", b"", Some((a, t)), b"")?;
             }
         }
+        // (#678 12/19) waiting for an action of this card that moves too: for its new number, or it never comes (act:585#34)
+        let wo = bb!("act:", o, "#");
+        let nk = |k: &[u8]| x.iter().position(|y| y[0] == k).map(|i| bb!("act:", m, "#", n(i + 1)));
         for [k, a, b, af, ex, wt, eta, ow, tx] in &x {
             c += 1;
             r.add(b"act", tx, &bb!(af, "|", ex), Some((a, b)), b"")?;
             if !wt.is_empty() {
-                r.add(b"wait", wt, &bb!(n(c), "|", eta), Some((b"", b"")), b"")?;
+                let wt = wt.strip_prefix(&wo[..]).and_then(nk).unwrap_or_else(|| wt.clone());
+                r.add(b"wait", &wt, &bb!(n(c), "|", eta), Some((b"", b"")), b"")?;
             }
             w.push((ow.clone(), bb!("#", k, "→#", n(c))));
         }

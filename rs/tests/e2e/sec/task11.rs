@@ -44,7 +44,7 @@ pub fn run(t: &mut Ctx) {
     kt(t, "t1", &["task", "act", "1", "改錯字"]);
     kt(t, "t1", &["task", "act", "1", "1", "done", "--proof", "#3 過"]);
     kt(t, "t1", &["task", "act", "1", "部署", "--agent", "dev", "--wait", "ci:abc1234"]);
-    kt(t, "t1", &["task", "act", "1", "寫說明", "--after", "2"]);
+    kt(t, "t1", &["task", "act", "1", "寫說明", "--after", "2", "--wait", "act:1#2"]);
     t.kit(&["task", "act", "1", "站長自己看"]);
     kt(t, "t1", &["task", "new", "--channel", "ops", "全做完了"]);
     kt(t, "t1", &["task", "act", "2", "做"]);
@@ -134,10 +134,10 @@ pub fn run(t: &mut Ctx) {
 #2 站長驗收通過，收卡了
 記下了你的回答：v2（已告訴 t1）
 記下了你的回答：v3（已告訴 t1）
-#1 修好登入頁的錯字，順便把按鈕顏色和間距都調整成新的設計稿再上線 ops done none | 2:部署:dev::ci:abc1234 3:寫說明:None:2:None 4:站長自己看:None::None
+#1 修好登入頁的錯字，順便把按鈕顏色和間距都調整成新的設計稿再上線 ops done none | 2:部署:dev::ci:abc1234 3:寫說明:None:2:act:1#2 4:站長自己看:None::None
 #2 全做完了 ops done none |\x20
 #3 要改的 ops new none | 1:還在做:dev::None
-#4 #1 的後續：修好登入頁的錯字，順便把按鈕顏色和間距都調整成新的設計稿再上 ops doing none | 1:部署:dev::ci:abc1234 2:寫說明:None:1:None
+#4 #1 的後續：修好登入頁的錯字，順便把按鈕顏色和間距都調整成新的設計稿再上 ops doing none | 1:部署:dev::ci:abc1234 2:寫說明:None:1:act:4#1
 #1 站長驗收通過，這張收了；還沒做完的 2 項搬到 #4
 #2 站長驗收通過，這張收了
 #4 從 #1 搬過來：站長驗收通過 v1，那張收了
@@ -152,7 +152,7 @@ t7 題目 h1『要你做：把金鑰放進去』站長不知道怎麼做：補�
 t7 題目 h6『要你做：沒有格只有名字的題目，字很多很多很多很多很多很多很多很多很多很多很多很多』站長不知道怎麼做：補一個按了就打開的連結或步驟（kit pending add --id h6 … --step/--open），不用他做了就 kit pending done h6
 howto-h6";
     t.check(
-        "#259 驗收 通過: the card done (proof 站長驗收通過 + its id), the open actions not jay's on #4 「#1 的後續：<30 characters>」 (channel, takers, owner, after, wait kept), not for jay, each owner told; no open action: closed; 要改: left; patrol: an old 要你做 with no step, page, link: the tab that asked (an agent: its tab) told once a day, not a new one, one with a link or a step, another label; its mark gone with it",
+        "#259 驗收 通過: the card done (proof 站長驗收通過 + its id), the open actions not jay's on #4 「#1 的後續：<30 characters>」 (channel, takers, owner, after, wait kept; a wait for one moved with it: its new number), not for jay, each owner told; no open action: closed; 要改: left; patrol: an old 要你做 with no step, page, link: the tab that asked (an agent: its tab) told once a day, not a new one, one with a link or a step, another label; its mark gone with it",
         same(&ac1, want),
         &[&ac1],
     );
