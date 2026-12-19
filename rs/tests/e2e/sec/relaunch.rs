@@ -458,6 +458,13 @@ fn run_unix(t: &mut Ctx) {
         t.w(hs.join(format!("get-{n}")), get("idle", dead, "bash", "/x"));
         t.w(hs.join(format!("res-get-{n}")), get("idle", dead + 100000, "claude", "/x"));
     }
+    // f4 (#696): relaunched by the patrol an hour ago (ok), then died with its machine: typed back as f1
+    let (dead, id) = (gone(), "0000000c-1111-2222-3333-444455556666");
+    t.w(&conf.join("tabs/f4/tab.tsv"), format!("tool\tclaude\ndir\t/nonexistent/f4\nsession\t{id}\npid\t{dead}\n"));
+    t.w(&conf.join("relaunch/f4"), format!("{dead}\t1\tagent x 的規則\t{}\t1\tok\t\t\n", now0 + 7800 - 3600));
+    t.w(t.home().join(format!(".claude/projects/-x/{id}.jsonl")), "{}\n{\"type\":\"user\",\"message\":{\"content\":\"go on\"}}\n");
+    t.w(hs.join("get-f4"), get("idle", dead, "bash", "/x"));
+    t.w(hs.join("res-get-f4"), get("idle", dead + 100000, "claude", "/x"));
     // f3: root's (server-root, under sudo): nothing typed, a question for jay, closed once its Claude is in front again
     let dead = gone();
     t.w(&conf.join("tabs/f3/tab.tsv"), format!("agent\tserver-root\ntool\tclaude\npid\t{dead}\n"));
@@ -470,8 +477,8 @@ fn run_unix(t: &mut Ctx) {
     let _ = patrol(t, 8000);
     let p21 = t.kit(&["pending"]);
     t.check(
-        "relaunch: a Claude that ended on its own (its tab at the shell): typed back once; one left with /exit not; not again for the same conversation; root's: nothing typed, a question for jay, closed when it is back (#492)",
-        typed(&l19, "f1") == 1 && typed(&l19, "f2") == 0 && typed(&l20, "f1") == 0 && typed(&l20, "f2") == 0
+        "relaunch: a Claude that ended on its own (its tab at the shell): typed back once, also one the patrol relaunched (ok) an hour before (#696); one left with /exit not; not again for the same conversation; root's: nothing typed, a question for jay, closed when it is back (#492)",
+        typed(&l19, "f1") == 1 && typed(&l19, "f2") == 0 && typed(&l19, "f4") == 1 && typed(&l20, "f1") == 0 && typed(&l20, "f2") == 0
             && !l19.contains("--force f3") && p19.has("hm/f3 的 root Claude 倒了") && !p21.has("hm/f3 的 root Claude 倒了"),
         &[&l19, &l20, &p19, &p21],
     );

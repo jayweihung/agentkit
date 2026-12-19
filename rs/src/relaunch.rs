@@ -611,8 +611,12 @@ fn fallen(sh: &Sh) {
         if key.is_empty() || pid.is_empty() || crate::pending::alive(&pid) || fresh(&lock(sh, &a)) || std::fs::read(&mk).is_ok_and(|x| x.trim_ascii() == key.as_slice()) {
             continue;
         }
+        // (a try of the patrol's within 6 hours that closed its program and may not have brought it back is rescue()'s; one
+        // that came back (ok) and died since, a machine restarted under it (#696 12/19: home's 15 role cells relaunched at
+        // 17:2x, rebooted at 18:56, all left at the shell): this one's)
         let st = load(sh, &a);
-        if st.at > 0 && now - st.at < 6 * HOUR {
+        let rescues = st.res == b"doing" || st.rwhy == TYPED.as_bytes() || (st.res == b"fail" && CLOSED.iter().any(|c| st.rwhy == c.as_bytes()));
+        if st.at > 0 && now - st.at < 6 * HOUR && rescues {
             continue;
         }
         // (root's conversation is not readable here)
