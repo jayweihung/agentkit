@@ -726,4 +726,25 @@ pub fn run(t: &mut Ctx) {
         st.trim_end_matches('\n') == want,
         &[&st],
     );
+
+    // (#703 M2, t1h 12/19 「沒驗的項目沒人接」) say --pass K --unverified "…": each an action for the one waiting review:K, the card
+    // not closed while they are open; --unverified without --pass／--fail: usage, nothing kept
+    fresh(t, &rv);
+    t.w(&rv.join("conf").join("office.conf"), "reviewer=t6\n");
+    let k9 = "13579bdf".repeat(5);
+    as_(t, "KIT_TAB", "t3", &["task", "new", "PR 703"]);
+    as_(t, "KIT_TAB", "t3", &["task", "act", "1", "送審", "--wait", &format!("review:{k9}")]);
+    let u0 = both(t, "t6", &["task", "say", "1", "看過了", "--unverified", "沒跑"]);
+    let u1 = both(t, "t6", &["task", "say", "1", "看過了", "--pass", &k9, "--unverified", "沒在 root 實跑", "--unverified", "沒看 Windows"]);
+    let ua: Vec<String> = file_lines(&rv.join("conf").join("notes").join("tasks").join("1.tsv")).iter().filter(|l| l.split('\t').nth(1) == Some("act")).map(|l| cut(l, &[4, 5, 6])).collect();
+    let ud = as_(t, "KIT_TAB", "t3", &["task", "done", "1", "好了", "--proof", "CI 綠"]);
+    t.check(
+        "say --pass K --unverified: an action each for the one waiting review:K, said; the card not closed with them open; without --pass: usage (#703)",
+        u0.contains("--unverified 要跟 --pass 或 --fail")
+            && u1.contains("記下審查：13579bdf 給過")
+            && u1.contains("沒驗的 2 項記成行動 #2–#3，派給 t3")
+            && ua == ["t3\t送審\t|", "t6\t沒驗（審 13579bdf 時說）：沒在 root 實跑\t|t3", "t6\t沒驗（審 13579bdf 時說）：沒看 Windows\t|t3"]
+            && ud.rc != 0 && !file_lines(&rv.join("conf").join("notes").join("tasks").join("1.tsv")).iter().any(|l| l.split('\t').nth(1) == Some("done")),
+        &[&u0, &u1, &ua.join("\n"), &ud],
+    );
 }

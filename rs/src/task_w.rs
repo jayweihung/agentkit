@@ -541,6 +541,8 @@ pub struct Run<'a> {
     rvsaid: Option<(B, bool)>,
     // (#150 action 31 ②) say --record <[machine:]file>: the review record whose first line is checked against --pass／--fail
     rec: B,
+    // (#703) say --unverified "…" (with --pass／--fail): what the reviewer did not check, an action each for the one who sent it
+    unv: Vec<B>,
     // (#492) say --if-mine: only a card this tab or agent is already on (kit note's bare 「#N」 from another machine)
     mine: bool,
     // (#492) say --if-open: a card already done: nothing written, 「done」 printed (a far tab's kit note: that tab let it go)
@@ -1645,6 +1647,7 @@ impl<'a> Run<'a> {
             ans: B::new(),
             rvsaid: None,
             rec: B::new(),
+            unv: Vec::new(),
             mine: false,
             open: false,
             aft: Vec::new(),
@@ -2748,6 +2751,14 @@ impl<'a> Run<'a> {
                         self.rec = v;
                         continue;
                     }
+                    (b"say", b"--unverified") => {
+                        let v = norm(&arg(&mut it)?);
+                        if v.iter().all(|&c| is_space(c)) || v.len() > 300 || self.unv.len() >= 8 {
+                            return die("usage", "--unverified 接一句沒驗的是什麼（最多 300 bytes、8 項）".into());
+                        }
+                        self.unv.push(v);
+                        continue;
+                    }
                     (b"say", b"--page") => {
                         let v = arg(&mut it)?;
                         self.page_arg(&v)?;
@@ -2881,6 +2892,9 @@ impl<'a> Run<'a> {
                     }
                 }
             }
+        }
+        if su == b"say" && !self.unv.is_empty() && self.rvsaid.is_none() {
+            return die("usage", "--unverified 要跟 --pass 或 --fail <完整 sha> 一起用：審查沒驗的項目，記成送審那格的行動".into());
         }
         if su == b"say" && !self.rec.is_empty() {
             // checked here, on the reviewer's machine where the record is; the cards' machine gets it as a --page (never --record)
@@ -3333,7 +3347,8 @@ impl<'a> Run<'a> {
                 bb!("task:", self.tn, ":", n(self.tt), ":", n(self.data().iter().filter(|&&c| c == b'\n').count()))
             }
         };
-        let rv = if matches!(kx, b"notice" | b"note") || key.ends_with(b":patrol") {
+        let o0 = self.task_open();
+        let mut rv = if matches!(kx, b"notice" | b"note") || key.ends_with(b":patrol") {
             B::new()
         } else if kx == b"hc" {
             self.review_met(&tx, &to.clone(), &[to.clone()])
@@ -3344,6 +3359,13 @@ impl<'a> Run<'a> {
                 None => self.review_met(&tx, &sp, &[self.htab.clone(), self.hagent.clone()]),
             }
         };
+        if let (Some((k, _)), false) = (self.rvsaid.clone(), self.unv.is_empty()) {
+            if rv.starts_with("記下審查：".as_bytes()) {
+                rv.extend_from_slice(&self.unverified_acts(&k, &o0)?);
+            } else {
+                rv.extend_from_slice("\n（沒記成審查，--unverified 的項目也沒記成行動）".as_bytes());
+            }
+        }
         let (mut sent, mut fail, mut tabs, mut fb) = (Vec::<B>::new(), false, Vec::<B>::new(), B::new());
         if !sys {
             let (ch, took) = self.tabs();
@@ -3891,6 +3913,27 @@ impl<'a> Run<'a> {
             m.extend_from_slice("\n（若這是 setup：還要 setup 的審查格在 ~/reviewer 給過，setup-install 才裝）".as_bytes());
         }
         (m, false)
+    }
+    /// (#703 M2, t1h 12/19: 「沒驗的項目沒人接」) a recorded review's --unverified items: an action each for the one who sent K
+    /// (the owner of the action waiting review:K, else the writer of the 審 action naming it); the card is not closed with them open
+    fn unverified_acts(&mut self, k: &[u8], o: &[(i64, B, B, B)]) -> R<B> {
+        let rk = bb!("review:", k);
+        let kl = k.to_ascii_lowercase();
+        let names = |x: &[u8]| x.split(|c| !c.is_ascii_alphanumeric()).any(|w| w.len() >= 7 && w.iter().all(u8::is_ascii_hexdigit) && kl.starts_with(&w.to_ascii_lowercase()));
+        let d = self.data();
+        let by: Vec<(B, B)> = lines(&d).filter_map(|l| {
+            let (f, ok) = fields(l);
+            (ok && f[1] == b"act").then(|| (f[2].to_vec(), f[3].to_vec()))
+        }).collect();
+        let sub = o.iter().find(|x| x.2 == rk && !x.1.is_empty()).map(|x| x.1.clone()).or_else(|| {
+            o.iter().filter(|x| review_ask(&x.3) && names(&x.3)).find_map(|x| by.get((x.0 - 1) as usize).map(|(a, t)| if t.is_empty() { a.clone() } else { t.clone() }))
+        }).unwrap_or_default();
+        let nk = self.count_acts();
+        for u in self.unv.clone() {
+            self.add(b"act", &bb!("沒驗（審 ", &k[..8], " 時說）：", u), &bb!("|", sub), None, b"")?;
+        }
+        let r = if self.unv.len() == 1 { bb!("#", n(nk + 1)) } else { bb!("#", n(nk + 1), "–#", n(nk + self.unv.len() as i64)) };
+        Ok(bb!("\n沒驗的 ", n(self.unv.len() as i64), " 項記成行動 ", r, if sub.is_empty() { B::new() } else { bb!("，派給 ", sub) }, "：做完（或說明為什麼不用）才收得了卡"))
     }
     /// (#275) the file sent for review K (its sent line's <machine>:<path>, this machine's) is not K now: why its 給過 is refused;
     /// none: the same, not kept, another machine's, or gone (nothing to read it by: K itself stands)
