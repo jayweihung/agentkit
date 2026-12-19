@@ -58,7 +58,7 @@ pub fn run(t: &mut Ctx) {
         &[&o],
     );
     // (#731) another machine's tab: its agent from what the patrol saw there (tabs/.far); jay's App and CI: the names jay knows
-    t.w(&x.conf.join("tabs/.far"), "home/t2\tqa\trun\n");
+    t.w(&x.conf.join("tabs").join(".far"), "home/t2\tqa\trun\n");
     at(t, "jay", &["task", "say", "1", "看過"]);
     at(t, "app-ci", &["task", "say", "1", "綠"]);
     let o = tk(t, &["show", "1", "--json"]);
