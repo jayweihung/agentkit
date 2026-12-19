@@ -163,7 +163,14 @@ fn poll(site: &str, path: &str, body: Option<&str>, id: &str, mut every: i64) ->
 /// the machine's id at SITE: registered (jay's yes on the site) when it has none
 fn machine(site: &str) -> Result<String, String> {
     let f = dir().join(format!("{}.id", host(site)));
-    if let Some(id) = std::fs::read_to_string(&f).ok().map(|s| s.trim().to_string()).filter(|s| !s.is_empty()) {
+    let read = || std::fs::read_to_string(&f).ok().map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
+    if let Some(id) = read() {
+        return Ok(id);
+    }
+    // (several links asked at once, one per MCP: one registers, the others wait and read its id)
+    let lk = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(mkdir().map_err(|e| e.to_string())?.join(format!("{}.lock", host(site)))).map_err(|e| e.to_string())?;
+    lk.lock().map_err(|e| e.to_string())?;
+    if let Some(id) = read() {
         return Ok(id);
     }
     let k = key()?;
