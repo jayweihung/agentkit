@@ -294,6 +294,10 @@ impl Kit {
                 c.tab_agent.insert(t, a);
             }
         }
+        // (#731) another machine's tab (win-build/t18): the agent the patrol last saw there (tabs/.far)
+        for (t, a, _) in shh.far() {
+            c.tab_agent.entry(t).or_insert(a);
+        }
         // (#731) the agents named on it: their own channel (merged-away: where it went), its parent, their title
         let (mv, pa) = (sh::chan_moves(&self.conf), crate::office::chan_parents(self));
         let mut ck = crate::check::Ck::from_env();

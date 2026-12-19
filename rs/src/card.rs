@@ -2678,7 +2678,19 @@ impl Card {
                 for x in [&pa, &ch].into_iter().filter(|x| !x.is_empty()) {
                     lb.extend_from_slice(&cat(&[b"#", x, " › ".as_bytes()]));
                 }
-                lb.extend_from_slice(if !ti.is_empty() { &ti } else if !m.agent.is_empty() { &m.agent } else { &m.tab });
+                // (#731) not a cell: jay's App and home's CI by the names jay knows them by
+                let who = |w: &[u8]| m.tab == w || m.tab.ends_with(&cat(&[b"/", w]));
+                lb.extend_from_slice(if !ti.is_empty() {
+                    &ti
+                } else if !m.agent.is_empty() {
+                    &m.agent
+                } else if who(b"jay") {
+                    "站長".as_bytes()
+                } else if who(b"app-ci") {
+                    b"CI"
+                } else {
+                    &m.tab
+                });
                 s(&mut o, ", \"label\": ");
                 q(&mut o, &lb);
                 s(&mut o, if m.took { ", \"took\": true, \"open\": [" } else { ", \"took\": false, \"open\": [" });

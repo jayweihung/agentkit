@@ -57,6 +57,18 @@ pub fn run(t: &mut Ctx) {
             && m.at("2.label").is_s("home/t2"),
         &[&o],
     );
+    // (#731) another machine's tab: its agent from what the patrol saw there (tabs/.far); jay's App and CI: the names jay knows
+    t.w(&x.conf.join("tabs/.far"), "home/t2\tqa\trun\n");
+    at(t, "jay", &["task", "say", "1", "看過"]);
+    at(t, "app-ci", &["task", "say", "1", "綠"]);
+    let o = tk(t, &["show", "1", "--json"]);
+    let m = J::parse(&o.text()).at("members").clone();
+    let lb = |tab: &str| m.arr().iter().find(|v| v.at("tab").is_s(tab)).map(|v| v.at("label").s().to_string()).unwrap_or_default();
+    t.check(
+        "task show --json members: another machine's tab labeled by the agent .far says; jay 站長, app-ci CI",
+        lb("home/t2") == "#nook › #classroom › 測試員" && lb("jay") == "站長" && lb("app-ci") == "CI",
+        &[&o],
+    );
 
     // ---------- verified: none, then the 驗收 question asked, answered 要改, then a second one 通過 closes the card ----------
     let v = |t: &mut Ctx| J::parse(&tk(t, &["show", "1", "--json"]).text()).at("verified").clone();
