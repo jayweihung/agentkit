@@ -24,6 +24,38 @@ const AS_TAB: [(&str, &[&str]); 5] = [
 // cells (refused, every one there showed "kit 不能用")
 const BARE: [&[&str]; 8] = [&["--version"], &["--commit"], &["api"], &["status", "--json"], &["self-update"], &["sync"], &["tab", "list", "--json"], &["office", "metrics", "--raw"]];
 
+/// (#492) the Kit mod's reads of one of this machine's agents (its pane's chips: what it reads, how full, its note): kit list
+/// --json, kit context (no --detail: that starts the agent's tool to ask it) and kit note --pid --json, each flag at most once,
+/// --pid this machine's (hc get of the terminal here gives it), --dir an absolute folder. They only read and print; refused,
+/// every far cell's chip said 出錯了
+fn agent_read(args: &[Vec<u8>]) -> bool {
+    let w = |i: usize| args.get(i).map_or(&b""[..], |a| a.as_slice());
+    let pid_ok = |v: &[u8]| !v.is_empty() && v.len() <= 10 && v.iter().all(u8::is_ascii_digit);
+    if args.len() == 4 && w(0) == b"note" && w(1) == b"--pid" && pid_ok(w(2)) && w(3) == b"--json" {
+        return true;
+    }
+    let rest = match (w(0), w(1)) {
+        (b"list", b"--json") => &args[2..],
+        (b"context", b"--pid") if pid_ok(w(2)) => &args[3..],
+        _ => return false,
+    };
+    let mut seen: Vec<&[u8]> = vec![];
+    rest.len() % 2 == 0
+        && rest.chunks(2).all(|p| {
+            let (f, v) = (p[0].as_slice(), p[1].as_slice());
+            let ok = match f {
+                b"--pid" => w(0) == b"list" && pid_ok(v),
+                b"--tool" => [&b"claude"[..], b"codex", b"omp"].contains(&v),
+                // (C:\… on Windows, / elsewhere; no line break)
+                b"--dir" => (v.starts_with(b"/") || (v.len() > 2 && v[0].is_ascii_alphabetic() && v[1] == b':' && v[2] == b'\\')) && !v.iter().any(|&c| c == b'\n' || c == b'\r' || c == 0),
+                _ => false,
+            };
+            let first = !seen.contains(&f);
+            seen.push(f);
+            ok && first
+        })
+}
+
 /// the steps kit sync runs as kit again (sync_run.rs, addrm.rs, deps.rs, run.rs: parts.run)
 const SYNC_STEPS: [&str; 17] = [
     "sync-fetch", "sync-want", "sync-plan", "sync-tail", "sync-rules", "sync-dir", "sync-compact", "block-plan", "sync-blocks",
@@ -107,6 +139,9 @@ pub fn guard(args: &[Vec<u8>]) -> Result<(), String> {
     if carried.is_some() {
         std::env::set_var("KIT_PEER_RELAY", &peer);
     }
+    if agent_read(args) {
+        return Ok(());
+    }
     let w = |i: usize| args.get(i).map_or("", |a| std::str::from_utf8(a).unwrap_or("\u{fffd}"));
     let bare = BARE.iter().any(|b| b.len() == args.len() && b.iter().enumerate().all(|(i, x)| w(i) == *x)) || (w(0) == "tab" && w(1) == "show")
         // (#659) the Kit mod's status --json --since-hash <its last hash> (kit api 1.67): the same read, unchanged said as {"same": true}
@@ -114,7 +149,7 @@ pub fn guard(args: &[Vec<u8>]) -> Result<(), String> {
     let as_tab = AS_TAB.iter().any(|(c, subs)| w(0) == *c && subs.contains(&w(1)));
     if !bare && !as_tab {
         return Err(format!(
-            "{peer} 叫的 kit 這台不做「kit {}」：別台只能叫任務卡、題目（task、pending）、頻道的 list／show／say／reply、自己 join／leave、office say、office mine（只看）、event ci／scratch／pr／deploy／on、tab list --json／show，和 --version、api、status --json、self-update、不帶參數的 sync",
+            "{peer} 叫的 kit 這台不做「kit {}」：別台只能叫任務卡、題目（task、pending）、頻道的 list／show／say／reply、自己 join／leave、office say、office mine（只看）、event ci／scratch／pr／deploy／on、tab list --json／show、一格的 list --json／context／note --pid --json（只讀），和 --version、api、status --json、self-update、不帶參數的 sync",
             [w(0), w(1)].join(" ").trim()
         ));
     }

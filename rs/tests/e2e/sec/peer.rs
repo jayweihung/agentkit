@@ -1,5 +1,6 @@
 //! HC_PEER (#297): kit run by another machine's core (hc exec sets HC_PEER=<that machine>). It is one of that machine's tabs,
-//! its answers are the terminal's, and no flag runs a command, opens or reads a file here; without HC_PEER nothing changes.
+//! its answers are the terminal's, and no flag runs a command, opens or reads a file here (but an agent's own reads for the Kit
+//! mod's chips); without HC_PEER nothing changes.
 use crate::ctx::{json, Ctx, Val};
 
 pub fn run(t: &mut Ctx) {
@@ -36,6 +37,27 @@ pub fn run(t: &mut Ctx) {
         "HC_PEER: kit api and status --json --since-hash taken without a tab; one more flag after it refused",
         a1.rc == 0 && a1.text().starts_with("1.") && s1.rc == 0 && !s1.has("這台不做") && s2.rc == 1 && s2.has("這台不做"),
         &[&a1, &s1, &s2],
+    );
+    // (#492) the Kit mod's reads of one agent here (its pane's chips): list --json --dir/--pid/--tool, context --pid (not
+    // --detail: it starts the agent's tool), note --pid --json; a flag twice, a relative --dir or a write is still refused
+    let me = "12345".to_string(); // (any digits: only whether it is let through is checked)
+    let dir = t.dir().to_string_lossy().to_string();
+    let r: Vec<_> = [
+        &["list", "--json", "--dir", &dir, "--pid", &me, "--tool", "claude"][..],
+        &["context", "--pid", &me, "--tool", "claude", "--dir", &dir],
+        &["note", "--pid", &me, "--json"],
+        &["context", "--pid", &me, "--detail"],
+        &["list", "--json", "--pid", &me, "--pid", &me],
+        &["list", "--json", "--dir", "rel"],
+        &["note", "x"],
+    ]
+    .iter()
+    .map(|a| t.kit(a))
+    .collect();
+    t.check(
+        "HC_PEER: an agent's list --json/context/note --pid --json taken without a tab; context --detail, a flag twice, a relative --dir, note text refused",
+        r[..3].iter().all(|o| !o.has("這台不做") && !o.has("別台叫的")) && r[3..].iter().all(|o| o.rc == 1 && o.has("這台不做")),
+        &[&r.iter().map(|o| format!("{}: {}", o.rc, o.text())).collect::<Vec<_>>().join("\n")],
     );
     t.env("KIT_TAB", "far1/t3"); // (refused for what they are, not for a tab not said)
     let refused: Vec<_> = [&["approve", "x", "y"][..], &["push"], &["collect", "https://example.com/r"], &["sync", "--all"], &["task", "check-commit", "/etc/hostname"], &["task", "sendcheck"], &["task", "stopcheck", "--hook"], &["task", "list", "--patrol"], &["task", "list", "--autodone"], &["task", "list", "--status"], &["channel", "join", "x", "--agent", "far1/t4"], &["office", "mine", "--clear", "a1"], &["office", "report"], &["office", "say", "--by-owner", "--", "x"], &["event", "review", "abc", "ok"], &["tab", "bind", "t1"]]
