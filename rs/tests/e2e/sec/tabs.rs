@@ -153,6 +153,13 @@ pub fn run(t: &mut Ctx) {
         tb.join("t1/plugins/pa/.claude-plugin/plugin.json").is_file() && line(&tt(t, "t1"), "item\tplugin\tpa\ttab") && line(o.text(), "--plugin-dir") && line(o.text(), &tbs("t1/plugins/pa")) && a3.has("重開"),
         &[&a3, &o],
     );
+    // (#743) the agent's rule also in the tab's own items (added by hand before the role had it): in the prompt once
+    let mut t1 = tt(t, "t1");
+    t1.push_str("item\trule\tra\ttab\n");
+    t.w(&tb.join("t1/tab.tsv"), t1);
+    let o = dry(t, &["open", "claude", "--tab", "t1"]);
+    let pr = t.read(&tb.join("t1/run/prompt.md"));
+    t.check(&format!("{tag}: a rule from the agent and the tab both: once in the prompt"), o.rc == 0 && pr.matches("Rule RA.").count() == 1, &[&o, &pr]);
     // (#385) the agent changed after its tab was made: the next open takes it again, kit add --tab's kept
     t.w(&s.join("rules/rb.md"), "Rule RB.\n");
     t.w(&s.join("agents/rf.md"), "---\nname: rf\ndescription: r\nrules: [ra]\nmcp: [ma]\n---\nYou are rf.\n");

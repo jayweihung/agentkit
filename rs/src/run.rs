@@ -1134,10 +1134,14 @@ fn open_tab(k: &crate::Kit, tool: &str, agent: &[u8], id: &[u8], rest: &[B]) -> 
     // tab_load: what the tab has and no layer below has (such a skill waits in hidden/)
     let mut l = L::default();
     let _ = std::fs::create_dir_all(p(&cat(&[&t, b"/.claude/skills"])));
+    let mut seen: Vec<(B, B)> = Vec::new();
     for (kd, n, _) in tab_items(&t) {
-        if kd.is_empty() || n.is_empty() {
+        // (#743) the same item from the agent and added to the tab too (kit add --tab before the role had it): once,
+        // or its rule is in the prompt twice
+        if kd.is_empty() || n.is_empty() || seen.contains(&(kd.clone(), n.clone())) {
             continue;
         }
+        seen.push((kd.clone(), n.clone()));
         if bad_name(&n) {
             return bad_name_die(&n);
         }
