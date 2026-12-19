@@ -1297,7 +1297,10 @@ fn held_stuck(r: &mut Run, ls: &[u8]) -> i32 {
         let f: Vec<&[u8]> = l.split(|&c| c == US).collect();
         let t = fd(&f, 0);
         // (every machine's: this patrol is the cards' machine's, --here skips it)
-        if t.is_empty() || fd(&f, 2) != b"live" || fd(&f, 3) != b"working" {
+        // (done or idle with messages held: hc should have let them in; held anyway: it cannot type there, home/t2 under
+        // root-claude attach 12/19, 35 held 9 hours)
+        let working = fd(&f, 3) == b"working";
+        if t.is_empty() || fd(&f, 2) != b"live" || !working && !matches!(fd(&f, 3), b"done" | b"idle") {
             continue;
         }
         let (ok, g, _) = r.sh.hc(&[b"get", t, b"--json"]);
@@ -1311,7 +1314,7 @@ fn held_stuck(r: &mut Run, ls: &[u8]) -> i32 {
         // attach, said working 6 hours with no msg, its messages held 8; a turn that long is stuck too)
         let shell = index_of(&msg, b"still running").is_some();
         let busy = if digits(&sms) { r.sh.now() - n10(&sms) / 1000 } else { 0 };
-        if !digits(&old) || n10(&old) < min * 60 || !shell && busy < 2 * min * 60 {
+        if !digits(&old) || n10(&old) < min * 60 || working && !shell && busy < 2 * min * 60 {
             continue;
         }
         let a = if m.is_empty() || t.contains(&b'/') { t.to_vec() } else { bb!(m, "/", t) };
@@ -1323,7 +1326,13 @@ fn held_stuck(r: &mut Run, ls: &[u8]) -> i32 {
         }
         // (a start time, not how many or how long: the question is asked once and those would go stale)
         let since = crate::sh::date_at(r.sh.now() - n10(&old), "+%H:%M").map(|v| v.into_bytes()).unwrap_or_default();
-        let why: &[u8] = if shell { " 停在輸入框，但它還有 shell 在跑，Herdr 當它在忙".as_bytes() } else { " 一直報在忙".as_bytes() };
+        let why: &[u8] = if shell {
+            " 停在輸入框，但它還有 shell 在跑，Herdr 當它在忙".as_bytes()
+        } else if working {
+            " 一直報在忙".as_bytes()
+        } else {
+            " 停在輸入框，Herdr 卻打不進去".as_bytes()
+        };
         let Some(q) = fits(vec![bb!("要你打一句：", a, why, "，別格的訊息從 ", since, " 起送不進去"), bb!("要你打一句：", a, " 的訊息從 ", since, " 起送不進去"), bb!("要你打一句：", a, " 收不到訊息")]) else { continue };
         let w = fd(&f, 5);
         let open = if w.is_empty() { bb!("在任一個終端機貼上 hc attach ", a, "，接到那一格") } else { bb!("在 Herdr 點開「", w, "」那一格（", a, "）") };
