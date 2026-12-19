@@ -5062,8 +5062,41 @@ impl<'a> Run<'a> {
             if !self.split.is_empty() {
                 self.say(self.split.clone());
             }
+            if !self.flag("priv") {
+                for l in self.like_lessons(&tx) {
+                    self.say(l);
+                }
+            }
         }
         Ok(())
+    }
+    /// Done cards whose title is like TITLE, and what they said to do next time (#492 action 314: #720 was "it happened
+    /// before" and looked for from scratch): at most 2 lines. Alike: half of TITLE's words (CJK pairs, latin words; not in
+    /// brackets) in theirs, 3 at least. A sign-off said on 3 cards or more (站長驗收通過, 內部卡做完自動收) is no lesson.
+    fn like_lessons(&self, tx: &[u8]) -> Vec<B> {
+        let g = title_words(tx);
+        if g.len() < 3 {
+            return Vec::new();
+        }
+        let cards: Vec<Card> = crate::Kit::from_env().task_files().iter().map(|(id, d)| Card::from_bytes(id, d)).collect();
+        let mut said: std::collections::HashMap<&[u8], usize> = std::collections::HashMap::new();
+        for c in &cards {
+            *said.entry(c.lesson()).or_default() += 1;
+        }
+        let mut v: Vec<(usize, i64, B)> = Vec::new();
+        for c in &cards {
+            let (ti, _) = c.title_done();
+            let ls = c.lesson();
+            if c.private() || c.id == self.tn || String::from_utf8_lossy(ls).chars().count() < 6 || said[ls] >= 3 {
+                continue;
+            }
+            let s = title_words(ti).intersection(&g).count();
+            if s >= 3 && s * 2 >= g.len() {
+                v.push((s, n10(&c.id), bb!("  以前類似的卡 #", c.id, "（", office_cut(ti, 60), "）下次怎麼改：", ls)));
+            }
+        }
+        v.sort_by(|a, b| b.0.cmp(&a.0).then(b.1.cmp(&a.1)));
+        v.into_iter().take(2).map(|x| x.2).collect()
     }
     /// task_make TITLE CHANNEL : TN TF, a new card and its new line (the next number, taken with O_EXCL as set -C does, the next
     /// one when another took it)
@@ -6119,6 +6152,37 @@ fn sha_hit(x: &[u8], w: &[u8]) -> bool {
     } else {
         x.starts_with(w) || w.starts_with(x)
     }
+}
+/// like_lessons' words of a title: each pair of CJK characters side by side, and each latin word (2 letters or more,
+/// lowercase); nothing in brackets (dates, quotes)
+fn title_words(t: &[u8]) -> std::collections::HashSet<String> {
+    let mut o = std::collections::HashSet::new();
+    let (mut run, mut word, mut deep) = (Vec::<char>::new(), String::new(), 0u32);
+    for c in String::from_utf8_lossy(t).chars().chain([' ']) {
+        match c {
+            '（' | '(' | '「' | '『' => deep += 1,
+            '）' | ')' | '」' | '』' => deep = deep.saturating_sub(1),
+            _ => {}
+        }
+        let han = deep == 0 && ('\u{4e00}'..='\u{9fff}').contains(&c);
+        let latin = deep == 0 && (c.is_ascii_alphanumeric() || (!word.is_empty() && "_.-".contains(c)));
+        if !han {
+            o.extend(run.windows(2).map(|w| w.iter().collect::<String>()));
+            run.clear();
+        }
+        if !latin {
+            if word.chars().count() >= 2 {
+                o.insert(word.to_lowercase());
+            }
+            word.clear();
+        }
+        if han {
+            run.push(c);
+        } else if latin {
+            word.push(c);
+        }
+    }
+    o
 }
 /// (#275) the part of K to say 「… 給過」 with: a whole sha (a file's sha256, a commit's) its first 16 (sha_hit), an old short one its first 8
 fn say_cut(k: &[u8]) -> &[u8] {

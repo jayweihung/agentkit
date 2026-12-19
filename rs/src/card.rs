@@ -1623,6 +1623,10 @@ impl Card {
     pub fn title_done(&self) -> (&[u8], bool) {
         (&self.ti, self.st == b"done")
     }
+    /// kit task done N "下次怎麼改": what it said, on a done card
+    pub fn lesson(&self) -> &[u8] {
+        if self.st == b"done" { &self.ls } else { b"" }
+    }
 
     /// TASK_AWK's chan (kit channel list): its channel and state, done cards too; a card with no new line: none.
     pub fn chan(&self) -> Option<(&[u8], &[u8])> {
