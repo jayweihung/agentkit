@@ -49,13 +49,14 @@ pub fn run(t: &mut Ctx) {
         &["context", "--pid", &me, "--detail"],
         &["list", "--json", "--pid", &me, "--pid", &me],
         &["list", "--json", "--dir", "rel"],
+        &["list", "--json", "--dir", "/no/such/folder"],
         &["note", "x"],
     ]
     .iter()
     .map(|a| t.kit(a))
     .collect();
     t.check(
-        "HC_PEER: an agent's list --json/context/note --pid --json taken without a tab; context --detail, a flag twice, a relative --dir, note text refused",
+        "HC_PEER: an agent's list --json/context/note --pid --json taken without a tab; context --detail, a flag twice, a relative or missing --dir, note text refused",
         r[..3].iter().all(|o| !o.has("這台不做") && !o.has("別台叫的")) && r[3..].iter().all(|o| o.rc == 1 && o.has("這台不做")),
         &[&r.iter().map(|o| format!("{}: {}", o.rc, o.text())).collect::<Vec<_>>().join("\n")],
     );

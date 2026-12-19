@@ -26,7 +26,8 @@ const BARE: [&[&str]; 8] = [&["--version"], &["--commit"], &["api"], &["status",
 
 /// (#492) the Kit mod's reads of one of this machine's agents (its pane's chips: what it reads, how full, its note): kit list
 /// --json, kit context (no --detail: that starts the agent's tool to ask it) and kit note --pid --json, each flag at most once,
-/// --pid this machine's (hc get of the terminal here gives it), --dir an absolute folder. They only read and print; refused,
+/// --pid this machine's (hc get of the terminal here gives it), --dir an absolute folder that is there (list keeps no cache
+/// for it: list.rs far). They only read and print; refused,
 /// every far cell's chip said 出錯了
 fn agent_read(args: &[Vec<u8>]) -> bool {
     let w = |i: usize| args.get(i).map_or(&b""[..], |a| a.as_slice());
@@ -47,7 +48,8 @@ fn agent_read(args: &[Vec<u8>]) -> bool {
                 b"--pid" => w(0) == b"list" && pid_ok(v),
                 b"--tool" => [&b"claude"[..], b"codex", b"omp"].contains(&v),
                 // (C:\… on Windows, / elsewhere; no line break)
-                b"--dir" => (v.starts_with(b"/") || (v.len() > 2 && v[0].is_ascii_alphabetic() && v[1] == b':' && v[2] == b'\\')) && !v.iter().any(|&c| c == b'\n' || c == b'\r' || c == 0),
+                // (t10v on bdea87e: a folder that is there, not any path)
+                b"--dir" => std::path::Path::new(&*String::from_utf8_lossy(v)).is_dir() && (v.starts_with(b"/") || (v.len() > 2 && v[0].is_ascii_alphabetic() && v[1] == b':' && v[2] == b'\\')) && !v.iter().any(|&c| c == b'\n' || c == b'\r' || c == 0),
                 _ => false,
             };
             let first = !seen.contains(&f);

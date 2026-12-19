@@ -245,11 +245,20 @@ pub fn main(a: &[B]) -> i32 {
     0
 }
 
+/// (#492, t10v on bdea87e) asked by another machine (HC_PEER: peer.rs let an agent's read through): worked out and not kept, no
+/// lock either; its --dir is a key it could change for ever, a cache file each
+fn far() -> bool {
+    std::env::var_os("HC_PEER").is_some_and(|v| !v.is_empty())
+}
+
 /// list_cached's miss: the one another kit is working out waited for (its lock, cache/list-<key>.json.lock: 5 minutes at
 /// most, or till its kit is gone), else cmd_list_json worked out here (list_json.rs) and kept with what it read (.watch);
 /// Err: kit's exit
 fn miss(k: &crate::Kit, here: &[B; 3]) -> Result<B, i32> {
     let f = cache_file(&k.conf, here);
+    if far() {
+        return work_out(k, &f, here);
+    }
     let _ = std::fs::create_dir_all(k.conf.join("cache"));
     let lock = PathBuf::from(format!("{}.lock", f.display()));
     let mut a = 0;
@@ -289,7 +298,7 @@ fn miss(k: &crate::Kit, here: &[B; 3]) -> Result<B, i32> {
 fn work_out(k: &crate::Kit, f: &Path, here: &[B; 3]) -> Result<B, i32> {
     let t = PathBuf::from(format!("{}.{}", f.display(), std::process::id()));
     let at = PathBuf::from(format!("{}.at", t.display()));
-    let keep = std::fs::write(&at, b"").is_ok();
+    let keep = !far() && std::fs::write(&at, b"").is_ok();
     let mut ck = crate::check::Ck::from_env();
     let Some(o) = crate::list_json::work(&mut ck, k.now as i64 * 1000, here) else {
         let _ = std::fs::remove_file(&at);

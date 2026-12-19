@@ -218,6 +218,26 @@ fn unix(t: &mut Ctx) {
             &[&o, &(took as usize)],
         );
     }
+    // (#492, t10v on bdea87e) another machine's kit list (HC_PEER, a far agent's chip): answered, nothing kept, here's kept
+    // (its --dir could be any folder there, a cache file each)
+    let cd = home.join(".config/agentkit/cache");
+    let lists = || std::fs::read_dir(&cd).into_iter().flatten().flatten().filter(|e| e.file_name().to_string_lossy().starts_with("list-")).count();
+    for e in std::fs::read_dir(&cd).into_iter().flatten().flatten() {
+        if e.file_name().to_string_lossy().starts_with("list-") {
+            let _ = std::fs::remove_file(e.path());
+        }
+    }
+    let far_dir = d.to_string_lossy().to_string();
+    t.env("HC_PEER", "far1");
+    let o = t.kit_out(&["list", "--json", "--dir", &far_dir]);
+    t.unenv("HC_PEER");
+    let n_far = lists();
+    let o2 = t.kit_out(&["list", "--json", "--dir", &far_dir]);
+    t.check(
+        "list --json from another machine (HC_PEER): answered, no cache/list-* kept; the same from here keeps one",
+        o.rc == 0 && o.has("\"items\"") && n_far == 0 && o2.rc == 0 && lists() > 0,
+        &[&o, &n_far, &o2],
+    );
     let o = t.kit(&["list", "--bad"]);
     t.check("list with a wrong option: usage", o.rc != 0 && o.has("kit list [--json"), &[&o]);
     // changed: what kit push would send, per source (files) and per item (a skill: any file in its folder)
