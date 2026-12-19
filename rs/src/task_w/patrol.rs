@@ -464,6 +464,19 @@ fn ask_card_done(r: &Run, k: &crate::Kit) {
     }
 }
 
+/// (#693 action 41) a question on jay's list unanswered for 7 days (KIT_ASK_OLD, seconds), with no --default to answer it: its
+/// cell told once a week (key: the question and the week), all of its in one notice, to keep, cut to one step or take it off
+/// (12/19 23:48: 30 on his list, most 6 to 9 days old, some asking him to paste a command)
+fn ask_old(r: &Run) {
+    let (now, age, wk) = (r.sh.now() as f64, num_env("KIT_ASK_OLD", 7 * 86400) as f64, n(r.sh.now() / (7 * 86400)));
+    let v: Vec<(B, B, (B, B))> = crate::pending::read_all(&r.pd)
+        .into_iter()
+        .filter(|p| p.def.is_empty() && !p.fyi && now - awk::num(&p.at) >= age && (!p.agent.is_empty() || !p.tab.is_empty()))
+        .map(|p| (bb!(p.id, ":", wk), p.id.clone(), (p.agent, p.tab)))
+        .collect();
+    tell_once(r, "ask-old", v, "巡邏：你掛給站長的這幾題 7 天以上沒人按：", "。還要的話看能不能改成一個連結或一個按鈕（kit pending add --replaces），不用了 kit pending done <題>；一週提醒一次");
+}
+
 /// (#371) a card many work on (more than 3 on it, or 8 actions) with no page: its taker told once a day to pin a design on it
 fn no_design(r: &Run, v: Vec<(B, (B, B))>) {
     let day = n(r.sh.now() / 86400);
@@ -856,6 +869,7 @@ pub fn patrol_main(args: &[B]) -> i32 {
         ask_card_done(&r, &k);
         no_design(&r, k.no_design());
         act_stale(&r, &k);
+        ask_old(&r);
     }
     if json {
         let mut js = B::new();

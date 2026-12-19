@@ -995,6 +995,23 @@ pub fn run(t: &mut Ctx) {
         !sc.is_empty() && st(&z1).len() == 1 && st(&z1)[0].contains(&format!("#{sc} 行動 1")) && !st(&z1)[0].contains(&format!("#{sc} 行動 2")) && st(&z1)[0].contains("drop --why") && st(&z2).is_empty(),
         &[&sn, &p1, &z1, &p2, &z2],
     );
+    // (#693 action 41) a question on jay's list 7 days old (here 0 s), no --default: its cell told once a week; one with a
+    // --default (it answers itself): not
+    let o1 = kt(t, "t3", &["pending", "add", "要你決定：放很久的題", "--id", "old693a", "--task", &sc, "--choice", "好", "--choice", "不要"]);
+    let o2 = kt(t, "t3", &["pending", "add", "要你決定：會自己答的題", "--id", "old693b", "--task", &sc, "--choice", "好", "--choice", "不要", "--default", "好"]);
+    sends(t);
+    t.env("KIT_ASK_OLD", "0");
+    let p3 = t.kit(&["office", "patrol"]);
+    let z3 = sends(t);
+    let p4 = t.kit(&["office", "patrol"]);
+    let z4 = sends(t);
+    t.unenv("KIT_ASK_OLD");
+    let ol = |s: &str| s.lines().filter(|l| l.contains(" t3 ") && l.contains("7 天以上沒人按")).map(String::from).collect::<Vec<_>>();
+    t.check(
+        "#693 action 41: a question 7 days unanswered, no --default: its cell told once a week (cut to one step or take it off); one with a --default: not",
+        o1.rc == 0 && o2.rc == 0 && ol(&z3).len() == 1 && ol(&z3)[0].contains("old693a") && !ol(&z3)[0].contains("old693b") && ol(&z3)[0].contains("kit pending done") && ol(&z4).is_empty(),
+        &[&o1, &o2, &p3, &z3, &p4, &z4],
+    );
     back(t, &x);
 
     // ---------- #365 action 11: an event no action waits for, its PR or commit named in an action not done: that card, no new one ----------
