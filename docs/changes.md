@@ -5,7 +5,7 @@
 **每台跑 agent 的電腦或主機都要更新**（例如連到的 Linux），不然那台的 agent 用不到新功能。
 
 ## 下一版
-- 新指令 `kit link <MCP>`：這台的格用站長在 App 按同意給的 token 連 http 的 MCP，不用每格開 /mcp 登入。這台產一把機器金鑰（登記一次，站長在網站或 App 用 Passkey 核准），之後每個請求都用它簽（ssh-keygen -Y sign，namespace kit-link）；token 存在 secret/link（600），不進 argv、log。MCP 的 yaml 寫 `headers_helper: kit link header <名字>` 和 `link_scopes: [...]`：Claude 連線時跑它拿 Authorization，快到期先換，被中止或過期就重新送請求。Codex 不能跑 headers_helper，這種 MCP 不放進 Codex。`kit link status` 列這台的連結（不印 token）。
+- 新指令 `kit link <MCP>`：這台的格用站長在 App 按同意給的 token 連 http 的 MCP，不用每格開 /mcp 登入。這台產一把機器金鑰（登記一次，站長在網站或 App 用 Passkey 核准），之後每個請求都用它簽（ssh-keygen -Y sign，namespace kit-link）；token 存在 secret/link（600），不進 argv、log。MCP 的 yaml 寫 `headers_helper: kit link header <名字>` 和 `link_scopes: [...]`：Claude 連線時跑它拿 Authorization，快到期先換；過期（30 天）就自動重新送請求，被站長中止的不自動重問（留 `<名字>.stopped`，要再連手動跑 `kit link <名字>`）。Codex 不能跑 headers_helper，這種 MCP 不放進 Codex。`kit link status` 列這台的連結（不印 token）。
 - 巡邏：一格的訊息被扣住超過一小時，就算它沒說有 shell 在跑，只要連續報在忙兩小時以上，也會掛題請站長到那一格打一句（root 的格用 root-claude attach 開時狀態不帶這句，題目被收掉、它 6 小時沒收到訊息）。
 
 - **巡邏已經請站長到某格打一句時，別的題不再叫他去同一格（#492）**：格的訊息被扣住，巡邏會自動掛「要你打一句：<格>」；以前別格不知道，又掛一題請站長去同一格打「看卡」，他要按兩題。現在 `kit pending add` 看到請他到同一格打字的題（有 `--by-hand`；要簽章的、驗收題不算），就不掛，說明要它做的寫成卡上的行動，它醒了就會看到。

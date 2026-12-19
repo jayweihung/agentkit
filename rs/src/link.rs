@@ -173,12 +173,15 @@ fn machine(site: &str) -> Result<String, String> {
     let end = now() + WAIT;
     let (code, d) = loop {
         let (code, d) = call(site, API_MACHINES, Some(&body), None)?;
-        // (403: jay has not opened the site's window for a new machine (a Passkey, 10 minutes): said, tried again)
-        if code != 403 || now() >= end {
+        // (403: jay has not opened the site's window for a new machine (a Passkey, 10 minutes); 429: its limit, 5 a minute:
+        // said, tried again)
+        if !matches!(code, 403 | 429) || now() >= end {
             break (code, d);
         }
-        say(&format!("這台的金鑰還不能登記：{}", err(&d).unwrap_or_else(|| "請站長在 Nook 按「允許新機器登記」".into())));
-        std::thread::sleep(std::time::Duration::from_secs(10));
+        if code == 403 {
+            say(&format!("這台的金鑰還不能登記：{}", err(&d).unwrap_or_else(|| "請站長在 Nook 按「允許新機器登記」".into())));
+        }
+        std::thread::sleep(std::time::Duration::from_secs(20)); // (the site takes 5 a minute)
     };
     let reg = jv(&d, "reg_id").ok_or(format!("網站不收這台的登記（HTTP {code}）：{}", err(&d).unwrap_or_default()))?;
     say(&format!("這台的金鑰要登記：到 Nook 按同意（或開 {}）", jv(&d, "approve_url").unwrap_or_default()));
@@ -209,13 +212,25 @@ fn link(name: &str) -> Result<(), String> {
     say(&format!("{name} 要連結：到 Nook 按同意"));
     let d = poll(&s, "/api/v1/auth/links/token", Some(&format!("{{\"device_code\":{}}}", json(&dc))), &id, jv(&d, "interval").and_then(|x| x.parse().ok()).unwrap_or(5))?;
     store(name, &d)?;
+    let _ = std::fs::remove_file(stopped(name)); // (asked by hand after jay stopped it: going again)
     say(&format!("{name} 連上了"));
     Ok(())
 }
 
-/// NAME's access token, refreshed when near its end; None: no link (a revoked one's file gone)
+/// NAME.stopped: jay stopped the link in Nook; none asked again by itself (a tired yes would undo his stop), only kit link NAME
+fn stopped(name: &str) -> PathBuf {
+    dir().join(format!("{name}.stopped"))
+}
+fn stopped_say(name: &str) -> String {
+    format!("{name} 已被站長中止，要再連請手動跑 kit link {name}")
+}
+
+/// NAME's access token, refreshed when near its end; None: no link (none yet, or its 30 days up: asked again); stopped: Err
 fn token(name: &str) -> Result<Option<String>, String> {
     let f = dir().join(format!("{name}.json"));
+    if stopped(name).is_file() {
+        return Err(stopped_say(name));
+    }
     if !f.is_file() {
         return Ok(None);
     }
@@ -233,9 +248,17 @@ fn token(name: &str) -> Result<Option<String>, String> {
     if jv(&nd, "access_token").is_some() {
         return store(name, &nd).map(Some);
     }
-    if matches!(err(&nd).as_deref(), Some("revoked" | "invalid_grant" | "expired_token")) {
-        let _ = std::fs::remove_file(&f); // (jay stopped it in Nook, or its 30 days are up: asked again, from the start)
-        return Ok(None);
+    match err(&nd).as_deref() {
+        Some("revoked") => {
+            let _ = keep(&stopped(name), format!("{}\n", now()).as_bytes());
+            let _ = std::fs::remove_file(&f);
+            return Err(stopped_say(name));
+        }
+        Some("invalid_grant" | "expired_token") => {
+            let _ = std::fs::remove_file(&f); // (its 30 days are up: asked again, from the start)
+            return Ok(None);
+        }
+        _ => {}
     }
     Err(format!("換不了 token（HTTP {code}）"))
 }
@@ -291,7 +314,7 @@ pub fn main(a: &[B]) -> i32 {
         [n] | [n, "--asking"] if ok(n) && n != "header" => {
             // (--asking: started by header; held so a second cell does not ask again while this one waits)
             let _hold = (a.len() == 2).then(|| std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(mkdir().unwrap_or_else(|_| dir()).join(format!("{n}.asking"))).ok().filter(|f| f.try_lock().is_ok())).flatten();
-            if a.len() == 2 && _hold.is_none() {
+            if a.len() == 2 && (_hold.is_none() || stopped(n).is_file()) {
                 return 0;
             }
             match link(n) {

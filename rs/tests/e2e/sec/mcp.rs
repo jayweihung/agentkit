@@ -589,10 +589,14 @@ chmod +x "$3/bin/python"
         &[&h1.out, &h1.err, &tj2],
     );
     let h2 = t.kit2(&["link", "header", "lk"]);
+    let h3 = t.kit2(&["link", "header", "lk"]);
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    let asks = log.lock().unwrap().iter().filter(|x| x.starts_with("POST /api/v1/auth/links ")).count();
     t.check(
-        "kit link header: revoked: the file gone, nothing on stdout, exit 1, asked again",
-        h2.rc == 1 && h2.out.is_empty() && !ld.join("lk.json").exists() && h2.err.contains("Nook"),
-        &[&h2.out, &h2.err],
+        "kit link header: revoked (jay stopped it): the pair gone, lk.stopped, nothing on stdout, exit 1, not asked again by itself (t10v: a tired yes would undo it), kit link lk by hand said",
+        h2.rc == 1 && h2.out.is_empty() && !ld.join("lk.json").exists() && ld.join("lk.stopped").exists() && h2.err.contains("kit link lk")
+            && h3.rc == 1 && h3.out.is_empty() && h3.err.contains("中止") && asks == 1,
+        &[&h2.out, &h2.err, &h3.err, &asks.to_string()],
     );
     let o = t.kit(&["link", "bad/name"]);
     t.check("kit link: a name not letters, digits, - or _: the usage, exit 2", o.rc == 2, &[&o]);
