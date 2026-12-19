@@ -173,11 +173,12 @@ fn machine(site: &str) -> Result<(String, bool), String> {
     // (several links asked at once, one per MCP: one registers, the others wait and read its id)
     let lk = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(mkdir().map_err(|e| e.to_string())?.join(format!("{}.lock", host(site)))).map_err(|e| e.to_string())?;
     lk.lock().map_err(|e| e.to_string())?;
-    if let Some(id) = read(&f) {
-        return Ok((id, true));
-    }
+    // (.reg before .id: approved() keeps .id then drops .reg without this lock, so .reg gone means .id is there)
     if let Some(reg) = read(&rf) {
         return Ok((reg, false));
+    }
+    if let Some(id) = read(&f) {
+        return Ok((id, true));
     }
     let k = key()?;
     let pubk = std::fs::read_to_string(k.with_extension("pub")).map_err(|e| e.to_string())?.trim().to_string();
@@ -288,7 +289,8 @@ fn token(name: &str) -> Result<Option<String>, String> {
         return Ok(jv(&d, "access_token"));
     }
     let s = site(name)?;
-    let (id, _) = machine(&s)?;
+    // (only an approved machine refreshes: registering here would ask jay again for a pair it cannot renew)
+    let id = std::fs::read_to_string(dir().join(format!("{}.id", host(&s)))).ok().map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).ok_or(format!("這台的機器號（{}.id）不見了，換不了 token：請把它找回來", host(&s)))?;
     let r = jv(&d, "refresh_token").unwrap_or_default();
     let (code, nd) = call(&s, "/api/v1/auth/links/refresh", Some(&format!("{{\"refresh_token\":{}}}", json(&r))), Some(&id))?;
     if jv(&nd, "access_token").is_some() {
