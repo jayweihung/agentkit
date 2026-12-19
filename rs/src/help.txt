@@ -43,6 +43,7 @@ kit - 管理 AI 寫程式工具的 rule、skill、MCP 和 agent
                                     --sign：錢、金鑰、下單這種，要你按指紋簽（手機或 Mac）才算數；--fyi：看就好，不用你決定
                                     --say：你要打的那一句，一字不差（--in：到哪一格打）；--blocking：卡住上線，列在最前面
                                     --page：說明頁或設計稿的檔案（字裡寫「說明頁 <名字>」也會自己找到），面板和手機有按鈕打開
+                                    驗收題（字頭「驗收」）要帶 --how "身分：…；在哪：…；跑了：…"：用誰的身分、在哪台哪個畫面、跑了什麼
   kit pending answer <名字> <你的回答> [--from desktop|phone|terminal] [--sig 簽章 --at 時間 --host 主機]
                                     回答它：記在 decisions.log、告訴那一格的 agent、拿掉這一筆
   kit pending undo <名字> [--json]   回答後 10 秒內收回：題目回到等你，記一筆收回、告訴那個 agent（簽過的不能收回）

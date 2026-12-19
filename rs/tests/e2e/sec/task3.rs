@@ -882,7 +882,7 @@ fn ps(t: &mut Ctx, x: &Tk) {
     tk(t, &["act", &u, "部署", "--agent", "dev", "--wait", "ci:def5678"]);
     t.hc_off();
     tk(t, &["act", &u, "站長自己看"]);
-    t.kit(&["pending", "add", "--keep", "--id", "va", "--task", &u, "驗收：要驗收的卡", "--choice", "通過", "--choice", "要改"]);
+    t.kit(&["pending", "add", "--how", "身分：t7；在哪：這台；跑了：kit task show", "--keep", "--id", "va", "--task", &u, "驗收：要驗收的卡", "--choice", "通過", "--choice", "要改"]);
     t.hc_on();
     let o1 = t.kit(&["pending", "answer", "va", "通過"]);
     t.hc_off();

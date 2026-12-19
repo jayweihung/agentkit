@@ -145,6 +145,19 @@ fn pbar(x: &[u8], i: usize) -> &[u8] {
 fn k0(x: &[u8]) -> Option<i64> {
     crate::awk::key(x)
 }
+/// (#703) --how names each of 身分、在哪、跑了 with something after its colon (up to the next ；)
+fn how_ok(h: &[u8]) -> bool {
+    ["身分", "在哪", "跑了"].iter().all(|k| {
+        let k = k.as_bytes();
+        (0..h.len()).any(|i| {
+            let Some(r) = h[i..].strip_prefix(k) else { return false };
+            let Some(r) = r.strip_prefix("：".as_bytes()).or_else(|| r.strip_prefix(b":")) else { return false };
+            let e = [index_of(r, "；".as_bytes()), r.iter().position(|&c| c == b';')].into_iter().flatten().min().unwrap_or(r.len());
+            r[..e].iter().any(|c| !c.is_ascii_whitespace())
+        })
+    })
+}
+
 /// TELL_TIER (#305, as bash's tell_send reads it): digest or now, else ""
 fn tell_tier_env() -> &'static str {
     match env("TELL_TIER").as_slice() {
@@ -974,6 +987,7 @@ impl<'a> Run<'a> {
         let (mut id, mut pid, mut tk, mut rpl, mut text, mut ch) = (B::new(), B::new(), B::new(), B::new(), B::new(), Vec::<B>::new());
         let (mut keep, mut sign, mut fyi, mut blk) = (false, false, false, false);
         let (mut bh, mut nt, mut th, mut df, mut af, mut sy, mut tin, mut ck, mut ckw) = (B::new(), B::new(), B::new(), B::new(), B::new(), B::new(), B::new(), B::new(), B::new());
+        let mut how = B::new();
         let mut stp: Vec<[B; 4]> = Vec::new();
         let mut i = 0;
         let add = |t: &mut B, w: &[u8]| {
@@ -987,7 +1001,7 @@ impl<'a> Run<'a> {
             let v = a.get(i + 1);
             let need = matches!(
                 f,
-                b"--id" | b"--pid" | b"--task" | b"--replaces" | b"--by-hand" | b"--no-task" | b"--page" | b"--then" | b"--default" | b"--after" | b"--say" | b"--in" | b"--step" | b"--copy" | b"--note" | b"--open" | b"--check" | b"--check-what" | b"--choice"
+                b"--id" | b"--pid" | b"--task" | b"--replaces" | b"--by-hand" | b"--no-task" | b"--page" | b"--then" | b"--default" | b"--after" | b"--say" | b"--in" | b"--step" | b"--copy" | b"--note" | b"--open" | b"--check" | b"--check-what" | b"--choice" | b"--how"
             );
             if need && v.is_none() {
                 return usage();
@@ -1029,6 +1043,12 @@ impl<'a> Run<'a> {
                         }
                         b"--default" => df = c,
                         _ => sy = c,
+                    }
+                }
+                b"--how" => {
+                    how = norm(v);
+                    if how.len() > 2 * PEND_MAX {
+                        return tl("too-long", "--how 太長（最多 600 bytes）：身分、在哪、跑了什麼各一句");
                     }
                 }
                 b"--after" => af = v.to_vec(),
@@ -1150,6 +1170,11 @@ impl<'a> Run<'a> {
         }
         let starts = |x: &str| text.starts_with(x.as_bytes());
         let has_ = |x: &str| index_of(&text, x.as_bytes()).is_some();
+        // (#703, jay 12/19 22:1x「說可以，實際上會有漏」) a 驗收 says who ran it, where, and what: #570 was checked with the
+        // machine's link, not as the teachers it named; each part written out, so jay and the reviewers see what was not tried
+        if starts("驗收") && !how_ok(&how) {
+            return tl("usage", "驗收題要帶 --how \"身分：…；在哪：…；跑了：…\"：用誰的身分（哪個角色或格，不是主機或你自己的登入代替）、在哪（哪台、哪個 App 或畫面）、跑了什麼（使用者那條路從頭到尾），三樣都要寫");
+        }
         // (#492, 12/16 t18-win-update-window: 「做好了｜先不要」, nothing on how, for two hours) his own 做好了 button: he does something
         let told_done = ch.iter().any(|c| c == "做好了".as_bytes());
         if ch.is_empty() && !fyi && (!stp.is_empty() || !ck.is_empty() || starts("要你做") || starts("請你")) {
@@ -1428,6 +1453,9 @@ impl<'a> Run<'a> {
         }
         if !th.is_empty() {
             fl(&mut o, "then", &th);
+        }
+        if !how.is_empty() {
+            fl(&mut o, "how", &how);
         }
         if !nt.is_empty() {
             fl(&mut o, "notask", &nt);

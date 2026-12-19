@@ -60,9 +60,9 @@ pub fn run(t: &mut Ctx) {
     kt(t, "t1", &["office", "say", "--by-owner", "手機說的"]);
     kt(t, "t1", &["task", "new", "要問"]);
     kt(t, "t1", &["pending", "add", "--keep", "--id", "q5", "--task", "5", "要不要上線", "--choice", "要"]);
-    kt(t, "t1", &["pending", "add", "--keep", "--id", "v5", "--task", "5", "驗收：看第五張", "--choice", "通過"]);
+    kt(t, "t1", &["pending", "add", "--how", "身分：t7；在哪：這台；跑了：kit task show", "--keep", "--id", "v5", "--task", "5", "驗收：看第五張", "--choice", "通過"]);
     kt(t, "t1", &["task", "new", "做好了"]);
-    kt(t, "t1", &["pending", "add", "--keep", "--id", "v6", "--task", "6", "驗收：看一下", "--choice", "通過", "--choice", "要改"]);
+    kt(t, "t1", &["pending", "add", "--how", "身分：t7；在哪：這台；跑了：kit task show", "--keep", "--id", "v6", "--task", "6", "驗收：看一下", "--choice", "通過", "--choice", "要改"]);
     kt(t, "t1", &["task", "new", "只通知"]);
     kt(t, "t1", &["pending", "add", "--keep", "--fyi", "--id", "f7", "--task", "7", "知道一下"]);
     t.kit(&["event", "ci", "abc1234", "fail", "--channel", "ops"]);

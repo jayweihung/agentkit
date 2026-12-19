@@ -31,6 +31,7 @@ pub struct Item {
     pub chkwhat: B,
     pub chkres: B,
     pub then: B,
+    pub how: B,
     pub notask: B,
 }
 
@@ -133,6 +134,8 @@ fn parse_file(id: &[u8], data: &[u8]) -> Item {
                     p.chkres = v;
                 } else if let Some(v) = rest(b"then") {
                     p.then = v;
+                } else if let Some(v) = rest(b"how") {
+                    p.how = v;
                 } else if let Some(v) = rest(b"notask") {
                     p.notask = v;
                 } else if l.is_empty() || l[0] == b'\t' {
@@ -573,6 +576,9 @@ pub fn text(items: &[Item], cards: &Cards, now: f64, any: bool) -> B {
         if !p.then.is_empty() {
             s(&mut o, &["  按了之後：".as_bytes(), &p.then, b"\n"]);
         }
+        if !p.how.is_empty() {
+            s(&mut o, &["  怎麼驗的：".as_bytes(), &p.how, b"\n"]);
+        }
         if !p.def.is_empty() {
             let a = String::from_utf8_lossy(&p.auto).into_owned();
             let run = |x: &[&str]| crate::sh::date(x);
@@ -699,6 +705,11 @@ pub fn json(items: &[Item], cards: &Cards) -> B {
         }
         s(o, ", \"then\": ");
         jsvn(o, &p.then);
+        // (#703) only on one that says how it was checked: the others' bytes as before
+        if !p.how.is_empty() {
+            s(o, ", \"how\": ");
+            jsvn(o, &p.how);
+        }
         // (#283) its card's title and channel; --no-task's why
         let mt = k.and_then(|k| cards.meta.get(k.to_string().as_bytes()));
         s(o, ", \"task_title\": ");

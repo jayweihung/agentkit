@@ -367,8 +367,8 @@ fn sh(t: &mut Ctx, x: &Tk) {
             && d.at("tasks").find("id", 3.0).at("asks").strs_are(&["a2"]),
         &[&asks, &o4, &st],
     );
-    t.kit(&["pending", "add", "--keep", "--id", "v1", "--task", "3", "驗收：一"]);
-    let o6 = t.kit(&["pending", "add", "--keep", "--id", "v2", "--task", "3", "驗收：二"]);
+    t.kit(&["pending", "add", "--how", "身分：t7；在哪：這台；跑了：kit task show", "--keep", "--id", "v1", "--task", "3", "驗收：一"]);
+    let o6 = t.kit(&["pending", "add", "--how", "身分：t7；在哪：這台；跑了：kit task show", "--keep", "--id", "v2", "--task", "3", "驗收：二"]);
     t.kit(&["pending", "add", "--keep", "--id", "v3", "--task", "3", "要你按：信任資料夾"]);
     let o7 = t.kit(&["pending", "add", "--keep", "--id", "v4", "--task", "3", "要你按：信任資料夾（另一格）"]);
     t.kit(&["pending", "add", "--keep", "--id", "v5", "--task", "3", "要你同意：別的事"]);
@@ -376,6 +376,17 @@ fn sh(t: &mut Ctx, x: &Tk) {
         "pending add: a second ask with the same label (before ：) on the same card is not asked, the first named; another label is (#152)",
         pd.join("v1").is_file() && !pd.join("v2").exists() && o6.rc == 0 && o6.has("#3 已經有一題「驗收」v1") && pd.join("v3").is_file() && !pd.join("v4").exists() && o7.has("「要你按」v3") && pd.join("v5").is_file(),
         &[&o6, &o7],
+    );
+    // (#703) a 驗收 says who ran it, where, and what: none, or one part with nothing after its colon, refused
+    let h0 = t.kit(&["pending", "add", "--keep", "--id", "v6", "--task", "3", "驗收：沒寫怎麼驗"]);
+    let h1 = t.kit(&["pending", "add", "--keep", "--id", "v6", "--task", "3", "驗收：跑了沒寫", "--how", "身分：t7；在哪：這台；跑了： "]);
+    let (hj, ht) = (status(t), t.kit(&["pending"]));
+    t.check(
+        "pending add: a 驗收 without --how, or one of 身分／在哪／跑了 empty: refused, says what to write; one with all three: its how in the list and --json (#703)",
+        h0.rc != 0 && h0.has("--how") && h1.rc != 0 && !pd.join("v6").exists()
+            && hj.at("pending").find_s("id", "v1").at("how").is_s("身分：t7；在哪：這台；跑了：kit task show")
+            && ht.has("怎麼驗的：身分：t7；在哪：這台；跑了：kit task show"),
+        &[&h0, &h1, &ht],
     );
     for v in ["v1", "v3", "v5"] {
         t.kit(&["pending", "done", v]);
@@ -1041,14 +1052,14 @@ fn ps(t: &mut Ctx, x: &Tk) {
             && pj(j.at("tasks").find("id", 3.0).at("asks")) == "a2",
         &[&format!("{j:?}")],
     );
-    t.kit(&["pending", "add", "--keep", "--id", "v1", "--task", "3", "驗收：一"]);
-    let o6 = t.kit(&["pending", "add", "--keep", "--id", "v2", "--task", "3", "驗收：二"]);
+    t.kit(&["pending", "add", "--how", "身分：t7；在哪：這台；跑了：kit task show", "--keep", "--id", "v1", "--task", "3", "驗收：一"]);
+    let o6 = t.kit(&["pending", "add", "--how", "身分：t7；在哪：這台；跑了：kit task show", "--keep", "--id", "v2", "--task", "3", "驗收：二"]);
     t.kit(&["pending", "add", "--keep", "--id", "v3", "--task", "3", "要你按：信任資料夾"]);
     let o7 = t.kit(&["pending", "add", "--keep", "--id", "v4", "--task", "3", "要你按：信任資料夾（另一格）"]);
     t.kit(&["pending", "add", "--keep", "--id", "v5", "--task", "3", "要你同意：別的事"]);
     let pd = x.conf.join("notes/pending");
     let r8 = t.kit(&["pending", "add", "--no-task", "t", "--keep", "--id", "s1", "要你同意：我不能審自己的 PR"]);
-    let r9 = t.kit(&["pending", "add", "--no-task", "t", "--keep", "--id", "s2", "驗收：不能審自己的 PR 不再掛給你"]);
+    let r9 = t.kit(&["pending", "add", "--how", "身分：t7；在哪：這台；跑了：kit task show", "--no-task", "t", "--keep", "--id", "s2", "驗收：不能審自己的 PR 不再掛給你"]);
     t.check(
         "pending add: asking jay because a cell can't review its own PR: refused; an acceptance ask that only names it: posted (#224)",
         r8.rc != 0 && !pd.join("s1").exists() && r9.rc == 0 && pd.join("s2").exists(),

@@ -381,7 +381,7 @@ fn sh(t: &mut Ctx, x: &Tk) {
         o7.rc != 0 && o7.has("real- 開頭的題目要站長本人答") && !pqd.join("real-fx").exists() && !fsm.text().is_empty() && fsm.text() == hsm.text() && o8.rc != 0 && o8.has("要按指紋簽（手機或 Mac") && pqd.join("fq4").is_file(),
         &[&o7, &fsm, &hsm, &o8],
     );
-    fk(t, &f, &[], |t| t.kit(&["pending", "add", "--no-task", "t", "驗收：遠端", "--id", "fq5", "--keep", "--choice", "通過", "--choice", "要改", "--default", "通過"]));
+    fk(t, &f, &[], |t| t.kit(&["pending", "add", "--how", "身分：t7；在哪：這台；跑了：kit task show", "--no-task", "t", "驗收：遠端", "--id", "fq5", "--keep", "--choice", "通過", "--choice", "要改", "--default", "通過"]));
     let p5 = pqd.join("fq5");
     let s5: String = t.read(&p5).split_inclusive('\n').map(|l| if l.starts_with("\tauto\t") { "\tauto\t1000\n".to_string() } else { l.to_string() }).collect();
     t.w(&p5, s5);

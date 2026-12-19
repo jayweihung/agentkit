@@ -53,7 +53,7 @@ pub fn run(t: &mut Ctx) {
     kt(t, "t1", &["task", "act", "3", "還在做", "--agent", "dev"]);
     for i in 1..=3 {
         let (id, q) = (format!("v{i}"), format!("驗收：第 {i} 張"));
-        kt(t, "t1", &["pending", "add", "--keep", "--id", &id, "--task", &i.to_string(), &q, "--choice", "通過", "--choice", "要改"]);
+        kt(t, "t1", &["pending", "add", "--how", "身分：t7；在哪：這台；跑了：kit task show", "--keep", "--id", &id, "--task", &i.to_string(), &q, "--choice", "通過", "--choice", "要改"]);
     }
     // (#365 action 10) jay's 驗收 not answered yet: kit task done refuses, the card and the question stay
     let dv = t.kit(&["task", "done", "2", "下次一樣", "--proof", "#4 過"]);
@@ -169,7 +169,7 @@ howto-h6";
     kt(t, "t1", &["task", "new", "--channel", "ops", "只等驗收"]);
     for i in 1..=2 {
         let (id, q, w) = (format!("w{i}"), format!("驗收：第 {i} 張"), format!("ask:w{i}"));
-        kt(t, "t1", &["pending", "add", "--keep", "--id", &id, "--task", &i.to_string(), &q, "--choice", "通過", "--choice", "要改"]);
+        kt(t, "t1", &["pending", "add", "--how", "身分：t7；在哪：這台；跑了：kit task show", "--keep", "--id", &id, "--task", &i.to_string(), &q, "--choice", "通過", "--choice", "要改"]);
         kt(t, "t1", &["task", "act", &i.to_string(), "等站長按", "--wait", &w]);
     }
     kt(t, "t1", &["task", "act", "1", "站長驗收後上線說明"]);
@@ -182,7 +182,7 @@ howto-h6";
         let acts: Vec<String> = d.at("acts").arr().iter().map(|a| format!("{}:{}:{}", a.at("k").n() as i64, py(a.at("text")), if truthy(a.at("done")) { "True" } else { "False" })).collect();
         b.s(&format!("#{} {} {} | {}", d.at("id").n() as i64, py(d.at("title")), py(d.at("state")), acts.join(" ")));
     }
-    kt(t, "t1", &["pending", "add", "--keep", "--id", "w3", "--task", "3", "驗收：第 3 張", "--choice", "通過", "--choice", "要改"]);
+    kt(t, "t1", &["pending", "add", "--how", "身分：t7；在哪：這台；跑了：kit task show", "--keep", "--id", "w3", "--task", "3", "驗收：第 3 張", "--choice", "通過", "--choice", "要改"]);
     t.kit(&["pending", "answer", "w3", "通過"]);
     let t4 = py(jp(&t.kit_out(&["task", "show", "4", "--json"])).at("title"));
     back(t, &x);
