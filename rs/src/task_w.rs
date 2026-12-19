@@ -1174,7 +1174,9 @@ impl<'a> Run<'a> {
         let has_ = |x: &str| index_of(&text, x.as_bytes()).is_some();
         // (#703, jay 12/19 22:1x「說可以，實際上會有漏」) a 驗收 says who ran it, where, and what: #570 was checked with the
         // machine's link, not as the teachers it named; each part written out, so jay and the reviewers see what was not tried
-        if starts("驗收") && !how_ok(&how) {
+        // (t1h on 85629dcb ①) 「要你驗收：…」「[驗收] …：…」 too: 驗收 anywhere before the first ：
+        let acc = starts("驗收") || index_of(&text[..index_of(&text, "：".as_bytes()).unwrap_or(text.len())], "驗收".as_bytes()).is_some();
+        if acc && !how_ok(&how) {
             return tl("usage", "驗收題要帶 --how \"身分：…；在哪：…；跑了：…\"：用誰的身分（哪個角色或格，不是主機或你自己的登入代替）、在哪（哪台、哪個 App 或畫面）、跑了什麼（使用者那條路從頭到尾），三樣都要寫");
         }
         // (#492, 12/16 t18-win-update-window: 「做好了｜先不要」, nothing on how, for two hours) his own 做好了 button: he does something
@@ -3933,7 +3935,9 @@ impl<'a> Run<'a> {
             self.add(b"act", &bb!("沒驗（審 ", &k[..8], " 時說）：", u), &bb!("|", sub), None, b"")?;
         }
         let r = if self.unv.len() == 1 { bb!("#", n(nk + 1)) } else { bb!("#", n(nk + 1), "–#", n(nk + self.unv.len() as i64)) };
-        Ok(bb!("\n沒驗的 ", n(self.unv.len() as i64), " 項記成行動 ", r, if sub.is_empty() { B::new() } else { bb!("，派給 ", sub) }, "：做完（或說明為什麼不用）才收得了卡"))
+        // (t1h on f0e03527 ②) no one waits for it and no 審 action names it: said, so they are given to someone
+        let to = if sub.is_empty() { bb!("，還沒派給誰（卡上沒有行動在等這個審查）：kit task act ", self.tn, " <行動> --agent <送審的格>") } else { bb!("，派給 ", sub) };
+        Ok(bb!("\n沒驗的 ", n(self.unv.len() as i64), " 項記成行動 ", r, to, "：做完（或說明為什麼不用）才收得了卡"))
     }
     /// (#275) the file sent for review K (its sent line's <machine>:<path>, this machine's) is not K now: why its 給過 is refused;
     /// none: the same, not kept, another machine's, or gone (nothing to read it by: K itself stands)

@@ -380,13 +380,14 @@ fn sh(t: &mut Ctx, x: &Tk) {
     // (#703) a 驗收 says who ran it, where, and what: none, or one part with nothing after its colon, refused
     let h0 = t.kit(&["pending", "add", "--keep", "--id", "v6", "--task", "3", "驗收：沒寫怎麼驗"]);
     let h1 = t.kit(&["pending", "add", "--keep", "--id", "v6", "--task", "3", "驗收：跑了沒寫", "--how", "身分：t7；在哪：這台；跑了： "]);
+    let h2 = t.kit(&["pending", "add", "--keep", "--id", "v6", "--task", "3", "要你驗收：字頭不是驗收"]);
     let (hj, ht) = (status(t), t.kit(&["pending"]));
     t.check(
         "pending add: a 驗收 without --how, or one of 身分／在哪／跑了 empty: refused, says what to write; one with all three: its how in the list and --json (#703)",
-        h0.rc != 0 && h0.has("--how") && h1.rc != 0 && !pd.join("v6").exists()
+        h0.rc != 0 && h0.has("--how") && h1.rc != 0 && h2.rc != 0 && h2.has("--how") && !pd.join("v6").exists()
             && hj.at("pending").find_s("id", "v1").at("how").is_s("身分：t7；在哪：這台；跑了：kit task show")
             && ht.has("怎麼驗的：身分：t7；在哪：這台；跑了：kit task show"),
-        &[&h0, &h1, &ht],
+        &[&h0, &h1, &h2, &ht],
     );
     for v in ["v1", "v3", "v5"] {
         t.kit(&["pending", "done", v]);
