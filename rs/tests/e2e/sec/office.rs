@@ -514,15 +514,20 @@ fn unix(t: &mut Ctx) {
     t.w(&gj, r#"{"held": {"count": 39, "oldest_s": 14000}, "status": {"msg": "1 shell still running", "state": "working"}}"#);
     okh(t, at, &fhc, &["office", "patrol"]);
     let hq = t.read(&pd.join("held-far9-t2"));
+    // (the same trip asked again from a card: not put; another cell whose name starts the same: put)
+    let dwo = okh(t, at, &fhc, &["pending", "add", "要你同意：far9/t2 閒著叫不醒，請到那一格打一句「看卡」", "--id", "wake", "--no-task", "整台", "--choice", "好", "--by-hand", "root 的格別格打不進去"]);
+    let dc = okh(t, at, &fhc, &["pending", "add", "要你同意：far9/t2c 閒著叫不醒", "--id", "wakec", "--no-task", "整台", "--choice", "好"]);
+    let dw = (dwo.has("已經有一題 held-far9-t2 請站長到 far9/t2 打一句"), pd.join("wake").exists(), pd.join("wakec").exists(), dc);
+    let _ = std::fs::remove_file(pd.join("wakec"));
     t.w(&gj, r#"{"status": {"msg": "1 shell still running", "state": "working"}}"#);
     okh(t, at, &fhc, &["office", "patrol"]);
     let hg = pd.join("held-far9-t2").exists() || conf.join("notes/stuck/held-far9-t2").exists();
     let _ = std::fs::remove_file(&ls);
     let _ = std::fs::remove_file(&gj);
     t.check(
-        "office patrol: a cell whose messages hc held an hour while it says a shell still runs: a question naming it, since when (no count: it goes stale), where to click; a long turn with no shell: none; none held: gone (#492 home/t2)",
-        !h0 && hq.contains("far9/t2") && hq.contains("的訊息從 ") && hq.contains(" 起送不進去") && !hq.contains("39") && hq.contains("點開「主機 / 1」") && !hg,
-        &[&h0, &hq, &hg],
+        "office patrol: a cell whose messages hc held an hour while it says a shell still runs: a question naming it, since when (no count: it goes stale), where to click; a long turn with no shell: none; none held: gone (#492 home/t2); another question sending jay to that cell: not put, one for t2c: put",
+        dw.0 && !dw.1 && dw.2 && !h0 && hq.contains("far9/t2") && hq.contains("的訊息從 ") && hq.contains(" 起送不進去") && !hq.contains("39 則") && hq.contains("點開「主機 / 1」") && !hg,
+        &[&h0, &hq, &hg, &dw.3, &dwo],
     );
     // (#633) Claude's Notification hook (permission_prompt): the question KIT_PROMPT_MIN minutes on (0: now), not at the patrol;
     // the cell already moved on when it looks: none; the patrol closes a hook's question once the cell moves on

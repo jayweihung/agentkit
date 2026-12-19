@@ -1338,6 +1338,16 @@ impl<'a> Run<'a> {
         };
         let files = crate::Kit { conf: self.sh.conf.clone(), now: 0.0 }.task_files();
         let cards = crate::pending::cards_index(&files);
+        // (#492 12/19) the patrol already asks jay to type a line in that cell (held-…, its messages held): that wakes it to its
+        // cards; another 「go type in home/t2」 is the same trip for him (t2-wake-cards next to held-home-t2)
+        for x in items.iter().filter(|x| x.id != id && x.id.starts_with(b"held-")) {
+            let Some(a) = x.what.strip_prefix("要你打一句：".as_bytes()).map(|r| &r[..r.iter().position(|&c| c == b' ').unwrap_or(r.len())]) else { continue };
+            let hit = (0..text.len()).any(|i| text[i..].starts_with(a) && !text.get(i + a.len()).is_some_and(|c| c.is_ascii_alphanumeric()) && (i == 0 || !text[i - 1].is_ascii_alphanumeric()));
+            if !a.is_empty() && hit {
+                self.say(bb!("已經有一題 ", x.id, " 請站長到 ", a, " 打一句，它醒了就看卡：沒有再掛一題（要它做的寫成卡上給它的行動；要等就 --wait ask:", x.id, "）"));
+                return Ok(());
+            }
+        }
         if !tk.is_empty() && !lab.is_empty() {
             // one ask per card and label (#152)
             for x in &items {
