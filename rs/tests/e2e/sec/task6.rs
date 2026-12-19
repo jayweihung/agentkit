@@ -317,6 +317,22 @@ pub fn run(t: &mut Ctx) {
         &[&g8, &s4, &w4],
     );
     t.check("an older kit's short review wait (review:1234567): met by a whole sha starting with it, not by another (#150-31)", o5.is_empty() && m5 == "5 1|ok", &[&o5, &m5]);
+    // (#693) nothing waits for K, but an open 「審 <K>」 is given to the reviewer: its --pass recorded, a wait set after it met at once;
+    // given to another cell: not
+    let k2 = "abcdef12".repeat(5);
+    as_(t, "KIT_TAB", "t3", &["task", "act", "5", &format!("審 {} 的改動", &k2[..12]), "--agent", "t4"]);
+    let x0 = both(t, "t6", &["task", "say", "5", "看過了", "--pass", &k2]);
+    as_(t, "KIT_TAB", "t3", &["task", "act", "5", &format!("審 {} 的改動", &k2[..12]), "--agent", "t6"]);
+    let x1 = both(t, "t6", &["task", "say", "5", "看過了", "--pass", &k2]);
+    let x2 = k3(t, &["task", "act", "5", "送審後接著做", "--wait", &format!("review:{k2}")]);
+    t.check(
+        "--pass K with no wait for it: recorded when a 「審 <K>」 here is given to that reviewer, a later wait met at once; given to another: not (#693)",
+        x0.lines().any(|l| l.starts_with("沒記成審查：abcdef12… 不是卡上在等審的 sha（在等的：沒有）。話照樣記在卡上"))
+            && x1.lines().any(|l| l == format!("記下審查：abcdef12 給過（卡上還沒有行動在等它：送審的格之後掛 --wait review:{k2} 會直接算到）"))
+            && x2.starts_with("0 ")
+            && x2.contains("不用等，現在就做"),
+        &[&x0, &x1, &x2],
+    );
 
     // (#150-31 ②, t10v) say --pass|--fail K --record FILE: the record's first line 「給過 K」 (--fail 「要改 K」), K whole, checked
     // before anything is kept, the record then on the card as its page; a wrong first line, no file, no --pass, two --record: nothing

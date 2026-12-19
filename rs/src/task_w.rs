@@ -3778,8 +3778,22 @@ impl<'a> Run<'a> {
         if let Some(w) = ws.iter().find(|w| k.starts_with(&w.to_ascii_lowercase())) {
             return bb!("沒記成審查：卡上等的是短的 review:", w, "，--pass／--fail 只對完整 sha：送審的格改等 kit task act ", self.tn, " <行動> --wait review:", k);
         }
+        // (#693, six reviewer cells 12/19: 「不是卡上在等審的 sha（在等的：沒有）」 most times, the sender had not waited) an open
+        // action given to the speaker that names K (「審 <K>…」): recorded all the same, by review_rec's reviewer and approver checks;
+        // a wait the sender sets later is met from events.tsv (task_wait)
+        let kl = k.to_ascii_lowercase();
+        let mine = |a: &[u8]| {
+            who.iter().any(|w| !w.is_empty() && (w.as_slice() == a || self.sh.addr_here(w) == self.sh.addr_here(a) || self.atab(a).is_some_and(|t| self.sh.addr_here(&t) == self.sh.addr_here(w))))
+        };
+        let names = |x: &[u8]| x.split(|c| !c.is_ascii_alphanumeric()).any(|w| w.len() >= 7 && w.iter().all(u8::is_ascii_hexdigit) && kl.starts_with(&w.to_ascii_lowercase()));
+        if self.task_open().iter().any(|x| !x.1.is_empty() && mine(&x.1) && names(&x.3)) {
+            return self.review_rec(k, if ok { b"ok" } else { b"fail" }, tx, speaker, who, &o, false).0;
+        }
         let all: Vec<&[u8]> = ws.iter().map(|w| &w[..w.len().min(8)]).collect();
-        bb!("沒記成審查：", &k[..8], "… 不是卡上在等審的 sha（在等的：", if all.is_empty() { "沒有".as_bytes().to_vec() } else { all.join("、".as_bytes()) }, "）")
+        bb!(
+            "沒記成審查：", &k[..8], "… 不是卡上在等審的 sha（在等的：", if all.is_empty() { "沒有".as_bytes().to_vec() } else { all.join("、".as_bytes()) }, "）",
+            "。話照樣記在卡上、送出去了；要算審查：卡上要有派給你、寫了這個 sha 的「審 …」行動，或送審的格掛 --wait review:<完整 sha>"
+        )
     }
     /// review_read's recording half: K, a sha an open action waits review: for, read RES (ok|fail): the reviewer and approver checks, kit event review
     #[allow(clippy::too_many_arguments)]
@@ -3828,7 +3842,8 @@ impl<'a> Run<'a> {
         }
         let rk = bb!("review:", k);
         let w: Vec<B> = o.iter().filter(|x| x.2 == rk).map(|x| bb!(if x.1.is_empty() { "你".as_bytes().to_vec() } else { x.1.clone() }, "（行動 ", n(x.0), "）")).collect();
-        let mut m = bb!("記下審查：", &k[..k.len().min(8)], " ", if res == b"ok" { "給過" } else { "要改" }, " → 叫醒 ", w.join("、".as_bytes()));
+        let wake = if w.is_empty() { bb!("（卡上還沒有行動在等它：送審的格之後掛 --wait review:", k, " 會直接算到）") } else { bb!(" → 叫醒 ", w.join("、".as_bytes())) };
+        let mut m = bb!("記下審查：", &k[..k.len().min(8)], " ", if res == b"ok" { "給過" } else { "要改" }, wake);
         if res != b"ok" {
             // (#305) a 要改 read wrong: what puts it right
             m.extend_from_slice(&bb!("\n（讀錯了、其實給過：被叫醒的格重新 kit task act ", self.tn, " <行動> --wait review:", if k.len() >= 40 { k.to_vec() } else { bb!("<", k, " 的完整 sha>") }, "，審查的格再說一次「", say_cut(&k), " 給過」）"));
