@@ -3793,7 +3793,8 @@ impl<'a> Run<'a> {
             let (f, ok) = fields(l);
             (ok && f[1] == b"act").then(|| (f[2].to_vec(), f[3].to_vec()))
         }).collect();
-        let others = |j: i64| by.get((j - 1) as usize).is_some_and(|(a, t)| !mine(a) && !mine(t));
+        // (t10v on 018690fb) a line that names no writer (both empty: kit run outside a tab) is not another cell's
+        let others = |j: i64| by.get((j - 1) as usize).is_some_and(|(a, t)| !(a.is_empty() && t.is_empty()) && !mine(a) && !mine(t));
         if self.task_open().iter().any(|x| !x.1.is_empty() && mine(&x.1) && others(x.0) && names(&x.3)) {
             return self.review_rec(k, if ok { b"ok" } else { b"fail" }, tx, speaker, who, &o, false).0;
         }
