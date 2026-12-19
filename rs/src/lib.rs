@@ -287,6 +287,34 @@ impl Kit {
         let d = shh.moved(d);
         let mut c = self.ctx();
         c.mach = shh.this_machine();
+        for e in std::fs::read_dir(self.conf.join("tabs")).into_iter().flatten().flatten() {
+            let t = e.file_name().into_encoded_bytes();
+            let a = shh.tab_get(&t, b"agent");
+            if !t.starts_with(b".") && !a.is_empty() {
+                c.tab_agent.insert(t, a);
+            }
+        }
+        // (#731) the agents named on it: their own channel (merged-away: where it went), its parent, their title
+        let (mv, pa) = (sh::chan_moves(&self.conf), crate::office::chan_parents(self));
+        let mut ck = crate::check::Ck::from_env();
+        let mut names: Vec<B> = c.tab_agent.values().cloned().collect();
+        for l in d.split(|&b| b == b'\n') {
+            let f: Vec<&[u8]> = l.split(|&b| b == b'\t').collect();
+            for x in [f.get(2), f.get(5)].into_iter().flatten() {
+                names.extend(x.split(|&b| b == b',' || b == b' ').filter(|w| !w.is_empty() && !w.contains(&b'/')).map(|w| w.to_vec()));
+            }
+        }
+        names.sort();
+        names.dedup();
+        for a in names {
+            let Ok(Some(f)) = ck.find_item(b"agent", &a) else { continue };
+            let fm = crate::agents::fm_of(&f).0;
+            let one = |k: &[u8]| crate::agents::fm_val(&fm, k).into_iter().find(|v| !v.is_empty()).unwrap_or_default();
+            let ch = one(b"channels");
+            let ch = mv.get(&ch).cloned().unwrap_or(ch);
+            let p = pa.get(&ch).cloned().unwrap_or_default();
+            c.agent_def.insert(a, (ch, p, one(b"title")));
+        }
         Some(Card::from_bytes(n, &d).render(&c, Mode::Show).unwrap_or_default())
     }
 

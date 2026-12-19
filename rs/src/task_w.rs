@@ -1475,7 +1475,9 @@ impl<'a> Run<'a> {
         if !tn.is_empty() && self.td.join(format!("{}.tsv", s(&tn))).metadata().is_ok_and(|m| m.len() > 0) {
             self.tn = tn.clone();
             self.tf = self.td.join(format!("{}.tsv", s(&tn)));
-            self.add(b"ask", &text, &id, None, b"")?;
+            // (#731) its --how kept on the card too (the question goes once answered): show --json's verified.how
+            let hw: B = if as_bash() { B::new() } else { how.iter().map(|&c| if c == b'\t' || c == b'\n' || c == b'\r' { b' ' } else { c }).collect() };
+            self.add(b"ask", &text, &id, None, &hw)?;
         } else {
             self.tn = B::new();
         }

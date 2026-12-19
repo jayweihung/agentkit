@@ -272,6 +272,11 @@ pub struct Ctx {
     pub cnt: std::cell::Cell<i64>,
     /// this machine's name (kit task show: members' "<it>/tN" said as "tN", as this machine's own tabs are)
     pub mach: B,
+    /// this machine's tabs' agents (tab.tsv): a member known only by its tab told its agent
+    pub tab_agent: HashMap<B, B>,
+    /// agents' definitions: name -> (its own channel, that channel's parent (#575; "": none), its title), for members'
+    /// "channel", "parent", "title" and "label"
+    pub agent_def: HashMap<B, (B, B, B)>,
 }
 
 impl Ctx {
@@ -287,6 +292,8 @@ impl Ctx {
             lsn: B::new(),
             every: false,
             mach: B::new(),
+            tab_agent: HashMap::new(),
+            agent_def: HashMap::new(),
             max: 0,
             cnt: std::cell::Cell::new(0),
         }
@@ -2616,6 +2623,12 @@ impl Card {
                     }
                 }
             }
+            // (jay 12/20 03:00: 「用 agents panel agent 的名字」) one known by its tab only: this machine's tab.tsv says its agent
+            for m in ms.iter_mut().filter(|m| m.agent.is_empty()) {
+                if let Some(a) = c.tab_agent.get(&m.tab) {
+                    m.agent = a.clone();
+                }
+            }
             let nums = |o: &mut B, v: &[usize]| o.extend_from_slice(v.iter().map(|x| x.to_string()).collect::<Vec<_>>().join(", ").as_bytes());
             s(&mut o, ", \"members\": [");
             for (i, m) in ms.iter().enumerate() {
@@ -2626,6 +2639,23 @@ impl Card {
                 qn(&mut o, &m.tab);
                 s(&mut o, ", \"agent\": ");
                 qn(&mut o, &m.agent);
+                // (jay 12/20 03:3x: 「哪個 channel／子 channel／…／agents panel 的名字，比較容易懂」) its own channel, the
+                // parent that channel sits under, the name the Agents panel shows; label: what a screen prints,
+                // "#nook › #classroom › 數學老師" (no agent: the tab)
+                let (ch, pa, ti) = c.agent_def.get(&m.agent).cloned().unwrap_or_default();
+                s(&mut o, ", \"channel\": ");
+                qn(&mut o, &ch);
+                s(&mut o, ", \"parent\": ");
+                qn(&mut o, &pa);
+                s(&mut o, ", \"title\": ");
+                qn(&mut o, &ti);
+                let mut lb = B::new();
+                for x in [&pa, &ch].into_iter().filter(|x| !x.is_empty()) {
+                    lb.extend_from_slice(&cat(&[b"#", x, " › ".as_bytes()]));
+                }
+                lb.extend_from_slice(if !ti.is_empty() { &ti } else if !m.agent.is_empty() { &m.agent } else { &m.tab });
+                s(&mut o, ", \"label\": ");
+                q(&mut o, &lb);
                 s(&mut o, if m.took { ", \"took\": true, \"open\": [" } else { ", \"took\": false, \"open\": [" });
                 nums(&mut o, &m.open);
                 s(&mut o, "], \"done\": [");
@@ -2635,6 +2665,35 @@ impl Card {
                 s(&mut o, "]}");
             }
             s(&mut o, "]");
+            // (#731) how it was checked, put together here and not by each screen: the card closed (its done line: who, its
+            // proof), else its latest 驗收 question answered (jay, or its default in time: auto; the question's --how), still
+            // asked, or none
+            s(&mut o, ", \"verified\": ");
+            let vq = self.asks.iter().rev().map(|&j| (j, self.l(j))).find(|(_, a)| starts(&a.x, "驗收".as_bytes()));
+            let va = vq.and_then(|(qi, q)| self.dc.iter().rev().find(|d| !d.undone && d.i > qi && self.l(d.i).k == b"answer" && self.l(d.i).e == q.e));
+            let vrow = |o: &mut B, st: &str, by: &[u8], how: &[u8], res: &[u8], at: &[u8]| {
+                s(o, "{\"state\": ");
+                q(o, st.as_bytes());
+                s(o, ", \"by\": ");
+                qn(o, by);
+                s(o, ", \"how\": ");
+                qn(o, how);
+                s(o, ", \"result\": ");
+                qn(o, res);
+                s(o, ", \"at\": ");
+                o.extend_from_slice(at);
+                s(o, "000}");
+            };
+            if let Some(dl) = (self.st == b"done").then(|| (1..=n).rev().map(|i| self.l(i)).find(|l| l.k == b"done")).flatten() {
+                vrow(&mut o, "done", if !dl.a.is_empty() { &dl.a } else { &dl.b }, &dl.pf, &dl.x, &dl.t);
+            } else if let (Some((_, vq)), Some(d)) = (vq, va) {
+                let al = self.l(d.i);
+                vrow(&mut o, "answered", if d.auto { b"auto" } else { b"jay" }, &vq.pf, &al.x, &al.t);
+            } else if let Some((_, vq)) = vq.filter(|(_, a)| c.live.contains_key(&a.e)) {
+                vrow(&mut o, "asking", b"", &vq.pf, b"", &vq.t);
+            } else {
+                s(&mut o, "{\"state\": \"none\", \"by\": null, \"how\": null, \"result\": null, \"at\": null}");
+            }
             s(&mut o, ", \"goal\": ");
             qn(&mut o, &self.go);
             s(&mut o, ", \"goal_card\": ");

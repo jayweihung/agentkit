@@ -12,7 +12,11 @@ fn ns(j: &J) -> String {
 
 pub fn run(t: &mut Ctx) {
     let x = task_setup(t);
-    t.w(&x.conf.join("office.conf"), "machine=box\n");
+    // (jay 12/20 03:3x) qa's own channel #classroom sits under #nook (#575), its title 測試員: its label says all three
+    t.w(&x.conf.join("office.conf"), "machine=box\nchannel.nook.repos=\nchannel.classroom.repos=\nchannel.classroom.parent=nook\n");
+    let team = t.team();
+    t.kit(&["init", &team]);
+    t.w(&std::path::Path::new(&team).join("agents/qa.md"), "---\nname: qa\ndescription: q\ntitle: 測試員\nchannels: [classroom, nook]\n---\nx\n");
     at(t, "t7", &["task", "new", "做一件事"]);
     at(t, "t7", &["task", "take", "1"]);
     at(t, "t7", &["task", "act", "1", "寫程式", "--agent", "dev"]);
@@ -42,4 +46,35 @@ pub fn run(t: &mut Ctx) {
             && m.at("2.done").arr().is_empty(),
         &[&o],
     );
+    t.check(
+        "task show --json members: its own channel, the parent it sits under, its title, and a label made of them; none known: the agent or the tab",
+        m.at("1.channel").is_s("classroom")
+            && m.at("1.parent").is_s("nook")
+            && m.at("1.title").is_s("測試員")
+            && m.at("1.label").is_s("#nook › #classroom › 測試員")
+            && m.at("0.channel").null()
+            && m.at("0.label").is_s("dev")
+            && m.at("2.label").is_s("home/t2"),
+        &[&o],
+    );
+
+    // ---------- verified: none, then the 驗收 question asked, answered 要改, then a second one 通過 closes the card ----------
+    let v = |t: &mut Ctx| J::parse(&tk(t, &["show", "1", "--json"]).text()).at("verified").clone();
+    let v0 = v(t);
+    t.check("task show --json verified: nothing asked: none", v0.at("state").is_s("none") && v0.at("how").null(), &[]);
+    let how = "身分：qa；在哪：box；跑了：全部";
+    at(t, "t7", &["pending", "add", "--keep", "--id", "acc1", "--task", "1", "驗收：做好了", "--how", how, "--choice", "通過", "--choice", "要改"]);
+    let v1 = v(t);
+    t.check("task show --json verified: the 驗收 question still out: asking, with its how", v1.at("state").is_s("asking") && v1.at("how").is_s(how), &[]);
+    t.kit(&["pending", "answer", "acc1", "要改"]);
+    let v2 = v(t);
+    t.check(
+        "task show --json verified: answered 要改: answered, by jay, its how, the answer",
+        v2.at("state").is_s("answered") && v2.at("by").is_s("jay") && v2.at("how").is_s(how) && v2.at("result").is_s("要改"),
+        &[],
+    );
+    at(t, "t7", &["pending", "add", "--keep", "--id", "acc2", "--task", "1", "驗收：改好了", "--how", how, "--choice", "通過", "--choice", "要改"]);
+    t.kit(&["pending", "answer", "acc2", "通過"]);
+    let v3 = v(t);
+    t.check(&format!("task show --json verified: 通過 closed the card: done ({:?})", v3.at("state")), v3.at("state").is_s("done"), &[]);
 }
