@@ -4151,7 +4151,7 @@ impl<'a> Run<'a> {
             }
             // (#583) a reviewer's action (as given now) waiting for review:: its own verdict, never its turn
             let to = self.task_open().into_iter().find(|x| x.0 == k).map(|x| x.1).unwrap_or_default();
-            if !as_bash() && self.wkind == b"review" && !to.is_empty() && (self.sh.is_reviewer(&to) || review_ask(&self.act_text(k))) {
+            if !as_bash() && self.wkind == b"review" && !to.is_empty() && (self.sh.is_reviewer(&to) || review_ask(&self.act_text(k)) && !self.mine_to(&to)) {
                 return die("usage", bb!("行動 #", n(k), " 是請 ", to, " 審，不用等 review:（那是它自己要給的結果），沒有記等待；要等結果的是你自己那項。審查格自己要等別的審查，用 --wait act:<卡>#<行動>"));
             }
             self.task_wait(k)?;
@@ -4400,7 +4400,7 @@ impl<'a> Run<'a> {
             self.review_twice(&tx, &to)?;
         }
         // (#583: "看 PR … <sha>" to a reviewer waited for review:<sha> too, the text not 審…)
-        if !as_bash() && !to.is_empty() && (review_ask(&tx) || self.sh.is_reviewer(&to)) {
+        if !as_bash() && !to.is_empty() && (review_ask(&tx) && !self.mine_to(&to) || self.sh.is_reviewer(&to)) {
             if self.wt.starts_with(b"review:") {
                 // (#314: it waited for its own verdict, so its cell never saw it as its turn)
                 self.warn(bb!("這項是請 ", to, " 審，不用等 review:（那是它自己要給的結果），沒有記等待；要等結果的是你自己那項"));
@@ -4542,6 +4542,12 @@ impl<'a> Run<'a> {
             }
         }
         Ok(())
+    }
+
+    /// (#693, t7bb 12/19: its own 「審查小記修正」 action could not wait for review:) TO is the cell writing this: its own action, a
+    /// 審… in its words is what it does, not a review it was asked for
+    fn mine_to(&self, to: &[u8]) -> bool {
+        cell_same(to, &self.htab) || (!self.hagent.is_empty() && to == self.hagent.as_slice())
     }
 
     fn act_done_cmd(&mut self, nk: i64) -> R<()> {

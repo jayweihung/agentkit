@@ -5,6 +5,7 @@
 **每台跑 agent 的電腦或主機都要更新**（例如連到的 Linux），不然那台的 agent 用不到新功能。
 
 ## 下一版
+- 行動：自己的行動字頭是「審」（例如「審查小記修正」）時，掛 `--wait review:<sha>` 不再被當成「請別格審」擋掉。
 - 審查：審查的格說 `kit task say N … --pass／--fail <完整 sha>`，卡上沒有行動在等這個 sha、但有派給它、寫了這個 sha 的「審 …」行動時，現在照樣記成審查；送審的格之後才掛 `--wait review:<sha>` 會直接算到。真的沒記時，訊息先說話有記在卡上、送出去了，再說怎樣才算（六個審查格反映 --pass 十次有八九次沒記成）。
 - 巡邏：巡邏自己重開過、成功接回的 Claude 格，之後又倒掉（例如整台主機重開），現在也會自動接回；以前看到「6 小時內重開過」就跳過，主機一重開這些格全停在 shell。
 - 新指令 `kit link <MCP>`：這台的格用站長在 App 按同意給的 token 連 http 的 MCP，不用每格開 /mcp 登入。這台產一把機器金鑰（登記一次，站長在網站或 App 用 Passkey 核准），之後每個請求都用它簽（ssh-keygen -Y sign，namespace kit-link）；token 存在 secret/link（600），不進 argv、log。MCP 的 yaml 寫 `headers_helper: kit link header <名字>` 和 `link_scopes: [...]`：Claude 連線時跑它拿 Authorization，快到期先換；過期（30 天）就自動重新送請求，被站長中止的不自動重問（留 `<名字>.stopped`，要再連手動跑 `kit link <名字>`）。Codex 不能跑 headers_helper，這種 MCP 不放進 Codex。`kit link status` 列這台的連結（不印 token）。

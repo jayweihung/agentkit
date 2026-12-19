@@ -483,6 +483,15 @@ pub fn run(t: &mut Ctx) {
             && v4.contains("的行動 #2 等 review:") && v5.starts_with("1 ") && v5.contains("行動 #3 是請 t8 審"),
         &[&v1, &v2, &v3, &s8, &v4, &v5],
     );
+    // (#693, t7bb) its own action whose words start with 審 (審查小記修正): its wait for review: kept, made so or put on after
+    let v6 = k3(t, &["task", "act", "8", "審查小記修正", "--agent", "t3", "--wait", &wf]);
+    k3(t, &["task", "act", "8", "審查紀錄補一段", "--agent", "t3"]);
+    let v7 = k3(t, &["task", "act", "8", "5", "--wait", &wf]);
+    t.check(
+        "a 審… action of the cell's own: its wait for review: kept (#693)",
+        v6.starts_with("0 ") && v6.contains("記下行動 #4") && v6.contains("等 review:") && !v6.contains("不用等") && v7.starts_with("0 ") && v7.contains("的行動 #5 等 review:"),
+        &[&v6, &v7],
+    );
     // (#585 action 48) a setup's sha256 on a qt-app card (「setup 833」): only setup's reviewer counts, as setup-install; sent to the
     // channel's reviewer: said which; a line handing a review on (轉給) is no verdict, whatever else it says (沒退)
     let (fs, cm) = ("cd".repeat(32), format!("c9c9c91234{}", "0".repeat(30)));
