@@ -160,18 +160,24 @@ fn poll(site: &str, path: &str, body: Option<&str>, id: &str, mut every: i64) ->
     Err("10 分鐘沒有人按同意".into())
 }
 
-/// the machine's id at SITE: registered (jay's yes on the site) when it has none
-fn machine(site: &str) -> Result<String, String> {
+/// the machine's id at SITE and whether jay approved it. None yet: registered, its reg_id (the machine id to be) kept in
+/// HOST.reg and given at once: the links are asked with it before his yes, so his one Passkey on the site takes the machine
+/// and its links together (the site queues a pending machine's links; #679)
+fn machine(site: &str) -> Result<(String, bool), String> {
     let f = dir().join(format!("{}.id", host(site)));
-    let read = || std::fs::read_to_string(&f).ok().map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
-    if let Some(id) = read() {
-        return Ok(id);
+    let rf = f.with_extension("reg");
+    let read = |f: &Path| std::fs::read_to_string(f).ok().map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
+    if let Some(id) = read(&f) {
+        return Ok((id, true));
     }
     // (several links asked at once, one per MCP: one registers, the others wait and read its id)
     let lk = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(mkdir().map_err(|e| e.to_string())?.join(format!("{}.lock", host(site)))).map_err(|e| e.to_string())?;
     lk.lock().map_err(|e| e.to_string())?;
-    if let Some(id) = read() {
-        return Ok(id);
+    if let Some(id) = read(&f) {
+        return Ok((id, true));
+    }
+    if let Some(reg) = read(&rf) {
+        return Ok((reg, false));
     }
     let k = key()?;
     let pubk = std::fs::read_to_string(k.with_extension("pub")).map_err(|e| e.to_string())?.trim().to_string();
@@ -191,10 +197,26 @@ fn machine(site: &str) -> Result<String, String> {
         std::thread::sleep(std::time::Duration::from_secs(20)); // (the site takes 5 a minute)
     };
     let reg = jv(&d, "reg_id").ok_or(format!("網站不收這台的登記（HTTP {code}）：{}", err(&d).unwrap_or_default()))?;
-    say(&format!("這台的金鑰要登記：到 Nook 按同意（或開 {}）", jv(&d, "approve_url").unwrap_or_default()));
-    let d = poll(site, &format!("{API_MACHINES}/{reg}"), None, &reg, jv(&d, "interval").and_then(|x| x.parse().ok()).unwrap_or(5))?;
-    let id = jv(&d, "machine_id").filter(|_| jv(&d, "status").as_deref() == Some("approved")).ok_or(format!("登記沒成：{}", jv(&d, "status").unwrap_or_default()))?;
-    keep(&f, format!("{id}\n").as_bytes()).then_some(id).ok_or("存不了機器 id".into())
+    say(&format!("這台的金鑰要登記：到 Nook 按同意（或開 {}），連結會跟著一起核准", jv(&d, "approve_url").unwrap_or_default()));
+    keep(&rf, format!("{reg}\n").as_bytes()).then_some((reg, false)).ok_or("存不了登記 id".into())
+}
+/// the registration REG waited for (jay's yes on the site): the machine id, kept; denied or expired: HOST.reg gone, asked anew next time
+fn approved(site: &str, reg: &str) -> Result<String, String> {
+    let f = dir().join(format!("{}.id", host(site)));
+    let d = poll(site, &format!("{API_MACHINES}/{reg}"), None, reg, 5);
+    let id = d.as_ref().ok().and_then(|d| jv(d, "machine_id").filter(|_| jv(d, "status").as_deref() == Some("approved")));
+    let Some(id) = id else {
+        let _ = std::fs::remove_file(f.with_extension("reg"));
+        return Err(match d {
+            Ok(d) => format!("登記沒成：{}", jv(&d, "status").or_else(|| err(&d)).unwrap_or_default()),
+            Err(e) => e,
+        });
+    };
+    if !keep(&f, format!("{id}\n").as_bytes()) {
+        return Err("存不了機器 id".into());
+    }
+    let _ = std::fs::remove_file(f.with_extension("reg"));
+    Ok(id)
 }
 fn json(s: &str) -> String {
     String::from_utf8_lossy(&crate::claude::json_str(s.as_bytes())).into_owned()
@@ -213,10 +235,27 @@ fn store(name: &str, d: &crate::json::Doc) -> Result<String, String> {
 /// kit link NAME: a link asked and waited for, its tokens kept
 fn link(name: &str) -> Result<(), String> {
     let (s, sc) = (site(name)?, scopes(name)?);
-    let id = machine(&s)?;
+    // (one at a time per name: a cell's headers_helper and a loop asked together sent two links for one name, 12/19; the second
+    // waits, then finds the pair kept)
+    let lk = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(mkdir().map_err(|e| e.to_string())?.join(format!("{name}.linking"))).map_err(|e| e.to_string())?;
+    lk.lock().map_err(|e| e.to_string())?;
+    if dir().join(format!("{name}.json")).is_file() {
+        say(&format!("{name} 已經連上了"));
+        return Ok(());
+    }
+    let (mut id, ok) = machine(&s)?;
     let (code, d) = call(&s, "/api/v1/auth/links", Some(&format!("{{\"scopes\":[{}]}}", sc.iter().map(|x| json(x)).collect::<Vec<_>>().join(","))), Some(&id))?;
-    let dc = jv(&d, "device_code").ok_or(format!("網站不收連結請求（HTTP {code}）：{}", err(&d).unwrap_or_default()))?;
-    say(&format!("{name} 要連結：到 Nook 按同意"));
+    let Some(dc) = jv(&d, "device_code") else {
+        if !ok && code == 401 {
+            let _ = std::fs::remove_file(dir().join(format!("{}.reg", host(&s)))); // (the registration expired or denied: anew next time)
+        }
+        return Err(format!("網站不收連結請求（HTTP {code}）：{}", err(&d).unwrap_or_default()));
+    };
+    if ok {
+        say(&format!("{name} 要連結：到 Nook 按同意"));
+    } else {
+        id = approved(&s, &id)?; // (his yes for the machine took this link too)
+    }
     let d = poll(&s, "/api/v1/auth/links/token", Some(&format!("{{\"device_code\":{}}}", json(&dc))), &id, jv(&d, "interval").and_then(|x| x.parse().ok()).unwrap_or(5))?;
     store(name, &d)?;
     let _ = std::fs::remove_file(stopped(name)); // (asked by hand after jay stopped it: going again)
@@ -249,7 +288,7 @@ fn token(name: &str) -> Result<Option<String>, String> {
         return Ok(jv(&d, "access_token"));
     }
     let s = site(name)?;
-    let id = machine(&s)?;
+    let (id, _) = machine(&s)?;
     let r = jv(&d, "refresh_token").unwrap_or_default();
     let (code, nd) = call(&s, "/api/v1/auth/links/refresh", Some(&format!("{{\"refresh_token\":{}}}", json(&r))), Some(&id))?;
     if jv(&nd, "access_token").is_some() {

@@ -564,7 +564,7 @@ chmod +x "$3/bin/python"
     let tj = t.read(&ld.join("lk.json"));
     let calls = log.lock().unwrap().join(" | ");
     t.check(
-        "kit link: registered (refused until jay opens it: said, tried again), every signed call verified, the yaml's scopes asked, pending then the tokens kept (#679)",
+        "kit link: registered (refused until jay opens it: said, tried again), every signed call verified, the yaml's scopes asked before the machine's yes (one Passkey for both), pending then the tokens kept, the machine id kept (#679)",
         lo.rc == 0
             && lo.has("連上了")
             && lo.has("站長沒有開放登記")
@@ -572,6 +572,10 @@ chmod +x "$3/bin/python"
             && !calls.contains("bad")
             && calls.starts_with("POST /api/v1/auth/machines unsigned | POST /api/v1/auth/machines unsigned | ")
             && calls.contains("GET /api/v1/auth/machines/r9 ok")
+            // the link asked with the reg_id before jay's yes for the machine: his one Passkey takes both (the site queues it)
+            && calls.find("POST /api/v1/auth/links ok").is_some_and(|i| calls.find("GET /api/v1/auth/machines/r9").is_some_and(|j| i < j))
+            && !ld.join(format!("127.0.0.1_{lp}.reg")).exists()
+            && t.read(&ld.join(format!("127.0.0.1_{lp}.id"))).trim() == "m9"
             && calls.matches("POST /api/v1/auth/links/token ok").count() == 2,
         &[&lo, &calls, &tj],
     );
@@ -597,6 +601,16 @@ chmod +x "$3/bin/python"
         h2.rc == 1 && h2.out.is_empty() && !ld.join("lk.json").exists() && ld.join("lk.stopped").exists() && h2.err.contains("kit link lk")
             && h3.rc == 1 && h3.out.is_empty() && h3.err.contains("中止") && asks == 1,
         &[&h2.out, &h2.err, &h3.err, &asks.to_string()],
+    );
+    // two asks for one name at once (a cell's headers_helper and a loop, 12/19: two links sent, one pair kept): one link
+    t.w(&my("lk2.yaml"), &format!("type: http\nurl: http://127.0.0.1:{lp}/mcp\nlink_scopes: [knowledge:read, classroom:read]\n"));
+    let n0 = log.lock().unwrap().iter().filter(|x| x.starts_with("POST /api/v1/auth/links ")).count();
+    let two = t.run("sh", &["-c", r#""$0" link lk2 & "$0" link lk2; wait"#, &t.kit_exe().to_string_lossy()]);
+    let n1 = log.lock().unwrap().iter().filter(|x| x.starts_with("POST /api/v1/auth/links ")).count();
+    t.check(
+        "kit link: the same name asked twice at once: one link asked, the second waits and finds it kept",
+        n1 - n0 == 1 && two.has("lk2 連上了") && two.has("lk2 已經連上了") && t.read(&ld.join("lk2.json")).contains("access_token"),
+        &[&two, &(n1 - n0).to_string()],
     );
     let o = t.kit(&["link", "bad/name"]);
     t.check("kit link: a name not letters, digits, - or _: the usage, exit 2", o.rc == 2, &[&o]);

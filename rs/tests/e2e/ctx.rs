@@ -486,6 +486,10 @@ impl Ctx {
     pub fn kit(&self, args: &[&str]) -> Out {
         self.kit_with(None, None, true, args)
     }
+    /// kit-rs's path (to start several at once)
+    pub fn kit_exe(&self) -> &Path {
+        &self.kit_rs
+    }
     /// kit ARGS (2>&1), stopped after SECS seconds: then exit 124 (lib.sh's capped; killed any other way: 124 too)
     pub fn kit_capped(&self, secs: u64, args: &[&str]) -> Out {
         run_cap(self.kit_cmd(None, args), None, true, Some(std::time::Duration::from_secs(secs)))
