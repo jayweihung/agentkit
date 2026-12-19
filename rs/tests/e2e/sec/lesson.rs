@@ -29,6 +29,10 @@ pub fn run(t: &mut Ctx) {
     let like = tk(t, &["new", "截圖縮圖又拖不進格子"]);
     let other = tk(t, &["new", "home-ci 編譯機卡住"]);
     let quiet = tk(t, &["new", "截圖縮圖拖不進格子", "--private"]);
+    // an old title that starts with a bracket: told from after it (t1h on 5b202a3)
+    tk(t, &["new", "（夜裡）home-ci 編譯機磁碟滿了"]);
+    tk(t, &["done", "8", "先清 /dev/shm 的暫存", "--proof", "測過#1", "--all"]);
+    let lead = tk(t, &["new", "home-ci 編譯機磁碟又滿了"]);
     t.check(
         "task new: a done card like it told with its lesson (once); a sign-off on 3 cards not; an unlike title and a private card told none",
         like.rc == 0
@@ -38,7 +42,9 @@ pub fn run(t: &mut Ctx) {
             && other.rc == 0
             && !other.text().contains("以前類似的卡")
             && quiet.rc == 0
-            && !quiet.text().contains("以前類似的卡"),
-        &[&like, &other, &quiet],
+            && !quiet.text().contains("以前類似的卡")
+            && lead.rc == 0
+            && lead.text().contains("以前類似的卡 #8（home-ci 編譯機磁碟滿了）下次怎麼改：先清 /dev/shm 的暫存"),
+        &[&like, &other, &quiet, &lead],
     );
 }

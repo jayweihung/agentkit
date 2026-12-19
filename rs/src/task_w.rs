@@ -6156,7 +6156,12 @@ fn sha_hit(x: &[u8], w: &[u8]) -> bool {
 /// like_lessons' title of an old card: up to its first bracket (dates, quotes), 60 bytes at most, … when cut
 fn like_title(ti: &[u8]) -> B {
     let s = String::from_utf8_lossy(ti);
-    let head = s.split(['（', '(']).next().unwrap_or("").trim_end();
+    // (t1h on 5b202a3) one that starts with a bracket (「（夜裡）home-ci …」): from after it, not 「（）」
+    let mut t = s.trim_start();
+    while let Some(i) = t.strip_prefix('（').and_then(|r| r.find('）').map(|i| i + '（'.len_utf8() + '）'.len_utf8())).or_else(|| t.strip_prefix('(').and_then(|r| r.find(')').map(|i| i + 2))) {
+        t = t[i..].trim_start();
+    }
+    let head = t.split(['（', '(']).next().unwrap_or("").trim_end();
     let c = office_cut(head.as_bytes(), 60);
     if c.len() < head.len() { bb!(c, "…") } else { c }
 }
