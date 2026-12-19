@@ -145,6 +145,7 @@ fn chan_cmd(r: &mut Run, sub: &[u8], args: &[B]) -> R<()> {
     let (mut nm, mut w2) = (B::new(), B::new());
     let (mut rp, mut ag, mut ld, mut fl, mut fo) = (B::new(), B::new(), B::new(), B::new(), B::new());
     let (mut ra, mut lg) = (false, false);
+    let (mut rgv, mut agv) = (false, false); // (#742) set: --repo, --agent given; the one not given keeps what the channel has
     let (mut to, mut pa): (Option<B>, Option<B>) = (None, None);
     let who_ok = |x: &[u8]| Run::task_who(x);
     let mut i = 0;
@@ -185,6 +186,7 @@ fn chan_cmd(r: &mut Run, sub: &[u8], args: &[B]) -> R<()> {
                     }
                     rp = list_add(&rp, &x);
                     ra = true;
+                    rgv = true;
                     i += 1;
                     continue;
                 }
@@ -233,6 +235,7 @@ fn chan_cmd(r: &mut Run, sub: &[u8], args: &[B]) -> R<()> {
                     }
                     ag = list_add(&ag, &x);
                     ra = true;
+                    agv = true;
                     i += 1;
                     continue;
                 }
@@ -287,10 +290,11 @@ fn chan_cmd(r: &mut Run, sub: &[u8], args: &[B]) -> R<()> {
         }
         match sub {
             b"set" => {
-                if ra || !lg {
-                    cur = ag.clone();
-                } else {
+                if !rgv {
                     rp = xr;
+                }
+                if agv {
+                    cur = ag.clone();
                 }
             }
             b"join" => {

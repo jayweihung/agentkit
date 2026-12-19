@@ -854,6 +854,17 @@ fn unix(t: &mut Ctx) {
         has_l(t, "channel.herdr.lead=boss") && has_l(t, "channel.herdr.repos=herdr-jay") && picks(&jp(o1.text())["channels"], &["name", "lead"]) == jp(r#"[["herdr","boss"],["other","boss"],["qt-app","t7f"]]"#),
         &[&o1],
     );
+    // (#742) set with only --repo: the members kept (they were cleared); only --agent: the repos kept
+    ok(t, kc, &["channel", "set", "herdr", "--repo", "herdr-x"]);
+    let a1 = has_l(t, "channel.herdr.agents=dev") && has_l(t, "channel.herdr.repos=herdr-x");
+    ok(t, kc, &["channel", "set", "herdr", "--agent", "dev"]);
+    let a2 = has_l(t, "channel.herdr.repos=herdr-x");
+    ok(t, kc, &["channel", "set", "herdr", "--repo", "herdr-jay"]);
+    t.check(
+        "channel set --repo alone: the members kept; --agent alone: the repos kept",
+        a1 && a2 && has_l(t, "channel.herdr.agents=dev") && has_l(t, "channel.herdr.repos=herdr-jay") && has_l(t, "channel.herdr.lead=boss"),
+        &[&t.read(&occ)],
+    );
     ok(t, kc, &["channel", "join", "herdr", "--agent", "t16q"]);
     t.check("channel join: the lead kept", has_l(t, "channel.herdr.lead=boss"), &[&t.read(&occ)]);
     t.w(&chc.join("tabs/t9/tab.tsv"), "agent\tt7f\n");
