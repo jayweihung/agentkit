@@ -182,6 +182,7 @@ fn part<'a>(sh: &'a Sh, r: &mut Run<'a>, name: &[u8], a1: &[u8], inp: Option<&[u
         Some(b"pend-howto") => pend_howto(r),
         Some(b"start-stuck") => start_stuck(r, &stdin_all()),
         Some(b"start-limit") => start_limit(r, &stdin_all()),
+        Some(b"held-stuck") => held_stuck(r, &stdin_all()),
         Some(b"review-fallback") => review_fallback(r),
         Some(b"pend-autocheck") => {
             // the questions with a --check (not --sign) last checked PEND_CHECK_SEC ago: run; passed: answered 做好了 from check
@@ -748,6 +749,7 @@ pub fn patrol_main(args: &[B]) -> i32 {
         let ls = bb!(ls, "\n");
         run(b"start-stuck", b"", Some(&ls), quiet);
         run(b"start-limit", b"", Some(&ls), quiet);
+        run(b"held-stuck", b"", Some(&ls), quiet);
         // (#348, not KIT_RS_AS_BASH) the agents stopped at Claude's usage limit, the office's stall (before the cards: its time not counted)
         let nb = env("KIT_RS_AS_BASH").is_empty();
         let la = if nb { usage(&mut mk(quiet), &ls) } else { Default::default() };
@@ -1270,6 +1272,67 @@ fn start_stuck(r: &mut Run, ls: &[u8]) -> i32 {
         // (#492 12/18) asked from another machine, the question is kept on the cards' one (pending done goes there), not in
         // r.pd: home's prompt-t2 stayed 2 hours after t2 moved on
         if was || r.pd.join(s(&id)).is_file() {
+            r.kit_sub(&[b"pending", b"done", &id], &[("QUIET", b"1")], false, true);
+        }
+    }
+    0
+}
+
+/// (#492 12/19) a cell at its prompt whose Claude still says working (a shell of its own still running: home/t2 waited on a
+/// deploy in a background shell 4 hours) gets no message: hc holds them while it works (39 there, the cards' and the CI's). Held
+/// over KIT_HELD_MIN minutes: a question for jay to type one line there (no agent can: a root cell refuses them); gone once
+/// they went in
+fn held_stuck(r: &mut Run, ls: &[u8]) -> i32 {
+    if !r.hc_here() {
+        return 0;
+    }
+    let d = r.sh.conf.join("notes/stuck");
+    if std::fs::create_dir_all(&d).is_err() {
+        return 0;
+    }
+    let min = num_env("KIT_HELD_MIN", 60);
+    let m = r.sh.this_machine();
+    let mut keep: Vec<B> = Vec::new();
+    for l in lines(ls) {
+        let f: Vec<&[u8]> = l.split(|&c| c == US).collect();
+        let t = fd(&f, 0);
+        // (every machine's: this patrol is the cards' machine's, --here skips it)
+        if t.is_empty() || fd(&f, 2) != b"live" || fd(&f, 3) != b"working" {
+            continue;
+        }
+        let (ok, g, _) = r.sh.hc(&[b"get", t, b"--json"]);
+        if !ok {
+            continue;
+        }
+        let lv = crate::sh::leaves(&g);
+        let get = |k: &[u8]| lv.iter().find(|(p, _)| p.join(&b'\t') == k).map(|(_, v)| crate::office::unq(v)).unwrap_or_default();
+        let (cnt, old, msg) = (get(b"held\tcount"), get(b"held\toldest_s"), get(b"status\tmsg"));
+        if !digits(&old) || n10(&old) < min * 60 || index_of(&msg, b"still running").is_none() {
+            continue;
+        }
+        let a = if m.is_empty() || t.contains(&b'/') { t.to_vec() } else { bb!(m, "/", t) };
+        let id = bb!("held-", a.iter().map(|&c| if c.is_ascii_alphanumeric() || b"._-".contains(&c) { c } else { b'-' }).collect::<B>());
+        keep.push(id.clone());
+        let fp = d.join(s(&id));
+        if fp.is_file() || r.pd.join(s(&id)).is_file() {
+            continue;
+        }
+        let mn = bb!(n(n10(&old) / 60));
+        let Some(q) = fits(vec![bb!("要你打一句：", a, " 停在輸入框，但它還有 shell 在跑，Herdr 當它在忙，", cnt, " 則訊息扣了 ", mn, " 分鐘送不進去"), bb!("要你打一句：", a, " 有 ", cnt, " 則訊息扣了 ", mn, " 分鐘送不進去"), bb!("要你打一句：", a, " 收不到訊息")]) else { continue };
+        let w = fd(&f, 5);
+        let open = if w.is_empty() { bb!("在任一個終端機貼上 hc attach ", a, "，接到那一格") } else { bb!("在 Herdr 點開「", w, "」那一格（", a, "）") };
+        let args: Vec<&[u8]> = vec![b"pending", b"add", b"--keep", b"--id", &id, &q, b"--no-task", "一格收不到訊息，不屬於哪張卡".as_bytes(), b"--by-hand", "別格的訊息正是被扣住的那些（root 的格也不讓別格打字）".as_bytes(), b"--step", &open, b"--step", "打「看卡上給你的最新行動」按 Enter".as_bytes(), b"--then", "扣住的訊息跟著送進去，它接著做；這題自己收掉".as_bytes()];
+        if r.kit_sub(&args, &[("QUIET", b"1")], false, true) != 0 {
+            r.warn(bb!("沒掛成 ", id, " 的題（", a, " 的訊息扣住了）"));
+            continue;
+        }
+        let _ = std::fs::write(&fp, bb!(n(r.sh.now()), "\nasked\n"));
+    }
+    // (gone: the messages went in, or the cell moved on)
+    let names: Vec<B> = std::fs::read_dir(&d).map(|it| it.flatten().map(|e| e.file_name().into_encoded_bytes()).filter(|x| x.starts_with(b"held-")).collect()).unwrap_or_default();
+    for id in names {
+        if !keep.contains(&id) {
+            let _ = std::fs::remove_file(d.join(s(&id)));
             r.kit_sub(&[b"pending", b"done", &id], &[("QUIET", b"1")], false, true);
         }
     }

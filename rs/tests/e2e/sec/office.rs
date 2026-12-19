@@ -505,6 +505,25 @@ fn unix(t: &mut Ctx) {
     okh(t, at, &fhc, &["office", "patrol"]);
     let pg = pd.join("prompt-far9-t1h").exists() || conf.join("notes/stuck/prompt-far9-t1h").exists();
     t.check("office patrol: a resumed agent (turn 1193) at the trust prompt (hc get: msg trust this folder) is asked too; a permission prompt mid-talk is not before KIT_PROMPT_MIN (10) minutes, then asked as one (#213; #589: a cell waited 5 hours on one), not asked again once put (kept on the cards' machine, not here: #492 prompt-t2), gone when it moves on", sr && !sa && pp.contains("要你按：far9/t1h 的 claude-code 停在權限提示") && pp.contains("hc attach far9/t1h") && !pr && !pg, &[&sr, &sa, &pp, &pr, &pg]);
+    // (#492 12/19) a cell at its prompt still saying working (a shell of its own running): hc holds its messages; held an hour: a
+    // question to type one line there (home/t2: 39 held 4 hours); a long turn with no shell: not; gone once they went in
+    t.w(&ls, r#"{"terminals":[{"address":"far9/t2","agent":"claude-code","state":"live","status":"working","turn":4452,"where":"主機 / 1"}]}"#);
+    t.w(&gj, r#"{"held": {"count": 39, "oldest_s": 14000}, "status": {"msg": "", "state": "working"}}"#);
+    okh(t, at, &fhc, &["office", "patrol"]);
+    let h0 = pd.join("held-far9-t2").exists();
+    t.w(&gj, r#"{"held": {"count": 39, "oldest_s": 14000}, "status": {"msg": "1 shell still running", "state": "working"}}"#);
+    okh(t, at, &fhc, &["office", "patrol"]);
+    let hq = t.read(&pd.join("held-far9-t2"));
+    t.w(&gj, r#"{"status": {"msg": "1 shell still running", "state": "working"}}"#);
+    okh(t, at, &fhc, &["office", "patrol"]);
+    let hg = pd.join("held-far9-t2").exists() || conf.join("notes/stuck/held-far9-t2").exists();
+    let _ = std::fs::remove_file(&ls);
+    let _ = std::fs::remove_file(&gj);
+    t.check(
+        "office patrol: a cell whose messages hc held an hour while it says a shell still runs: a question naming it, how many, how long, where to click; a long turn with no shell: none; none held: gone (#492 home/t2)",
+        !h0 && hq.contains("far9/t2") && hq.contains("39 則訊息扣了 233 分鐘") && hq.contains("點開「主機 / 1」") && !hg,
+        &[&h0, &hq, &hg],
+    );
     // (#633) Claude's Notification hook (permission_prompt): the question KIT_PROMPT_MIN minutes on (0: now), not at the patrol;
     // the cell already moved on when it looks: none; the patrol closes a hook's question once the cell moves on
     t.w(&ls, r#"{"terminals":[{"address":"t9","agent":"claude-code","cwd":"/home/x","state":"live","status":"blocked","turn":40},{"address":"t9b","agent":"claude-code","state":"live","status":"working","turn":40}]}"#);
