@@ -813,6 +813,16 @@ pub fn run(t: &mut Ctx) {
     let o9 = kt(t, "t3", &["task", "act", "1", "給名單上的", "--agent", "auditor"]);
     let s9 = sends(t);
     t.check("#385: a role on the approvers' list: what is given to it goes to the tab the list names, not to another that bound the name", to(&s9, "far/t5", "給名單上的") && !s9.contains(" t50 "), &[&o9, &s9]);
+    // (#693) the role's old tab, off the list now, its tool ended but its terminal open (root's old tab, a plain shell)
+    tab(t, "t53", "auditor", "999999999");
+    let o9b = kt(t, "t3", &["task", "say", "1", "給名單外的舊格", "--to", "t53"]);
+    let s9b = sends(t);
+    let _ = std::fs::remove_dir_all(c6.join("tabs").join("t53"));
+    t.check(
+        "#693: a tab bound to a role on the approvers' list, not the tab the list names, its tool ended and its terminal open: what is sent to it goes to the list's tab",
+        to(&s9b, "far/t5", "給名單外的舊格") && !s9b.contains(" t53 ") && o9b.has("far/t5"),
+        &[&o9b, &s9b],
+    );
     // (t10v) the roles that approve or hold root only where the list says: not on it, twice on it, the list unreadable: no one
     tab(t, "t51", "reviewer", "0");
     let h1 = kt(t, "t3", &["task", "act", "1", "給不在名單的審查", "--agent", "reviewer"]);

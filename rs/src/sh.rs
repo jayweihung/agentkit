@@ -461,14 +461,24 @@ impl Sh {
                 None if self.held(a).is_none() => tabs.iter().find(|x| x.1 == a && x.2 == run).map(|x| x.0.clone()),
                 t => t,
             };
-            let mut v: Vec<(B, B)> = tabs.iter().filter(|x| x.2 == Some(false)).filter_map(|x| Some((x.0.clone(), to(&x.1, Some(true))?))).filter(|x| x.0 != x.1 && self.ended(&x.0)).collect();
+            // (#693) a role on the list: a tab off the list whose tool ended goes to the list's even with its terminal open (root's
+            // old tab, a plain shell now): the list, not that terminal, says who holds the role
+            let mut v: Vec<(B, B)> = tabs
+                .iter()
+                .filter(|x| x.2 == Some(false))
+                .filter_map(|x| Some((x.0.clone(), to(&x.1, Some(true))?, self.listed(&x.1).is_some())))
+                .filter(|x| x.0 != x.1 && (x.2 || self.ended(&x.0)))
+                .map(|x| (x.0, x.1))
+                .collect();
             v.extend(self.was().into_iter().filter_map(|(t, a)| Some((t, to(&a, Some(true)).or_else(|| to(&a, None))?))).filter(|x| x.0 != x.1));
             // (#385) another machine's, on that machine
             let far = self.far();
             v.extend(far.iter().filter(|x| x.2 != b"run").filter_map(|x| {
                 let i = x.0.iter().position(|&c| c == b'/')?;
-                let n = self.listed(&x.1).or_else(|| self.held(&x.1).is_none().then(|| Self::far_of(&far, &cat(&[&x.0[..=i], &x.1]))).flatten())?;
-                (n != x.0 && (x.2 == b"gone" || (far.iter().any(|y| y.0 == n && y.2 == b"run") && self.ended(&x.0)))).then(|| (x.0.clone(), n))
+                let l = self.listed(&x.1);
+                let n = l.clone().or_else(|| self.held(&x.1).is_none().then(|| Self::far_of(&far, &cat(&[&x.0[..=i], &x.1]))).flatten())?;
+                // (#693) on the list: there, whether or not its tab shows running (root's, started by sudo, never does)
+                (n != x.0 && (x.2 == b"gone" || l.is_some() || (far.iter().any(|y| y.0 == n && y.2 == b"run") && self.ended(&x.0)))).then(|| (x.0.clone(), n))
             }));
             v
         })
