@@ -1340,7 +1340,9 @@ impl<'a> Run<'a> {
         let cards = crate::pending::cards_index(&files);
         // (#492 12/19) the patrol already asks jay to type a line in that cell (held-…, its messages held): that wakes it to its
         // cards; another 「go type in home/t2」 is the same trip for him (t2-wake-cards next to held-home-t2)
-        for x in items.iter().filter(|x| x.id != id && x.id.starts_with(b"held-")) {
+        // (only one sending him there to type: --by-hand; never one to sign, a signed prefix, or a 驗收)
+        let trip = !bh.is_empty() && !sign && !crate::pending::needs_sign(&id) && !starts("驗收");
+        for x in items.iter().filter(|x| trip && x.id != id && x.id.starts_with(b"held-")) {
             let Some(a) = x.what.strip_prefix("要你打一句：".as_bytes()).map(|r| &r[..r.iter().position(|&c| c == b' ').unwrap_or(r.len())]) else { continue };
             let hit = (0..text.len()).any(|i| text[i..].starts_with(a) && !text.get(i + a.len()).is_some_and(|c| c.is_ascii_alphanumeric()) && (i == 0 || !text[i - 1].is_ascii_alphanumeric()));
             if !a.is_empty() && hit {

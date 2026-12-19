@@ -517,6 +517,22 @@ fn unix(t: &mut Ctx) {
     // (the same trip asked again from a card: not put; another cell whose name starts the same: put)
     let dwo = okh(t, at, &fhc, &["pending", "add", "要你同意：far9/t2 閒著叫不醒，請到那一格打一句「看卡」", "--id", "wake", "--no-task", "整台", "--choice", "好", "--by-hand", "root 的格別格打不進去"]);
     let dc = okh(t, at, &fhc, &["pending", "add", "要你同意：far9/t2c 閒著叫不醒", "--id", "wakec", "--no-task", "整台", "--choice", "好"]);
+    // (only a trip to type there: one without --by-hand, one to sign, a 驗收 naming that cell are put)
+    let keep = [
+        vec!["要你同意：far9/t2 換一份登入", "--id", "k1", "--no-task", "整台", "--choice", "好"],
+        vec!["要你簽：root 的格（far9/t2）換登入", "--id", "k2", "--no-task", "整台", "--choice", "好", "--sign", "--by-hand", "要指紋"],
+        vec!["驗收：far9/t2 自己看卡", "--id", "k3", "--no-task", "整台", "--choice", "通過", "--by-hand", "看那一格"],
+    ]
+    .iter()
+    .map(|v| {
+        let a: Vec<&str> = ["pending", "add"].into_iter().chain(v.iter().copied()).collect();
+        okh(t, at, &fhc, &a);
+        let k = pd.join(v[2]).exists();
+        let _ = std::fs::remove_file(pd.join(v[2]));
+        k
+    })
+    .collect::<Vec<bool>>();
+    let keep = format!("{keep:?}");
     let dw = (dwo.has("已經有一題 held-far9-t2 請站長到 far9/t2 打一句"), pd.join("wake").exists(), pd.join("wakec").exists(), dc);
     let _ = std::fs::remove_file(pd.join("wakec"));
     t.w(&gj, r#"{"status": {"msg": "1 shell still running", "state": "working"}}"#);
@@ -525,9 +541,9 @@ fn unix(t: &mut Ctx) {
     let _ = std::fs::remove_file(&ls);
     let _ = std::fs::remove_file(&gj);
     t.check(
-        "office patrol: a cell whose messages hc held an hour while it says a shell still runs: a question naming it, since when (no count: it goes stale), where to click; a long turn with no shell: none; none held: gone (#492 home/t2); another question sending jay to that cell: not put, one for t2c: put",
-        dw.0 && !dw.1 && dw.2 && !h0 && hq.contains("far9/t2") && hq.contains("的訊息從 ") && hq.contains(" 起送不進去") && !hq.contains("39 則") && hq.contains("點開「主機 / 1」") && !hg,
-        &[&h0, &hq, &hg, &dw.3, &dwo],
+        "office patrol: a cell whose messages hc held an hour while it says a shell still runs: a question naming it, since when (no count: it goes stale), where to click; a long turn with no shell: none; none held: gone (#492 home/t2); another question sending jay to type in that cell: not put, one for t2c, one without --by-hand, to sign or a 驗收: put",
+        dw.0 && !dw.1 && dw.2 && keep == "[true, true, true]" && !h0 && hq.contains("far9/t2") && hq.contains("的訊息從 ") && hq.contains(" 起送不進去") && !hq.contains("39 則") && hq.contains("點開「主機 / 1」") && !hg,
+        &[&h0, &hq, &hg, &dw.3, &dwo, &keep],
     );
     // (#633) Claude's Notification hook (permission_prompt): the question KIT_PROMPT_MIN minutes on (0: now), not at the patrol;
     // the cell already moved on when it looks: none; the patrol closes a hook's question once the cell moves on
