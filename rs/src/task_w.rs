@@ -3783,10 +3783,18 @@ impl<'a> Run<'a> {
         // a wait the sender sets later is met from events.tsv (task_wait)
         let kl = k.to_ascii_lowercase();
         let mine = |a: &[u8]| {
-            who.iter().any(|w| !w.is_empty() && (w.as_slice() == a || self.sh.addr_here(w) == self.sh.addr_here(a) || self.atab(a).is_some_and(|t| self.sh.addr_here(&t) == self.sh.addr_here(w))))
+            !a.is_empty() && who.iter().any(|w| !w.is_empty() && (w.as_slice() == a || self.sh.addr_here(w) == self.sh.addr_here(a) || self.atab(a).is_some_and(|t| self.sh.addr_here(&t) == self.sh.addr_here(w))))
         };
         let names = |x: &[u8]| x.split(|c| !c.is_ascii_alphanumeric()).any(|w| w.len() >= 7 && w.iter().all(u8::is_ascii_hexdigit) && kl.starts_with(&w.to_ascii_lowercase()));
-        if self.task_open().iter().any(|x| !x.1.is_empty() && mine(&x.1) && names(&x.3)) {
+        // (t1h on 32778a21) with no wait, reviewer_ok's 「not the one waiting for it」 sees nothing: the 審 action written by the
+        // speaker itself (an author on the approvers' list giving itself 審 <K>) is not one
+        let d = self.data();
+        let by: Vec<(B, B)> = lines(&d).filter_map(|l| {
+            let (f, ok) = fields(l);
+            (ok && f[1] == b"act").then(|| (f[2].to_vec(), f[3].to_vec()))
+        }).collect();
+        let others = |j: i64| by.get((j - 1) as usize).is_some_and(|(a, t)| !mine(a) && !mine(t));
+        if self.task_open().iter().any(|x| !x.1.is_empty() && mine(&x.1) && others(x.0) && names(&x.3)) {
             return self.review_rec(k, if ok { b"ok" } else { b"fail" }, tx, speaker, who, &o, false).0;
         }
         let all: Vec<&[u8]> = ws.iter().map(|w| &w[..w.len().min(8)]).collect();
