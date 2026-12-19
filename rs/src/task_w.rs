@@ -5092,7 +5092,7 @@ impl<'a> Run<'a> {
             }
             let s = title_words(ti).intersection(&g).count();
             if s >= 3 && s * 2 >= g.len() {
-                v.push((s, n10(&c.id), bb!("  以前類似的卡 #", c.id, "（", office_cut(ti, 60), "）下次怎麼改：", ls)));
+                v.push((s, n10(&c.id), bb!("  以前類似的卡 #", c.id, "（", like_title(ti), "）下次怎麼改：", ls)));
             }
         }
         v.sort_by(|a, b| b.0.cmp(&a.0).then(b.1.cmp(&a.1)));
@@ -6152,6 +6152,13 @@ fn sha_hit(x: &[u8], w: &[u8]) -> bool {
     } else {
         x.starts_with(w) || w.starts_with(x)
     }
+}
+/// like_lessons' title of an old card: up to its first bracket (dates, quotes), 60 bytes at most, … when cut
+fn like_title(ti: &[u8]) -> B {
+    let s = String::from_utf8_lossy(ti);
+    let head = s.split(['（', '(']).next().unwrap_or("").trim_end();
+    let c = office_cut(head.as_bytes(), 60);
+    if c.len() < head.len() { bb!(c, "…") } else { c }
 }
 /// like_lessons' words of a title: each pair of CJK characters side by side, and each latin word (2 letters or more,
 /// lowercase); nothing in brackets (dates, quotes)

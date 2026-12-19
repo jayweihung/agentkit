@@ -19,7 +19,7 @@ pub fn run(t: &mut Ctx) {
     t.env("AGENTKIT_CONFIG", tkd.join("conf"));
     t.cd(&w);
 
-    tk(t, &["new", "Mac 截圖右下角縮圖拖不進格子"]);
+    tk(t, &["new", "Mac 截圖右下角縮圖拖不進格子（12/19 23:49 後）"]);
     tk(t, &["done", "1", "先重開 screencaptureui 再試", "--proof", "測過#1", "--all"]);
     for i in 2..=4 {
         let n = i.to_string();
