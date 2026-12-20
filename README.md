@@ -106,6 +106,7 @@ Claude 的 `tools.only` 可以寫限一個網域的 `WebFetch(domain:game8.co)`�
 別的括號寫法（`Bash(git status:*)`、`Bash(*)`、`WebFetch(domain:*)`、一條寫兩個網域）`kit check` 會報、`kit run`／`kit open` 不開：前綴規則有已知的繞法。
 清單全是 MCP 工具（`mcp__…`）或 `WebFetch(domain:網域)` 時，kit 再加 `--permission-mode dontAsk`，範圍外的（別的網域、沒列的 MCP 工具）直接被拒；
 清單裡有沒括號的內建工具（`Read`）就不加，那些照常問。
+網域限制只有 Claude 做得到：omp 沒有對應的工具，`WebFetch(domain:…)` 在 omp 裡就是不能抓網頁；Codex 的 tools.only 管不到它自己的上網工具（kit 會說）。要靠網域限制的 agent 用 Claude 開。
 
 ### 每個分頁自己一份：`kit open --tab`（0.17.0 起）
 
