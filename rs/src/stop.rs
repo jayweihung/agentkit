@@ -568,6 +568,25 @@ fn asked_by(j: &[u8], tab: &[u8], agent: &[u8]) -> Option<Vec<B>> {
     Some(f.iter().filter(|f| f[2] == b"what" && mine.contains(&f[1])).map(|f| crate::hook::json_unq(f[3])).collect())
 }
 
+/// L without what is between 「 and its 」: words it tells of, not says (#839: 「標題列寫「等你：…」」 was held as a question). A
+/// quote naming 在找我的 stays (said_kind reads it), one not closed on the line too
+fn no_quotes(l: &str) -> String {
+    let (mut out, mut open): (String, Vec<usize>) = (String::new(), Vec::new());
+    for c in l.chars() {
+        out.push(c);
+        if c == '「' {
+            open.push(out.len());
+        } else if let (Some(i), '」') = (open.last().copied(), c) {
+            open.pop();
+            if !out[i..].contains("在找我的") {
+                out.truncate(i);
+                out.push(c);
+            }
+        }
+    }
+    out
+}
+
 /// said_nudge's awk on the last words M: Some(true) ids (2+ of IDS named, or one on a line of under 15 Chinese characters), Some(false)
 /// a line that asks jay (等你、要你 …), None neither. An id named: not with a letter, digit or _ right before or after it
 /// (#839) its last line asking him to say yes (「…，可以嗎？」「要我先改 A 嗎？」) asks too, unless it says 「在找我的」
@@ -581,7 +600,7 @@ fn said_kind(m: &[u8], ids: &[B]) -> Option<bool> {
     let (mut ask, mut short) = (last_asks(m), false);
     let mut seen: Vec<&[u8]> = Vec::new();
     for ln in m.split(|&c| c == b'\n') {
-        for st in s(ln).split(['。', '！', '？', '；']) {
+        for st in no_quotes(&s(ln)).split(['。', '！', '？', '；']) {
             // (the word before the cue: 「按了之後會上線」 still asks now)
             // (#492 12/19: 「副作用你要知道」 tells him, asks nothing)
             // (#839: the rule's own last line 「沒有在等你，在等 CI 跑完」 says he is not asked)
@@ -855,6 +874,12 @@ mod t {
         assert_eq!(said_kind("做完了。\n\n沒有在等你，在等 CI 跑完。".as_bytes(), &ids), None);
         assert_eq!(said_kind("在等 CI。沒在等你。".as_bytes(), &ids), None);
         assert_eq!(said_kind("在等你：新版要不要上線，在「找我的」那題按。".as_bytes(), &ids), Some(false));
+        // told of, not said
+        assert_eq!(said_kind("標題列直接寫「等你：…」「等 CI 跑完：…」，說「在等你」卻沒掛題會被擋。".as_bytes(), &ids), None);
+        assert_eq!(said_kind("他寫「以後有「在等你」。我怎麼知道」，改好了。".as_bytes(), &ids), None);
+        assert_eq!(said_kind("請你按「通過」。".as_bytes(), &ids), Some(false));
+        assert_eq!(said_kind("「A 版」要你決定要不要上線。".as_bytes(), &ids), Some(false));
+        assert_eq!(said_kind("他說「先等等，要你決定".as_bytes(), &ids), Some(false));
         assert_eq!(said_kind("沒有在等你做 A，B 在等你按。".as_bytes(), &ids), Some(false));
         assert_eq!(said_kind("A 不用你處理。\nB 要你決定。".as_bytes(), &ids), Some(false));
         assert_eq!(said_kind("請你按通過，按了之後會上線。".as_bytes(), &ids), Some(false));
