@@ -15,7 +15,7 @@ pub(crate) fn blocked(hin: &[u8]) -> Option<B> {
             let t = s(&[b"tool_response", b"result"]);
             let kept = if failed {
                 // (not one refused here: permissions, stopped by its person)
-                has(&s(&[b"error"]).to_ascii_lowercase(), &["timeout", "timed out", "etimedout", "econnreset", "econnaborted", "socket hang up", "status code 4", "status code 503"])
+                has(&s(&[b"error"]).to_ascii_lowercase(), &["timeout", "timed out", "etimedout", "econnreset", "econnaborted", "socket hang up", "status code 401", "status code 403", "status code 429", "status code 503"])
             } else {
                 matches!(&json_at(hin, &[b"tool_response", b"code"])[..], b"401" | b"403" | b"429" | b"503") || t.len() < 1500 && has(&t, CHALLENGE)
             };
@@ -77,6 +77,8 @@ mod t {
         assert_eq!(b(&f(r#"{"code":403}"#).replace("a.example", "10.0.0.5")), None);
         let e = |m: &str| format!(r#"{{"hook_event_name":"PostToolUseFailure","tool_name":"WebFetch","tool_input":{{"url":"https://a.example/x"}},"error":"{m}"}}"#);
         assert_eq!(b(&e("timeout of 60000ms exceeded")), u);
+        assert_eq!(b(&e("Request failed with status code 403")), u);
+        assert_eq!(b(&e("Request failed with status code 404")), None);
         assert_eq!(b(&e("Permission to use WebFetch has been denied")), None);
     }
     #[test]
