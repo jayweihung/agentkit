@@ -602,7 +602,8 @@ fn far_cards(sh: &Sh, m: &[u8], j: &[u8]) {
         }
         let l = bb!(mine, id);
         if !lines(&old).any(|x| x == l.as_slice()) {
-            let w = bb!("kit 在 ", m, " 那台自己開的卡 #", id, "（那邊沒有人看）：", ti, "。處理好後在那台收掉：kit task done ", id, " --proof …");
+            // a title is 300 bytes at most there too: cut, or with these words around it task new refuses it every round
+            let w = bb!("kit 在 ", m, " 那台自己開的卡 #", id, "（那邊沒有人看）：", office_cut(&ti, 120), "。處理好後在那台收掉：kit task done ", id, " --proof …");
             let ok = std::env::current_exe().is_ok_and(|k| {
                 let mut c = std::process::Command::new(k);
                 c.args(["task", "new"]).arg(p(&w)).args(["--channel", "herdr", "--to", "herdr-kit-architecture"]);

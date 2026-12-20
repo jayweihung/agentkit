@@ -811,14 +811,14 @@ pub fn run(t: &mut Ctx) {
     let cards = |t: &Ctx| (1..40).map(|i| t.read(&c6.join(format!("notes/tasks/{i}.tsv")))).filter(|x| x.contains("kit 在 far 那台自己開的卡")).collect::<Vec<_>>();
     tab(t, "t70", "herdr-kit-architecture", "0");
     let st = std::path::PathBuf::from(format!("{}.st", fl.display()));
-    t.w(&st, "{\"tasks\": [{\"id\": 1, \"title\": \"t18 自動重開沒接回 \\\"shell\\\"\", \"state\": \"new\"}, {\"id\": 2, \"title\": \"收了的\", \"state\": \"done\"}]}\n");
+    t.w(&st, format!("{{\"tasks\": [{{\"id\": 1, \"title\": \"t18 自動重開沒接回 \\\"shell\\\"\", \"state\": \"new\"}}, {{\"id\": 2, \"title\": \"收了的\", \"state\": \"done\"}}, {{\"id\": 3, \"title\": \"{}\", \"state\": \"new\"}}]}}\n", "長".repeat(100)));
     let q1 = list(t, "t9");
     let sc = sends(t);
     let q2 = list(t, "t9");
     let (sc2, cs) = (sends(t), cards(t));
     t.check(
-        "#809: a card kit opened by itself on another machine: a card here, the kit agent told, once in two patrols; a done one: none",
-        cs.len() == 1 && cs[0].contains("自己開的卡 #1") && cs[0].contains("t18 自動重開沒接回 \"shell\"") && to(&sc, "t70", "t18 自動重開沒接回") && !to(&sc2, "t70", "t18 自動重開沒接回"),
+        "#809: a card kit opened by itself on another machine: a card here, the kit agent told, once in two patrols; a done one: none; a title as long as one may be: cut",
+        cs.len() == 2 && cs[1].contains("自己開的卡 #3") && cs[1].contains("長長。處理好後") && cs[0].contains("自己開的卡 #1") && cs[0].contains("t18 自動重開沒接回 \"shell\"") && to(&sc, "t70", "t18 自動重開沒接回") && !to(&sc2, "t70", "t18 自動重開沒接回"),
         &[&q1, &q2, &sc, &sc2, &cs.join("\n--\n")],
     );
     // a role on the approvers' list: the list's tab, not one that calls itself so
