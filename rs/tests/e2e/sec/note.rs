@@ -438,9 +438,11 @@ pub fn run(t: &mut Ctx) {
     k(t, &["pending", "done", "root-mac-x1"]);
     t.w(&sc, "#!/bin/bash\n# 用途：裝測試\necho bye\n");
     let r5 = k(t, &["pending", "add", "--no-task", "t", "--keep", "--id", "x5", "--root", &scs, "--review", &rvs]);
+    t.w(&sc, "#!/bin/bash\n# 用途：裝測試\necho \"${L}）\\$L）\"\necho \"停用：$L）\"\n");
+    let r6 = k(t, &["pending", "add", "--no-task", "t", "--keep", "--id", "x6", "--root", &scs, "--review", &rvs]);
     let want = format!("要你簽：Mac 用 root 跑 inst.sh（用途，agent 寫的：裝測試）｜root-mac-run v1｜檔:{scs}｜sha256:1555c38b1410bb28617c169730ec49fd6002c8093906e502173081bf338dab6f｜大小:41｜行數:3｜審查:rev.txt sha256:f0c48072f697b7b7（紀錄在 jay 帳號寫得動，只是提醒）｜停用：sudo launchctl bootout system/dev.qt.rootd");
     t.check(
-        "pending add --root (#781): kit writes the question rootd reads back (path, sha256, size, lines, 用途, review), signed, 裝｜先不要, root-mac-x1; a second while it waits, words of its own, a root-mac- name without --root, a review of another sha: refused",
+        "pending add --root (#781): kit writes the question rootd reads back (path, sha256, size, lines, 用途, review), signed, 裝｜先不要, root-mac-x1; a second while it waits, words of its own, a root-mac- name without --root, a review of another sha, a $name then full-width (bash 3.2): refused",
         r1.rc == 0
             && item(&st, "root-mac-x1")["what"] == J::Str(want.clone())
             && item(&st, "root-mac-x1")["sign"] == J::Bool(true)
@@ -453,8 +455,10 @@ pub fn run(t: &mut Ctx) {
             && r4.has("只能由 kit pending add --root")
             && r5.rc == 1
             && r5.has("第一行要是「給過")
-            && !pd.join("root-mac-x5").exists(),
-        &[&r1, &r2, &r3, &r4, &r5],
+            && !pd.join("root-mac-x5").exists()
+            && r6.rc == 1
+            && r6.has("第 4 行有 $變數 後面緊接中文"),
+        &[&r1, &r2, &r3, &r4, &r5, &r6],
     );
     // #459: the phone's own signature names, with or without --sign: refused (the phone refuses to sign them too)
     let r1 = k(t, &["pending", "add", "--no-task", "t", "--keep", "--id", "root-connect", "要你簽：連 root", "--choice", "好", "--sign"]);

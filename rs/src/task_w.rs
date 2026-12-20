@@ -1004,6 +1004,22 @@ impl<'a> Run<'a> {
         if d.len() as u64 > crate::rootd::MAX {
             return tl("--root 的腳本最多 1 MiB");
         }
+        // the Mac's bash 3.2 in UTF-8 reads "$L）" as a variable named L plus the full-width bytes: 'L�: unbound
+        // variable' under set -u, after the work it did before (#781: two of jay's three root installs said ✗)
+        if let Some(n) = lines(&d).position(|l| {
+            (0..l.len()).any(|i| {
+                let mut j = i + 1;
+                if l[i] != b'$' || (i > 0 && l[i - 1] == b'\\') || !l.get(j).is_some_and(|c| c.is_ascii_alphabetic() || *c == b'_') {
+                    return false;
+                }
+                while l.get(j).is_some_and(|c| c.is_ascii_alphanumeric() || *c == b'_') {
+                    j += 1;
+                }
+                l.get(j).is_some_and(|&c| c >= 0x80)
+            })
+        }) {
+            return die("usage", bb!("--root 的腳本第 ", (n + 1).to_string(), " 行有 $變數 後面緊接中文：Mac 的 bash 3.2 會把中文當成變數名（unbound variable），改寫成 ${變數}"));
+        }
         let sha = crate::rootd::hex(&crate::sha::sha256(&d));
         let r = std::fs::read(p(rv)).map_err(|e| Stop::Die("usage", bb!("讀不到審查紀錄 ", rv, "：", e.to_string())))?;
         if !lines(&r).next().is_some_and(|l| l.starts_with(format!("給過 {sha}").as_bytes())) {
