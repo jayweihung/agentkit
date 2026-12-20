@@ -791,6 +791,12 @@ fn sh(t: &mut Ctx, x: &Tk) {
         r1.rc != 0 && r1.text() == "kit: 叫不到 t77：這台的 hc 沒有這一格，是不是 home/t77？（別台的格子寫 機器/格子）" && r2.rc != 0 && r2.text() == "kit: 叫不到 t78：這台的 hc 沒有這一格（別台的格子寫 機器/格子）" && r3.rc == 0 && r4.rc == 0 && wc_l(&cq) == nl + 2,
         &[&r1, &r2, &r3, &r4],
     );
+    let r8 = rhk(t, rhp, &["act", &q, "等兩審", "--agent", "t10v/t2j"]);
+    t.check(
+        "task act --agent <cell>/<cell> (two cells written as one, #492): not taken, said why",
+        r8.rc != 0 && r8.text() == "kit: 叫不到 t10v/t2j：這台的 hc 沒有這一格：t10v 是格不是機器；一項派一格，要兩格就各開一項（別台的格子寫 機器/格子）" && wc_l(&cq) == nl + 2,
+        &[&r8],
+    );
     let pd = x.conf.join("notes/pending");
     t.w(&pd.join("t1d-26"), ""); // (a question's name: one waiting here, 0.32.40)
     let r5 = rhk(t, rhp, &["act", &q, "等別台", "--wait", "ask:t77"]);

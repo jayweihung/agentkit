@@ -1974,6 +1974,11 @@ impl<'a> Run<'a> {
         if let Some(sl) = x.iter().position(|&c| c == b'/') {
             // <machine>/<tab id>: refused only when that machine has no such tab and here or another connected one has it (#152 action 63)
             let (m, t) = (&x[..sl], &x[sl + 1..]);
+            // (#492 12/20: #684 act 165 to "t10v/t2j", two cells written as one, never woken) a cell's id where the machine goes
+            let cell = |y: &[u8]| y.first() == Some(&b't') && y.get(1).is_some_and(u8::is_ascii_digit) && y.iter().all(|c| c.is_ascii_digit() || c.is_ascii_lowercase());
+            if cell(m) && self.sh.hc_path().is_some() && !self.machines().iter().any(|(mm, _)| mm == m) {
+                return Err(bb!("：", m, " 是格不是機器；一項派一格，要兩格就各開一項"));
+            }
             if !(far_tab(x) && t.first() == Some(&b't') && t.get(1).is_some_and(u8::is_ascii_digit) && t.iter().all(|c| c.is_ascii_digit() || c.is_ascii_lowercase())) {
                 return Ok(());
             }
