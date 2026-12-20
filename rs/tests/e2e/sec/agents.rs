@@ -127,11 +127,9 @@ fn win(t: &mut Ctx) {
     let rund = t.home().join(".config/agentkit/run");
     let me = std::process::id().to_string();
     t.w(&rund.join(&me), "gerrit\n");
-    let dead = std::process::Command::new("cmd").args(["/c", "exit 0"]).spawn().map(|mut c| {
-        let _ = c.wait();
-        c.id().to_string()
-    });
-    let dead = dead.unwrap_or_default();
+    // (#774) a pid no process has: one that ran and ended came back under load as a process this test started (Windows
+    // hands pids out again at once), its marker kept and found first
+    let dead = "4294967292".to_string();
     t.w(&rund.join(&dead), "gone\n");
     let o = t.kit(&["list", "--json", "--dir", &d, "--pid", &me]);
     t.check(
