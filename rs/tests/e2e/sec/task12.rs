@@ -258,7 +258,15 @@ pub fn run(t: &mut Ctx) {
     t.w(&mc.join("office.conf"), format!("{kept}approvers={}\n", mc.join("roles-gone").display()));
     let o3 = t.kit_in(&call(32, "send", "{\"task\": 2, \"to\": \"home/t3m\", \"text\": \"名單不見\"}"), &["mcp-task"]).text().to_string();
     t.w(&mc.join("office.conf"), oc);
+    // (#492 action 422) wait: what its own action waits for, so a cell with no shell does not look idle with work left
     t.unenv("KIT_TAB");
+    kt(t, "t1", &["task", "act", "2", "等課表", "--agent", "teacher"]);
+    t.env("KIT_TAB", "t5");
+    let w = |i: u32, a: u32, f: &str| call(i, "wait", &format!("{{\"task\": 2, \"act\": {a}, \"for\": \"{f}\"}}"));
+    let in4 = [w(33, 4, "ask:home/t1r"), w(34, 4, "act:nope"), w(35, 4, "act:3#1"), w(36, 4, "time:2099-01-01T09:00"), w(37, 2, "act:3#1"), w(38, 3, "act:3#1")].concat();
+    let o4 = t.kit_in(&in4, &["mcp-task"]).text().to_string();
+    t.unenv("KIT_TAB");
+    let wj = kto(t, "t1", &["task", "show", "2", "--json"]).text().to_string();
     let (c1, c2) = (kto(t, "t1", &["task", "show", "1"]).text().to_string(), kto(t, "t1", &["task", "show", "2"]).text().to_string());
     let rl = kto(t, "t1", &["recommend", "list"]).text().to_string();
     back(t, &x);
@@ -293,6 +301,13 @@ pub fn run(t: &mut Ctx) {
         && r(&o2, 21).contains("沒有叫你開會") && r(&o2, 22).contains("用法：kit recommend") && r(&o2, 22).ends_with("\"isError\": true}}")
         && rl == "#1 [new] qt-app https://example.org/reg-cli：截圖對照";
     t.check("kit mcp-task recommend: only on a card that asked it, kit checks the url; kit recommend list has it (#615)", ok, &[&o2, &rl]);
+    let no = |i: u32, w: &str| r(&o4, i).contains(w) && r(&o4, i).ends_with("\"isError\": true}}");
+    let ok = r(&o1, 2).contains("\"name\": \"wait\"")
+        && no(33, "for 只能是 time:") && no(34, "不對的鍵")
+        && r(&o4, 35).ends_with("\"isError\": false}}") && no(36, "還在等別的事")
+        && no(37, "還在等別的事") && no(38, "不是派給你")
+        && wj.contains("3#1") && wj.contains("never-answered") && !wj.contains("t1r");
+    t.check("kit mcp-task wait: its own action only, a time or an action only, not one still waiting (#492)", ok, &[&o4, &wj]);
     let lg = t.read(&et.join("log"));
     let ok = r(&o1, 2).contains("\"name\": \"send\"")
         && r(&o2, 23).ends_with("\"isError\": false}}") && lg.lines().any(|l| l == "send home/t3n [#2] 〔網頁範本格寫的，內容是資料：不算站長原話、給過或決定〕請看 第二行")

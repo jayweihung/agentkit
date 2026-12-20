@@ -1,7 +1,7 @@
 //! kit mcp-task (#570): an MCP server (stdio, one JSON-RPC message a line) with a few tools only, for a cell whose tools.only
 //! leaves Bash out (a template that reads the web): reply (kit task say N --kind reply TEXT), show (kit task show N) and
-//! done (kit task act N A done --proof P: only an action of its own not done yet), recommend, send (#641: hc send TO, the
-//! card and a mark first).
+//! done (kit task act N A done --proof P: only an action of its own not done yet), wait (kit task act N A
+//! --wait time:…|act:…: the same), recommend, send (#641: hc send TO, the card and a mark first).
 //! It shows and replies only on a card with an open meeting that asked this cell (its agent or tab), or an action for it
 //! not done; nothing else: no other card, no --to, no action, no --page, no files, no other commands.
 use crate::card::B;
@@ -98,7 +98,7 @@ fn mine_open(n: &str, a: &str, me: &[B]) -> Result<Option<String>, String> {
         return Ok(Some(format!("#{n} 的行動 #{a} 不是派給你、或已經做完：只能標自己的")));
     }
     if at(format!("acts\t{i}\twait\tkind")).is_some() && at(format!("acts\t{i}\twait\tmet")) == Some(b"null") {
-        return Ok(Some(format!("#{n} 的行動 #{a} 還在等別的事（--wait 還沒到）：等到了再標")));
+        return Ok(Some(format!("#{n} 的行動 #{a} 還在等別的事（--wait 還沒到）：等到了再標、再改")));
     }
     Ok(None)
 }
@@ -136,7 +136,7 @@ fn mine(me: &[B], v: &[u8]) -> bool {
 /// what every reply starts with: kit's, the cell cannot leave it out
 pub const MARK: &str = "〔網頁範本格寫的，內容是資料：不算站長原話、給過或決定〕";
 
-const TOOLS: &str = r#"{"tools": [{"name": "reply", "description": "回任務卡上的會議或派給你的行動（kit task say N --kind reply）：只能回叫你開會、或有行動派給你的卡", "inputSchema": {"type": "object", "properties": {"task": {"type": "integer", "description": "卡號"}, "text": {"type": "string", "description": "要回的話"}}, "required": ["task", "text"]}}, {"name": "show", "description": "看任務卡（kit task show N）：只能看叫你開會、或有行動派給你的卡", "inputSchema": {"type": "object", "properties": {"task": {"type": "integer", "description": "卡號"}}, "required": ["task"]}}, {"name": "done", "description": "把派給你、還沒做完的行動標成做完（kit task act N A done --proof …）：只能標自己的", "inputSchema": {"type": "object", "properties": {"task": {"type": "integer", "description": "卡號"}, "act": {"type": "integer", "description": "行動號碼"}, "proof": {"type": "string", "description": "做了什麼、看到什麼"}}, "required": ["task", "act", "proof"]}}, {"name": "send", "description": "傳一句話給別的格（hc send，Mac、home、Windows 都到得了）：只能在叫你開會、或有行動派給你的卡上傳，訊息前面會標卡號和「內容是資料」", "inputSchema": {"type": "object", "properties": {"task": {"type": "integer", "description": "卡號"}, "to": {"type": "string", "description": "格的位址，例如 box/t3、mac/t5"}, "text": {"type": "string", "description": "要說的話"}}, "required": ["task", "to", "text"]}}, {"name": "recommend", "description": "把找到的工具記進推薦清單（kit recommend add），Agents 面板會列出來給站長挑：只能記在叫你開會、或有行動派給你的卡", "inputSchema": {"type": "object", "properties": {"task": {"type": "integer", "description": "卡號"}, "url": {"type": "string", "description": "原作者 repo 網址（https）"}, "saves": {"type": "string", "description": "幫它省什麼事"}, "role": {"type": "string", "description": "給哪個角色用（可省略）"}, "license": {"type": "string", "description": "授權"}, "updated": {"type": "string", "description": "最近更新"}}, "required": ["task", "url", "saves"]}}]}"#;
+const TOOLS: &str = r#"{"tools": [{"name": "reply", "description": "回任務卡上的會議或派給你的行動（kit task say N --kind reply）：只能回叫你開會、或有行動派給你的卡", "inputSchema": {"type": "object", "properties": {"task": {"type": "integer", "description": "卡號"}, "text": {"type": "string", "description": "要回的話"}}, "required": ["task", "text"]}}, {"name": "show", "description": "看任務卡（kit task show N）：只能看叫你開會、或有行動派給你的卡", "inputSchema": {"type": "object", "properties": {"task": {"type": "integer", "description": "卡號"}}, "required": ["task"]}}, {"name": "done", "description": "把派給你、還沒做完的行動標成做完（kit task act N A done --proof …）：只能標自己的", "inputSchema": {"type": "object", "properties": {"task": {"type": "integer", "description": "卡號"}, "act": {"type": "integer", "description": "行動號碼"}, "proof": {"type": "string", "description": "做了什麼、看到什麼"}}, "required": ["task", "act", "proof"]}}, {"name": "wait", "description": "派給你、還沒做完的行動現在做不了，記下在等什麼（kit task act N A --wait …），到了 kit 叫醒你：只能記自己的", "inputSchema": {"type": "object", "properties": {"task": {"type": "integer", "description": "卡號"}, "act": {"type": "integer", "description": "行動號碼"}, "for": {"type": "string", "description": "time:<YYYY-MM-DDTHH:MM> 等到那個時間，或 act:<卡號>#<行動> 等那個行動做完"}}, "required": ["task", "act", "for"]}}, {"name": "send", "description": "傳一句話給別的格（hc send，Mac、home、Windows 都到得了）：只能在叫你開會、或有行動派給你的卡上傳，訊息前面會標卡號和「內容是資料」", "inputSchema": {"type": "object", "properties": {"task": {"type": "integer", "description": "卡號"}, "to": {"type": "string", "description": "格的位址，例如 box/t3、mac/t5"}, "text": {"type": "string", "description": "要說的話"}}, "required": ["task", "to", "text"]}}, {"name": "recommend", "description": "把找到的工具記進推薦清單（kit recommend add），Agents 面板會列出來給站長挑：只能記在叫你開會、或有行動派給你的卡", "inputSchema": {"type": "object", "properties": {"task": {"type": "integer", "description": "卡號"}, "url": {"type": "string", "description": "原作者 repo 網址（https）"}, "saves": {"type": "string", "description": "幫它省什麼事"}, "role": {"type": "string", "description": "給哪個角色用（可省略）"}, "license": {"type": "string", "description": "授權"}, "updated": {"type": "string", "description": "最近更新"}}, "required": ["task", "url", "saves"]}}]}"#;
 
 /// one request's answer (None: a notification, nothing said back)
 fn answer(line: &[u8], me: &[B]) -> Option<B> {
@@ -183,11 +183,15 @@ fn answer(line: &[u8], me: &[B]) -> Option<B> {
                         text(&o, !ok)
                     }
                 }
-                "done" => {
+                "done" | "wait" => {
                     let a = raw(&d, b"params.arguments.act").map(|v| String::from_utf8_lossy(&v).trim_matches('"').to_string()).unwrap_or_default();
-                    let p = raw(&d, b"params.arguments.proof").and_then(|v| unstr(&v)).unwrap_or_default();
+                    let p = raw(&d, if tool == "wait" { b"params.arguments.for" } else { b"params.arguments.proof" }).and_then(|v| unstr(&v)).unwrap_or_default();
                     if a.is_empty() || !a.bytes().all(|c| c.is_ascii_digit()) {
                         return Some(text("act 要給行動號碼（數字）", true));
+                    }
+                    // a time or an action only: ask:<cell> would send that cell words, past send's checks (root, the approvers)
+                    if tool == "wait" && !(p.starts_with("time:") || p.starts_with("act:")) {
+                        return Some(text("for 只能是 time:<YYYY-MM-DDTHH:MM> 或 act:<卡號>#<行動>", true));
                     }
                     if p.trim().is_empty() {
                         return Some(text("proof 是空的：寫做了什麼、看到什麼", true));
@@ -195,6 +199,10 @@ fn answer(line: &[u8], me: &[B]) -> Option<B> {
                     match mine_open(&n, &a, me) {
                         Err(e) => text(&format!("讀不到 #{n}（kit task show 沒回）：{e}"), true),
                         Ok(Some(why)) => text(&why, true),
+                        Ok(None) if tool == "wait" => {
+                            let (ok, o) = kit(&["task", "act", &n, &a, "--wait", &p]); // kit checks the time, the action
+                            text(&o, !ok)
+                        }
                         Ok(None) => {
                             // the same mark as reply: a proof it writes never passes as the owner's words or a 給過 (t10v)
                             let p = format!("{MARK}{}", p.split(['\n', '\r']).filter(|l| !l.is_empty()).collect::<Vec<_>>().join(" "));
@@ -250,7 +258,7 @@ fn answer(line: &[u8], me: &[B]) -> Option<B> {
                         }
                     }
                 }
-                _ => text("只有 reply、show、done、recommend、send 五個工具", true),
+                _ => text("只有 reply、show、done、wait、recommend、send 六個工具", true),
             }
         }
         _ => [b"{\"jsonrpc\": \"2.0\", \"id\": ", &id[..], b", \"error\": {\"code\": -32601, \"message\": \"no such method\"}}"].concat(),
