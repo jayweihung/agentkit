@@ -173,6 +173,12 @@ fn sh(t: &mut Ctx, x: &Tk) {
         ),
     );
     chmod_x(&f.f2.join("hc"));
+    let (o, j) = (fk(t, &f, &[], |t| t.kit_out(&["office", "patrol"])), fk(t, &f, &[], |t| t.kit_out(&["office", "patrol", "--json"])));
+    t.check(
+        "far office patrol: the cards' patrol is the tasks= machine's: this machine's upkeep only, said so; --json: none stuck (#492)",
+        o.rc == 0 && o.text().contains("（卡在 store，巡邏由那台跑；這裡只做了這台的維護）") && j.rc == 0 && j.text().trim() == r#"{"stuck": [], "unwired": [], "repeats": []}"#,
+        &[&o.text(), &j.text()],
+    );
     t.w(&f2log, "");
     let f2l = |t: &Ctx| t.read(&f2log).lines().map(String::from).collect::<Vec<_>>();
     let out = fk(t, &f, &[], |t| t.kit_out(&["task", "new", "遠端開的", "--json"]));

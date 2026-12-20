@@ -767,8 +767,15 @@ pub fn patrol_main(args: &[B]) -> i32 {
         tab_names(&sh);
     }
     // (#492 action 20) --here: only this machine's own upkeep (above), for a timer on a machine whose cards are elsewhere: the
-    // cards' patrol stays the card machine's, not run again from each machine
-    if here {
+    // cards' patrol stays the card machine's, not run again from each machine. (#492 12/21) The same without --here there: one
+    // run by hand on home asked jay a question (held-home-t1r) into home's own list, which its timer (--here) never closed
+    let on = if env("KIT_TASKS_HERE").is_empty() { sh.office_get("tasks") } else { B::new() };
+    if here || !on.is_empty() {
+        if let Some(f3) = f3 {
+            f3.put(b"{\"stuck\": [], \"unwired\": [], \"repeats\": []}\n");
+        } else if !here && !quiet {
+            put(false, &bb!("（卡在 ", on, "，巡邏由那台跑；這裡只做了這台的維護）\n"));
+        }
         return 0;
     }
     let mk = |q: bool| {
