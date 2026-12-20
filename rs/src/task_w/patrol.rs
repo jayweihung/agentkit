@@ -1332,7 +1332,28 @@ fn held_stuck(r: &mut Run, ls: &[u8]) -> i32 {
             continue;
         }
         let a = if m.is_empty() || t.contains(&b'/') { t.to_vec() } else { bb!(m, "/", t) };
-        let id = bb!("held-", a.iter().map(|&c| if c.is_ascii_alphanumeric() || b"._-".contains(&c) { c } else { b'-' }).collect::<B>());
+        let name: B = a.iter().map(|&c| if c.is_ascii_alphanumeric() || b"._-".contains(&c) { c } else { b'-' }).collect();
+        // (#492 12/20) a long turn whose screen moves (its digits aside: the timer runs in a hung one too) is working, not
+        // stuck: a Mac cell worked 2 hours on #778, its 64 card notices waiting for the turn's end, and jay was asked to type
+        // there (a line typed into a working Claude only waits too). Asked once the screen stood KIT_HELD_STILL_MIN minutes
+        if working && !shell {
+            let sc: B = r.sh.hc(&[b"read", t]).1.into_iter().filter(|c| !c.is_ascii_digit()).collect();
+            let h = crate::sha::hash16(&sc);
+            let sf = d.join(s(&bb!("still-", name)));
+            let prev = std::fs::read(&sf).unwrap_or_default();
+            let mut pl = lines(&prev);
+            let since = match (pl.next(), pl.next()) {
+                (Some(x), Some(t0)) if x == h.as_bytes() && digits(t0) => n10(t0),
+                _ => {
+                    let _ = std::fs::write(&sf, bb!(h, "\n", n(r.sh.now()), "\n"));
+                    continue;
+                }
+            };
+            if r.sh.now() - since < num_env("KIT_HELD_STILL_MIN", 30) * 60 {
+                continue;
+            }
+        }
+        let id = bb!("held-", name);
         keep.push(id.clone());
         let fp = d.join(s(&id));
         if fp.is_file() || r.pd.join(s(&id)).is_file() {

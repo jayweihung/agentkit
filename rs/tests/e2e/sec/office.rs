@@ -178,6 +178,7 @@ const FHC: &str = r#"#!/bin/sh
 case "$*" in *--help) echo "--ttl"; exit 0;; esac
 case $1 in ls) cat "$(dirname "$0")/ls.json" 2>/dev/null || echo {}; exit;; esac
 case $1 in get) cat "$(dirname "$0")/get.json" 2>/dev/null || echo "{\"pid\": 1, \"status\": \"idle\"}"; exit;; esac
+case $1 in read) cat "$(dirname "$0")/screen.txt" 2>/dev/null; exit;; esac
 printf "%s\n" "$*" | sed -E "s/ [0-2][0-9]:[0-5][0-9] / /" >> "@D@/log"
 echo "{\"queued\":true}"
 "#;
@@ -519,7 +520,18 @@ fn unix(t: &mut Ctx) {
     // (no shell said, but working 3 hours without a break: asked too, in its own words)
     let ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() - 3 * 3600 * 1000;
     t.w(&gj, &format!(r#"{{"held": {{"count": 35, "oldest_s": 30000}}, "status": {{"state": "working"}}, "status_ms": {ms}}}"#));
+    // (#492 12/20: its screen moving, digits aside: working, not asked; standing KIT_HELD_STILL_MIN: asked)
+    t.env("KIT_HELD_STILL_MIN", "0");
+    let scr = fhc.join("screen.txt");
+    t.w(&scr, "⏺ Bash(make)\n· Working… (12m 3s)\n");
     okh(t, at, &fhc, &["office", "patrol"]);
+    t.w(&scr, "⏺ Bash(make)\n  ⎿  ok\n⏺ Read(x)\n· Working… (14m 9s)\n");
+    okh(t, at, &fhc, &["office", "patrol"]);
+    let hm = pd.join("held-far9-t2").exists();
+    t.w(&scr, "⏺ Bash(make)\n  ⎿  ok\n⏺ Read(x)\n· Working… (51m 40s)\n");
+    okh(t, at, &fhc, &["office", "patrol"]);
+    t.unenv("KIT_HELD_STILL_MIN");
+    let _ = std::fs::remove_file(&scr);
     let hl = t.read(&pd.join("held-far9-t2"));
     let _ = std::fs::remove_file(pd.join("held-far9-t2"));
     let _ = std::fs::remove_file(conf.join("notes/stuck/held-far9-t2"));
@@ -561,9 +573,9 @@ fn unix(t: &mut Ctx) {
     let _ = std::fs::remove_file(&ls);
     let _ = std::fs::remove_file(&gj);
     t.check(
-        "office patrol: a cell whose messages hc held an hour while it says a shell still runs: a question naming it, since when (no count: it goes stale), where to click; a long turn with no shell: none, unless working 2 hours without a break; done at its prompt and held anyway (hc cannot type there): asked; none held: gone (#492 home/t2); another question sending jay to type in that cell: not put, one for t2c, one without --by-hand, to sign or a 驗收: put",
-        dw.0 && !dw.1 && dw.2 && keep == "[true, true, true]" && !h0 && hl.contains("far9/t2 一直報在忙，別格的訊息從 ") && hd.contains("far9/t2 停在輸入框，Herdr 卻打不進去") && hq.contains("far9/t2") && hq.contains("的訊息從 ") && hq.contains(" 起送不進去") && !hq.contains("39 則") && hq.contains("點開「主機 / 1」") && !hg,
-        &[&h0, &hl, &hd, &hq, &hg, &dw.3, &dwo, &keep],
+        "office patrol: a cell whose messages hc held an hour while it says a shell still runs: a question naming it, since when (no count: it goes stale), where to click; a long turn with no shell: none, unless working 2 hours without a break and its screen (digits aside) stood still KIT_HELD_STILL_MIN minutes; done at its prompt and held anyway (hc cannot type there): asked; none held: gone (#492 home/t2); another question sending jay to type in that cell: not put, one for t2c, one without --by-hand, to sign or a 驗收: put",
+        dw.0 && !dw.1 && dw.2 && keep == "[true, true, true]" && !h0 && !hm && hl.contains("far9/t2 一直報在忙，別格的訊息從 ") && hd.contains("far9/t2 停在輸入框，Herdr 卻打不進去") && hq.contains("far9/t2") && hq.contains("的訊息從 ") && hq.contains(" 起送不進去") && !hq.contains("39 則") && hq.contains("點開「主機 / 1」") && !hg,
+        &[&h0, &hm, &hl, &hd, &hq, &hg, &dw.3, &dwo, &keep],
     );
     // (#633) Claude's Notification hook (permission_prompt): the question KIT_PROMPT_MIN minutes on (0: now), not at the patrol;
     // the cell already moved on when it looks: none; the patrol closes a hook's question once the cell moves on
