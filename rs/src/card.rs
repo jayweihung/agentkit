@@ -1820,7 +1820,9 @@ impl Card {
         let x = any && nw.is_empty();
         // (#527) nothing left to do on it but a question to jay asked on it (a Natasha question's card): waiting on jay, not idle
         let ja = nb && (1..=nc).all(|j| dn(j as i64)) && self.asks.iter().any(|&i| c.live.contains_key(&self.l(i).e));
-        if self.st != b"new" && now - lt - lost(lt) >= idle && !x && !ja {
+        // (#492 12/20: #760, #700 asked between runs) a recurring card with every action done waits for its rule, not idle
+        let ev = !any && crate::task_w::every::rules(self.lines.iter()).iter().any(|r| r.stop.is_none());
+        if self.st != b"new" && now - lt - lost(lt) >= idle && !x && !ja && !ev {
             pz(&mut o, b"idle", fmt(lt).as_bytes(), lt, &self.ti, "很久沒有動靜".as_bytes(), &if nb { nw.join("、".as_bytes()) } else { B::new() }, 0.0);
         }
         // (#335) the questions to jay it waits for, asked on it (still asked) or an action's --wait ask:<it>: "id US jaywait US

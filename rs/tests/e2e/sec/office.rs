@@ -325,6 +325,7 @@ fn unix(t: &mut Ctx) {
     t.w(&f("8"), format!("{o}\tnew\t\t\t剛動過\toffice\n{o}\ttake\tdev\tt7\t\t\n{r}\treply\tdev\tt7\t在做\t\n"));
     t.w(&f("9"), format!("{o}\tnew\t\t\t沒人接\t\n"));
     t.w(&f("10"), format!("{o}\tnew\t\t\t做完了\t\n{o}\ttake\tdev\tt7\t\t\n{o}\tdone\t\t\t下次\t\n"));
+    t.w(&f("26"), format!("{o}\tnew\t\t\t定期查\toffice\n{o}\ttake\tdev\tt7\t\t\n{o}\tevery\tdev\tt7\t查一次\t10:00|t7\n"));
     t.env("KIT_TAB", "t7");
     ok(t, at, &["pending", "add", "--keep", "--id", "q1", "--task", "7", "要你決定", "--by-hand", "要他本人"]); // (#467: a tab's with no choices only --by-hand)
     t.unenv("KIT_TAB");
@@ -342,12 +343,16 @@ fn unix(t: &mut Ctx) {
     let oo = [("@O@", os.as_str())];
     let p = oj(t, at, &["office", "patrol", "--json"]);
     t.check(
-        "office patrol --json: taken and quiet 2h (idle), an action whose after are done 2h (act); not new, done or lively ones, nor one asked of jay 1h ago (#335: it waits on jay)",
+        "office patrol --json: taken and quiet 2h (idle), an action whose after are done 2h (act); not new, done or lively ones, nor one asked of jay 1h ago (#335: it waits on jay), nor a recurring card between runs (#492: nothing to do till its rule)",
         p.rc == 0 && jp(p.text()) == jr(r#"{"stuck":[{"id":7,"why":"idle","since":@O@000,"text":"卡住的","nudged":0,"escalated":false},{"id":7,"why":"act","since":@O@000,"text":"二","nudged":0,"escalated":false}],"unwired":[],"repeats":[],"jay_close":[{"id":7,"question":"q1","since":@O@000,"auto_at":null}]}"#, &oo),
         &[&p],
     );
     let p = ok(t, at, &["office", "patrol"]);
     t.check("office patrol: one line each", p.text() == "#7 很久沒有動靜（3 小時前起）：卡住的\n#7 等的行動都做完了還沒開始（3 小時前起）：二\n等站長答才能收的卡：\n  #7 q1「要你決定」（3 小時前起，沒有期限：要站長本人答）", &[&p]);
+    app(t, &f("26"), &format!("{o}\teverystop\tdev\tt7\t不查了\t1\n"));
+    let p = oj(t, at, &["office", "patrol", "--json"]);
+    t.check("office patrol: its rule stopped, a quiet recurring card is idle again", sel(&jp(p.text())["stuck"], |x: &J| num(&x["id"], 26)).to_string().contains("\"idle\""), &[&p]);
+    drop(std::fs::remove_file(f("26")));
     // #286: patrol did not run for ~3 h (the Mac down): that time is not counted, nothing is stuck; the gap is kept in down.tsv
     t.w(&conf.join("patrol.beat"), format!("{}\n", o + 60));
     let p = ok(t, at, &["office", "patrol"]);
