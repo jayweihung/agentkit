@@ -381,7 +381,7 @@ pub(crate) fn root_exit(sh: &Sh, a: &[u8]) -> &'static str {
     if asks(&lines(&screen(sh, a))) {
         return "停在提示上要人選，沒送 /exit";
     }
-    let sent = hc_anon(sh, &[b"send", a, b"/exit"]);
+    let sent = exit_keys(sh, a);
     std::thread::sleep(Duration::from_millis(1500));
     let sc = screen(sh, a);
     if sc.contains("Background work is running") && lines(&sc).iter().any(|l| l.trim_start().starts_with("❯ 1. Exit and stop tasks")) {
@@ -410,6 +410,13 @@ fn desc(t: &[(i64, i64)], pid: i64) -> Vec<i64> {
         }
     }
     o
+}
+
+/// /exit typed into tab A as keys: hc send hands a message to Claude Code's inbox when it has one (any caller but the App or
+/// the phone, hc without a terminal too), where it reads as another session's words and is no command (#780: home/t3s
+/// answered it as a peer's request and stayed)
+pub(crate) fn exit_keys(sh: &Sh, a: &[u8]) -> bool {
+    hc_anon(sh, &[b"keys", a, b"/", b"e", b"x", b"i", b"t", b"enter"])
 }
 
 /// hc ARGS not as this terminal (typed as is, not in hc's <hc from=…>: a /exit wrapped is only text to it, #377)
@@ -753,7 +760,7 @@ fn run(sh: &Sh, a: &[u8]) {
     };
     // (#589) hc send may say it failed when the program quit as it was typed (home/t1d 12/18: failed 02:28:07, gone 02:28:09):
     // what counts is whether it went, watched below; not sent and still there: failed
-    let sent = hc_anon(sh, &[b"send", a, b"/exit"]);
+    let sent = exit_keys(sh, a);
     let mut t0 = Instant::now();
     let (mut entered, mut ended) = (false, false);
     loop {

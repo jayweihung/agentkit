@@ -6,7 +6,7 @@
 use crate::ctx::{json, Ctx};
 use std::process::{Child, Command, Stdio};
 
-// an hc that logs each call and answers get / read from $HS/get-<tab>, read-<tab>; `send <tab> /exit` puts exit-get-, exit-read-
+// an hc that logs each call and answers get / read from $HS/get-<tab>, read-<tab>; `keys <tab> / e x i t enter` (#780: typed, not sent) puts exit-get-, exit-read-
 // in their place (the agent quit: its shell back), `send --force <tab> …` res-get- (the line typed: Claude up again); once
 // the pid in dies-<tab> is gone, get puts dget-, dread- in their place (the agent ended by kit, not by /exit)
 const HC: &str = r##"#!/bin/sh
@@ -19,10 +19,9 @@ case "$1" in
     get) [ -f "$HS/dies-$2" ] && ! kill -0 "$(cat "$HS/dies-$2")" 2>/dev/null && { rm -f "$HS/dies-$2"; mvp dget get "$2"; mvp dread read "$2"; }
         [ -f "$HS/get-$2" ] || exit 3; cat "$HS/get-$2";;
     read) [ -f "$HS/read-$2" ] && cat "$HS/read-$2";;
-    send)
-        if [ "$2" = --force ]; then mvp res-get get "$3"
-        elif [ "$3" = /exit ]; then mvp exit-get get "$2"; mvp exit-read read "$2"; case "$2" in *fx*) exit 1;; esac; fi
+    send) [ "$2" = --force ] && mvp res-get get "$3"
         echo '{"queued":true}';;
+    keys) if [ "$3 $4 $5 $6 $7 $8" = "/ e x i t enter" ]; then mvp exit-get get "$2"; mvp exit-read read "$2"; case "$2" in *fx*) exit 1;; esac; fi;;
 esac
 exit 0
 "##;
@@ -121,7 +120,7 @@ fn run_unix(t: &mut Ctx) {
         (o, t.read(&log))
     };
     let st = |t: &Ctx, n: &str| t.read(conf.join(format!("relaunch/{n}")));
-    let exits = |l: &str, n: &str| l.lines().filter(|x| *x == format!("send {n} /exit")).count();
+    let exits = |l: &str, n: &str| l.lines().filter(|x| *x == format!("keys {n} / e x i t enter")).count();
 
     let (o1, l1) = patrol(t, 0);
     t.check(

@@ -52,7 +52,7 @@ exec /bin/ps "$@"
 "##;
 const HC: &str = r##"#!/bin/sh
 printf '%s\n' "${CLAUDE_CODE_OAUTH_TOKEN-unset}" >> "$FB/hc.env"
-case "$1" in ls) echo '{"terminals": []}';; read) [ -f "$FB/screen" ] && cat "$FB/screen";; get) [ -f "$FB/get" ] && cat "$FB/get";; send) printf '%s\n' "$*" >> "$FB/hc.send";; esac
+case "$1" in ls) echo '{"terminals": []}';; read) [ -f "$FB/screen" ] && cat "$FB/screen";; get) [ -f "$FB/get" ] && cat "$FB/get";; send|keys) printf '%s\n' "$*" >> "$FB/hc.send";; esac
 exit 0
 "##;
 
@@ -427,7 +427,7 @@ pub fn run(t: &mut Ctx) {
     let (s3, c3, lg) = (t.read(fb.join("hc.send")), t.read(conf.join("claude-token/current")), t.read(conf.join("claude-token/hit.log")));
     t.check(
         "claude-token hit --all: root's cell at the limit under a plain sudo claude: no /exit; under root-claude: slot 1 (at its limit) left for 2, one /exit typed; again within 10 minutes: none",
-        q1.rc == 0 && !s1.contains("t9") && q2.rc == 0 && q2.has("root-claude 用第 2 份接回") && c3.trim() == "2" && s3.lines().filter(|l| *l == "send t9 /exit").count() == 1 && q3.rc == 0 && !q3.has("t9") && lg.contains("\tt9\t"),
+        q1.rc == 0 && !s1.contains("t9") && q2.rc == 0 && q2.has("root-claude 用第 2 份接回") && c3.trim() == "2" && s3.lines().filter(|l| *l == "keys t9 / e x i t enter").count() == 1 && q3.rc == 0 && !q3.has("t9") && lg.contains("\tt9\t"),
         &[&q1, &s1, &q2, &q3, &s3, &c3, &lg],
     );
     t.w(&cf, oc);
