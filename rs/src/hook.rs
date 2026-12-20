@@ -592,6 +592,13 @@ fn trim_bl(w: &[u8]) -> &[u8] {
     &w[..w.iter().rposition(|&c| !bl(c)).map_or(0, |e| e + 1)]
 }
 
+/// a card of `mine`: number, channel (may be empty: a card kit opened by itself, win-build 12/20, had its title put in as
+/// the channel), title
+fn card_line(l: &[u8]) -> (&[u8], &[u8], &[u8]) {
+    let mut f = l.splitn(3, |&c| c == b'\t').map(|x| x.trim_ascii());
+    (f.next().unwrap_or(b""), f.next().unwrap_or(b""), f.next().unwrap_or(b""))
+}
+
 /// HC_SEND_AWK : TAG put at the start of each hc send's message; none put: none
 fn tag_sends(s0: &[u8], tag: &[u8]) -> Option<B> {
     let (mut o, mut s, mut n) = (B::new(), s0, 0);
@@ -804,16 +811,7 @@ pub(crate) fn sendcheck(kit: &Kit, sh: &Sh, claude: bool, hin: &[u8]) -> B {
     let xl: Vec<&[u8]> = x.split(|&c| c == b'\n').collect();
     let n = xl.iter().filter(|l| !l.is_empty()).count();
     let why: B = if n == 1 {
-        // IFS=$TAB read -r id ch ti <<< "$x": the first line; TAB is IFS white space (empty fields run together)
-        let l = xl[0];
-        let l = &l[run(l, |c| c == b'\t')..];
-        let l = &l[..l.iter().rposition(|&c| c != b'\t').map_or(0, |e| e + 1)];
-        let f1 = run(l, |c| c != b'\t');
-        let (id, r) = (&l[..f1], &l[f1..]);
-        let r = &r[run(r, |c| c == b'\t')..];
-        let f2 = run(r, |c| c != b'\t');
-        let (ch, r) = (&r[..f2], &r[f2..]);
-        let ti = &r[run(r, |c| c == b'\t')..];
+        let (id, ch, ti) = card_line(xl[0]);
         let tg = if ch.is_empty() { cat(&[b"[#", id, b"]"]) } else { cat(&[b"[#", ch, b" #", id, b"]"]) };
         if claude {
             if let Some(u) = tag_sends(&cmd, &cat(&[&tg, b" "])) {
@@ -1256,6 +1254,8 @@ mod t {
         assert_eq!(tag_sends(b"cd x && hc send --key k t2 \"hi\"", b"[#c #5] "), Some(b"cd x && hc send --key k t2 \"[#c #5] hi\"".to_vec()));
         assert_eq!(tag_sends(b"hc send t2 hi", b"T "), Some(b"hc send t2 'T ' hi".to_vec()));
         assert_eq!(tag_sends(b"hc send --now", b"T "), None);
+        assert_eq!(card_line(b"1\t\tt18 is back"), (&b"1"[..], &b""[..], &b"t18 is back"[..]));
+        assert_eq!(card_line(b"492\therdr\tkit and core"), (&b"492"[..], &b"herdr"[..], &b"kit and core"[..]));
         assert_eq!(send_msg(b"hc send --ttl 5 home/t2 '[#c #3] a\tb' x"), Some((b"home/t2".to_vec(), b"[#c #3] a b".to_vec())));
         assert_eq!(json_unq(b"\"a\\\"b\\n\\u0041\\u4e2D\\\\\""), b"a\"b\nA\\u4e2d\\".to_vec());
         assert_eq!(lead_word(b"X='a b'  hc"), 9);
