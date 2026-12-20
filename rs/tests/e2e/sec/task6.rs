@@ -535,6 +535,18 @@ pub fn run(t: &mut Ctx) {
         r[0] == no && r[1].starts_with("0 任務 #2 記下行動 #6：裝 setup 700") && r[2] == no,
         &[&r.join("\n")],
     );
+    // (#492 12/20) server-root's old tab ended (home/t2): its actions go on to the list's root tab as they are, 要 root or not;
+    // another's still refused
+    let m0 = k3(t, &["task", "act", "2", "看 R2 的設定", "--agent", "t11"]);
+    t.w(&x.conf.join("tabs/t11/tab.tsv"), "agent\tserver-root\ntool\tclaude\npid\t999999999\n");
+    let m1 = k3(t, &["task", "act", "2", "7", "--agent", "t5"]);
+    let m2 = k3(t, &["task", "act", "2", "4", "--agent", "t5"]);
+    std::fs::remove_file(x.conf.join("tabs/t11/tab.tsv")).unwrap();
+    t.check(
+        "a root cell takes, as they are, the actions of its role's tab that ended (the patrol moving them on); another's still not (#492)",
+        m0.starts_with("0 任務 #2 記下行動 #7：看 R2 的設定") && m1.starts_with("0 任務 #2 的行動 #7 改給 t5") && m2 == no,
+        &[&m0, &m1, &m2],
+    );
     // (t10v on b88faa6b) a channel's reviewer's pass of a file's sha256: said it is not setup's; a commit's: nothing said
     let su = ap.iter().any(|o| o.contains("記下審查：abababab 給過") && o.contains("若這是 setup：還要 setup 的審查格在 ~/reviewer 給過")) && !ap.iter().any(|o| o.contains("若這是 setup") && !o.contains("abababab"));
     t.check("approvers= : herdr's reviewer passing a file's sha256: told setup still needs setup's reviewer in ~/reviewer (t10v)", su, &[&ap.join("\n")]);

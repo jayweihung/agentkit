@@ -4281,7 +4281,12 @@ impl<'a> Run<'a> {
             self.reach_or_die(&to, false)?;
             self.shell_or_die(&to)?;
             let tx = self.act_text(k);
-            self.root_or_die(&to, &tx)?;
+            // (#492 12/20) the same agent's new tab (its tab ended, the patrol moving its actions on) takes them as they are:
+            // home/t2, server-root's, ended; its 8 actions to home/t1r refused every patrol for not saying 要 root
+            let moved_on = self.task_open().into_iter().find(|x| x.0 == k).is_some_and(|x| self.sh.addr_here(&self.sh.now_tab(&x.1)) == self.sh.addr_here(&to));
+            if !moved_on {
+                self.root_or_die(&to, &tx)?;
+            }
             self.boss_hop_or_die(&to, &tx)?;
             self.unqueue(&[bb!("task:", self.tn, ":act:", n(k))]);
             self.add(b"give", &tx, &bb!(n(k), "|", to), None, b"")?;
