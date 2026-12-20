@@ -180,6 +180,10 @@ pub(crate) fn cut(sh: &Sh, a: &[u8]) {
         cut_set(sh, a, &(o, sh.now(), 0, 0));
     }
 }
+/// A was told to go on on the slot it was cut on (cut puts a new slot's count at 0)
+pub(crate) fn told(sh: &Sh, a: &[u8]) -> bool {
+    cut_get(sh, a).is_some_and(|c| c.0 == sh.tab_get(a, b"oauth") && c.3 > 0)
+}
 /// tab A's conversation has an answer of Claude's (not one that says an API error) later than SINCE: it is at work again.
 /// Asked of the transcript, not the screen: an old limit line stays on the screen, a message that was sent may not be taken
 fn went_on(sh: &Sh, a: &[u8], since: i64) -> bool {

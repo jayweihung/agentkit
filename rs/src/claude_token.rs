@@ -1186,18 +1186,26 @@ pub(crate) fn turn(sh: &Sh, lim: &[(B, B)]) -> Option<String> {
     for a in hit.iter().chain(&pinned) {
         crate::relaunch::cut(sh, a);
     }
+    // (#809 12/20 18:57) a cell restarted onto slot 2 (8% used) still had slot 1's limit line on its screen: slot 2 was marked
+    // full for 5 hours, so no slot had room and nobody was told to go on. Anthropic is asked before a slot is marked: room
+    // there, the line is an old one (go_on tells the cell). Not asked of a cell stopped again on that slot after it was told to
+    // go on: a limit the question does not see (of one model only)
+    let on = |n: u32| hit.iter().chain(&pinned).filter(|a| sh.tab_get(a, b"oauth") == n.to_string().as_bytes()).collect::<Vec<_>>();
+    let old_line = |n: u32| !marked(&sh.conf, n, now) && !on(n).into_iter().any(|a| crate::relaunch::told(sh, a)) && roomy(sh, n, now);
     // (#809) stopped on its own slot: that slot at its limit (pins moves the tab)
-    for f in pinned.iter().filter_map(|a| fixed(sh, a).filter(|f| *f != cur && sh.tab_get(a, b"oauth") == f.to_string().as_bytes())) {
-        if !marked(&sh.conf, f, now) {
+    for f in pinned.iter().filter_map(|a| fixed(sh, a).filter(|f| *f != cur && sh.tab_get(a, b"oauth") == f.to_string().as_bytes())).collect::<std::collections::BTreeSet<_>>() {
+        if !marked(&sh.conf, f, now) && !old_line(f) {
             st_set(&sh.conf, &format!("full-{f}"), now);
         }
     }
-    let on_cur = |a: &B| sh.tab_get(a, b"oauth") == cur.to_string().as_bytes();
-    if !hit.iter().chain(&pinned).any(on_cur) {
+    if on(cur).is_empty() {
         // on its /login, or left on a slot this machine is off already
         if !hit.is_empty() && !spent(&sh.conf, cur, now) {
             restart(sh, cur, &hit);
         }
+        return None;
+    }
+    if old_line(cur) {
         return None;
     }
     let was = marked(&sh.conf, cur, now);
@@ -1208,6 +1216,13 @@ pub(crate) fn turn(sh: &Sh, lim: &[(B, B)]) -> Option<String> {
         return Some(format!("Claude 第 {cur} 份 token 用完額度，沒有別份可以換（kit claude-token setup 加一份）"));
     };
     Some(format!("Claude 第 {cur} 份 token 用完額度，換到第 {n} 份；{}", restart(sh, n, &hit)))
+}
+/// slot N asked of Anthropic now (its use kept): allowed, and no window of it REFUSED_AT or more (Claude is refused there at
+/// 99% though this says allowed); no answer: false
+fn roomy(sh: &Sh, n: u32, now: i64) -> bool {
+    let p = read(&sh.conf, n).and_then(|t| probe(&t).ok());
+    usage_put(&sh.conf, n, now, p.as_ref());
+    p.is_some_and(|p| p.status.starts_with("allowed") && p.win.iter().all(|w| w.1 < REFUSED_AT))
 }
 /// slot N was seen at its limit in the last FULL_FOR
 fn marked(conf: &Path, n: u32, now: i64) -> bool {

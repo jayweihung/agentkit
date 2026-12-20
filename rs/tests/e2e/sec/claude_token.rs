@@ -413,6 +413,27 @@ pub fn run(t: &mut Ctx) {
     let h1 = t.kit(&["claude-token", "hit", "t5"]);
     let c1 = t.read(conf.join("claude-token/current"));
     t.w(fb.join("screen"), "⏺ 好了\n  ⎿  You've hit your weekly limit · resets Dec 23 at 2pm (Asia/Taipei)\n     /usage-credits to finish what you’re working on.\n────\n❯ \n");
+    // (#809 12/20: an old limit line on the screen of a cell restarted onto a slot 8% used marked that slot full for 5 hours)
+    // Anthropic says slot 1 has room: not marked, not left; then at its limit there: left
+    let h3 = t.kit(&["claude-token", "hit", "t4"]);
+    let (c3, f1b, cut) = (t.read(conf.join("claude-token/current")), conf.join("claude-token/full-1").exists(), conf.join("relaunch/.cut-t4").exists());
+    let st3 = t.kit(&["claude-token", "status"]);
+    // (told to go on there and stopped again: a limit Anthropic's answer does not say; taken at its word)
+    let _ = std::fs::remove_file(conf.join("claude-token/hit-t4"));
+    t.w(conf.join("relaunch/.cut-t4"), "1\t100\t200\t1\n");
+    let h4 = t.kit(&["claude-token", "hit", "t4"]);
+    let (c4, f4) = (t.read(conf.join("claude-token/current")), conf.join("claude-token/full-1").exists());
+    t.check(
+        "claude-token hit: a limit line on a slot Anthropic says has room: an old one, the slot not marked nor left, the cell kept to be told to go on; stopped there again after that: marked and left (#809)",
+        h3.rc == 0 && c3.trim() == "1" && !f1b && cut && !st3.lines().any(|l| l.starts_with("第 1 份") && l.contains("已滿")) && h4.rc == 0 && c4.trim() == "2" && f4,
+        &[&h3, &c3, &st3, &h4, &c4],
+    );
+    for x in ["claude-token/full-1", "claude-token/hit-t4", "relaunch/.cut-t4"] {
+        let _ = std::fs::remove_file(conf.join(x));
+    }
+    t.w(conf.join("claude-token/current"), "1\n");
+    t.w(conf.join("relaunch.tsv"), "");
+    t.w(fb.join("curl-1"), ans("aaaa1111", "rejected", "1.0", now + 86400));
     let h2 = t.kit(&["claude-token", "hit", "t4"]);
     let (c2, r2, lg) = (t.read(conf.join("claude-token/current")), t.read(conf.join("relaunch.tsv")), t.read(conf.join("claude-token/hit.log")));
     let _ = sl.kill();
