@@ -1229,7 +1229,11 @@ fn tab_renames(lv: &[u8], role: impl Fn(&[u8]) -> Option<B>) -> Vec<(B, B)> {
     tabs.into_iter().filter_map(|(_, id, name, ts)| {
         let [(term, prog)] = &ts[..] else { return None };
         let n = s(&name).to_lowercase();
-        let auto = !name.is_empty() && name.iter().all(u8::is_ascii_digit) || (!prog.is_empty() && (n == s(prog).to_lowercase() || n == s(prog).to_lowercase().replace('-', " ")));
+        let (p1, p2) = (s(prog).to_lowercase(), s(prog).to_lowercase().replace('-', " "));
+        // its program's name, or a name with the program after it in brackets (boss（Claude Code）: jay 12/20 asked why
+        // a tab says Claude Code)
+        let tagged = |p: &str| n == p || [format!("（{p}）"), format!("({p})")].iter().any(|x| n.ends_with(x.as_str()));
+        let auto = !name.is_empty() && name.iter().all(u8::is_ascii_digit) || (!prog.is_empty() && (tagged(&p1) || tagged(&p2)));
         if id.is_empty() || term.is_empty() || !auto {
             return None;
         }
@@ -2968,7 +2972,7 @@ mod t {
 
     #[test]
     fn tabs_named_after_their_agent() {
-        // (#601) herdr-app ls: an unnamed tab (its place, 9) and one named after its program get their cell's agent; a name a
+        // (#601) herdr-app ls: an unnamed tab (its place, 9), one named after its program and one with it in brackets get their cell's agent; a name a
         // person gave, a tab of two cells, a cell with no agent, and one already named so stay
         let ls = r#"{"spaces": [{"name": "w", "tabs": [
           {"id": "ta", "name": "9", "terminals": [{"terminal": "t1", "app": "claude-code"}]},
@@ -2976,11 +2980,13 @@ mod t {
           {"id": "tc", "name": "qt-app 桌面", "terminals": [{"terminal": "t3", "app": "claude-code"}]},
           {"id": "td", "name": "4", "terminals": [{"terminal": "t4", "app": "claude-code"}, {"terminal": "t5", "app": null}]},
           {"id": "te", "name": "5", "terminals": [{"terminal": "t6", "app": null}]},
-          {"id": "tf", "name": "boss", "terminals": [{"terminal": "t7", "app": "claude-code"}]}]}]}"#;
+          {"id": "tf", "name": "boss", "terminals": [{"terminal": "t7", "app": "claude-code"}]},
+          {"id": "tg", "name": "herdr-design（Claude Code）", "terminals": [{"terminal": "t8", "app": "claude-code"}]},
+          {"id": "th", "name": "boss (Claude Code)", "terminals": [{"terminal": "t9", "app": "claude-code"}]}]}]}"#;
         let lv = crate::json::Doc::parse(ls.as_bytes()).unwrap().leaves();
-        let role = |t: &[u8]| match t { b"t1" => Some(b"herdr-kit-architecture".to_vec()), b"t2" => Some(b"security".to_vec()), b"t3" => Some(b"qt-app".to_vec()), b"t4" => Some(b"boss".to_vec()), b"t7" => Some(b"boss".to_vec()), _ => None };
+        let role = |t: &[u8]| match t { b"t1" => Some(b"herdr-kit-architecture".to_vec()), b"t2" => Some(b"security".to_vec()), b"t3" => Some(b"qt-app".to_vec()), b"t4" => Some(b"boss".to_vec()), b"t7" => Some(b"boss".to_vec()), b"t8" => Some(b"herdr-design".to_vec()), b"t9" => Some(b"boss".to_vec()), _ => None };
         let got: Vec<(String, String)> = super::tab_renames(&lv, role).into_iter().map(|(a, b)| (s(&a), s(&b))).collect();
-        assert_eq!(got, vec![("ta".into(), "herdr-kit-architecture".into()), ("tb".into(), "security".into())]);
+        assert_eq!(got, vec![("ta".into(), "herdr-kit-architecture".into()), ("tb".into(), "security".into()), ("tg".into(), "herdr-design".into()), ("th".into(), "boss".into())]);
     }
 
     #[test]
