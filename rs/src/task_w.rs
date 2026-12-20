@@ -1492,6 +1492,13 @@ impl<'a> Run<'a> {
         }
         let tail: B = if rpl.is_empty() { B::new() } else { bb!("；取代 ", rpl, "：收掉了，等它的 ", n(rpn), " 個行動改等 ", id, if rpt.is_empty() { B::new() } else { bb!("，已告訴 ", rpt) }) };
         self.say(bb!("記下了：", id, "（等到了跑 kit pending done ", id, "）", tail));
+        // (#492 action 326) another question still waiting for jay that asks the same (12/20: #727 key-eodhd-401 and #647
+        // money-eodhd-renew, one cause, two questions): said, not stopped
+        if new && !fyi {
+            for l in like_asks(&text, &id, &rpl, &items) {
+                self.say(l);
+            }
+        }
         // (#492) a question that a decision on its card already settles: the tab that asked it sees them (not stopped)
         let ds = if self.tn.is_empty() { Vec::new() } else { self.card().last_decisions(3) };
         if !ds.is_empty() {
@@ -6188,6 +6195,10 @@ fn like_title(ti: &[u8]) -> B {
 /// like_lessons' words of a title: each pair of CJK characters side by side, and each latin word (2 letters or more,
 /// lowercase); nothing in brackets (dates, quotes)
 fn title_words(t: &[u8]) -> std::collections::HashSet<String> {
+    words_of(t, true)
+}
+/// (#492 action 326) words_of TEXT SKIP: title_words' words, those in brackets too unless SKIP
+fn words_of(t: &[u8], skip: bool) -> std::collections::HashSet<String> {
     let mut o = std::collections::HashSet::new();
     let (mut run, mut word, mut deep) = (Vec::<char>::new(), String::new(), 0u32);
     for c in String::from_utf8_lossy(t).chars().chain([' ']) {
@@ -6196,8 +6207,8 @@ fn title_words(t: &[u8]) -> std::collections::HashSet<String> {
             '）' | ')' | '」' | '』' => deep = deep.saturating_sub(1),
             _ => {}
         }
-        let han = deep == 0 && ('\u{4e00}'..='\u{9fff}').contains(&c);
-        let latin = deep == 0 && (c.is_ascii_alphanumeric() || (!word.is_empty() && "_.-".contains(c)));
+        let han = (deep == 0 || !skip) && ('\u{4e00}'..='\u{9fff}').contains(&c);
+        let latin = (deep == 0 || !skip) && (c.is_ascii_alphanumeric() || (!word.is_empty() && "_.-".contains(c)));
         if !han {
             o.extend(run.windows(2).map(|w| w.iter().collect::<String>()));
             run.clear();
@@ -6215,6 +6226,26 @@ fn title_words(t: &[u8]) -> std::collections::HashSet<String> {
         }
     }
     o
+}
+/// (#492 action 326) like_asks TEXT ID REPLACED ITEMS : the questions in ITEMS (not ID, the one it replaces, nor a notice)
+/// asking what TEXT asks, at most 2 lines: past its label (「要你同意：」), half of TEXT's words in theirs, 3 at least
+/// (like_lessons, brackets counted: 「（訂閱到期，…）」 is what it asks); numbers under 3 digits (dates, times) no word
+fn like_asks(text: &[u8], id: &[u8], rpl: &[u8], items: &[crate::pending::Item]) -> Vec<B> {
+    let body = |t: &[u8]| -> B { index_of(t, "：".as_bytes()).map_or(t.to_vec(), |i| t[i + "：".len()..].to_vec()) };
+    let ws = |t: &[u8]| -> std::collections::HashSet<String> { words_of(&body(t), false).into_iter().filter(|w| w.len() >= 3 || !w.bytes().all(|c| c.is_ascii_digit())).collect() };
+    let g = ws(text);
+    if g.len() < 3 {
+        return Vec::new();
+    }
+    let mut v: Vec<(usize, B)> = Vec::new();
+    for x in items.iter().filter(|x| x.id != id && x.id != rpl && !x.fyi) {
+        let s = ws(&x.what).intersection(&g).count();
+        if s >= 3 && s * 2 >= g.len() {
+            v.push((s, bb!("  站長還沒答的 ", x.id, "（", like_title(&body(&x.what)), "）像在問同一件事：是同一件就 kit pending done ", id, "，改等 --wait ask:", x.id)));
+        }
+    }
+    v.sort_by(|a, b| b.0.cmp(&a.0));
+    v.into_iter().take(2).map(|x| x.1).collect()
 }
 /// (#275) the part of K to say 「… 給過」 with: a whole sha (a file's sha256, a commit's) its first 16 (sha_hit), an old short one its first 8
 fn say_cut(k: &[u8]) -> &[u8] {

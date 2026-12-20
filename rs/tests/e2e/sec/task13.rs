@@ -382,4 +382,23 @@ pub fn run(t: &mut Ctx) {
     // the card done: its rules stop firing, said so
     let dn = at(t, "t7", &["task", "done", &e, "收", "--proof", "測過 #3", "--all"]);
     t.check("a card done: its live rules named as stopped with it", dn.has("定期 #2 跟著停了"), &[&dn]);
+
+    // (#492 action 326) a question like one still waiting for jay: asked, and the other named; unlike ones: nothing said
+    let q1 = t.kit(&["pending", "add", "--keep", "--id", "eod-a", "--no-task", "測", "要你看：EODHD 金鑰全回 401，日線、即時、REST 都停了（訂閱到期嗎）"]);
+    let q2 = t.kit(&["pending", "add", "--keep", "--id", "eod-b", "--no-task", "測", "要你同意：續訂 EODHD（訂閱到期，即時、日線、REST 全 401）"]);
+    let q3 = t.kit(&["pending", "add", "--keep", "--id", "eod-c", "--no-task", "測", "要你選：卡頂排法換成兩欄"]);
+    for q in ["eod-a", "eod-b", "eod-c"] {
+        t.kit(&["pending", "done", q]);
+    }
+    t.check(
+        "pending add: one still waiting that asks the same named, the new one still asked; none alike: nothing (#492)",
+        q2.rc == 0
+            && q2.has("記下了：eod-b")
+            && q2.has("站長還沒答的 eod-a（EODHD 金鑰全回 401，日線、即時、REST 都停了）像在問同一件事：是同一件就 kit pending done eod-b，改等 --wait ask:eod-a")
+            && q1.rc == 0
+            && !q1.has("像在問同一件事")
+            && q3.rc == 0
+            && !q3.has("像在問同一件事"),
+        &[&q1, &q2, &q3],
+    );
 }
