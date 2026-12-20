@@ -1495,9 +1495,10 @@ fn held_stuck(r: &mut Run, ls: &[u8]) -> i32 {
         // attach, said working 6 hours with no msg, its messages held 8; a turn that long is stuck too)
         let shell = index_of(&msg, b"still running").is_some();
         let busy = if digits(&sms) { r.sh.now() - n10(&sms) / 1000 } else { 0 };
-        // (#492 12/20: root's cell under sudo root-claude, at work all evening off its cards) at its prompt and a turn of it ended
-        // since the oldest was held: hc keeps other cells' words out of a root program by design, nothing for jay to type
-        if !working && digits(&sms) && digits(&old) && busy < n10(&old) {
+        // (#492 12/20: root's cell under sudo root-claude, at work all evening off its cards) root's, at its prompt and a turn of
+        // it ended since the oldest was held: hc keeps other cells' words out of a root program by design, nothing for jay to
+        // type. Root's only: any other cell stuck so got its messages while at work, and is just what is looked for here
+        if !working && digits(&sms) && digits(&old) && busy < n10(&old) && r.sh.root_cell(t) {
             continue;
         }
         if !digits(&old) || n10(&old) < min * 60 || working && !shell && busy < 2 * min * 60 {
@@ -1563,7 +1564,7 @@ fn held_stuck(r: &mut Run, ls: &[u8]) -> i32 {
 
 /// (#492 12/20: home/t2's agent went on in another tab, 11 messages for it sat a day in front of a bash, nobody knew) tab T is a
 /// shell now: the cards' messages held for it over MIN minutes taken out of its queue, said on each card, the cell that took the
-/// card told
+/// card told. Seen so by two patrols in a row (half an hour at most between): an agent being restarted is a shell a few seconds
 fn shell_held(r: &mut Run, t: &[u8], min: i64) {
     let (ok, g, _) = r.sh.hc(&[b"get", t, b"--json"]);
     if !ok || !r.sh.hc_has("unqueue", "") {
@@ -1575,6 +1576,14 @@ fn shell_held(r: &mut Run, t: &[u8], min: i64) {
     if !digits(&old) || n10(&old) < min * 60 || !crate::relaunch::shell(&get(b"foreground\tname")) {
         return;
     }
+    let name: B = t.iter().map(|&c| if c.is_ascii_alphanumeric() || b"._-".contains(&c) { c } else { b'-' }).collect();
+    let mk = r.sh.conf.join("notes/stuck").join(s(&bb!("shell-", name)));
+    let was = std::fs::read(&mk).map(|d| n10(d.trim_ascii())).unwrap_or(0);
+    if !(0..1800).contains(&(r.sh.now() - was)) {
+        let _ = std::fs::write(&mk, bb!(n(r.sh.now()), "\n"));
+        return;
+    }
+    let _ = std::fs::remove_file(&mk);
     let mut by: std::collections::BTreeMap<i64, Vec<(B, B)>> = Default::default();
     for i in 1..1000 {
         let k = get(&bb!("queued\t", n(i), "\tkey"));
