@@ -559,6 +559,16 @@ fn run_unix(t: &mut Ctx) {
     let told = |l: &str, n: &str| l.lines().filter(|x| x.starts_with("send ") && x.contains(&format!(" {n} ")) && x.contains("接著做那件事")).count();
     let (_, l22) = patrol(t, 8120);
     let (_, l23) = patrol(t, 8140);
+    // another patrol at it (its lock held): nothing typed or sent by this one, the words and the 2nd telling left to it
+    let one = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(conf.join("relaunch/.patrol-one")).unwrap();
+    one.lock().unwrap();
+    let (_, l24b) = patrol(t, 8405);
+    one.unlock().unwrap();
+    t.check(
+        "relaunch: one patrol at a time on a machine: the second types and sends nothing (two Ctrl+C would close Claude) (#809)",
+        told(&l24b, "l1") == 0 && keys(&l24b, "l3", "ctrl+c") == 0 && exits(&l24b, "l3") == 0,
+        &[&l24b],
+    );
     let (_, l24) = patrol(t, 8410);
     let w3 = t.read(conf.join("relaunch/.words-l3"));
     let (_, l25) = patrol(t, 8430);

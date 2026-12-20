@@ -669,6 +669,17 @@ pub(crate) fn patrol(sh: &Sh) {
     if !on(sh) || crate::status::hold_now(sh).1 {
         return;
     }
+    // (#809) one at a time on a machine (the office patrol, claude-token keep, a hook's switch): two at the same words in a box
+    // are two Ctrl+C, which closes Claude. The other one is at it: nothing here, the next round looks again
+    let one = std::fs::create_dir_all(dir(sh)).and_then(|_| std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(dir(sh).join(".patrol-one")));
+    if one.as_ref().is_ok_and(|f| matches!(f.try_lock(), Err(std::fs::TryLockError::WouldBlock))) {
+        return;
+    }
+    patrol_one(sh);
+    // said, not left to the close: a run started here holds the descriptor too until its exec
+    let _ = one.map(|f| f.unlock());
+}
+fn patrol_one(sh: &Sh) {
     rescue(sh);
     fallen(sh);
     go_on(sh);
