@@ -439,7 +439,7 @@ fn unix(t: &mut Ctx) {
         d["stuck"].len() == 2
             && d["stuck"].arr().iter().all(|x| x["why"].s() != "ask")
             && log.lines().count() == 2
-            && rxl(&log, "send --json --queue --key task:7:patrol --ttl {n} t7 [#office #7] 巡邏：很久沒有動靜，現在卡在哪？")
+            && rxl(&log, "send --json --queue --key task:7:patrol --ttl {n} t7 [#office #7] 巡邏：很久沒有動靜，現在卡在哪？（行動 #2 沒在等什麼：做完、drop，或加 --wait／--after）")
             && !log.contains("問的事還沒有回")
             && log.contains(" t7 [#office #7] 巡邏：等的行動都做完了還沒開始，現在卡在哪？")
             && cnt(&f("7"), "\treply\t\t\t巡邏：") == 2

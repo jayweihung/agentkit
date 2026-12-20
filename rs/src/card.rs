@@ -1699,8 +1699,11 @@ impl Card {
         let nm_ = "次都沒動（".as_bytes();
         for l in &self.lines {
             if (l.k == b"reply" || l.k == b"notice") && patrol(&l.x) {
-                pt.insert(l.x.clone(), l.tn());
-                *pc.entry(l.x.clone()).or_insert(0) += 1;
+                // (#748) the question's words, without what it named after them (the actions waiting on nothing)
+                let ask = "，現在卡在哪？".as_bytes();
+                let x = match index(&l.x, ask) { k if k > 0 => l.x[..k - 1 + ask.len()].to_vec(), _ => l.x.clone() };
+                pt.insert(x.clone(), l.tn());
+                *pc.entry(x).or_insert(0) += 1;
                 let k = index(&l.x, nm_);
                 if k > 0 && l.x.ends_with("，請改派或決定".as_bytes()) {
                     let r = &l.x[k - 1 + nm_.len()..];
@@ -1802,21 +1805,23 @@ impl Card {
             }
         }
         // idle: nothing for IDLE (not when every action not done waits for its event); ask: an hour; user: ten minutes
-        let mut x = false;
+        // (#748, t1d6 12/20: asked three times a day and answered each time, a 沒驗 action waiting on nothing kept it idle) nw:
+        // the actions not done that wait on nothing, handed to the patrol to name in its question
+        let (mut any, mut nw) = (false, Vec::<B>::new());
         for j in 1..=nc {
             if !dn(j as i64) {
+                any = true;
                 let az = awk::split1(af(&self.l(self.ci[j - 1]).e), b',').into_iter().any(|w| !ad(w));
                 if self.wst(j as i64, now) != b"wait" && !az && !jw(j as i64) {
-                    x = false;
-                    break;
+                    nw.push(format!("#{j}").into_bytes());
                 }
-                x = true;
             }
         }
+        let x = any && nw.is_empty();
         // (#527) nothing left to do on it but a question to jay asked on it (a Natasha question's card): waiting on jay, not idle
         let ja = nb && (1..=nc).all(|j| dn(j as i64)) && self.asks.iter().any(|&i| c.live.contains_key(&self.l(i).e));
         if self.st != b"new" && now - lt - lost(lt) >= idle && !x && !ja {
-            pz(&mut o, b"idle", fmt(lt).as_bytes(), lt, &self.ti, "很久沒有動靜".as_bytes(), b"", 0.0);
+            pz(&mut o, b"idle", fmt(lt).as_bytes(), lt, &self.ti, "很久沒有動靜".as_bytes(), &if nb { nw.join("、".as_bytes()) } else { B::new() }, 0.0);
         }
         // (#335) the questions to jay it waits for, asked on it (still asked) or an action's --wait ask:<it>: "id US jaywait US
         // question US since", not stuck (kit office report, mine count them)

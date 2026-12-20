@@ -2719,7 +2719,9 @@ fn nudge(r: &mut Run, idle: i64, out: &[u8]) -> i32 {
             continue;
         }
         let key = bb!("task:", id, ":patrol");
-        let q = bb!("巡邏：", z, "，現在卡在哪？");
+        // (#748) an idle card: its actions waiting on nothing named, so its owner knows what to finish or wait (the card's line
+        // is still known by the words before them)
+        let q = if why == b"idle" && !my.is_empty() { bb!("巡邏：", z, "，現在卡在哪？（行動 ", my, " 沒在等什麼：做完、drop，或加 --wait／--after）") } else { bb!("巡邏：", z, "，現在卡在哪？") };
         last = if why == b"meet" {
             let (m, ags) = match my.iter().position(|&c| c == b'|') {
                 Some(i) => (my[..i].to_vec(), my[i + 1..].to_vec()),
@@ -2747,7 +2749,7 @@ fn nudge(r: &mut Run, idle: i64, out: &[u8]) -> i32 {
         } else if matches!(why.as_slice(), b"act" | b"overdue") && !my.is_empty() && !crate::office::tab_states(&[&s(my)]).ends_with(b"\tlive\n") && bok {
             r.say_sub(&key, &[id, b"--to", &ob, &q], true)
         } else if n10(nd) >= 2 && bok {
-            let who: &[u8] = if my.is_empty() { "接的人".as_bytes() } else { my };
+            let who: &[u8] = if my.is_empty() || why == b"idle" { "接的人".as_bytes() } else { my };
             r.say_sub(&key, &[id, b"--to", &ob, &bb!("巡邏：#", id, " 提醒 ", who, " ", nd, " 次都沒動（", z, "：", x, "），請改派或決定")], true)
         } else if matches!(why.as_slice(), b"act" | b"overdue" | b"user") && !my.is_empty() {
             r.say_sub(&key, &[id, b"--to", my, &q], true)
