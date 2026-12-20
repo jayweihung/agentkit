@@ -6,7 +6,7 @@
 use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
 
-const NAMES: &[&str] = &["hc", "codex", "claude"];
+const NAMES: &[&str] = &["hc", "codex", "claude", "ssh"];
 
 /// NAME in folder DIR acting as BEHAVIOUR (ARG: what it needs, a line)
 pub fn place(dir: &Path, name: &str, behaviour: &str, arg: &str) -> std::io::Result<()> {
@@ -81,6 +81,17 @@ pub fn run() -> Option<i32> {
             }
             let k = args.iter().position(|a| a == "--").map(|i| i + 2).unwrap_or(1);
             out(&format!("there: {}{nl}", args.get(k..).unwrap_or(&[]).join(" ")));
+            0
+        }
+        // (#492 action 318) ssh to a forced command (home's kit-relay): its arguments logged (| between them) in ARG; FSRC set:
+        // the relay's refusal on stderr and that exit code; else "relayed: " and the line it was given (the last argument)
+        "ssh-relay" => {
+            append(Path::new(arg), &format!("{}\n", args.join("|")));
+            if let Some(rc) = std::env::var("FSRC").ok().filter(|v| !v.is_empty()) {
+                let _ = write!(std::io::stderr(), "kit-relay: 拒絕：只能跑 kit task show|list|say|act{nl}");
+                return Some(rc.trim().parse().unwrap_or(2));
+            }
+            out(&format!("relayed: {}{nl}", args.last().map_or("", String::as_str)));
             0
         }
         // lib.sh's codex: app-server says kit's hooks are all trusted

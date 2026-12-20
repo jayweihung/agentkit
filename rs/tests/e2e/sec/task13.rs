@@ -401,4 +401,37 @@ pub fn run(t: &mut Ctx) {
             && !q3.has("像在問同一件事"),
         &[&q1, &q2, &q3],
     );
+
+    // (#492 action 318) office.conf tasks-ssh=: the cards' kit over `ssh <alias>` (a forced command: home's kit-relay), one line
+    // it splits; its refusal passed on as kit's own words; an alias that is not a name refused, nothing run
+    let sc = t.dir().join("sshc");
+    let sl = t.dir().join("ssh.log");
+    crate::fake::place(&t.dir().join("sshbin"), "ssh", "ssh-relay", &sl.to_string_lossy()).expect("fake ssh");
+    t.path_first(&[&t.dir().join("sshbin")]);
+    t.w(&sc.join("office.conf"), "machine=gpu1\ntasks=cards1\ntasks-ssh=kit-home\n");
+    t.env("AGENTKIT_CONFIG", &sc);
+    t.unenv("KIT_TASKS_HERE");
+    let s1 = t.kit(&["task", "show", "5"]);
+    let s2 = t.kit(&["channel", "reply", "infra", "3", "two words"]);
+    t.env("FSRC", "2");
+    let s3 = t.kit(&["task", "show", "5"]);
+    t.unenv("FSRC");
+    t.w(&sc.join("office.conf"), "machine=gpu1\ntasks=cards1\ntasks-ssh=-oProxyCommand=x\n");
+    let s4 = t.kit(&["task", "show", "5"]);
+    let lg: Vec<String> = t.read(&sl).lines().map(String::from).collect();
+    t.path_reset();
+    t.check(
+        "tasks-ssh=: kit over ssh <alias> as one line (a word with spaces in '…'), its output; the relay's refusal said, its exit; a bad alias refused, not run (#492)",
+        s1.rc == 0
+            && s1.has("relayed: kit task show 5")
+            && s2.rc == 0
+            && s2.has("relayed: kit channel reply infra 3 'two words'")
+            && s3.rc == 2
+            && s3.has("kit-relay: 拒絕：只能跑 kit task show|list|say|act")
+            && s4.rc == 1
+            && s4.has("office.conf 的 tasks-ssh= 只能是 ssh 的別名：-oProxyCommand=x")
+            && lg.len() == 3
+            && lg[0] == "-o|BatchMode=yes|-o|ConnectTimeout=20|--|kit-home|kit task show 5",
+        &[&s1, &s2, &s3, &s4, &lg.join("\n")],
+    );
 }

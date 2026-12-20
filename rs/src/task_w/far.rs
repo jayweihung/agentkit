@@ -90,6 +90,10 @@ impl<'a> Run<'a> {
     pub(super) fn task_far(&mut self, args: &[B], tfi: Option<&std::path::Path>) -> R<B> {
         use crate::os::OsStrExt;
         let m = if self.ton.is_empty() { self.sh.office_get("tasks") } else { self.ton.clone() };
+        let al = self.sh.office_get("tasks-ssh");
+        if self.ton.is_empty() && !al.is_empty() {
+            return self.task_ssh(&al, args, tfi);
+        }
         let me = self.sh.office_get("machine");
         let bad = |x: &[u8]| x.is_empty() || x[0] == b'.' || x[0] == b'-' || x.iter().any(|&c| !(c.is_ascii_alphanumeric() || b"._-".contains(&c)));
         if bad(&m) && !m.is_empty() {
@@ -182,6 +186,64 @@ impl<'a> Run<'a> {
         let x: B = e.iter().take(300).map(|&c| if c == b'\n' { b' ' } else { c }).collect();
         let x = if x.is_empty() { B::new() } else { bb!("：", x) };
         die("unreachable", bb!("連不到放任務卡的 ", m, "（hc exec 結束碼 ", n(r), x, "）：這次沒寫到，這台也沒記"))
+    }
+
+    /// (#492 action 318) task_far over `ssh ALIAS` (office.conf tasks-ssh=): a machine whose only way to the cards is an ssh key
+    /// with a forced command (home's kit-relay for svc-gpu's gpu cell, #725). kit ARGS go as the one line it splits (spaces; '…'
+    /// or "…" keep theirs; no escapes); who writes is the relay's to say (by the key), so no KIT_* go, nor stdin. What the relay
+    /// will not run it says itself (kit-relay: 拒絕：…, exit 2): passed on as kit's own words are
+    fn task_ssh(&mut self, al: &[u8], args: &[B], tfi: Option<&std::path::Path>) -> R<B> {
+        use crate::os::OsStrExt;
+        if al[0] == b'-' || al[0] == b'.' || al.iter().any(|&c| !(c.is_ascii_alphanumeric() || b"._-".contains(&c))) {
+            return die("usage", bb!("office.conf 的 tasks-ssh= 只能是 ssh 的別名：", al));
+        }
+        if tfi.is_some() {
+            return die("usage", bb!("任務卡經 ssh ", al, " 轉送（office.conf tasks-ssh=）：不能附圖，圖放說明頁再用 --page"));
+        }
+        let mut line = b"kit".to_vec();
+        for a in args {
+            line.push(b' ');
+            if !a.is_empty() && !a.iter().any(|&c| c == b' ' || c == b'\'' || c == b'"') {
+                line.extend_from_slice(a);
+            } else if !a.contains(&b'\'') {
+                line.extend_from_slice(&bb!("'", a, "'"));
+            } else if !a.contains(&b'"') {
+                line.extend_from_slice(&bb!("\"", a, "\""));
+            } else {
+                return die("usage", bb!("任務卡經 ssh ", al, " 轉送：同一段字不能同時有 ' 和 \"（分不開）"));
+            }
+        }
+        let o = Command::new("ssh")
+            .args(["-o", "BatchMode=yes", "-o", "ConnectTimeout=20", "--"])
+            .arg(std::ffi::OsStr::from_bytes(al))
+            .arg(std::ffi::OsStr::from_bytes(&line))
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .output();
+        let (r, mut out, e) = match o {
+            Ok(o) => (o.status.code().unwrap_or(128 + 15), o.stdout, o.stderr),
+            Err(_) => (127, B::new(), B::new()),
+        };
+        while out.last() == Some(&b'\n') || out.last() == Some(&b'\r') {
+            out.pop();
+        }
+        self.tfo = out.clone();
+        if r == 0 || lines(&e).any(|l| l.starts_with(b"kit: ") || l.starts_with(b"kit-relay: ")) {
+            if !self.silent {
+                put(true, &e);
+            }
+            if r == 0 {
+                return Ok(out);
+            }
+            if !out.is_empty() && !self.silent {
+                put(false, &bb!(out, "\n"));
+            }
+            return Err(Stop::Exit(if r == 1 { 1 } else { r.clamp(1, 125) }));
+        }
+        let x: B = e.iter().filter(|&&c| c != b'\r').take(300).map(|&c| if c == b'\n' { b' ' } else { c }).collect();
+        let x = if x.is_empty() { B::new() } else { bb!("：", x) };
+        die("unreachable", bb!("連不到放任務卡的那台（ssh ", al, " 結束碼 ", n(r), x, "）：這次沒寫到，這台也沒記"))
     }
 
     /// cmd_task's far part: kit task SUB ARGS on the cards' machine (set sent|reviewed|live: the sha, its tree, a file's hash read
