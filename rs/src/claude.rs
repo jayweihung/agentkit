@@ -151,7 +151,7 @@ impl Edit {
 
 /// prune_deny : each of these in settings.json (ED's file) whose value is [] or {}, deleted (a json_edit each)
 pub(crate) fn prune_deny(ed: &Edit) -> R<()> {
-    for p in [&b"permissions.deny"[..], b"permissions", b"hooks.SessionStart", b"hooks.UserPromptSubmit", b"hooks.Stop", b"hooks.SubagentStop", b"hooks.PreToolUse", b"hooks.PostToolUse", b"hooks.StopFailure", b"hooks.Notification", b"hooks", b"env"] {
+    for p in [&b"permissions.deny"[..], b"permissions", b"hooks.SessionStart", b"hooks.UserPromptSubmit", b"hooks.Stop", b"hooks.SubagentStop", b"hooks.PreToolUse", b"hooks.PostToolUse", b"hooks.PostToolUseFailure", b"hooks.StopFailure", b"hooks.Notification", b"hooks", b"env"] {
         let v = get_tr(&ed.f, p, b" \n");
         if v == b"[]" || v == b"{}" {
             ed.apply(&cat(&[b"del\t", p, b"\n"]))?;
@@ -245,6 +245,8 @@ fn run() -> R<()> {
         (b"UserPromptSubmit", hook_json(&lib, b"handoff-hook", b"5")),
         (b"Stop", hook_json(&lib, b"task stopcheck --hook", b"10")),
         (b"PostToolUse", hook_json(&lib, b"task stopcheck --mid", b"10")), // (#454: what came in a long turn)
+        // (#831) a page a site kept back, when the tool itself failed (curl -f, no answer in time)
+        (b"PostToolUseFailure", cat(&[b"{\"matcher\":\"WebFetch|Bash\",", &hook_json(&lib, b"task stopcheck --mid", b"10")[1..]])),
         (b"PreToolUse", cat(&[b"{\"matcher\":\"Bash\",", &hook_json(&lib, b"task sendcheck --hook", b"10")[1..]])),
         (b"SubagentStop", hook_json(&lib, b"subagent-hook", b"10")),
         (b"StopFailure", hook_json(&lib, b"claude-token hit --hook", b"10")), // (#601: at the usage limit, the switch at once)

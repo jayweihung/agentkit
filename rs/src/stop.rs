@@ -57,14 +57,19 @@ pub fn main(args: &[B]) -> i32 {
     let mut h = Here { htab, hagent, hhave, agents: B::new(), mach: sh.office_get("machine") };
     // --mid (Claude's PostToolUse, #454): a long turn sees what came for it since (a root cell no message reaches); at most once
     // in KIT_MID_EVERY seconds (300), a tab with a tab.tsv only
+    let mut web = B::new(); // (#831) each time, whatever the tab: a page a site kept from this very tool call
     if mid {
+        if !std::io::IsTerminal::is_terminal(&std::io::stdin()) {
+            hin = crate::hooks::stdin_all();
+        }
+        web = crate::webfetch::blocked(&hin).map(|u| crate::webfetch::hint(&u)).unwrap_or_default();
         let every: i64 = String::from_utf8_lossy(&env("KIT_MID_EVERY")).parse().unwrap_or(300);
         if h.htab.is_empty() || !sh.tab_dir(&h.htab).join("tab.tsv").is_file() {
-            return 0;
+            return mid_out(&hin, web);
         }
         let at: i64 = String::from_utf8_lossy(&sh.tab_get(&h.htab, b"midat")).parse().unwrap_or(0);
         if sh.now() - at < every {
-            return 0;
+            return mid_out(&hin, web);
         }
         sh.tab_set(&h.htab, b"midat", sh.now().to_string().as_bytes());
     }
@@ -162,9 +167,9 @@ pub fn main(args: &[B]) -> i32 {
         sh.tab_set(&h.htab, b"midseen", &k);
         if !new.is_empty() {
             let m = cat(&["新輪到你的事（kit task stopcheck；手上這段做到一個段落就去做，急的先做）：".as_bytes(), &new.join("；".as_bytes())]);
-            put(false, &cat(&[b"{\"hookSpecificOutput\": {\"hookEventName\": \"PostToolUse\", \"additionalContext\": ", &json_s(&m), b"}}\n"]));
+            web = if web.is_empty() { m } else { cat(&[&web, b"\n", &m]) };
         }
-        return 0;
+        return mid_out(&hin, web);
     }
     if !hook {
         if json {
@@ -628,6 +633,14 @@ fn left_block(x: &[B], k: &[u8]) -> B {
     ]))
 }
 
+/// --mid's M as the context of the hook HIN came from (none: nothing)
+fn mid_out(hin: &[u8], m: B) -> i32 {
+    if !m.is_empty() {
+        let ev: &[u8] = if crate::hooks::str_of(b"hook_event_name", hin) == b"PostToolUseFailure" { b"PostToolUseFailure" } else { b"PostToolUse" };
+        put(false, &cat(&[b"{\"hookSpecificOutput\": {\"hookEventName\": \"", ev, b"\", \"additionalContext\": ", &json_s(&m), b"}}\n"]));
+    }
+    0
+}
 /// grep -q '"stop_hook_active": *true' (a line of it)
 fn hook_active(hin: &[u8]) -> bool {
     let k = b"\"stop_hook_active\":";
