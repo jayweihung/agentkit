@@ -273,6 +273,7 @@ pub fn run(t: &mut Ctx) {
         ch("rw1") == ["可以"] && ch("rw2") == ["換", "不換"] && ch("rw3") == ["好", "不要"],
         &[&rj],
     );
+    waits(t);
 }
 
 /// tests/ps/ask-then.ps1: a fake hc that keeps hc doc set's document (on stdin)
@@ -333,9 +334,26 @@ fn win(t: &mut Ctx) {
         reason(&h1).starts_with("站長看不懂只列題名：") && h2.is_empty() && reason(&h3).starts_with("要站長做的事掛成題目") && h4.is_empty(),
         &[&h1, &h2, &h3, &h4],
     );
-    // (#839) q40 is t9's own, about something else: it lets no other ask through; one about the same thing does
+    waits(t);
+}
+
+/// (#839) the Stop hook with other questions open, and what kit status --json says each cell waits for; on every system
+fn waits(t: &mut Ctx) {
+    let kc = t.home().join(".config/agentkit");
+    let pd = kc.join("notes/pending");
+    let tr = t.dir().join("tr.jsonl");
+    let said = |t: &Ctx, s: &str| t.w(&tr, format!("{{\"type\":\"assistant\",\"message\":{{\"content\":[{{\"type\":\"text\",\"text\":{}}}]}}}}\n", jstr(s)));
+    let hook = |t: &mut Ctx| -> String {
+        t.env("HC_TERMINAL_ID", "t9");
+        let o = t.kit_in(&format!("{{\"session_id\":\"s\",\"transcript_path\":{}}}", jstr(&tr.to_string_lossy())), &["task", "stopcheck", "--hook"]);
+        t.unenv("HC_TERMINAL_ID");
+        o.text().to_string()
+    };
+    let reason = |h: &str| flat(h).and_then(|m| m.get("reason").cloned()).unwrap_or_default();
+    // (#839) q40 is t9's only question, about something else: it lets no other ask through; one about the same thing does
+    t.kit(&["pending", "done", "q9"]);
     t.env("HC_TERMINAL_ID", "t9");
-    t.kit(&["pending", "add", "要你決定：備份檔案放哪一台", "--id", "q40", "--keep", "--no-task", "測試"]);
+    let q40 = t.kit(&["pending", "add", "要你決定：備份檔案放哪一台", "--id", "q40", "--keep", "--no-task", "測試", "--choice", "這台", "--choice", "家裡"]);
     t.unenv("HC_TERMINAL_ID");
     said(t, "原因找到了。\n\n我先改編輯器支援新版，可以嗎？");
     let (h5, h6) = (hook(t), hook(t));
@@ -344,7 +362,7 @@ fn win(t: &mut Ctx) {
     t.check(
         "stopcheck --hook: asks jay with only a question about something else open: blocked once; its question is about that: not",
         reason(&h5).starts_with("要站長做的事掛成題目") && h6.is_empty() && h7.is_empty() && t.read(&pd.join("q40")).contains("t9"),
-        &[&h5, &h6, &h7, &t.read(&pd.join("q40"))],
+        &[&q40, &h5, &h6, &h7, &t.read(&pd.join("q40"))],
     );
     // (#839) the cards on another machine: each of its questions read (t9's is the second, all on one line)
     let oc = kc.join("office.conf");
@@ -370,8 +388,10 @@ fn win(t: &mut Ctx) {
         &[&f1, &f2, &t.read(&sl)],
     );
     // (#839) kit status --json's cells: what each cell waits for, jay's question first
-    let n = t.kit(&["task", "new", "換新版", "--to", "t8", "--from", "t8"]);
-    let c = n.text().chars().skip_while(|c| !c.is_ascii_digit()).take_while(|c| c.is_ascii_digit()).collect::<String>();
+    t.w(&kc.join("tabs/t7/tab.tsv"), "agent\tdocs\n");
+    t.w(&kc.join("tabs/t8/tab.tsv"), "agent\tcore\n");
+    let n = t.kit_out(&["task", "new", "換新版", "--to", "t8", "--json"]);
+    let c = json(n.text(), "id");
     let a1 = t.kit(&["task", "act", &c, "等測試跑完就換上", "--agent", "t8", "--wait", "ci:0123456789abcdef0123456789abcdef01234567"]);
     let a2 = t.kit(&["task", "act", &c, "寫更新說明", "--agent", "t7"]);
     let a3 = t.kit(&["task", "act", &c, "寫備份說明", "--agent", "t9"]);

@@ -815,7 +815,7 @@ qa
 	checkres	fail	T	還沒裝
 |
 
-@@gold same: status --json 1009
+@@gold same: status --json 1024
 rc 0
 -- out
 {
@@ -904,7 +904,7 @@ rc 0
 -- after
 
 
-@@gold same: status --since-hash: another 1027
+@@gold same: status --since-hash: another 1042
 rc 0
 -- out
 {
@@ -949,7 +949,7 @@ rc 0
 -- after
 
 
-@@gold same: status: approvals, changed after it was signed 1218
+@@gold same: status: approvals, changed after it was signed 1233
 rc 0
 -- out
 {
@@ -983,7 +983,7 @@ rc 0
 -- after
 
 
-@@gold same: status: approvals, no signature 1218
+@@gold same: status: approvals, no signature 1233
 rc 0
 -- out
 {
@@ -1017,7 +1017,7 @@ rc 0
 -- after
 
 
-@@gold same: status: approvals, signed 1255
+@@gold same: status: approvals, signed 1270
 rc 0
 -- out
 {
@@ -1103,7 +1103,7 @@ rc 0
 -- after
 
 
-@@gold same: usage: status 433
+@@gold same: usage: status 445
 rc 1
 -- out
 {"error": {"code": "usage", "message": "用法：kit status --json [--fields self,approvals,pending,tasks,office,channels,sources,answered,relaunch,compact,cells] [--lite] [--since-hash 上次的 hash] [--with patrol,mine]"}}
@@ -1125,7 +1125,7 @@ kit: --fields 後面要接區塊
 -- after
 
 
-@@gold same: usage: status --json --bogus 433
+@@gold same: usage: status --json --bogus 445
 rc 1
 -- out
 {"error": {"code": "usage", "message": "用法：kit status --json [--fields self,approvals,pending,tasks,office,channels,sources,answered,relaunch,compact,cells] [--lite] [--since-hash 上次的 hash] [--with patrol,mine]"}}
@@ -1136,7 +1136,7 @@ kit: 用法：kit status --json [--fields self,approvals,pending,tasks,office,ch
 -- after
 
 
-@@gold same: usage: status --json --fields nope 355
+@@gold same: usage: status --json --fields nope 371
 rc 1
 -- out
 {"error": {"code": "usage", "message": "--fields 沒有這一塊：nope（有 self、approvals、pending、tasks、office、channels、sources、answered、relaunch、compact、cells）"}}
