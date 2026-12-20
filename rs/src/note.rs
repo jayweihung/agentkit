@@ -109,9 +109,15 @@ fn note_read(nd: &Path, key: &[u8]) -> Option<[B; 6]> {
     Some([l2[0].to_vec(), g(1), g(2), ls.get(2).copied().unwrap_or(b"").to_vec(), ls.get(3).copied().unwrap_or(b"").to_vec(), text])
 }
 
-/// note_find PID : that process's note, else (a Codex in its sandbox) its thread's; with its session (empty: none)
+/// note_find PID : that process's note, else (Windows) that of the agent under it, else (a Codex in its sandbox) its
+/// thread's; with its session (empty: none)
 fn note_find(nd: &Path, pid: &[u8]) -> Option<([B; 6], B)> {
     if let Some(v) = note_read(nd, pid) {
+        return Some((v, B::new()));
+    }
+    // (#822: Herdr's header asks for the pane's process, there the cmd.exe of kit.cmd, two above the claude that wrote it)
+    #[cfg(windows)]
+    if let Some(v) = digits(pid).then(|| crate::hooks::under_3(pid, |k| note_read(nd, k.to_string().as_bytes()))).flatten() {
         return Some((v, B::new()));
     }
     let t = codex_thread_of(pid)?;

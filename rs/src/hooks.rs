@@ -1558,24 +1558,31 @@ pub(crate) fn claude_record(pid: &[u8]) -> Option<PathBuf> {
         if !any {
             return None;
         }
-        let t = crate::os::procs();
-        let mut level: Vec<u32> = s(pid).parse().into_iter().collect();
-        for _ in 0..3 {
-            let mut next = Vec::new();
-            for &q in &level {
-                for &(k, pp, _) in &t {
-                    if pp != q || k == q {
-                        continue;
-                    }
-                    let f = ctx.join(format!("claude-{k}.json"));
-                    if f.is_file() {
-                        return Some(f);
-                    }
-                    next.push(k);
+        under_3(pid, |k| Some(ctx.join(format!("claude-{k}.json"))).filter(|f| f.is_file()))
+    }
+    #[cfg(unix)]
+    None
+}
+/// Windows: F's first answer for a process up to 3 levels under PID, the nearest first (the pane's process may be a shell or
+/// the cmd.exe of kit.cmd, the agent under it)
+#[cfg(windows)]
+pub(crate) fn under_3<T>(pid: &[u8], f: impl Fn(u32) -> Option<T>) -> Option<T> {
+    let t = crate::os::procs();
+    let mut level: Vec<u32> = s(pid).parse().into_iter().collect();
+    for _ in 0..3 {
+        let mut next = Vec::new();
+        for &q in &level {
+            for &(k, pp, _) in &t {
+                if pp != q || k == q {
+                    continue;
                 }
+                if let Some(x) = f(k) {
+                    return Some(x);
+                }
+                next.push(k);
             }
-            level = next;
         }
+        level = next;
     }
     None
 }

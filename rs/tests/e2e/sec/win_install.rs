@@ -203,9 +203,11 @@ mod win {
             let (cl, sc) = (t.dir().join("claude.exe"), t.dir().join("gb-note.cmd"));
             let cmd = PathBuf::from(std::env::var_os("SystemRoot").unwrap_or_default()).join("System32").join("cmd.exe");
             let _ = std::fs::copy(cmd, &cl);
-            t.w(&sc, format!("@\"{b}\" -c \"export PATH=$(cygpath -u '{}'):$PATH; eval 'kit note from-git-bash' && pwd\"\r\n", s(&inst)));
+            t.w(&sc, format!("@\"{b}\" -c \"export PATH=$(cygpath -u '{}'):$PATH; eval 'kit note from-git-bash' && pwd\"\r\n@call \"{}\" note --pid {} --json\r\n", s(&inst), s(&inst.join("kit.cmd")), std::process::id()));
             let o = t.run(&s(&cl), &["/c", &s(&sc)]);
             t.check("installed kit in Git Bash, as Claude runs it: kit note finds the claude above (#822)", o.rc == 0 && o.has("進度記下了"), &[&o]);
+            // Herdr's header asks for the pane's process (the cmd.exe of kit.cmd), above the claude that wrote it: here the test's own
+            t.check("kit note --pid of a process above the claude: the note of the claude under it (#822)", o.has("\"text\": \"from-git-bash\""), &[&o]);
         }
 
         // Claude's status line and hooks: the installed kit.cmd, its path with / and not quoted, so that Claude runs it in Git Bash and
