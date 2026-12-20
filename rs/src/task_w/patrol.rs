@@ -1477,6 +1477,10 @@ fn held_stuck(r: &mut Run, ls: &[u8]) -> i32 {
         // (done or idle with messages held: hc should have let them in; held anyway: it cannot type there, home/t2 under
         // root-claude attach 12/19, 35 held 9 hours)
         let working = fd(&f, 3) == b"working";
+        if !t.is_empty() && fd(&f, 2) == b"live" && fd(&f, 1).is_empty() && fd(&f, 3).is_empty() {
+            shell_held(r, t, min);
+            continue;
+        }
         if t.is_empty() || fd(&f, 2) != b"live" || !working && !matches!(fd(&f, 3), b"done" | b"idle") {
             continue;
         }
@@ -1491,6 +1495,11 @@ fn held_stuck(r: &mut Run, ls: &[u8]) -> i32 {
         // attach, said working 6 hours with no msg, its messages held 8; a turn that long is stuck too)
         let shell = index_of(&msg, b"still running").is_some();
         let busy = if digits(&sms) { r.sh.now() - n10(&sms) / 1000 } else { 0 };
+        // (#492 12/20: root's cell under sudo root-claude, at work all evening off its cards) at its prompt and a turn of it ended
+        // since the oldest was held: hc keeps other cells' words out of a root program by design, nothing for jay to type
+        if !working && digits(&sms) && digits(&old) && busy < n10(&old) {
+            continue;
+        }
         if !digits(&old) || n10(&old) < min * 60 || working && !shell && busy < 2 * min * 60 {
             continue;
         }
@@ -1550,6 +1559,50 @@ fn held_stuck(r: &mut Run, ls: &[u8]) -> i32 {
         }
     }
     0
+}
+
+/// (#492 12/20: home/t2's agent went on in another tab, 11 messages for it sat a day in front of a bash, nobody knew) tab T is a
+/// shell now: the cards' messages held for it over MIN minutes taken out of its queue, said on each card, the cell that took the
+/// card told
+fn shell_held(r: &mut Run, t: &[u8], min: i64) {
+    let (ok, g, _) = r.sh.hc(&[b"get", t, b"--json"]);
+    if !ok || !r.sh.hc_has("unqueue", "") {
+        return;
+    }
+    let lv = crate::sh::leaves(&g);
+    let get = |k: &[u8]| lv.iter().find(|(p, _)| p.join(&b'\t') == k).map(|(_, v)| crate::office::unq(v)).unwrap_or_default();
+    let old = get(b"held\toldest_s");
+    if !digits(&old) || n10(&old) < min * 60 || !crate::relaunch::shell(&get(b"foreground\tname")) {
+        return;
+    }
+    let mut by: std::collections::BTreeMap<i64, Vec<(B, B)>> = Default::default();
+    for i in 1..1000 {
+        let k = get(&bb!("queued\t", n(i), "\tkey"));
+        if k.is_empty() {
+            break;
+        }
+        let Some(c) = k.strip_prefix(b"task:").and_then(|x| x.split(|&c| c == b':').next()).filter(|c| digits(c)) else { continue };
+        by.entry(n10(c)).or_default().push((k.clone(), get(&bb!("queued\t", n(i), "\ttext"))));
+    }
+    let m = r.sh.this_machine();
+    let a = if m.is_empty() || t.contains(&b'/') { t.to_vec() } else { bb!(m, "/", t) };
+    for (c, v) in by {
+        let c = n(c);
+        if !r.td.join(format!("{}.tsv", s(&c))).is_file() {
+            continue;
+        }
+        for (k, _) in &v {
+            r.sh.hc_code(&[b"unqueue", t, b"--key", k]);
+        }
+        let l: Vec<B> = v.iter().take(5).map(|x| String::from_utf8_lossy(&x.1).split_whitespace().collect::<Vec<_>>().join(" ").chars().take(80).collect::<String>().into_bytes()).collect();
+        let w = bb!("巡邏：", a, " 現在是一般 shell，這 ", n(v.len()), " 則沒送到，已從它的佇列拿掉：", l.join("｜".as_bytes()), if v.len() > 5 { "…" } else { "" }, "。還要做的請改派給現在管的格");
+        r.on_card(&c);
+        let _ = r.add(b"notice", &w, b"", Some((b"", b"")), b"");
+        if let Some(to) = card_on(r, &c).first().and_then(|x| r.sh.agent_tab(x)).filter(|x| x != t) {
+            r.sh.tell_tier("digest", &to, &bb!("[#", c, "] ", w), Some(&bb!("task:", c, ":unsent")), None);
+        }
+        r.say(bb!("任務 #", c, "：", a, " 是一般 shell，", n(v.len()), " 則沒送到"));
+    }
 }
 
 /// start_limit: agents whose Claude says its usage limit is hit: one question listing them, asked again when the list changes

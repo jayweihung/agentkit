@@ -570,6 +570,30 @@ fn unix(t: &mut Ctx) {
     t.w(&gj, r#"{"status": {"msg": "1 shell still running", "state": "working"}}"#);
     okh(t, at, &fhc, &["office", "patrol"]);
     let hg = pd.join("held-far9-t2").exists() || conf.join("notes/stuck/held-far9-t2").exists();
+    // (#492 12/20) done at its prompt with a turn ended since the oldest was held (a root cell hc keeps others' words out of): not asked
+    t.w(&ls, r#"{"terminals":[{"address":"far9/t2","agent":"claude-code","state":"live","status":"done","turn":4460,"where":"主機 / 1"}]}"#);
+    let ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() - 600 * 1000;
+    t.w(&gj, &format!(r#"{{"held": {{"count": 6, "oldest_s": 4000}}, "status": {{"state": "done"}}, "status_ms": {ms}}}"#));
+    okh(t, at, &fhc, &["office", "patrol"]);
+    let hr = pd.join("held-far9-t2").exists();
+    // (its agent went on elsewhere, a bash there now: the cards' messages held over an hour taken out and said on the card, kept
+    // when younger or of no card; nothing asked of jay)
+    t.w(&ls, r#"{"terminals":[{"address":"far9/t2","state":"live","where":"主機 / 1"}]}"#);
+    let sh = |old: i64| format!(r#"{{"foreground": {{"name": "bash"}}, "held": {{"count": 3, "oldest_s": {old}}}, "queued": [{{"key": "task:7:1:14", "text": "請補一句"}}, {{"key": "mine", "text": "x"}}, {{"key": "task:7:2:9", "text": "請裝 866"}}]}}"#);
+    t.w(&lg, "");
+    t.w(&gj, &sh(600));
+    okh(t, at, &fhc, &["office", "patrol"]);
+    let (u0, n0) = (t.read(&lg), cnt(&f("7"), "現在是一般 shell"));
+    t.w(&gj, &sh(4000));
+    okh(t, at, &fhc, &["office", "patrol"]);
+    let (u1, c7) = (t.read(&lg), t.read(&f("7")));
+    let uq: Vec<&str> = u1.lines().filter(|l| l.starts_with("unqueue ") && !l.contains("--help")).collect();
+    t.check(
+        "office patrol: done at its prompt with a turn ended since: no question; a cell that is a shell now: its cards' messages held over an hour taken out of the queue, each on its card; younger ones and one of no card stay (#492 home/t2)",
+        !hr && !u0.contains("unqueue far9") && n0 == 0 && uq == ["unqueue far9/t2 --key task:7:1:14", "unqueue far9/t2 --key task:7:2:9"]
+            && c7.contains("巡邏：far9/t2 現在是一般 shell，這 2 則沒送到，已從它的佇列拿掉：請補一句｜請裝 866。") && !pd.join("held-far9-t2").exists(),
+        &[&hr, &u0, &u1, &c7],
+    );
     let _ = std::fs::remove_file(&ls);
     let _ = std::fs::remove_file(&gj);
     t.check(
