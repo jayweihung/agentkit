@@ -6231,7 +6231,14 @@ fn words_of(t: &[u8], skip: bool) -> std::collections::HashSet<String> {
 /// asking what TEXT asks, at most 2 lines: past its label (「要你同意：」), half of TEXT's words in theirs, 3 at least
 /// (like_lessons, brackets counted: 「（訂閱到期，…）」 is what it asks); numbers under 3 digits (dates, times) no word
 fn like_asks(text: &[u8], id: &[u8], rpl: &[u8], items: &[crate::pending::Item]) -> Vec<B> {
-    let body = |t: &[u8]| -> B { index_of(t, "：".as_bytes()).map_or(t.to_vec(), |i| t[i + "：".len()..].to_vec()) };
+    // (a label with no ：, 「要你決定 Y」: its first 4 characters; 「要你決定 X」 and 「要你決定 Y」 are not alike)
+    let body = |t: &[u8]| -> B {
+        match index_of(t, "：".as_bytes()) {
+            Some(i) => t[i + "：".len()..].to_vec(),
+            None if t.starts_with("要你".as_bytes()) => String::from_utf8_lossy(t).chars().skip(4).collect::<String>().into_bytes(),
+            None => t.to_vec(),
+        }
+    };
     let ws = |t: &[u8]| -> std::collections::HashSet<String> { words_of(&body(t), false).into_iter().filter(|w| w.len() >= 3 || !w.bytes().all(|c| c.is_ascii_digit())).collect() };
     let g = ws(text);
     if g.len() < 3 {

@@ -387,7 +387,9 @@ pub fn run(t: &mut Ctx) {
     let q1 = t.kit(&["pending", "add", "--keep", "--id", "eod-a", "--no-task", "測", "要你看：EODHD 金鑰全回 401，日線、即時、REST 都停了（訂閱到期嗎）"]);
     let q2 = t.kit(&["pending", "add", "--keep", "--id", "eod-b", "--no-task", "測", "要你同意：續訂 EODHD（訂閱到期，即時、日線、REST 全 401）"]);
     let q3 = t.kit(&["pending", "add", "--keep", "--id", "eod-c", "--no-task", "測", "要你選：卡頂排法換成兩欄"]);
-    for q in ["eod-a", "eod-b", "eod-c"] {
+    t.kit(&["pending", "add", "--keep", "--id", "eod-d", "--no-task", "測", "要你決定 X"]);
+    let q5 = t.kit(&["pending", "add", "--keep", "--id", "eod-e", "--no-task", "測", "要你決定 Y"]);
+    for q in ["eod-a", "eod-b", "eod-c", "eod-d", "eod-e"] {
         t.kit(&["pending", "done", q]);
     }
     t.check(
@@ -398,8 +400,10 @@ pub fn run(t: &mut Ctx) {
             && q1.rc == 0
             && !q1.has("像在問同一件事")
             && q3.rc == 0
-            && !q3.has("像在問同一件事"),
-        &[&q1, &q2, &q3],
+            && !q3.has("像在問同一件事")
+            && q5.rc == 0
+            && !q5.has("像在問同一件事"),
+        &[&q1, &q2, &q3, &q5],
     );
 
     // (#492 action 318) office.conf tasks-ssh=: the cards' kit over `ssh <alias>` (a forced command: home's kit-relay), one line
