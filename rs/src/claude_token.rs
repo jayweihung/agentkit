@@ -20,6 +20,8 @@ const FULL_FOR: i64 = 5 * 3600;
 const USAGE_EVERY: i64 = 10 * 60;
 /// a window this full (%) is at its limit (jay 12/18: a slot is used to 100% before it is left)
 const NEAR_FULL: f64 = 100.0;
+/// a 7-day window this full (%) when Claude stopped at a limit: it was that one (else the 5-hour one, FULL_FOR)
+const REFUSED_AT: f64 = 95.0;
 const USE: &str = "用法：kit claude-token setup [--slot 1|2|3] | send [--slot N] | status | check | name N <名字> | use N | next | omp | revoke --slot N|--all | hit --hook|--all|<格>（內部用：額度用完的 hook；--all：這台停在額度的格）";
 
 fn file(conf: &Path, n: u32) -> PathBuf {
@@ -90,6 +92,18 @@ fn pick(conf: &Path, tab: Option<(&Sh, &[u8])>) -> Option<(u32, B)> {
         return None;
     }
     own.or_else(|| current(conf)).and_then(|n| Some((n, read(conf, n)?)))
+}
+/// tab ID's Claude runs on another slot than kit open would give it now
+pub(crate) fn to_other(sh: &Sh, id: &[u8]) -> bool {
+    pick(&sh.conf, Some((sh, id))).is_some_and(|g| g.0.to_string().as_bytes() != sh.tab_get(id, b"oauth"))
+}
+/// the slot tab ID's Claude runs on is not at its limit
+pub(crate) fn has_room(sh: &Sh, id: &[u8]) -> bool {
+    p(&sh.tab_get(id, b"oauth")).to_str().and_then(|o| o.parse().ok()).is_some_and(|n| !spent(&sh.conf, n, sh.now()))
+}
+/// a slot set up here is not at its limit
+pub(crate) fn any_room(sh: &Sh) -> bool {
+    have(&sh.conf).into_iter().any(|n| !spent(&sh.conf, n, sh.now()))
 }
 /// kit open's Claude (C): the slot picked put in its environment, the tab (sh, id) noted with its number (oauth, the patrol's);
 /// none here, or root: none, and none noted
@@ -328,6 +342,9 @@ pub fn main(a: &[B]) -> i32 {
                 let u = if u.is_empty() { String::new() } else { format!("；{u}") };
                 say(&format!("第 {n} 份：有，{who}sha256 前 8 碼 {}，存了 {days} 天{old}{u}{}", sha8(&t), if cur == Some(n) { "　← 在用" } else { "" }));
             }
+            for (t, why) in crate::relaunch::left(&sh) {
+                say(&format!("額度滿停下、還沒接著做：{}：{why}", String::from_utf8_lossy(&t)));
+            }
             // (#601 action 93, t10v) the folder's and each slot's mode, so no one has to measure them (never the contents)
             #[cfg(unix)]
             {
@@ -438,6 +455,10 @@ pub fn main(a: &[B]) -> i32 {
                 }
             }
             say("{}");
+            0
+        }
+        Some(b"keep") if a.len() == 1 => {
+            crate::relaunch::keep(&sh);
             0
         }
         Some(b"hit") if a.len() == 2 && a[1] == b"--all" => {
@@ -633,12 +654,19 @@ fn usage_get(conf: &Path, n: u32) -> Option<Vec<String>> {
     let f: Vec<String> = s.trim_end().split('\t').map(str::to_string).collect();
     (f.len() == 7).then_some(f)
 }
-/// slot N at its limit at NOW, as last asked: Anthropic said rejected, or a window NEAR_FULL, until that resets
+/// slot N at its limit at NOW: a Claude stopped at it in the last FULL_FOR (marked), or as last asked: Anthropic said
+/// rejected, or a window NEAR_FULL, until that resets. (#809, 12/20: Claude stopped at 99% of the week, a patrol that counted
+/// only 100% put the slot back a second after the hook had left it, and its cells restarted onto it) stopped at it in this
+/// 7-day window, that window REFUSED_AT or more: until it resets too
 fn spent(conf: &Path, n: u32, now: i64) -> bool {
+    if marked(conf, n, now) {
+        return true;
+    }
     let Some(f) = usage_get(conf, n) else { return false };
     let num = |i: usize| f[i].parse::<f64>().ok();
     let later = |i: usize| num(i).is_some_and(|r| r as i64 > now);
-    (f[1] == "rejected" && later(2)) || [(3, 4), (5, 6)].iter().any(|&(u, r)| num(u).is_some_and(|u| u >= NEAR_FULL) && later(r))
+    let week = later(6) && num(5).is_some_and(|u| u >= REFUSED_AT) && num(6).zip(st_get(conf, &format!("full-{n}"))).is_some_and(|(r, t)| t > r as i64 - 7 * 86400);
+    week || (f[1] == "rejected" && later(2)) || [(3, 4), (5, 6)].iter().any(|&(u, r)| num(u).is_some_and(|u| u >= NEAR_FULL) && later(r))
 }
 /// slot N's 7-day window's reset as last asked, still ahead of NOW; none: i64::MAX (the last to use up)
 fn reset7(conf: &Path, n: u32, now: i64) -> i64 {
@@ -974,12 +1002,12 @@ fn queue(sh: &Sh, rows: B, mut names: Vec<B>, why: &str) -> String {
         return format!("重開 {} 要你同意（kit pending）", String::from_utf8_lossy(&l));
     }
     crate::addrm::relaunch_put(&sh.conf.join("relaunch.tsv"), &rows);
-    format!("排了重開 {}（閒著才重開；帳號沒變的接回同一個對話，換了帳號的開新對話）", String::from_utf8_lossy(&l))
+    format!("排了重開 {}（閒著才重開，接回原本的對話）", String::from_utf8_lossy(&l))
 }
 
-/// (#601 action 51) the patrol's, each round: a Claude tab with its own slot, running on it while that slot is at its limit,
-/// queued onto the one in use (the choice kept); running on another while its own is not at its limit, queued back onto
-/// its own. Tabs queued already are left. What is said
+/// (#601 action 51) the patrol's, each round: a Claude tab running on a slot at its limit that is not the one in use (its own,
+/// the choice kept; or any other: #809, none is left behind), queued onto the one in use; one with its own slot running on
+/// another while its own is not at its limit, queued back onto its own. Tabs queued for it already are left. What is said
 pub(crate) fn pins(sh: &Sh) -> Option<String> {
     let (now, cur) = (sh.now(), current(&sh.conf)?);
     let queued = std::fs::read(sh.conf.join("relaunch.tsv")).unwrap_or_default();
@@ -987,15 +1015,18 @@ pub(crate) fn pins(sh: &Sh) -> Option<String> {
     let (mut away, mut back): (Vec<(B, B)>, Vec<(B, B)>) = (Vec::new(), Vec::new());
     for e in rd.flatten() {
         let id = e.file_name().into_encoded_bytes();
-        if id.starts_with(b".") || crate::agents::tab_bad(&id).is_some() || crate::sh::lines(&queued).any(|l| l.split(|&c| c == b'\t').next() == Some(&id[..])) {
+        if id.starts_with(b".") || crate::agents::tab_bad(&id).is_some() {
             continue;
         }
         let (tool, o) = (sh.tab_get(&id, b"tool"), sh.tab_get(&id, b"oauth"));
-        let Some(f) = fixed(sh, &id) else { continue };
+        let Some(f) = fixed(sh, &id).or_else(|| p(&o).to_str()?.parse().ok()) else { continue };
         if tool != b"claude" || read(&sh.conf, f).is_none() {
             continue;
         }
         let Some(pid) = crate::relaunch::live_pid(sh, &id) else { continue };
+        if crate::relaunch::queued_move(&queued, &id, &pid) {
+            continue;
+        }
         let on = |n: u32| o == n.to_string().as_bytes();
         if spent(&sh.conf, f, now) && on(f) && f != cur && !spent(&sh.conf, cur, now) {
             away.push((id, pid));
@@ -1069,6 +1100,9 @@ pub(crate) fn status_json(sh: &Sh) -> B {
         first = false;
     }
     o.extend_from_slice(if first { b"}" } else { b"\n  }" });
+    // (#809) the tabs the usage limit stopped that are not at work again yet, and why
+    let l: Vec<B> = crate::relaunch::left(sh).into_iter().map(|(t, w)| cat(&[b"{\"tab\": ", &crate::sh::json_s(&t), b", \"why\": ", &crate::sh::json_s(w.as_bytes()), b"}"])).collect();
+    o.extend_from_slice(&cat(&[b",\n  \"claude_left\": [", &l.join(&b", "[..]), b"]"]));
     o
 }
 const TUSE: &str = "用法：kit tab claude <分頁> [--account 1|2|3|auto] [--model opus|sonnet|default]";
@@ -1148,21 +1182,29 @@ pub fn tab_main(a: &[B]) -> i32 {
 pub(crate) fn turn(sh: &Sh, lim: &[(B, B)]) -> Option<String> {
     let cur = current(&sh.conf)?;
     let now = sh.now();
-    let hit: Vec<B> = lim.iter().map(|x| x.0.clone()).filter(|a| crate::agents::tab_bad(a).is_none() && sh.tab_get(a, b"tool") == b"claude" && fixed(sh, a).is_none()).collect();
-    if hit.is_empty() {
-        return None;
+    let (pinned, hit): (Vec<B>, Vec<B>) = lim.iter().map(|x| x.0.clone()).filter(|a| crate::agents::tab_bad(a).is_none() && sh.tab_get(a, b"tool") == b"claude").partition(|a| fixed(sh, a).is_some());
+    for a in hit.iter().chain(&pinned) {
+        crate::relaunch::cut(sh, a);
     }
-    if !hit.iter().any(|a| sh.tab_get(a, b"oauth") == cur.to_string().as_bytes()) {
-        let own: Vec<B> = hit.into_iter().filter(|a| sh.tab_get(a, b"oauth").is_empty()).collect();
-        if !own.is_empty() && !full(&sh.conf, cur, now) {
-            restart(sh, cur, &own);
+    // (#809) stopped on its own slot: that slot at its limit (pins moves the tab)
+    for f in pinned.iter().filter_map(|a| fixed(sh, a).filter(|f| *f != cur && sh.tab_get(a, b"oauth") == f.to_string().as_bytes())) {
+        if !marked(&sh.conf, f, now) {
+            st_set(&sh.conf, &format!("full-{f}"), now);
+        }
+    }
+    let on_cur = |a: &B| sh.tab_get(a, b"oauth") == cur.to_string().as_bytes();
+    if !hit.iter().chain(&pinned).any(on_cur) {
+        // on its /login, or left on a slot this machine is off already
+        if !hit.is_empty() && !spent(&sh.conf, cur, now) {
+            restart(sh, cur, &hit);
         }
         return None;
     }
-    if marked(&sh.conf, cur, now) {
-        return None; // (its move done already)
-    }
+    let was = marked(&sh.conf, cur, now);
     let Some(n) = advance(sh, cur, now) else {
+        if was {
+            return None; // (said once)
+        }
         return Some(format!("Claude 第 {cur} 份 token 用完額度，沒有別份可以換（kit claude-token setup 加一份）"));
     };
     Some(format!("Claude 第 {cur} 份 token 用完額度，換到第 {n} 份；{}", restart(sh, n, &hit)))
@@ -1171,13 +1213,13 @@ pub(crate) fn turn(sh: &Sh, lim: &[(B, B)]) -> Option<String> {
 fn marked(conf: &Path, n: u32, now: i64) -> bool {
     st_get(conf, &format!("full-{n}")).is_some_and(|t| now - t < FULL_FOR)
 }
-fn full(conf: &Path, n: u32, now: i64) -> bool {
-    marked(conf, n, now) || spent(conf, n, now)
-}
 /// the slot in use CUR at its limit: marked so, this machine moved to the next one not at its limit (None: none to move to)
 fn advance(sh: &Sh, cur: u32, now: i64) -> Option<u32> {
-    st_set(&sh.conf, &format!("full-{cur}"), now);
-    let n = pick_next(&have(&sh.conf), Some(cur), |n| full(&sh.conf, n, now), |n| reset7(&sh.conf, n, now))?;
+    // (not renewed while it holds: with no other slot to go to it would never end)
+    if !marked(&sh.conf, cur, now) {
+        st_set(&sh.conf, &format!("full-{cur}"), now);
+    }
+    let n = pick_next(&have(&sh.conf), Some(cur), |n| spent(&sh.conf, n, now), |n| reset7(&sh.conf, n, now))?;
     st_set(&sh.conf, "current", n as i64);
     st_rm(&sh.conf, "held");
     Some(n)
@@ -1219,10 +1261,32 @@ pub(crate) fn hit(sh: &Sh, tab: &[u8]) {
         std::thread::sleep(std::time::Duration::from_secs(2));
         sc = read();
     }
-    if !crate::relaunch::limited(b"error", &String::from_utf8_lossy(&sc)) {
+    if !crate::relaunch::stopped(sh, tab, &String::from_utf8_lossy(&sc)) {
         return;
     }
     switch(sh, &[(tab.to_vec(), B::new())], &String::from_utf8_lossy(tab));
+    keep_bg(sh);
+}
+/// kit claude-token keep in the background (relaunch::keep), when a tab the limit stopped is left
+pub(crate) fn keep_bg(sh: &Sh) {
+    if std::env::var_os("KIT_RELAUNCH_WAIT").is_some_and(|v| v == "1") || crate::relaunch::left(sh).is_empty() {
+        return;
+    }
+    #[cfg(unix)]
+    {
+        let mut c = crate::hooks::kit_self();
+        // (out of the tab whose hook started it, and of an hc exec that ends with its scope)
+        for k in ["HC_SCOPE", "HC_TERMINAL_ID", "KIT_TAB"] {
+            c.env_remove(k);
+        }
+        c.args(["claude-token", "keep"]).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
+        std::os::unix::process::CommandExt::process_group(&mut c, 0);
+        let _ = c.spawn();
+    }
+    #[cfg(windows)]
+    if let Ok(me) = std::env::current_exe() {
+        crate::os::spawn_detached(&me, "claude-token keep");
+    }
 }
 /// (#601 action 69) kit claude-token hit --all: hit for each Claude tab here stopped at the usage limit, and the restarts queued
 /// before run (tokens just sent here: a tab stopped already fires no hook again, and Windows has no patrol timer)
@@ -1237,7 +1301,7 @@ fn hit_all(sh: &Sh) -> Option<String> {
             crate::relaunch::agents_back(sh, t);
         }
     }
-    let lim: Vec<(B, B)> = tabs.into_iter().zip(sc).filter(|(_, s)| s.as_ref().is_some_and(|s| crate::relaunch::limited(b"error", &String::from_utf8_lossy(s)))).map(|(t, _)| (t, B::new())).collect();
+    let lim: Vec<(B, B)> = tabs.into_iter().zip(sc).filter(|(t, s)| s.as_ref().is_some_and(|s| crate::relaunch::stopped(sh, t, &String::from_utf8_lossy(s)))).map(|(t, _)| (t, B::new())).collect();
     let mine = if lim.is_empty() {
         crate::relaunch::patrol(sh);
         None
@@ -1245,6 +1309,7 @@ fn hit_all(sh: &Sh) -> Option<String> {
         let names: Vec<String> = lim.iter().map(|x| String::from_utf8_lossy(&x.0).into_owned()).collect();
         Some(switch(sh, &lim, &names.join(",")))
     };
+    keep_bg(sh);
     let m: Vec<String> = [mine, root_exit(sh)].into_iter().flatten().collect();
     (!m.is_empty()).then(|| m.join("\n"))
 }
@@ -1264,7 +1329,7 @@ pub(crate) fn root_exit(sh: &Sh) -> Option<String> {
         let Some(mut cur) = current(&sh.conf) else { break }; // (no slot set up here: root keeps its own login)
         st_set(&sh.conf, &k, now);
         let who = String::from_utf8_lossy(&a).into_owned();
-        if full(&sh.conf, cur, now) {
+        if spent(&sh.conf, cur, now) {
             match advance(sh, cur, now) {
                 Some(n) => cur = n,
                 None => {

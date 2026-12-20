@@ -188,7 +188,7 @@ fn open_line(t: &[u8]) -> B {
     uhead(&squash(t), 200)
 }
 /// iso T : an ISO time's milliseconds (UTC), 0 when not one
-fn iso(t: &[u8]) -> i64 {
+pub(crate) fn iso(t: &[u8]) -> i64 {
     let d = |i: usize, n: usize| t.get(i..i + n).filter(|x| x.iter().all(u8::is_ascii_digit)).map(|x| sh::s(x).parse::<i64>().unwrap_or(0));
     let shape = t.len() >= 19 && t[4] == b'-' && t[7] == b'-' && t[10] == b'T' && t[13] == b':' && t[16] == b':';
     let (Some(mut y), Some(m), Some(dd), Some(h), Some(mi), Some(se)) = (d(0, 4), d(5, 2), d(8, 2), d(11, 2), d(14, 2), d(17, 2)) else { return 0 };

@@ -203,6 +203,17 @@ fn tab_session(sh: &Sh) {
     if s.is_empty() || s.iter().any(|&c| !(c.is_ascii_alphanumeric() || c == b'_' || c == b'-')) {
         return;
     }
+    // (#809) --fork-session gives a new id that is saved only once it is spoken to: parent, the last saved one before it, is what
+    // kit open resumes when the tab is restarted before that (12/20: five cells came back blank). A new conversation has none
+    let was = sh.tab_get(&id, b"session");
+    if was != s {
+        let on = crate::task_w::str_of(b"source", &j) == b"resume";
+        if !on {
+            sh.tab_set(&id, b"parent", b"");
+        } else if !was.is_empty() && crate::run::conv_file(&crate::sync_files::Paths::from_env(), &was).is_some() {
+            sh.tab_set(&id, b"parent", &was);
+        }
+    }
     sh.tab_set(&id, b"session", &s);
     // (#601 review) the login this conversation now runs on, for kit open's resume
     crate::claude_token::note_session(&sh.conf, &s, &sh.tab_get(&id, b"oauth"));

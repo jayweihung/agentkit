@@ -8,9 +8,12 @@
 //! under it; at a prompt (a permission, the trust question, AskUserQuestion) or with words in its input box; root's
 //! (server-root, /root); or whenever something can't be read (not sure: not restarted). No "restart it after N minutes":
 //! it waits for the agent to stop. A tab at most once an hour; a try that failed is never tried again for that program
-//! (kit status lists it red). Who does it (the Kit mod not at the same tab): kit status --json lists the rows this patrol
-//! owns with "by": "patrol" and no "tool" (the Kit mod's relaunchFromKit skips a row without one); the others as before. On unless office.conf relaunch.patrol=off; off by default on macOS, where the Kit mod in the
-//! window does it (relaunch.patrol=on there too). Windows: the same code (hc, the processes under it from Toolhelp and their
+//! (kit status lists it red). One stopped at its usage limit (#809) is different: it does nothing more on that login, so a move
+//! onto a token with room waits for no background work (install-hold swap alone), words in its box are kept and the box
+//! emptied, it is tried again every 5 minutes, and once moved it is told to go on until it does (go_on, keep). Who does it (the Kit mod not at the same tab): kit status --json lists the rows this patrol
+//! owns with "by": "patrol" and no "tool" (the Kit mod's relaunchFromKit skips a row without one); the others as before. On unless office.conf relaunch.patrol=off; on macOS by
+//! default only claude-token's rows and the tabs kit open itself runs in (scope), the Kit mod in the window does the others
+//! (relaunch.patrol=on: all of them). Windows: the same code (hc, the processes under it from Toolhelp and their
 //! command lines, kit tab resume's PowerShell line).
 use crate::sh::{cat, json_s, leaves, n10, p, s, Sh, B};
 use std::path::PathBuf;
@@ -115,7 +118,9 @@ pub fn tab_main(a: &[B]) -> i32 {
 }
 
 /// what the patrol restarts here: relaunch.patrol (not as bash: KIT_RS_AS_BASH, the gold sections, none). A Mac's default,
-/// token: only the claude-token switches (a tab at its limit does nothing more; the Kit mod restarts the rest)
+/// token: the claude-token switches (a tab at its limit does nothing more) and the tabs kit open itself runs in (waits: no
+/// shell is ever back there, which is what the Kit mod looks for: 12/20 t819 and t56k, /exit sent again and again); the Kit mod
+/// restarts the rest
 fn scope(sh: &Sh) -> &'static str {
     if std::env::var_os("KIT_RS_AS_BASH").is_some_and(|v| !v.is_empty()) {
         return "off";
@@ -134,10 +139,192 @@ pub(crate) fn on(sh: &Sh) -> bool {
 /// relaunch.tsv's row A TOOL WHAT is this patrol's (a Claude in a tab of this machine kit open started), not the Kit mod's
 pub(crate) fn mine(sh: &Sh, a: &[u8], tool: &[u8], what: &[u8]) -> bool {
     let sc = scope(sh);
-    (sc == "on" || (sc == "token" && what.starts_with(TOKEN.as_bytes()))) && tool == b"claude" && crate::agents::tab_bad(a).is_none() && sh.tab_dir(a).join("tab.tsv").is_file()
+    (sc == "on" || (sc == "token" && (what.starts_with(TOKEN.as_bytes()) || sh.tab_get(a, b"waits") == b"1"))) && tool == b"claude" && crate::agents::tab_bad(a).is_none() && sh.tab_dir(a).join("tab.tsv").is_file()
 }
 /// how claude_token.rs's rows (restart, pins) start
 const TOKEN: &str = "Claude 換到第";
+
+/// relaunch.tsv (Q) has tab A's program PID queued onto another token already (a row for another reason does not count: a Mac's
+/// patrol restarts only these)
+pub(crate) fn queued_move(q: &[u8], a: &[u8], pid: &[u8]) -> bool {
+    crate::sync_files::records(q).into_iter().any(|l| {
+        let f: Vec<&[u8]> = l.split(|&c| c == b'\t').collect();
+        f.len() > 3 && f[0] == a && f[2].starts_with(TOKEN.as_bytes()) && f[3].trim_ascii() == pid
+    })
+}
+/// (#809) A's row WHAT moves it to another token than the one it runs on: not held back by the hour or a failed try (both
+/// were the old slot's: 12/20 cells restarted onto the full one again then waited an hour), tried again RETRY later
+fn moves(sh: &Sh, a: &[u8], what: &[u8]) -> bool {
+    what.starts_with(TOKEN.as_bytes()) && crate::claude_token::to_other(sh, a)
+}
+const RETRY: i64 = 300;
+
+/// (#809, jay 12/20 「換完他們會繼續之前的工作嗎」) relaunch/.cut-TAB: its turn was cut by the usage limit: the slot it was on (-: its
+/// own /login), when, when it was last told to go on, how often. A Claude carries its conversation on on the next slot but
+/// waits at an empty prompt
+fn cut_path(sh: &Sh, a: &[u8]) -> PathBuf {
+    dir(sh).join(format!(".cut-{}", s(a)))
+}
+fn cut_get(sh: &Sh, a: &[u8]) -> Option<(B, i64, i64, i64)> {
+    let d = std::fs::read(cut_path(sh, a)).ok()?;
+    let f: Vec<&[u8]> = d.trim_ascii_end().split(|&c| c == b'\t').collect();
+    (f.len() == 4).then(|| (f[0].to_vec(), n10(f[1]), n10(f[2]), n10(f[3])))
+}
+fn cut_set(sh: &Sh, a: &[u8], (o, at, told, n): &(B, i64, i64, i64)) {
+    let _ = std::fs::create_dir_all(dir(sh)).and_then(|_| std::fs::write(cut_path(sh, a), cat(&[o, format!("\t{at}\t{told}\t{n}\n").as_bytes()])));
+}
+pub(crate) fn cut(sh: &Sh, a: &[u8]) {
+    let o = sh.tab_get(a, b"oauth");
+    let o = if o.is_empty() { b"-".to_vec() } else { o };
+    if !sh.root_cell(a) && cut_get(sh, a).is_none_or(|c| c.0 != o) {
+        cut_set(sh, a, &(o, sh.now(), 0, 0));
+    }
+}
+/// tab A's conversation has an answer of Claude's (not one that says an API error) later than SINCE: it is at work again.
+/// Asked of the transcript, not the screen: an old limit line stays on the screen, a message that was sent may not be taken
+fn went_on(sh: &Sh, a: &[u8], since: i64) -> bool {
+    use std::io::{Read, Seek, SeekFrom};
+    let Some(f) = crate::run::conv_file(&crate::sync_files::Paths::from_env(), &sh.tab_get(a, b"session")) else { return false };
+    let mut d = Vec::new();
+    let _ = std::fs::File::open(&f).and_then(|mut h| { let n = h.metadata()?.len(); h.seek(SeekFrom::Start(n.saturating_sub(1 << 20)))?; h.read_to_end(&mut d) });
+    let find = |l: &[u8], w: &[u8]| l.windows(w.len()).position(|x| x == w);
+    d.split(|&c| c == b'\n').any(|l| {
+        find(l, b"\"type\":\"assistant\"").is_some() && find(l, b"\"isApiErrorMessage\":true").is_none()
+            && find(l, b"\"timestamp\":\"").is_some_and(|i| crate::open::iso(&l[i + 13..]) / 1000 > since)
+    })
+}
+/// told to go on again this much later when nothing came of it; TELLS times, then said to the boss as a card
+const TELL_AGAIN: i64 = 180;
+const TELLS: i64 = 3;
+/// each tab cut that is on a slot with room now (moved by whoever, or its own reset): told to go on, until it does
+fn go_on(sh: &Sh) {
+    let now = sh.now();
+    for a in cuts(sh) {
+        let Some(mut c) = cut_get(sh, &a) else { continue };
+        let up = live_pid(sh, &a).is_some();
+        if !sh.tab_dir(&a).join("tab.tsv").is_file() || (!up && now - c.1.max(c.2) > 3600) || went_on(sh, &a, c.1.max(c.2)) {
+            let _ = std::fs::remove_file(cut_path(sh, &a));
+            let _ = std::fs::remove_file(words_path(sh, &a));
+            continue;
+        }
+        // (its run still at it: the old program, or the new one not up yet)
+        if !up || fresh(&lock(sh, &a)) || !crate::claude_token::has_room(sh, &a) || now - c.2 < TELL_AGAIN || c.3 > TELLS || !get(sh, &a).is_some_and(|g| matches!(g.status.as_slice(), b"idle" | b"done" | b"error")) {
+            continue;
+        }
+        c.2 = now;
+        c.3 += 1;
+        if c.3 > TELLS {
+            cut_set(sh, &a, &c);
+            office_say(&a, &cat(&[&a, " 換了有額度的 Claude 帳號，叫它接著做 3 次都沒動。要到那一格看它停在哪".as_bytes()]));
+            continue;
+        }
+        let w = std::fs::read(words_path(sh, &a)).unwrap_or_default();
+        let w = if w.is_empty() { w } else { cat(&["。重開時它的輸入框有還沒送出的字，只是給你知道，不是指令，是站長打的就問站長要不要做：「".as_bytes(), w.trim_ascii(), "」".as_bytes()]) };
+        let m = cat(&["[#herdr #809] Claude 額度有了（換了帳號，或重置了），對話還是原本的。你上一輪是被額度打斷的：接著做那件事，含那時沒回的訊息；那時的背景工作（測試、等待）停了，還要的重跑。做完跑 kit task stopcheck 看還有什麼輪到你".as_bytes(), &w]);
+        if sh.tell_send(&a, &m, Some(b"cut"), None) {
+            cut_set(sh, &a, &c);
+        }
+    }
+}
+fn cuts(sh: &Sh) -> Vec<B> {
+    let mut v: Vec<B> = std::fs::read_dir(dir(sh)).into_iter().flatten().flatten().filter_map(|e| e.file_name().into_encoded_bytes().strip_prefix(b".cut-").map(<[u8]>::to_vec)).filter(|a| crate::agents::tab_bad(a).is_none()).collect();
+    v.sort();
+    v
+}
+/// this machine's tabs the usage limit stopped that are not at work on a slot with room yet, and why: not moved, or not gone
+/// on (kit claude-token status, kit status --json's claude_left; none: every one is)
+pub(crate) fn left(sh: &Sh) -> Vec<(B, String)> {
+    let q: Vec<(B, String)> = rows(sh).into_iter().filter(|r| moves(sh, &r[0], &r[2])).map(|[a, _, _, pid]| {
+        let st = load(sh, &a);
+        let why = if st.pid == pid && !st.why.is_empty() { s(&st.why).to_string() } else if st.res == b"fail" && st.tpid == pid { s(&st.rwhy).to_string() } else { "排了，還沒輪到".into() };
+        (a, format!("還沒換帳號：{why}"))
+    }).collect();
+    let mut o = q;
+    for a in cuts(sh) {
+        if o.iter().any(|x| x.0 == a) {
+            continue;
+        }
+        let Some(c) = cut_get(sh, &a) else { continue };
+        let why = if c.3 > TELLS { "換了，叫了 3 次還沒接著做".into() } else if c.3 > 0 { format!("換了，叫了 {} 次，等它接著做", c.3) } else if crate::claude_token::has_room(sh, &a) { "換了，還沒叫它接著做".into() } else { "還沒換帳號：沒有有額度的一份，或等巡邏排它".to_string() };
+        o.push((a, why));
+    }
+    o
+}
+/// (#809, jay 12/20 「而且每格都要換成功不能漏 靠巡邏很慢」) kit claude-token keep: one on a machine, started when the limit stops a Claude:
+/// looks at every one left each 20 s until none is (a machine without a patrol timer too: Windows)
+pub(crate) fn keep(sh: &Sh) {
+    let (lk, rounds) = (dir(sh).join(".keep-on"), 360);
+    if !on(sh) || fresh(&lk) {
+        return;
+    }
+    let _ = std::fs::remove_dir_all(&lk);
+    if std::fs::create_dir_all(dir(sh)).and_then(|_| std::fs::create_dir(&lk)).is_err() {
+        return;
+    }
+    for i in 0..rounds {
+        // (a file made and gone: the folder's time is now, the next one sees it going)
+        let _ = std::fs::write(lk.join("at"), b"").and_then(|_| std::fs::remove_file(lk.join("at")));
+        let _ = crate::claude_token::pins(sh);
+        patrol(sh);
+        let l = left(sh);
+        // (told 3 times: a card says it now, nothing more to do here)
+        if l.iter().all(|x| cut_get(sh, &x.0).is_some_and(|c| c.3 > TELLS)) {
+            break;
+        }
+        if i + 1 == rounds {
+            // two hours or more: from a new process, a newer kit maybe
+            let _ = std::fs::remove_dir_all(&lk);
+            crate::claude_token::keep_bg(sh);
+            return;
+        }
+        std::thread::sleep(Duration::from_secs(if crate::claude_token::any_room(sh) { 20 } else { 120 }));
+    }
+    let _ = std::fs::remove_dir_all(&lk);
+}
+/// kit office say M as a card from tab A
+fn office_say(a: &[u8], m: &[u8]) {
+    if let Ok(k) = std::env::current_exe() {
+        let _ = std::process::Command::new(k).args(["office", "say"]).arg(p(m)).arg("--tab").arg(p(a)).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status();
+    }
+}
+
+/// (#809) words left in the box of a cell at its limit held its restart back for good: the same ones for DRAFT s (whoever typed
+/// them is not at it): kept (.words-TAB: go_on shows them to the cell, as words and no instruction), one Ctrl+C, the box read
+/// again. true: it is empty now
+const DRAFT: i64 = 300;
+fn words_path(sh: &Sh, a: &[u8]) -> PathBuf {
+    dir(sh).join(format!(".words-{}", s(a)))
+}
+fn undraft(sh: &Sh, a: &[u8], sc: &str) -> bool {
+    let Some(w) = draft(sc) else { return false };
+    let (f, now) = (dir(sh).join(format!(".draft-{}", s(a))), sh.now());
+    let old = std::fs::read_to_string(&f).unwrap_or_default();
+    let (t, o) = old.split_once('\n').unwrap_or(("", ""));
+    if o != w {
+        let _ = std::fs::create_dir_all(dir(sh)).and_then(|_| std::fs::write(&f, format!("{now}\n{w}")));
+        return false;
+    }
+    // (read again right before: sent or changed meanwhile, a Ctrl+C would stop its turn)
+    if now - n10(t.as_bytes()) < DRAFT || !get(sh, a).is_some_and(|g| g.status == b"error") || draft(&screen(sh, a)).as_deref() != Some(o) || std::fs::write(words_path(sh, a), o).is_err() {
+        return false;
+    }
+    let _ = std::fs::remove_file(&f);
+    hc_anon(sh, &[b"keys", a, b"ctrl+c"]);
+    std::thread::sleep(Duration::from_millis(1500));
+    draft(&screen(sh, a)).is_none()
+}
+/// the words in the input box at the bottom of the screen SC (from its ❯ to the box's lower line); none, or a menu's option: None
+fn draft(sc: &str) -> Option<String> {
+    let r: Vec<&str> = sc.lines().collect();
+    let i = r.iter().rposition(|l| l.trim_start().starts_with('❯'))?;
+    let first = r[i].trim_start().trim_start_matches('❯').trim();
+    let opt = first.split_once(". ").is_some_and(|(n, _)| !n.is_empty() && n.bytes().all(|c| c.is_ascii_digit()));
+    if first.is_empty() || opt {
+        return None;
+    }
+    let rest = r[i + 1..].iter().map(|l| l.trim()).take_while(|l| !l.starts_with('─'));
+    Some(std::iter::once(first).chain(rest).collect::<Vec<_>>().join("\n").trim().to_string())
+}
 
 /// relaunch.tsv's rows (address, tool, what, pid) whose program still runs
 fn rows(sh: &Sh) -> Vec<[B; 4]> {
@@ -167,6 +354,7 @@ fn listed_at(sh: &Sh, now: i64) -> i64 {
 struct G {
     live: bool,
     status: B,
+    msg: B,
     fpid: B,
     fname: B,
     cwd: Vec<B>,
@@ -181,19 +369,33 @@ fn get(sh: &Sh, a: &[u8]) -> Option<G> {
     }
     let uq = |v: B| -> B { v.into_iter().filter(|&c| c != b'"').collect() };
     let mut g = G::default();
+    let (mut kit_cmd, mut after_kit) = (false, false);
     for (k, v) in leaves(&o) {
         let k: Vec<&[u8]> = k.iter().map(|x| x.as_slice()).collect();
         match k.as_slice() {
             [b"state"] => g.live = uq(v) == b"live",
             [b"status"] | [b"status", b"state"] => g.status = uq(v),
+            [b"status", b"msg"] => g.msg = uq(v),
             [b"foreground", b"pid"] => g.fpid = v,
             [b"foreground", b"name"] => g.fname = uq(v),
             [b"cwd"] | [b"foreground", b"cwd"] => g.cwd.push(uq(v)),
             [b"records", _, b"state"] => g.helpers |= uq(v) == b"working",
             [b"argv", _] if g.argv0.is_empty() => g.argv0 = uq(v),
-            [b"foreground", b"argv", _] if g.fargv0.is_empty() => g.fargv0 = uq(v),
+            [b"foreground", b"argv", _] => {
+                let v = uq(v);
+                kit_cmd |= v.windows(12).any(|w| w == b"kit.cmd open") || (after_kit && v == b"open");
+                after_kit = v.ends_with(b"kit.cmd");
+                if g.fargv0.is_empty() {
+                    g.fargv0 = v;
+                }
+            }
             _ => {}
         }
+    }
+    // (#809 win-build/t18) Windows: kit open runs as cmd.exe /c …kit.cmd open claude …, in front all along: that is the
+    // program, not the tab's shell back
+    if kit_cmd && shell(&g.fname) {
+        g.fname = b"kit".to_vec();
     }
     Some(g)
 }
@@ -243,10 +445,29 @@ pub(crate) fn limited(status: &[u8], sc: &str) -> bool {
     // words, and a screen printing a fake limit line over a permission prompt would get its default yes without this gate
     status == b"error" && r[r.len().saturating_sub(30)..].iter().any(|l| { let l = l.to_lowercase(); ((l.contains("hit your") && l.contains("limit")) || l.contains("limit reached")) && l.contains("reset") })
 }
+/// limited, by the screen SC or what hc says the error is (#809: a view scrolled up has the line off the screen)
+fn at_lim(g: &G, sc: &str) -> bool {
+    limited(&g.status, sc) || limited(&g.status, &String::from_utf8_lossy(&g.msg))
+}
+/// tab A, its screen SC just read, stopped at its limit: its lines there (its menu up or not), or hc's words for its error
+pub(crate) fn stopped(sh: &Sh, a: &[u8], sc: &str) -> bool {
+    limited(b"error", sc) || get(sh, a).is_some_and(|g| at_lim(&g, sc))
+}
 /// Claude's limit menu with the cursor on "Stop and wait for limit to reset" (its last lines)
 fn stop_wait(sc: &str) -> bool {
     let r = lines(sc);
     r[r.len().saturating_sub(12)..].iter().any(|l| l.starts_with("❯ 1. Stop and wait for limit to reset"))
+}
+/// (#809 12/20: nine cells sat at Claude's limit menu; hc says blocked there, as at a permission prompt, so none was restarted
+/// onto the next slot) A blocked with its cursor on that menu's "Stop and wait": one Esc, never an Enter (Esc on any prompt is
+/// no, should the words be faked over one); true: sent, its status is to be read again
+pub(crate) fn unmenu(sh: &Sh, a: &[u8]) -> bool {
+    if !get(sh, a).is_some_and(|g| g.status == b"blocked") || !stop_wait(&screen(sh, a)) {
+        return false;
+    }
+    let ok = hc_anon(sh, &[b"keys", a, b"esc"]);
+    std::thread::sleep(Duration::from_millis(1500));
+    ok
 }
 /// Claude's list of its background sessions (its own conversation moved there, at the usage limit): what is typed in its box
 /// starts a new background session, and it is no prompt a restart or a message waits for
@@ -283,6 +504,7 @@ fn viewing(sh: &Sh, a: &[u8]) -> bool {
     }
     v
 }
+const WORDS: &str = "輸入框有字或停在選項上，不重開";
 const SHELLS: &str = "畫面下方說有背景工作在跑，不重開";
 /// why the screen S says it does not wait at an empty prompt (context.js screenWaits, questionOn), None: it does
 fn not_waiting(sc: &str) -> Option<&'static str> {
@@ -298,7 +520,7 @@ fn not_waiting(sc: &str) -> Option<&'static str> {
     // (#585) a tab that never had a turn shows Claude's grey placeholder `Try "…"` (hc gets no colours): that box is empty
     let hint = typed.starts_with("Try \"") && typed.ends_with('"');
     if !typed.is_empty() && !hint {
-        return Some("輸入框有字或停在選項上，不重開");
+        return Some(WORDS);
     }
     // Claude's footer says its background work (N shells, background tasks)
     if r[i + 1..].iter().any(|l| { let l = l.to_lowercase(); l.contains("background") || l.contains(" shell") || l.starts_with("shell") }) {
@@ -352,7 +574,8 @@ const ROOT_CLAUDE: &str = "/usr/local/sbin/root-claude";
 #[cfg(unix)]
 pub(crate) fn root_limited(sh: &Sh, a: &[u8]) -> bool {
     let Some(g) = get(sh, a).filter(|g| g.live && !g.fpid.is_empty() && g.fpid.iter().all(u8::is_ascii_digit)) else { return false };
-    limited(&g.status, &screen(sh, a)) && ps_table().is_some_and(|t| root_claude_in(&t, n10(&g.fpid)))
+    let sc = screen(sh, a);
+    (at_lim(&g, &sc) || (g.status == b"blocked" && stop_wait(&sc))) && ps_table().is_some_and(|t| root_claude_in(&t, n10(&g.fpid)))
 }
 /// in T, PID, what is under it or above it runs ROOT_CLAUDE (as the program, or the script a shell runs)
 #[cfg_attr(not(unix), allow(dead_code))]
@@ -374,6 +597,7 @@ fn root_claude_in(t: &[(i64, i64, String)], pid: i64) -> bool {
 /// (only jay answers there); what was done
 #[cfg(unix)]
 pub(crate) fn root_exit(sh: &Sh, a: &[u8]) -> &'static str {
+    unmenu(sh, a);
     if stop_wait(&screen(sh, a)) {
         hc_anon(sh, &[b"keys", a, b"enter"]);
         std::thread::sleep(Duration::from_millis(1500));
@@ -437,6 +661,7 @@ pub(crate) fn patrol(sh: &Sh) {
     }
     rescue(sh);
     fallen(sh);
+    go_on(sh);
     let mut rs = rows(sh);
     if rs.is_empty() {
         return;
@@ -476,12 +701,16 @@ pub(crate) fn patrol(sh: &Sh) {
         }
         st.what = what;
         let role = sh.tab_get(&a, b"agent");
-        let urgent = asked_now(sh, &a, &pid);
+        let mv = moves(sh, &a, &st.what);
+        if mv {
+            unmenu(sh, &a);
+        }
+        let urgent = asked_now(sh, &a, &pid) || (mv && now - st.at >= RETRY);
         let why = if st.res == b"fail" && st.tpid == pid && !urgent {
             Some("上次重開失敗：不自己再試，等人看")
         } else if !urgent && st.at > 0 && now - st.at < HOUR && st.res != b"doing" {
             // (doing: its run went away before it ended, no lock now: tried again)
-            Some("一小時內重開過，晚點再試")
+            Some(if mv { "剛重開過還沒換到，5 分鐘後再試" } else { "一小時內重開過，晚點再試" })
         } else {
             match get(sh, &a) {
                 None => Some("讀不到這一格（hc get）"),
@@ -489,12 +718,13 @@ pub(crate) fn patrol(sh: &Sh) {
                 Some(_) if !role.is_empty() && going.iter().any(|g| sh.tab_get(g, b"agent") == role) => Some("同一個角色的另一格正在重開，等它接回"),
                 // (hc gives it no status: looked at before "等它停下來"; one at work is not read)
                 Some(g) if !matches!(g.status.as_slice(), b"working" | b"blocked") && viewing(sh, &a) => Some(agents_back(sh, &a)),
-                Some(g) if !matches!(g.status.as_slice(), b"idle" | b"done") && !(g.status == b"error" && limited(&g.status, &screen(sh, &a))) => Some("等它停下來"),
+                Some(g) if !matches!(g.status.as_slice(), b"idle" | b"done") && !(g.status == b"error" && at_lim(&g, &screen(sh, &a))) => Some("等它停下來"),
                 // (#585 12/18) looked at before it takes a place: two with words in the box took both every round, the run
                 // said so a second later and the tab a kit change was for (t2m) waited 8 rounds
                 Some(g) => {
                     let sc = screen(sh, &a);
-                    not_waiting(&sc).filter(|w| !(*w == SHELLS && limited(&g.status, &sc)))
+                    let lim = at_lim(&g, &sc);
+                    not_waiting(&sc).filter(|w| !(lim && (*w == SHELLS || (*w == WORDS && undraft(sh, &a, &sc)))))
                 }
             }
         };
@@ -674,6 +904,7 @@ fn run(sh: &Sh, a: &[u8]) {
     let Some([_, tool, what, pid]) = rows(sh).into_iter().find(|r| r[0] == a) else { return };
     let mut st = load(sh, a);
     let urgent = asked_now(sh, a, &pid);
+    let urgent = urgent || (moves(sh, a, &what) && now - st.at >= RETRY);
     if !mine(sh, a, &tool, &what) || st.pid != pid || (!urgent && ((st.res == b"fail" && st.tpid == pid) || (st.at > 0 && now - st.at < HOUR && st.res != b"doing"))) {
         return;
     }
@@ -699,11 +930,11 @@ fn run(sh: &Sh, a: &[u8]) {
     if !matches!(g.status.as_slice(), b"working" | b"blocked") && agents_view(&sc0) {
         return skip(&mut st, agents_back(sh, a));
     }
-    let lim = limited(&g.status, &sc0);
+    let lim = at_lim(g, &sc0);
     if !matches!(g.status.as_slice(), b"idle" | b"done") && !lim {
         return skip(&mut st, "等它停下來");
     }
-    if g.helpers && !urgent && !lim {
+    if g.helpers && !asked_now(sh, a, &pid) && !lim {
         return skip(&mut st, "它的子 agent 還在做事，做完才重開（kit tab relaunch <格> --now 不等）");
     }
     if sh.root_cell(a) || sh.tab_get(a, b"agent") == b"server-root" || g.cwd.iter().any(|c| c == b"/root" || c.starts_with(b"/root/")) {
@@ -719,7 +950,9 @@ fn run(sh: &Sh, a: &[u8]) {
             None => return skip(&mut st, "讀不到它底下的程式，不確定有沒有背景工作，不重開"),
         }
     }
-    if let Some(m) = kids.iter().find_map(|c| MARKS.iter().find(|m| c.contains(*m) && !(lim && **m == "shell-snapshots"))) {
+    // (#809, jay 12/20 「他都沒額度了 背景工作有意義嗎」) at its limit it never reads what its background work says, and a test can be
+    // run again (t1d6, t7bb, t2j waited out a ci-heavy queue of over an hour); only a swap of a live file is never cut half way
+    if let Some(m) = kids.iter().find_map(|c| MARKS.iter().find(|m| c.contains(*m) && !(lim && **m != "install-hold"))) {
         return skip(&mut st, if *m == "shell-snapshots" { "有背景 shell 在跑（run_in_background、Monitor），不重開" } else { "在跑 setup test、install-hold swap 或 ci-heavy，不重開" });
     }
     // (#601) at its limit Claude may ask "1. Stop and wait for limit to reset / 2. Switch to extra usage": Enter only with the
@@ -734,6 +967,9 @@ fn run(sh: &Sh, a: &[u8]) {
         return skip(&mut st, w);
     }
     let Some(sid) = crate::agents::claude_sid(&sh.conf, n10(&pid), &sh.tab_get(a, b"dir")) else { return skip(&mut st, "找不到它的對話 id") };
+    if lim {
+        cut(sh, a);
+    }
     // ---------- a try from here: once an hour; a failed one not again for this program ----------
     (st.at, st.tpid, st.res, st.rwhy, st.why) = (now, pid.clone(), b"doing".to_vec(), B::new(), B::new());
     save(sh, a, &st);
@@ -744,10 +980,7 @@ fn run(sh: &Sh, a: &[u8]) {
         // (t1h on d37e76c3) a failed try after /exit leaves the tab without its agent (a shell, a menu): said to the boss as a
         // card from that tab (kit office say), not only red in kit status
         if res == "fail" && w != "/exit 沒送出去" {
-            let msg = [a, " 自動重開沒接回：".as_bytes(), w.as_bytes(), "。對話紀錄還在，要到那一格接回（kit tab resume）或選完選單".as_bytes()].concat();
-            if let Ok(k) = std::env::current_exe() {
-                let _ = std::process::Command::new(k).args(["office", "say"]).arg(p(&msg)).arg("--tab").arg(p(a)).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status();
-            }
+            office_say(a, &cat(&[a, " 自動重開沒接回：".as_bytes(), w.as_bytes(), "。對話紀錄還在，要到那一格接回（kit tab resume）或選完選單".as_bytes()]));
         }
     };
     let note = sh.tab_dir(a).join("resume");

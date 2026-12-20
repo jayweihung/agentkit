@@ -156,4 +156,26 @@ pub fn run(t: &mut Ctx) {
     );
     let g3 = ts(t, &fc, &th, "s-3", &me, true);
     t.check("transcript: sync --hook under a claude that started itself again (two claudes in a row): the session noted still (#223)", g3 == "s-3", &[&g3]);
+    // (#809) a fork not spoken to is saved nowhere: the conversation it came from kept as parent; a new conversation has none
+    if !t.win() {
+        let tsv = th.join(".config/agentkit/tabs/t5/tab.tsv");
+        t.w(&th.join(".claude/projects/-x/s-old.jsonl"), "{}\n");
+        let (h0, k) = (t.home(), t.kit_rs().display().to_string());
+        home(t, &th);
+        t.env("KIT_TAB", "t5");
+        let mut got = Vec::new();
+        for (was, parent, new, source) in [("s-old", "", "s-fork", "resume"), ("s-fork", "parent\\ts-old\\n", "s-fork2", "resume"), ("s-fork2", "parent\\ts-old\\n", "s-new", "clear")] {
+            let j = format!("{{\"session_id\":\"{new}\",\"source\":\"{source}\"}}");
+            fcl(t, &fc, &format!("printf 'tool\\tclaude\\nsession\\t{was}\\n{parent}pid\\t%s\\n' $PPID > '{}'; printf '%s' '{j}' | '{k}' sync --hook", tsv.display()));
+            got.push(t.read(&tsv));
+        }
+        t.unenv("KIT_TAB");
+        home_back(t, &h0);
+        let has = |s: &str, l: &str| s.lines().any(|x| x == l);
+        t.check(
+            "transcript: sync --hook on a resume that gave a new id notes the saved conversation before it as parent (kept through a second fork); a new conversation: none (#809)",
+            has(&got[0], "session\ts-fork") && has(&got[0], "parent\ts-old") && has(&got[1], "session\ts-fork2") && has(&got[1], "parent\ts-old") && has(&got[2], "session\ts-new") && !got[2].contains("s-old"),
+            &[&got[0], &got[1], &got[2]],
+        );
+    }
 }

@@ -119,6 +119,8 @@ pub fn run(t: &mut Ctx) {
     for k in ["KIT_RS_AS_BASH", "HC_TERMINAL_ID", "KIT_TAB"] {
         t.unenv(k);
     }
+    // (no kit claude-token keep left running in the background after these)
+    t.env("KIT_RELAUNCH_WAIT", "1");
     let sha8 = |x: &str| kit_rs::sha::sha256(x.as_bytes())[..4].iter().map(|b| format!("{b:02x}")).collect::<String>();
 
     // ---------- setup: nothing kept or sent before jay signs key-claude-token-1 (t10v ⑦) ----------
@@ -310,6 +312,24 @@ pub fn run(t: &mut Ctx) {
     let o3 = t.kit(&["open", "claude", "--tab", "t1", "--", "--resume", u3]);
     let a3 = t.read(fb.join("args"));
     t.check("claude-token: another login whose account is known the same (slot 2's from a conversation it opened): resumed", o3.rc == 7 && a3.contains(&format!("--resume\n{u3}\n")), &[&o3, &a3]);
+    // (#809) a fork not spoken to yet (saved nowhere): the conversation it came from (tab.tsv's parent); its own file there: it
+    let u4 = "1a0f3c1a-77b2-4d0e-9a5b-0c1d2e3f4a54";
+    let tf = conf.join("tabs/t1/tab.tsv");
+    let keep = t.read(&tf);
+    let noted = |t: &Ctx| t.w(&tf, format!("{}session\t{u4}\nparent\t{u2}\n", keep.lines().filter(|l| !l.starts_with("session\t")).map(|l| format!("{l}\n")).collect::<String>()));
+    noted(t);
+    let o4 = t.kit(&["open", "claude", "--tab", "t1", "--", "--resume", u4]);
+    let a4 = t.read(fb.join("args"));
+    noted(t);
+    conv(t, u4, "acct-two");
+    let o5 = t.kit(&["open", "claude", "--tab", "t1", "--", "--resume", u4]);
+    let a5 = t.read(fb.join("args"));
+    t.w(&tf, &keep);
+    t.check(
+        "claude-token: --resume of a fork not spoken to (saved nowhere): the conversation it came from, not a blank one; once saved: itself (#809)",
+        o4.rc == 7 && a4.contains(&format!("--resume\n{u2}\n")) && !a4.contains(u4) && !o4.has("沒有存下來") && o5.rc == 7 && a5.contains(&format!("--resume\n{u4}\n")),
+        &[&o4, &a4, &o5, &a5],
+    );
     let _ = std::fs::remove_dir_all(t.home().join(".claude/projects"));
     // a tab's own account that cannot be read: said
     let tf = conf.join("tabs/t1/tab.tsv");
@@ -404,6 +424,60 @@ pub fn run(t: &mut Ctx) {
     );
     let _ = std::fs::remove_dir_all(conf.join("tabs/t4"));
     let _ = std::fs::remove_file(fb.join("screen"));
+    // (#809, 12/20) slot 1 left at its limit with Anthropic's 99% of the week: 6 hours on (the mark's 5 past) a patrol with slot 2
+    // full does not go back to it; with no such stop in this week's window it does
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
+    t.w(fb.join("curl-1"), ans("aaaa1111", "allowed", "0.99", now + 86400));
+    t.w(fb.join("curl-2"), ans("bbbb2222", "rejected", "1.0", now + 86400));
+    t.kit(&["claude-token", "check"]);
+    t.w(conf.join("claude-token/current"), "2\n");
+    t.w(conf.join("claude-token/full-1"), format!("{}\n", now - 6 * 3600));
+    t.kit_capped(240, &["office", "patrol"]);
+    let c1 = t.read(conf.join("claude-token/current"));
+    t.w(conf.join("claude-token/full-1"), format!("{}\n", now - 8 * 86400));
+    t.kit_capped(240, &["office", "patrol"]);
+    let c2 = t.read(conf.join("claude-token/current"));
+    t.check("claude-token: a slot Claude stopped at with 99% of its week: not gone back to until that week resets (#809)", c1.trim() == "2" && c2.trim() == "1", &[&c1, &c2]);
+    // (#809) none left behind: a tab on slot 2 (full, not the one in use) queued though its slot is not its own choice; one with
+    // its own slot 2 stopped there (its limit line scrolled off, hc's words say it): slot 2 marked, it queued onto slot 1; who is
+    // not at work yet and why in status and status --json
+    let _ = std::fs::remove_file(conf.join("claude-token/full-1"));
+    t.w(fb.join("curl-1"), ans("aaaa1111", "allowed", "0.1", now + 86400));
+    t.kit(&["claude-token", "check"]);
+    let mut kids: Vec<_> = (0..2).map(|_| std::process::Command::new("sleep").arg("120").spawn().unwrap()).collect();
+    t.w(conf.join("tabs/t5/tab.tsv"), format!("tool\tclaude\ndir\t/nonexistent/t5\noauth\t2\npid\t{}\n", kids[0].id()));
+    t.w(conf.join("relaunch.tsv"), format!("t5\tclaude\trule x\t{}\n", kids[0].id()));
+    t.kit_capped(240, &["office", "patrol"]);
+    let r5 = t.read(conf.join("relaunch.tsv"));
+    let _ = std::fs::remove_file(conf.join("claude-token/usage-2"));
+    let _ = std::fs::remove_file(fb.join("curl-2"));
+    t.w(conf.join("relaunch.tsv"), "");
+    t.w(conf.join("tabs/t6/tab.tsv"), format!("tool\tclaude\ndir\t/nonexistent/t6\noauth\t2\nclaude.account\t2\npid\t{}\n", kids[1].id()));
+    t.w(fb.join("get"), r#"{"state": "live", "status": {"app": "claude-code", "state": "error", "msg": "You've hit your weekly limit · resets Dec 23 at 2pm (Asia/Taipei)"}, "foreground": {"pid": 1, "name": "claude"}}"#);
+    t.w(fb.join("screen"), "⏺ 捲到上面了\n  1 + 1 = 2\n");
+    t.kit(&["claude-token", "hit", "t6"]);
+    let (r6, f2) = (t.read(conf.join("relaunch.tsv")), conf.join("claude-token/full-2").exists());
+    let (so, sj) = (t.kit(&["claude-token", "status"]), t.kit_out(&["status", "--json"]).text().to_string());
+    t.check(
+        "claude-token: a tab on a full slot that is not the one in use queued whatever put it there, though another reason's row is there; one stopped on its own slot (told by hc's words, the line scrolled off): that slot marked, the tab queued; status and status --json's claude_left say who is left and why (#809)",
+        r5.lines().any(|l| l.starts_with("t5\tclaude\tClaude 換到第 1 份")) && f2 && r6.lines().any(|l| l.starts_with("t6\tclaude\tClaude 換到第 1 份"))
+            && so.has("還沒接著做：t6：還沒換帳號") && sj.contains("{\"tab\": \"t6\", \"why\": \"還沒換帳號"),
+        &[&r5, &r6, &so, &sj],
+    );
+    for k in &mut kids {
+        let _ = k.kill();
+        let _ = k.wait();
+    }
+    for x in ["tabs/t5", "tabs/t6"] {
+        let _ = std::fs::remove_dir_all(conf.join(x));
+    }
+    for x in ["relaunch/.cut-t6", "relaunch/.cut-t5", "claude-token/full-2"] {
+        let _ = std::fs::remove_file(conf.join(x));
+    }
+    for x in ["get", "screen", "hc.send"] {
+        let _ = std::fs::remove_file(fb.join(x));
+    }
+    t.w(conf.join("relaunch.tsv"), "");
     t.w(conf.join("claude-token/current"), "1\n");
     let _ = std::fs::remove_file(conf.join("claude-token/full-1"));
     // (#601 action 53) root's cell (the approvers' list's server-root, not a kit tab) at the limit: under a plain sudo claude

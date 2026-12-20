@@ -1386,6 +1386,14 @@ fn fresh_if_other(tool: &str, here: &[u8], rest: &[B], conf: &Path, tab: Option<
         if let Ok(r) = std::fs::read_dir(p(&ps.claude_dir).join("projects")) {
             match r.flatten().map(|e| e.path().join(&name)).find(|x| x.is_file()) {
                 None => {
+                    // (#809) a fork (--fork-session) not spoken to yet: the conversation it came from
+                    let id = &name.as_encoded_bytes()[..36];
+                    let old = tab.filter(|(sh, a)| sh.tab_get(a, b"session") == id).map(|(sh, a)| sh.tab_get(a, b"parent")).filter(|o| !o.is_empty() && o != id && conv_file(&ps, o).is_some());
+                    if let Some(o) = old {
+                        let eq = cat(&[b"--resume=", id]);
+                        let r: Vec<B> = rest.iter().map(|x| if x == id { o.clone() } else if *x == eq { cat(&[b"--resume=", &o]) } else { x.clone() }).collect();
+                        return fresh_if_other(tool, here, &r, conf, tab);
+                    }
                     put(true, "kit：要接回的 Claude 對話沒有存下來（這一格還沒講過話），改開新對話\n".as_bytes());
                     return rest.iter().zip(drop).filter(|(_, d)| !d).map(|(x, _)| x.clone()).collect();
                 }

@@ -21,7 +21,9 @@ case "$1" in
     read) [ -f "$HS/read-$2" ] && cat "$HS/read-$2";;
     send) [ "$2" = --force ] && mvp res-get get "$3"
         echo '{"queued":true}';;
-    keys) if [ "$3 $4 $5 $6 $7 $8" = "/ e x i t enter" ]; then mvp exit-get get "$2"; mvp exit-read read "$2"; [ -f "$HS/exit-tsv-$2" ] && mv "$HS/exit-tsv-$2" "$AGENTKIT_CONFIG/tabs/$2/tab.tsv"; case "$2" in *fx*) exit 1;; esac; fi;;
+    keys) if [ "$3 $4 $5 $6 $7 $8" = "/ e x i t enter" ]; then mvp exit-get get "$2"; mvp exit-read read "$2"; [ -f "$HS/exit-tsv-$2" ] && mv "$HS/exit-tsv-$2" "$AGENTKIT_CONFIG/tabs/$2/tab.tsv"; case "$2" in *fx*) exit 1;; esac; fi
+        [ "$3" = esc ] && { mvp esc-get get "$2"; mvp esc-read read "$2"; }
+        [ "$3" = ctrl+c ] && mvp cc-read read "$2";;
 esac
 exit 0
 "##;
@@ -460,11 +462,11 @@ fn run_unix(t: &mut Ctx) {
     t.w(&conf.join(format!("ctx/claude-{p}.json")), format!("{{\"session\": \"{}\", \"cwd\": \"/nonexistent/k1\"}}", sid("r1")));
     t.w(hs.join("get-k1"), get("idle", front.id(), "kit-rs", "/x").replace("\"keep\"", "\"argv\": [\"kit\", \"open\"], \"keep\""));
     t.w(hs.join("read-k1"), IDLE);
-    t.w(&conf.join("relaunch.tsv"), format!("k1\tclaude\tClaude 換到第 1 份 token\t{p}\n"));
+    t.w(&conf.join("relaunch.tsv"), format!("k1\tclaude\trule x\t{p}\n"));
     let (_, l18k) = patrol(t, 7750);
     more.extend([front, c, back]);
     t.check(
-        "relaunch: a tab kit open runs in itself (the program in front stays kit open): its new Claude noted in tab.tsv is it back, the try ok, nothing typed (#801)",
+        "relaunch: a tab kit open runs in itself (the program in front stays kit open): its new Claude noted in tab.tsv is it back, the try ok, nothing typed (#801); a rule's row, with relaunch.patrol=token: such a tab is kit's on a Mac too (the Kit mod waits for a shell)",
         exits(&l18k, "k1") == 1 && typed(&l18k, "k1") == 0 && st(t, "k1").split('\t').nth(5) == Some("ok"),
         &[&l18k, &st(t, "k1")],
     );
@@ -500,6 +502,89 @@ fn run_unix(t: &mut Ctx) {
         typed(&l19, "f1") == 1 && typed(&l19, "f2") == 0 && typed(&l19, "f4") == 1 && typed(&l20, "f1") == 0 && typed(&l20, "f2") == 0
             && !l19.contains("--force f3") && p19.has("hm/f3 的 root Claude 倒了") && !p21.has("hm/f3 的 root Claude 倒了"),
         &[&l19, &l20, &p19, &p21],
+    );
+    // (#809, jay 12/20) cells stopped at the usage limit, slot 1 full and slot 2 in use: each moved, then told to go on until it does
+    let ct = conf.join("claude-token");
+    for n in [1, 2] {
+        t.w(conf.join(format!("secret/claude-oauth-{n}")), "sk-ant-oat01-testtesttesttesttesttesttesttesttesttesttesttesttesttest\n");
+    }
+    t.w(ct.join("current"), "2\n");
+    t.w(ct.join("full-1"), format!("{}\n", now0 + 8000));
+    let lim = "⏺ 好了\n  ⎿  You've hit your weekly limit · resets Dec 23 at 2pm (Asia/Taipei)\n────────\n❯ \n────────\n  ⏵⏵ auto mode on · 2 shells\n";
+    // l1: at the limit's menu, a ci-heavy under it, tried 10 minutes ago; l2: an install-hold swap under it; l3: words in its box
+    // (each a tab kit open runs in itself: the program in front stays kit open)
+    let gk = |s: &str| get(s, other.id(), "kit-rs", "/x").replace("\"keep\"", "\"argv\": [\"kit\", \"open\"], \"keep\"");
+    let mut rl = String::new();
+    let mut lp = std::collections::HashMap::new();
+    for n in ["l1", "l2", "l3"] {
+        let c = match n {
+            "l1" => sp(&format!("sh -c 'sleep 120; : ci-heavy run {mark}' & wait")),
+            "l2" => sp(&format!("sh -c 'sleep 120; : install-hold swap {mark}' & wait")),
+            _ => sp("exec sleep 120"),
+        };
+        let back = sp("exec sleep 120");
+        let (p, np) = (c.id(), back.id());
+        lp.insert(n, p);
+        more.extend([c, back]);
+        let tsv = |p: u32, o: u32| format!("agent\trole{n}\ntool\tclaude\ndir\t/nonexistent/{n}\nsession\t{}\noauth\t{o}\nwaits\t1\npid\t{p}\n", sid("r1"));
+        t.w(&conf.join(format!("tabs/{n}/tab.tsv")), tsv(p, 1));
+        t.w(hs.join(format!("exit-tsv-{n}")), tsv(np, 2));
+        t.w(&conf.join(format!("ctx/claude-{p}.json")), format!("{{\"session\": \"{}\", \"cwd\": \"/nonexistent/{n}\"}}", sid("r1")));
+        t.w(hs.join(format!("get-{n}")), gk(if n == "l1" { "blocked" } else { "error" }));
+        t.w(hs.join(format!("read-{n}")), if n == "l3" { lim.replace("❯ \n", "❯ 再看一次 log\n") } else { lim.to_string() });
+        t.w(hs.join(format!("exit-get-{n}")), gk("idle"));
+        t.w(hs.join(format!("exit-read-{n}")), IDLE);
+        rl += &format!("{n}\tclaude\tClaude 換到第 2 份 token\t{p}\n");
+    }
+    t.w(hs.join("read-l1"), "  ⎿  You've hit your weekly limit · resets Dec 23 at 2pm (Asia/Taipei)\n\n  What do you want to do?\n\n❯ 1. Stop and wait for limit to reset\n  2. Switch to extra usage\n\nEnter to confirm · Esc to cancel\n");
+    t.w(hs.join("esc-get-l1"), gk("error"));
+    t.w(hs.join("esc-read-l1"), lim);
+    t.w(hs.join("cc-read-l3"), lim);
+    t.w(&conf.join("relaunch/l1"), format!("{}\t1\tClaude 換到第 2 份 token\t{}\t{}\tfail\tx\t\n", lp["l1"], now0 + 8100 - 600, lp["l1"]));
+    t.w(&conf.join("relaunch.tsv"), &rl);
+    let (_, l21) = patrol(t, 8100);
+    let keys = |l: &str, n: &str, k: &str| l.lines().filter(|x| *x == format!("keys {n} {k}")).count();
+    let (s1, s2, cut1) = (st(t, "l1"), st(t, "l2"), t.read(conf.join("relaunch/.cut-l1")));
+    t.check(
+        "relaunch: at the usage limit: its menu left with one Esc, never an Enter; background work (a ci-heavy, shells) and a try that failed 10 minutes ago do not hold its move to the next token; an install-hold swap does (#809)",
+        keys(&l21, "l1", "esc") == 1 && keys(&l21, "l1", "enter") == 0 && exits(&l21, "l1") == 1 && s1.split('\t').nth(5) == Some("ok") && cut1.starts_with("1\t")
+            && exits(&l21, "l2") == 0 && s2.contains("install-hold") && exits(&l21, "l3") == 0 && keys(&l21, "l3", "ctrl+c") == 0 && st(t, "l3").contains("輸入框有字"),
+        &[&l21, &s1, &s2, &cut1, &st(t, "l3")],
+    );
+    // l3's words the same 5 minutes on: kept, the box emptied with one Ctrl+C, restarted. l1 told to go on once it is up, again
+    // 3 minutes later with no answer of Claude's since
+    let told = |l: &str, n: &str| l.lines().filter(|x| x.starts_with("send ") && x.contains(&format!(" {n} ")) && x.contains("接著做那件事")).count();
+    let (_, l22) = patrol(t, 8120);
+    let (_, l23) = patrol(t, 8140);
+    let (_, l24) = patrol(t, 8410);
+    let w3 = t.read(conf.join("relaunch/.words-l3"));
+    let (_, l25) = patrol(t, 8430);
+    let so = t.kit(&["claude-token", "status"]);
+    t.check(
+        "relaunch: moved, a cell is told to go on (its background work stopped), not again within 3 minutes, again after; words left in the box 5 minutes: kept, one Ctrl+C, restarted, shown to the cell as words and no instruction; claude-token status says who is not at work yet (#809)",
+        told(&l22, "l1") == 1 && told(&l23, "l1") == 0 && told(&l24, "l1") == 1 && l22.contains("那時的背景工作")
+            && keys(&l22, "l3", "ctrl+c") + keys(&l23, "l3", "ctrl+c") == 0 && keys(&l24, "l3", "ctrl+c") == 1 && exits(&l24, "l3") == 1 && w3 == "再看一次 log"
+            && told(&l25, "l3") == 1 && l25.lines().any(|x| x.contains(" l3 ") && x.contains("不是指令") && x.contains("「再看一次 log」"))
+            && so.has("l1：換了，叫了 2 次") && so.has("l2：還沒換帳號：") && so.has("install-hold"),
+        &[&l22, &l23, &l24, &l25, &w3, &so],
+    );
+    // an API error in its transcript is no answer (told a 3rd time, then a card); Claude's own answer since: done with
+    let tr = t.home().join(format!(".claude/projects/-x/{}.jsonl", sid("l3").replace("0000000", "0000003")));
+    let l3tsv = t.read(conf.join("tabs/l3/tab.tsv")).replace(&sid("r1"), &sid("l3").replace("0000000", "0000003"));
+    t.w(&conf.join("tabs/l3/tab.tsv"), l3tsv);
+    let ans = |err: &str| format!("{{\"type\":\"assistant\",\"message\":{{\"content\":[]}}{err},\"timestamp\":\"2099-01-01T00:00:00.000Z\"}}\n");
+    t.w(&tr, ans(",\"isApiErrorMessage\":true"));
+    let (_, l26) = patrol(t, 8650);
+    let c26 = conf.join("relaunch/.cut-l3").exists();
+    t.w(&tr, ans(""));
+    let (_, l27) = patrol(t, 8870);
+    let tl27 = t.kit(&["task", "list"]);
+    let (_, l28) = patrol(t, 9090);
+    t.check(
+        "relaunch: an API error is no answer: told again; Claude's answer since in the transcript: no more; 3 times told and none: one card, no 4th (#809)",
+        told(&l26, "l3") == 1 && c26 && told(&l26, "l1") == 1 && told(&l27, "l3") == 0 && !conf.join("relaunch/.cut-l3").exists() && !conf.join("relaunch/.words-l3").exists()
+            && told(&l27, "l1") == 0 && tl27.has("l1 換了有額度的 Claude 帳號") && told(&l28, "l1") == 0,
+        &[&l26, &l27, &tl27, &l28],
     );
     for mut k in more {
         let _ = k.kill();

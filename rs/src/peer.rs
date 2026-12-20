@@ -25,7 +25,7 @@ const AS_TAB: [(&str, &[&str]); 5] = [
 const BARE: [&[&str]; 8] = [&["--version"], &["--commit"], &["api"], &["status", "--json"], &["self-update"], &["sync"], &["tab", "list", "--json"], &["office", "metrics", "--raw"]];
 
 /// (#492) the Kit mod's reads of one of this machine's agents (its pane's chips: what it reads, how full, its note): kit list
-/// --json, kit context (no --detail: that starts the agent's tool to ask it) and kit note --pid --json, each flag at most once,
+/// --json, kit context (--detail last, with no Claude Code started to ask it: guard) and kit note --pid --json, each flag at most once,
 /// --pid this machine's (hc get of the terminal here gives it), --dir an absolute folder that is there (list keeps no cache
 /// for it: list.rs far). They only read and print; refused,
 /// every far cell's chip said 出錯了
@@ -37,7 +37,17 @@ fn agent_read(args: &[Vec<u8>]) -> bool {
     }
     let rest = match (w(0), w(1)) {
         (b"list", b"--json") => &args[2..],
-        (b"context", b"--pid") if pid_ok(w(2)) => &args[3..],
+        // (#796) --detail [--fresh] last: the context window's split, asked with KIT_CTX_PROBE=0 (guard), from the transcript
+        // only, no Claude Code started here
+        (b"context", b"--pid") if pid_ok(w(2)) => {
+            let mut e = args.len();
+            if e > 3 && w(e - 1) == b"--fresh" && w(e - 2) == b"--detail" {
+                e -= 2;
+            } else if e > 3 && w(e - 1) == b"--detail" {
+                e -= 1;
+            }
+            &args[3..e]
+        }
         _ => return false,
     };
     let mut seen: Vec<&[u8]> = vec![];
@@ -142,6 +152,10 @@ pub fn guard(args: &[Vec<u8>]) -> Result<(), String> {
         std::env::set_var("KIT_PEER_RELAY", &peer);
     }
     if agent_read(args) {
+        // (#796) a far context --detail estimates from the transcript: it never starts Claude Code here to ask
+        if args.iter().any(|a| a == b"--detail") {
+            std::env::set_var("KIT_CTX_PROBE", "0");
+        }
         return Ok(());
     }
     let w = |i: usize| args.get(i).map_or("", |a| std::str::from_utf8(a).unwrap_or("\u{fffd}"));

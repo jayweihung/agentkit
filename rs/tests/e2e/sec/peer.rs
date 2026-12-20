@@ -38,8 +38,8 @@ pub fn run(t: &mut Ctx) {
         a1.rc == 0 && a1.text().starts_with("1.") && s1.rc == 0 && !s1.has("這台不做") && s2.rc == 1 && s2.has("這台不做"),
         &[&a1, &s1, &s2],
     );
-    // (#492) the Kit mod's reads of one agent here (its pane's chips): list --json --dir/--pid/--tool, context --pid (not
-    // --detail: it starts the agent's tool), note --pid --json; a flag twice, a relative --dir or a write is still refused
+    // (#492) the Kit mod's reads of one agent here (its pane's chips): list --json --dir/--pid/--tool, context --pid (#796:
+    // --detail last too, from the transcript only), note --pid --json; a flag twice, a relative --dir or a write is still refused
     let me = "12345".to_string(); // (any digits: only whether it is let through is checked)
     let dir = t.dir().to_string_lossy().to_string();
     let r: Vec<_> = [
@@ -47,6 +47,8 @@ pub fn run(t: &mut Ctx) {
         &["context", "--pid", &me, "--tool", "claude", "--dir", &dir],
         &["note", "--pid", &me, "--json"],
         &["context", "--pid", &me, "--detail"],
+        &["context", "--pid", &me, "--detail", "--fresh"],
+        &["context", "--pid", &me, "--fresh"],
         &["list", "--json", "--pid", &me, "--pid", &me],
         &["list", "--json", "--dir", "rel"],
         &["list", "--json", "--dir", "/no/such/folder"],
@@ -56,8 +58,8 @@ pub fn run(t: &mut Ctx) {
     .map(|a| t.kit(a))
     .collect();
     t.check(
-        "HC_PEER: an agent's list --json/context/note --pid --json taken without a tab; context --detail, a flag twice, a relative or missing --dir, note text refused",
-        r[..3].iter().all(|o| !o.has("這台不做") && !o.has("別台叫的")) && r[3..].iter().all(|o| o.rc == 1 && o.has("這台不做")),
+        "HC_PEER: an agent's list --json/context/note --pid --json and context --detail [--fresh] taken without a tab; --fresh alone, a flag twice, a relative or missing --dir, note text refused",
+        r[..5].iter().all(|o| !o.has("這台不做") && !o.has("別台叫的")) && r[5..].iter().all(|o| o.rc == 1 && o.has("這台不做")),
         &[&r.iter().map(|o| format!("{}: {}", o.rc, o.text())).collect::<Vec<_>>().join("\n")],
     );
     t.env("KIT_TAB", "far1/t3"); // (refused for what they are, not for a tab not said)

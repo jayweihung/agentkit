@@ -709,7 +709,8 @@ impl Sh {
         // the list's tabs are addr_here's (here bare, another machine's box/tN): box/t2 at it is not this machine's t2 (t1h)
         let x = self.addr_here(to);
         let f = std::fs::read(self.conf.join("notes/stuck/limit-cards")).unwrap_or_default();
-        !to.is_empty() && f.split(|&c| c == b'\n').filter_map(|l| l.split(|&c| c == b'\t').next()).any(|t| !t.is_empty() && t == x)
+        // (#809) moved onto a slot with room since: it works again, the list is only as new as the last patrol
+        !to.is_empty() && !crate::claude_token::has_room(self, &x) && f.split(|&c| c == b'\n').filter_map(|l| l.split(|&c| c == b'\t').next()).any(|t| !t.is_empty() && t == x)
     }
     /// tell_send ADDRESS TEXT [KEY [TTL]] : true when hc took it (queued, or, an old hc, typed when it is idle).
     pub fn tell_send(&self, to: &[u8], text: &[u8], key: Option<&[u8]>, ttl: Option<&str>) -> bool {
