@@ -915,15 +915,32 @@ fn ppid_win(_: i64) -> i64 {
     0
 }
 
-/// proc_start PID : its start time as ps says it, blanks made one
+/// proc_start PID : its start time as ps says it in English (LC_ALL=C: a terminal in Chinese and the Herdr window, which has no
+/// LANG, would not read the same), blanks made one
 #[cfg(windows)]
 pub fn proc_start(p: &[u8]) -> B {
     s(p).parse::<u32>().ok().and_then(crate::os::proc_start).unwrap_or_default().into_bytes() // (kit.ps1's Proc-Start there)
 }
 #[cfg(unix)]
 pub fn proc_start(p: &[u8]) -> B {
-    let o = cmd_out("ps", &["-o", "lstart=", "-p", &s(p)]).unwrap_or_default();
-    o.split(|&c| c == b'\n').map(|l| crate::awk::words(l).join(&b' ')).collect::<Vec<B>>().join(&b'\n')
+    crate::awk::words(&crate::list_os::out_of("ps", &["-o", "lstart=", "-p", &s(p)])).join(&b' ')
+}
+
+/// a start SAVED before is NOW's (proc_start): the same, or, kept in the language of the terminal then (macOS, 「一 12/21 01:26:25
+/// 2026」, before kit 0.32.58), the same time of day and year
+pub fn same_start(saved: &[u8], now: &[u8]) -> bool {
+    let end = |x: &[u8]| crate::awk::words(x).iter().rev().take(2).map(|w| w.to_vec()).collect::<Vec<B>>();
+    saved == now || !saved.is_ascii() && end(saved).len() == 2 && end(saved) == end(now)
+}
+#[cfg(test)]
+mod start_t {
+    #[test]
+    fn same_start() {
+        let now = b"Mon Dec 21 01:26:25 2026";
+        assert!(super::same_start(now, now) && super::same_start("一 12/21 01:26:25 2026".as_bytes(), now));
+        assert!(!super::same_start("一 12/21 01:26:26 2026".as_bytes(), now) && !super::same_start(b"Sun Dec 20 01:26:25 2026", now));
+        assert!(!super::same_start(b"", now) && !super::same_start("一".as_bytes(), b""));
+    }
 }
 
 /// proc_cwd PID : its folder (/proc, else lsof)

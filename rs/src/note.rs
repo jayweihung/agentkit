@@ -96,7 +96,7 @@ fn note_read(nd: &Path, key: &[u8]) -> Option<[B; 6]> {
     let ls: Vec<&[u8]> = lines(&d).collect();
     if digits(key) {
         let st = proc_start(key);
-        if !st.is_empty() && ls.first().copied().unwrap_or(b"") != st.as_slice() {
+        if !st.is_empty() && !same_start(ls.first().copied().unwrap_or(b""), &st) {
             return None;
         }
     }

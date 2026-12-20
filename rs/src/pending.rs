@@ -225,7 +225,7 @@ pub fn read_all(dir: &Path) -> Vec<Item> {
     }
     #[cfg(unix)]
     if !num_pids.is_empty() {
-        if let Ok(o) = std::process::Command::new("ps").args(["-o", "pid=,lstart=", "-p", &num_pids.join(",")]).stderr(std::process::Stdio::null()).output() {
+        if let Ok(o) = std::process::Command::new("ps").args(["-o", "pid=,lstart=", "-p", &num_pids.join(",")]).env("LC_ALL", "C").stderr(std::process::Stdio::null()).output() {
             for l in o.stdout.split(|&c| c == b'\n') {
                 let w = awk::words(l);
                 if w.len() >= 2 {
@@ -247,7 +247,7 @@ pub fn read_all(dir: &Path) -> Vec<Item> {
             if st.is_empty() && !kill0(&p.pid) {
                 return false;
             }
-            if !st.is_empty() && p.s1 != st {
+            if !st.is_empty() && !crate::sh::same_start(&p.s1, &st) {
                 return false;
             }
         }

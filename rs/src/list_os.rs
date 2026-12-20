@@ -145,7 +145,7 @@ pub(crate) fn proc_epoch(pid: &[u8]) -> B {
     }
 }
 #[cfg(not(windows))]
-fn out_of(c: &str, a: &[&str]) -> B {
+pub(crate) fn out_of(c: &str, a: &[&str]) -> B {
     std::process::Command::new(c).args(a).env("LC_ALL", "C").stdin(std::process::Stdio::null()).stderr(std::process::Stdio::null()).output().ok().filter(|o| o.status.success()).map(|o| o.stdout).unwrap_or_default()
 }
 
