@@ -106,6 +106,19 @@ if (-not $rsOk -and $rsC -and (Test-Path -LiteralPath $x)) { $ErrorActionPrefere
 if (-not ($rsOk -or $rsHas -or $Quiet) -and (Test-Path -LiteralPath (Join-Path $dest 'kit.cmd'))) {
     Stop-Rs "$(if ($rsWhy) { $rsWhy } else { '不知道是哪個 commit' })：沒有 kit-rs.exe，kit 不能用"
 }
+# kit-rs.exe first, before anything else of kit: in its place it has to run too, since antivirus may stop or take away a new one
+# there (#830: Windows Defender, 3 times on 12/20). It does not: the one before back, kit as it was. One that runs cannot be
+# written over, but can be renamed: moved aside, the new one in
+if ($rsOk) {
+    $dst = Join-Path $lib 'kit-rs.exe'; $aside = Join-Path $lib "kit-rs.old.$PID.$([DateTimeOffset]::UtcNow.ToUnixTimeSeconds()).exe"; $s = ''; $e = ''
+    try { if (Test-Path -LiteralPath $dst) { Move-Item -LiteralPath $dst -Destination $aside }; Move-Item -LiteralPath $rsNew -Destination $dst } catch { $e = 'kit-rs.exe 沒換成（正在用）：關掉用到 kit 的程式再重跑' }
+    if (-not $e) {
+        $ErrorActionPreference = 'Continue'; try { $s = "$(& $dst --commit 2>$null)".Trim() } catch { $s = '' }; $ErrorActionPreference = 'Stop'
+        if ($s -cne $rsC) { $e = '新的 kit-rs.exe 放上去後跑不起來（多半是防毒軟體擋了，看 Windows 安全性的保護歷程記錄；不要自己加排除或還原），換回原本的'; Remove-Item -LiteralPath $dst -Force -ErrorAction SilentlyContinue }
+    }
+    if ($e) { if ((Test-Path -LiteralPath $aside) -and -not (Test-Path -LiteralPath $dst)) { Move-Item -LiteralPath $aside -Destination $dst }; Stop-Rs $e }
+    Remove-Item -LiteralPath $aside -Force -ErrorAction SilentlyContinue
+}
 # (an older kit's lib\kit.ps1 stays: hooks written by it may still name it; the next kit sync rewrites them and takes it away)
 Copy-Item -LiteralPath (Join-Path $src 'VERSION') -Destination (Join-Path $lib 'VERSION') -Force
 # (this version's own installer next to kit-rs.exe: kit.cmd says to run it with -Repo and -Rev when kit-rs.exe is gone or broken;
@@ -161,14 +174,6 @@ if ($Rev) { [IO.File]::WriteAllText($rf, "$Rev`n", (New-Object Text.UTF8Encoding
 $x = Join-Path $lib 'kit-rs.exe'   # (one there that runs and is this commit's, which kit self-update leaves: its own size, git may have another build)
 if (-not $rsOk -and $rsSize -and (Test-Path -LiteralPath $x)) { $ErrorActionPreference = 'Continue'; try { if ("$(& $x --commit 2>$null)".Trim() -ceq $rsC) { $rsSize = (Get-Item -LiteralPath $x).Length } } catch { }; $ErrorActionPreference = 'Stop' }
 if ($rsSize) { [IO.File]::WriteAllText((Join-Path $lib 'kit-rs.size'), "$rsC $rsSize`r`n", (New-Object Text.UTF8Encoding $false)) }
-if ($rsOk) {   # a kit-rs.exe that runs cannot be written over, but can be renamed: moved aside, the new one in, the old one back if that fails
-    $dst = Join-Path $lib 'kit-rs.exe'; $aside = Join-Path $lib "kit-rs.old.$PID.$([DateTimeOffset]::UtcNow.ToUnixTimeSeconds()).exe"
-    try { if (Test-Path -LiteralPath $dst) { Move-Item -LiteralPath $dst -Destination $aside }; Move-Item -LiteralPath $rsNew -Destination $dst } catch {
-        if ((Test-Path -LiteralPath $aside) -and -not (Test-Path -LiteralPath $dst)) { Move-Item -LiteralPath $aside -Destination $dst }
-        Remove-Item -LiteralPath $rsNew -Force -ErrorAction SilentlyContinue
-        [Console]::Error.WriteLine('install: kit 換好了，kit-rs.exe 沒換成（正在用）：關掉用到 kit 的程式再重跑'); exit 1 }
-    Remove-Item -LiteralPath $aside -Force -ErrorAction SilentlyContinue
-}
 if ($onWindows) {
     # the raw value, so entries like %USERPROFILE%\bin stay as they are; written back as REG_EXPAND_SZ
     $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment', $true)

@@ -129,6 +129,11 @@ mod win {
         /// upstream one commit on, ~/src/kit-rs.git's kit-rs of it EXE (None: one that says this commit), its SHA256SUMS SUM ("": the
         /// real one); then kit self-update
         fn next(&mut self, t: &mut Ctx, exe: Option<&[u8]>, sum: &str) -> Out {
+            self.built(t, exe, sum);
+            self.update(t)
+        }
+        /// (next's, no self-update)
+        fn built(&mut self, t: &mut Ctx, exe: Option<&[u8]>, sum: &str) {
             self.n += 1;
             t.w(&self.up.join("VERSION"), format!("0.1.{}\n", self.n));
             t.git_commit(&self.up, "vx");
@@ -144,7 +149,6 @@ mod win {
             t.git(&w, &[&gd, &wt, "-c", "core.autocrlf=false", "add", "-A"]);
             t.git(&w, &[&gd, &wt, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "built"]);
             t.git(&w, &[&gd, "branch", "-f", "kit-rs", "HEAD"]);
-            self.update(t)
         }
         fn update(&self, t: &mut Ctx) -> Out {
             t.env("AGENTKIT_HOME", &self.inst);
@@ -442,6 +446,24 @@ mod win {
                 && !cf.join("sync.lock").exists()
                 && !cf.join("sync.lock.rs").exists(),
             &[&o, &w[0], &w[1]],
+        );
+        // (#830) one that runs as kit-rs.new.*.exe but not in its place (antivirus; here a manifest only kit-rs.exe's name has)
+        let r = u.next(t, None, "");
+        let (c5, b5) = (says(t, &x3), std::fs::read(&x3).unwrap());
+        let h5 = u.head(t);
+        u.built(t, None, "");
+        let c6 = u.head(t);
+        t.git(&u.dev, &["fetch", "-q"]);
+        let mf = l3.join("kit-rs.exe.manifest");
+        t.w(&mf, "not a manifest");
+        let i6 = u.by_hand(t, &c6);
+        std::fs::remove_file(&mf).unwrap();
+        let back = std::fs::read(&x3).unwrap() == b5;
+        let i7 = u.by_hand(t, &c6);
+        t.check(
+            "install.ps1: a new kit-rs.exe that does not run in its place: the one before back, kit as it was; one that runs: installed",
+            c5 == h5 && i6.0.rc == 1 && i6.1 && tight(&i6.0).contains("換回原本的") && back && no_new(&l3) && i7.0.rc == 0 && !i7.1 && says(t, &x3) == c6,
+            &[&r, &i6.0, &i7.0],
         );
         let now = t.run("powershell", &["-NoProfile", "-Command", &format!("{u8out}; {KEY}; $k.GetValue('Path','',$n)")]);
         t.check("install.ps1 adds its folder to the user PATH", now.text().split(';').any(|p| p == s(&inst)), &[&now]);
