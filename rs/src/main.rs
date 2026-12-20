@@ -170,6 +170,9 @@ fn main() {
     if !raw.is_empty() && raw[0] == b"claude-token" {
         std::process::exit(kit_rs::claude_token::main(&raw[1..])); // (#601) claude_token.rs
     }
+    if !raw.is_empty() && raw[0] == b"rootd" {
+        std::process::exit(kit_rs::rootd::main(&raw[1..])); // (#781) rootd.rs: the Mac's root service
+    }
     if !raw.is_empty() && raw[0] == b"link" {
         std::process::exit(kit_rs::link::main(&raw[1..])); // (#679) link.rs
     }

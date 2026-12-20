@@ -422,6 +422,40 @@ pub fn run(t: &mut Ctx) {
     for x in ["n2", "n3", "n4", "n5"] {
         k(t, &["pending", "done", x]);
     }
+    // (#781) --root: the question rootd runs is kit's own words (the script's path, sha256, size, lines, its 用途 line, the
+    // review's record), signed, 裝 or 先不要, root-mac-…; one at a time; words of its own, a review of another sha, a
+    // root-mac- name without --root: refused
+    let h = t.home();
+    let (sc, rv) = (h.join("inst.sh"), h.join("rev.txt"));
+    t.w(&sc, "#!/bin/bash\n# 用途：裝測試\necho hi\n");
+    t.w(&rv, "給過 1555c38b1410bb28617c169730ec49fd6002c8093906e502173081bf338dab6f t1h\n");
+    let (scs, rvs) = (sc.display().to_string(), rv.display().to_string());
+    let r1 = k(t, &["pending", "add", "--no-task", "t", "--keep", "--id", "x1", "--root", &scs, "--review", &rvs]);
+    let r2 = k(t, &["pending", "add", "--no-task", "t", "--keep", "--id", "x2", "--root", &scs, "--review", &rvs]);
+    let r3 = k(t, &["pending", "add", "--no-task", "t", "--keep", "--id", "x3", "裝這個", "--root", &scs, "--review", &rvs]);
+    let r4 = k(t, &["pending", "add", "--no-task", "t", "--keep", "--id", "root-mac-x4", "要你簽：裝", "--sign", "--choice", "裝"]);
+    let st = jp(&so(&t.kit_out(&["status", "--json"])));
+    k(t, &["pending", "done", "root-mac-x1"]);
+    t.w(&sc, "#!/bin/bash\n# 用途：裝測試\necho bye\n");
+    let r5 = k(t, &["pending", "add", "--no-task", "t", "--keep", "--id", "x5", "--root", &scs, "--review", &rvs]);
+    let want = format!("要你簽：Mac 用 root 跑 inst.sh（用途，agent 寫的：裝測試）｜root-mac-run v1｜檔:{scs}｜sha256:1555c38b1410bb28617c169730ec49fd6002c8093906e502173081bf338dab6f｜大小:41｜行數:3｜審查:rev.txt sha256:f0c48072f697b7b7（紀錄在 jay 帳號寫得動，只是提醒）｜停用：sudo launchctl bootout system/dev.qt.rootd");
+    t.check(
+        "pending add --root (#781): kit writes the question rootd reads back (path, sha256, size, lines, 用途, review), signed, 裝｜先不要, root-mac-x1; a second while it waits, words of its own, a root-mac- name without --root, a review of another sha: refused",
+        r1.rc == 0
+            && item(&st, "root-mac-x1")["what"] == J::Str(want.clone())
+            && item(&st, "root-mac-x1")["sign"] == J::Bool(true)
+            && item(&st, "root-mac-x1")["choices"] == jp(r#"["裝", "先不要"]"#)
+            && r2.rc == 1
+            && r2.has("已經有一題 root-mac-x1")
+            && r3.rc == 1
+            && r3.has("kit 自己寫")
+            && r4.rc == 1
+            && r4.has("只能由 kit pending add --root")
+            && r5.rc == 1
+            && r5.has("第一行要是「給過")
+            && !pd.join("root-mac-x5").exists(),
+        &[&r1, &r2, &r3, &r4, &r5],
+    );
     // #459: the phone's own signature names, with or without --sign: refused (the phone refuses to sign them too)
     let r1 = k(t, &["pending", "add", "--no-task", "t", "--keep", "--id", "root-connect", "要你簽：連 root", "--choice", "好", "--sign"]);
     let r2 = k(t, &["pending", "add", "--no-task", "t", "--keep", "--id", "root-enroll", "要你同意：登錄", "--choice", "好"]);

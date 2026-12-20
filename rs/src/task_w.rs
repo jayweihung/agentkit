@@ -982,14 +982,59 @@ impl<'a> Run<'a> {
         self.event(&[b"ask", &id, b"withdrawn", b"--note", &bb!("題目收掉了，沒回答（kit pending done，", w.join(&b" "[..]), "）")], &[("KIT_EVENT_PROG", b"1"), ("JSON_OUT", b"")]);
         Ok(())
     }
+    /// (#781) kit pending add --root SCRIPT --review RECORD: the question rootd takes, from the script itself (its path under
+    /// $HOME, its sha256, size and lines, its header's `# 用途：` line), the review's record (its first line 「給過 <that sha256>」:
+    /// a reminder, jay's account writes it) and how to stop rootd; ID made root-mac-…; one such question waiting at a time
+    #[allow(clippy::too_many_arguments)]
+    fn root_question(&self, root: &[u8], rv: &[u8], id: &mut B, text: &[u8], ch: &[B], df: &[u8], stp: &[[B; 4]], sy: &[u8], bh: &[u8], ck: &[u8], fyi: bool) -> R<B> {
+        let tl = |m: &str| die::<B>("usage", m.as_bytes().to_vec());
+        if !norm(text).is_empty() || !ch.is_empty() || !df.is_empty() || !stp.is_empty() || !sy.is_empty() || !bh.is_empty() || !ck.is_empty() || fyi {
+            return tl("--root 的題目由 kit 自己寫：不要給題目文字、--choice、--default、--step、--say、--by-hand、--check、--fyi（站長按「裝」或「先不要」，要簽章）");
+        }
+        if rv.is_empty() {
+            return tl("--root 要帶 --review <審查紀錄檔>（第一行「給過 <腳本的 sha256>」）");
+        }
+        let home = env("HOME");
+        let path = std::fs::canonicalize(p(root)).map(|x| x.into_os_string().into_encoded_bytes()).unwrap_or_default();
+        let link = std::fs::symlink_metadata(p(root)).map_or(true, |m| !m.is_file());
+        if link || !crate::rootd::path_ok(&path, &home) {
+            return die("usage", bb!("--root 要是家目錄底下的一般檔（不是連結，路徑沒有控制字元）：", root));
+        }
+        let d = std::fs::read(p(&path)).map_err(|e| Stop::Die("usage", bb!("讀不到 ", root, "：", e.to_string())))?;
+        if d.len() as u64 > crate::rootd::MAX {
+            return tl("--root 的腳本最多 1 MiB");
+        }
+        let sha = crate::rootd::hex(&crate::sha::sha256(&d));
+        let r = std::fs::read(p(rv)).map_err(|e| Stop::Die("usage", bb!("讀不到審查紀錄 ", rv, "：", e.to_string())))?;
+        if !lines(&r).next().is_some_and(|l| l.starts_with(format!("給過 {sha}").as_bytes())) {
+            return die("usage", bb!("審查紀錄 ", rv, " 第一行要是「給過 ", sha, "」（這支腳本現在的 sha256）：先送審，給過再掛"));
+        }
+        let use_ = lines(&d).take(10).find_map(|l| l.strip_prefix("# 用途：".as_bytes())).map(|x| norm(x)).unwrap_or_default();
+        if use_.is_empty() || use_.len() > 120 || index_of(&use_, crate::rootd::SEP.as_bytes()).is_some() || use_.iter().any(|&c| c < 0x20) {
+            return tl("--root 的腳本前 10 行要有一行「# 用途：<一句話>」（最多 120 bytes，不能有「｜」）：站長在題目看到的就是這句");
+        }
+        let rname = rv.rsplit(|&c| c == b'/').next().unwrap_or(rv);
+        let q = crate::rootd::compose(&path, &d, &use_, rname, &crate::rootd::hex(&crate::sha::sha256(&r)));
+        if crate::rootd::parse(&q, &home).is_err() {
+            return tl("--root：組出來的題目 rootd 讀不回來（檔名或用途有「｜」？）");
+        }
+        let stem = path.rsplit(|&c| c == b'/').next().unwrap_or(&path);
+        let base: B = if id.is_empty() { stem.iter().copied().filter(|&c| c.is_ascii_alphanumeric() || b"._-".contains(&c)).take(40).collect() } else { id.clone() };
+        *id = if base.starts_with(crate::rootd::ID.as_bytes()) { base } else { bb!(crate::rootd::ID, base) };
+        if let Some(x) = crate::pending::ids(&self.pd).into_iter().find(|x| x.starts_with(crate::rootd::ID.as_bytes()) && x != id) {
+            return die("usage", bb!("已經有一題 ", x, " 在等站長按（rootd 一次一題）：等它答了或 kit pending done ", x, " 再掛"));
+        }
+        Ok(q)
+    }
     fn pending_add(&mut self, a: &[B]) -> R<()> {
-        const USE: &str = "用法：kit pending add \"在等你什麼\" [--id 名字] [--pid 程式編號 | --keep] [--choice 選項]... [--task 編號 | --no-task 為什麼] [--sign | --fyi] [--say \"你要打的那一句\" [--in 格子]] [--blocking] [--by-hand 為什麼] [--then \"按了之後會怎樣\"] [--replaces 舊題名] [--default 選項 [--after 24h]] [--page 說明頁]...";
+        const USE: &str = "用法：kit pending add \"在等你什麼\" [--id 名字] [--pid 程式編號 | --keep] [--choice 選項]... [--task 編號 | --no-task 為什麼] [--sign | --fyi] [--say \"你要打的那一句\" [--in 格子]] [--blocking] [--by-hand 為什麼] [--then \"按了之後會怎樣\"] [--replaces 舊題名] [--default 選項 [--after 24h]] [--page 說明頁]... | kit pending add --root <腳本> --review <審查紀錄> [--id 名字] [--task 編號]（Mac：rootd 用 root 跑，站長手機按指紋）";
         let usage = || die::<()>("usage", USE.into());
         let tl = |c: &'static str, m: &str| die::<()>(c, m.as_bytes().to_vec());
         let (mut id, mut pid, mut tk, mut rpl, mut text, mut ch) = (B::new(), B::new(), B::new(), B::new(), B::new(), Vec::<B>::new());
         let (mut keep, mut sign, mut fyi, mut blk) = (false, false, false, false);
         let (mut bh, mut nt, mut th, mut df, mut af, mut sy, mut tin, mut ck, mut ckw) = (B::new(), B::new(), B::new(), B::new(), B::new(), B::new(), B::new(), B::new(), B::new());
         let mut how = B::new();
+        let (mut root, mut rv) = (B::new(), B::new());
         let mut stp: Vec<[B; 4]> = Vec::new();
         let mut i = 0;
         let add = |t: &mut B, w: &[u8]| {
@@ -1003,7 +1048,7 @@ impl<'a> Run<'a> {
             let v = a.get(i + 1);
             let need = matches!(
                 f,
-                b"--id" | b"--pid" | b"--task" | b"--replaces" | b"--by-hand" | b"--no-task" | b"--page" | b"--then" | b"--default" | b"--after" | b"--say" | b"--in" | b"--step" | b"--copy" | b"--note" | b"--open" | b"--check" | b"--check-what" | b"--choice" | b"--how"
+                b"--id" | b"--pid" | b"--task" | b"--replaces" | b"--by-hand" | b"--no-task" | b"--page" | b"--then" | b"--default" | b"--after" | b"--say" | b"--in" | b"--step" | b"--copy" | b"--note" | b"--open" | b"--check" | b"--check-what" | b"--choice" | b"--how" | b"--root" | b"--review"
             );
             if need && v.is_none() {
                 return usage();
@@ -1054,6 +1099,8 @@ impl<'a> Run<'a> {
                     }
                 }
                 b"--after" => af = v.to_vec(),
+                b"--root" => root = v.to_vec(),
+                b"--review" => rv = v.to_vec(),
                 b"--in" => tin = v.to_vec(),
                 b"--page" => self.page_arg(v)?,
                 b"--step" | b"--copy" | b"--note" | b"--open" | b"--check" | b"--check-what" => {
@@ -1120,11 +1167,21 @@ impl<'a> Run<'a> {
             }
             i += 2;
         }
+        // (#781) a script for the Mac's root service: the question is kit's own words (rootd reads it back whole), signed, 裝 or not
+        let by_root = !root.is_empty();
+        if by_root {
+            text = self.root_question(&root, &rv, &mut id, &text, &ch, &df, &stp, &sy, &bh, &ck, fyi)?;
+            (sign, ch) = (true, vec![crate::rootd::YES.into(), crate::rootd::NO.into()]);
+        } else if !rv.is_empty() {
+            return tl("usage", "--review 要跟 --root 一起給");
+        } else if id.starts_with(crate::rootd::ID.as_bytes()) {
+            return tl("usage", "root-mac- 開頭的題只能由 kit pending add --root <腳本> --review <審查紀錄> 掛");
+        }
         let text = norm(&text);
         if text.is_empty() {
             return usage();
         }
-        if text.len() > PEND_MAX {
+        if text.len() > PEND_MAX && !by_root {
             return tl("too-long", "太長（最多 300 bytes）：一句話說在等什麼就好");
         }
         if !pid.iter().all(u8::is_ascii_digit) || (keep && !pid.is_empty()) || (sign && fyi) {
@@ -1206,6 +1263,11 @@ impl<'a> Run<'a> {
         // taking him to a tab's prompt (hc attach, the patrol's) is his to paste
         if !fyi && !bh.is_empty() && stp.iter().any(|t| !t[1].is_empty() && !t[1].starts_with(b"hc attach") && index_of(&t[1], b"sudo").is_none()) {
             return tl("usage", "要貼的指令不用站長貼：派給那台的格在背景跑（kit task act <卡> \"跑：…\" --agent <那台的格>；Mac 是 mac-main），要他同意就掛 --choice 或 --sign 的題；只有要他密碼（sudo）或接到一格（hc attach）才給他貼");
+        }
+        // (#781, jay 12/20「那跟手機按指紋不一樣啊 下次別這樣」) a Mac with rootd: sudo is his fingerprint on the phone, not his
+        // password at the Mac; --by-hand only when rootd itself is broken (said so)
+        if cfg!(target_os = "macos") && !by_root && std::path::Path::new(crate::rootd::PLIST).exists() && !fyi && index_of(&bh, b"rootd").is_none() && (has_("sudo") || stp.iter().any(|t| index_of(&t[1], b"sudo").is_some())) {
+            return tl("usage", "這台 Mac 有 rootd：要 root 的事用 kit pending add --root <腳本> --review <審查紀錄> --task N，站長在手機按指紋就好，不用到 Mac 打密碼；rootd 壞了才用 --by-hand，理由寫 rootd 怎麼了");
         }
         let paste = ["貼一行", "貼上這", "貼這行", "貼到終端"].iter().any(|w| has_(w));
         if !fyi && bh.is_empty() && (!stp.is_empty() || !sy.is_empty() || starts("要你做") || paste) {

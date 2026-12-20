@@ -844,7 +844,7 @@ fn pipe(c: &Path, args: &[&[u8]], input: &[u8]) -> (bool, B) {
 }
 
 /// dec_check MSG SIG PUB (base64; X9.63, 65 bytes) : 0 the signature is good, 1 it is not, 2 nothing here to check it with
-fn dec_check(msg: &[u8], sig: &[u8], key: &[u8]) -> i32 {
+pub(crate) fn dec_check(msg: &[u8], sig: &[u8], key: &[u8]) -> i32 {
     if let Some(h) = in_path("herdr-sign") {
         return if pipe(&h, &[b"verify", b"--pub", key, b"--sig", sig], msg).0 { 0 } else { 1 };
     }
