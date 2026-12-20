@@ -516,7 +516,7 @@ fn run_unix(t: &mut Ctx) {
     let gk = |s: &str| get(s, other.id(), "kit-rs", "/x").replace("\"keep\"", "\"argv\": [\"kit\", \"open\"], \"keep\"");
     let mut rl = String::new();
     let mut lp = std::collections::HashMap::new();
-    for n in ["l1", "l2", "l3", "l4", "l5", "l6"] {
+    for n in ["l1", "l2", "l3", "l4", "l5", "l6", "l7"] {
         let c = match n {
             "l1" => sp(&format!("sh -c 'sleep 120; : ci-heavy run {mark}' & wait")),
             "l2" => sp(&format!("sh -c 'sleep 120; : install-hold swap {mark}' & wait")),
@@ -529,7 +529,10 @@ fn run_unix(t: &mut Ctx) {
         let tsv = |p: u32, o: u32| format!("agent\trole{n}\ntool\tclaude\ndir\t/nonexistent/{n}\nsession\t{}\noauth\t{o}\nwaits\t1\npid\t{p}\n", sid("r1"));
         t.w(&conf.join(format!("tabs/{n}/tab.tsv")), tsv(p, 1));
         t.w(hs.join(format!("exit-tsv-{n}")), tsv(np, 2));
-        t.w(&conf.join(format!("ctx/claude-{p}.json")), format!("{{\"session\": \"{}\", \"cwd\": \"/nonexistent/{n}\"}}", sid("r1")));
+        // l7: nothing kept by its pid (Windows: the pid is kit's, Claude runs under it), its conversation only in tab.tsv
+        if n != "l7" {
+            t.w(&conf.join(format!("ctx/claude-{p}.json")), format!("{{\"session\": \"{}\", \"cwd\": \"/nonexistent/{n}\"}}", sid("r1")));
+        }
         t.w(hs.join(format!("get-{n}")), gk(if matches!(n, "l1" | "l4") { "blocked" } else { "error" }));
         t.w(hs.join(format!("read-{n}")), if n == "l3" { lim.replace("❯ \n", "❯ 再看一次 log\n") } else { lim.to_string() });
         t.w(hs.join(format!("exit-get-{n}")), gk("idle"));
@@ -555,6 +558,7 @@ fn run_unix(t: &mut Ctx) {
         exits(&l21, "l5") == 1 && exits(&l21, "l6") == 0 && st(t, "l6").contains("5 分鐘後再試"),
         &[&l21, &st(t, "l5"), &st(t, "l6")],
     );
+    t.check("relaunch: no conversation known by its pid (Windows): the one its tab notes (#809)", exits(&l21, "l7") == 1 && !st(t, "l7").contains("對話 id"), &[&l21, &st(t, "l7")]);
     let keys = |l: &str, n: &str, k: &str| l.lines().filter(|x| *x == format!("keys {n} {k}")).count();
     let (s1, s2, cut1) = (st(t, "l1"), st(t, "l2"), t.read(conf.join("relaunch/.cut-l1")));
     t.check(

@@ -998,7 +998,10 @@ fn run(sh: &Sh, a: &[u8]) {
     if let Some(w) = not_waiting(&sc0).filter(|w| !(*w == SHELLS && lim)) {
         return skip(&mut st, w);
     }
-    let Some(sid) = crate::agents::claude_sid(&sh.conf, n10(&pid), &sh.tab_get(a, b"dir")) else { return skip(&mut st, "找不到它的對話 id") };
+    // (#809 12/20) on Windows the tab's pid is kit's own (Claude runs under it, no exec there), so nothing is kept by that pid:
+    // the id the SessionStart hook noted in this tab
+    let own = || Some(sh.tab_get(a, b"session")).filter(|x| !x.is_empty() && x.iter().all(|c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-')));
+    let Some(sid) = crate::agents::claude_sid(&sh.conf, n10(&pid), &sh.tab_get(a, b"dir")).or_else(own) else { return skip(&mut st, "找不到它的對話 id") };
     if lim {
         cut(sh, a);
     }
@@ -1208,7 +1211,8 @@ mod t {
     }
 }
 
-/// end_proc PID : that program ended (unix SIGTERM: Claude keeps its conversation; Windows taskkill /F)
+/// end_proc PID : that program ended (unix SIGTERM: Claude keeps its conversation; Windows taskkill /F, with what runs under
+/// it: PID is kit's there, Claude its child)
 fn end_proc(pid: &[u8]) {
     let Some(n) = std::str::from_utf8(pid).ok().and_then(|x| x.trim().parse::<i32>().ok()).filter(|&n| n > 1) else { return };
     #[cfg(unix)]
@@ -1221,6 +1225,6 @@ fn end_proc(pid: &[u8]) {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
-        let _ = std::process::Command::new("taskkill").args(["/F", "/PID", &n.to_string()]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).creation_flags(0x0800_0000).status();
+        let _ = std::process::Command::new("taskkill").args(["/F", "/T", "/PID", &n.to_string()]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).creation_flags(0x0800_0000).status();
     }
 }
