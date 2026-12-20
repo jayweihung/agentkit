@@ -322,6 +322,7 @@ impl Ctx {
         }
         self.env("HOME", &h);
         self.env("KIT_DISK_LOW_PCT", "0"); // (#785: the patrol's disk upkeep judges the machine's disk, not the test's)
+        self.env("KIT_TAB_NAMES", "0"); // (#601: nor names the tabs of the machine's Herdr window)
         self.home = h;
     }
     pub fn env(&mut self, name: &str, val: impl AsRef<OsStr>) {

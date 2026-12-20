@@ -718,6 +718,7 @@ pub fn patrol_main(args: &[B]) -> i32 {
             }
         }
         disk_upkeep(&sh);
+        tab_names(&sh);
     }
     // (#492 action 20) --here: only this machine's own upkeep (above), for a timer on a machine whose cards are elsewhere: the
     // cards' patrol stays the card machine's, not run again from each machine
@@ -1169,6 +1170,71 @@ fn disk_upkeep(sh: &Sh) {
             let _ = std::fs::write(&said, day);
         }
     }
+}
+
+/// (#601, jay 12/20: the phone's and the tab bar's name followed Claude's live title) a Herdr tab here holding one cell opened
+/// from a kit agent (kit tab list's agent, alive), with no name or only its program's ("Claude Code"): named after that
+/// agent, as a tab the Agents panel opens is, so Herdr and the phone show the Agents panel's name. A name a person gave
+/// stays. Only where herdr-app is; KIT_TAB_NAMES=0: off (the tests: the window is not theirs)
+fn tab_names(sh: &Sh) {
+    if std::env::var("KIT_TAB_NAMES").is_ok_and(|v| v == "0") {
+        return;
+    }
+    let Some(app) = crate::sh::in_path("herdr-app") else { return };
+    let app = app.to_string_lossy();
+    let Some(d) = crate::sh::cmd_out(&app, &["ls"]).and_then(|o| crate::json::Doc::parse(&o).ok()) else { return };
+    let role = |t: &[u8]| {
+        let f = std::fs::read(sh.conf.join("tabs").join(p(t)).join("tab.tsv")).ok()?;
+        let a = lines(&f).find_map(|l| l.strip_prefix(b"agent\t")).and_then(|a| a.split(|&c| c == b'\t').next()).filter(|a| !a.is_empty())?.to_vec();
+        crate::agents::tab_alive(&f).then_some(a)
+    };
+    for (id, name) in tab_renames(&d.leaves(), role) {
+        if crate::sh::cmd_out(&app, &["do", "tab.rename", &s(&bb!("{\"id\": ", json_s(&id), ", \"name\": ", json_s(&name), "}"))]).is_some() {
+            eprintln!("{}", String::from_utf8_lossy(&bb!("Herdr 分頁 ", id, " 取名為它的角色 ", name)));
+        }
+    }
+}
+
+/// herdr-app ls's leaves (Doc::leaves) -> (tab id, agent) for each tab of one terminal whose agent ROLE gives, named by
+/// its place (digits) or its program ("Claude Code" for claude-code)
+fn tab_renames(lv: &[u8], role: impl Fn(&[u8]) -> Option<B>) -> Vec<(B, B)> {
+    let uq = |v: &[u8]| v.strip_prefix(b"\"").and_then(|v| v.strip_suffix(b"\"")).unwrap_or(v).to_vec();
+    let mut tabs: Vec<(B, B, B, Vec<(B, B)>)> = Vec::new(); // (key, id, name, [(terminal, app)])
+    for l in lines(lv) {
+        let f: Vec<&[u8]> = l.split(|&c| c == b'\t').collect();
+        if f.len() < 6 || f[0] != b"spaces" || f[2] != b"tabs" {
+            continue;
+        }
+        let key = bb!(f[1], "/", f[3]);
+        if tabs.last().is_none_or(|t| t.0 != key) {
+            tabs.push((key, B::new(), B::new(), Vec::new()));
+        }
+        let t = tabs.last_mut().unwrap();
+        let v = uq(f[f.len() - 1]);
+        match &f[4..f.len() - 1] {
+            [b"id"] => t.1 = v,
+            [b"name"] => t.2 = v,
+            [b"terminals", k, w @ (b"terminal" | b"app")] => {
+                let k = s(k).parse::<usize>().unwrap_or(0);
+                while t.3.len() < k {
+                    t.3.push((B::new(), B::new()));
+                }
+                if k > 0 {
+                    if *w == b"terminal" { t.3[k - 1].0 = v } else { t.3[k - 1].1 = v }
+                }
+            }
+            _ => {}
+        }
+    }
+    tabs.into_iter().filter_map(|(_, id, name, ts)| {
+        let [(term, prog)] = &ts[..] else { return None };
+        let n = s(&name).to_lowercase();
+        let auto = !name.is_empty() && name.iter().all(u8::is_ascii_digit) || (!prog.is_empty() && (n == s(prog).to_lowercase() || n == s(prog).to_lowercase().replace('-', " ")));
+        if id.is_empty() || term.is_empty() || !auto {
+            return None;
+        }
+        role(term).filter(|r| *r != name).map(|r| (id, r))
+    }).collect()
 }
 
 /// (#492 action 115) [(layout file, mod)]: each mod a layout in <Herdr home>/layouts names (a block's content.mod, its name
@@ -2898,6 +2964,23 @@ mod t {
         std::fs::write(d.join("layouts/c.json.bak"), r#"{"content":{"mod":"gone"}}"#).unwrap();
         assert_eq!(super::layout_mods_missing(&d), vec![(b"a.json".to_vec(), b"trend".to_vec())]);
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn tabs_named_after_their_agent() {
+        // (#601) herdr-app ls: an unnamed tab (its place, 9) and one named after its program get their cell's agent; a name a
+        // person gave, a tab of two cells, a cell with no agent, and one already named so stay
+        let ls = r#"{"spaces": [{"name": "w", "tabs": [
+          {"id": "ta", "name": "9", "terminals": [{"terminal": "t1", "app": "claude-code"}]},
+          {"id": "tb", "name": "Claude Code", "terminals": [{"terminal": "t2", "app": "claude-code"}]},
+          {"id": "tc", "name": "qt-app 桌面", "terminals": [{"terminal": "t3", "app": "claude-code"}]},
+          {"id": "td", "name": "4", "terminals": [{"terminal": "t4", "app": "claude-code"}, {"terminal": "t5", "app": null}]},
+          {"id": "te", "name": "5", "terminals": [{"terminal": "t6", "app": null}]},
+          {"id": "tf", "name": "boss", "terminals": [{"terminal": "t7", "app": "claude-code"}]}]}]}"#;
+        let lv = crate::json::Doc::parse(ls.as_bytes()).unwrap().leaves();
+        let role = |t: &[u8]| match t { b"t1" => Some(b"herdr-kit-architecture".to_vec()), b"t2" => Some(b"security".to_vec()), b"t3" => Some(b"qt-app".to_vec()), b"t4" => Some(b"boss".to_vec()), b"t7" => Some(b"boss".to_vec()), _ => None };
+        let got: Vec<(String, String)> = super::tab_renames(&lv, role).into_iter().map(|(a, b)| (s(&a), s(&b))).collect();
+        assert_eq!(got, vec![("ta".into(), "herdr-kit-architecture".into()), ("tb".into(), "security".into())]);
     }
 
     #[test]
