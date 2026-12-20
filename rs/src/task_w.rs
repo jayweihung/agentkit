@@ -2195,9 +2195,7 @@ impl<'a> Run<'a> {
             }
         };
         let (_, o, _) = self.sh.hc(&[b"get", &t, b"--json"]);
-        let f: B = leaves(&o).into_iter().find(|(p, _)| p.len() == 2 && p[0] == b"foreground" && p[1] == b"name").map(|(_, v)| v.iter().copied().filter(|&c| c != b'"').map(|c| c.to_ascii_lowercase()).collect()).unwrap_or_default();
-        let f = f.strip_suffix(b".exe").unwrap_or(&f);
-        matches!(f, b"bash" | b"-bash" | b"zsh" | b"-zsh" | b"sh" | b"dash" | b"fish" | b"nu" | b"pwsh" | b"powershell" | b"cmd")
+        crate::relaunch::shell(&crate::relaunch::front(&leaves(&o)))
     }
     /// (#385) a root cell gets only what needs root (a setup to install, a release file under ok/ or approved/), or what says
     /// 要 root and why: the rest went to it as a catch-all and its one context took every channel's (#205, #226)

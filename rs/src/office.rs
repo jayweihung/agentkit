@@ -1154,18 +1154,12 @@ pub fn tab_states(names: &[&str]) -> B {
     for (n, (c, out)) in names.iter().zip(g) {
         let st = match c {
             Some(0) => {
-                let (mut f, mut done) = (B::new(), false);
-                for (p, v) in sh::leaves(&out) {
-                    if p.len() == 2 && p[0] == b"foreground" && p[1] == b"name" {
-                        f = v.into_iter().filter(|&c| c != b'"').collect();
-                    } else if p.len() == 1 && p[0] == b"state" {
-                        done = v.into_iter().filter(|&c| c != b'"').collect::<B>() == b"finished"; // (#509: its program ended, no shell)
-                    }
-                }
-                let f = f.strip_prefix(b"-").unwrap_or(&f);
+                let lv = sh::leaves(&out);
+                // (#509: its program ended, no shell)
+                let done = lv.iter().any(|(p, v)| p.len() == 1 && p[0] == b"state" && v == b"\"finished\"");
                 if done {
                     "gone"
-                } else if matches!(f, b"zsh" | b"bash" | b"sh" | b"dash" | b"fish" | b"pwsh" | b"pwsh.exe" | b"powershell" | b"powershell.exe" | b"cmd.exe") { "shell" } else { "live" }
+                } else if crate::relaunch::shell(&crate::relaunch::front(&lv)) { "shell" } else { "live" }
             }
             Some(3 | 4) => "gone",
             _ => "live",

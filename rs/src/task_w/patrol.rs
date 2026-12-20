@@ -1573,7 +1573,7 @@ fn shell_held(r: &mut Run, t: &[u8], min: i64) {
     let lv = crate::sh::leaves(&g);
     let get = |k: &[u8]| lv.iter().find(|(p, _)| p.join(&b'\t') == k).map(|(_, v)| crate::office::unq(v)).unwrap_or_default();
     let old = get(b"held\toldest_s");
-    if !digits(&old) || n10(&old) < min * 60 || !crate::relaunch::shell(&get(b"foreground\tname")) {
+    if !digits(&old) || n10(&old) < min * 60 || !crate::relaunch::shell(&crate::relaunch::front(&lv)) {
         return;
     }
     let name: B = t.iter().map(|&c| if c.is_ascii_alphanumeric() || b"._-".contains(&c) { c } else { b'-' }).collect();

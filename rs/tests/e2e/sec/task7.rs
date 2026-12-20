@@ -6,10 +6,10 @@ use crate::ctx::Ctx;
 use std::path::Path;
 use task_env::*;
 
-/// the fake hc of #185 (FH5): t81 runs a shell, t82 and t83 an agent; its log in LOG
+/// the fake hc of #185 (FH5): t81 runs a shell, t82 an agent, t83 one kit opened on Windows (#822: cmd.exe in front); its log in LOG
 fn fh5(t: &mut Ctx, log: &Path) {
     let s = format!(
-        "#!/bin/sh\ncase \"$*\" in \"get t81 --json\") echo \"{{\\\"foreground\\\":{{\\\"name\\\":\\\"bash\\\"}}}}\"; exit 0;; \"get t82 --json\"|\"get t83 --json\") echo \"{{\\\"foreground\\\":{{\\\"name\\\":\\\"2.1.0\\\"}}}}\"; exit 0;; *--help) echo \"--ttl\"; exit 0;; esac\nprintf \"%s\\n\" \"$*\" | sed -E \"s/ [0-2][0-9]:[0-5][0-9] / /\" >> \"{}\"\necho \"{{\\\"queued\\\":true}}\"\n",
+        "#!/bin/sh\ncase \"$*\" in \"get t81 --json\") echo \"{{\\\"foreground\\\":{{\\\"name\\\":\\\"bash\\\"}}}}\"; exit 0;; \"get t82 --json\") echo \"{{\\\"foreground\\\":{{\\\"name\\\":\\\"2.1.0\\\"}}}}\"; exit 0;; \"get t83 --json\") echo \"{{\\\"foreground\\\":{{\\\"argv\\\":[\\\"cmd.exe\\\",\\\"/c\\\",\\\"C:/kit/kit.cmd open claude\\\"],\\\"name\\\":\\\"cmd.exe\\\"}}}}\"; exit 0;; *--help) echo \"--ttl\"; exit 0;; esac\nprintf \"%s\\n\" \"$*\" | sed -E \"s/ [0-2][0-9]:[0-5][0-9] / /\" >> \"{}\"\necho \"{{\\\"queued\\\":true}}\"\n",
         log.display()
     );
     let hc = t.task_dir().join("fakehc/bin/hc");
@@ -58,7 +58,8 @@ pub fn run(t: &mut Ctx) {
     let o = tk(t, &["act", &c, "給 agent", "--agent", "t82"]);
     out += &format!("\nagent: {}", o.rc);
     at(t, "t82", &["task", "take", &c]);
-    tk(t, &["act", &c, "1", "--agent", "t83"]);
+    let o = tk(t, &["act", &c, "1", "--agent", "t83"]);
+    out += &format!("\nwin agent: {}", o.rc);
     t.w(&fl, "");
     let o = at(t, "t83", &["task", "act", &c, "1", "done", "--proof", "測過#1"]);
     let sent: Vec<String> = t.read(&fl).lines().filter_map(|l| l.rfind(" t82 [").map(|i| l[i + 5..].to_string())).collect();
@@ -74,7 +75,7 @@ pub fn run(t: &mut Ctx) {
         .replace(&format!("task done {c} "), "task done N ")
         .replace(&format!("任務 #{y} "), "任務 #M ")
         .replace(&format!("task done {y} "), "task done M ");
-    let want = "shell: 1 kit: t81 那格沒有 agent 在跑（只有 shell），派了沒人做：改派別格，或先在那格開 agent\nagent: 0\nother: 任務 #N 的行動 #1 做完了：給 agent\n  行動都做完了：告訴接卡的 t82（送給 t82）\n[#ch #N] 行動都做完了（最後一項 #1：給 agent）：照卡上的驗證驗過就 kit task done N \"下次怎麼改\" --proof \"…\"，還有事就加下一項\nself: 任務 #M 的行動 #1 做完了：自己的\n  行動都做完了：照卡上的驗證驗過就 kit task done M \"下次怎麼改\" --proof \"…\"，還有事就加下一項";
+    let want = "shell: 1 kit: t81 那格沒有 agent 在跑（只有 shell），派了沒人做：改派別格，或先在那格開 agent\nagent: 0\nwin agent: 0\nother: 任務 #N 的行動 #1 做完了：給 agent\n  行動都做完了：告訴接卡的 t82（送給 t82）\n[#ch #N] 行動都做完了（最後一項 #1：給 agent）：照卡上的驗證驗過就 kit task done N \"下次怎麼改\" --proof \"…\"，還有事就加下一項\nself: 任務 #M 的行動 #1 做完了：自己的\n  行動都做完了：照卡上的驗證驗過就 kit task done M \"下次怎麼改\" --proof \"…\"，還有事就加下一項";
     t.check(
         "act --agent to a tab running only a shell: refused (an agent's tab: fine); the last action done: the tab that took the card told over hc to close it or add the next, or told here when it is the one marking it (#185)",
         st.trim_end_matches('\n') == want,

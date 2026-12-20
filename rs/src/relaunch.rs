@@ -373,35 +373,39 @@ fn get(sh: &Sh, a: &[u8]) -> Option<G> {
     }
     let uq = |v: B| -> B { v.into_iter().filter(|&c| c != b'"').collect() };
     let mut g = G::default();
-    let (mut kit_cmd, mut after_kit) = (false, false);
-    for (k, v) in leaves(&o) {
+    let lv = leaves(&o);
+    g.fname = front(&lv);
+    for (k, v) in lv {
         let k: Vec<&[u8]> = k.iter().map(|x| x.as_slice()).collect();
         match k.as_slice() {
             [b"state"] => g.live = uq(v) == b"live",
             [b"status"] | [b"status", b"state"] => g.status = uq(v),
             [b"status", b"msg"] => g.msg = uq(v),
             [b"foreground", b"pid"] => g.fpid = v,
-            [b"foreground", b"name"] => g.fname = uq(v),
             [b"cwd"] | [b"foreground", b"cwd"] => g.cwd.push(uq(v)),
             [b"records", _, b"state"] => g.helpers |= uq(v) == b"working",
             [b"argv", _] if g.argv0.is_empty() => g.argv0 = uq(v),
-            [b"foreground", b"argv", _] => {
-                let v = uq(v);
-                kit_cmd |= v.windows(12).any(|w| w == b"kit.cmd open") || (after_kit && v == b"open");
-                after_kit = v.ends_with(b"kit.cmd");
-                if g.fargv0.is_empty() {
-                    g.fargv0 = v;
-                }
-            }
+            [b"foreground", b"argv", _] if g.fargv0.is_empty() => g.fargv0 = uq(v),
             _ => {}
         }
     }
-    // (#809 win-build/t18) Windows: kit open runs as cmd.exe /c …kit.cmd open claude …, in front all along: that is the
-    // program, not the tab's shell back
-    if kit_cmd && shell(&g.fname) {
-        g.fname = b"kit".to_vec();
-    }
     Some(g)
+}
+/// the name of the program in front, of hc get --json's leaves. (#809, #822 win-build/t18) Windows: kit open runs as
+/// cmd.exe /c …kit.cmd open claude …, in front all along: that is the program ("kit"), not the tab's shell back
+pub(crate) fn front(lv: &[(Vec<B>, B)]) -> B {
+    let uq = |v: &B| -> B { v.iter().copied().filter(|&c| c != b'"').collect() };
+    let (mut name, mut kit_cmd, mut after_kit) = (B::new(), false, false);
+    for (k, v) in lv.iter().filter(|(k, _)| k.first().is_some_and(|k| k == b"foreground")) {
+        if k.len() == 2 && k[1] == b"name" {
+            name = uq(v);
+        } else if k.len() == 3 && k[1] == b"argv" {
+            let v = uq(v);
+            kit_cmd |= v.windows(12).any(|w| w == b"kit.cmd open") || (after_kit && v == b"open");
+            after_kit = v.ends_with(b"kit.cmd");
+        }
+    }
+    if kit_cmd && shell(&name) { b"kit".to_vec() } else { name }
 }
 /// (#492 action 216) the pid of tab ID's tool: tab.tsv's while it runs; gone, the program in front there if it is that tool
 /// (home/t2q 12/19: tab.tsv kept a pid gone since the 04:00 OOM while its Claude ran on; kit tab relaunch said 「程式不在了」
