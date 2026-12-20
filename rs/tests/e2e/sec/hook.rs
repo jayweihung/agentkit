@@ -164,12 +164,23 @@ pub fn run(t: &mut Ctx) {
         &[&o],
     );
     let _ = std::fs::remove_dir_all(&tmp);
-    // a bare built-in next to a scoped one: no dontAsk still
+    // a bare built-in next to it: no dontAsk (it would run anywhere with no prompt)
     t.w(&af, a0.replace("only: [Read, Grep, Glob]", "only: [Read, WebFetch(domain:game8.co)]"));
     let o = t.kit(&["run", "gerrit"]);
     let (l, tmp) = (lines(&o), tmp_of(&o));
-    t.check("run with a bare built-in beside a scoped one: no dontAsk", l.windows(2).any(|w| w == ["--tools", "Read,WebFetch"]) && !l.contains(&"dontAsk"), &[&o]);
+    t.check("run with a bare built-in beside WebFetch(domain:x): no dontAsk", l.windows(2).any(|w| w == ["--tools", "Read,WebFetch"]) && !l.contains(&"dontAsk"), &[&o]);
     let _ = std::fs::remove_dir_all(&tmp);
+    // (t10v on 937389d4) any other ( ): refused by kit run and kit check, not run in dontAsk
+    for bad in ["Bash(*)", "Bash(git status:*)", "Read(//**)", "WebFetch(domain:*)", "WebFetch(domain:a.com,b.com)"] {
+        t.w(&af, a0.replace("only: [Read, Grep, Glob]", &format!("only: [mcp__gerrit__get_change, \"{bad}\"]")));
+        let o = t.kit(&["run", "gerrit"]);
+        let c = t.kit(&["check", &team]);
+        t.check(
+            &format!("tools.only {bad}: kit run refuses (no claude started), kit check says so"),
+            o.rc != 0 && o.has("tools.only 只認 WebFetch(domain:網域)") && !o.has("dontAsk") && c.has("tools.only 只認 WebFetch(domain:網域) 這一種括號寫法"),
+            &[&o, &c],
+        );
+    }
     t.w(&af, a0);
     // (#570) --disallowedTools takes several values: as its own argument it eats kit run's prompt after it
     let o = t.kit(&["run", "gerrit", "say hi"]);

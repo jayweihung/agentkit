@@ -627,6 +627,10 @@ impl Ck {
                             }
                         }
                     }
+                    // (#756, t10v on 937389d4) tools.only takes WebFetch(domain:host) and no other ( ): kit run refuses the rest
+                    if let Some(t) = crate::run::only_bad(&fv(b"tools.only").split(|c| *c == b'\n').collect::<Vec<_>>().join(&b',')) {
+                        self.problem(&cat(&[&rel, ": tools.only 只認 WebFetch(domain:網域) 這一種括號寫法：".as_bytes(), &t]));
+                    }
                 }
             }
             for f in glob(d, "plugins", "", "/") {

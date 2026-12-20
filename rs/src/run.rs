@@ -28,6 +28,17 @@ fn die(m: &[u8]) -> i32 {
     unlock();
     1
 }
+/// (#756, t10v on 937389d4) WebFetch(domain:host), the host letters, digits, . and - only: the one scoped entry tools.only takes
+pub(crate) fn web_scope(t: &[u8]) -> bool {
+    t.strip_prefix(b"WebFetch(domain:").and_then(|d| d.strip_suffix(b")")).is_some_and(|d| !d.is_empty() && d.iter().all(|c| c.is_ascii_alphanumeric() || b".-".contains(c)))
+}
+/// tools.only's first entry with ( ) that is not web_scope (Bash(*), Read(//**), WebFetch(domain:*)…): kit refuses it
+pub(crate) fn only_bad(only: &[u8]) -> Option<B> {
+    only.split(|c| *c == b',').map(<[u8]>::trim_ascii).find(|t| t.contains(&b'(') && !web_scope(t)).map(<[u8]>::to_vec)
+}
+fn only_die(t: &[u8]) -> i32 {
+    die(&cat(&["tools.only 只認 WebFetch(domain:網域) 這一種括號寫法（網域只能有英數字、.、-）：".as_bytes(), t]))
+}
 fn is_dir(x: &[u8]) -> bool {
     p(x).is_dir()
 }
@@ -476,9 +487,10 @@ fn launch_args(tool: &str, out: &[u8], skdir: &[u8], l: &L, conf: &Path, lib: &P
                     la.push(b"--disallowedTools=mcp__easel".to_vec());
                 }
                 // (#641) --tools leaves every tool of the role's MCP servers: dontAsk denies what --allowedTools doesn't name.
-                // shortcut: only when the list is all MCP tools or scoped built-ins (#756: WebFetch(domain:x) runs there only, the
-                // rest denied); a bare built-in (WebFetch…) would then run anywhere with no prompt, so those roles keep tools.deny
-                if l.only.split(|c| *c == b',').all(|t| t.starts_with(b"mcp__") || (t.contains(&b'(') && t.ends_with(b")"))) {
+                // shortcut: only when the list is all MCP tools or WebFetch(domain:x) (#756: fetches that domain only, the rest
+                // denied); any other built-in would then run with no prompt (a bare one anywhere; Bash(git:*) has known ways around
+                // its prefix, t1h on 937389d4), so those roles keep tools.deny
+                if l.only.split(|c| *c == b',').all(|t| t.starts_with(b"mcp__") || web_scope(t)) {
                     let mut al = cat(&[b"--allowedTools=", &l.only]);
                     for (n, _) in &l.mcp {
                         al.extend(cat(&[b",mcp__", n, b"__authenticate,mcp__", n, b"__complete_authentication"]));
@@ -961,6 +973,10 @@ fn open_temp(k: &crate::Kit, tool: &str, name: &[u8], rest: &[B]) -> i32 {
         }
         l.only = fm_val(&ag.fm, b"tools.only").join(&b',');
         l.deny = fm_val(&ag.fm, b"tools.deny");
+        if let Some(t) = only_bad(&l.only) {
+            gone(&tmp);
+            return only_die(&t);
+        }
     }
     let Some(la) = launch_args(tool, &tmp, &skdir, &l, conf, &lib()) else {
         gone(&tmp);
@@ -1195,6 +1211,9 @@ fn open_tab(k: &crate::Kit, tool: &str, agent: &[u8], id: &[u8], rest: &[B]) -> 
         let (fm, _) = fm_of(&am);
         l.only = fm_val(&fm, b"tools.only").join(&b',');
         l.deny = fm_val(&fm, b"tools.deny");
+        if let Some(t) = only_bad(&l.only) {
+            return only_die(&t);
+        }
         l.body = am;
     }
     if tool == "claude" {
