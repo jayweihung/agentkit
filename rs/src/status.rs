@@ -539,9 +539,9 @@ impl St {
         if self.want("channels") {
             o.extend_from_slice(&cat(&[b",\n  \"channels\": [", &self.channels(), b"]"]));
         }
-        // (#601) the Claude tokens (no token, no sha) and each Claude tab's account and model: Windows keeps none; not where
-        // kit-rs is compared with bash's bytes
-        if self.want("claude") && cfg!(unix) && env("KIT_RS_AS_BASH").is_empty() {
+        // (#601) the Claude tokens (no token, no sha) and each Claude tab's account and model, what is not moved yet (#809, Windows
+        // too: home's and the Mac's tokens are sent there); not where kit-rs is compared with bash's bytes
+        if self.want("claude") && env("KIT_RS_AS_BASH").is_empty() {
             o.extend_from_slice(&crate::claude_token::status_json(&self.sh));
         }
         if self.want("sources") {

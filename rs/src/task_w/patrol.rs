@@ -1680,7 +1680,8 @@ fn start_limit(r: &mut Run, ls: &[u8]) -> i32 {
 
 /// (#348) the screen (hc read) of an agent stopped at Claude's usage limit ("You've hit your weekly limit · resets 2am (UTC)",
 /// "Usage limit reached · limit resets 10am", "⚠ Usage limit reached", the menu "Stop and wait for limit to reset"): the words of
-/// its reset ("2am (UTC)"; none: empty); None: no such words, or Claude said something (⏺) after them
+/// its reset ("2am (UTC)"; none: empty); None: no such words, or Claude said something (⏺, on Windows ●; not its "● high ·
+/// /effort") after them
 fn limit_screen(t: &[u8]) -> Option<B> {
     let ls: Vec<&[u8]> = lines(t).collect();
     let hit = |l: &[u8]| {
@@ -1689,7 +1690,7 @@ fn limit_screen(t: &[u8]) -> Option<B> {
     };
     let i = ls.iter().rposition(|l| hit(l))?;
     let lead = |l: &[u8]| l[l.iter().position(|&c| c != b' ').unwrap_or(l.len())..].to_vec();
-    if ls[i + 1..].iter().any(|l| lead(l).starts_with("⏺".as_bytes())) {
+    if ls[i + 1..].iter().any(|l| { let l = lead(l); l.starts_with("⏺".as_bytes()) || l.starts_with("● ".as_bytes()) && index_of(&l, b"/effort").is_none() }) {
         return None;
     }
     // its reset: the last "resets ..." from a few lines above it (the menu's words come after the limit's)
@@ -3093,6 +3094,9 @@ mod t {
         let lim = "  ⎿ You've hit your weekly limit · resets Dec 16, 2pm (UTC)\n\n❯ \n";
         assert_eq!(super::limit_screen(lim.as_bytes()), Some(b"Dec 16, 2pm (UTC)".to_vec()));
         assert_eq!(super::limit_screen(format!("{lim}⏺ 好了\n").as_bytes()), None);
+        // (#809 12/20: win-build/t18 had gone on, still 停擺 an hour later) Claude on Windows draws ●
+        assert_eq!(super::limit_screen(format!("{lim}● 前兩輪因為額度用完被打斷\n").as_bytes()), None);
+        assert_eq!(super::limit_screen(format!("{lim}                ● high · /effort\n").as_bytes()), Some(b"Dec 16, 2pm (UTC)".to_vec()));
         assert_eq!(super::limit_screen("What do you want to do?\n❯ 1. Stop and wait for limit to reset\n".as_bytes()), Some(Vec::new()));
         assert_eq!(super::reset_at(b"2pm (UTC)", since), super::reset_at(b"2pm (GMT)", since));
     }
