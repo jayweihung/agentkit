@@ -548,11 +548,20 @@ q-f2 true
     let w1 = t.kit(&["task", "act", "2", "等沒人發的", "--wait", "on:nobody-y"]);
     t.kit(&["task", "act", "2", "做完跑 kit event on nobody-z done"]);
     let w2 = t.kit(&["task", "act", "2", "等有人發的", "--wait", "on:nobody-z"]);
+    // (#492 action 355) a live every on:<name> rule: a script outside the cards sends it, so no 提醒
+    let r3 = t.kit(&["task", "act", "2", "寫日報", "--every", "on:nobody-r", "--agent", "t7"]);
+    let w3 = t.kit(&["task", "act", "2", "等規則那邊發的", "--wait", "on:nobody-r"]);
     let pj = t.kit_out(&["office", "patrol", "--json"]);
     t.check(
-        "--wait on:<name> no open action names (#377 B): 提醒 then; the patrol's on_nobody lists it, not one an action names",
-        w1.has("提醒：沒有哪項沒做完的行動提到 nobody-y") && !w2.has("提醒：沒有哪項") && pj.text().contains("等 on:nobody-y：等沒人發的") && !pj.text().contains("on:nobody-z"),
-        &[&w1, &w2, &pj],
+        "--wait on:<name> no open action names (#377 B): 提醒 then; the patrol's on_nobody lists it, not one an action or a live every on: rule names",
+        w1.has("提醒：沒有哪項沒做完的行動提到 nobody-y")
+            && r3.has("記下定期")
+            && !w2.has("提醒：沒有哪項")
+            && !w3.has("提醒：沒有哪項")
+            && pj.text().contains("等 on:nobody-y：等沒人發的")
+            && !pj.text().contains("on:nobody-z")
+            && !pj.text().contains("on:nobody-r"),
+        &[&w1, &w2, &r3, &w3, &pj],
     );
 
     // ---------- this kit older than the newest signed one: stopcheck says so (t1d6: a Mac on 0.32.33 a day) ----------

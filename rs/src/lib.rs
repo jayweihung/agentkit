@@ -202,14 +202,16 @@ impl Kit {
     }
     /// on_nobody's actions
     pub fn on_alone(&self, key: Option<&[u8]>) -> Vec<card::OnWait> {
-        let (mut w, mut t) = (Vec::new(), Vec::new());
+        let (mut w, mut t, mut r) = (Vec::new(), Vec::new(), Vec::new());
         for (n, d) in self.task_files() {
             let (a, b) = Card::from_bytes(&n, &d).on_waits();
             w.extend(a);
             t.extend(b);
+            // (#492 action 355) a live every on:<key> rule: something outside the cards (a wake script) sends that event
+            r.extend(crate::task_w::every::rules_of(&d).into_iter().filter(|x| x.stop.is_none()).filter_map(|x| x.spec.strip_prefix(b"on:").map(<[u8]>::to_vec)));
         }
         w.into_iter()
-            .filter(|w| key.is_none_or(|y| y == w.key.as_slice()) && !t.iter().any(|x| x.windows(w.key.len()).any(|s| s == w.key.as_slice())))
+            .filter(|w| key.is_none_or(|y| y == w.key.as_slice()) && !r.contains(&w.key) && !t.iter().any(|x| x.windows(w.key.len()).any(|s| s == w.key.as_slice())))
             .collect()
     }
 
