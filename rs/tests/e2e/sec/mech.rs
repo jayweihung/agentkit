@@ -563,6 +563,13 @@ q-f2 true
             && !pj.text().contains("on:nobody-r"),
         &[&w1, &w2, &r3, &w3, &pj],
     );
+    // (#492 action 357) a second live rule for the same on: event: said, with how to stop the first
+    let r4 = t.kit(&["task", "act", "2", "寫日報（新格）", "--every", "on:nobody-r", "--agent", "t8"]);
+    t.check(
+        "a second every on:<name> rule on the card: 提醒 names the first one and its cell; the first rule alone had none",
+        !r3.has("提醒：定期") && r4.has("記下定期") && r4.has("也是 on:nobody-r（給 t7），每次這個事件會開兩項") && r4.has("stop --why"),
+        &[&r3, &r4],
+    );
 
     // ---------- this kit older than the newest signed one: stopcheck says so (t1d6: a Mac on 0.32.33 a day) ----------
     // (a kit installed from a clone: its folder's .repo, its VERSION above it; kit-rs told its folder, KIT_RS_LIB)

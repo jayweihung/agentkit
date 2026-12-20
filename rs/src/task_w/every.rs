@@ -181,6 +181,13 @@ impl Run<'_> {
         } else {
             let nx = next(&x.spec, x.last).map_or(B::new(), |t| bb!("；下次 ", when(t)));
             self.say(bb!("任務 #", self.tn, " 記下定期 #", n(x.r), "：", tx, "（", words(&sp), if self.fresh { "，每輪先清脈絡" } else { "" }, "，給 ", to, nx, "）。每一輪在這張卡開一項給它；停：kit task every ", self.tn, " ", n(x.r), " stop --why \"…\""));
+            // (#492 action 357) another live on: rule here for the same event: each event opens one action per rule
+            // (#643: ask-cook had #16 for a cell gone and #31 for the one after it)
+            if sp.starts_with(b"on:") {
+                for o in rs.iter().filter(|o| o.r != x.r && o.stop.is_none() && o.spec == sp) {
+                    self.warn(bb!("提醒：定期 #", n(o.r), " 也是 ", sp, "（給 ", o.owner, "），每次這個事件會開兩項；只要一項就停掉舊的：kit task every ", self.tn, " ", n(o.r), " stop --why \"…\""));
+                }
+            }
         }
         Ok(())
     }
