@@ -71,7 +71,9 @@ mod win {
         fn keep(dir: &Path) -> Option<UserPath> {
             let lock = Held::take()?;
             let file = dir.join("user-path.txt");
-            let ok = ps(&format!("{KEY}; $v=$k.GetValue('Path',$null,$n); [IO.File]::WriteAllText('{}', $(if ($null -eq $v) {{ '-' }} else {{ \"$($k.GetValueKind('Path'))`n$v\" }}))", file.display()));
+            // (#822: 8 of them on win-build's build account) an earlier run killed before it put the PATH back left its folders
+            // there: not kept, when they are gone from the disk
+            let ok = ps(&format!("{KEY}; $v=$k.GetValue('Path',$null,$n); if ($null -ne $v) {{ $v=($v.Split(';') | Where-Object {{ $_ -notmatch '[\\\\/]kit-e2e\\.win-install\\.' -or (Test-Path -LiteralPath $_) }}) -join ';' }}; [IO.File]::WriteAllText('{}', $(if ($null -eq $v) {{ '-' }} else {{ \"$($k.GetValueKind('Path'))`n$v\" }}))", file.display()));
             ok.then_some(UserPath { file, _lock: lock })
         }
     }
