@@ -18,6 +18,8 @@ pub(crate) const OLD_DAYS: i64 = 80;
 const FULL_FOR: i64 = 5 * 3600;
 /// how often the patrol asks each slot's use
 const USAGE_EVERY: i64 = 10 * 60;
+/// how far back the pace of the slot in use is taken from
+const PACE_FOR: i64 = 6 * 3600;
 /// a window this full (%) is at its limit (jay 12/18: a slot is used to 100% before it is left)
 const NEAR_FULL: f64 = 100.0;
 /// a 7-day window this full (%) when Claude stopped at a limit: it was that one (else the 5-hour one, FULL_FOR)
@@ -341,6 +343,10 @@ pub fn main(a: &[B]) -> i32 {
                 let u = usage_words(&sh.conf, n, sh.now());
                 let u = if u.is_empty() { String::new() } else { format!("；{u}") };
                 say(&format!("第 {n} 份：有，{who}sha256 前 8 碼 {}，存了 {days} 天{old}{u}{}", sha8(&t), if cur == Some(n) { "　← 在用" } else { "" }));
+            }
+            let at = |t| crate::sh::date_at(t, "+%m/%d %H:%M").unwrap_or_default();
+            if let Some((dry, back)) = cur.and_then(|c| runs_dry(&sh.conf, &have(&sh.conf), c, sh.now())) {
+                say(&format!("照最近的用量，約 {} 全部用完；最早 {} 才有一份能再用，中間 Claude 的格都會停", at(dry), at(back)));
             }
             for (t, why) in crate::relaunch::left(&sh) {
                 say(&format!("額度滿停下、還沒接著做：{}：{why}", String::from_utf8_lossy(&t)));
@@ -687,6 +693,7 @@ pub(crate) fn watch(sh: &Sh) -> Option<String> {
         }
     });
     let cur = current(&sh.conf)?;
+    pace_put(conf, cur, now);
     let key = |n| reset7(&sh.conf, n, now);
     let n = pick_next(&have, Some(cur), |n| spent(&sh.conf, n, now), key)?;
     let why = if spent(&sh.conf, cur, now) {
@@ -699,6 +706,53 @@ pub(crate) fn watch(sh: &Sh) -> Option<String> {
     st_set(&sh.conf, "current", n as i64);
     st_rm(&sh.conf, "held");
     Some(format!("{why}，換到第 {n} 份；{}", restart(sh, n, &[])))
+}
+/// (#492, 12/20: two slots full, the third at 14% and 2.5% an hour, seen only by hand) the slot in use's 7-day use over the last
+/// PACE_FOR, claude-token/pace: a line "<n>\t<at>\t<%>" each time the patrol has a new one; another slot, or less used than
+/// before (its window reset): begun again
+fn pace_put(conf: &Path, n: u32, now: i64) {
+    let Some((at, u)) = usage_get(conf, n).and_then(|f| Some((f[0].parse::<i64>().ok()?, f[5].parse::<f64>().ok()?))) else { return };
+    let mut v = pace_get(conf, n);
+    if v.last().is_some_and(|l| l.0 >= at) {
+        return;
+    }
+    if v.last().is_some_and(|l| l.1 > u) {
+        v.clear();
+    }
+    v.retain(|l| now - l.0 <= PACE_FOR);
+    v.push((at, u));
+    put_private(conf, "pace", &v.iter().map(|l| format!("{n}\t{}\t{}\n", l.0, l.1)).collect::<String>());
+}
+fn pace_get(conf: &Path, n: u32) -> Vec<(i64, f64)> {
+    let s = std::fs::read_to_string(conf.join("claude-token/pace")).unwrap_or_default();
+    s.lines().filter_map(|l| {
+        let mut f = l.split('\t');
+        (f.next()?.parse::<u32>().ok()? == n).then_some(())?;
+        Some((f.next()?.parse().ok()?, f.next()?.parse().ok()?))
+    }).collect()
+}
+/// CUR the last slot with use left: when it is used up at its pace (an hour of it or more, 2% or more), and when the first slot
+/// can be used again (free_at); another slot has use left, too little known, or one is back by then: none
+fn runs_dry(conf: &Path, have: &[u32], cur: u32, now: i64) -> Option<(i64, i64)> {
+    if spent(conf, cur, now) || have.iter().any(|&n| n != cur && !spent(conf, n, now)) {
+        return None;
+    }
+    let v = pace_get(conf, cur);
+    let (a, b) = (v.first()?, v.last()?);
+    let (dt, du) = (b.0 - a.0, b.1 - a.1);
+    if dt < 3600 || du < 2.0 {
+        return None;
+    }
+    let dry = (b.0 + ((100.0 - b.1) * dt as f64 / du) as i64).max(now);
+    let back = have.iter().filter_map(|&n| if n == cur { Some(reset7(conf, n, now)).filter(|&r| r != i64::MAX) } else { free_at(conf, n, now) }).min()?;
+    (dry < back).then_some((dry, back))
+}
+/// when slot N, at its limit at NOW, is not any more: the first of its windows' resets and its mark's end at which spent() says so
+fn free_at(conf: &Path, n: u32, now: i64) -> Option<i64> {
+    let f = usage_get(conf, n);
+    let mut v: Vec<i64> = [2, 4, 6].iter().filter_map(|&i| f.as_ref()?[i].parse().ok()).chain(st_get(conf, &format!("full-{n}")).map(|t| t + FULL_FOR)).collect();
+    v.sort_unstable();
+    v.into_iter().find(|&t| t > now && !spent(conf, n, t))
 }
 /// status --json's use of slot N: "five_h", "seven_d" ({"pct", "resets"} or null), "limited", "seen" (when asked, or null)
 fn usage_json(conf: &Path, n: u32, now: i64) -> String {
@@ -1695,6 +1749,40 @@ mod t {
         assert!(spent(&d, 3, 1000) && usage_get(&d, 3).unwrap()[0] == "200");
         assert_eq!((reset7(&d, 2, 1000), reset7(&d, 2, 6000), reset7(&d, 1, 1000)), (5000, i64::MAX, 5000));
         assert_eq!(usage_json(&d, 2, 1000), "\"five_h\": null, \"seven_d\": {\"pct\": 100, \"resets\": 5000}, \"limited\": true, \"seen\": 100");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+    #[test]
+    fn dry_before_a_reset() {
+        let d = std::env::temp_dir().join(format!("kit-ct-pace-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let p = |w7: f64, r7: i64| Probe { org: "o".into(), win: vec![("7d", w7, Some(r7))], status: "allowed".into(), reset: Some(r7) };
+        let (full, h) = (300_000, 3600);
+        usage_put(&d, 1, 0, Some(&p(100.0, full)));
+        let at = |t: i64, u: f64| {
+            usage_put(&d, 2, t, Some(&p(u, 600_000)));
+            pace_put(&d, 2, t);
+            runs_dry(&d, &[1, 2], 2, t)
+        };
+        assert_eq!(at(1000, 10.0), None);
+        assert_eq!(at(1000 + h, 11.0), None); // (1%: too little to tell)
+        assert_eq!(at(1000 + 2 * h, 15.0), Some((1000 + 2 * h + 34 * h, full))); // (2.5% an hour, 85% left: 34 h)
+        assert_eq!(at(1000 + 3 * h, 2.0), None); // (its window reset: begun again)
+        assert_eq!(pace_get(&d, 2), vec![(1000 + 3 * h, 2.0)]);
+        assert_eq!(at(1000 + 13 * h, 4.0), None); // (the line of 10 hours before is gone)
+        assert_eq!(at(1000 + 15 * h, 6.0), None); // (1% an hour, 94 h: slot 1 is back by then)
+        assert_eq!(at(1000 + 16 * h, 40.0), Some((1000 + 16 * h + 18_000, full)));
+        let now = 1000 + 16 * h;
+        assert_eq!(runs_dry(&d, &[1, 2], 2, now + 10 * h), Some((now + 10 * h, full))); // (not asked since: never a time gone by)
+        // (slot 1 full for its 5 hours only: back with those, not with its week)
+        let five = |r5: i64| Probe { org: "o".into(), win: vec![("5h", 100.0, Some(r5)), ("7d", 50.0, Some(full))], status: "rejected".into(), reset: Some(r5) };
+        usage_put(&d, 1, 0, Some(&five(now + 2 * h)));
+        assert_eq!((free_at(&d, 1, now), runs_dry(&d, &[1, 2], 2, now)), (Some(now + 2 * h), None));
+        usage_put(&d, 1, 0, Some(&five(now + 6 * h)));
+        assert_eq!(runs_dry(&d, &[1, 2], 2, now), Some((now + 18_000, now + 6 * h)));
+        usage_put(&d, 1, 0, Some(&p(50.0, full)));
+        assert_eq!(runs_dry(&d, &[1, 2], 2, now), None); // (another slot has use left)
+        st_set(&d, "full-1", now - h); // (a Claude stopped at it an hour ago: marked 5 hours)
+        assert_eq!(free_at(&d, 1, now), Some(now + 4 * h));
         let _ = std::fs::remove_dir_all(&d);
     }
     #[test]
