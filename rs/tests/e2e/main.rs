@@ -203,6 +203,11 @@ fn suite(repo: &Path, kit_rs: &Path, all: &BTreeMap<String, Sec>, run: &[String]
     let _ = std::panic::take_hook();
     let (mut pass, mut fail) = (0u32, 0u32);
     let items = std::env::var_os("KIT_TEST_ITEMS").is_some_and(|v| v == "1");
+    // Windows: an antivirus that takes this build's kit-rs.exe fails whatever runs it (ERROR_VIRUS_INFECTED): said first, so
+    // CI's notice, which names the first failed ones, says why and not only which
+    if run.iter().any(|s| std::fs::read(o.join(format!("{s}.out"))).is_ok_and(|b| String::from_utf8_lossy(&b).contains("(os error 225)"))) {
+        println!("FAIL: 防毒軟體（Windows Defender）擋了這個 commit 的 kit-rs.exe（os error 225），下面沒過的多半是這個原因，不是程式改壞");
+    }
     for s in run {
         let text = std::fs::read(o.join(format!("{s}.out"))).map(|b| String::from_utf8_lossy(&b).replace('\r', "")).unwrap_or_default();
         let tl = format!("{LABEL}: ");
