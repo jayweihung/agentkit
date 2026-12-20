@@ -2240,7 +2240,8 @@ fn assigned(r: &mut Run, as_: &[u8]) -> B {
     for x in &rows {
         let a = fd(x, 8);
         let Some((_, s0, t)) = ls.iter().find(|(b, ..)| b == a) else { continue };
-        // (#341) w: an action waiting for a time still to come or an event, or for an answer from that tab: only a tab gone counts
+        // (#341) w: an action waiting for a time still to come or an event (a wake reopens a shell's agent): only a tab gone
+        // counts; a: waiting for an answer from that tab: gone, or only a shell there (no agent to answer)
         if s0.is_empty() || s0 == b"live" || t.is_empty() || now - n10(t) < 600 || (fd(x, 9) == b"w" && s0 != b"gone") {
             continue;
         }

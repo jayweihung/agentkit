@@ -1919,7 +1919,9 @@ impl Card {
             if let Some(w) = w.filter(|w| nb && !dn(j as i64) && w.met.is_none() && wkd(&w.key) == b"ask" && is_tab(wky(&w.key)) && !jw(j as i64)) {
                 let z = cat(&[format!("行動 #{} 等的 ", j).as_bytes(), wky(&w.key), " 已經不在（叫不到那格），請改派或改等別格".as_bytes()]);
                 pz(&mut o, b"assigned", fmt(w.since).as_bytes(), w.since, &li.x, &z, wky(&w.key), 0.0);
-                o.last_mut().unwrap().extend_from_slice(b"\x1fw");
+                // (#492 12/20: #641 four actions asked home/t2 for a day and a half, its Claude gone, a bash left) a: a tab
+                // with only a shell answers no question either
+                o.last_mut().unwrap().extend_from_slice(b"\x1fa");
             }
         }
         // waits: a time come, past the eta, a kind never sent

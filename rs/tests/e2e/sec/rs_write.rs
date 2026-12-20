@@ -1013,6 +1013,8 @@ pub fn run(t: &mut Ctx) {
             &[&tt(107), "wait", "dev", "t7", "ask:home/t66", "3|"],
             &[&tt(108), "act", "dev", "t7", "到點給退役格", "|t66"],
             &[&tt(109), "wait", "dev", "t7", &tf, &w4],
+            &[&tt(110), "act", "dev", "t7", "等 t9 回", "|"],
+            &[&tt(111), "wait", "dev", "t7", "ask:t9", "5|"],
         ]),
     );
     t.w(&p.join("notes/tasks/21.tsv"), card(&[&[&tt(110), "new", "qa", "t8", "問 t7 的卡", "herdr"], &[&tt(111), "take", "qa", "t8", "", ""], &[&tt(112), "act", "qa", "t8", "等 t7 說可以", "|"], &[&tt(113), "wait", "qa", "t8", "ask:t7", "1|"]]));
@@ -1049,6 +1051,11 @@ pub fn run(t: &mut Ctx) {
     t.check(
         "#341: a tab gone (hc knows no such tab): the action given to it (even waiting for a time) and the one waiting ask:<it> to the supervisor to give to another",
         un == ["到點給退役格", "等 home/t66 回"],
+        &[&w41j],
+    );
+    t.check(
+        "#492: an action waiting ask:<a tab with only its shell> (t9, its agent gone): no_agent, to the supervisor (no one there to answer)",
+        has(&s, "no_agent", "等 t9 回"),
         &[&w41j],
     );
     let sb_ = stuck22(&w41b);
