@@ -291,6 +291,30 @@ fn ci_heavy(cmd: &[u8]) -> bool {
     })
 }
 
+/// own_emulator CMD (#823): ssh to the build machines (through ssh home too) that starts an Android emulator itself
+/// (emulator -avd NAME, emulator @NAME): with no limit on memory, CPU and disk one had the whole machine stalled twice on 12/20.
+/// emu-own does it; a grep, pgrep, pkill or echo of those words is fine. A script that starts one is not seen.
+fn own_emulator(cmd: &[u8]) -> bool {
+    cmd_starts(cmd, &mut |r| {
+        if !(w(r, "ssh").is_some_and(|x| x.first().is_some_and(|&c| bl(c))) && (index_of(r, b"home-ci-appbuild").is_some() || index_of(r, b"home-ci-qtdev").is_some())) {
+            return false;
+        }
+        // (its words; what ends a command as a ";" of its own, a quote as a "\"": what is quoted after grep is no command)
+        let s: B = r.iter().flat_map(|&c| if b";&|()`\n".contains(&c) { b" ; ".to_vec() } else if c == b'\'' || c == b'"' { b" \" ".to_vec() } else { vec![c] }).collect();
+        let v: Vec<&[u8]> = s.split(|&c| bl(c)).filter(|x| !x.is_empty() && *x != b"\\").collect();
+        let cut = |x: &&[u8]| *x == b";" || *x == b"\"";
+        let base = |x: &[u8]| x[x.iter().rposition(|&c| c == b'/').map_or(0, |p| p + 1)..].to_vec();
+        (0..v.len()).filter(|&i| base(v[i]) == b"emulator").any(|i| {
+            let a: Vec<&[u8]> = v[i + 1..].iter().take_while(|x| !cut(x)).copied().collect();
+            let starts = a.iter().any(|x| x.starts_with(b"@")) || a.windows(2).any(|p| p[0] == b"-avd");
+            let seg = v[..i].iter().rposition(|x| cut(x)).map_or(0, |k| k + 1);
+            let before = if seg > 0 && v[seg - 1] == b"\"" { v[..seg - 1].iter().rposition(|x| cut(x)).map_or(0, |k| k + 1) } else { seg };
+            let reads = |k: usize| v.get(k).is_some_and(|x| matches!(&base(x)[..], b"grep" | b"pgrep" | b"pkill" | b"rg" | b"echo"));
+            starts && !reads(seg) && !reads(before)
+        })
+    })
+}
+
 /// role_bg CMD : a role's agent opened outside a tab of the window (hc run … kit open --agent, sh -c "kit open … --agent",
 /// kit open --agent --tab NAME): no tab, the list shows its title and not the role, no logo (jay 12/14 20:19, t1y t23 t24).
 /// The Agents panel's way (herdr-app do tab.new {argv: kit open … --agent X --tab-env HC_TERMINAL_ID}) and a quoted
@@ -740,6 +764,9 @@ pub(crate) fn sendcheck(kit: &Kit, sh: &Sh, claude: bool, hin: &[u8]) -> B {
         let l: Vec<&[u8]> = m.split(|&c| c == b'\n').filter(|l| !l.is_empty()).collect();
         let n: &[u8] = if l.len() == 1 { &l[0][..l[0].iter().position(|&c| c == b'\t').unwrap_or(l[0].len())] } else { b"N" };
         return deny(&cat(&["編譯機上整個編譯（cargo build／test、gradle）或跑整套測試要排 ci-heavy，不然會跟 CI 搶硬碟、CI 的批次跟著變慢（#314、#492）：遠端那段改成 ci-heavy run --task ".as_bytes(), n, " -- <原本的指令>（只跑一兩段、cargo check、單一測試或測試檔不用排）；整套能交給 CI 的就推 ci".as_bytes()]));
+    }
+    if own_emulator(&cmd) {
+        return deny("在 home-ci 開自己的模擬器只走 emu-own：先 export ANDROID_ADB_SERVER_PORT=5038（被占就往上挑，到 5099），再 ~/bin/emu-own start <avd> <5600–5680 的偶數埠> [--min 45]。它一次只開一台，記憶體或磁碟忙就等，限記憶體和 CPU，時間到自己關；提早關用 emu-own stop <埠>，看在跑的用 emu-own list。直接跑 emulator 沒有限制，12/20 兩次把整台塞滿、手機入口停掉（#823）".as_bytes());
     }
     if role_bg(&cmd) {
         return deny("角色格要開成視窗裡的分頁（跟 Agents 面板一樣，名字是角色、有角色頭像），不要在背景 kit open：在 Mac 跑 herdr-app do tab.new '{\"name\":\"<角色>\",\"space\":\"<機器>/<space id>\",\"argv\":[\"kit\",\"open\",\"claude\",\"--agent\",\"<角色>\",\"--tab-env\",\"HC_TERMINAL_ID\"],\"icon\":\"data/kit/bots/v2/<角色檔 bot:>.icon.svg\"}'（space id 看 herdr-app ls；回的 terminal 就是新格），不在 Mac 的請 mac-main 開。站長 12/14：t1y、t23、t24 背景開的，左欄看不出角色（規則 open-cells）".as_bytes());
@@ -1211,6 +1238,18 @@ mod t {
             (b"echo 'ssh home-ci-appbuild tests/run.sh'", false),
         ] {
             assert_eq!(ci_heavy(c), y, "{}", String::from_utf8_lossy(c));
+        }
+        for (c, y) in [
+            (&b"ssh home 'ssh -o BatchMode=yes home-ci-appbuild \"nohup ~/android-sdk/emulator/emulator -avd fold8fz -port 5600 &\"'"[..], true),
+            (b"ssh home-ci-appbuild 'sg kvm -c \"emulator @mine -no-window\"'", true),
+            (b"ssh home-ci-appbuild 'pgrep -f x; emulator -avd mine'", true),
+            (b"ssh home-ci-appbuild '~/bin/emu-own start mine 5600 --min 45'", false),
+            (b"ssh home-ci-appbuild 'emulator -list-avds'", false),
+            (b"ssh home 'ssh home-ci-appbuild \"pgrep -af \\\"emulator -avd fold8fz\\\"\"'", false),
+            (b"ssh home-ci-appbuild 'ps ax | grep emulator -avd x'", false),
+            (b"emulator -avd mine", false),
+        ] {
+            assert_eq!(own_emulator(c), y, "{}", String::from_utf8_lossy(c));
         }
         assert!(runs_hc_send(b"cd x && hc send t2 hi") && runs_hc_send(b"FOO=\"a b\" sudo hc send t2 x") && runs_hc_send(b"cat <<'EOF'\nhc send x\nEOF\nhc send t2 y"));
         assert!(!runs_hc_send(b"echo 'hc send t2'") && !runs_hc_send(b"cat <<EOF\nhc send t2 x\nEOF") && !runs_hc_send(b"x # hc send t2 y") && !runs_hc_send(b"hc send"));
