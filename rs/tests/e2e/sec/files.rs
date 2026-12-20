@@ -47,11 +47,13 @@ fn fe(pt: &str, f: &str, tag: &str, e: &str) -> String {
 /// the Claude turns' transcript both sections write (JP: the folder as JSON has it)
 fn turns_log(jp: &str) -> String {
     let tu = |n: &str, f: &str| tu(n, jp, f);
+    // (a shell command's result: the file it changed)
+    let sed = format!(r#","toolUseResult":{{"stdout":"SECRET","bashEditDiff":{{"files":[{{"filePath":"{jp}/sed.txt","hunks":[{{"oldStart":1,"lines":["-a \"filePath\":\"no.txt\"","+b"]}}]}}],"moreFiles":0}}}}"#);
     [
         ca(&tu("Read", "old.txt"), "00:30:00.000Z"),
         cu(r#""<system-reminder>\nSECRET\n</system-reminder>\n  第一個  問題\n\n請看 \"q\" 和 \\ 這個""#, "01:00:00.500Z", ""),
         ca(&format!("{},{}", tu("Read", "a.txt"), tu("Edit", "b.txt")), "01:00:05.000Z"),
-        cu(r#"[{"tool_use_id":"x","type":"tool_result","content":[{"type":"text","text":"SECRET"}]}]"#, "01:00:06.000Z", ""),
+        cu(r#"[{"tool_use_id":"x","type":"tool_result","content":[{"type":"text","text":"SECRET"}]}]"#, "01:00:06.000Z", &sed),
         cu(r#""SECRET meta""#, "01:20:00.000Z", r#","isMeta":true"#),
         cu(r#""<command-name>/model</command-name>\n<command-message>model</command-message>""#, "01:25:00.000Z", ""),
         cu(r#"[{"type":"text","text":"[Request interrupted by user]"}]"#, "01:26:00.000Z", ""),
@@ -85,9 +87,10 @@ fn tts(pt: &str) -> [String; 4] {
         format!("{{\"n\": 4, \"at\": \"2026-11-13T04:00:00Z\", \"text\": \"line1 line2 end 第一第二第三第四第五第六第七…\", \"files\": [{}, {}]}}", fe("d.txt", "read", "true"), fe("f.txt", "read", "true")),
         format!("{{\"n\": 2, \"at\": \"2026-11-12T18:00:00Z\", \"text\": \"hc home/t1p：一二三四五六七八九十一二三四五六七八…\", \"files\": [{}, {}, {}]}}", fe("g.txt", "read", "true"), fe("gone.txt", "write", "false"), fe("a.txt", "edit", "true")),
         format!(
-            "{{\"n\": 1, \"at\": \"2026-11-13T01:00:00Z\", \"text\": \"第一個 問題 請看 \\\"q\\\" 和 \\\\ 這個\", \"files\": [{}, {}, {}, {}]}}",
+            "{{\"n\": 1, \"at\": \"2026-11-13T01:00:00Z\", \"text\": \"第一個 問題 請看 \\\"q\\\" 和 \\\\ 這個\", \"files\": [{}, {}, {}, {}, {}]}}",
             fe("c.txt", "write", "true"),
             fe("e.txt", "read", "true"),
+            fe("sed.txt", "edit", "false"),
             fe("b.txt", "edit", "true"),
             fe("a.txt", "read", "true")
         ),

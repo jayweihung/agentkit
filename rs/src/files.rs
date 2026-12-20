@@ -449,6 +449,20 @@ impl Scan<'_> {
         if api {
             return;
         }
+        // (#822) a shell command's result: the files Claude Code saw it change
+        let bash = b"\"bashEditDiff\":{\"files\":[";
+        if has(l, b"\"type\":\"user\"") && has(l, b"\"toolUseResult\":{") {
+            if let Some(k) = idx(l, bash) {
+                self.set_t(l);
+                for (_, f) in jblocks(&l[k + bash.len() - 1..]) {
+                    let p = unesc(field(&f, b"filePath"));
+                    if !p.is_empty() {
+                        let (t, tn) = (self.t.clone(), self.tno());
+                        self.row(&t, &[&tn, b"edit", &p]);
+                    }
+                }
+            }
+        }
         let pre = b"\"message\":{\"role\":\"user\",\"content\":";
         if self.main && has(l, b"\"type\":\"user\"") && !has(l, b"\"isMeta\":true") && !has(l, b"\"isCompactSummary\":true") {
             if let Some(k) = idx(l, pre) {
