@@ -584,7 +584,8 @@ fn said_kind(m: &[u8], ids: &[B]) -> Option<bool> {
         for st in s(ln).split(['。', '！', '？', '；']) {
             // (the word before the cue: 「按了之後會上線」 still asks now)
             // (#492 12/19: 「副作用你要知道」 tells him, asks nothing)
-            let st = ["沒有要你", "不需要你", "不要你", "你要知道", "你要注意"].iter().fold(st.to_string(), |x, t| x.replace(t, ""));
+            // (#839: the rule's own last line 「沒有在等你，在等 CI 跑完」 says he is not asked)
+            let st = ["沒有在等你", "沒在等你", "沒有等你", "不用等你", "沒有要你", "不需要你", "不要你", "你要知道", "你要注意"].iter().fold(st.to_string(), |x, t| x.replace(t, ""));
             let st = st.as_bytes();
             // (#492 12/19) a sentence saying 「在找我的」: that thing is a question already (maybe another tab's), as this hook asks
             if has(st, "在找我的").is_some() {
@@ -850,6 +851,11 @@ mod t {
         assert_eq!(said_kind("清單只能用審過的安裝腳本改，並由你按指紋同意。\n這件不用你處理。".as_bytes(), &ids), None);
         assert_eq!(said_kind("root 要不要開第二格，主管定為排在最後，到時把利弊寫給你決定。".as_bytes(), &ids), None);
         assert_eq!(said_kind("做完了，沒有要你做的事，也不需要你按什麼。".as_bytes(), &ids), None);
+        // (#839: keep-going's last line, both ways)
+        assert_eq!(said_kind("做完了。\n\n沒有在等你，在等 CI 跑完。".as_bytes(), &ids), None);
+        assert_eq!(said_kind("在等 CI。沒在等你。".as_bytes(), &ids), None);
+        assert_eq!(said_kind("在等你：新版要不要上線，在「找我的」那題按。".as_bytes(), &ids), Some(false));
+        assert_eq!(said_kind("沒有在等你做 A，B 在等你按。".as_bytes(), &ids), Some(false));
         assert_eq!(said_kind("A 不用你處理。\nB 要你決定。".as_bytes(), &ids), Some(false));
         assert_eq!(said_kind("請你按通過，按了之後會上線。".as_bytes(), &ids), Some(false));
         assert_eq!(said_kind("有一個副作用你要知道：分類 #644 做完才恢復。".as_bytes(), &ids), None);
