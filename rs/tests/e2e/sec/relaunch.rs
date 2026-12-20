@@ -516,7 +516,7 @@ fn run_unix(t: &mut Ctx) {
     let gk = |s: &str| get(s, other.id(), "kit-rs", "/x").replace("\"keep\"", "\"argv\": [\"kit\", \"open\"], \"keep\"");
     let mut rl = String::new();
     let mut lp = std::collections::HashMap::new();
-    for n in ["l1", "l2", "l3", "l4"] {
+    for n in ["l1", "l2", "l3", "l4", "l5", "l6"] {
         let c = match n {
             "l1" => sp(&format!("sh -c 'sleep 120; : ci-heavy run {mark}' & wait")),
             "l2" => sp(&format!("sh -c 'sleep 120; : install-hold swap {mark}' & wait")),
@@ -543,8 +543,18 @@ fn run_unix(t: &mut Ctx) {
     t.w(hs.join("esc-read-l1"), lim);
     t.w(hs.join("cc-read-l3"), lim);
     t.w(&conf.join("relaunch/l1"), format!("{}\t1\tClaude 換到第 2 份 token\t{}\t{}\tfail\tx\t\n", lp["l1"], now0 + 8100 - 600, lp["l1"]));
+    // l5, l6: each restarted 40 s ago; l5 hit the limit since, l6's hit was before it (the restart did not move it)
+    for (n, cut) in [("l5", 10), ("l6", 100)] {
+        t.w(&conf.join(format!("relaunch/{n}")), format!("1\t1\tx\t{}\t1\tok\t\t\n", now0 + 8100 - 40));
+        t.w(&conf.join(format!("relaunch/.cut-{n}")), format!("1\t{}\t0\t0\n", now0 + 8100 - cut));
+    }
     t.w(&conf.join("relaunch.tsv"), &rl);
     let (_, l21) = patrol(t, 8100);
+    t.check(
+        "relaunch: restarted a moment ago, then at the limit: moved at once; one a restart did not move waits 5 minutes (#809)",
+        exits(&l21, "l5") == 1 && exits(&l21, "l6") == 0 && st(t, "l6").contains("5 分鐘後再試"),
+        &[&l21, &st(t, "l5"), &st(t, "l6")],
+    );
     let keys = |l: &str, n: &str, k: &str| l.lines().filter(|x| *x == format!("keys {n} {k}")).count();
     let (s1, s2, cut1) = (st(t, "l1"), st(t, "l2"), t.read(conf.join("relaunch/.cut-l1")));
     t.check(

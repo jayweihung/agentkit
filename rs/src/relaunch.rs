@@ -730,7 +730,7 @@ fn patrol_one(sh: &Sh) {
         if mv {
             unmenu(sh, &a);
         }
-        let urgent = asked_now(sh, &a, &pid) || (mv && now - st.at >= RETRY);
+        let urgent = asked_now(sh, &a, &pid) || (mv && again(sh, &a, &st, now));
         let why = if st.res == b"fail" && st.tpid == pid && !urgent {
             Some("上次重開失敗：不自己再試，等人看")
         } else if !urgent && st.at > 0 && now - st.at < HOUR && st.res != b"doing" {
@@ -924,12 +924,19 @@ pub fn run_main(a: &[B]) -> i32 {
     0
 }
 
+/// a tab to be moved to another token may be restarted again: 5 minutes after the last restart, or at once when it was cut
+/// after that one (#809 12/20: home/t40, restarted 43 s before it hit the limit, waited 4 minutes more): a limit of the
+/// program it brought up, not a restart that did not move it
+fn again(sh: &Sh, a: &[u8], st: &St, now: i64) -> bool {
+    now - st.at >= RETRY || cut_get(sh, a).is_some_and(|c| c.1 > st.at)
+}
+
 fn run(sh: &Sh, a: &[u8]) {
     let now = sh.now();
     let Some([_, tool, what, pid]) = rows(sh).into_iter().find(|r| r[0] == a) else { return };
     let mut st = load(sh, a);
     let urgent = asked_now(sh, a, &pid);
-    let urgent = urgent || (moves(sh, a, &what) && now - st.at >= RETRY);
+    let urgent = urgent || (moves(sh, a, &what) && again(sh, a, &st, now));
     if !mine(sh, a, &tool, &what) || st.pid != pid || (!urgent && ((st.res == b"fail" && st.tpid == pid) || (st.at > 0 && now - st.at < HOUR && st.res != b"doing"))) {
         return;
     }
