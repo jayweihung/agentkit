@@ -8,7 +8,7 @@ use std::process::{Child, Command, Stdio};
 
 // an hc that logs each call and answers get / read from $HS/get-<tab>, read-<tab>; `keys <tab> / e x i t enter` (#780: typed, not sent) puts exit-get-, exit-read-
 // in their place (the agent quit: its shell back), `send --force <tab> …` res-get- (the line typed: Claude up again); once
-// the pid in dies-<tab> is gone, get puts dget-, dread- in their place (the agent ended by kit, not by /exit)
+// exit-tsv-<tab> becomes its tab.tsv then (kit open noting the new Claude); the pid in dies-<tab> is gone, get puts dget-, dread- in their place (the agent ended by kit, not by /exit)
 const HC: &str = r##"#!/bin/sh
 printf '%s\n' "$*" >> "$HCLOG"
 [ "$1" = send ] && [ -n "$HC_SCOPE" ] && printf 'scoped %s\n' "$*" >> "$HCLOG"
@@ -21,7 +21,7 @@ case "$1" in
     read) [ -f "$HS/read-$2" ] && cat "$HS/read-$2";;
     send) [ "$2" = --force ] && mvp res-get get "$3"
         echo '{"queued":true}';;
-    keys) if [ "$3 $4 $5 $6 $7 $8" = "/ e x i t enter" ]; then mvp exit-get get "$2"; mvp exit-read read "$2"; case "$2" in *fx*) exit 1;; esac; fi;;
+    keys) if [ "$3 $4 $5 $6 $7 $8" = "/ e x i t enter" ]; then mvp exit-get get "$2"; mvp exit-read read "$2"; [ -f "$HS/exit-tsv-$2" ] && mv "$HS/exit-tsv-$2" "$AGENTKIT_CONFIG/tabs/$2/tab.tsv"; case "$2" in *fx*) exit 1;; esac; fi;;
 esac
 exit 0
 "##;
@@ -435,7 +435,9 @@ fn run_unix(t: &mut Ctx) {
     let w = t.read(&wp).trim().parse::<u32>().unwrap();
     t.w(&conf.join("tabs/lw1/tab.tsv"), format!("tool\tclaude\ndir\t/nonexistent/lw1\nsession\t{}\npid\t{w}\n", sid("r1")));
     t.w(&conf.join(format!("ctx/claude-{w}.json")), format!("{{\"session\": \"{}\", \"cwd\": \"/nonexistent/lw1\"}}", sid("r1")));
-    t.w(hs.join("get-lw1"), get("error", w, "claude", "/x"));
+    // (#801) hc's program in front is not always Claude (kit open waiting for it): that one is never the one ended
+    let mut front = sp("exec sleep 120");
+    t.w(hs.join("get-lw1"), get("error", front.id(), "claude", "/x"));
     t.w(hs.join("read-lw1"), "⏺ 好了\n  ⎿  You've hit your weekly limit · resets Dec 23 at 2pm (Asia/Taipei)\n\n❯ /exit\n────────\n❯ \n────────\n");
     t.w(hs.join("dies-lw1"), w.to_string());
     t.w(hs.join("dget-lw1"), get("idle", w, "zsh", "/x"));
@@ -444,9 +446,27 @@ fn run_unix(t: &mut Ctx) {
     t.w(&conf.join("relaunch.tsv"), format!("lw1\tclaude\tClaude 換到第 1 份 token\t{w}\n"));
     let (_, l18) = patrol(t, 7700);
     t.check(
-        "relaunch: a Claude at its limit still there 30 s after /exit: its process ended once, the conversation typed back with no resume line on the screen (#601)",
-        exits(&l18, "lw1") == 1 && !hs.join("dies-lw1").exists() && typed(&l18, "lw1") == 1 && st(t, "lw1").split('\t').nth(5) == Some("ok"),
+        "relaunch: a Claude at its limit still there 30 s after /exit: its process ended once, not the one in front, the conversation typed back with no resume line on the screen (#601, #801)",
+        front.try_wait().is_ok_and(|x| x.is_none()) && exits(&l18, "lw1") == 1 && !hs.join("dies-lw1").exists() && typed(&l18, "lw1") == 1 && st(t, "lw1").split('\t').nth(5) == Some("ok"),
         &[&l18, &st(t, "lw1")],
+    );
+    // (#801) a tab kit open runs in itself: /exit, and kit open (the same program in front all along) starts Claude again and
+    // notes its pid: back, the try ok, nothing typed
+    let (c, back) = (sp("exec sleep 120"), sp("exec sleep 120"));
+    let (p, np) = (c.id(), back.id());
+    let tsv = |p: u32| format!("tool\tclaude\ndir\t/nonexistent/k1\nsession\t{}\nwaits\t1\npid\t{p}\n", sid("r1"));
+    t.w(&conf.join("tabs/k1/tab.tsv"), tsv(p));
+    t.w(hs.join("exit-tsv-k1"), tsv(np));
+    t.w(&conf.join(format!("ctx/claude-{p}.json")), format!("{{\"session\": \"{}\", \"cwd\": \"/nonexistent/k1\"}}", sid("r1")));
+    t.w(hs.join("get-k1"), get("idle", front.id(), "kit-rs", "/x").replace("\"keep\"", "\"argv\": [\"kit\", \"open\"], \"keep\""));
+    t.w(hs.join("read-k1"), IDLE);
+    t.w(&conf.join("relaunch.tsv"), format!("k1\tclaude\tClaude 換到第 1 份 token\t{p}\n"));
+    let (_, l18k) = patrol(t, 7750);
+    more.extend([front, c, back]);
+    t.check(
+        "relaunch: a tab kit open runs in itself (the program in front stays kit open): its new Claude noted in tab.tsv is it back, the try ok, nothing typed (#801)",
+        exits(&l18k, "k1") == 1 && typed(&l18k, "k1") == 0 && st(t, "k1").split('\t').nth(5) == Some("ok"),
+        &[&l18k, &st(t, "k1")],
     );
     // (#492) a Claude that ended on its own (crash, OOM), its tab at the shell, no try of the patrol's on it: typed back once
     // (f1); one left with /exit (f2): not; the next patrol, f1 at its shell again with the same conversation: not again

@@ -168,7 +168,7 @@ pub fn run(t: &mut Ctx) {
     let c = new_id(t, &["do 卡"]);
     t.kit(&["task", "take", &c]);
     let chk = format!("test -f '{}' || {{ echo 還沒有 flag 檔; exit 1; }}", flag.display());
-    t.kit(&["pending", "add", "--by-hand", "t", "要你做：建 flag", "--id", "do198", "--keep", "--task", &c, "--step", "到終端機貼上", "--copy", "sudo touch flag", "--note", "建一個空檔", "--step", "看說明", "--open", "https://example.com/do.html", "--check", &chk, "--check-what", "flag 檔在不在"]);
+    t.kit(&["pending", "add", "--by-hand", "rootd 壞了", "要你做：建 flag", "--id", "do198", "--keep", "--task", &c, "--step", "到終端機貼上", "--copy", "sudo touch flag", "--note", "建一個空檔", "--step", "看說明", "--open", "https://example.com/do.html", "--check", &chk, "--check-what", "flag 檔在不在"]);
     t.kit(&["pending", "add", "--no-task", "t", "請你看一下", "--id", "do198b", "--keep"]);
     t.kit(&["pending", "add", "--no-task", "t", "選一個", "--id", "do198c", "--keep", "--choice", "A", "--choice", "B"]);
     let mut out = Vec::new();
