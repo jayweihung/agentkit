@@ -321,6 +321,7 @@ impl Ctx {
             self.env("LOCALAPPDATA", h.join("AppData").join("Local"));
         }
         self.env("HOME", &h);
+        self.env("KIT_DISK_LOW_PCT", "0"); // (#785: the patrol's disk upkeep judges the machine's disk, not the test's)
         self.home = h;
     }
     pub fn env(&mut self, name: &str, val: impl AsRef<OsStr>) {

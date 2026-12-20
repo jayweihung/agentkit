@@ -717,6 +717,7 @@ pub fn patrol_main(args: &[B]) -> i32 {
                 let _ = std::process::Command::new(k).args(["task", "new"]).arg(p(&m)).args(["--channel", "security", "--to", "security"]).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status();
             }
         }
+        disk_upkeep(&sh);
     }
     // (#492 action 20) --here: only this machine's own upkeep (above), for a timer on a machine whose cards are elsewhere: the
     // cards' patrol stays the card machine's, not run again from each machine
@@ -1076,6 +1077,98 @@ fn dir_gone(tabs: &std::path::Path, alive: impl Fn(&[u8]) -> bool) -> Vec<(B, B)
         }
     }
     v
+}
+
+/// (#785) the disk HOME is on, from `df -Pk`: (available KiB, size KiB)
+fn df_parse(o: &[u8]) -> Option<(u64, u64)> {
+    let l = lines(o).nth(1)?;
+    let f: Vec<&[u8]> = l.split(|c| c.is_ascii_whitespace()).filter(|x| !x.is_empty()).collect();
+    let n = |i: usize| std::str::from_utf8(f.get(i)?).ok()?.parse::<u64>().ok();
+    Some((n(3)?, n(1)?))
+}
+
+/// (#785) cargo's target folders (a CACHEDIR.TAG of cargo's) under DIR, DEPTH levels down, not inside one found nor in a
+/// hidden folder (.ci: CI's own builds) or node_modules, with nothing built in them since BEFORE (the newest of the folder,
+/// its folders and their deps)
+fn stale_targets(dir: &std::path::Path, depth: usize, before: std::time::SystemTime, out: &mut Vec<PathBuf>) {
+    let Ok(rd) = std::fs::read_dir(dir) else { return };
+    for e in rd.flatten() {
+        let n = e.file_name();
+        let nb = n.as_encoded_bytes();
+        if nb.starts_with(b".") || nb == b"node_modules" || !e.file_type().is_ok_and(|t| t.is_dir()) {
+            continue;
+        }
+        let d = e.path();
+        if std::fs::read(d.join("CACHEDIR.TAG")).is_ok_and(|t| t.windows(5).any(|w| w == b"cargo")) {
+            let mt = |x: &std::path::Path| std::fs::metadata(x).and_then(|m| m.modified()).ok();
+            let mut newest = mt(&d);
+            for c in std::fs::read_dir(&d).into_iter().flatten().flatten().map(|c| c.path()).filter(|c| c.is_dir()) {
+                let deeper: Vec<PathBuf> = std::fs::read_dir(&c).into_iter().flatten().flatten().map(|x| x.path()).filter(|x| x.is_dir()).collect();
+                for x in [c.clone(), c.join("deps")].into_iter().chain(deeper.iter().flat_map(|x| [x.clone(), x.join("deps")])) {
+                    newest = newest.max(mt(&x));
+                }
+            }
+            if newest.is_some_and(|t| t < before) {
+                out.push(d);
+            }
+        } else if depth > 1 {
+            stale_targets(&d, depth - 1, before, out);
+        }
+    }
+}
+
+/// (#785, the Mac's disk at 100% 12/20: a root install failed on it) this machine's disk under KIT_DISK_LOW_PCT (10) free:
+/// the cargo target folders under ~/src, ~/agents, ~/.cache and ~/*-dev not built in KIT_DISK_STALE_DAYS (3) go (they are
+/// built again when needed); a card for the kit agent once a day saying what went and what is left. 0: off. Unix (Windows: kit.ps1)
+fn disk_upkeep(sh: &Sh) {
+    let home = PathBuf::from(std::env::var_os("HOME").unwrap_or_default());
+    let df = || crate::sh::cmd_out("df", &["-Pk", &home.to_string_lossy()]).and_then(|o| df_parse(&o));
+    let pct = num_env("KIT_DISK_LOW_PCT", 10).min(90);
+    if pct <= 0 {
+        return; // (the tests: their machine's disk is not theirs to judge)
+    }
+    let pct = pct as u64;
+    let Some((a0, size)) = df() else { return };
+    if size == 0 || a0 * 100 >= size * pct {
+        return;
+    }
+    let days = num_env("KIT_DISK_STALE_DAYS", 3).max(1) as u64;
+    let before = std::time::SystemTime::now() - std::time::Duration::from_secs(days * 86400);
+    let mut roots = vec![home.join("src"), home.join("agents"), home.join(".cache")];
+    roots.extend(std::fs::read_dir(&home).into_iter().flatten().flatten().map(|e| e.path()).filter(|x| x.file_name().is_some_and(|n| n.as_encoded_bytes().ends_with(b"-dev"))));
+    let mut ts = Vec::new();
+    for r in &roots {
+        stale_targets(r, 3, before, &mut ts);
+    }
+    let gone: Vec<B> = ts.iter().filter(|t| std::fs::remove_dir_all(t).is_ok()).map(|t| t.strip_prefix(&home).unwrap_or(t).to_string_lossy().as_bytes().to_vec()).collect();
+    let (a1, _) = df().unwrap_or((a0, size));
+    let gb = |k: u64| format!("{:.0} GB", k as f64 / 1048576.0);
+    let left = format!("{}%（{}）", a1 * 100 / size, gb(a1));
+    let mut m = bb!("這台磁碟剩不到 ", pct.to_string(), "%（", gb(a0), "）：");
+    if gone.is_empty() {
+        m.extend_from_slice(format!("沒有 {days} 天沒編的 cargo target 可清").as_bytes());
+    } else {
+        m.extend_from_slice(format!("清了 {} 個 {days} 天沒編的 cargo target（要用時會再編）：", gone.len()).as_bytes());
+        m.extend_from_slice(&gone.iter().take(10).cloned().collect::<Vec<B>>().join("、".as_bytes()));
+        if gone.len() > 10 {
+            m.extend_from_slice(" 等".as_bytes());
+        }
+    }
+    m.extend_from_slice(format!("；現在剩 {left}").as_bytes());
+    if a1 * 100 < size * pct {
+        m.extend_from_slice("。還是不夠：看別的大東西（舊 worktree、快取、下載），能重建的清掉".as_bytes());
+    }
+    eprintln!("{}", String::from_utf8_lossy(&m));
+    let said = sh.conf.join("notes/disk-low");
+    let day = (sh.now() / 86400).to_string();
+    if std::fs::read(&said).is_ok_and(|d| d == day.as_bytes()) {
+        return;
+    }
+    if let Ok(k) = std::env::current_exe() {
+        if std::process::Command::new(k).args(["task", "new"]).arg(p(&m)).args(["--channel", "herdr", "--to", "herdr-kit-architecture"]).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status().is_ok_and(|x| x.success()) {
+            let _ = std::fs::write(&said, day);
+        }
+    }
 }
 
 /// (#492 action 115) [(layout file, mod)]: each mod a layout in <Herdr home>/layouts names (a block's content.mod, its name
@@ -2804,6 +2897,33 @@ mod t {
         std::fs::write(d.join("layouts/b.json"), r#"{"id":"root","content":{"mod":"kit"}}"#).unwrap();
         std::fs::write(d.join("layouts/c.json.bak"), r#"{"content":{"mod":"gone"}}"#).unwrap();
         assert_eq!(super::layout_mods_missing(&d), vec![(b"a.json".to_vec(), b"trend".to_vec())]);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn disk_folders_to_clear() {
+        // (#785) df -Pk: the available and the size; cargo's targets not built since then, not .ci's, not a folder of the
+        // same name without cargo's tag, not one built since
+        let o = b"Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/disk3s5 482797652 427874248 1048576 100% /System/Volumes/Data\n";
+        assert_eq!(super::df_parse(o), Some((1048576, 482797652)));
+        assert_eq!(super::df_parse(b"Filesystem 1024-blocks\n"), None);
+        let d = std::env::temp_dir().join(format!("kit-disk-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let tag = b"Signature: 8a477f597d28d172789f06886806bc55\n# This file is a cache directory tag created by cargo.\n";
+        for t in ["a/target", "b-wt/x/target", ".ci/c/target", "e/target"] {
+            std::fs::create_dir_all(d.join(t).join("debug/deps")).unwrap();
+            std::fs::write(d.join(t).join("CACHEDIR.TAG"), tag).unwrap();
+        }
+        std::fs::create_dir_all(d.join("f/target/debug")).unwrap();
+        std::fs::write(d.join("f/target/CACHEDIR.TAG"), b"Signature: 8a477f597d28d172789f06886806bc55\n").unwrap();
+        let later = std::time::SystemTime::now() + std::time::Duration::from_secs(60);
+        let mut v = Vec::new();
+        super::stale_targets(&d, 3, later, &mut v);
+        v.sort();
+        assert_eq!(v, vec![d.join("a/target"), d.join("b-wt/x/target"), d.join("e/target")]);
+        let mut v = Vec::new();
+        super::stale_targets(&d, 3, std::time::SystemTime::now() - std::time::Duration::from_secs(3600), &mut v);
+        assert!(v.is_empty());
         let _ = std::fs::remove_dir_all(&d);
     }
 
