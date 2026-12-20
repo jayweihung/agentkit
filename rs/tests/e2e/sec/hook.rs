@@ -170,6 +170,33 @@ pub fn run(t: &mut Ctx) {
     let (l, tmp) = (lines(&o), tmp_of(&o));
     t.check("run with a bare built-in beside WebFetch(domain:x): no dontAsk", l.windows(2).any(|w| w == ["--tools", "Read,WebFetch"]) && !l.contains(&"dontAsk"), &[&o]);
     let _ = std::fs::remove_dir_all(&tmp);
+    // (#831) MCP tools listed beside a bare built-in: no dontAsk, so Claude asks kit before each tool of that server; a server with
+    // none listed is left alone
+    t.check("run with no MCP tool in tools.only: no hook for the server's tools", !o.has("mcp-only-hook"), &[&o]);
+    t.w(&af, a0.replace("only: [Read, Grep, Glob]", "only: [Read, mcp__gerrit__get_change, mcp__gerrit__list_*]"));
+    let o = t.kit(&["run", "gerrit"]);
+    let (l, tmp) = (lines(&o), tmp_of(&o));
+    let st = l.iter().skip_while(|x| **x != "--settings").nth(1).copied().unwrap_or("");
+    let sf = t.dir().join("only-settings.json");
+    t.w(&sf, st);
+    t.check(
+        "run with MCP tools beside a built-in: a PreToolUse hook on that server's tools, with the list",
+        !l.contains(&"dontAsk")
+            && jget(&sf, "permissions.deny").is_some()
+            && st.contains("\"hooks\":{\"PreToolUse\":[{\"matcher\":\"mcp__gerrit__.*\",\"hooks\":[{\"type\":\"command\",\"command\":")
+            && st.contains(if t.win() { " mcp-only-hook mcp__gerrit__get_change mcp__gerrit__list_*\"" } else { " mcp-only-hook mcp__gerrit__get_change mcp__gerrit__list_* || exit 2\"" }),
+        &[&o],
+    );
+    let _ = std::fs::remove_dir_all(&tmp);
+    let ask = |name: &str| t.kit_in(name, &["mcp-only-hook", "mcp__gerrit__get_change", "mcp__gerrit__list_*"]);
+    for ok in ["get_change", "list_files", "authenticate", "complete_authentication"] {
+        let o = ask(&format!("{{\"tool_name\":\"mcp__gerrit__{ok}\",\"tool_input\":{{}}}}"));
+        t.check(&format!("mcp-only-hook lets {ok} through"), o.rc == 0 && o.text().is_empty(), &[&o]);
+    }
+    for (what, j) in [("a tool the server added", "{\"tool_name\":\"mcp__gerrit__get_change_all\"}"), ("no tool name", "{\"tool_input\":{}}"), ("not JSON", "x"), ("nothing", "")] {
+        let o = ask(j);
+        t.check(&format!("mcp-only-hook denies {what}"), o.rc == 0 && o.has("\"permissionDecision\": \"deny\"") && o.has("tools.only 沒有"), &[&o]);
+    }
     // (t10v on 937389d4) any other ( ): refused by kit run and kit check, not run in dontAsk
     for bad in ["Bash(*)", "Bash(git status:*)", "Read(//**)", "WebFetch(domain:*)", "WebFetch(domain:a.com,b.com)"] {
         t.w(&af, a0.replace("only: [Read, Grep, Glob]", &format!("only: [mcp__gerrit__get_change, \"{bad}\"]")));

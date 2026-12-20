@@ -5,6 +5,7 @@
 **每台跑 agent 的電腦或主機都要更新**（例如連到的 Linux），不然那台的 agent 用不到新功能。
 
 ## 下一版
+- **角色的白名單有 `WebFetch` 這類內建工具時，MCP 伺服器新加的工具也擋得到（#831）**：以前只有清單全是 MCP 工具時 kit 才擋沒列的（#641），混了內建工具就要在 `tools.deny` 一支一支補，伺服器加了新工具就漏。現在 `kit run`／`kit open` 給 Claude 一個 hook：`tools.only` 有列到的伺服器，只有列的工具（和它的登入）能用，其他直接拒絕。清單裡一個工具都沒列的伺服器照舊。已經開著的格重開後才有；Codex 沒有這道。
 - **Windows 的 Claude 在 Git Bash 裡跑 `kit note`，不再說「找不到上面的 agent」（#822）**：Claude 用 `eval '…' && pwd` 跑指令，Git Bash 多開的那層 shell 已經結束，kit 往上找就斷了。現在 Git Bash 的 kit 把最外層的 shell 告訴 kit-rs；`kit pending add` 記是誰問的也一樣。
 - **Windows 上 Herdr 的標題列看得到 Claude 寫的進度了（#822）**：那裡一格的程式是開 kit 的 `cmd.exe`，Claude 在它下面，`kit note --pid` 只看那一個程式，就當成沒寫。現在往下找三層，跟 `kit context` 一樣。
 - **沒有終端機的格也能記下在等什麼（#492）**：kit-task 多一個 `wait` 工具（`kit task act N A --wait …`）：派給自己、還沒做完的行動，可以等一個時間（`time:`）或別的行動做完（`act:`），到了 kit 叫醒它。以前這種格只能說在等誰，卡上和標題列都當成「停著，還沒做」。角色有列 `tools.only` 的，要加 `mcp__kit-task__wait` 才用得到。

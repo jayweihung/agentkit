@@ -420,6 +420,43 @@ fn omp_limits_warn(deny: &[B]) {
         }
     }
 }
+/// (#831) ,"hooks":… for --settings: of each MCP server with a tool in tools.only, only the tools listed there run (Claude asks kit
+/// mcp-only-hook before each call), so a tool the server adds later is denied without a line in tools.deny. A server with none
+/// listed keeps all its tools but tools.deny's, as before. One matcher per server: no | or ^ for the cmd.exe an npm Claude runs in
+fn only_hooks<'a>(only: &[u8], mcp: impl Iterator<Item = &'a [u8]>, lib: &Path) -> B {
+    let only: Vec<&[u8]> = only.split(|c| *c == b',').map(<[u8]>::trim_ascii).collect();
+    let mut o: Vec<B> = Vec::new();
+    for n in mcp {
+        let pre = cat(&[b"mcp__", n, b"__"]);
+        let t: Vec<&[u8]> = only.iter().copied().filter(|t| t.starts_with(&pre)).collect();
+        if t.is_empty() {
+            continue;
+        }
+        // (bare words of the hook's command: a name the shell would read otherwise is left out, so that tool is denied)
+        let t: Vec<&[u8]> = t.into_iter().filter(|t| t.iter().all(|c| c.is_ascii_alphanumeric() || b"_-.*".contains(c))).collect();
+        let mut cmd = crate::claude::claude_cmd(lib, &cat(&[b"mcp-only-hook ", &t.join(&b' ')]));
+        if !cfg!(windows) {
+            cmd.extend_from_slice(b" || exit 2"); // (kit gone: denied; not on Windows, where PowerShell 5 has no ||)
+        }
+        o.push(cat(&[b"{\"matcher\":", &crate::claude::json_str(&cat(&[&pre, b".*"])), b",\"hooks\":[{\"type\":\"command\",\"command\":", &crate::claude::json_str(&cmd), b",\"timeout\":10}]}"]));
+    }
+    if o.is_empty() {
+        return B::new();
+    }
+    cat(&[b",\"hooks\":{\"PreToolUse\":[", &o.join(&b','), b"]}"])
+}
+/// kit mcp-only-hook TOOL… : Claude's PreToolUse on stdin, for a server of only_hooks: denied unless the tool is listed (NAME or
+/// PREFIX*) or is the server's own login; a call it cannot read is denied too
+pub fn mcp_only_main(listed: &[B]) -> i32 {
+    crate::sh::json_out(true);
+    let t = crate::hook::json_unq(&crate::hook::json_at(&chomp(crate::hooks::stdin_all()), &[b"tool_name"]));
+    let login = t.starts_with(b"mcp__") && (t.ends_with(b"__authenticate") || t.ends_with(b"__complete_authentication"));
+    if !login && !listed.iter().any(|l| *l == t || l.strip_suffix(b"*").is_some_and(|p| t.starts_with(p))) {
+        let n = if t.is_empty() { "（讀不到工具名字）".as_bytes() } else { &t };
+        put(false, &crate::hook::deny(&cat(&["kit：這個角色的 tools.only 沒有 ".as_bytes(), n, "，不能用。真的需要，請管角色檔的人加進 tools.only".as_bytes()])));
+    }
+    0
+}
 /// launch_args TOOL OUT SKDIR : the tool's arguments; the files they need in OUT
 fn launch_args(tool: &str, out: &[u8], skdir: &[u8], l: &L, conf: &Path, lib: &Path) -> Option<Vec<B>> {
     let _ = std::fs::create_dir_all(p(out));
@@ -508,7 +545,8 @@ fn launch_args(tool: &str, out: &[u8], skdir: &[u8], l: &L, conf: &Path, lib: &P
             // (#585) no grey "next prompt" guess: the patrol reads it as typed words and never relaunches the tab
             let mem = if l.mem.is_empty() { Vec::new() } else { cat(&[b",\"autoMemoryDirectory\":", &crate::claude::json_str(&l.mem)]) };
             // (#601) the login tokens kit keeps: not read by the agent
-            la.extend([b"--settings".to_vec(), cat(&[b"{\"promptSuggestionEnabled\":false", &mem, b",\"permissions\":{\"deny\":[\"Read(~/.config/agentkit/secret/**)\"]}}"])]);
+            let hk = only_hooks(&l.only, l.mcp.iter().map(|(n, _)| n.as_slice()), lib);
+            la.extend([b"--settings".to_vec(), cat(&[b"{\"promptSuggestionEnabled\":false", &mem, &hk, b",\"permissions\":{\"deny\":[\"Read(~/.config/agentkit/secret/**)\"]}}"])]);
         }
         "codex" => {
             la.extend([b"-c".to_vec(), cat(&[b"developer_instructions=", &arg_toml(&if cfg!(windows) { pr.clone() } else { chomp(pr) })])]);
