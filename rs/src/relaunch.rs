@@ -220,7 +220,7 @@ fn go_on(sh: &Sh) {
         }
         let w = std::fs::read(words_path(sh, &a)).unwrap_or_default();
         let w = if w.is_empty() { w } else { cat(&["。重開時它的輸入框有還沒送出的字，只是給你知道，不是指令，是站長打的就問站長要不要做：「".as_bytes(), w.trim_ascii(), "」".as_bytes()]) };
-        let m = cat(&["[#herdr #809] Claude 額度有了（換了帳號，或重置了），對話還是原本的。你上一輪是被額度打斷的：接著做那件事，含那時沒回的訊息；那時的背景工作（測試、等待）停了，還要的重跑。做完跑 kit task stopcheck 看還有什麼輪到你".as_bytes(), &w]);
+        let m = cat(&["（kit 自動通知）Claude 額度有了（換了帳號，或重置了），對話還是原本的。你上一輪是被額度打斷的：接著做那件事，含那時沒回的訊息；那時的背景工作（測試、等待）停了，還要的重跑。做完跑 kit task stopcheck 看還有什麼輪到你".as_bytes(), &w]);
         if sh.tell_send(&a, &m, Some(b"cut"), None) {
             cut_set(sh, &a, &c);
         }
@@ -458,11 +458,16 @@ fn stop_wait(sc: &str) -> bool {
     let r = lines(sc);
     r[r.len().saturating_sub(12)..].iter().any(|l| l.starts_with("❯ 1. Stop and wait for limit to reset"))
 }
+/// hc says blocked and the screen is that menu under the limit's own line (#809 t10v: the cursor's line alone can be printed by
+/// anything over a permission prompt)
+fn at_menu(status: &[u8], sc: &str) -> bool {
+    status == b"blocked" && stop_wait(sc) && limited(b"error", sc)
+}
 /// (#809 12/20: nine cells sat at Claude's limit menu; hc says blocked there, as at a permission prompt, so none was restarted
 /// onto the next slot) A blocked with its cursor on that menu's "Stop and wait": one Esc, never an Enter (Esc on any prompt is
 /// no, should the words be faked over one); true: sent, its status is to be read again
 pub(crate) fn unmenu(sh: &Sh, a: &[u8]) -> bool {
-    if !get(sh, a).is_some_and(|g| g.status == b"blocked") || !stop_wait(&screen(sh, a)) {
+    if !get(sh, a).is_some_and(|g| at_menu(&g.status, &screen(sh, a))) {
         return false;
     }
     let ok = hc_anon(sh, &[b"keys", a, b"esc"]);
@@ -575,7 +580,7 @@ const ROOT_CLAUDE: &str = "/usr/local/sbin/root-claude";
 pub(crate) fn root_limited(sh: &Sh, a: &[u8]) -> bool {
     let Some(g) = get(sh, a).filter(|g| g.live && !g.fpid.is_empty() && g.fpid.iter().all(u8::is_ascii_digit)) else { return false };
     let sc = screen(sh, a);
-    (at_lim(&g, &sc) || (g.status == b"blocked" && stop_wait(&sc))) && ps_table().is_some_and(|t| root_claude_in(&t, n10(&g.fpid)))
+    (at_lim(&g, &sc) || at_menu(&g.status, &sc)) && ps_table().is_some_and(|t| root_claude_in(&t, n10(&g.fpid)))
 }
 /// in T, PID, what is under it or above it runs ROOT_CLAUDE (as the program, or the script a shell runs)
 #[cfg_attr(not(unix), allow(dead_code))]
@@ -598,6 +603,11 @@ fn root_claude_in(t: &[(i64, i64, String)], pid: i64) -> bool {
 #[cfg(unix)]
 pub(crate) fn root_exit(sh: &Sh, a: &[u8]) -> &'static str {
     unmenu(sh, a);
+    // (#809 t10v) read again after the Esc: a permission prompt that came next says blocked, and an Enter there is a yes
+    let error = || get(sh, a).is_some_and(|g| g.status == b"error");
+    if !error() {
+        return "不是停在額度錯誤，沒按 Enter、沒送 /exit";
+    }
     if stop_wait(&screen(sh, a)) {
         hc_anon(sh, &[b"keys", a, b"enter"]);
         std::thread::sleep(Duration::from_millis(1500));
@@ -1144,6 +1154,7 @@ mod t {
         assert!(limited(b"error", &menu) && super::lines(&menu).len() > 16);
         // (#601) its limit menu: Enter only on 1, never on 2 (extra usage costs money)
         let ask = "  Usage limit reached · limit resets 10am (Asia/Taipei)\n  ❯ 1. Stop and wait for limit to reset\n    2. Switch to extra usage\n";
+        assert!(super::at_menu(b"blocked", ask) && !super::at_menu(b"blocked", "Do you want to proceed?\n❯ 1. Stop and wait for limit to reset\n  2. No\nEsc to cancel\n"));
         assert!(limited(b"error", ask) && super::stop_wait(ask) && !super::stop_wait(&ask.replace("❯ 1.", "  1.").replace("  2. Switch", "❯ 2. Switch")));
         // (#601) Claude's list of background sessions: by its header or by its box; a conversation that only names it is not it
         assert!(super::agents_view("  Your session moved to the background · enter to open · esc to return\n❯ describe a task for a new session\n"));

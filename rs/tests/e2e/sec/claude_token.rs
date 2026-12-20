@@ -504,6 +504,26 @@ pub fn run(t: &mut Ctx) {
         q1.rc == 0 && !s1.contains("t9") && q2.rc == 0 && q2.has("root-claude 用第 2 份接回") && c3.trim() == "2" && s3.lines().filter(|l| *l == "keys t9 / e x i t enter").count() == 1 && q3.rc == 0 && !q3.has("t9") && lg.contains("\tt9\t"),
         &[&q1, &s1, &q2, &q3, &s3, &c3, &lg],
     );
+    // (#809 t10v) blocked, root's: the menu's line printed over a permission prompt: no key; with a limit line printed too: one Esc
+    // (no), and still blocked after it: no Enter, no /exit
+    let blocked = r#"{"state": "live", "status": "blocked", "foreground": {"pid": 300, "name": "sudo"}}"#;
+    let mut fake = Vec::new();
+    for (get, lim) in [(blocked, ""), (blocked, "  ⎿  You've hit your weekly limit · resets Dec 23 at 2pm (Asia/Taipei)\n")] {
+        for f in ["claude-token/root-exit-t9", "claude-token/full-2"] {
+            let _ = std::fs::remove_file(conf.join(f));
+        }
+        t.w(fb.join("hc.send"), "");
+        t.w(fb.join("get"), get);
+        t.w(fb.join("screen"), format!("{lim}❯ 1. Stop and wait for limit to reset\n\n  Do you want to proceed?\n❯ 1. Yes\n  2. No\n\nEsc to cancel\n"));
+        let q = t.kit(&["claude-token", "hit", "--all"]);
+        fake.push((q, t.read(fb.join("hc.send"))));
+    }
+    let keys = |i: usize| fake[i].1.lines().filter(|l| l.starts_with("keys t9")).collect::<Vec<_>>().join("|");
+    t.check(
+        "claude-token hit --all: a limit menu's line printed over root's permission prompt: no key; a limit line printed too: one Esc, never an Enter or /exit while it is blocked (#809)",
+        keys(0).is_empty() && keys(1) == "keys t9 esc",
+        &[&fake[0].0, &fake[0].1, &fake[1].0, &fake[1].1],
+    );
     t.w(&cf, oc);
     for f in ["ps", "rows", "get", "screen", "hc.send"] {
         let _ = std::fs::remove_file(fb.join(f));

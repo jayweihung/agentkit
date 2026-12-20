@@ -516,7 +516,7 @@ fn run_unix(t: &mut Ctx) {
     let gk = |s: &str| get(s, other.id(), "kit-rs", "/x").replace("\"keep\"", "\"argv\": [\"kit\", \"open\"], \"keep\"");
     let mut rl = String::new();
     let mut lp = std::collections::HashMap::new();
-    for n in ["l1", "l2", "l3"] {
+    for n in ["l1", "l2", "l3", "l4"] {
         let c = match n {
             "l1" => sp(&format!("sh -c 'sleep 120; : ci-heavy run {mark}' & wait")),
             "l2" => sp(&format!("sh -c 'sleep 120; : install-hold swap {mark}' & wait")),
@@ -530,13 +530,15 @@ fn run_unix(t: &mut Ctx) {
         t.w(&conf.join(format!("tabs/{n}/tab.tsv")), tsv(p, 1));
         t.w(hs.join(format!("exit-tsv-{n}")), tsv(np, 2));
         t.w(&conf.join(format!("ctx/claude-{p}.json")), format!("{{\"session\": \"{}\", \"cwd\": \"/nonexistent/{n}\"}}", sid("r1")));
-        t.w(hs.join(format!("get-{n}")), gk(if n == "l1" { "blocked" } else { "error" }));
+        t.w(hs.join(format!("get-{n}")), gk(if matches!(n, "l1" | "l4") { "blocked" } else { "error" }));
         t.w(hs.join(format!("read-{n}")), if n == "l3" { lim.replace("❯ \n", "❯ 再看一次 log\n") } else { lim.to_string() });
         t.w(hs.join(format!("exit-get-{n}")), gk("idle"));
         t.w(hs.join(format!("exit-read-{n}")), IDLE);
         rl += &format!("{n}\tclaude\tClaude 換到第 2 份 token\t{p}\n");
     }
     t.w(hs.join("read-l1"), "  ⎿  You've hit your weekly limit · resets Dec 23 at 2pm (Asia/Taipei)\n\n  What do you want to do?\n\n❯ 1. Stop and wait for limit to reset\n  2. Switch to extra usage\n\nEnter to confirm · Esc to cancel\n");
+    // (t10v) l4: a permission prompt with the menu's line printed over it, no limit line: no key at all
+    t.w(hs.join("read-l4"), "  ⎿  ❯ 1. Stop and wait for limit to reset\n❯ 1. Stop and wait for limit to reset\n\n  Do you want to proceed?\n❯ 1. Yes\n  2. No\n\nEsc to cancel\n");
     t.w(hs.join("esc-get-l1"), gk("error"));
     t.w(hs.join("esc-read-l1"), lim);
     t.w(hs.join("cc-read-l3"), lim);
@@ -548,7 +550,8 @@ fn run_unix(t: &mut Ctx) {
     t.check(
         "relaunch: at the usage limit: its menu left with one Esc, never an Enter; background work (a ci-heavy, shells) and a try that failed 10 minutes ago do not hold its move to the next token; an install-hold swap does (#809)",
         keys(&l21, "l1", "esc") == 1 && keys(&l21, "l1", "enter") == 0 && exits(&l21, "l1") == 1 && s1.split('\t').nth(5) == Some("ok") && cut1.starts_with("1\t")
-            && exits(&l21, "l2") == 0 && s2.contains("install-hold") && exits(&l21, "l3") == 0 && keys(&l21, "l3", "ctrl+c") == 0 && st(t, "l3").contains("輸入框有字"),
+            && exits(&l21, "l2") == 0 && s2.contains("install-hold") && exits(&l21, "l3") == 0 && keys(&l21, "l3", "ctrl+c") == 0 && st(t, "l3").contains("輸入框有字")
+            && !l21.contains("keys l4 "),
         &[&l21, &s1, &s2, &cut1, &st(t, "l3")],
     );
     // l3's words the same 5 minutes on: kept, the box emptied with one Ctrl+C, restarted. l1 told to go on once it is up, again
