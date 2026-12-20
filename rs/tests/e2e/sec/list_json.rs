@@ -608,7 +608,8 @@ fn win(t: &mut Ctx) {
     t.check(
         "status --json before kit init: exit 0, sources [], approvals null, nothing pending",
         o.rc == 0
-            && o.text().ends_with("\n  \"approvals\": null,\n  \"pending\": [],\n  \"tasks\": [],\n  \"office\": {\"boss\": \"boss\", \"tab\": null},\n  \"channels\": [],\n  \"sources\": [],\n  \"answered\": [],\n  \"hold\": null,\n  \"relaunch\": [],\n  \"compact\": []\n}")
+            && o.has("\n  \"approvals\": null,\n  \"pending\": [],\n  \"tasks\": [],\n  \"office\": {\"boss\": \"boss\", \"tab\": null},\n  \"channels\": [],\n  \"claude_accounts\": [")
+            && o.text().ends_with("\n  \"claude_left\": [],\n  \"sources\": [],\n  \"answered\": [],\n  \"hold\": null,\n  \"relaunch\": [],\n  \"compact\": []\n}")
             && !d.join("noconf").exists(),
         &[&o],
     );

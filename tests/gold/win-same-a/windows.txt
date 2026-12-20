@@ -804,7 +804,7 @@ qa
 	checkres	fail	T	還沒裝
 |
 
-@@gold same: status --json 558
+@@gold same: status --json 1009
 rc 0
 -- out
 {
@@ -818,6 +818,10 @@ rc 0
   "tasks": [],
   "office": {"boss": "boss", "tab": null},
   "channels": [],
+  "claude_accounts": [{"slot": 1, "has": false, "days": null, "name": null, "five_h": null, "seven_d": null, "limited": false, "seen": null}, {"slot": 2, "has": false, "days": null, "name": null, "five_h": null, "seven_d": null, "limited": false, "seen": null}, {"slot": 3, "has": false, "days": null, "name": null, "five_h": null, "seven_d": null, "limited": false, "seen": null}],
+  "claude_current": null,
+  "claude_tabs": {},
+  "claude_left": [],
   "sources": [
     {"name": "team", "source": "@T@\x5C\x5Cteam", "dir": "@T@\x5C\x5Cteam", "commit": null, "approved": null},
     {"name": "third-party", "source": "@T@\x5C\x5Cthird-party", "dir": "@T@\x5C\x5Cthird-party", "commit": null, "approved": null}
@@ -888,7 +892,7 @@ rc 0
 -- after
 
 
-@@gold same: status --since-hash: another 576
+@@gold same: status --since-hash: another 1027
 rc 0
 -- out
 {
@@ -902,6 +906,10 @@ rc 0
   "tasks": [],
   "office": {"boss": "boss", "tab": null},
   "channels": [],
+  "claude_accounts": [{"slot": 1, "has": false, "days": null, "name": null, "five_h": null, "seven_d": null, "limited": false, "seen": null}, {"slot": 2, "has": false, "days": null, "name": null, "five_h": null, "seven_d": null, "limited": false, "seen": null}, {"slot": 3, "has": false, "days": null, "name": null, "five_h": null, "seven_d": null, "limited": false, "seen": null}],
+  "claude_current": null,
+  "claude_tabs": {},
+  "claude_left": [],
   "sources": [
     {"name": "team", "source": "@T@\x5C\x5Cteam", "dir": "@T@\x5C\x5Cteam", "commit": null, "approved": null},
     {"name": "third-party", "source": "@T@\x5C\x5Cthird-party", "dir": "@T@\x5C\x5Cthird-party", "commit": null, "approved": null}
@@ -928,7 +936,7 @@ rc 0
 -- after
 
 
-@@gold same: status: approvals, changed after it was signed 767
+@@gold same: status: approvals, changed after it was signed 1218
 rc 0
 -- out
 {
@@ -942,6 +950,10 @@ rc 0
   "tasks": [],
   "office": {"boss": "boss", "tab": null},
   "channels": [],
+  "claude_accounts": [{"slot": 1, "has": false, "days": null, "name": null, "five_h": null, "seven_d": null, "limited": false, "seen": null}, {"slot": 2, "has": false, "days": null, "name": null, "five_h": null, "seven_d": null, "limited": false, "seen": null}, {"slot": 3, "has": false, "days": null, "name": null, "five_h": null, "seven_d": null, "limited": false, "seen": null}],
+  "claude_current": null,
+  "claude_tabs": {},
+  "claude_left": [],
   "sources": [
     {"name": "team", "source": "@T@\x5C\x5Cteam", "dir": "@T@\x5C\x5Cteam", "commit": null, "approved": null},
     {"name": "third-party", "source": "@T@\x5C\x5Cthird-party", "dir": "@T@\x5C\x5Cthird-party", "commit": null, "approved": null}
@@ -957,7 +969,7 @@ rc 0
 -- after
 
 
-@@gold same: status: approvals, no signature 767
+@@gold same: status: approvals, no signature 1218
 rc 0
 -- out
 {
@@ -971,6 +983,10 @@ rc 0
   "tasks": [],
   "office": {"boss": "boss", "tab": null},
   "channels": [],
+  "claude_accounts": [{"slot": 1, "has": false, "days": null, "name": null, "five_h": null, "seven_d": null, "limited": false, "seen": null}, {"slot": 2, "has": false, "days": null, "name": null, "five_h": null, "seven_d": null, "limited": false, "seen": null}, {"slot": 3, "has": false, "days": null, "name": null, "five_h": null, "seven_d": null, "limited": false, "seen": null}],
+  "claude_current": null,
+  "claude_tabs": {},
+  "claude_left": [],
   "sources": [
     {"name": "team", "source": "@T@\x5C\x5Cteam", "dir": "@T@\x5C\x5Cteam", "commit": null, "approved": null},
     {"name": "third-party", "source": "@T@\x5C\x5Cthird-party", "dir": "@T@\x5C\x5Cthird-party", "commit": null, "approved": null}
@@ -986,7 +1002,7 @@ rc 0
 -- after
 
 
-@@gold same: status: approvals, signed 804
+@@gold same: status: approvals, signed 1255
 rc 0
 -- out
 {
@@ -1000,6 +1016,10 @@ rc 0
   "tasks": [],
   "office": {"boss": "boss", "tab": null},
   "channels": [],
+  "claude_accounts": [{"slot": 1, "has": false, "days": null, "name": null, "five_h": null, "seven_d": null, "limited": false, "seen": null}, {"slot": 2, "has": false, "days": null, "name": null, "five_h": null, "seven_d": null, "limited": false, "seen": null}, {"slot": 3, "has": false, "days": null, "name": null, "five_h": null, "seven_d": null, "limited": false, "seen": null}],
+  "claude_current": null,
+  "claude_tabs": {},
+  "claude_left": [],
   "sources": [
     {"name": "team", "source": "@T@\x5C\x5Cteam", "dir": "@T@\x5C\x5Cteam", "commit": null, "approved": "0123456789abcdef0123456789abcdef01234567"},
     {"name": "third-party", "source": "@T@\x5C\x5Cthird-party", "dir": "@T@\x5C\x5Cthird-party", "commit": null, "approved": null}
