@@ -5,7 +5,7 @@
 **每台跑 agent 的電腦或主機都要更新**（例如連到的 Linux），不然那台的 agent 用不到新功能。
 
 ## 下一版
-- **`kit files` 也列 Claude 用指令改到的檔（#822）**：以前只列 Read、Write、Edit 碰過的；`sed -i`、腳本這類改到的檔，資料夾不是 git repo 時就看不到。現在照 Claude Code 自己記在結果裡的清單列成「改過」。
+- **`kit files` 也列 Claude 用指令改到的檔（#822）**：以前只列 Read、Write、Edit 碰過的；`sed -i`、腳本這類改到的檔，資料夾不是 git repo 時就看不到。現在照 Claude Code 自己記在結果裡的清單列成「改過」。Windows 上 Claude 用 PowerShell 工具改的，它沒留清單（2.1.339；新版沒驗），還是看不到。
 - **看得到每一格在等什麼（#839，kit api 1.75）**：`kit status --json` 多一塊 `cells`（放卡片的那台）：每一格一行 `{cell, kind, text, since, eta}`，`kind` 是 `you`（在等你回答）、`todo`（有事還沒做）、`wait`（在等 CI、審查、合併、某個時間…，`text` 是白話）。沒有卡上的事、也沒有題的格不列。私人卡不寫內容。
 - **問了站長卻沒掛題就停下，現在真的會擋（#839）**：以前那格只要手上有別的題沒答，就當成問過了；現在要有講同一件事的題才算。最後一行是「…，可以嗎？」「要不要…？」這種等他點頭的話，也算在問他。同一段話只擋一次。
 - **抓外面網頁被擋時，當場提醒改用 web_page（#831）**：Claude 的 WebFetch、`curl`、`wget` 抓網際網路的 https 網址，遇到 401／403／429／503、「Just a moment」這類檢查頁或逾時，kit 的鉤子會接一句「有 web_page 工具就用它抓同一個網址，沒有就換公開來源或派給 fact-checker」。內網名字、IP 位址不算。多一個 PostToolUseFailure 鉤子，`kit sync` 之後新開的 Claude 格才有；Codex、omp 沒有。

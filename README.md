@@ -397,7 +397,7 @@ Claude 撞到方案的用量上限停下來（「You've hit your 5-hour limit ·
 
 - 從 agent 自己的紀錄檔讀，只拿路徑（`--json` 的 `turns` 另外拿你每則訊息開頭最多 30 個字），不印也不存其他對話內容或檔案內容。紀錄檔只讀最後 8 MB（`KIT_CTX_TAIL`）。
 - `--json` 另外照你送出的每一則訊息分組（`turns`：那則訊息之後 agent 碰過的檔案，像 Claude Code 的 `/rewind`），見「給程式讀的介面」。
-- Claude：它的對話紀錄，加上它的 sub-agent 的（`<session>/subagents/*.jsonl`），照紀錄裡的時間排在一起。`Read`、`Edit`／`MultiEdit`／`NotebookEdit`、`Write`。用指令（Bash、PowerShell）改到的檔，照 Claude Code 記在結果裡的清單算 `edit`（它沒記到的看不出來）。
+- Claude：它的對話紀錄，加上它的 sub-agent 的（`<session>/subagents/*.jsonl`），照紀錄裡的時間排在一起。`Read`、`Edit`／`MultiEdit`／`NotebookEdit`、`Write`。用 Bash 指令改到的檔，照 Claude Code 記在結果裡的清單算 `edit`（它沒記到的看不出來；Windows 的 PowerShell 工具在 2.1.339 沒有這份清單，新版沒驗，git repo 裡的用 `--git` 看）。
 - Codex：它的 patch 改了哪些檔案（新增的算 `write`，改、刪、搬的算 `edit`）。Codex 是用 shell 讀檔案的，看不出讀了什麼，所以沒有 `read`。
 - omp：它的 `read`、`edit`、`write` 工具（`read` 的 `:行號` 拿掉；`skill://` 這類不是檔案的不算）。
 - 相對路徑接在 agent 的資料夾後面。檔案已經不在的：讀過的不列，寫過、改過的還是列（`exists: false`）。
