@@ -152,6 +152,24 @@ pub fn run(t: &mut Ctx) {
         &[&o],
     );
     let _ = std::fs::remove_dir_all(&tmp);
+    // (#756) a scoped built-in, WebFetch(domain:x): --tools gets its name once, --allowedTools the rule, dontAsk denies other domains
+    t.w(&af, a0.replace("only: [Read, Grep, Glob]", "only: [mcp__gerrit__get_change, WebFetch(domain:game8.co), WebFetch(domain:example.org)]"));
+    let o = t.kit(&["run", "gerrit"]);
+    let (l, tmp) = (lines(&o), tmp_of(&o));
+    t.check(
+        "run with a scoped built-in in tools.only: --tools has the name once, allowed has the rules, dontAsk",
+        l.windows(2).any(|w| w == ["--tools", "mcp__gerrit__get_change,WebFetch"])
+            && l.windows(2).any(|w| w == ["--permission-mode", "dontAsk"])
+            && l.contains(&"--allowedTools=mcp__gerrit__get_change,WebFetch(domain:game8.co),WebFetch(domain:example.org),mcp__gerrit__authenticate,mcp__gerrit__complete_authentication"),
+        &[&o],
+    );
+    let _ = std::fs::remove_dir_all(&tmp);
+    // a bare built-in next to a scoped one: no dontAsk still
+    t.w(&af, a0.replace("only: [Read, Grep, Glob]", "only: [Read, WebFetch(domain:game8.co)]"));
+    let o = t.kit(&["run", "gerrit"]);
+    let (l, tmp) = (lines(&o), tmp_of(&o));
+    t.check("run with a bare built-in beside a scoped one: no dontAsk", l.windows(2).any(|w| w == ["--tools", "Read,WebFetch"]) && !l.contains(&"dontAsk"), &[&o]);
+    let _ = std::fs::remove_dir_all(&tmp);
     t.w(&af, a0);
     // (#570) --disallowedTools takes several values: as its own argument it eats kit run's prompt after it
     let o = t.kit(&["run", "gerrit", "say hi"]);

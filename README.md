@@ -102,6 +102,10 @@ Claude 本身啟動時的環境（不是 hook 自己的，Claude 給每個 hook 
 
 agent 檔的開頭可以寫 `rules:`、`skills:`、`mcp:`、`plugins:`（0.19.0 起）、`tools:`，每一項都要是來源裡有的（`kit check` 會查）。
 
+Claude 的 `tools.only` 可以寫限範圍的內建工具，例如 `WebFetch(domain:game8.co)`：kit 給 Claude 的 `--tools` 只放 `WebFetch`，`--allowedTools` 放整條。
+清單全是 MCP 工具（`mcp__…`）或這種限範圍的寫法時，kit 再加 `--permission-mode dontAsk`，範圍外的（別的網域、沒列的 MCP 工具）直接被拒；
+清單裡有沒限範圍的內建工具（例如 `Read`）就不加，那些照常問。
+
 ### 每個分頁自己一份：`kit open --tab`（0.17.0 起）
 
     kit open claude --tab t12                     這個分頁的 Claude，用分頁 t12 那一份

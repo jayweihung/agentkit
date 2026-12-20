@@ -461,15 +461,24 @@ fn launch_args(tool: &str, out: &[u8], skdir: &[u8], l: &L, conf: &Path, lib: &P
             la.extend([b"--add-dir".to_vec(), sk.to_vec(), b"--append-system-prompt-file".to_vec(), prf.clone(), b"--mcp-config".to_vec(), cat(&[out, b"/mcp.json"])]);
             if !l.only.is_empty() {
                 // (#570, t10v) --tools limits built-in tools only: without --strict-mcp-config the account's connectors load too
-                la.extend([b"--tools".to_vec(), l.only.clone(), b"--strict-mcp-config".to_vec()]);
+                // (#756) a scoped entry, WebFetch(domain:x): --tools takes the tool's name, --allowedTools the whole rule
+                let mut names: Vec<&[u8]> = Vec::new();
+                for t in l.only.split(|c| *c == b',') {
+                    let t = t.split(|c| *c == b'(').next().unwrap_or_default().trim_ascii();
+                    if !t.is_empty() && !names.contains(&t) {
+                        names.push(t);
+                    }
+                }
+                la.extend([b"--tools".to_vec(), names.join(&b','), b"--strict-mcp-config".to_vec()]);
                 // (#570, t7bb) Claude in Chrome and easel come from Claude Code itself, not an MCP config: strict leaves them
                 la.push(b"--no-chrome".to_vec());
                 if !l.mcp.iter().any(|(n, _)| n == b"easel") {
                     la.push(b"--disallowedTools=mcp__easel".to_vec());
                 }
                 // (#641) --tools leaves every tool of the role's MCP servers: dontAsk denies what --allowedTools doesn't name.
-                // shortcut: only when the list is all MCP tools; built-ins (WebFetch…) would then run with no prompt, so those roles keep tools.deny
-                if l.only.split(|c| *c == b',').all(|t| t.starts_with(b"mcp__")) {
+                // shortcut: only when the list is all MCP tools or scoped built-ins (#756: WebFetch(domain:x) runs there only, the
+                // rest denied); a bare built-in (WebFetch…) would then run anywhere with no prompt, so those roles keep tools.deny
+                if l.only.split(|c| *c == b',').all(|t| t.starts_with(b"mcp__") || (t.contains(&b'(') && t.ends_with(b")"))) {
                     let mut al = cat(&[b"--allowedTools=", &l.only]);
                     for (n, _) in &l.mcp {
                         al.extend(cat(&[b",mcp__", n, b"__authenticate,mcp__", n, b"__complete_authentication"]));
