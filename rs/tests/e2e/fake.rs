@@ -91,7 +91,11 @@ pub fn run() -> Option<i32> {
                 let _ = write!(std::io::stderr(), "kit-relay: 拒絕：只能跑 kit task show|list|say|act{nl}");
                 return Some(rc.trim().parse().unwrap_or(2));
             }
-            out(&format!("relayed: {}{nl}", args.last().map_or("", String::as_str)));
+            // (FSOUT: the far kit's own output)
+            match std::env::var("FSOUT") {
+                Ok(v) => out(&format!("{v}\n")),
+                Err(_) => out(&format!("relayed: {}{nl}", args.last().map_or("", String::as_str))),
+            }
             0
         }
         // lib.sh's codex: app-server says kit's hooks are all trusted

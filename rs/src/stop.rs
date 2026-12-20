@@ -536,9 +536,8 @@ fn said_nudge(json: bool, kit: &Kit, sh: &Sh, h: &Here, hin: &[u8]) -> bool {
             // the questions on the cards' machine: asked there; not reached: no block
             if env("KIT_TASKS_HERE").is_empty() && !sh.office_get("tasks").is_empty() {
                 let j = crate::task_w::far::far_pend_json(sh);
-                let tab = cat(&[&sh.office_get("machine"), b"/", &h.htab]);
-                let is = |l: &[u8], k: &[u8], v: &[u8]| !v.is_empty() && crate::hook::json_unq(&crate::hooks::str_of(k, l)) == v;
-                if j.is_empty() || j.split(|&c| c == b'\n').any(|l| (is(l, b"tab", &tab) || is(l, b"agent", &h.hagent)) && same_matter(&x, &crate::hook::json_unq(&crate::hooks::str_of(b"what", l)))) {
+                let tab = if h.htab.is_empty() { B::new() } else { cat(&[&sh.office_get("machine"), b"/", &h.htab]) };
+                if asked_by(&j, &tab, &h.hagent).is_none_or(|q| q.iter().any(|q| same_matter(&x, q))) {
                     return false;
                 }
             }
@@ -554,6 +553,19 @@ fn said_nudge(json: bool, kit: &Kit, sh: &Sh, h: &Here, hin: &[u8]) -> bool {
     herdr("working");
     put(json, &block(r.as_bytes()));
     true
+}
+
+/// the questions TAB or AGENT asked, of a kit pending --json (all on one line; its "answered" are not waiting); None: not reached
+fn asked_by(j: &[u8], tab: &[u8], agent: &[u8]) -> Option<Vec<B>> {
+    if j.is_empty() {
+        return None; // (Doc takes nothing as {})
+    }
+    let d = crate::json::Doc::parse(j).ok()?.leaves();
+    // (pending TAB i TAB key TAB value, the value as JSON has it)
+    let f: Vec<Vec<&[u8]>> = d.split(|&c| c == b'\n').map(|l| l.splitn(4, |&c| c == b'\t').collect()).filter(|f: &Vec<&[u8]>| f.len() == 4 && f[0] == b"pending").collect();
+    let is = |v: &[u8], x: &[u8]| !x.is_empty() && crate::hook::json_unq(v) == x;
+    let mine: Vec<&[u8]> = f.iter().filter(|f| (f[2] == b"tab" && is(f[3], tab)) || (f[2] == b"agent" && is(f[3], agent))).map(|f| f[1]).collect();
+    Some(f.iter().filter(|f| f[2] == b"what" && mine.contains(&f[1])).map(|f| crate::hook::json_unq(f[3])).collect())
 }
 
 /// said_nudge's awk on the last words M: Some(true) ids (2+ of IDS named, or one on a line of under 15 Chinese characters), Some(false)
@@ -848,6 +860,14 @@ mod t {
         assert_eq!(said_kind("原因找到了。\n\n我先改 nvim-jay，再請 Windows 那格試，可以嗎？".as_bytes(), &ids), Some(false));
         assert_eq!(said_kind("這個字是什麼意思？".as_bytes(), &ids), None);
         assert_eq!(said_kind("我先改 A，可以嗎？\n\n後來查到不用改，已經好了。".as_bytes(), &ids), None);
+    }
+    #[test]
+    fn asked_by_each_question() {
+        let j = "{\"pending\": [{\"id\": \"a\", \"what\": \"要你選：卡片排法\", \"tab\": \"mac/t1\", \"agent\": \"ops\"}, {\"id\": \"b\", \"what\": \"要你同意：把 \\\"舊\\\" 檔搬走\", \"tab\": \"mac/t3\", \"agent\": null}], \"answered\": [{\"id\": \"c\", \"what\": \"z\", \"tab\": \"mac/t3\"}]}\n".as_bytes();
+        assert_eq!(asked_by(j, b"mac/t3", b""), Some(vec!["要你同意：把 \"舊\" 檔搬走".as_bytes().to_vec()]));
+        assert_eq!(asked_by(j, b"mac/t9", b"ops"), Some(vec!["要你選：卡片排法".as_bytes().to_vec()]));
+        assert_eq!(asked_by(j, b"mac/t9", b""), Some(vec![]));
+        assert_eq!(asked_by(b"", b"mac/t3", b"ops"), None);
     }
     #[test]
     fn same_matter_not_any_question() {

@@ -346,6 +346,29 @@ fn win(t: &mut Ctx) {
         reason(&h5).starts_with("要站長做的事掛成題目") && h6.is_empty() && h7.is_empty() && t.read(&pd.join("q40")).contains("t9"),
         &[&h5, &h6, &h7, &t.read(&pd.join("q40"))],
     );
+    // (#839) the cards on another machine: each of its questions read (t9's is the second, all on one line)
+    let oc = kc.join("office.conf");
+    let oc0 = std::fs::read(&oc).ok();
+    let sl = t.dir().join("ssh.log");
+    crate::fake::place(&t.dir().join("sshbin"), "ssh", "ssh-relay", &sl.to_string_lossy()).expect("fake ssh");
+    t.path_first(&[&t.dir().join("sshbin")]);
+    t.w(&oc, "machine=far1\ntasks=cards1\ntasks-ssh=kit-home\n");
+    t.env("FSOUT", "{\"pending\": [{\"id\": \"r1\", \"what\": \"要你選：卡片排法\", \"tab\": \"far1/t2\", \"agent\": null}, {\"id\": \"r2\", \"what\": \"要你同意：把照片搬到新硬碟\", \"tab\": \"far1/t9\", \"agent\": null}], \"answered\": []}");
+    said(t, "查完了。\n\n照片搬到新硬碟，可以嗎？");
+    let f1 = hook(t);
+    said(t, "查完了。\n\n卡片排法換成兩欄，可以嗎？");
+    let f2 = hook(t);
+    t.unenv("FSOUT");
+    t.path_reset();
+    match &oc0 {
+        Some(b) => std::fs::write(&oc, b).unwrap(),
+        None => std::fs::remove_file(&oc).unwrap(),
+    }
+    t.check(
+        "stopcheck --hook, the cards on another machine: its own question is the second there: not blocked; only another tab's about it: blocked once",
+        f1.is_empty() && reason(&f2).starts_with("要站長做的事掛成題目"),
+        &[&f1, &f2, &t.read(&sl)],
+    );
     // (#839) kit status --json's cells: what each cell waits for, jay's question first
     let n = t.kit(&["task", "new", "換新版", "--to", "t8", "--from", "t8"]);
     let c = n.text().chars().skip_while(|c| !c.is_ascii_digit()).take_while(|c| c.is_ascii_digit()).collect::<String>();
