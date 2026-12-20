@@ -537,18 +537,25 @@ fn far_read(r: &Run) {
         if st != b"\"connected\"" {
             continue;
         }
-        let ask = |pre: &[&[u8]]| {
+        let ask = |pre: &[&[u8]], k: &[&[u8]]| {
             let mut a: Vec<&[u8]> = vec![b"exec", b"--on", &m, b"--timeout", b"20", b"--"];
             a.extend_from_slice(pre);
-            a.extend_from_slice(&[b"kit", b"tab", b"list", b"--json"]);
+            a.push(b"kit");
+            a.extend_from_slice(k);
             sh.hc(&a)
         };
-        let mut o = ask(&[]);
+        let mut o = ask(&[], &[b"tab", b"list", b"--json"]);
+        let mut win: &[&[u8]] = &[];
         if !o.0 && [&o.1, &o.2].iter().any(|x| crate::sh::index_of(x, b"spawn_failed").is_some()) {
-            o = ask(&[b"cmd", b"/c"]); // (Windows: kit is kit.cmd, which hc does not start by its name)
+            win = &[b"cmd", b"/c"]; // (Windows: kit is kit.cmd, which hc does not start by its name)
+            o = ask(win, &[b"tab", b"list", b"--json"]);
         }
         if !o.0 || crate::sh::index_of(&o.1, b"\"tabs\"").is_none() {
             continue;
+        }
+        let c = ask(win, &[b"status", b"--json"]);
+        if c.0 {
+            far_cards(sh, &m, &c.1);
         }
         let mut t: std::collections::BTreeMap<i64, [B; 3]> = Default::default();
         for (p, x) in super::leaves(&o.1) {
@@ -571,6 +578,44 @@ fn far_read(r: &Run) {
     if std::fs::write(&n, o).is_ok() {
         let _ = std::fs::rename(&n, &f);
     }
+}
+
+/// (#809 action 48) the open cards machine M keeps itself (its kit status --json; a machine whose cards are here has none): kit
+/// opens them there by itself (a restart that did not come back, a layout's missing mod) and nobody looks at them, a card here for
+/// the kit agent, once each. tabs/.far-cards: MACHINE, ID said and still open there; one that failed to open is tried again
+fn far_cards(sh: &Sh, m: &[u8], j: &[u8]) {
+    let mut t: std::collections::BTreeMap<i64, [B; 3]> = Default::default();
+    for (p, x) in super::leaves(j) {
+        if p.len() == 3 && p[0] == b"tasks" {
+            if let Some(i) = [&b"id"[..], b"state", b"title"].iter().position(|k| p[2] == *k) {
+                t.entry(n10(&p[1])).or_default()[i] = crate::hook::json_unq(&x);
+            }
+        }
+    }
+    let f = sh.conf.join("tabs/.far-cards");
+    let old = std::fs::read(&f).unwrap_or_default();
+    let mine = bb!(m, "\t");
+    let mut keep: Vec<B> = lines(&old).filter(|l| !l.starts_with(&mine)).map(|l| l.to_vec()).collect();
+    for [id, st, ti] in t.into_values() {
+        if id.is_empty() || !digits(&id) || st == b"done" {
+            continue;
+        }
+        let l = bb!(mine, id);
+        if !lines(&old).any(|x| x == l.as_slice()) {
+            let w = bb!("kit 在 ", m, " 那台自己開的卡 #", id, "（那邊沒有人看）：", ti, "。處理好後在那台收掉：kit task done ", id, " --proof …");
+            let ok = std::env::current_exe().is_ok_and(|k| {
+                let mut c = std::process::Command::new(k);
+                c.args(["task", "new"]).arg(p(&w)).args(["--channel", "herdr", "--to", "herdr-kit-architecture"]);
+                c.stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
+                c.status().is_ok_and(|x| x.success())
+            });
+            if !ok {
+                continue;
+            }
+        }
+        keep.push(l);
+    }
+    let _ = std::fs::write(&f, keep.iter().flat_map(|l| bb!(l, "\n")).collect::<B>());
 }
 
 /// (#633) kit office due [--at EPOCH]: what the patrol does when a time comes, alone: a --wait time: come (met, the cell

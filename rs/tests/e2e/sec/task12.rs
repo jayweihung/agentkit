@@ -694,7 +694,7 @@ pub fn run(t: &mut Ctx) {
 
     // ---------- #385: the tabs of another machine: an agent's name finds its tab there, and its new one when that tab is gone ----------
     let fl = fh.join("far.json");
-    fake(t, &fh, &format!("#!/bin/sh\ncase \"$*\" in *--help) echo \"--ttl\"; exit 0;; \"machine ls --json\") echo '{{\"machines\": [{{\"name\": \"far\", \"state\": \"connected\"}}]}}'; exit 0;; \"exec --on far \"*\" kit tab list --json\") cat \"{}\"; exit 0;; \"file read --on far /srv/roles\") cat \"{}\"; exit 0;; esac\ncase \"$1 $2\" in \"get t20\"|\"get t21\") echo '{{\"finished_ms\":179}}'; exit 0;; \"get far/root-x\") echo '{{\"error\":\"not_found\"}}'; exit 1;; esac\ncase \"$1\" in get) echo '{{\"finished_ms\":null}}'; exit 0;; ls) exit 0;; esac\nprintf '%s\\n' \"$*\" >> \"{}/log\"\necho '{{\"queued\":true}}'\n", fl.display(), c6.join("roles").display(), fh.display()));
+    fake(t, &fh, &format!("#!/bin/sh\ncase \"$*\" in *--help) echo \"--ttl\"; exit 0;; \"machine ls --json\") echo '{{\"machines\": [{{\"name\": \"far\", \"state\": \"connected\"}}]}}'; exit 0;; \"exec --on far \"*\" kit tab list --json\") cat \"{}\"; exit 0;; \"exec --on far \"*\" kit status --json\") cat \"{}.st\" 2>/dev/null; exit 0;; \"file read --on far /srv/roles\") cat \"{}\"; exit 0;; esac\ncase \"$1 $2\" in \"get t20\"|\"get t21\") echo '{{\"finished_ms\":179}}'; exit 0;; \"get far/root-x\") echo '{{\"error\":\"not_found\"}}'; exit 1;; esac\ncase \"$1\" in get) echo '{{\"finished_ms\":null}}'; exit 0;; ls) exit 0;; esac\nprintf '%s\\n' \"$*\" >> \"{}/log\"\necho '{{\"queued\":true}}'\n", fl.display(), fl.display(), c6.join("roles").display(), fh.display()));
     let list = |t: &Ctx, id: &str| {
         t.w(&fl, format!("{{\"tabs\": [{{\"tab\": \"{id}\", \"agent\": \"designer\", \"live\": true}}, {{\"tab\": \"t2\", \"agent\": null, \"live\": false}}]}}\n"));
         if let Ok(h) = std::fs::OpenOptions::new().append(true).open(c6.join("tabs/.far")) {
@@ -805,6 +805,21 @@ pub fn run(t: &mut Ctx) {
         "#385: an action given to an agent's name whose tab is on another machine goes there; that tab gone and the agent in another one: what is sent to the old address goes to the new one",
         to(&s6, "far/t1h", "照角色派的") && to(&s7, "far/t9", "給遠端舊格") && !s7.contains(" far/t1h ") && !far.contains("far/t2"),
         &[&p1, &o6, &s6, &p2, &o7, &s7, &far],
+    );
+    // (#809 action 48) a card kit opened by itself on that machine, seen by nobody there: one here for the kit agent, told, once;
+    // a done one: none
+    let cards = |t: &Ctx| (1..40).map(|i| t.read(&c6.join(format!("notes/tasks/{i}.tsv")))).filter(|x| x.contains("kit 在 far 那台自己開的卡")).collect::<Vec<_>>();
+    tab(t, "t70", "herdr-kit-architecture", "0");
+    let st = std::path::PathBuf::from(format!("{}.st", fl.display()));
+    t.w(&st, "{\"tasks\": [{\"id\": 1, \"title\": \"t18 自動重開沒接回 \\\"shell\\\"\", \"state\": \"new\"}, {\"id\": 2, \"title\": \"收了的\", \"state\": \"done\"}]}\n");
+    let q1 = list(t, "t9");
+    let sc = sends(t);
+    let q2 = list(t, "t9");
+    let (sc2, cs) = (sends(t), cards(t));
+    t.check(
+        "#809: a card kit opened by itself on another machine: a card here, the kit agent told, once in two patrols; a done one: none",
+        cs.len() == 1 && cs[0].contains("自己開的卡 #1") && cs[0].contains("t18 自動重開沒接回 \"shell\"") && to(&sc, "t70", "t18 自動重開沒接回") && !to(&sc2, "t70", "t18 自動重開沒接回"),
+        &[&q1, &q2, &sc, &sc2, &cs.join("\n--\n")],
     );
     // a role on the approvers' list: the list's tab, not one that calls itself so
     t.w(&c6.join("office.conf"), format!("approvers={}\n", c6.join("roles").display()));

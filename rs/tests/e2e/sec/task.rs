@@ -196,8 +196,8 @@ fn sh(t: &mut Ctx, x: &Tk) {
     let ts = d.at("tasks");
     let p = ts.at("0");
     t.check(
-        "task new --to: that agent and its bound tab; status --json: a private one's title hidden, no last",
-        out.text() == "開了任務 #3：私事"
+        "task new --to: that agent and its bound tab (told, here without an hc: said); status --json: a private one's title hidden, no last",
+        out.text() == "kit: 沒送到 t8（已經記在任務 #3 了）\n開了任務 #3：私事"
             && x.tab_task("t8") == "3"
             && ts.ids("id") == [3, 2, 1]
             && ts.arr().iter().all(|c| c.keys_are(&card_nolevel()))

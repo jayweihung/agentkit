@@ -5158,6 +5158,11 @@ impl<'a> Run<'a> {
             self.add(b"take", b"", b"", Some((&to, &t)), b"")?;
             if !t.is_empty() {
                 self.take_tab(&t, &self.tn.clone());
+                // (#809 action 48) whom it is for hears of it: the cards the patrol opens for an agent were taken, nobody told
+                if t != self.htab {
+                    let x: &[u8] = if self.flag("priv") { "（私人卡，內容看卡）".as_bytes() } else { &tx };
+                    self.wake1(&to, &t, b"", &bb!(self.tag(&tc), " 開了任務給你：", x, "（kit task show ", self.tn, "）"), &bb!("task:", self.tn, ":new"))?;
+                }
             }
         } else if cm.is_none() {
             self.task_split()?;
