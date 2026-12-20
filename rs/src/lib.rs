@@ -178,10 +178,22 @@ impl Kit {
 
     /// kit status --json's tasks: the newest 30 not done, a private one's words hidden (--lite: a done action short); a line each.
     pub fn task_status(&self, lite: bool) -> B {
+        self.task_status_each(lite, |_, _| ())
+    }
+    /// task_status, EACH given every card it read (status --json's cells: no card read twice)
+    pub fn task_status_each(&self, lite: bool, mut each: impl FnMut(&Card, &card::Ctx)) -> B {
         let mut c = self.ctx();
         c.lite = lite;
         c.max = 30;
-        self.task_files().iter().filter_map(|(n, d)| Card::from_bytes(n, d).render(&c, Mode::Status)).collect::<Vec<B>>().concat()
+        self.task_files()
+            .iter()
+            .filter_map(|(n, d)| {
+                let k = Card::from_bytes(n, d);
+                each(&k, &c);
+                k.render(&c, Mode::Status)
+            })
+            .collect::<Vec<B>>()
+            .concat()
     }
 
     /// TASK_AWK's patrol over every card (kit office patrol, kit office mine): its lines, newest card first.

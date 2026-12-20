@@ -88,7 +88,7 @@ fn strs(m: &BTreeMap<String, String>, key: &str) -> Vec<String> {
 }
 
 const IDS: &str = "站長看不懂只列題名：一次帶他做一件——這是什麼（白話）、在哪裡按什麼、按了之後會怎樣；其他的在『找我的』排好就好。";
-const ASK: &str = "要站長做的事掛成題目，App 才能帶他一題一題做：kit pending add \"<白話一句是什麼>\" --task <卡號> --then \"<按了之後會怎樣>\" --choice …（只能他手做的加 --by-hand）；回覆裡不要列題名，說『在找我的』就好。";
+const ASK: &str = "要站長做的事掛成題目，App 才能帶他一題一題做：kit pending add \"<白話一句是什麼>\" --task <卡號> --then \"<按了之後會怎樣>\" --choice …（只能他手做的加 --by-hand）；回覆裡不要列題名，說『在找我的』就好。這一格別的題不算；同一件事已經掛了就把話說成跟那題一樣。";
 
 pub fn run(t: &mut Ctx) {
     t.unenv("HC_TERMINAL_ID");
@@ -332,5 +332,40 @@ fn win(t: &mut Ctx) {
         "stopcheck --hook: question names listed: blocked once; asks jay with no question of this tab: blocked once; one explained: not",
         reason(&h1).starts_with("站長看不懂只列題名：") && h2.is_empty() && reason(&h3).starts_with("要站長做的事掛成題目") && h4.is_empty(),
         &[&h1, &h2, &h3, &h4],
+    );
+    // (#839) q40 is t9's own, about something else: it lets no other ask through; one about the same thing does
+    t.env("HC_TERMINAL_ID", "t9");
+    t.kit(&["pending", "add", "要你決定：備份檔案放哪一台", "--id", "q40", "--keep", "--no-task", "測試"]);
+    t.unenv("HC_TERMINAL_ID");
+    said(t, "原因找到了。\n\n我先改編輯器支援新版，可以嗎？");
+    let (h5, h6) = (hook(t), hook(t));
+    said(t, "查完了。\n\n備份檔案放哪一台，要你決定。");
+    let h7 = hook(t);
+    t.check(
+        "stopcheck --hook: asks jay with only a question about something else open: blocked once; its question is about that: not",
+        reason(&h5).starts_with("要站長做的事掛成題目") && h6.is_empty() && h7.is_empty() && t.read(&pd.join("q40")).contains("t9"),
+        &[&h5, &h6, &h7, &t.read(&pd.join("q40"))],
+    );
+    // (#839) kit status --json's cells: what each cell waits for, jay's question first
+    let n = t.kit(&["task", "new", "換新版", "--to", "t8", "--from", "t8"]);
+    let c = n.text().chars().skip_while(|c| !c.is_ascii_digit()).take_while(|c| c.is_ascii_digit()).collect::<String>();
+    let a1 = t.kit(&["task", "act", &c, "等測試跑完就換上", "--agent", "t8", "--wait", "ci:0123456789abcdef0123456789abcdef01234567"]);
+    let a2 = t.kit(&["task", "act", &c, "寫更新說明", "--agent", "t7"]);
+    let a3 = t.kit(&["task", "act", &c, "寫備份說明", "--agent", "t9"]);
+    let sj = t.kit(&["status", "--json"]);
+    let m = flat(&sj.text()).unwrap_or_default();
+    let cell = |x: &str| -> (String, String) {
+        (1..).map_while(|i| m.get(&format!("cells.{i}.cell")).map(|c| (i, c))).find(|(_, c)| *c == x).map_or(Default::default(), |(i, _)| {
+            let g = |k: &str| m.get(&format!("cells.{i}.{k}")).cloned().unwrap_or_default();
+            (g("kind"), g("text"))
+        })
+    };
+    let w = |k: &str, x: String| (k.to_string(), x);
+    t.check(
+        "status --json cells: one line a cell: its question, an action it can do, what its action waits for",
+        cell("t9") == w("you", "等你回答：要你決定：備份檔案放哪一台".into())
+            && cell("t7") == w("todo", format!("還沒做：寫更新說明（#{c}）"))
+            && cell("t8") == w("wait", format!("等 CI 跑完：等測試跑完就換上（#{c}）")),
+        &[&n, &a1, &a2, &a3, &format!("{:?}", m.iter().filter(|(k, _)| k.starts_with("cells")).collect::<Vec<_>>())],
     );
 }

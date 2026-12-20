@@ -1042,7 +1042,7 @@ kit: evil：third_party.lock 的網址或 commit 不能用（以 - 開頭，或�
 @@gold side.104 1674
 {
   "kit": "@VER@",
-  "api": "1.74",
+  "api": "1.75",
   "at": 1796700000,
   "skills": [
     {"source": "team", "name": "foo", "url": "file://@T@/gstate/up", "path": "skills/foo", "ref": "", "commit": "7461cfb740a38c240d6c5e639d0fda50425adcdf", "now": "fa90adb20120d16f34da2c062f47131ec1c0cc01", "state": "new"},
@@ -1064,7 +1064,7 @@ kit: evil：third_party.lock 的網址或 commit 不能用（以 - 開頭，或�
 @@gold side.105 1674
 {
   "kit": "@VER@",
-  "api": "1.74",
+  "api": "1.75",
   "at": 1796700000,
   "skills": [
     {"source": "team", "name": "foo", "url": "file://@T@/gstate/up", "path": "skills/foo", "ref": "", "commit": "7461cfb740a38c240d6c5e639d0fda50425adcdf", "now": "fa90adb20120d16f34da2c062f47131ec1c0cc01", "state": "new"},
@@ -1094,7 +1094,7 @@ kit: 只有維護者能用 collect／outdated（kit.yaml 的 maintainers）
 @@gold side.107 97
 {
   "kit": "@VER@",
-  "api": "1.74",
+  "api": "1.75",
   "at": 1796700000,
   "skills": []
 }
@@ -1126,7 +1126,7 @@ withkit 沒有 third_party.lock（還沒用 kit collect 收過東西）
 @@gold side.110 188
 {
   "kit": "@VER@",
-  "api": "1.74",
+  "api": "1.75",
   "at": 1796700000,
   "skills": []
 }
@@ -1196,7 +1196,7 @@ foo：2026-12-08 的版本（7461cfb740a3）→ 原作者 2026-12-08（fa90adb20
 > d conf/cache/outdated/@OUTD@
 
 @@gold side.117 520
-{"kit": "@VER@", "api": "1.74", "source": "team", "name": "foo", "url": "file://@T@/gstate/up", "path": "skills/foo", "ref": "", "commit": "7461cfb740a38c240d6c5e639d0fda50425adcdf", "commit_date": "2026-12-08", "now": "fa90adb20120d16f34da2c062f47131ec1c0cc01", "now_date": "2026-12-08", "license": false,
+{"kit": "@VER@", "api": "1.75", "source": "team", "name": "foo", "url": "file://@T@/gstate/up", "path": "skills/foo", "ref": "", "commit": "7461cfb740a38c240d6c5e639d0fda50425adcdf", "commit_date": "2026-12-08", "now": "fa90adb20120d16f34da2c062f47131ec1c0cc01", "now_date": "2026-12-08", "license": false,
  "commits": [
   {"commit": "fa90adb20120d16f34da2c062f47131ec1c0cc01", "date": "2026-12-08", "subject": "v2"}],
  "files": [
@@ -1222,7 +1222,7 @@ index 626799f..2139d8b 100644
 @@state
 
 @@gold side.119 369
-{"kit": "@VER@", "api": "1.74", "name": "foo", "file": "SKILL.md", "commit": "7461cfb740a38c240d6c5e639d0fda50425adcdf", "now": "fa90adb20120d16f34da2c062f47131ec1c0cc01", "diff": "diff --git a/SKILL.md b/SKILL.md\x5Cnindex 626799f..2139d8b 100644\x5Cn--- a/SKILL.md\x5Cn+++ b/SKILL.md\x5Cn@@ -1 +1,2 @@\x5Cn v1\x5Cn+v2\x5Cn", "diff_cut": false}
+{"kit": "@VER@", "api": "1.75", "name": "foo", "file": "SKILL.md", "commit": "7461cfb740a38c240d6c5e639d0fda50425adcdf", "now": "fa90adb20120d16f34da2c062f47131ec1c0cc01", "diff": "diff --git a/SKILL.md b/SKILL.md\x5Cnindex 626799f..2139d8b 100644\x5Cn--- a/SKILL.md\x5Cn+++ b/SKILL.md\x5Cn@@ -1 +1,2 @@\x5Cn v1\x5Cn+v2\x5Cn", "diff_cut": false}
 
 @@err
 
@@ -1243,7 +1243,7 @@ whole：2026-12-08 的版本（7461cfb740a3）→ 原作者 2026-12-08（fa90adb
 @@state
 
 @@gold side.121 690
-{"kit": "@VER@", "api": "1.74", "source": "team", "name": "whole", "url": "file://@T@/gstate/up", "path": ".", "ref": "", "commit": "7461cfb740a38c240d6c5e639d0fda50425adcdf", "commit_date": "2026-12-08", "now": "fa90adb20120d16f34da2c062f47131ec1c0cc01", "now_date": "2026-12-08", "license": false,
+{"kit": "@VER@", "api": "1.75", "source": "team", "name": "whole", "url": "file://@T@/gstate/up", "path": ".", "ref": "", "commit": "7461cfb740a38c240d6c5e639d0fda50425adcdf", "commit_date": "2026-12-08", "now": "fa90adb20120d16f34da2c062f47131ec1c0cc01", "now_date": "2026-12-08", "license": false,
  "commits": [
   {"commit": "fa90adb20120d16f34da2c062f47131ec1c0cc01", "date": "2026-12-08", "subject": "v2"},
   {"commit": "41a7106ca7053a9e47352a72fab0748e046552a0", "date": "2026-12-08", "subject": "notes"}],
@@ -1257,7 +1257,7 @@ whole：2026-12-08 的版本（7461cfb740a3）→ 原作者 2026-12-08（fa90adb
 @@state
 
 @@gold side.122 383
-{"kit": "@VER@", "api": "1.74", "name": "whole", "file": "notes.txt", "commit": "7461cfb740a38c240d6c5e639d0fda50425adcdf", "now": "fa90adb20120d16f34da2c062f47131ec1c0cc01", "diff": "diff --git a/notes.txt b/notes.txt\x5Cnnew file mode 100644\x5Cnindex 0000000..8ba3a16\x5Cn--- /dev/null\x5Cn+++ b/notes.txt\x5Cn@@ -0,0 +1 @@\x5Cn+n\x5Cn", "diff_cut": false}
+{"kit": "@VER@", "api": "1.75", "name": "whole", "file": "notes.txt", "commit": "7461cfb740a38c240d6c5e639d0fda50425adcdf", "now": "fa90adb20120d16f34da2c062f47131ec1c0cc01", "diff": "diff --git a/notes.txt b/notes.txt\x5Cnnew file mode 100644\x5Cnindex 0000000..8ba3a16\x5Cn--- /dev/null\x5Cn+++ b/notes.txt\x5Cn@@ -0,0 +1 @@\x5Cn+n\x5Cn", "diff_cut": false}
 
 @@err
 
@@ -1265,7 +1265,7 @@ whole：2026-12-08 的版本（7461cfb740a3）→ 原作者 2026-12-08（fa90adb
 @@state
 
 @@gold side.123 368
-{"kit": "@VER@", "api": "1.74", "source": "team", "name": "tagged", "url": "file://@T@/gstate/up", "path": "skills/foo", "ref": "v1tag", "commit": "7461cfb740a38c240d6c5e639d0fda50425adcdf", "commit_date": "2026-12-08", "now": "7461cfb740a38c240d6c5e639d0fda50425adcdf", "now_date": "2026-12-08", "license": false,
+{"kit": "@VER@", "api": "1.75", "source": "team", "name": "tagged", "url": "file://@T@/gstate/up", "path": "skills/foo", "ref": "v1tag", "commit": "7461cfb740a38c240d6c5e639d0fda50425adcdf", "commit_date": "2026-12-08", "now": "7461cfb740a38c240d6c5e639d0fda50425adcdf", "now_date": "2026-12-08", "license": false,
  "commits": [],
  "files": []}
 
@@ -1285,7 +1285,7 @@ bar：2026-12-08 的版本（7461cfb740a3）→ 原作者 2026-12-08（fa90adb20
 @@state
 
 @@gold side.125 521
-{"kit": "@VER@", "api": "1.74", "source": "team", "name": "last", "url": "file://@T@/gstate/up", "path": "skills/foo", "ref": "", "commit": "7461cfb740a38c240d6c5e639d0fda50425adcdf", "commit_date": "2026-12-08", "now": "fa90adb20120d16f34da2c062f47131ec1c0cc01", "now_date": "2026-12-08", "license": false,
+{"kit": "@VER@", "api": "1.75", "source": "team", "name": "last", "url": "file://@T@/gstate/up", "path": "skills/foo", "ref": "", "commit": "7461cfb740a38c240d6c5e639d0fda50425adcdf", "commit_date": "2026-12-08", "now": "fa90adb20120d16f34da2c062f47131ec1c0cc01", "now_date": "2026-12-08", "license": false,
  "commits": [
   {"commit": "fa90adb20120d16f34da2c062f47131ec1c0cc01", "date": "2026-12-08", "subject": "v2"}],
  "files": [

@@ -514,7 +514,7 @@ pub(crate) fn kit_behind(kit: &Kit) -> B {
 
 /// said_nudge : (#256, jay 12/9: tabs ended on a bare 「還在等你：1. … 2. …」 and sat idle) its last words (the transcript) name 2+
 /// of this machine's kit pending ids, or one on a line of under 15 Chinese characters: told to take him through one; else they
-/// ask jay to do or decide something (等你、要你、請你 …) and this tab has no question open: told to put it in kit pending. Blocks
+/// ask jay to do or decide something (等你、要你、請你 …) and this tab has no question open about that (#839): told to put it in kit pending. Blocks
 /// once a message (tab.tsv's saidnudge); true: blocked (the caller checked: not after a block, a tab.tsv, a transcript)
 fn said_nudge(json: bool, kit: &Kit, sh: &Sh, h: &Here, hin: &[u8]) -> bool {
     let Some(tp) = transcript_file(hin) else { return false };
@@ -527,25 +527,22 @@ fn said_nudge(json: bool, kit: &Kit, sh: &Sh, h: &Here, hin: &[u8]) -> bool {
     let r: &str = match said_kind(&m, &ids) {
         Some(true) => "站長看不懂只列題名：一次帶他做一件——這是什麼（白話）、在哪裡按什麼、按了之後會怎樣；其他的在『找我的』排好就好。",
         Some(false) => {
-            // a question of its own open: the App has it
-            for id in &ids {
-                let d = std::fs::read(pd.join(s(id))).unwrap_or_default();
-                let g = |i: usize| lines(&d).nth(i);
-                if (!h.htab.is_empty() && g(6) == Some(&h.htab[..])) || (!h.hagent.is_empty() && g(7) == Some(&h.hagent[..])) {
-                    return false;
-                }
+            // a question of its own open about this: the App has it (#839: one about something else lets nothing through: jay
+            // could not tell what the tab waited for)
+            let x = said_about(&m);
+            if crate::pending::read_all(&pd).iter().any(|p| ((!h.htab.is_empty() && p.tab == h.htab) || (!h.hagent.is_empty() && p.agent == h.hagent)) && same_matter(&x, &p.what)) {
+                return false;
             }
             // the questions on the cards' machine: asked there; not reached: no block
             if env("KIT_TASKS_HERE").is_empty() && !sh.office_get("tasks").is_empty() {
-                let x = crate::task_w::far::far_pend_json(sh);
-                if x.is_empty() || index_of(&x, &cat(&[b"\"tab\": ", &json_s(&cat(&[&sh.office_get("machine"), b"/", &h.htab]))])).is_some() {
-                    return false;
-                }
-                if !h.hagent.is_empty() && index_of(&x, &cat(&[b"\"agent\": ", &json_s(&h.hagent)])).is_some() {
+                let j = crate::task_w::far::far_pend_json(sh);
+                let tab = cat(&[&sh.office_get("machine"), b"/", &h.htab]);
+                let is = |l: &[u8], k: &[u8], v: &[u8]| !v.is_empty() && crate::hook::json_unq(&crate::hooks::str_of(k, l)) == v;
+                if j.is_empty() || j.split(|&c| c == b'\n').any(|l| (is(l, b"tab", &tab) || is(l, b"agent", &h.hagent)) && same_matter(&x, &crate::hook::json_unq(&crate::hooks::str_of(b"what", l)))) {
                     return false;
                 }
             }
-            "要站長做的事掛成題目，App 才能帶他一題一題做：kit pending add \"<白話一句是什麼>\" --task <卡號> --then \"<按了之後會怎樣>\" --choice …（只能他手做的加 --by-hand）；回覆裡不要列題名，說『在找我的』就好。"
+            "要站長做的事掛成題目，App 才能帶他一題一題做：kit pending add \"<白話一句是什麼>\" --task <卡號> --then \"<按了之後會怎樣>\" --choice …（只能他手做的加 --by-hand）；回覆裡不要列題名，說『在找我的』就好。這一格別的題不算；同一件事已經掛了就把話說成跟那題一樣。"
         }
         None => return false,
     };
@@ -561,6 +558,7 @@ fn said_nudge(json: bool, kit: &Kit, sh: &Sh, h: &Here, hin: &[u8]) -> bool {
 
 /// said_nudge's awk on the last words M: Some(true) ids (2+ of IDS named, or one on a line of under 15 Chinese characters), Some(false)
 /// a line that asks jay (等你、要你 …), None neither. An id named: not with a letter, digit or _ right before or after it
+/// (#839) its last line asking him to say yes (「…，可以嗎？」「要我先改 A 嗎？」) asks too, unless it says 「在找我的」
 fn said_kind(m: &[u8], ids: &[B]) -> Option<bool> {
     let w = |c: Option<&u8>| c.is_some_and(|c| c.is_ascii_alphanumeric() || *c == b'_');
     // (#377: 「不用你處理」 said somewhere: only a line that asks him outright is one; a thing for later 「到時…給你決定」 is not)
@@ -568,7 +566,7 @@ fn said_kind(m: &[u8], ids: &[B]) -> Option<bool> {
     let cues: &[&str] = &["等你", "要你", "請你", "你要", "你按", "你決定", "你簽"];
     let cues = if ["不用你處理", "不用你做", "不需要你"].iter().any(|t| has(m, t).is_some()) { &cues[..3] } else { cues };
     let later = |x: &[u8]| ["到時", "之後", "以後", "排在最後"].iter().any(|t| has(x, t).is_some());
-    let (mut ask, mut short) = (false, false);
+    let (mut ask, mut short) = (last_asks(m), false);
     let mut seen: Vec<&[u8]> = Vec::new();
     for ln in m.split(|&c| c == b'\n') {
         for st in s(ln).split(['。', '！', '？', '；']) {
@@ -610,6 +608,34 @@ fn said_kind(m: &[u8], ids: &[B]) -> Option<bool> {
     } else {
         None
     }
+}
+
+/// M's last line with something on it is a question that waits for his yes: ends in ？ or ?, with 可以嗎、要不要、要我 … in it
+fn last_asks(m: &[u8]) -> bool {
+    let m = s(m);
+    let l = m.lines().map(|l| l.trim_matches(|c: char| c.is_whitespace() || "*_`」』）)".contains(c))).filter(|l| !l.is_empty()).last().unwrap_or("");
+    let l = l.trim_end_matches(['？', '?']).len().lt(&l.len()).then_some(l).unwrap_or("");
+    !l.contains("在找我的") && ["可以嗎", "好嗎", "行嗎", "同意嗎", "要不要", "要我", "我先", "我可以", "讓我"].iter().any(|t| l.contains(t))
+}
+
+/// The paragraphs of M that ask him (a line with a cue, the last line), the words said_nudge compares with a question
+fn said_about(m: &[u8]) -> String {
+    let m = s(m);
+    let v: Vec<&str> = m.split("\n\n").filter(|p| !p.trim().is_empty()).collect();
+    let n = v.len();
+    v.iter().enumerate().filter(|(i, p)| i + 1 == n || said_kind(p.as_bytes(), &[]) == Some(false)).map(|(_, p)| *p).collect::<Vec<_>>().join("\n")
+}
+
+/// X and the question Q are about one thing: 4 characters in a row in both, 2+ of them Chinese, or 8 letters and digits; the
+/// words every question has (要你同意、可以嗎 …) count for nothing
+fn same_matter(x: &str, q: &[u8]) -> bool {
+    const ALL: &[&str] = &["要你同意", "要你決定", "要你按", "等你", "要你", "請你", "你要", "你按", "你決定", "你簽", "可以嗎", "好嗎", "行嗎", "同意嗎", "要不要", "站長", "驗收", "現在", "之後"];
+    let cut = |t: &str| ALL.iter().fold(t.to_lowercase(), |t, w| t.replace(w, "\n")).chars().filter(|c| !matches!(c, ' ' | '-' | '_' | '.')).map(|c| if c.is_alphanumeric() { c } else { '\n' }).collect::<String>();
+    let x = cut(x);
+    cut(&s(q)).split('\n').any(|w| {
+        let c: Vec<char> = w.chars().collect();
+        c.windows(4).any(|g| g.iter().filter(|c| !c.is_ascii()).count() >= 2 && x.contains(&g.iter().collect::<String>())) || c.windows(8).any(|g| x.contains(&g.iter().collect::<String>()))
+    })
 }
 
 /// {"decision": "block", "reason": TEXT} and a new line
@@ -818,6 +844,16 @@ mod t {
         assert_eq!(said_kind("它在等你登入，那題已經在「在找我的」裡。".as_bytes(), &ids), None);
     assert_eq!(said_kind("它在等你登入，那題已經在「在找我的」裡。另外請你按通過。".as_bytes(), &ids), Some(false));
         assert_eq!(said_kind("之後會再修。你按一下通過。".as_bytes(), &ids), Some(false));
+        // (#839)
+        assert_eq!(said_kind("原因找到了。\n\n我先改 nvim-jay，再請 Windows 那格試，可以嗎？".as_bytes(), &ids), Some(false));
+        assert_eq!(said_kind("這個字是什麼意思？".as_bytes(), &ids), None);
+        assert_eq!(said_kind("我先改 A，可以嗎？\n\n後來查到不用改，已經好了。".as_bytes(), &ids), None);
+    }
+    #[test]
+    fn same_matter_not_any_question() {
+        let x = said_about("CI 綠了，換版也好了。\n\n我先改 nvim-jay 支援 nvim 0.13，可以嗎？".as_bytes());
+        assert!(same_matter(&x, "要你同意：改 nvim-jay，支援新的 nvim".as_bytes()) && !same_matter(&x, "要你按指紋：裝 root 服務".as_bytes()));
+        assert!(!same_matter(&x, "驗收：CI 綠了就換版，可以嗎".as_bytes()));
         assert_eq!(ifs_read(b"1\t/r\t\tw\tt3", 5), vec![b"1".to_vec(), b"/r".to_vec(), b"w".to_vec(), b"t3".to_vec(), B::new()]);
         assert_eq!(ifs_read(b"1\t/r\tl\tw\tt3\tx", 5)[4], b"t3\tx".to_vec());
     }

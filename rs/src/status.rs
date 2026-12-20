@@ -418,6 +418,41 @@ impl St {
         crate::relaunch::rows_json(&self.sh, &o)
     }
 
+    /// (#839) cells: each cell with something open, what it waits for in one line (its address, you|todo|wait, the words, since,
+    /// eta): a question it asked jay first, then an action it can do now, then its newest wait. No open action, no question: not listed
+    fn cells(&self, lines: Vec<crate::card::CellLine>) -> B {
+        let mach = self.sh.office_get("machine");
+        let full = |t: &[u8]| if t.contains(&b'/') || mach.is_empty() { t.to_vec() } else { cat(&[&mach, b"/", t]) };
+        let mut m: std::collections::BTreeMap<B, (u8, &'static str, f64, f64, B)> = Default::default();
+        let mut add = |t: B, k: &'static str, since: f64, eta: f64, x: B| {
+            let r = match k { "you" => 3, "todo" => 2, _ => 1 };
+            if m.get(&t).is_none_or(|o| (r, since) > (o.0, o.2)) {
+                m.insert(t, (r, k, since, eta, x));
+            }
+        };
+        let asked = crate::pending::read_all(&self.kit.pend_dir());
+        let ask = |q: &crate::pending::Item| cat(&["等你回答：".as_bytes(), &crate::card::cc(&q.what, 80)]);
+        for q in &asked {
+            let t = if q.tab.is_empty() { self.sh.agent_tab(&q.agent).unwrap_or_default() } else { q.tab.clone() };
+            if !t.is_empty() && !q.fyi {
+                add(full(&t), "you", crate::awk::num(&q.at), 0.0, ask(q));
+            }
+        }
+        let mut roles: std::collections::HashMap<B, B> = Default::default();
+        for ((a, t), k, since, eta, x) in lines {
+            let t = if t.is_empty() { roles.entry(a).or_insert_with_key(|a| self.sh.agent_tab(a).unwrap_or_default()).clone() } else { t };
+            let x = if k == "you" { asked.iter().find(|q| q.id == x).map(ask).unwrap_or_default() } else { x };
+            if !t.is_empty() && !x.is_empty() {
+                add(full(&t), k, since, eta, x);
+            }
+        }
+        let ms = |v: f64| if v > 0.0 { format!("{}", (v * 1000.0) as i64) } else { "null".into() };
+        m.into_iter()
+            .map(|(t, (_, k, since, eta, x))| cat(&[b"{\"cell\": ", &json_s(&t), b", \"kind\": \"", k.as_bytes(), b"\", \"text\": ", &json_s(&x), format!(", \"since\": {}, \"eta\": {}}}\n", ms(since), ms(eta)).as_bytes()]))
+            .collect::<Vec<B>>()
+            .concat()
+    }
+
     /// compact_json: the 自動壓縮 states of the last 30 minutes
     fn compact(&self) -> B {
         let Ok(d) = std::fs::read(self.kit.conf.join("compact.tsv")) else { return B::new() };
@@ -528,8 +563,19 @@ impl St {
             pend.extend_from_slice(&self.kit.pending_lines());
             o.extend_from_slice(&cat(&[b",\n  \"pending\": [", &items(&pend), b"]"]));
         }
+        // (#839) cells: not where kit-rs is compared with bash's bytes
+        let cells = self.want("cells") && env("KIT_RS_AS_BASH").is_empty();
+        let mut lines = Vec::new();
         if self.want("tasks") {
-            o.extend_from_slice(&cat(&[b",\n  \"tasks\": [", &items(&self.kit.task_status(self.lite)), b"]"]));
+            let t = self.kit.task_status_each(self.lite, |k, c| {
+                if cells {
+                    lines.extend(k.cell_lines(c));
+                }
+            });
+            o.extend_from_slice(&cat(&[b",\n  \"tasks\": [", &items(&t), b"]"]));
+        } else if cells {
+            let c = self.kit.ctx();
+            lines = self.kit.task_files().iter().flat_map(|(n, d)| crate::card::Card::from_bytes(n, d).cell_lines(&c)).collect();
         }
         if self.want("office") {
             let (ob, ok) = self.sh.boss();
@@ -583,6 +629,9 @@ impl St {
         }
         if self.want("compact") {
             o.extend_from_slice(&cat(&[b",\n  \"compact\": [", &self.compact(), b"]"]));
+        }
+        if cells {
+            o.extend_from_slice(&cat(&[b",\n  \"cells\": [", &items(&self.cells(lines)), b"]"]));
         }
         for (w, h) in with.iter().zip(office) {
             o.extend_from_slice(&cat(&[b",\n  \"", w, b"\": "]));
@@ -805,8 +854,8 @@ fn die_json(code: &str, m: &[u8]) -> i32 {
     put(false, &cat(&[b"{\"error\": {\"code\": ", &json_s(code.as_bytes()), b", \"message\": ", &json_s(m), b"}}\n"]));
     1
 }
-const USE: &str = "用法：kit status --json [--fields self,approvals,pending,tasks,office,channels,sources,answered,relaunch,compact] [--lite] [--since-hash 上次的 hash] [--with patrol,mine]";
-const BLOCKS: [&[u8]; 10] = [b"self", b"approvals", b"pending", b"tasks", b"office", b"channels", b"sources", b"answered", b"relaunch", b"compact"];
+const USE: &str = "用法：kit status --json [--fields self,approvals,pending,tasks,office,channels,sources,answered,relaunch,compact,cells] [--lite] [--since-hash 上次的 hash] [--with patrol,mine]";
+const BLOCKS: [&[u8]; 11] = [b"self", b"approvals", b"pending", b"tasks", b"office", b"channels", b"sources", b"answered", b"relaunch", b"compact", b"cells"];
 /// cmd_status's words: (lite, --fields, --with's, --since-hash), or its usage said (Err: exit code)
 fn args(args: &[B]) -> Result<(bool, Option<B>, Vec<B>, Option<B>), i32> {
     let (mut js, mut lite, mut fl, mut wi, mut since) = (false, cfg!(unix) && !env("TASK_LITE").is_empty(), None::<B>, Vec::<B>::new(), None::<B>);
@@ -848,7 +897,7 @@ fn args(args: &[B]) -> Result<(bool, Option<B>, Vec<B>, Option<B>), i32> {
     }
     for x in fl.as_deref().unwrap_or(b"").split(sep).filter(|x| !x.is_empty()) {
         if !BLOCKS.contains(&x) {
-            return Err(die_json("usage", &cat(&["--fields 沒有這一塊：".as_bytes(), x, "（有 self、approvals、pending、tasks、office、channels、sources、answered、relaunch、compact）".as_bytes()])));
+            return Err(die_json("usage", &cat(&["--fields 沒有這一塊：".as_bytes(), x, "（有 self、approvals、pending、tasks、office、channels、sources、answered、relaunch、compact、cells）".as_bytes()])));
         }
     }
     Ok((lite, fl, wi, since))

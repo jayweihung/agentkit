@@ -487,7 +487,7 @@ fn wky(w: &[u8]) -> &[u8] {
     substr(w, index(w, b":") as i64 + 1, None)
 }
 /// cc(): the first M characters (\037 a space), … when cut.
-fn cc(s: &[u8], m: i64) -> B {
+pub(crate) fn cc(s: &[u8], m: i64) -> B {
     let s: B = s.iter().map(|&c| if c == 0x1f { b' ' } else { c }).collect();
     let mut c = 0;
     for (i, &b) in s.iter().enumerate() {
@@ -513,6 +513,9 @@ fn ekey(s: &[u8]) -> B {
     let w = awk::words(&s[p.len()..]);
     cat(&[w.first().copied().unwrap_or(b""), b" ", w.get(1).copied().unwrap_or(b"")])
 }
+
+/// cell_lines' one: (whom, kind, since, eta, words)
+pub type CellLine = ((B, B), &'static str, f64, f64, B);
 
 impl Card {
     pub fn new(id: &[u8]) -> Card {
@@ -1111,6 +1114,41 @@ impl Card {
                 let k = |l: &Line| key(l.e.split(|&c| c == b'|').next().unwrap_or(b""));
                 let mv = self.lines.iter().filter(|l| matches!(l.k.as_slice(), b"retext" | b"wait" | b"after") && k(l) == Some(j as i64)).map(Line::tn).fold(st.nsi[j], f64::max);
                 (j, self.wto(self.ci[j - 1]), st.nst[j] == b"waiting", mv)
+            })
+            .collect()
+    }
+
+    /// (#839) what each of its open actions leaves its cell at: (whom: (agent, tab), kind you|todo|wait, since, eta, in words). you:
+    /// a question waits for jay (the words: that question's id); wait: something still to come; todo: nothing to wait for. A
+    /// private card: no words of it
+    pub fn cell_lines(&self, c: &Ctx) -> Vec<CellLine> {
+        let own = self.private();
+        self.open_acts(c)
+            .into_iter()
+            .map(|(j, to, waits, mv)| {
+                let what = if own { "（私人）".as_bytes().to_vec() } else { cc(&self.l(self.ci[j - 1]).x, 40) };
+                let tail = cat(&[&what, "（#".as_bytes(), &self.id, "）".as_bytes()]);
+                let w = self.wk.get(&(j as i64)).filter(|w| w.met.is_none());
+                let (kd, ky) = w.map_or((&b""[..], &b""[..]), |w| (wkd(&w.key), wky(&w.key)));
+                if !waits {
+                    return (to, "todo", mv, 0.0, cat(&["還沒做：".as_bytes(), &tail]));
+                }
+                let n = |t: &str| (t.as_bytes().to_vec(), w.map_or(0.0, |w| num(&w.eta)));
+                let (k, (x, eta)) = match kd {
+                    b"ask" if c.live.contains_key(ky) => return (to, "you", w.map_or(mv, |w| w.since), 0.0, ky.to_vec()),
+                    b"ask" => ("wait", (cat(&["等 ".as_bytes(), ky, " 回話".as_bytes()]), 0.0)),
+                    b"ci" => ("wait", n("等 CI 跑完")),
+                    b"scratch" => ("wait", n("等試跑跑完")),
+                    b"review" => ("wait", n("等審查")),
+                    b"deploy" => ("wait", n("等上線")),
+                    b"pr" => ("wait", (cat(&["等 PR #".as_bytes(), ky.rsplit(|&b| b == b'/' || b == b'#').next().unwrap_or(ky), " 合併".as_bytes()]), 0.0)),
+                    b"time" => ("wait", (cat(&["等到 ".as_bytes(), mdhm(num(ky), c.tzo()).as_bytes()]), 0.0)),
+                    b"act" => ("wait", (cat(&["等 ".as_bytes(), &self.wsh(c, &Here::default(), &w.map(|w| w.key.clone()).unwrap_or_default())]), 0.0)),
+                    b"on" if starts(ky, b"subagent-") => ("wait", n("等背景助手做完")),
+                    b"" => ("wait", n("等前一項做完")),
+                    _ => ("wait", n("等事件")),
+                };
+                (to, k, w.map_or(mv, |w| w.since), eta, cat(&[&x, "：".as_bytes(), &tail]))
             })
             .collect()
     }

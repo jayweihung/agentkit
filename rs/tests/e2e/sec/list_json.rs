@@ -83,7 +83,7 @@ const ITEMS: [&str; 4] = [
 ];
 const QUOTE: &str = "{\"kind\": \"skill\", \"name\": \"quote\", \"status\": \"unused\", \"new\": true, \"changed\": false, \"source\": \"team\", \"description\": \"中文 \\\"引號\\\" \\\\ 和\\ttab\", \"path\": ";
 const HEADED: &str = "{\"kind\": \"rule\", \"name\": \"headed\", \"status\": \"unused\", \"new\": true, \"changed\": false, \"source\": \"team\", \"description\": \"標題 one\", \"path\": ";
-const STATUS_USAGE: &str = "{\"error\": {\"code\": \"usage\", \"message\": \"用法：kit status --json [--fields self,approvals,pending,tasks,office,channels,sources,answered,relaunch,compact] [--lite] [--since-hash 上次的 hash] [--with patrol,mine]\"}}";
+const STATUS_USAGE: &str = "{\"error\": {\"code\": \"usage\", \"message\": \"用法：kit status --json [--fields self,approvals,pending,tasks,office,channels,sources,answered,relaunch,compact,cells] [--lite] [--since-hash 上次的 hash] [--with patrol,mine]\"}}";
 
 fn unix(t: &mut Ctx) {
     let (d, team, home) = (t.dir(), PathBuf::from(t.team()), t.home());
@@ -266,12 +266,12 @@ fn unix(t: &mut Ctx) {
     );
     let head = t.git(&team, &["rev-parse", "HEAD"]);
     let tps = s(&tp);
-    let tail: Vec<&str> = sj.lines().rev().take(6).collect::<Vec<_>>().into_iter().rev().collect();
+    let tail: Vec<&str> = sj.lines().rev().take(7).collect::<Vec<_>>().into_iter().rev().collect();
     t.check(
         "status --json: a git source has its commit, a folder that is not git null",
         has_line(&format!("    {{\"name\": \"team\", \"source\": \"{ts}\", \"dir\": \"{ts}\", \"commit\": \"{head}\", \"approved\": null}},"))
             && has_line(&format!("    {{\"name\": \"third-party\", \"source\": \"{tps}\", \"dir\": \"{tps}\", \"commit\": null, \"approved\": null}}"))
-            && tail.join("\n") == "  ],\n  \"answered\": [],\n  \"hold\": null,\n  \"relaunch\": [],\n  \"compact\": []\n}",
+            && tail.join("\n") == "  ],\n  \"answered\": [],\n  \"hold\": null,\n  \"relaunch\": [],\n  \"compact\": [],\n  \"cells\": []\n}",
         &[&so],
     );
     t.check("status --json writes nothing (state.tsv and the rest of HOME the same)", snap(&home) == snap0, &[]);
@@ -281,7 +281,7 @@ fn unix(t: &mut Ctx) {
     let hl = |l: &str| o.lines().any(|x| x == l);
     t.check(
         "status --json before kit init: exit 0, sources [], approvals null",
-        o.rc == 0 && hl("  \"sources\": [],") && hl("  \"answered\": [],") && hl("  \"relaunch\": [],") && hl("  \"compact\": []") && hl("  \"approvals\": null,") && !d.join("noconf").exists(),
+        o.rc == 0 && hl("  \"sources\": [],") && hl("  \"answered\": [],") && hl("  \"relaunch\": [],") && hl("  \"compact\": [],") && hl("  \"cells\": []") && hl("  \"approvals\": null,") && !d.join("noconf").exists(),
         &[&o],
     );
     let o = t.kit_out(&["status"]);
@@ -598,7 +598,7 @@ fn win(t: &mut Ctx) {
     t.check(
         "status --json: a git source has its commit, a folder that is not git null",
         sj.ends_with(&format!(
-            "\n    {{\"name\": \"team\", \"source\": \"{team_j}\", \"dir\": \"{team_j}\", \"commit\": \"{head}\", \"approved\": null}},\n    {{\"name\": \"third-party\", \"source\": \"{tp_j}\", \"dir\": \"{tp_j}\", \"commit\": null, \"approved\": null}}\n  ],\n  \"answered\": [],\n  \"hold\": null,\n  \"relaunch\": [],\n  \"compact\": []\n}}"
+            "\n    {{\"name\": \"team\", \"source\": \"{team_j}\", \"dir\": \"{team_j}\", \"commit\": \"{head}\", \"approved\": null}},\n    {{\"name\": \"third-party\", \"source\": \"{tp_j}\", \"dir\": \"{tp_j}\", \"commit\": null, \"approved\": null}}\n  ],\n  \"answered\": [],\n  \"hold\": null,\n  \"relaunch\": [],\n  \"compact\": [],\n  \"cells\": []\n}}"
         )),
         &[&so],
     );
@@ -609,7 +609,7 @@ fn win(t: &mut Ctx) {
         "status --json before kit init: exit 0, sources [], approvals null, nothing pending",
         o.rc == 0
             && o.has("\n  \"approvals\": null,\n  \"pending\": [],\n  \"tasks\": [],\n  \"office\": {\"boss\": \"boss\", \"tab\": null},\n  \"channels\": [],\n  \"claude_accounts\": [")
-            && o.text().ends_with("\n  \"claude_left\": [],\n  \"sources\": [],\n  \"answered\": [],\n  \"hold\": null,\n  \"relaunch\": [],\n  \"compact\": []\n}")
+            && o.text().ends_with("\n  \"claude_left\": [],\n  \"sources\": [],\n  \"answered\": [],\n  \"hold\": null,\n  \"relaunch\": [],\n  \"compact\": [],\n  \"cells\": []\n}")
             && !d.join("noconf").exists(),
         &[&o],
     );

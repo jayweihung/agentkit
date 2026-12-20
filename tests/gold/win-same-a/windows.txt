@@ -820,95 +820,7 @@ rc 0
 -- out
 {
   "kit": "@VER@",
-  "api": "1.74",
-  "user": "@U@",
-  "at": T,
-  "self": null,
-  "approvals": null,
-  "pending": [],
-  "tasks": [],
-  "office": {"boss": "boss", "tab": null},
-  "channels": [],
-  "claude_accounts": [{"slot": 1, "has": false, "days": null, "name": null, "five_h": null, "seven_d": null, "limited": false, "seen": null}, {"slot": 2, "has": false, "days": null, "name": null, "five_h": null, "seven_d": null, "limited": false, "seen": null}, {"slot": 3, "has": false, "days": null, "name": null, "five_h": null, "seven_d": null, "limited": false, "seen": null}],
-  "claude_current": null,
-  "claude_tabs": {},
-  "claude_left": [],
-  "sources": [
-    {"name": "team", "source": "@T@\x5C\x5Cteam", "dir": "@T@\x5C\x5Cteam", "commit": null, "approved": null},
-    {"name": "third-party", "source": "@T@\x5C\x5Cthird-party", "dir": "@T@\x5C\x5Cthird-party", "commit": null, "approved": null}
-  ],
-  "answered": [],
-  "hold": null,
-  "relaunch": [],
-  "compact": []
-}
-
--- err
-
--- after
-
-
-@@gold same: status --json --fields sources,approvals 380
-rc 0
--- out
-{
-  "kit": "@VER@",
-  "api": "1.74",
-  "user": "@U@",
-  "at": T,
-  "approvals": null,
-  "sources": [
-    {"name": "team", "source": "@T@\x5C\x5Cteam", "dir": "@T@\x5C\x5Cteam", "commit": null, "approved": null},
-    {"name": "third-party", "source": "@T@\x5C\x5Cthird-party", "dir": "@T@\x5C\x5Cthird-party", "commit": null, "approved": null}
-  ]
-}
-
--- err
-
--- after
-
-
-@@gold same: status --json --lite --fields self,tasks,pending 145
-rc 0
--- out
-{
-  "kit": "@VER@",
-  "api": "1.74",
-  "user": "@U@",
-  "at": T,
-  "self": null,
-  "pending": [],
-  "tasks": []
-}
-
--- err
-
--- after
-
-
-@@gold same: status --json --with patrol 170
-rc 0
--- out
-{
-  "kit": "@VER@",
-  "api": "1.74",
-  "user": "@U@",
-  "at": T,
-  "self": null,
-  "patrol": {"stuck": [], "unwired": [], "repeats": []}
-}
-
--- err
-
--- after
-
-
-@@gold same: status --since-hash: another 1027
-rc 0
--- out
-{
-  "kit": "@VER@",
-  "api": "1.74",
+  "api": "1.75",
   "user": "@U@",
   "at": T,
   "self": null,
@@ -929,6 +841,96 @@ rc 0
   "hold": null,
   "relaunch": [],
   "compact": [],
+  "cells": []
+}
+
+-- err
+
+-- after
+
+
+@@gold same: status --json --fields sources,approvals 380
+rc 0
+-- out
+{
+  "kit": "@VER@",
+  "api": "1.75",
+  "user": "@U@",
+  "at": T,
+  "approvals": null,
+  "sources": [
+    {"name": "team", "source": "@T@\x5C\x5Cteam", "dir": "@T@\x5C\x5Cteam", "commit": null, "approved": null},
+    {"name": "third-party", "source": "@T@\x5C\x5Cthird-party", "dir": "@T@\x5C\x5Cthird-party", "commit": null, "approved": null}
+  ]
+}
+
+-- err
+
+-- after
+
+
+@@gold same: status --json --lite --fields self,tasks,pending 145
+rc 0
+-- out
+{
+  "kit": "@VER@",
+  "api": "1.75",
+  "user": "@U@",
+  "at": T,
+  "self": null,
+  "pending": [],
+  "tasks": []
+}
+
+-- err
+
+-- after
+
+
+@@gold same: status --json --with patrol 170
+rc 0
+-- out
+{
+  "kit": "@VER@",
+  "api": "1.75",
+  "user": "@U@",
+  "at": T,
+  "self": null,
+  "patrol": {"stuck": [], "unwired": [], "repeats": []}
+}
+
+-- err
+
+-- after
+
+
+@@gold same: status --since-hash: another 1027
+rc 0
+-- out
+{
+  "kit": "@VER@",
+  "api": "1.75",
+  "user": "@U@",
+  "at": T,
+  "self": null,
+  "approvals": null,
+  "pending": [],
+  "tasks": [],
+  "office": {"boss": "boss", "tab": null},
+  "channels": [],
+  "claude_accounts": [{"slot": 1, "has": false, "days": null, "name": null, "five_h": null, "seven_d": null, "limited": false, "seen": null}, {"slot": 2, "has": false, "days": null, "name": null, "five_h": null, "seven_d": null, "limited": false, "seen": null}, {"slot": 3, "has": false, "days": null, "name": null, "five_h": null, "seven_d": null, "limited": false, "seen": null}],
+  "claude_current": null,
+  "claude_tabs": {},
+  "claude_left": [],
+  "sources": [
+    {"name": "team", "source": "@T@\x5C\x5Cteam", "dir": "@T@\x5C\x5Cteam", "commit": null, "approved": null},
+    {"name": "third-party", "source": "@T@\x5C\x5Cthird-party", "dir": "@T@\x5C\x5Cthird-party", "commit": null, "approved": null}
+  ],
+  "answered": [],
+  "hold": null,
+  "relaunch": [],
+  "compact": [],
+  "cells": [],
   "hash": "HASH"
 }
 
@@ -952,7 +954,7 @@ rc 0
 -- out
 {
   "kit": "@VER@",
-  "api": "1.74",
+  "api": "1.75",
   "user": "@U@",
   "at": T,
   "self": null,
@@ -972,7 +974,8 @@ rc 0
   "answered": [],
   "hold": null,
   "relaunch": [{"address": "home/t1", "tool": "claude", "what": "plugin x"}, {"address": "home/t4", "tool": "claude", "what": "no pid"}],
-  "compact": [{"address": "home/t1", "state": "queued", "at": T}]
+  "compact": [{"address": "home/t1", "state": "queued", "at": T}],
+  "cells": []
 }
 
 -- err
@@ -985,7 +988,7 @@ rc 0
 -- out
 {
   "kit": "@VER@",
-  "api": "1.74",
+  "api": "1.75",
   "user": "@U@",
   "at": T,
   "self": null,
@@ -1005,7 +1008,8 @@ rc 0
   "answered": [],
   "hold": null,
   "relaunch": [{"address": "home/t1", "tool": "claude", "what": "plugin x"}, {"address": "home/t4", "tool": "claude", "what": "no pid"}],
-  "compact": [{"address": "home/t1", "state": "queued", "at": T}]
+  "compact": [{"address": "home/t1", "state": "queued", "at": T}],
+  "cells": []
 }
 
 -- err
@@ -1018,7 +1022,7 @@ rc 0
 -- out
 {
   "kit": "@VER@",
-  "api": "1.74",
+  "api": "1.75",
   "user": "@U@",
   "at": T,
   "self": null,
@@ -1038,7 +1042,8 @@ rc 0
   "answered": [],
   "hold": null,
   "relaunch": [{"address": "home/t1", "tool": "claude", "what": "plugin x"}, {"address": "home/t4", "tool": "claude", "what": "no pid"}],
-  "compact": [{"address": "home/t1", "state": "queued", "at": T}]
+  "compact": [{"address": "home/t1", "state": "queued", "at": T}],
+  "cells": []
 }
 
 -- err
@@ -1051,7 +1056,7 @@ rc 0
 -- out
 {
   "kit": "@VER@",
-  "api": "1.74",
+  "api": "1.75",
   "user": "@U@",
   "at": T,
   "hold": "00:00-23:59 1-7",
@@ -1068,7 +1073,7 @@ rc 0
 -- out
 {
   "kit": "@VER@",
-  "api": "1.74",
+  "api": "1.75",
   "user": "@U@",
   "at": T,
   "hold": "soon",
@@ -1085,7 +1090,7 @@ rc 0
 -- out
 {
   "kit": "@VER@",
-  "api": "1.74",
+  "api": "1.75",
   "user": "@U@",
   "at": T,
   "hold": null,
@@ -1101,10 +1106,10 @@ rc 0
 @@gold same: usage: status 433
 rc 1
 -- out
-{"error": {"code": "usage", "message": "用法：kit status --json [--fields self,approvals,pending,tasks,office,channels,sources,answered,relaunch,compact] [--lite] [--since-hash 上次的 hash] [--with patrol,mine]"}}
+{"error": {"code": "usage", "message": "用法：kit status --json [--fields self,approvals,pending,tasks,office,channels,sources,answered,relaunch,compact,cells] [--lite] [--since-hash 上次的 hash] [--with patrol,mine]"}}
 
 -- err
-kit: 用法：kit status --json [--fields self,approvals,pending,tasks,office,channels,sources,answered,relaunch,compact] [--lite] [--since-hash 上次的 hash] [--with patrol,mine]
+kit: 用法：kit status --json [--fields self,approvals,pending,tasks,office,channels,sources,answered,relaunch,compact,cells] [--lite] [--since-hash 上次的 hash] [--with patrol,mine]
 
 -- after
 
@@ -1123,10 +1128,10 @@ kit: --fields 後面要接區塊
 @@gold same: usage: status --json --bogus 433
 rc 1
 -- out
-{"error": {"code": "usage", "message": "用法：kit status --json [--fields self,approvals,pending,tasks,office,channels,sources,answered,relaunch,compact] [--lite] [--since-hash 上次的 hash] [--with patrol,mine]"}}
+{"error": {"code": "usage", "message": "用法：kit status --json [--fields self,approvals,pending,tasks,office,channels,sources,answered,relaunch,compact,cells] [--lite] [--since-hash 上次的 hash] [--with patrol,mine]"}}
 
 -- err
-kit: 用法：kit status --json [--fields self,approvals,pending,tasks,office,channels,sources,answered,relaunch,compact] [--lite] [--since-hash 上次的 hash] [--with patrol,mine]
+kit: 用法：kit status --json [--fields self,approvals,pending,tasks,office,channels,sources,answered,relaunch,compact,cells] [--lite] [--since-hash 上次的 hash] [--with patrol,mine]
 
 -- after
 
@@ -1134,10 +1139,10 @@ kit: 用法：kit status --json [--fields self,approvals,pending,tasks,office,ch
 @@gold same: usage: status --json --fields nope 355
 rc 1
 -- out
-{"error": {"code": "usage", "message": "--fields 沒有這一塊：nope（有 self、approvals、pending、tasks、office、channels、sources、answered、relaunch、compact）"}}
+{"error": {"code": "usage", "message": "--fields 沒有這一塊：nope（有 self、approvals、pending、tasks、office、channels、sources、answered、relaunch、compact、cells）"}}
 
 -- err
-kit: --fields 沒有這一塊：nope（有 self、approvals、pending、tasks、office、channels、sources、answered、relaunch、compact）
+kit: --fields 沒有這一塊：nope（有 self、approvals、pending、tasks、office、channels、sources、answered、relaunch、compact、cells）
 
 -- after
 
