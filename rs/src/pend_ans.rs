@@ -511,7 +511,9 @@ fn pure_wait(t: &[u8], w: &[u8], id: &[u8]) -> bool {
         // 通過, whatever else its words say (「驗收（accept-599）過了就收電腦這段，手機等 t56k 行動 3、5」 was moved to a new card
         // the taker then had to close too); one with something to do after 通過 (…後…, or a thing to do: 合 推 部署 …, as `more`
         // below; review 9e58653: 「等站長驗收，過了就合 main」 kept moved) still moved
-        if id.starts_with(b"accept-") && !s.contains('後') && !DO.iter().any(|x| s.contains(x)) {
+        // (#846) 「…有答（或 24h 預設通過）後收卡」: what comes after is only closing the card, as 就收卡
+        let s2 = s.replace("之後收卡", "就收卡").replace("後收卡", "就收卡");
+        if id.starts_with(b"accept-") && !s2.contains('後') && !DO.iter().any(|x| s2.contains(x)) {
             return true;
         }
         // (#423) the action that hung this question (「…掛驗收給站長（--default 通過）」): hung and answered; nothing after it
@@ -937,6 +939,7 @@ mod t {
             ("驗收（accept-599，24 小時沒回照預設通過）過了就收電腦這段，手機等 t56k 行動 3、5", "ask:accept-599", true),
             ("驗收通過後：合 main", "ask:accept-599", false), ("等站長驗收，過了就合 main", "ask:accept-599", false),
             ("驗收通過就部署", "ask:accept-599", false), ("等驗收，通過就推 tag", "ask:accept-599", false),
+            ("驗收 accept-599 有答（或 24h 預設通過）後收卡", "ask:accept-599", true), ("驗收通過後收卡並合 main", "ask:accept-599", false),
         ] {
             assert_eq!(pure_wait(t.as_bytes(), w.as_bytes(), b"accept-599"), done, "{t} {w}");
         }
