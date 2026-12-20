@@ -315,6 +315,10 @@ fn run(r: &Run) -> i32 {
     let Some(log) = r.read(&[&r.home[..], b"/.config/agentkit/decisions.log"].concat()) else { return 0 };
     let used_f = st.join("used");
     let now = now();
+    // (t10v on b35f41d: only a line the phone signed is kept in used and said on the card; others, which jay's account can
+    // write by the thousand, are counted on rootd.log when the count changes; all are checked: a cap would let them hide a signed one)
+    let signed = |msg: &[u8], sig: &[u8]| keys.iter().any(|k| crate::pend_ans::dec_check(msg, sig, k) == 0);
+    let mut bad = 0;
     for l in crate::sh::lines(&log) {
         let used = std::fs::read(&used_f).unwrap_or_default();
         let seen = |h: &str| crate::sh::lines(&used).any(|u| u.split(|&c| c == b' ').nth(1) == Some(h.as_bytes()));
@@ -323,7 +327,14 @@ fn run(r: &Run) -> i32 {
             Ok(Some(x)) => x,
             Err((msg, why)) => {
                 let h = hex(&crate::sha::sha256(&msg));
-                if !seen(&h) && append(&used_f, format!("refused {h} {why}\n").as_bytes()) {
+                if seen(&h) {
+                    continue;
+                }
+                if !signed(&msg, l.split(|&c| c == b'\t').nth(8).unwrap_or(b"")) {
+                    bad += 1;
+                    continue;
+                }
+                if append(&used_f, format!("refused {h} {why}\n").as_bytes()) {
                     let f: Vec<&[u8]> = l.split(|&c| c == b'\t').collect();
                     r.tell(f.get(7).copied().unwrap_or(b""), &format!("{} 沒跑：{why}", String::from_utf8_lossy(f.get(1).copied().unwrap_or(b""))));
                 }
@@ -340,8 +351,8 @@ fn run(r: &Run) -> i32 {
                 r.tell(&card, &format!("{ids} 沒跑：{why}"));
             }
         };
-        if !keys.iter().any(|k| crate::pend_ans::dec_check(&msg, &sig, k) == 0) {
-            refuse("簽章對不上 root 釘住的公鑰");
+        if !signed(&msg, &sig) {
+            bad += 1;
             continue;
         }
         let q = match parse(&what, &r.home) {
@@ -407,11 +418,23 @@ fn run(r: &Run) -> i32 {
                 }
             }
         };
+        // (its output may say what only jay should read: root's and jay's group's, t10v on b35f41d)
         let lf = lg.join(format!("{ids}.log"));
         let _ = std::fs::remove_file(&lf);
-        let _ = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o644).open(&lf).and_then(|mut o| std::io::Write::write_all(&mut o, &clean(&std::fs::read(&of).unwrap_or_default())));
+        if let Ok(mut o) = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&lf) {
+            let _ = std::os::unix::fs::chown(&lf, Some(0), Some(r.gid));
+            let _ = std::fs::set_permissions(&lf, std::fs::Permissions::from_mode(0o640));
+            let _ = std::io::Write::write_all(&mut o, &clean(&std::fs::read(&of).unwrap_or_default()));
+        }
         let _ = std::fs::remove_dir_all(&dir);
         r.tell(&card, &format!("{ids} 跑了，{res}：{}（sha256 {}，jay 指紋簽的；輸出 {}）", String::from_utf8_lossy(&q.path), &q.sha[..16], lf.display()));
+    }
+    let bf = st.join("unsigned");
+    if std::fs::read(&bf).unwrap_or_default() != bad.to_string().as_bytes() {
+        let _ = std::fs::write(&bf, bad.to_string());
+        if bad > 0 {
+            let _ = append(&lg.join("rootd.log"), format!("{now} 略過 {bad} 行簽章對不上的（root-mac-，10 分鐘內）\n").as_bytes());
+        }
     }
     0
 }
