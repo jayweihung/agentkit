@@ -585,6 +585,11 @@ fn unix(t: &mut Ctx) {
     t.w(&ocf, format!("{oc}approvers={}\n", rl.display()));
     okh(t, at, &fhc, &["office", "patrol"]);
     let hr = pd.join("held-far9-t2").exists();
+    // (at its prompt, a shell of its own still running: hc says working)
+    t.w(&ls, r#"{"terminals":[{"address":"far9/t2","agent":"claude-code","state":"live","status":"working","turn":4461,"where":"主機 / 1"}]}"#);
+    t.w(&gj, &format!(r#"{{"held": {{"count": 8, "oldest_s": 4000}}, "status": {{"msg": "2 shells still running", "state": "working"}}, "status_ms": {ms}}}"#));
+    okh(t, at, &fhc, &["office", "patrol"]);
+    let hr = hr || pd.join("held-far9-t2").exists();
     t.w(&ocf, oc);
     // (its agent went on elsewhere, a bash there now: the cards' messages held over an hour taken out and said on the card, kept
     // when younger or of no card; nothing asked of jay)

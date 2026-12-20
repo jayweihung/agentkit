@@ -1495,10 +1495,10 @@ fn held_stuck(r: &mut Run, ls: &[u8]) -> i32 {
         // attach, said working 6 hours with no msg, its messages held 8; a turn that long is stuck too)
         let shell = index_of(&msg, b"still running").is_some();
         let busy = if digits(&sms) { r.sh.now() - n10(&sms) / 1000 } else { 0 };
-        // (#492 12/20: root's cell under sudo root-claude, at work all evening off its cards) root's, at its prompt and a turn of
-        // it ended since the oldest was held: hc keeps other cells' words out of a root program by design, nothing for jay to
+        // (#492 12/20: root's cell under sudo root-claude, at work all evening off its cards) root's, and a turn of it
+        // began or ended since the oldest was held (at its prompt with a shell of its own running too): hc keeps other cells' words out of a root program by design, nothing for jay to
         // type. Root's only: any other cell stuck so got its messages while at work, and is just what is looked for here
-        if !working && digits(&sms) && digits(&old) && busy < n10(&old) && r.sh.root_cell(t) {
+        if digits(&sms) && digits(&old) && busy < n10(&old) && r.sh.root_cell(t) {
             continue;
         }
         if !digits(&old) || n10(&old) < min * 60 || working && !shell && busy < 2 * min * 60 {
