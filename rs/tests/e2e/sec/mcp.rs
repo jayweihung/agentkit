@@ -113,7 +113,7 @@ fn pypi(d: PathBuf) -> u16 {
 /// (#679) a site for kit link: it registers the machine key it is sent, checks every signed call with ssh-keygen -Y verify
 /// against it (a call it cannot verify: 401), and answers as the site does (a link pending once, then tokens; refresh r1 -> r2,
 /// r2 revoked). LOG: each call's method, path, "ok", "bad" or "unsigned" (the registration: its proof in its body)
-fn link_site(d: PathBuf, log: std::sync::Arc<std::sync::Mutex<Vec<String>>>) -> u16 {
+fn link_site(d: PathBuf, pend: PathBuf, log: std::sync::Arc<std::sync::Mutex<Vec<String>>>) -> u16 {
     use std::io::{BufRead, BufReader, Read, Write};
     let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let port = l.local_addr().unwrap().port();
@@ -168,6 +168,9 @@ fn link_site(d: PathBuf, log: std::sync::Arc<std::sync::Mutex<Vec<String>>>) -> 
                     r#"{"detail":"站長沒有開放登記"}"#.to_string()
                 }
                 "/api/v1/auth/machines" => {
+                    // (#831) kit link's question for jay, hung after the first refusal and still up while it tries again
+                    let q = std::fs::read_dir(&pend).into_iter().flatten().flatten().find(|e| e.file_name().to_string_lossy().starts_with("link-open-"));
+                    log.lock().unwrap().push(format!("asked {}", q.and_then(|e| std::fs::read_to_string(e.path()).ok()).unwrap_or_default().replace('\n', " ")));
                     std::fs::write(d.join("pub"), field("pubkey")).unwrap();
                     r#"{"reg_id":"r9","approve_url":"https://example.com/links/r9","interval":1}"#.to_string()
                 }
@@ -557,7 +560,7 @@ chmod +x "$3/bin/python"
     // (#679) kit link: the machine key registered, every call after signed with it (the site verifies), the link waited
     // for, the tokens kept 600; header gives the access token, refreshed when near its end; revoked: the file gone, asked again
     let log = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
-    let lp = link_site(mt.join("site"), log.clone());
+    let lp = link_site(mt.join("site"), mh.join(".config/agentkit/notes/pending"), log.clone());
     t.w(&my("lk.yaml"), &format!("type: http\nurl: http://127.0.0.1:{lp}/mcp\nheaders_helper: kit link header lk\nlink_scopes: [knowledge:read, classroom:read]\n"));
     let lo = t.kit(&["link", "lk"]);
     let ld = mh.join(".config/agentkit").join("secret").join("link");
@@ -570,7 +573,10 @@ chmod +x "$3/bin/python"
             && lo.has("站長沒有開放登記")
             && tj.contains("\"access_token\":\"a1\"")
             && !calls.contains("bad")
-            && calls.starts_with("POST /api/v1/auth/machines unsigned | POST /api/v1/auth/machines unsigned | ")
+            && calls.starts_with("POST /api/v1/auth/machines unsigned | POST /api/v1/auth/machines unsigned | asked ")
+            // (#831) both of jay's steps asked by kit itself after the first refusal, taken back when linked
+            && calls.contains("允許新機器登記") && calls.contains("去核准") && calls.contains("lk：knowledge:read, classroom:read")
+            && !std::fs::read_dir(mh.join(".config/agentkit/notes/pending")).into_iter().flatten().flatten().any(|e| e.file_name().to_string_lossy().starts_with("link-open-"))
             && calls.contains("GET /api/v1/auth/machines/r9 ok")
             // the link asked with the reg_id before jay's yes for the machine: his one Passkey takes both (the site queues it)
             && calls.find("POST /api/v1/auth/links ok").is_some_and(|i| calls.find("GET /api/v1/auth/machines/r9").is_some_and(|j| i < j))

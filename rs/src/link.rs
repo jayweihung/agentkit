@@ -17,6 +17,8 @@ const API_MACHINES: &str = "/api/v1/auth/machines";
 const EARLY: i64 = 60;
 /// how long kit link waits for jay's yes (the site's request lives 10 minutes)
 const WAIT: i64 = 600;
+/// how long a refused machine key is offered again while jay has not opened the window (his question stays that long)
+const OPEN_WAIT: i64 = 2 * 3600;
 
 fn now() -> i64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64)
@@ -66,6 +68,41 @@ fn site(name: &str) -> Result<String, String> {
 }
 fn host(site: &str) -> String {
     site.split("://").nth(1).unwrap_or(site).replace(':', "_")
+}
+
+/// the question ask_open hung (its name), taken back by unask when this kit link ends
+static ASKED: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+/// (#831) the site refuses this machine's key until jay opens its window for a new machine: his two steps in Nook asked as
+/// one question, once per kit link (12/21 a cell asked him for a yes that had nothing to press: the key was never registered)
+fn ask_open(site: &str, what: &str) {
+    let mut a = ASKED.lock().unwrap_or_else(|e| e.into_inner());
+    if a.is_some() {
+        return;
+    }
+    let id: String = format!("link-open-{}", host(site)).chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' { c } else { '-' }).collect();
+    let hn = String::from_utf8_lossy(&crate::pending::host()).into_owned();
+    let q = format!("要你按：{hn} 要連 {}（{what}）。在 Nook 設定→連結→按「允許新機器登記」，跳出提示條後按「去核准」用 Passkey", host(site).replace('_', ":"));
+    let me = std::env::current_exe().map(|x| x.into_os_string()).unwrap_or_else(|_| "kit".into());
+    let pid = std::process::id().to_string();
+    let ok = Command::new(me)
+        .args(["pending", "add", &q, "--id", &id, "--pid", &pid, "--no-task", "kit link 自己掛的：這台的金鑰等站長開放登記"])
+        .args(["--by-hand", "機器登記和連結核准只認站長在 Nook 用 Passkey 按（#679）", "--then", "這台登記上、連結核准後，用它的格自己連上；kit link 結束時這題自己收掉"])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|s| s.success());
+    if ok {
+        say(&format!("已掛題 {id} 請站長在 Nook 開放登記、再核准"));
+        *a = Some(id);
+    }
+}
+/// the question ask_open hung, taken back (linked, refused or given up: nothing more for jay to press)
+fn unask() {
+    if let Some(id) = ASKED.lock().unwrap_or_else(|e| e.into_inner()).take() {
+        let me = std::env::current_exe().map(|x| x.into_os_string()).unwrap_or_else(|_| "kit".into());
+        let _ = Command::new(me).args(["pending", "done", &id]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status();
+    }
 }
 
 /// secret/link, made (700)
@@ -163,7 +200,7 @@ fn poll(site: &str, path: &str, body: Option<&str>, id: &str, mut every: i64) ->
 /// the machine's id at SITE and whether jay approved it. None yet: registered, its reg_id (the machine id to be) kept in
 /// HOST.reg and given at once: the links are asked with it before his yes, so his one Passkey on the site takes the machine
 /// and its links together (the site queues a pending machine's links; #679)
-fn machine(site: &str) -> Result<(String, bool), String> {
+fn machine(site: &str, what: &str) -> Result<(String, bool), String> {
     let f = dir().join(format!("{}.id", host(site)));
     let rf = f.with_extension("reg");
     let read = |f: &Path| std::fs::read_to_string(f).ok().map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
@@ -184,16 +221,17 @@ fn machine(site: &str) -> Result<(String, bool), String> {
     let pubk = std::fs::read_to_string(k.with_extension("pub")).map_err(|e| e.to_string())?.trim().to_string();
     let sig = sign(&k, format!("register\n{pubk}").as_bytes())?;
     let body = format!("{{\"pubkey\":{},\"sig\":{}}}", json(&pubk), json(&sig));
-    let end = now() + WAIT;
+    let (end, open_end) = (now() + WAIT, now() + OPEN_WAIT);
     let (code, d) = loop {
         let (code, d) = call(site, API_MACHINES, Some(&body), None)?;
-        // (403: jay has not opened the site's window for a new machine (a Passkey, 10 minutes); 429: its limit, 5 a minute:
-        // said, tried again)
-        if !matches!(code, 403 | 429) || now() >= end {
+        // (403: jay has not opened the site's window for a new machine (a Passkey, 10 minutes): asked of him, tried again for
+        // OPEN_WAIT; 429: its limit, 5 a minute: said, tried again)
+        if !matches!(code, 403 | 429) || now() >= if code == 403 { open_end } else { end } {
             break (code, d);
         }
         if code == 403 {
             say(&format!("這台的金鑰還不能登記：{}", err(&d).unwrap_or_else(|| "請站長在 Nook 按「允許新機器登記」".into())));
+            ask_open(site, what);
         }
         std::thread::sleep(std::time::Duration::from_secs(20)); // (the site takes 5 a minute)
     };
@@ -244,7 +282,7 @@ fn link(name: &str) -> Result<(), String> {
         say(&format!("{name} 已經連上了"));
         return Ok(());
     }
-    let (mut id, ok) = machine(&s)?;
+    let (mut id, ok) = machine(&s, &format!("{name}：{}", sc.join(", ")))?;
     let (code, d) = call(&s, "/api/v1/auth/links", Some(&format!("{{\"scopes\":[{}]}}", sc.iter().map(|x| json(x)).collect::<Vec<_>>().join(","))), Some(&id))?;
     let Some(dc) = jv(&d, "device_code") else {
         if !ok && code == 401 {
@@ -368,7 +406,9 @@ pub fn main(a: &[B]) -> i32 {
             if a.len() == 2 && (_hold.is_none() || stopped(n).is_file()) {
                 return 0;
             }
-            match link(n) {
+            let r = link(n);
+            unask();
+            match r {
                 Ok(()) => 0,
                 Err(e) => {
                     say(&e);
