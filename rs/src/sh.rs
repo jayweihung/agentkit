@@ -834,7 +834,7 @@ pub fn ps_table() -> Vec<(i64, i64, B, B)> {
 pub fn agent_pid(me: i64) -> Option<(i64, &'static str)> {
     let t = ps_table();
     let top = std::env::var("KIT_PROC_TOP").ok().and_then(|v| v.parse::<i64>().ok()).unwrap_or(0);
-    let up = |p: i64| t.iter().find(|x| x.0 == p).map(|x| x.1);
+    let up = |p: i64| sh_top(p).or_else(|| t.iter().find(|x| x.0 == p).map(|x| x.1));
     let tool = |x: &[u8]| -> Option<&'static str> {
         match x {
             b"claude" | b"claude.exe" | b"claude.js" | b"cli.js" => Some("claude"),
@@ -895,6 +895,18 @@ pub fn tab_of_parents() -> B {
     .clone()
 }
 
+/// Windows, P the shell that ran this kit (Git Bash's kit): KIT_RS_SH, the first shell it is in, whose Windows parent is who
+/// ran Git Bash (P's own parent may be gone: MSYS forks a shell and ends it); None: P's parent as Windows says it
+#[cfg(windows)]
+fn sh_top(p: i64) -> Option<i64> {
+    let t = std::env::var("KIT_RS_SH").ok()?.parse::<i64>().ok()?;
+    (t > 1 && t != p && p == crate::os::parent_id() as i64).then_some(t)
+}
+#[cfg(unix)]
+fn sh_top(_: i64) -> Option<i64> {
+    None
+}
+
 /// proc_ppid PID (KIT_PROC_TOP: 0)
 pub fn proc_ppid(p: i64) -> i64 {
     if std::env::var("KIT_PROC_TOP").ok().and_then(|v| v.parse::<i64>().ok()) == Some(p) {
@@ -908,6 +920,9 @@ pub fn proc_ppid(p: i64) -> i64 {
 
 #[cfg(windows)]
 fn ppid_win(p: i64) -> i64 {
+    if let Some(t) = sh_top(p) {
+        return t;
+    }
     u32::try_from(p).map_or(0, |p| crate::os::ppid_of(p) as i64)
 }
 #[cfg(unix)]

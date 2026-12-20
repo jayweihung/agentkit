@@ -53,11 +53,11 @@ fn newer_in(p: &Path, t: (i64, i64)) -> bool {
 /// list_cached's file: cache/list-<key>.json
 fn cache_file(conf: &Path, here: &[B; 3]) -> PathBuf {
     // the key: --dir, --pid, --tool, PATH, HOME, CLAUDE_CONFIG_DIR, the AGENTKIT_ and KIT_ variables (env | grep | sort),
-    // (KIT_RS_LIB: a test's; KIT_RS_PID: main.rs's)
+    // (KIT_RS_LIB: a test's; KIT_RS_PID: main.rs's; KIT_RS_SH: Git Bash's kit, another pid each time)
     let mut k = cat(&[&here[0], b"|", &here[1], b"|", &here[2], b"|", &envb("PATH"), b"|", &envb("HOME"), b"|", &envb("CLAUDE_CONFIG_DIR"), b"\n"]);
     let mut ev: Vec<B> = Vec::new();
     for (n, v) in std::env::vars_os() {
-        if n == "KIT_RS_LIB" || n == "KIT_RS_PID" {
+        if n == "KIT_RS_LIB" || n == "KIT_RS_PID" || n == "KIT_RS_SH" {
             continue;
         }
         let l = cat(&[n.as_encoded_bytes(), b"=", v.as_encoded_bytes()]);

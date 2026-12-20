@@ -197,6 +197,16 @@ mod win {
             Some(o) => t.check("installed kit runs by name from Git Bash", o.rc == 0 && o.text() == tmpl, &[&o]),
             None => t.say("skip: no Git Bash here"),
         }
+        // (#822) who ran it, from a shell in a shell whose Windows parent is gone: Claude's `eval '…' && pwd`. claude.exe: cmd by
+        // that name
+        if let Some(b) = &gb {
+            let (cl, sc) = (t.dir().join("claude.exe"), t.dir().join("gb-note.cmd"));
+            let cmd = PathBuf::from(std::env::var_os("SystemRoot").unwrap_or_default()).join("System32").join("cmd.exe");
+            let _ = std::fs::copy(cmd, &cl);
+            t.w(&sc, format!("@\"{b}\" -c \"export PATH=$(cygpath -u '{}'):$PATH; eval 'kit note from-git-bash' && pwd\"\r\n", s(&inst)));
+            let o = t.run(&s(&cl), &["/c", &s(&sc)]);
+            t.check("installed kit in Git Bash, as Claude runs it: kit note finds the claude above (#822)", o.rc == 0 && o.has("進度記下了"), &[&o]);
+        }
 
         // Claude's status line and hooks: the installed kit.cmd, its path with / and not quoted, so that Claude runs it in Git Bash and
         // in PowerShell (Windows without Git Bash) alike, what Claude hands over on stdin read

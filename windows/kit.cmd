@@ -18,6 +18,8 @@ if not "%KIT_RS_HAS%"=="%KIT_RS_REV%" goto bad
 set "HOME=%USERPROFILE%"
 if not defined AGENTKIT_CONFIG set "AGENTKIT_CONFIG=%USERPROFILE%/.config/agentkit"
 set "KIT_RS_TOP="
+rem (Git Bash's kit sets it: not one an outer Git Bash left)
+set "KIT_RS_SH="
 rem (kit-rs.exe reads lib\ from it: the name is kit.ps1's, gone)
 set "KIT_RS_PS1=%~dp0lib\kit.ps1"
 "%KIT_RS_X%" %*

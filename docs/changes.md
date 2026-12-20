@@ -5,6 +5,7 @@
 **每台跑 agent 的電腦或主機都要更新**（例如連到的 Linux），不然那台的 agent 用不到新功能。
 
 ## 下一版
+- **Windows 的 Claude 在 Git Bash 裡跑 `kit note`，不再說「找不到上面的 agent」（#822）**：Claude 用 `eval '…' && pwd` 跑指令，Git Bash 多開的那層 shell 已經結束，kit 往上找就斷了。現在 Git Bash 的 kit 把最外層的 shell 告訴 kit-rs；`kit pending add` 記是誰問的也一樣。
 - **沒有終端機的格也能記下在等什麼（#492）**：kit-task 多一個 `wait` 工具（`kit task act N A --wait …`）：派給自己、還沒做完的行動，可以等一個時間（`time:`）或別的行動做完（`act:`），到了 kit 叫醒它。以前這種格只能說在等誰，卡上和標題列都當成「停著，還沒做」。角色有列 `tools.only` 的，要加 `mcp__kit-task__wait` 才用得到。
 - **Mac 用中文介面時，Herdr 的 Kit 面板看得到每格寫的進度了（#839）**：`kit note` 把程式的開始時間照當時終端機的語言存（「一 12/21…」），Herdr 視窗沒有語言設定，讀到英文的對不上，就當成那格沒寫。`kit pending add` 記的也一樣。現在一律存英文；以前存的照樣認得。
 - **`kit files` 也列 Claude 用指令改到的檔（#822）**：以前只列 Read、Write、Edit 碰過的；`sed -i`、腳本這類改到的檔，資料夾不是 git repo 時就看不到。現在照 Claude Code 自己記在結果裡的清單列成「改過」。Windows 上 Claude 用 PowerShell 工具改的，它沒留清單（2.1.339；新版沒驗），還是看不到。

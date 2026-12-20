@@ -144,6 +144,10 @@ $shKit = @'
 d=${0%/*}/lib
 x=${KIT_RS:-$d/kit-rs.exe}; r=$(cat "$d/.rev" 2>/dev/null)
 if [ -n "$r" ]; then if [ "$("$x" --commit 2>/dev/null)" = "$r" ]; then   # (if, not and-or lists: tests/ps/code.ps1 keeps PowerShell 7 syntax out of this file)
+    # KIT_RS_SH: the Windows pid of the first shell here. One run inside another (`eval '…'; pwd`, as Claude runs a command) has a
+    # Windows parent already gone, so kit-rs.exe finds no agent above it; MSYS's /proc still has who started whom (#822)
+    p=$$; while read -r q 2>/dev/null < "/proc/$p/ppid"; do if [ "$q" -gt 1 ]; then p=$q; else break; fi; done
+    KIT_RS_SH=; read -r KIT_RS_SH 2>/dev/null < "/proc/$p/winpid"; export KIT_RS_SH
     unset KIT_RS_TOP; HOME=$USERPROFILE AGENTKIT_CONFIG=${AGENTKIT_CONFIG:-$USERPROFILE/.config/agentkit} KIT_RS_PS1=$(cygpath -w "$d/kit.ps1") exec "$x" "$@"
 fi; fi
 m="少了這一版的 kit-rs.exe（不見了、壞了，或不是這一版）：跑  powershell -NoProfile -ExecutionPolicy Bypass -File \"$(cygpath -w "$d/install.ps1")\" -Repo \"$(cat "$d/.repo" 2>/dev/null)\" -Rev $r  裝回來；還是不行就找 kit 的負責格"
