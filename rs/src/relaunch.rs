@@ -648,7 +648,7 @@ fn fallen(sh: &Sh) {
         }
         let t = cat(&["要你按：".as_bytes(), &full, " 的 root Claude 倒了：到那格打 sudo root-claude（會問密碼）".as_bytes()]);
         let at = cat(&[b"hc attach ", &full]); // (machine/tab: pasted on the Mac, a bare tab is the Mac's, #492 action 142)
-        kit(&[b"pending", b"add", b"--keep", b"--id", &id, &t, b"--no-task", "一格的 root Claude 自己結束了，不屬於哪張卡".as_bytes(), b"--by-hand", "要站長的 sudo 密碼".as_bytes(), b"--step", "在任一個終端機貼上這行，接到那一格".as_bytes(), b"--copy", &at, b"--step", "打這行，輸入密碼".as_bytes(), b"--copy", b"sudo root-claude", b"--step", "按 Ctrl+\\ 離開；那格起來了這題會自己收掉".as_bytes()]);
+        kit(&[b"pending", b"add", b"--keep", b"--id", &id, &t, b"--no-task", "一格的 root Claude 自己結束了，不屬於哪張卡".as_bytes(), b"--by-hand", "rootd 代開不了：Claude 要在那格的終端機裡，用站長的 sudo 密碼開".as_bytes(), b"--step", "在任一個終端機貼上這行，接到那一格".as_bytes(), b"--copy", &at, b"--step", "打這行，輸入密碼".as_bytes(), b"--copy", b"sudo root-claude", b"--step", "按 Ctrl+\\ 離開；那格起來了這題會自己收掉".as_bytes()]);
     }
 }
 
