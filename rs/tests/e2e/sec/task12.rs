@@ -298,6 +298,9 @@ pub fn run(t: &mut Ctx) {
     let o9 = t.kit_in(&[call(46, "show", "{\"task\": 7}"), call(47, "reply", "{\"task\": 7, \"text\": \"補一句：圖在草稿 760\"}")].concat(), &["mcp-task"]).text().to_string();
     t.env("KIT_RS_NOW", "1800001860");
     let o10 = t.kit_in(&call(48, "reply", "{\"task\": 7, \"text\": \"過了半小時還寫\"}"), &["mcp-task"]).text().to_string();
+    // the clock set back an hour: not "just done" until it catches up (#829 action 99)
+    t.env("KIT_RS_NOW", "1799996400");
+    let o11 = t.kit_in(&call(49, "reply", "{\"task\": 7, \"text\": \"時鐘往回跳還寫\"}"), &["mcp-task"]).text().to_string();
     t.unenv("KIT_TAB");
     let c7 = kto(t, "t1", &["task", "show", "7"]).text().to_string();
     t.unenv("KIT_RS_NOW");
@@ -346,8 +349,9 @@ pub fn run(t: &mut Ctx) {
     let ok = r(&o8, 45).ends_with("\"isError\": false}}")
         && r(&o9, 46).contains("交圖") && r(&o9, 46).ends_with("\"isError\": false}}")
         && r(&o9, 47).ends_with("\"isError\": false}}") && c7.contains("補一句：圖在草稿 760")
-        && r(&o10, 48).contains("#7 沒有叫你開會") && r(&o10, 48).ends_with("\"isError\": true}}") && !c7.contains("過了半小時還寫");
-    t.check("kit mcp-task: its own action marked done: it may show and answer that card for 30 minutes, not after (#829)", ok, &[&o8, &o9, &o10, &c7]);
+        && r(&o10, 48).contains("#7 沒有叫你開會") && r(&o10, 48).ends_with("\"isError\": true}}") && !c7.contains("過了半小時還寫")
+        && r(&o11, 49).contains("#7 沒有叫你開會") && !c7.contains("時鐘往回跳還寫");
+    t.check("kit mcp-task: its own action marked done: it may show and answer that card for 30 minutes, not after, nor with the clock set back (#829)", ok, &[&o8, &o9, &o10, &o11, &c7]);
     let ok = r(&o1, 2).contains("\"name\": \"wait\"")
         && no(33, "for 只能是 time:") && no(34, "不對的鍵")
         && r(&o4, 35).ends_with("\"isError\": false}}") && no(36, "還在等別的事")

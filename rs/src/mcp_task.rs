@@ -99,12 +99,14 @@ fn asked(n: &str, me: &[B]) -> Result<bool, String> {
             (1..=lv.len()).take_while(|i| at(format!("acts\t{i}\tk")).is_some()).any(|i| {
                 at(format!("acts\t{i}\tdone")) == Some(b"true")
                     && at(format!("acts\t{i}\tagent")).is_some_and(&is_me)
-                    && at(format!("acts\t{i}\tnow\tsince")).and_then(|x| std::str::from_utf8(x).ok()?.parse::<i64>().ok()).is_some_and(|t| now - t <= DONE_SAY * 1000)
+                    && at(format!("acts\t{i}\tnow\tsince")).and_then(|x| std::str::from_utf8(x).ok()?.parse::<i64>().ok()).is_some_and(|t| (-SKEW..=DONE_SAY * 1000).contains(&(now - t)))
             })
         })
 }
 /// how long after its own action is marked done a cell may still show and answer that card (seconds)
 const DONE_SAY: i64 = 30 * 60;
+/// a clock set back this much (ms) still counts as just done; set back more, the card is closed again, not open until it catches up
+const SKEW: i64 = 60_000;
 
 /// action A of card N is this cell's and not done (#570 action 133: a cell with no shell marks its own work done); Ok(Some):
 /// why not. Still waiting on something (--wait not met: an answer, a review) is not done either, or the one waiting for it is
