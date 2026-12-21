@@ -162,6 +162,11 @@ fn link_site(d: PathBuf, pend: PathBuf, log: std::sync::Arc<std::sync::Mutex<Vec
             };
             log.lock().unwrap().push(format!("{m} {path} {}", if ok { "ok" } else if hs.contains_key("x-machine-sig") { "bad" } else { "unsigned" }));
             let reg = path == "/api/v1/auth/machines";
+            if path == "/api/v1/auth/machines/r9" {
+                // (#492 action 449) while kit waits for jay's yes for the machine: the questions up for him
+                let qs: Vec<String> = std::fs::read_dir(&pend).into_iter().flatten().flatten().filter(|e| e.file_name().to_string_lossy().starts_with("link-")).map(|e| format!("{}={}", e.file_name().to_string_lossy(), std::fs::read_to_string(e.path()).unwrap_or_default().replace('\n', " "))).collect();
+                log.lock().unwrap().push(format!("approving {}", qs.join(" ; ")));
+            }
             let a = match path.as_str() {
                 "/api/v1/auth/machines" if !d.join("open").exists() => {
                     std::fs::write(d.join("open"), "").unwrap(); // (the first: jay has not opened the window yet)
@@ -588,6 +593,10 @@ chmod +x "$3/bin/python"
             && calls.contains("允許新機器登記") && calls.contains("去核准") && calls.contains("指紋要是 SHA256:") && !lo.has("掛不了題") && calls.contains("lk：knowledge:read, classroom:read")
             && !std::fs::read_dir(mh.join(".config/agentkit/notes/pending")).into_iter().flatten().flatten().any(|e| e.file_name().to_string_lossy().starts_with("link-open-"))
             && calls.contains("GET /api/v1/auth/machines/r9 ok")
+            // (#492 action 449) the window open and the machine registered: the window question taken back, only his yes
+            // for the machine asked, with its page
+            && calls.split(" | ").find(|c| c.starts_with("approving ")).is_some_and(|c| !c.contains("link-open-") && c.contains(&format!("link-approve-127-0-0-1-{lp}=")) && c.contains("只剩核准") && c.contains(&format!("http://127.0.0.1:{lp}/links/r9")))
+            && !std::fs::read_dir(mh.join(".config/agentkit/notes/pending")).into_iter().flatten().flatten().any(|e| e.file_name().to_string_lossy().starts_with("link-approve-"))
             // the link asked with the reg_id before jay's yes for the machine: his one Passkey takes both (the site queues it)
             && calls.find("POST /api/v1/auth/links ok").is_some_and(|i| calls.find("GET /api/v1/auth/machines/r9").is_some_and(|j| i < j))
             && !ld.join(format!("127.0.0.1_{lp}.reg")).exists()

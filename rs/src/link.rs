@@ -129,6 +129,19 @@ fn ask_link(site: &str, name: &str, sc: &[String], lid: &str) {
     let q = |w: &str| format!("要你按：{hn} 的 {name} 要連結{w}：在 Nook 用 Passkey 按同意");
     hang(&format!("link-ok-{name}"), &fit(q(&format!("（{}）", sc.join(", "))), q("")), "kit link 自己掛的：連結等站長核准", "核准後用它的格自己連上；kit link 結束時這題自己收掉", Some(&format!("{site}/links/{lid}")));
 }
+/// (#492 action 449) the machine registered, only jay's yes for it left: the window question (link-open) taken back and this
+/// one hung with the machine's page (the site's /links/REG), so his first step done does not look like all done (12/21 12:31
+/// he had opened the window and the question still read the same: "didn't I press it?")
+fn ask_approve(site: &str, what: &str, reg: &str) {
+    if reg.is_empty() || !reg.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-') {
+        return;
+    }
+    unask();
+    let hn = String::from_utf8_lossy(&crate::pending::host()).into_owned();
+    let fp = fp().map(|f| format!("；指紋要是 {f}")).unwrap_or_default();
+    let q = |w: &str| format!("要你按：{hn} 要連 {}{w}：登記已開好，只剩核准這台：打開這頁用 Passkey 按同意{fp}", host(site).replace('_', ":"));
+    hang(&format!("link-approve-{}", host(site)), &fit(q(&format!("（{what}）")), q("")), "kit link 自己掛的：這台已送登記，等站長核准", "核准後用它的格自己連上；kit link 結束時這題自己收掉", Some(&format!("{site}/links/{reg}")));
+}
 /// the question ask_open hung, taken back (linked, refused or given up: nothing more for jay to press)
 fn unask() {
     if let Some(id) = ASKED.lock().unwrap_or_else(|e| e.into_inner()).take() {
@@ -363,7 +376,8 @@ fn link(name: &str) -> Result<(), String> {
         }
         e
     };
-    let (mut id, ok) = machine(&s, &format!("{name}：{}", sc.join(", ")))?;
+    let what = format!("{name}：{}", sc.join(", "));
+    let (mut id, ok) = machine(&s, &what)?;
     let (code, d) = call(&s, "/api/v1/auth/links", Some(&format!("{{\"scopes\":[{}]}}", sc.iter().map(|x| json(x)).collect::<Vec<_>>().join(","))), Some(&id))?;
     let Some(dc) = jv(&d, "device_code") else {
         if !ok && code == 401 {
@@ -376,6 +390,7 @@ fn link(name: &str) -> Result<(), String> {
         say(&format!("{name} 要連結：到 Nook 按同意"));
         ask_link(&s, name, &sc, &jv(&d, "link_id").unwrap_or_default());
     } else {
+        ask_approve(&s, &what, &id);
         id = approved(&s, &id)?; // (his yes for the machine took this link too)
     }
     let d = poll(&s, "/api/v1/auth/links/token", Some(&format!("{{\"device_code\":{}}}", json(&dc))), &id, jv(&d, "interval").and_then(|x| x.parse().ok()).unwrap_or(5)).map_err(|e| no(false, e))?;
