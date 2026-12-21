@@ -27,7 +27,7 @@
 - `MachinePolicy` 或 `UserPolicy` 是 `AllSigned`：kit 跑不起來，要找 IT。
 - 第二行不是 `FullLanguage`（例如 `ConstrainedLanguage`）：kit 也跑不起來，要找 IT。
 
-把公司的 agentkit repo clone 下來，在那個資料夾裡**整段一次貼上**（先編 kit-rs、放進 kit 的資料夾，再裝；裝和更新都是這一段）：
+把公司的 agentkit repo clone 下來，在那個資料夾裡**整段一次貼上**（先從原始碼編 kit-rs、複製到 kit 的資料夾，再裝；不下載任何編好的執行檔；裝和更新都是這一段）：
 
     Set-Location rs
     cargo build --release --locked

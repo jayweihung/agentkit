@@ -682,7 +682,7 @@ kit：已匯出 9 個檔案到 @T@/ex/out（版本 0.4.0+gitea.12）
 == out
 . drwxr-xr-x 
 ./.gitattributes -rw-r--r-- 1810345474 12
-./INSTALL.md -rw-r--r-- 2837517494 804
+./INSTALL.md -rw-r--r-- 61248269 1943
 ./README.md -rw-r--r-- 1755717344 6
 ./VERSION -rw-r--r-- 227596197 15
 ./docs drwxr-xr-x 
@@ -706,7 +706,7 @@ kit：已匯出 9 個檔案到 @T@/ex/out（版本 0.3.0）
 == out
 . drwxr-xr-x 
 ./.gitattributes -rw-r--r-- 1810345474 12
-./INSTALL.md -rw-r--r-- 2837517494 804
+./INSTALL.md -rw-r--r-- 61248269 1943
 ./README.md -rw-r--r-- 1755717344 6
 ./VERSION -rw-r--r-- 2763317881 6
 ./docs drwxr-xr-x 
@@ -732,7 +732,7 @@ kit: docs/guide.md 在 git 裡有、資料夾裡沒有，跳過
 == out
 . drwxr-xr-x 
 ./.gitattributes -rw-r--r-- 1810345474 12
-./INSTALL.md -rw-r--r-- 2837517494 804
+./INSTALL.md -rw-r--r-- 61248269 1943
 ./README.md -rw-r--r-- 2665621642 14
 ./VERSION -rw-r--r-- 2763317881 6
 ./rs drwxr-xr-x 
@@ -754,7 +754,7 @@ kit：已匯出 9 個檔案到 @T@/ex/out（版本 0.3.0）
 == out
 . drwxr-xr-x 
 ./.gitattributes -rw-r--r-- 1810345474 12
-./INSTALL.md -rw-r--r-- 2837517494 804
+./INSTALL.md -rw-r--r-- 61248269 1943
 ./README.md -rw-r--r-- 1755717344 6
 ./VERSION -rw-r--r-- 2763317881 6
 ./docs drwxr-xr-x 
@@ -862,7 +862,7 @@ kit：已匯出 9 個檔案到 @T@/ex/out（版本 0.3.0）
 == out
 . drwxr-xr-x 
 ./.gitattributes -rw-r--r-- 1810345474 12
-./INSTALL.md -rw-r--r-- 2837517494 804
+./INSTALL.md -rw-r--r-- 61248269 1943
 ./README.md -rw-r--r-- 1755717344 6
 ./VERSION -rw-r--r-- 2763317881 6
 ./docs drwxr-xr-x 
@@ -928,7 +928,7 @@ kit：已匯出 9 個檔案到 @T@/ex/out（版本 0.3.0）
 == out
 . drwxr-xr-x 
 ./.gitattributes -rw-r--r-- 1810345474 12
-./INSTALL.md -rw-r--r-- 2837517494 804
+./INSTALL.md -rw-r--r-- 61248269 1943
 ./README.md -rw-r--r-- 1755717344 6
 ./VERSION -rw-r--r-- 2763317881 6
 ./docs drwxr-xr-x 
