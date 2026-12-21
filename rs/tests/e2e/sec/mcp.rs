@@ -184,6 +184,10 @@ fn link_site(d: PathBuf, pend: PathBuf, log: std::sync::Arc<std::sync::Mutex<Vec
                     if polls == 1 {
                         continue; // (#825) the first poll gets no answer at all: kit waits on, it does not give up
                     } else if polls == 2 {
+                        "<html>502 Bad Gateway</html>".into() // (#825 行動 70) the site's proxy answers 5xx, not JSON: kit waits on
+                    } else if polls == 3 {
+                        r#"{"detail":"upstream unavailable","x503":1}"#.into() // (JSON, but HTTP 503: still waited on)
+                    } else if polls == 4 {
                         r#"{"error":"authorization_pending"}"#.into()
                     } else {
                         r#"{"access_token":"a1","refresh_token":"r1","expires_in":30}"#.into()
@@ -193,7 +197,7 @@ fn link_site(d: PathBuf, pend: PathBuf, log: std::sync::Arc<std::sync::Mutex<Vec
                 "/api/v1/auth/links/refresh" => r#"{"detail":{"error":"revoked"}}"#.to_string(),
                 _ => "{}".to_string(),
             };
-            let code = if reg && a.contains("detail") { "403 Forbidden" } else if ok || reg { "200 OK" } else { "401 Unauthorized" };
+            let code = if a.starts_with("<html>502") { "502 Bad Gateway" } else if a.contains("\"x503\"") { "503 Service Unavailable" } else if reg && a.contains("detail") { "403 Forbidden" } else if ok || reg { "200 OK" } else { "401 Unauthorized" };
             let _ = write!(s, "HTTP/1.0 {code}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{a}", a.len());
         }
     });
@@ -571,7 +575,7 @@ chmod +x "$3/bin/python"
     let tj = t.read(&ld.join("lk.json"));
     let calls = log.lock().unwrap().join(" | ");
     t.check(
-        "kit link: registered (refused until jay opens it: said, tried again), every signed call verified, the yaml's scopes asked before the machine's yes (one Passkey for both), pending then the tokens kept, the machine id kept (#679)",
+        "kit link: registered (refused until jay opens it: said, tried again), every signed call verified, the yaml's scopes asked before the machine's yes (one Passkey for both), no answer, then a 502 page, a 503 in JSON, then pending, then the tokens kept, the machine id kept (#679, #825)",
         lo.rc == 0
             && lo.has("連上了")
             && lo.has("站長沒有開放登記")
@@ -586,7 +590,7 @@ chmod +x "$3/bin/python"
             && calls.find("POST /api/v1/auth/links ok").is_some_and(|i| calls.find("GET /api/v1/auth/machines/r9").is_some_and(|j| i < j))
             && !ld.join(format!("127.0.0.1_{lp}.reg")).exists()
             && t.read(&ld.join(format!("127.0.0.1_{lp}.id"))).trim() == "m9"
-            && calls.matches("POST /api/v1/auth/links/token ok").count() == 3,
+            && calls.matches("POST /api/v1/auth/links/token ok").count() == 5,
         &[&lo, &calls, &tj],
     );
     // (#831) the site gives no answer while kit waits for the machine's yes: kit gives up at its end, says why, and keeps
