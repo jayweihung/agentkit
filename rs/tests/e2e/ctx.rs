@@ -580,6 +580,36 @@ impl Ctx {
         self.git(dir, &["add", "-A"]);
         self.git(dir, &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", msg])
     }
+    /// (#825) the source in SRC committed as it is (a git repo made when it is not one) and that commit signed for it (its
+    /// folder's name), as kit approve leaves it on the computer that signs: approved.txt and its .sig in the section's folder,
+    /// state.tsv's sign approvals and key; false: no ssh-keygen -Y sign here
+    pub fn sign_src(&self, src: &Path) -> bool {
+        let d = self.dir.join("signsrc");
+        let key = d.join("key");
+        if !key.exists() {
+            let _ = std::fs::create_dir_all(&d);
+            if self.run("ssh-keygen", &["-q", "-t", "ed25519", "-N", "", "-C", "approver", "-f", &key.to_string_lossy()]).rc != 0 {
+                return false;
+            }
+        }
+        let conf = self.env.get(OsStr::new("AGENTKIT_CONFIG")).map(PathBuf::from).unwrap_or_else(|| self.home.join(".config/agentkit"));
+        let st = conf.join("state.tsv");
+        let have = std::fs::read_to_string(&st).unwrap_or_default();
+        if !have.contains("sign\tkey\t") {
+            let _ = std::fs::create_dir_all(&conf);
+            self.w(&st, format!("{have}sign\tapprovals\t{}\nsign\tkey\t{}\n", d.display(), key.display()));
+        }
+        if !src.join(".git").exists() {
+            self.git(src, &["init", "-q"]);
+        }
+        self.git_commit(src, "signed");
+        let head = self.git(src, &["rev-parse", "HEAD"]);
+        let name = src.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        self.w(d.join("approved.txt"), format!("serial: 1\n{name} {}\n", head.trim()));
+        let _ = std::fs::remove_file(d.join("approved.txt.sig"));
+        self.run("ssh-keygen", &["-Y", "sign", "-q", "-f", &key.to_string_lossy(), "-n", "agentkit", &d.join("approved.txt").to_string_lossy()]).rc == 0
+            && d.join("approved.txt.sig").exists()
+    }
     /// PROG ARGS in the section's environment and folder (2>&1)
     pub fn run(&self, prog: &str, args: &[&str]) -> Out {
         let mut c = self.cmd(Path::new(prog));

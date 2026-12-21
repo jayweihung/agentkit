@@ -308,23 +308,27 @@ fn signed(ck: &mut Ck, st: &State, n: &[u8]) -> bool {
         let Some(i) = (0..p.len()).rev().find(|&i| p[i..].starts_with(b"/plugins/")) else { return false };
         p[..i].to_vec()
     };
-    let name = crate::check::src_name(&d).to_vec();
+    let Some(sha) = signed_sha(ck, st, &d) else { return false };
+    let pl = cat(&[b"plugins/", n]);
+    quiet(Command::new("git").arg("-C").arg(os(&d)).args([os(b"diff"), os(b"--quiet"), os(&sha), os(b"--"), os(&pl)]))
+        && Command::new("git").arg("-C").arg(os(&d)).args([os(b"status"), os(b"--porcelain"), os(b"--"), os(&pl)]).stdin(Stdio::null()).stderr(Stdio::null()).output().is_ok_and(|o| o.status.success() && o.stdout.is_empty())
+}
+/// the commit the signed approvals give the source in folder D: this machine's approvals (machine.yaml approvals=), else, on
+/// the computer that signs, the approvals and key kit approve remembered; None: none signed for it
+pub(crate) fn signed_sha(ck: &Ck, st: &State, d: &[u8]) -> Option<B> {
+    let name = crate::check::src_name(d).to_vec();
     let m = ck.machine.as_os_str().as_encoded_bytes().to_vec();
     let mut q = Ck::from_env();
     let appr = q.yget(&m, b"approvals").join(&b'\n'); // ($(yget "$MACHINE" approvals 2>/dev/null))
     if crate::sync_files::approvals_broken(&m, &appr) {
-        return false; // (an approvals line written wrong: nothing counts as signed)
+        return None; // (an approvals line written wrong: nothing counts as signed)
     }
-    let sha = if !appr.is_empty() {
+    if !appr.is_empty() {
         let sg = q.yget(&m, b"signers").join(&b'\n');
         crate::sync_src::approved_for(appr, sg, &name)
     } else {
         signed_here(st, &name)
-    };
-    let Some(sha) = sha else { return false };
-    let pl = cat(&[b"plugins/", n]);
-    quiet(Command::new("git").arg("-C").arg(os(&d)).args([os(b"diff"), os(b"--quiet"), os(&sha), os(b"--"), os(&pl)]))
-        && Command::new("git").arg("-C").arg(os(&d)).args([os(b"status"), os(b"--porcelain"), os(b"--"), os(&pl)]).stdin(Stdio::null()).stderr(Stdio::null()).output().is_ok_and(|o| o.status.success() && o.stdout.is_empty())
+    }
 }
 /// plugin_signed's half with no approvals=: kit approve's list and key here, the list signed by that key; the commit for NAME
 fn signed_here(st: &State, name: &[u8]) -> Option<B> {

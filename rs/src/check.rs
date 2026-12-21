@@ -636,6 +636,9 @@ impl Ck {
                     let ms = words(&fv(b"mcp"));
                     if let Some((t, why)) = crate::run::allow_bad(&lines(b"tools.allow"), &lines(b"tools.deny"), &ms.iter().map(|m| m.as_slice()).collect::<Vec<_>>()) {
                         self.problem(&cat(&[&rel, ": tools.allow 不收 ".as_bytes(), &t, "：".as_bytes(), why.as_bytes()]));
+                    } else if let Some((t, why)) = crate::run::allow_unlisted(self, d, &lines(b"tools.allow")) {
+                        // (kit run's second check: the names on the list this source signed)
+                        self.problem(&cat(&[&rel, ": tools.allow 不收 ".as_bytes(), &t, "：".as_bytes(), why.as_bytes()]));
                     }
                 }
             }

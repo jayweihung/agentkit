@@ -210,11 +210,45 @@ pub fn run(t: &mut Ctx) {
     }
     // (#825, t10v) tools.allow: the exact MCP names go to --allowedTools as they are (auto mode does not judge them)
     t.w(&af, a0.replace("only: [Read, Grep, Glob]", "only: [Read, Grep, Glob]\n  allow: [mcp__gerrit__get_change, mcp__gerrit__list_changes]"));
+    // (t10v) the names must be on security/tools-allow.txt in the commit the source's signed approvals give: none signed yet
+    let o = t.kit(&["run", "gerrit"]);
+    let c = t.kit(&["check", &team]);
+    t.check(
+        "tools.allow, the source not signed: kit run refuses (no claude started), kit check says so",
+        o.rc != 0 && o.has("tools.allow 不收 mcp__gerrit__get_change") && o.has("沒有簽過的核准") && !o.has("--allowedTools") && c.has("沒有簽過的核准"),
+        &[&o, &c],
+    );
+    let lf = tp.join("security/tools-allow.txt");
+    t.w(&lf, "# names\n  mcp__gerrit__get_change \r\n\n");
+    let signed = t.sign_src(&tp);
+    if signed {
+        let o = t.kit(&["run", "gerrit"]);
+        let c = t.kit(&["check", &team]);
+        t.check(
+            "tools.allow, a name not on the signed list: refused by run and check",
+            o.rc != 0 && o.has("tools.allow 不收 mcp__gerrit__list_changes") && o.has("不在來源簽過的 security/tools-allow.txt") && !o.has("--allowedTools") && c.has("tools.allow 不收 mcp__gerrit__list_changes"),
+            &[&o, &c],
+        );
+        // the working tree's list (and a commit no one signed) do not count
+        t.w(&lf, "mcp__gerrit__get_change\nmcp__gerrit__list_changes\n");
+        let o1 = t.kit(&["run", "gerrit"]);
+        t.git_commit(&tp, "unsigned");
+        let o2 = t.kit(&["run", "gerrit"]);
+        t.check(
+            "tools.allow: the name in the working tree's list, then in a commit not signed: still refused",
+            o1.rc != 0 && o1.has("tools.allow 不收 mcp__gerrit__list_changes") && o2.rc != 0 && o2.has("tools.allow 不收 mcp__gerrit__list_changes"),
+            &[&o1, &o2],
+        );
+        t.sign_src(&tp);
+    } else {
+        t.skip("tools.allow signed list (no ssh-keygen -Y sign here)");
+    }
     let o = t.kit(&["run", "gerrit"]);
     let (l, tmp) = (lines(&o), tmp_of(&o));
     t.check(
-        "tools.allow: each name its own --allowedTools=, nothing else allowed, no dontAsk",
-        o.rc == 0
+        "tools.allow, both names on the signed list: each its own --allowedTools=, nothing else allowed, no dontAsk",
+        !signed
+            || o.rc == 0
             && l.contains(&"--allowedTools=mcp__gerrit__get_change")
             && l.contains(&"--allowedTools=mcp__gerrit__list_changes")
             && l.iter().filter(|x| x.starts_with("--allowedTools=")).count() == 2

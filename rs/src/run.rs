@@ -57,6 +57,28 @@ pub(crate) fn allow_bad(allow: &[B], deny: &[B], mcp: &[&[u8]]) -> Option<(B, &'
     }
     None
 }
+/// (#825, t10v) tools.allow's first name not on the list its role's source signed, and why: security/tools-allow.txt in the
+/// commit the signed approvals give that source (git show SHA:FILE: never the working tree, nor anything from the
+/// environment), one name a line, spaces around it, CR, blank and # lines skipped (as home's pre-receive, allow-list-hook,
+/// reads it: a name added there needs security's 給過). No signed commit for the source, or no list in it: every name
+/// refused. D: the source's folder (the role file's, agents/NAME.md under it)
+pub(crate) fn allow_unlisted(ck: &Ck, d: &[u8], allow: &[B]) -> Option<(B, &'static str)> {
+    let allow: Vec<&[u8]> = allow.iter().map(|a| a.trim_ascii()).filter(|a| !a.is_empty()).collect();
+    let first = allow.first()?.to_vec();
+    let st = State::from_conf(&crate::Kit::from_env().conf);
+    let sha = crate::sync_plugins::signed_sha(ck, &st, d).filter(|s| !s.is_empty() && s.iter().all(u8::is_ascii_hexdigit));
+    let Some(sha) = sha else { return Some((first, "這個角色的來源沒有簽過的核准，名單不算數")) };
+    let o = Command::new("git").arg("-C").arg(os(d)).arg("show").arg(os(&cat(&[&sha, b":security/tools-allow.txt"]))).stdin(Stdio::null()).stderr(Stdio::null()).output();
+    let Some(list) = o.ok().filter(|o| o.status.success()).map(|o| o.stdout) else {
+        return Some((first, "來源簽過的版本裡沒有 security/tools-allow.txt"));
+    };
+    let names: Vec<&[u8]> = lines(&list).map(|l| l.strip_suffix(b"\r").unwrap_or(l).trim_ascii()).filter(|l| !l.is_empty() && !l.starts_with(b"#")).collect();
+    allow.into_iter().find(|a| !names.contains(a)).map(|a| (a.to_vec(), "不在來源簽過的 security/tools-allow.txt（加名字要 security 給過）"))
+}
+/// the source folder of the role file F (…/agents/NAME.md)
+pub(crate) fn src_of_agent(f: &[u8]) -> &[u8] {
+    (0..f.len().saturating_sub(7)).rev().find(|&i| f[i..].starts_with(b"/agents/")).map_or(f, |i| &f[..i])
+}
 fn allow_die(t: &[u8], why: &str) -> i32 {
     die(&cat(&["tools.allow 不收 ".as_bytes(), t, "：".as_bytes(), why.as_bytes()]))
 }
@@ -1049,6 +1071,10 @@ fn open_temp(k: &crate::Kit, tool: &str, name: &[u8], rest: &[B]) -> i32 {
             gone(&tmp);
             return allow_die(&t, why);
         }
+        if let Some((t, why)) = allow_unlisted(&ck, src_of_agent(&ag.f), &l.allow) {
+            gone(&tmp);
+            return allow_die(&t, why);
+        }
     }
     let Some(la) = launch_args(tool, &tmp, &skdir, &l, conf, &lib()) else {
         gone(&tmp);
@@ -1288,6 +1314,10 @@ fn open_tab(k: &crate::Kit, tool: &str, agent: &[u8], id: &[u8], rest: &[B]) -> 
             return only_die(&t);
         }
         if let Some((t, why)) = allow_bad(&l.allow, &l.deny, &l.mcp.iter().map(|(n, _)| n.as_slice()).collect::<Vec<_>>()) {
+            return allow_die(&t, why);
+        }
+        // (the role's source: an agent kit cannot read now leaves none, so nothing signed: refused)
+        if let Some((t, why)) = allow_unlisted(&ck, ag.as_ref().map_or(&b""[..], |a| src_of_agent(&a.f)), &l.allow) {
             return allow_die(&t, why);
         }
         l.body = am;
