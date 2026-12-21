@@ -280,6 +280,14 @@ pub fn run(t: &mut Ctx) {
     let o6 = t.kit_in(&call(43, "reply", "{\"task\": 4, \"text\": \"做完了還寫\"}"), &["mcp-task"]).text().to_string();
     t.unenv("KIT_TAB");
     let c4 = kto(t, "t1", &["task", "show", "4"]).text().to_string();
+    // met: answered with --to the one waiting (as a cell with a shell does), the action left open: no more
+    kt(t, "t1", &["task", "new", "等回話"]);
+    kt(t, "t1", &["task", "act", "6", "等老師回", "--agent", "t1", "--wait", "ask:teacher"]);
+    let a6 = kt(t, "t5", &["task", "say", "6", "回了", "--to", "t1"]).text().to_string();
+    let j6 = kto(t, "t1", &["task", "show", "6", "--json"]).text().to_string();
+    t.env("KIT_TAB", "t5");
+    let o7 = t.kit_in(&call(44, "reply", "{\"task\": 6, \"text\": \"等到了還寫\"}"), &["mcp-task"]).text().to_string();
+    t.unenv("KIT_TAB");
     let wj = kto(t, "t1", &["task", "show", "2", "--json"]).text().to_string();
     let (c1, c2) = (kto(t, "t1", &["task", "show", "1"]).text().to_string(), kto(t, "t1", &["task", "show", "2"]).text().to_string());
     let rl = kto(t, "t1", &["recommend", "list"]).text().to_string();
@@ -319,8 +327,9 @@ pub fn run(t: &mut Ctx) {
     let ok = r(&o5, 40).contains("畫圖") && r(&o5, 40).ends_with("\"isError\": false}}")
         && r(&o5, 41).ends_with("\"isError\": false}}") && c4.contains("畫好了，草稿 754")
         && r(&o5, 42).contains("#5 沒有叫你開會") && r(&o5, 42).ends_with("\"isError\": true}}")
-        && r(&o6, 43).contains("#4 沒有叫你開會") && !c4.contains("做完了還寫");
-    t.check("kit mcp-task: an action waiting ask:<this cell> lets it show and answer that card; done, or asked of a tab on another machine: not (#492)", ok, &[&o5, &o6, &c4, &d4]);
+        && r(&o6, 43).contains("#4 沒有叫你開會") && !c4.contains("做完了還寫")
+        && !j6.contains("\"met\": null") && j6.contains("\"done\": false") && r(&o7, 44).contains("#6 沒有叫你開會");
+    t.check("kit mcp-task: an action waiting ask:<this cell> lets it show and answer that card; done, met, or asked of a tab on another machine: not (#492)", ok, &[&o5, &o6, &c4, &d4, &a6, &j6, &o7]);
     let ok = r(&o1, 2).contains("\"name\": \"wait\"")
         && no(33, "for 只能是 time:") && no(34, "不對的鍵")
         && r(&o4, 35).ends_with("\"isError\": false}}") && no(36, "還在等別的事")
