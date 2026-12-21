@@ -341,10 +341,10 @@ fn sh(t: &mut Ctx, x: &Tk) {
     );
     let h = t.read(&x.conf.join("notes/history.tsv"));
     t.check("note: history.tsv as before (7 fields)", h.lines().filter(|l| !l.is_empty()).all(|l| l.split('\t').count() == 7), &[&h]);
-    at(t, "t7", &["pending", "add", "--choice", "可以", "--no-task", "t", "--keep", "--id", "a1", "要你同意：上線"]);
+    at(t, "t7", &["pending", "add", "--choice", "可以", "--keep", "--id", "a1", "要你同意：上線"]);
     at(t, "t7", &["pending", "add", "--choice", "可以", "--keep", "--id", "a2", "--task", "3", "要你看：私事"]);
     t.kit(&["pending", "add", "--no-task", "t", "--keep", "--id", "a3", "沒有任務的"]);
-    at(t, "t7", &["pending", "add", "--choice", "可以", "--no-task", "t", "--keep", "--id", "a4", "等一下就拿掉"]);
+    at(t, "t7", &["pending", "add", "--choice", "可以", "--keep", "--id", "a4", "等一下就拿掉"]);
     let o4 = t.kit(&["pending", "add", "--keep", "--id", "a5", "--task", "99", "x"]);
     let st = t.kit_out(&["status", "--json"]);
     let d = jp(&st);
@@ -1043,7 +1043,7 @@ fn ps(t: &mut Ctx, x: &Tk) {
         keys(&j1).ends_with(",tab,agent,task") && j1.at("task").is_n(1.0) && j2.at("task").is_n(3.0) && j3.at("task").null() && has(&c1, "\tnote\tdev\tt7\t改好了\t") && has(&x.card(3), "\tnote\tdev\tt7\t第二件\t") && o4.rc != 0 && o4.has("沒有任務 #99"),
         &[&o4],
     );
-    at(t, "t7", &["pending", "add", "--choice", "可以", "--no-task", "t", "--keep", "--id", "a1", "要你同意：上線"]);
+    at(t, "t7", &["pending", "add", "--choice", "可以", "--keep", "--id", "a1", "要你同意：上線"]);
     at(t, "t7", &["pending", "add", "--choice", "可以", "--keep", "--id", "a2", "--task", "3", "要你看：私事"]);
     t.kit(&["pending", "add", "--no-task", "t", "--keep", "--id", "a3", "沒有任務的"]);
     let j = status(t);
