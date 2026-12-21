@@ -64,7 +64,8 @@ pub fn main(args: &[B]) -> i32 {
         }
         web = crate::webfetch::blocked(&hin).map(|u| crate::webfetch::hint(&u)).unwrap_or_default();
         let every: i64 = String::from_utf8_lossy(&env("KIT_MID_EVERY")).parse().unwrap_or(300);
-        if h.htab.is_empty() || !sh.tab_dir(&h.htab).join("tab.tsv").is_file() {
+        // (#854) nor in the middle of a round to a cell that cannot mark: 「領一件」 told again after a tool call reads as one more to do
+        if h.htab.is_empty() || !can_mark(&env("KIT_ONLY")) || !sh.tab_dir(&h.htab).join("tab.tsv").is_file() {
             return mid_out(&hin, web);
         }
         let at: i64 = String::from_utf8_lossy(&sh.tab_get(&h.htab, b"midat")).parse().unwrap_or(0);

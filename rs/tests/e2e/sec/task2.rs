@@ -257,6 +257,10 @@ fn sh(t: &mut Ctx, x: &Tk) {
     let o5 = fk(t, &f, &[], |t| t.kit(&["task", "stopcheck"]));
     // (#454) --mid (PostToolUse): what came since the last stop (stopcheck: 1, 2) told once as context; then again within 5 min: not
     t.env("KIT_MID_EVERY", "0");
+    // (#854) a cell with no way to mark an action: not told; the same told to m1 right after
+    t.env("KIT_ONLY", "mcp__x__next_job,mcp__x__finish_job");
+    let m0 = fk(t, &f, &[], |t| t.kit_out(&["task", "stopcheck", "--mid"]));
+    t.unenv("KIT_ONLY");
     let m1 = fk(t, &f, &[], |t| t.kit_out(&["task", "stopcheck", "--mid"]));
     let m2 = fk(t, &f, &[], |t| t.kit_out(&["task", "stopcheck", "--mid"]));
     t.unenv("KIT_MID_EVERY");
@@ -267,8 +271,8 @@ fn sh(t: &mut Ctx, x: &Tk) {
         "stopcheck --mid: an action that came since the last stop, as PostToolUse's additionalContext, once; within KIT_MID_EVERY (300 s): nothing (#454)",
         jp(&m1).at("hookSpecificOutput.hookEventName").is_s("PostToolUse")
             && jp(&m1).at("hookSpecificOutput.additionalContext").s().ends_with(&format!("：先做（等的到了）：任務 #{n} 還有：行動 #4 等 CI 這格做（等的 on:far5 到了：done）"))
-            && m2.text().is_empty() && m3.text().is_empty(),
-        &[&m1, &m2, &m3],
+            && m0.rc == 0 && m0.text().is_empty() && m2.text().is_empty() && m3.text().is_empty(),
+        &[&m0, &m1, &m2, &m3],
     );
     tk(t, &["act", &n, "4", "drop", "--why", "測完"]);
     t.check(
