@@ -322,7 +322,7 @@ pub fn run(t: &mut Ctx) {
     let o = ke(t, &[("KIT_TAB", "t7")], false, &["pending", "add", "--choice", "已重連", "重連書籍策展員的 wiki 連線，讓它叫得到新的兩個查詢工具", "--id", "q-t4", "--keep", "--no-task", "t"]);
     assert!(o.rc != 0 && o.text().contains("kit tab relaunch") && !rp.join("notes/pending/q-t4").exists(), "{} {}", o.rc, o.text());
     // (#866) merging a PR is the repo's release path: the words in a step and its link count too; --by-hand still lets one through
-    let o = ke(t, &[("KIT_TAB", "t7")], false, &["pending", "add", "--choice", "合了", "要你做：基底映像更新", "--step", "打開按 Merge", "--open", "https://github.com/o/r/pull/77", "--id", "q-t5", "--keep", "--no-task", "t"]);
+    let o = ke(t, &[("KIT_TAB", "t7")], false, &["pending", "add", "--choice", "合了", "要你做：基底映像更新", "--step", "打開按 Merge", "--open", "https://git.example/o/r/pull/77", "--id", "q-t5", "--keep", "--no-task", "t"]);
     assert!(o.rc != 0 && o.text().contains("合併 PR 不用站長按") && !rp.join("notes/pending/q-t5").exists(), "{} {}", o.rc, o.text());
     let o = ke(t, &[("KIT_TAB", "t7")], false, &["pending", "add", "--choice", "合了", "合併 PR #77", "--id", "q-t5", "--keep", "--no-task", "t", "--by-hand", "只有他有這個 repo 的寫入權"]);
     assert!(o.rc == 0 && rp.join("notes/pending/q-t5").exists(), "{} {}", o.rc, o.text());
