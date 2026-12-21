@@ -119,7 +119,7 @@ kit 沒有畫面，這份說明都用指令做。終端機程式裡的 kit 面�
 
    有不該帶進公司的字或非文字檔時，它會失敗、不留下資料夾：照訊息處理後再跑。
 3. 在公司 agentkit repo 的 clone 裡，**先刪掉所有追蹤的檔**（`git rm -r -q .`），再把輸出資料夾的內容整個複製進來：原始 repo 拿掉的檔才不會留在公司這邊。
-4. `git add -A`，commit 訊息只寫 `kit <版本>`，照公司的規定推上去（要審就開 PR）。
+4. `git add -A`，commit 訊息照 export-self 最後印的寫（`kit <版本>+gitea.<N>`），照公司的規定推上去（要審就開 PR）。
 5. 團隊來源的 `kit.yaml` 的 `kit_version` 改成這一版：還沒更新的人在 `kit sync`、`kit list` 時會被提醒去 `kit self-update`。
 6. 看 changes.md 從上次帶進來的版本到這版之間，有沒有「更新後要做」的事，轉告大家。
 
