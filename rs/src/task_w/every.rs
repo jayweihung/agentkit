@@ -243,9 +243,8 @@ impl Run<'_> {
         (ok && rec.is_ok()).then_some(k)
     }
 
-    /// --fresh's: /clear typed to OWNER's Claude before the round wakes it; a cell working is not cut off, nor one not Claude
-    /// (said on the card, one line)
-    fn every_clear(&mut self, r: i64, owner: &[u8]) {
+    /// OWNER as hc ls has it: its address, agent, status
+    fn cell(&self, owner: &[u8]) -> Option<[B; 3]> {
         let (_, o, _) = self.sh.hc(&[b"ls", b"--json"]);
         let mut rows: std::collections::BTreeMap<B, [B; 3]> = std::collections::BTreeMap::new();
         for (p, v) in crate::sh::leaves(&o) {
@@ -255,7 +254,23 @@ impl Run<'_> {
                 }
             }
         }
-        let why: &str = match rows.values().find(|x| x[0] == owner) {
+        rows.into_values().find(|x| x[0] == owner)
+    }
+
+    /// a --fresh rule's last round still open though its cell stopped (one with only MCP tools cannot mark it done, #854) and
+    /// waits for nothing: dropped, said why, or no round ever comes after it. 10 minutes on: a round just opened is not yet at work
+    fn every_end(&mut self, x: &Rule, now: i64) -> bool {
+        if !x.fresh || now - x.last < 600 || !self.task_open().iter().any(|o| o.0 == x.k && o.2.is_empty()) || !self.cell(&x.owner).is_some_and(|c| matches!(c[2].as_slice(), b"idle" | b"done")) {
+            return false;
+        }
+        let why = "那格停下來了，沒記做完；新的一輪會先清脈絡，不接著做".as_bytes().to_vec();
+        Run::new(self.sh, true, true).task(&[b"act".to_vec(), self.tn.clone(), n(x.k), b"drop".to_vec(), b"--why".to_vec(), why]).is_ok() && self.act_done(x.k)
+    }
+
+    /// --fresh's: /clear typed to OWNER's Claude before the round wakes it; a cell working is not cut off, nor one not Claude
+    /// (said on the card, one line)
+    fn every_clear(&mut self, r: i64, owner: &[u8]) {
+        let why: &str = match self.cell(owner) {
             Some([_, a, _]) if !matches!(a.as_slice(), b"claude-code" | b"claude") => "不是 Claude 格",
             Some([_, _, st]) if st == b"working" => "正在做事，不打斷",
             // typed as is, not as this cell: in hc's <hc from=…> it is only words to Claude (12/19: nothing cleared)
@@ -281,7 +296,7 @@ impl Run<'_> {
                 }
                 self.tn = id.clone();
                 self.tf = self.td.join(format!("{}.tsv", s(&id)));
-                if x.k > 0 && !self.act_done(x.k) {
+                if x.k > 0 && !self.act_done(x.k) && !self.every_end(&x, now) {
                     let _ = self.add(b"everyrun", b"", &bb!(n(x.r), "|0"), None, b"");
                     let _ = self.notice(&bb!("定期 #", n(x.r), " 這輪沒開：上一項（行動 #", n(x.k), "）還沒做完"), b"");
                     continue;

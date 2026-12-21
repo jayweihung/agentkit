@@ -5,6 +5,7 @@
 **每台跑 agent 的電腦或主機都要更新**（例如連到的 Linux），不然那台的 agent 用不到新功能。
 
 ## 下一版
+- **`--fresh` 的定期規則不會再卡在沒記做完的那一輪（#854）**：只有 MCP 工具、沒有終端機的格記不了 `kit task act … done`，上一輪的行動一直開著，之後每輪都不開。現在到了下一輪，那格已經停下、那項也沒在等什麼，kit 就把它收成「不做：那格停下來了，沒記做完」，照常開新的一輪。那格還在做事、或那項在等東西，照舊跳過這一輪；沒有 `--fresh` 的規則不變。
 - **Claude 出新型號時，每一格自己換過去（#878）**：以前重開接回的對話會停在原本的型號（12/22 換 Opus 5.6 時，50 格重開後都還是 5.5）。現在 `kit open`、自動重開接回對話時，會帶上那段對話原本的系列（`--model opus`、`sonnet`…），Claude Code 就用那個系列最新的。同一台只要有一格跑到新型號，巡邏就把同系列還在舊型號的格排進重開（閒著才重開，每個新型號一格只排一次；自己改回舊型號的不會一直被重開）。Mac 由 Kit mod 重開。`kit tab claude` 不帶格子，列出每格是哪個型號、還沒換到的在等什麼。
 - **排著重開的格一格接回就換下一格（#878）**：以前每 5 分鐘的巡邏一次最多重開 2 格，39 格要一個多小時。現在一格接回成功，馬上看下一格；同時最多 2 格、同一個角色一次一格照舊。
 - **自己從原始碼編 kit-rs 的機器（例如公司）也能 `kit self-update` 了（#822）**：kit 已經是 Rust 的執行檔，以前 `kit self-update` 只會拿 CI 編好放在 `~/src/kit-rs.git` 的 kit-rs，公司沒有，只能 `git pull` 再手動編、放、裝一次。現在 kit 的資料夾有 `kit-rs.build`（照 docs/company.md 第 1 節裝的會寫下），`kit self-update` 就從 clone 取要裝的那一版、用 `cargo build --release --locked` 編 kit-rs（暫存在 `~/.cache/agentkit/kit-rs-build`，Windows 是 `%LOCALAPPDATA%\agentkit\kit-rs-build`，之後只編改到的），核過它說的是那一版才換上；沒有 cargo 就不更新，編譯失敗 kit 維持原本的版本。安裝時用了已經在那裡的 kit-rs，也不再多說 `~/src/kit-rs.git` 沒有。更新後要做：這一版以前照第 1 節裝的，再照第 1 節做一次（會寫下 `kit-rs.build`），之後就用 `kit self-update`。

@@ -379,6 +379,34 @@ pub fn run(t: &mut Ctx) {
         &[&fb, &r3, &le3, &fl.join("\n"), &fw.join("\n"), &t.read(&x.card(&e))],
     );
 
+    // (#854) a --fresh rule's cell that cannot mark its round done (MCP tools only): stopped by the next round, that one is
+    // dropped and the next opens; at work, or the round waiting for something: held as any rule's
+    let state = |t: &mut Ctx, st: &str| t.w(&ls, format!("{{\"terminals\":[{{\"address\":\"t8\",\"agent\":\"claude-code\",\"status\":\"{st}\"}}]}}\n"));
+    t.env("KIT_RS_NOW", (t0 + 100000).to_string());
+    at(t, "t7", &["task", "act", &e, "領一件", "--every", "10m", "--fresh", "--agent", "t8"]);
+    t.hc_on();
+    let round = |t: &mut Ctx, st: &str, m: i64| {
+        state(t, st);
+        t.env("KIT_RS_NOW", (t0 + 100000 + m * 600).to_string());
+        t.kit(&["office", "patrol"]);
+        acts(&x)
+    };
+    let a0 = acts(&x);
+    let a1 = round(t, "idle", 1);
+    let a2 = round(t, "working", 2);
+    let a3 = round(t, "idle", 3);
+    let dropped = count_in(&x.card(&e), "不做：那格停下來了，沒記做完");
+    let wt = at(t, "t8", &["task", "act", &e, &a3.to_string(), "--wait", "time:明天 09:00"]);
+    let a4 = round(t, "idle", 4);
+    t.hc_off();
+    t.unenv("KIT_RS_NOW");
+    let _ = std::fs::remove_file(&ls);
+    t.check(
+        "--fresh: the last round still open and its cell stopped: dropped, the next opened; the cell at work, or that round waiting: held (#854)",
+        a1 == a0 + 1 && a2 == a1 && a3 == a2 + 1 && dropped == 1 && wt.rc == 0 && a4 == a3 && count_in(&x.card(&e), "不做：那格停下來了，沒記做完") == 1,
+        &[&format!("{a0} {a1} {a2} {a3} {a4} dropped {dropped}"), &wt, &t.read(&x.card(&e))],
+    );
+
     // the card done: its rules stop firing, said so
     let dn = at(t, "t7", &["task", "done", &e, "收", "--proof", "測過 #3", "--all"]);
     t.check("a card done: its live rules named as stopped with it", dn.has("定期 #2 跟著停了"), &[&dn]);
