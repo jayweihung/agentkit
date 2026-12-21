@@ -179,6 +179,8 @@ fn link_site(d: PathBuf, pend: PathBuf, log: std::sync::Arc<std::sync::Mutex<Vec
                 _ if !ok => r#"{"error":"bad_signature"}"#.to_string(),
                 "/api/v1/auth/machines/r9" => r#"{"status":"approved","machine_id":"m9"}"#.to_string(),
                 "/api/v1/auth/links" if body == r#"{"scopes":["knowledge:read","classroom:read"]}"# => r#"{"link_id":"l9","device_code":"dc9","interval":1}"#.to_string(),
+                // (#829) jay said no in Nook
+                "/api/v1/auth/links/token" if d.join("deny").exists() => r#"{"error":"access_denied"}"#.to_string(),
                 "/api/v1/auth/links/token" => {
                     polls += 1;
                     if polls == 1 {
@@ -687,6 +689,32 @@ chmod +x "$3/bin/python"
             && n1 - n0 == 1
             && again.has("lk2 已經連上了"),
         &[&h.out, &h.err, &q, &tj3, &(n1 - n0).to_string(), &again],
+    );
+    // (#829, t2j on 8c2db769) jay says no to the larger set: lk2.declined, and header does not ask it again by itself (a tired
+    // yes would undo his no); kit link lk2 by hand asks again, and the mark is gone once linked
+    t.w(&mt.join("site").join("deny"), "");
+    t.w(&lk2, r#"{"access_token":"old","refresh_token":"rold","expires_at":9999999999,"scope":"knowledge:read"}"#);
+    let n2 = log.lock().unwrap().iter().filter(|x| x.starts_with("POST /api/v1/auth/links ")).count();
+    let h4 = t.kit2(&["link", "header", "lk2"]);
+    for _ in 0..150 {
+        if t.read(&ld.join("lk2.declined")).contains("refused") && lq().is_none() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    let dec = t.read(&ld.join("lk2.declined"));
+    let h5 = t.kit2(&["link", "header", "lk2"]);
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    let n3 = log.lock().unwrap().iter().filter(|x| x.starts_with("POST /api/v1/auth/links ")).count();
+    let _ = std::fs::remove_file(mt.join("site").join("deny"));
+    let by_hand = t.kit(&["link", "lk2"]);
+    t.check(
+        "kit link: jay said no to the larger set: lk2.declined (the set, refused), the old pair still given, header asks no more and says kit link lk2 by hand; by hand it asks again, linked, the mark gone (#829)",
+        h4.rc == 0 && dec.starts_with("classroom:read knowledge:read\trefused\t")
+            && h5.rc == 0 && h5.out.trim() == r#"{"Authorization":"Bearer old"}"# && h5.err.contains("手動跑 kit link lk2")
+            && n3 - n2 == 1 && lq().is_none()
+            && by_hand.rc == 0 && by_hand.has("lk2 連上了") && !ld.join("lk2.declined").exists() && t.read(&lk2).contains("classroom:read"),
+        &[&h4.err, &dec, &h5.out, &h5.err, &(n3 - n2).to_string(), &by_hand],
     );
     let o = t.kit(&["link", "bad/name"]);
     t.check("kit link: a name not letters, digits, - or _: the usage, exit 2", o.rc == 2, &[&o]);

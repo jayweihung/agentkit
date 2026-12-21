@@ -345,7 +345,8 @@ fn link(name: &str) -> Result<(), String> {
     // waits, then finds the pair kept)
     let lk = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(mkdir().map_err(|e| e.to_string())?.join(format!("{name}.linking"))).map_err(|e| e.to_string())?;
     lk.lock().map_err(|e| e.to_string())?;
-    if dir().join(format!("{name}.json")).is_file() {
+    let growing = dir().join(format!("{name}.json")).is_file();
+    if growing {
         let m = short(name, &sc);
         if m.is_empty() {
             say(&format!("{name} 已經連上了"));
@@ -354,13 +355,22 @@ fn link(name: &str) -> Result<(), String> {
         // (the pair kept is used until the new one comes: what it has keeps working meanwhile)
         say(&format!("{name} 的連結少了 {}：重新要一次", m.join(", ")));
     }
+    // (#829) the larger set not had: kept in NAME.declined, so header does not ask it again by itself (t2j on 8c2db769: a
+    // tired yes would undo his no, as with NAME.stopped); refused: until asked by hand or the yaml asks another set
+    let no = |refused: bool, e: String| {
+        if growing {
+            let _ = keep(&declined(name), format!("{}\t{}\t{}\n", set(&sc), if refused { "refused" } else { "later" }, now()).as_bytes());
+        }
+        e
+    };
     let (mut id, ok) = machine(&s, &format!("{name}：{}", sc.join(", ")))?;
     let (code, d) = call(&s, "/api/v1/auth/links", Some(&format!("{{\"scopes\":[{}]}}", sc.iter().map(|x| json(x)).collect::<Vec<_>>().join(","))), Some(&id))?;
     let Some(dc) = jv(&d, "device_code") else {
         if !ok && code == 401 {
             let _ = std::fs::remove_file(dir().join(format!("{}.reg", host(&s)))); // (the registration expired or denied: anew next time)
         }
-        return Err(format!("網站不收連結請求（HTTP {code}）：{}", err(&d).unwrap_or_default()));
+        // (400: the site gives no tier with just these scopes; asked again it says the same)
+        return Err(no(code == 400, format!("網站不收連結請求（HTTP {code}）：{}", err(&d).unwrap_or_default())));
     };
     if ok {
         say(&format!("{name} 要連結：到 Nook 按同意"));
@@ -368,11 +378,36 @@ fn link(name: &str) -> Result<(), String> {
     } else {
         id = approved(&s, &id)?; // (his yes for the machine took this link too)
     }
-    let d = poll(&s, "/api/v1/auth/links/token", Some(&format!("{{\"device_code\":{}}}", json(&dc))), &id, jv(&d, "interval").and_then(|x| x.parse().ok()).unwrap_or(5))?;
-    store(name, &d)?;
+    let d = poll(&s, "/api/v1/auth/links/token", Some(&format!("{{\"device_code\":{}}}", json(&dc))), &id, jv(&d, "interval").and_then(|x| x.parse().ok()).unwrap_or(5)).map_err(|e| no(false, e))?;
+    store(name, &d).map_err(|e| no(err(&d).as_deref() == Some("access_denied"), e))?;
     let _ = std::fs::remove_file(stopped(name)); // (asked by hand after jay stopped it: going again)
+    let m = short(name, &sc);
+    if !m.is_empty() {
+        return Err(no(true, format!("{name} 連上了，但網站給的少了 {}", m.join(", "))));
+    }
+    let _ = std::fs::remove_file(declined(name));
     say(&format!("{name} 連上了"));
     Ok(())
+}
+
+/// NAME.declined: a larger set of scopes asked for a kept pair and not had (SET, refused|later, when)
+fn declined(name: &str) -> PathBuf {
+    dir().join(format!("{name}.declined"))
+}
+/// scopes as one set: sorted, a space between
+fn set(sc: &[String]) -> String {
+    let mut v = sc.to_vec();
+    v.sort();
+    v.join(" ")
+}
+/// header may ask SC for NAME by itself: not refused for this same set, and not waited for in vain within a day
+fn may_ask(name: &str, sc: &[String]) -> bool {
+    let d = std::fs::read_to_string(declined(name)).unwrap_or_default();
+    let v: Vec<&str> = d.trim_end().split('\t').collect();
+    match v[..] {
+        [s, k, t] if s == set(sc) => k != "refused" && now() - t.parse::<i64>().unwrap_or(0) >= 86400,
+        _ => true,
+    }
 }
 
 /// NAME.stopped: jay stopped the link in Nook; none asked again by itself (a tired yes would undo his stop), only kit link NAME
@@ -441,10 +476,13 @@ fn header(name: &str) -> i32 {
         Ok(Some(t)) => {
             put(false, format!("{{\"Authorization\":{}}}\n", json(&format!("Bearer {t}"))).as_bytes());
             // (#829) the role's yaml asks scopes this pair has not: asked now, as the cell starts, not at its first failed call
-            let m = scopes(name).map(|sc| short(name, &sc)).unwrap_or_default();
-            if !m.is_empty() {
+            let sc = scopes(name).unwrap_or_default();
+            let m = short(name, &sc);
+            if !m.is_empty() && may_ask(name, &sc) {
                 asking(name);
                 say(&format!("{name} 少了 {}：已送出請求，站長在 Nook 按同意後重連（/mcp）就有", m.join(", ")));
+            } else if !m.is_empty() {
+                say(&format!("{name} 少了 {}：上次站長沒核准（或沒按），不再自己問；真的要，手動跑 kit link {name}", m.join(", ")));
             }
             0
         }
