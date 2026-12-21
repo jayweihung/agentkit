@@ -266,6 +266,20 @@ pub fn run(t: &mut Ctx) {
     let in4 = [w(33, 4, "ask:home/t1r"), w(34, 4, "act:nope"), w(35, 4, "act:3#1"), w(36, 4, "time:2099-01-01T09:00"), w(37, 2, "act:3#1"), w(38, 3, "act:3#1")].concat();
     let o4 = t.kit_in(&in4, &["mcp-task"]).text().to_string();
     t.unenv("KIT_TAB");
+    // (#492, an editor on #820) an action waiting ask:<this cell>, not met: it may answer on that card; met, done, or another
+    // cell asked: not
+    kt(t, "t1", &["task", "new", "畫圖"]);
+    kt(t, "t1", &["task", "act", "4", "等老師說畫好沒", "--agent", "t1", "--wait", "ask:teacher"]);
+    kt(t, "t1", &["task", "new", "問別台"]);
+    kt(t, "t1", &["task", "act", "5", "等別台同號格", "--agent", "t1", "--wait", "ask:otherbox/t5"]);
+    t.env("KIT_TAB", "t5");
+    let o5 = t.kit_in(&[call(40, "show", "{\"task\": 4}"), call(41, "reply", "{\"task\": 4, \"text\": \"畫好了，草稿 754\"}"), call(42, "reply", "{\"task\": 5, \"text\": \"不該寫\"}")].concat(), &["mcp-task"]).text().to_string();
+    t.unenv("KIT_TAB");
+    let d4 = kt(t, "t1", &["task", "act", "4", "1", "done", "--proof", "看了 #4：老師回草稿 754"]).text().to_string();
+    t.env("KIT_TAB", "t5");
+    let o6 = t.kit_in(&call(43, "reply", "{\"task\": 4, \"text\": \"做完了還寫\"}"), &["mcp-task"]).text().to_string();
+    t.unenv("KIT_TAB");
+    let c4 = kto(t, "t1", &["task", "show", "4"]).text().to_string();
     let wj = kto(t, "t1", &["task", "show", "2", "--json"]).text().to_string();
     let (c1, c2) = (kto(t, "t1", &["task", "show", "1"]).text().to_string(), kto(t, "t1", &["task", "show", "2"]).text().to_string());
     let rl = kto(t, "t1", &["recommend", "list"]).text().to_string();
@@ -302,6 +316,11 @@ pub fn run(t: &mut Ctx) {
         && rl == "#1 [new] qt-app https://example.org/reg-cli：截圖對照";
     t.check("kit mcp-task recommend: only on a card that asked it, kit checks the url; kit recommend list has it (#615)", ok, &[&o2, &rl]);
     let no = |i: u32, w: &str| r(&o4, i).contains(w) && r(&o4, i).ends_with("\"isError\": true}}");
+    let ok = r(&o5, 40).contains("畫圖") && r(&o5, 40).ends_with("\"isError\": false}}")
+        && r(&o5, 41).ends_with("\"isError\": false}}") && c4.contains("畫好了，草稿 754")
+        && r(&o5, 42).contains("#5 沒有叫你開會") && r(&o5, 42).ends_with("\"isError\": true}}")
+        && r(&o6, 43).contains("#4 沒有叫你開會") && !c4.contains("做完了還寫");
+    t.check("kit mcp-task: an action waiting ask:<this cell> lets it show and answer that card; done, or asked of a tab on another machine: not (#492)", ok, &[&o5, &o6, &c4, &d4]);
     let ok = r(&o1, 2).contains("\"name\": \"wait\"")
         && no(33, "for 只能是 time:") && no(34, "不對的鍵")
         && r(&o4, 35).ends_with("\"isError\": false}}") && no(36, "還在等別的事")
