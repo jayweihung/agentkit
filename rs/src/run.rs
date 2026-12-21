@@ -66,7 +66,7 @@ pub(crate) fn allow_unlisted(ck: &Ck, d: &[u8], allow: &[B]) -> Option<(B, &'sta
     let allow: Vec<&[u8]> = allow.iter().map(|a| a.trim_ascii()).filter(|a| !a.is_empty()).collect();
     let first = allow.first()?.to_vec();
     let st = State::from_conf(&crate::Kit::from_env().conf);
-    let sha = crate::sync_plugins::signed_sha(ck, &st, d).filter(|s| matches!(s.len(), 40 | 64) && s.iter().all(u8::is_ascii_hexdigit));
+    let sha = crate::sync_plugins::allow_list_sha(ck, &st, d).filter(|s| matches!(s.len(), 40 | 64) && s.iter().all(u8::is_ascii_hexdigit));
     let Some(sha) = sha else { return Some((first, "這個角色的來源沒有簽過的核准，名單不算數")) };
     // (t10v on a8eb988c: git's own variables would point it at another repo)
     let mut g = Command::new("git");

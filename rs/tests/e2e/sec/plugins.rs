@@ -264,6 +264,19 @@ pub fn run(t: &mut Ctx) {
     t.check("plugins: the key kit approve remembered is the .pub (signed through an agent): Codex still trusts it", pg.join("cxwrite").is_file() && !pend.exists(), &[&o, &t.read(&stf)]);
     t.kit(&["rm", "plugin", "demo"]);
     rmcx();
+    t.w(&stf, st0.clone());
+    // (#825, t2j and t10v on 779a7ae7) a machine with only self_update_approvals: (as home; kit-autosign signs there, not a
+    // person): that signed list counts for tools.allow, not for a plugin: Codex's hooks still asked (/hooks), not trusted by kit
+    let mf = ph.join(".config/agentkit/machine.yaml");
+    let m0 = t.read(&mf);
+    t.w(&stf, st0.lines().filter(|l| !l.starts_with("sign\t")).map(|l| format!("{l}\n")).collect::<String>());
+    append(t, &mf, &format!("self_update_approvals: {apprs}\nself_update_signers: {}\n", sa.join("allowed_signers").display()));
+    clear(t);
+    let o = t.kit(&["add", "plugin", "demo"]);
+    t.check("plugins: only self_update_approvals: (the commit signed there) -> Codex's hooks not trusted by kit, asked instead", !pg.join("cxwrite").is_file() && pend.is_file(), &[&o]);
+    t.kit(&["rm", "plugin", "demo"]);
+    rmcx();
+    t.w(&mf, m0);
     t.w(&stf, st0);
     // signed: the approvals say this commit -> kit has Codex trust the hooks (Codex's own hashes), and asks Codex again
     append(t, &ph.join(".config/agentkit/machine.yaml"), &format!("approvals: {apprs}\nsigners: {}\n", sa.join("allowed_signers").display()));
