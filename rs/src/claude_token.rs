@@ -1045,7 +1045,7 @@ fn restart(sh: &Sh, n: u32, hit: &[B]) -> String {
     queue(sh, rows, names, "換到另一份 Claude token")
 }
 /// ROWS (relaunch.tsv's, of the tabs NAMES) queued: the patrol restarts each when idle (relaunch=ask: a question first); what is said
-fn queue(sh: &Sh, rows: B, mut names: Vec<B>, why: &str) -> String {
+pub(crate) fn queue(sh: &Sh, rows: B, mut names: Vec<B>, why: &str) -> String {
     if names.is_empty() {
         return "沒有開著的格要重開".into();
     }
@@ -1159,10 +1159,13 @@ pub(crate) fn status_json(sh: &Sh) -> B {
     o.extend_from_slice(&cat(&[b",\n  \"claude_left\": [", &l.join(&b", "[..]), b"]"]));
     o
 }
-const TUSE: &str = "用法：kit tab claude <分頁> [--account 1|2|3|auto] [--model opus|sonnet|default]";
+const TUSE: &str = "用法：kit tab claude [<分頁>] [--account 1|2|3|auto] [--model opus|sonnet|default]";
 /// kit tab claude TAB [--account A] [--model M]: the tab's own account and model kept (tab.tsv, not secret/), it restarted
-/// (relaunch.tsv) when they changed; none: said as they are
+/// (relaunch.tsv) when they changed; none: said as they are. No TAB: every running one's model (#878, claude_model.rs)
 pub fn tab_main(a: &[B]) -> i32 {
+    if a.is_empty() {
+        return crate::claude_model::list(&Sh::new(crate::Kit::from_env().conf));
+    }
     let die = |m: &str| {
         put(true, format!("kit: {m}\n").as_bytes());
         2

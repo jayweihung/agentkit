@@ -1334,7 +1334,11 @@ fn open_tab(k: &crate::Kit, tool: &str, agent: &[u8], id: &[u8], rest: &[B]) -> 
     rm_rf(&p(&cat(&[&t, b"/run"])));
     let Some(la) = launch_args(tool, &cat(&[&t, b"/run"]), &cat(&[&t, b"/.claude/skills"]), &l, conf, &lib()) else { return back() };
     // (#601) the tab's own model (kit tab claude --model), before the caller's words
-    let own = if tool == "claude" { crate::claude_token::model_args(&sh, id) } else { vec![] };
+    let mut own = if tool == "claude" { crate::claude_token::model_args(&sh, id) } else { vec![] };
+    // (#878) none: the resumed conversation's family, its newest (Claude goes on with the model it had)
+    if tool == "claude" && own.is_empty() {
+        own = crate::claude_model::resume_args(rest);
+    }
     let args: Vec<B> = la.into_iter().chain(own).chain(fresh_if_other(tool, &here, rest, conf, Some((&sh, id)))).collect();
     if !env("KIT_DRY_RUN").is_empty() {
         print_dry(tool, &args, &cat(&[b"tab=", &t]));

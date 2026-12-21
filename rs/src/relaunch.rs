@@ -688,6 +688,7 @@ pub(crate) fn patrol(sh: &Sh) {
     let _ = one.map(|f| f.unlock());
 }
 fn patrol_one(sh: &Sh) {
+    crate::claude_model::follow(sh); // (#878)
     rescue(sh);
     fallen(sh);
     go_on(sh);
@@ -932,8 +933,15 @@ pub fn run_main(a: &[B]) -> i32 {
         crate::sh::put(true, "kit: office relaunch-run 只由這台的 kit office patrol 叫\n".as_bytes());
         return 2;
     }
+    let t0 = sh.now();
     run(&sh, t);
     let _ = std::fs::remove_dir_all(&lk);
+    // (#878) back: the next in the queue now, not at the next patrol (12/22: 39 tabs, two every 5 minutes). Only after one that
+    // came back: one held would be looked at over and over
+    let st = load(&sh, t);
+    if st.res == b"ok" && st.at >= t0 {
+        patrol(&sh);
+    }
     0
 }
 

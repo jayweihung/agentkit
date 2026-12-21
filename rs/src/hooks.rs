@@ -1247,7 +1247,7 @@ fn claude_parked(pid: &[u8]) -> B {
     pid.to_vec()
 }
 /// ctx_scan FILE (the last BYTES): its lines, and whether it was cut
-fn tail_lines(f: &Path, lim: u64) -> (B, bool) {
+pub(crate) fn tail_lines(f: &Path, lim: u64) -> (B, bool) {
     use std::io::{Seek, SeekFrom};
     let Ok(mut h) = std::fs::File::open(f) else { return (B::new(), false) };
     let size = h.metadata().map(|m| m.len()).unwrap_or(0);

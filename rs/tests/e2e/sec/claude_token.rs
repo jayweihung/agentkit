@@ -330,6 +330,49 @@ pub fn run(t: &mut Ctx) {
         o4.rc == 7 && a4.contains(&format!("--resume\n{u2}\n")) && !a4.contains(u4) && !o4.has("沒有存下來") && o5.rc == 7 && a5.contains(&format!("--resume\n{u4}\n")),
         &[&o4, &a4, &o5, &a5],
     );
+    // ---------- (#878) a new Claude model: resumed as the conversation's family, the tabs behind queued once ----------
+    let u6 = "1a0f3c1a-77b2-4d0e-9a5b-0c1d2e3f4a56";
+    t.w(pj.join(format!("{u6}.jsonl")), "{\"type\":\"assistant\",\"message\":{\"model\":\"claude-sonnet-5-5\"}}\n");
+    let o6 = t.kit(&["open", "claude", "--tab", "t1", "--", "--resume", u6]);
+    let a6 = t.read(fb.join("args"));
+    let o7 = t.kit(&["open", "claude", "--tab", "t1", "--", "--resume", u6, "--model", "claude-opus-5-5"]);
+    let a7 = t.read(fb.join("args"));
+    t.check(
+        "claude model: a conversation that was on Sonnet 5.5 resumed with --model sonnet (its newest); one named by the caller kept",
+        o6.rc == 7 && a6.contains("--model\nsonnet\n") && o7.rc == 7 && a7.contains("--model\nclaude-opus-5-5\n") && !a7.contains("--model\nsonnet\n"),
+        &[&o6, &a6, &o7, &a7],
+    );
+    let mut ps: Vec<_> = (0..3).map(|_| std::process::Command::new("sleep").arg("120").spawn().unwrap()).collect();
+    for (c, (n, m)) in ps.iter().zip([("m1", "claude-opus-5-5"), ("m2", "claude-opus-5-6"), ("m3", "claude-sonnet-5-5")]) {
+        t.w(conf.join(format!("tabs/{n}/tab.tsv")), format!("tool\tclaude\ndir\t/nonexistent/{n}\npid\t{}\n", c.id()));
+        t.w(conf.join(format!("ctx/claude-{}.json", c.id())), format!("{{\"pid\": {}, \"session\": \"s\", \"model\": \"{m}\"}}\n", c.id()));
+    }
+    let rf = conf.join("relaunch.tsv");
+    let _ = std::fs::remove_file(&rf);
+    t.kit_capped(240, &["office", "patrol"]);
+    let q1 = t.read(&rf);
+    let l = t.kit(&["tab", "claude"]);
+    let _ = std::fs::remove_file(&rf);
+    t.kit_capped(240, &["office", "patrol"]);
+    let q2 = t.read(&rf);
+    t.check(
+        "claude model: m2 on Opus 5.6: m1 (Opus 5.5) queued to restart, not m3 (Sonnet); not queued a second time",
+        q1.contains("m1\tclaude\t換成 claude-opus-5-6\t") && !q1.contains("m2\t") && !q1.contains("m3\t") && !q2.contains("m1\t"),
+        &[&q1, &q2],
+    );
+    t.check(
+        "kit tab claude: every running tab's model, the one behind said with why",
+        l.rc == 0 && l.has("m1：claude-opus-5-5，還沒換到 claude-opus-5-6（排著重開") && l.has("m2：claude-opus-5-6\n") && l.has("m3：claude-sonnet-5-5"),
+        &[&l],
+    );
+    for c in ps.iter_mut() {
+        let _ = c.kill();
+        let _ = c.wait();
+    }
+    for n in ["m1", "m2", "m3"] {
+        let _ = std::fs::remove_dir_all(conf.join(format!("tabs/{n}")));
+    }
+    let _ = std::fs::remove_file(&rf);
     let _ = std::fs::remove_dir_all(t.home().join(".claude/projects"));
     // a tab's own account that cannot be read: said
     let tf = conf.join("tabs/t1/tab.tsv");
