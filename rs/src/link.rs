@@ -81,7 +81,8 @@ fn ask_open(site: &str, what: &str) {
     }
     let id: String = format!("link-open-{}", host(site)).chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' { c } else { '-' }).collect();
     let hn = String::from_utf8_lossy(&crate::pending::host()).into_owned();
-    let q = format!("要你按：{hn} 要連 {}（{what}）。在 Nook 設定→連結→按「允許新機器登記」，跳出提示條後按「去核准」用 Passkey", host(site).replace('_', ":"));
+    let fp = fp().map(|f| format!("；核准前對一下指紋是 {f}，不一樣就別按")).unwrap_or_default();
+    let q = format!("要你按：{hn} 要連 {}（{what}）。在 Nook 設定→連結→按「允許新機器登記」，跳出提示條後按「去核准」用 Passkey{fp}", host(site).replace('_', ":"));
     let me = std::env::current_exe().map(|x| x.into_os_string()).unwrap_or_else(|_| "kit".into());
     let pid = std::process::id().to_string();
     let ok = Command::new(me)
@@ -134,6 +135,14 @@ fn key() -> Result<PathBuf, String> {
     }
     let ok = Command::new("ssh-keygen").args(["-q", "-t", "ed25519", "-N", "", "-C", "kit-link", "-f"]).arg(&k).stdin(Stdio::null()).status().is_ok_and(|s| s.success());
     ok.then_some(k).ok_or("ssh-keygen 產不出機器金鑰".into())
+}
+
+/// the machine key's fingerprint as the site's approval page shows it (SHA256:…): jay tells this machine from another that
+/// registered in the same window by it (#831)
+fn fp() -> Option<String> {
+    let k = key().ok()?.with_extension("pub");
+    let o = Command::new("ssh-keygen").arg("-lf").arg(&k).stdin(Stdio::null()).stderr(Stdio::null()).output().ok()?;
+    String::from_utf8_lossy(&o.stdout).split_whitespace().nth(1).filter(|f| f.starts_with("SHA256:")).map(str::to_string)
 }
 
 /// the SSHSIG of MSG with the machine key: its base64 alone (the armor's lines joined)
@@ -249,7 +258,7 @@ fn machine(site: &str, what: &str) -> Result<(String, bool), String> {
         std::thread::sleep(std::time::Duration::from_secs(20)); // (the site takes 5 a minute)
     };
     let reg = jv(&d, "reg_id").ok_or(format!("網站不收這台的登記（HTTP {code}）：{}", err(&d).unwrap_or_default()))?;
-    say(&format!("這台的金鑰要登記：到 Nook 按同意（或開 {}），連結會跟著一起核准", jv(&d, "approve_url").unwrap_or_default()));
+    say(&format!("這台的金鑰{}要登記：到 Nook 按同意（或開 {}），連結會跟著一起核准", fp().map(|f| format!("（指紋 {f}）")).unwrap_or_default(), jv(&d, "approve_url").unwrap_or_default()));
     keep(&rf, format!("{reg}\n").as_bytes()).then_some((reg, false)).ok_or("存不了登記 id".into())
 }
 /// the registration REG waited for (jay's yes on the site): the machine id, kept; denied or expired: HOST.reg gone, asked anew
