@@ -355,7 +355,9 @@ pub fn run(t: &mut Ctx) {
     let fl = t.hc_log();
     t.w(&ls, "{\"terminals\":[{\"address\":\"t8\",\"agent\":\"claude-code\",\"status\":\"working\"}]}\n");
     x.log_clear();
-    t.kit(&["event", "on", "fresh-x", "done"]);
+    let a_w = acts(&x);
+    let ew = t.kit(&["event", "on", "fresh-x", "done", "--json"]);
+    let a_w = acts(&x) - a_w;
     let fw = t.hc_log();
     t.hc_off();
     let _ = std::fs::remove_file(&ls);
@@ -364,7 +366,7 @@ pub fn run(t: &mut Ctx) {
     let le3 = tko(t, &["every", &e]);
     let sj = show(t, &e);
     t.check(
-        "--every … --fresh: recorded and listed; each round /clear to the owner (Claude, idle) before the wake, once, none for a rule without it; the owner working: no /clear, said on the card; --fresh without --every refused",
+        "--every … --fresh: recorded and listed; each round /clear to the owner (Claude, idle) before the wake, once, none for a rule without it; the owner working: no /clear and no round (#854), said on the card, kit event on ends 5 and counts it; --fresh without --every refused",
         fb.rc != 0
             && fb.has("--fresh 只跟 --every 一起用")
             && r3.has("記下定期 #3：總管醒來（每次 on:fresh-x，每輪先清脈絡，給 t8")
@@ -374,9 +376,12 @@ pub fn run(t: &mut Ctx) {
             && fl.iter().filter(|l| l.contains("/clear")).count() == 1
             && cl.zip(wk).is_some_and(|(c, w)| c < w)
             && !fw.iter().any(|l| l.contains("/clear"))
-            && fw.iter().any(|l| l.contains(" t8 ") && l.contains("總管醒來"))
-            && count_in(&x.card(&e), "定期 #3 這輪沒先清脈絡（t8：正在做事，不打斷）") == 1,
-        &[&fb, &r3, &le3, &fl.join("\n"), &fw.join("\n"), &t.read(&x.card(&e))],
+            && !fw.iter().any(|l| l.contains("總管醒來"))
+            && a_w == 0
+            && ew.rc == 5
+            && ew.has("\"rounds\": 0, \"skipped\": 1")
+            && count_in(&x.card(&e), "定期 #3 這輪沒開：清不掉脈絡（t8：正在做事，不打斷）") == 1,
+        &[&ew, &fb, &r3, &le3, &fl.join("\n"), &fw.join("\n"), &t.read(&x.card(&e))],
     );
 
     // (#854) a --fresh rule's cell that cannot mark its round done (MCP tools only): stopped by the next round, that one is
@@ -396,11 +401,17 @@ pub fn run(t: &mut Ctx) {
     let a2 = round(t, "working", 2);
     let a3 = round(t, "idle", 3);
     let dropped = count_in(&x.card(&e), "不做：那格停下來了，沒記做完");
-    let wt = at(t, "t8", &["task", "act", &e, &a3.to_string(), "--wait", "time:明天 09:00"]);
+    let wt = at(t, "t8", &["task", "act", &e, &a3.to_string(), "--wait", "on:never-x"]);
     let a4 = round(t, "idle", 4);
+    // given to another cell: no longer the rule's to end
+    let gv = at(t, "t7", &["task", "act", &e, "領兩件", "--every", "10m", "--fresh", "--agent", "t8"]);
+    let g1 = round(t, "idle", 5);
+    let gg = at(t, "t7", &["task", "act", &e, &g1.to_string(), "--agent", "t7"]);
+    let g2 = round(t, "idle", 6);
     t.hc_off();
     t.unenv("KIT_RS_NOW");
     let _ = std::fs::remove_file(&ls);
+    t.check("--fresh: the last round given to another cell: not dropped, held (#854)", gv.rc == 0 && gg.rc == 0 && g1 == a4 + 1 && g2 == g1, &[&format!("{g1} {g2}"), &gv, &gg, &t.read(&x.card(&e))]);
     t.check(
         "--fresh: the last round still open and its cell stopped: dropped, the next opened; the cell at work, or that round waiting: held (#854)",
         a1 == a0 + 1 && a2 == a1 && a3 == a2 + 1 && dropped == 1 && wt.rc == 0 && a4 == a3 && count_in(&x.card(&e), "不做：那格停下來了，沒記做完") == 1,

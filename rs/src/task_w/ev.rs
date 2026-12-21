@@ -784,7 +784,7 @@ impl<'a> Run<'a> {
             }
         }
         // (#629) the rules waiting for it open their round, whether or not an action waits
-        let ne = if kd == b"on" && !o.sub && env("KIT_RS_AS_BASH").is_empty() { self.every_on(&wkey, &note, json) } else { 0 };
+        let (ne, no) = if kd == b"on" && !o.sub && env("KIT_RS_AS_BASH").is_empty() { self.every_on(&wkey, &note, json) } else { (0, 0) };
         let mut out = self.ev_list(&kd, &wkey);
         for x in &cs {
             out.extend(self.ev_list(b"ci", x));
@@ -1015,7 +1015,7 @@ impl<'a> Run<'a> {
             if !json {
                 self.say("  沒有行動在等：只記下來".into());
             }
-        } else if js.is_empty() && (o.sub || dw || md || ne > 0) {
+        } else if js.is_empty() && (o.sub || dw || md || ne + no > 0) {
             // (deploy from pr deployed: the pr event says it; it woke deploy:N; an Action: marked done: not "none")
         } else if js.is_empty() {
             // none waited: said where it belongs, not only kept
@@ -1128,7 +1128,12 @@ impl<'a> Run<'a> {
             }
         }
         if json {
-            self.out_json(bb!("{\"kind\": ", json_s(&kd), ", \"key\": ", json_s(&wkey), ", \"result\": ", json_s(&rs), ", \"matched\": [", js.join(&b", "[..]), "], \"posted\": ", po, ", \"opened\": ", if op { "true" } else { "false" }, "}"));
+            self.out_json(bb!("{\"kind\": ", json_s(&kd), ", \"key\": ", json_s(&wkey), ", \"result\": ", json_s(&rs), ", \"matched\": [", js.join(&b", "[..]), "], \"posted\": ", po, ", \"opened\": ", if op { "true" } else { "false" }, if ne + no > 0 { bb!(", \"rounds\": ", n(ne), ", \"skipped\": ", n(no)) } else { B::new() }, "}"));
+        }
+        // (#854) no round opened, one of a --fresh rule not cleared: the sender sends it again later (one that opened: not, it
+        // would open that one twice)
+        if no > 0 && ne == 0 {
+            return Err(Stop::Exit(5));
         }
         Ok(())
     }

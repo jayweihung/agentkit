@@ -1,6 +1,6 @@
 //! (#629) a card's recurring rules (jay 12/18: some cards are upkeep that comes back, not done once): kit task act N "…" --every
 //! <spec> records one (every: the action's words, "<spec>|<owner>"); each round opens an action with those words for its owner
-//! on the same card and wakes it (everyrun "R|K"; K 0: the round skipped, the last one still open); kit task every N R stop ends
+//! on the same card and wakes it (everyrun "R|K"; K 0: the round skipped, the last one still open, or --fresh's not cleared); kit task every N R stop ends
 //! it (everystop, R). Time specs fire from the patrol of the machine with the cards, on:<name> from kit event on <name>.
 //! --fresh ("<spec>|<owner>|fresh", #641): each round sends /clear to the owner's Claude first, so no words read in one round
 //! (another's, maybe written to steer it) carry into the next; compacting would keep them.
@@ -231,10 +231,10 @@ impl Run<'_> {
     }
 
     /// one round of rule R on the card self.tn: its action opened for its owner (woken as any action given), TEXT its words;
-    /// the action's number, none when it could not be opened (said)
+    /// the action's number, none when it could not be opened, or FRESH and its conversation not cleared (said)
     fn every_open(&mut self, r: i64, text: &[u8], owner: &[u8], fresh: bool) -> Option<i64> {
-        if fresh {
-            self.every_clear(r, owner);
+        if fresh && !self.every_clear(r, owner) {
+            return None;
         }
         let k = self.count_acts() + 1;
         let mut sub = Run::new(self.sh, true, true);
@@ -257,28 +257,36 @@ impl Run<'_> {
         rows.into_values().find(|x| x[0] == owner)
     }
 
-    /// a --fresh rule's last round still open though its cell stopped (one with only MCP tools cannot mark it done, #854) and
-    /// waits for nothing: dropped, said why, or no round ever comes after it. 10 minutes on: a round just opened is not yet at work
+    /// a --fresh rule's rounds still open though its cell stopped (one with only MCP tools cannot mark it done, #854) and
+    /// wait for nothing: dropped, said why, or no timed round ever comes after (an event's pile up). 10 minutes on: a round just opened is not yet at work
     fn every_end(&mut self, x: &Rule, now: i64) -> bool {
-        if !x.fresh || now - x.last < 600 || !self.task_open().iter().any(|o| o.0 == x.k && o.2.is_empty()) || !self.cell(&x.owner).is_some_and(|c| matches!(c[2].as_slice(), b"idle" | b"done")) {
+        if !x.fresh || now - x.last < 600 || !self.cell(&x.owner).is_some_and(|c| matches!(c[2].as_slice(), b"idle" | b"done")) {
             return false;
         }
+        // its rounds only (its words, an event's note after them), still that cell's: one given to another cell is not its to end
+        let note = bb!(x.text, "：");
+        let ks: Vec<i64> = self.task_open().into_iter().filter(|o| o.1 == x.owner && o.2.is_empty() && (o.3 == x.text || o.3.starts_with(&note))).map(|o| o.0).collect();
         let why = "那格停下來了，沒記做完；新的一輪會先清脈絡，不接著做".as_bytes().to_vec();
-        Run::new(self.sh, true, true).task(&[b"act".to_vec(), self.tn.clone(), n(x.k), b"drop".to_vec(), b"--why".to_vec(), why]).is_ok() && self.act_done(x.k)
+        for k in ks {
+            let _ = Run::new(self.sh, true, true).task(&[b"act".to_vec(), self.tn.clone(), n(k), b"drop".to_vec(), b"--why".to_vec(), why.clone()]);
+        }
+        self.act_done(x.k)
     }
 
-    /// --fresh's: /clear typed to OWNER's Claude before the round wakes it; a cell working is not cut off, nor one not Claude
-    /// (said on the card, one line)
-    fn every_clear(&mut self, r: i64, owner: &[u8]) {
+    /// --fresh's: /clear typed to OWNER's Claude before the round wakes it. False: not cleared (at work, at a prompt, not
+    /// Claude, gone), so the round is not opened (#854, t10v: what it is to read would join the last round's words); said on the card
+    fn every_clear(&mut self, r: i64, owner: &[u8]) -> bool {
         let why: &str = match self.cell(owner) {
             Some([_, a, _]) if !matches!(a.as_slice(), b"claude-code" | b"claude") => "不是 Claude 格",
             Some([_, _, st]) if st == b"working" => "正在做事，不打斷",
+            Some([_, _, st]) if !matches!(st.as_slice(), b"idle" | b"done") => "不是停在輸入框",
             // typed as is, not as this cell: in hc's <hc from=…> it is only words to Claude (12/19: nothing cleared)
-            Some(_) if crate::relaunch::hc_anon(self.sh, &[b"send", owner, b"/clear"]) => return,
+            Some(_) if crate::relaunch::hc_anon(self.sh, &[b"send", owner, b"/clear"]) => return true,
             Some(_) => "送 /clear 失敗",
             None => "找不到這一格",
         };
-        let _ = self.notice(&bb!("定期 #", n(r), " 這輪沒先清脈絡（", owner, "：", why, "）"), b"");
+        let _ = self.notice(&bb!("定期 #", n(r), " 這輪沒開：清不掉脈絡（", owner, "：", why, "）"), b"");
+        false
     }
 
     /// the patrol's: each card not done, each rule with a time whose round is due: one action (the last one still open: none,
@@ -303,15 +311,18 @@ impl Run<'_> {
                 }
                 if let Some(j) = self.every_open(x.r, &x.text, &x.owner, x.fresh) {
                     self.say(bb!("任務 #", id, " 定期 #", n(x.r), " 到了：開了行動 #", n(j), " 給 ", x.owner));
+                } else if x.fresh {
+                    let _ = self.add(b"everyrun", b"", &bb!(n(x.r), "|0"), None, b""); // (at its next time, not each patrol)
                 }
             }
         }
     }
 
-    /// kit event on NAME: each rule waiting for it on a card not done opens an action, the event's note after its words; how many
-    pub(super) fn every_on(&mut self, name: &[u8], note: &[u8], json: bool) -> usize {
+    /// kit event on NAME: each rule waiting for it on a card not done opens an action, the event's note after its words; how many, and
+    /// how many it could not (a --fresh one not cleared)
+    pub(super) fn every_on(&mut self, name: &[u8], note: &[u8], json: bool) -> (usize, usize) {
         let k = crate::Kit::from_env();
-        let mut c = 0;
+        let (mut c, mut no) = (0, 0);
         for (id, d) in k.task_files() {
             if card_done(&d) {
                 continue;
@@ -319,16 +330,22 @@ impl Run<'_> {
             for x in rules_of(&d).into_iter().filter(|x| x.stop.is_none() && x.spec.strip_prefix(b"on:") == Some(name)) {
                 self.tn = id.clone();
                 self.tf = self.td.join(format!("{}.tsv", s(&id)));
+                let _ = self.every_end(&x, self.sh.now());
                 let tx = if note.is_empty() { x.text.clone() } else { self.task_text(&bb!(x.text, "：", note), TASK_MAX, true).map(|t| t.0).unwrap_or_else(|_| x.text.clone()) };
                 if let Some(j) = self.every_open(x.r, &tx, &x.owner, x.fresh) {
                     c += 1;
                     if !json {
                         self.say(bb!("  任務 #", id, " 定期 #", n(x.r), "：開了行動 #", n(j), " 給 ", x.owner));
                     }
+                } else {
+                    no += 1;
+                    if !json {
+                        self.say(bb!("  任務 #", id, " 定期 #", n(x.r), "：這輪沒開（", x.owner, "；原因在卡上），過一下再送一次"));
+                    }
                 }
             }
         }
-        c
+        (c, no)
     }
 }
 
