@@ -252,15 +252,19 @@ fn machine(site: &str, what: &str) -> Result<(String, bool), String> {
     say(&format!("這台的金鑰要登記：到 Nook 按同意（或開 {}），連結會跟著一起核准", jv(&d, "approve_url").unwrap_or_default()));
     keep(&rf, format!("{reg}\n").as_bytes()).then_some((reg, false)).ok_or("存不了登記 id".into())
 }
-/// the registration REG waited for (jay's yes on the site): the machine id, kept; denied or expired: HOST.reg gone, asked anew next time
+/// the registration REG waited for (jay's yes on the site): the machine id, kept; denied or expired: HOST.reg gone, asked anew
+/// next time. No answer from the site (it could not be reached, or the wait ran out): HOST.reg kept, the next kit link asks
+/// after the same one: the site knows this key now and refuses to register it twice (#831)
 fn approved(site: &str, reg: &str) -> Result<String, String> {
     let f = dir().join(format!("{}.id", host(site)));
     let d = poll(site, &format!("{API_MACHINES}/{reg}"), None, reg, 5);
     let id = d.as_ref().ok().and_then(|d| jv(d, "machine_id").filter(|_| jv(d, "status").as_deref() == Some("approved")));
     let Some(id) = id else {
-        let _ = std::fs::remove_file(f.with_extension("reg"));
         return Err(match d {
-            Ok(d) => format!("登記沒成：{}", jv(&d, "status").or_else(|| err(&d)).unwrap_or_default()),
+            Ok(d) => {
+                let _ = std::fs::remove_file(f.with_extension("reg"));
+                format!("登記沒成：{}", jv(&d, "status").or_else(|| err(&d)).unwrap_or_default())
+            }
             Err(e) => e,
         });
     };
