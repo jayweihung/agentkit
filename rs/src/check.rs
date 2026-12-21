@@ -631,6 +631,12 @@ impl Ck {
                     if let Some(t) = crate::run::only_bad(&fv(b"tools.only").split(|c| *c == b'\n').collect::<Vec<_>>().join(&b',')) {
                         self.problem(&cat(&[&rel, ": tools.only 只認 WebFetch(domain:網域) 這一種括號寫法：".as_bytes(), &t]));
                     }
+                    // (#825, t10v) tools.allow: kit run refuses what allow_bad refuses; said here before it reaches a tab
+                    let lines = |k: &[u8]| fv(k).split(|c| *c == b'\n').map(<[u8]>::to_vec).collect::<Vec<_>>();
+                    let ms = words(&fv(b"mcp"));
+                    if let Some((t, why)) = crate::run::allow_bad(&lines(b"tools.allow"), &lines(b"tools.deny"), &ms.iter().map(|m| m.as_slice()).collect::<Vec<_>>()) {
+                        self.problem(&cat(&[&rel, ": tools.allow 不收 ".as_bytes(), &t, "：".as_bytes(), why.as_bytes()]));
+                    }
                 }
             }
             for f in glob(d, "plugins", "", "/") {

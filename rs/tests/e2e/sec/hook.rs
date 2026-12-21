@@ -208,6 +208,38 @@ pub fn run(t: &mut Ctx) {
             &[&o, &c],
         );
     }
+    // (#825, t10v) tools.allow: the exact MCP names go to --allowedTools as they are (auto mode does not judge them)
+    t.w(&af, a0.replace("only: [Read, Grep, Glob]", "only: [Read, Grep, Glob]\n  allow: [mcp__gerrit__get_change, mcp__gerrit__list_changes]"));
+    let o = t.kit(&["run", "gerrit"]);
+    let (l, tmp) = (lines(&o), tmp_of(&o));
+    t.check(
+        "tools.allow: each name its own --allowedTools=, nothing else allowed, no dontAsk",
+        o.rc == 0
+            && l.contains(&"--allowedTools=mcp__gerrit__get_change")
+            && l.contains(&"--allowedTools=mcp__gerrit__list_changes")
+            && l.iter().filter(|x| x.starts_with("--allowedTools=")).count() == 2
+            && !l.contains(&"dontAsk"),
+        &[&o],
+    );
+    let _ = std::fs::remove_dir_all(&tmp);
+    // a built-in, a wildcard, a prefix, another server, a name tools.deny has, a server with no tool: refused by run and check
+    for (bad, why) in [
+        ("Bash", "不收內建工具"),
+        ("mcp__gerrit__*", "不收萬用字元"),
+        ("mcp__gerrit__get_change(x)", "不收萬用字元"),
+        ("mcp__other__get", "沒有這個伺服器"),
+        ("mcp__gerrit__", "沒有這個伺服器"),
+        ("mcp__gerrit__submit_change", "擋的贏"),
+    ] {
+        t.w(&af, a0.replace("only: [Read, Grep, Glob]", &format!("only: [Read, Grep, Glob]\n  allow: [mcp__gerrit__get_change, \"{bad}\"]")));
+        let o = t.kit(&["run", "gerrit"]);
+        let c = t.kit(&["check", &team]);
+        t.check(
+            &format!("tools.allow {bad}: kit run refuses (no claude started), kit check says so"),
+            o.rc != 0 && o.has(&format!("tools.allow 不收 {bad}")) && o.has(why) && !o.has("--allowedTools") && c.has(&format!("tools.allow 不收 {bad}")),
+            &[&o, &c],
+        );
+    }
     t.w(&af, a0);
     // (#570) --disallowedTools takes several values: as its own argument it eats kit run's prompt after it
     let o = t.kit(&["run", "gerrit", "say hi"]);

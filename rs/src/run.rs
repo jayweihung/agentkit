@@ -36,6 +36,30 @@ pub(crate) fn web_scope(t: &[u8]) -> bool {
 pub(crate) fn only_bad(only: &[u8]) -> Option<B> {
     only.split(|c| *c == b',').map(<[u8]>::trim_ascii).find(|t| t.contains(&b'(') && !web_scope(t)).map(<[u8]>::to_vec)
 }
+/// (#825, t10v) tools.allow's first entry kit refuses, and why: only mcp__SERVER__TOOL, exact (letters, digits, _ and - ;
+/// no *, no prefix, no built-in tool), SERVER one of the role's mcp, and not in tools.deny (nor its whole server). What it
+/// names goes to Claude's --allowedTools: those calls skip auto mode's judgement, so the list stays this narrow
+pub(crate) fn allow_bad(allow: &[B], deny: &[B], mcp: &[&[u8]]) -> Option<(B, &'static str)> {
+    for a in allow.iter().map(|a| a.trim_ascii()).filter(|a| !a.is_empty()) {
+        let Some(r) = a.strip_prefix(b"mcp__") else {
+            return Some((a.to_vec(), "只收 mcp__伺服器__工具，不收內建工具"));
+        };
+        if !r.iter().all(|c| c.is_ascii_alphanumeric() || b"_-".contains(c)) {
+            return Some((a.to_vec(), "只收確切的名字（英數字、_、-），不收萬用字元"));
+        }
+        let Some(m) = mcp.iter().find(|m| r.strip_prefix(**m).and_then(|t| t.strip_prefix(b"__")).is_some_and(|t| !t.is_empty())) else {
+            return Some((a.to_vec(), "這個角色的 mcp 沒有這個伺服器（或少了工具名）"));
+        };
+        let whole = cat(&[b"mcp__", m]);
+        if deny.iter().map(|d| d.trim_ascii()).any(|d| d == a || d == whole.as_slice()) {
+            return Some((a.to_vec(), "tools.deny 也有它：擋的贏，兩邊不能都寫"));
+        }
+    }
+    None
+}
+fn allow_die(t: &[u8], why: &str) -> i32 {
+    die(&cat(&["tools.allow 不收 ".as_bytes(), t, "：".as_bytes(), why.as_bytes()]))
+}
 fn only_die(t: &[u8]) -> i32 {
     die(&cat(&["tools.only 只認 WebFetch(domain:網域) 這一種括號寫法（網域只能有英數字、.、-）：".as_bytes(), t]))
 }
@@ -269,6 +293,7 @@ struct L {
     body: B,
     only: B,
     deny: Vec<B>,
+    allow: Vec<B>,
     mem: B,
 }
 fn toml_str(s: &[u8]) -> B {
@@ -538,6 +563,10 @@ fn launch_args(tool: &str, out: &[u8], skdir: &[u8], l: &L, conf: &Path, lib: &P
             // (#570, t7bb) one argument: --disallowedTools takes several, so "--disallowedTools x" would eat kit run's prompt after it
             for d in l.deny.iter().filter(|d| !d.is_empty()) {
                 la.push(cat(&[b"--disallowedTools=", d]));
+            }
+            // (#825, t10v) tools.allow, checked by allow_bad: named MCP tools auto mode does not judge
+            for a in l.allow.iter().map(|a| a.trim_ascii()).filter(|a| !a.is_empty()) {
+                la.push(cat(&[b"--allowedTools=", a]));
             }
             for d in l.plugins.iter().filter(|d| !d.is_empty()) {
                 la.extend([b"--plugin-dir".to_vec(), d.clone()]);
@@ -1011,9 +1040,14 @@ fn open_temp(k: &crate::Kit, tool: &str, name: &[u8], rest: &[B]) -> i32 {
         }
         l.only = fm_val(&ag.fm, b"tools.only").join(&b',');
         l.deny = fm_val(&ag.fm, b"tools.deny");
+        l.allow = fm_val(&ag.fm, b"tools.allow");
         if let Some(t) = only_bad(&l.only) {
             gone(&tmp);
             return only_die(&t);
+        }
+        if let Some((t, why)) = allow_bad(&l.allow, &l.deny, &l.mcp.iter().map(|(n, _)| n.as_slice()).collect::<Vec<_>>()) {
+            gone(&tmp);
+            return allow_die(&t, why);
         }
     }
     let Some(la) = launch_args(tool, &tmp, &skdir, &l, conf, &lib()) else {
@@ -1249,8 +1283,12 @@ fn open_tab(k: &crate::Kit, tool: &str, agent: &[u8], id: &[u8], rest: &[B]) -> 
         let (fm, _) = fm_of(&am);
         l.only = fm_val(&fm, b"tools.only").join(&b',');
         l.deny = fm_val(&fm, b"tools.deny");
+        l.allow = fm_val(&fm, b"tools.allow");
         if let Some(t) = only_bad(&l.only) {
             return only_die(&t);
+        }
+        if let Some((t, why)) = allow_bad(&l.allow, &l.deny, &l.mcp.iter().map(|(n, _)| n.as_slice()).collect::<Vec<_>>()) {
+            return allow_die(&t, why);
         }
         l.body = am;
     }
