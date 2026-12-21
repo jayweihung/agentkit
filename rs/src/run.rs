@@ -66,9 +66,14 @@ pub(crate) fn allow_unlisted(ck: &Ck, d: &[u8], allow: &[B]) -> Option<(B, &'sta
     let allow: Vec<&[u8]> = allow.iter().map(|a| a.trim_ascii()).filter(|a| !a.is_empty()).collect();
     let first = allow.first()?.to_vec();
     let st = State::from_conf(&crate::Kit::from_env().conf);
-    let sha = crate::sync_plugins::signed_sha(ck, &st, d).filter(|s| !s.is_empty() && s.iter().all(u8::is_ascii_hexdigit));
+    let sha = crate::sync_plugins::signed_sha(ck, &st, d).filter(|s| matches!(s.len(), 40 | 64) && s.iter().all(u8::is_ascii_hexdigit));
     let Some(sha) = sha else { return Some((first, "這個角色的來源沒有簽過的核准，名單不算數")) };
-    let o = Command::new("git").arg("-C").arg(os(d)).arg("show").arg(os(&cat(&[&sha, b":security/tools-allow.txt"]))).stdin(Stdio::null()).stderr(Stdio::null()).output();
+    // (t10v on a8eb988c: git's own variables would point it at another repo)
+    let mut g = Command::new("git");
+    for v in ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_NAMESPACE", "GIT_REPLACE_REF_BASE", "GIT_CONFIG_PARAMETERS"] {
+        g.env_remove(v);
+    }
+    let o = g.arg("--no-replace-objects").arg("-C").arg(os(d)).arg("show").arg(os(&cat(&[&sha, b":security/tools-allow.txt"]))).stdin(Stdio::null()).stderr(Stdio::null()).output();
     let Some(list) = o.ok().filter(|o| o.status.success()).map(|o| o.stdout) else {
         return Some((first, "來源簽過的版本裡沒有 security/tools-allow.txt"));
     };
