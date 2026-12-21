@@ -1187,6 +1187,23 @@ pub fn run(t: &mut Ctx) {
         rc == 1 && v == "0.1.0\n" && kc == k1 && out.contains("error: could not compile") && out.contains("cargo build 沒成功（結束碼 101"),
         &[&rc.to_string(), &out, &v, &kc],
     );
+    // (t10v on a14ef6f7) approvals and kit-rs.build both: no cargo run, the signed kit-rs put in (its sha256 checked), said
+    fn signed_build(x: &mut Sec, t: &Ctx) {
+        signed(x, t);
+        w(x.kl.join("kit-rs.build"), "");
+        w(x.sk.join("cargo"), "#!/bin/sh\n: > \"$(dirname \"$0\")/cargo.ran\"\nexit 0\n");
+        chmod(x.sk.join("cargo"), 0o755);
+    }
+    let sb = String::from_utf8_lossy(&x.side(t, signed_build)).into_owned();
+    let ran = x.sk.join("cargo.ran").exists();
+    for f in ["cargo", "cargo.ran"] {
+        let _ = std::fs::remove_file(x.sk.join(f));
+    }
+    t.check(
+        "kit self-update, approvals and kit-rs.build both (t10v): no cargo run, the signed kit-rs put in, sha256 checked against the record; said",
+        !ran && sb.lines().any(|l| l == "== rc 0") && sb.contains("kit：這台有核准紀錄，不從原始碼編 kit-rs（kit-rs.build 不算），照核准紀錄放") && sb.contains("sha256 對過核准紀錄"),
+        &[&ran.to_string(), &sb],
+    );
 
     // ---------- kit status --json with approvals (rs/src/status.rs): the signed list here already, its serial, the approved
     // commits next to the ones in use, what waits for the signer ----------

@@ -418,9 +418,14 @@ impl Up {
             }
             return Ok(()); // (placed by an earlier self-update)
         }
-        // (#822) a machine that builds kit-rs itself (the company takes in no built executables; kit's folder has kit-rs.build):
-        // ~/src/kit-rs.git never read; C1's kit-rs built here from the clone's source, then put in as one of CI's is
-        if self.builds() {
+        // (#822) a machine that builds kit-rs itself (the company takes in no built executables; kit's folder has kit-rs.build),
+        // without approvals: ~/src/kit-rs.git never read; C1's kit-rs built here from the clone's source, then put in as one of CI's is
+        // (t10v on a14ef6f7) a machine with approvals: the kit-rs put in is the one whose sha256 is signed, never one built here
+        // (cargo would run build.rs and fetch crates, as root on root's); kit-rs.build there: said, the signed way taken
+        if self.builds() && self.approvals && !check {
+            say("kit：這台有核准紀錄，不從原始碼編 kit-rs（kit-rs.build 不算），照核准紀錄放".as_bytes());
+        }
+        if self.builds() && !self.approvals {
             if check {
                 // (built once, when it is put in; here only whether it can be)
                 return if run(b"cargo", &[b"--version"], false).0 { Ok(()) } else { Err(NO_CARGO.as_bytes().to_vec()) };
