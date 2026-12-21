@@ -39,8 +39,8 @@ if ($Rev -or (git -C $repo status --porcelain --untracked-files=no 2>$null | Sel
     git -C $repo archive -o $tar $(if ($Rev) { $Rev } else { 'HEAD' }) windows VERSION templates tools
     if ($LASTEXITCODE -ne 0) { [Console]::Error.WriteLine('install: git archive 失敗'); exit 1 }
     # Windows' own tar: one started from Git Bash has Git's GNU tar first on PATH, which reads C:\... as a remote host (#822)
-    $bsd = Join-Path $env:SystemRoot 'System32\tar.exe'
-    & $(if ($env:SystemRoot -and (Test-Path $bsd)) { $bsd } else { 'tar' }) -x -f $tar -C $src
+    $bsd = if ($env:SystemRoot) { Join-Path $env:SystemRoot 'System32\tar.exe' }
+    & $(if ($bsd -and (Test-Path $bsd)) { $bsd } else { 'tar' }) -x -f $tar -C $src
     if ($LASTEXITCODE -ne 0) { [Console]::Error.WriteLine('install: tar 解不開'); exit 1 }
     if (-not $Rev) { Say ("install: $repo 有還沒 commit 的改動，裝的是 commit 過的 " + (git -C $repo rev-parse --short=12 HEAD)) }
 }
