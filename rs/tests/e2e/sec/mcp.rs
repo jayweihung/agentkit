@@ -591,14 +591,25 @@ chmod +x "$3/bin/python"
     );
     // (#831) the site gives no answer while kit waits for the machine's yes: kit gives up at its end, says why, and keeps
     // HOST.reg (dropped, the next kit link registers anew and the site says the key is taken)
-    let lp2 = link_site(mt.join("site2"), mh.join(".config/agentkit/notes/pending"), std::sync::Arc::new(std::sync::Mutex::new(Vec::new())));
-    for f in ["open", "drop"] {
-        t.w(&mt.join("site2").join(f), "");
-    }
+    // (#831, t2j on 12952eb0) this machine's name long (90; a Linux one is at most 64): the question for jay still fits kit pending's 300 bytes, the
+    // scopes left out (the first link above, with the real short name, has them)
+    let log2 = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let lp2 = link_site(mt.join("site2"), mh.join(".config/agentkit/notes/pending"), log2.clone());
+    t.w(&mt.join("site2").join("drop"), "");
+    let long = "h".repeat(90);
+    t.w(&mb.join("hostname"), format!("#!/bin/sh\necho {long}\n"));
+    exe(&mb.join("hostname"));
     t.w(&my("lk2.yaml"), &format!("type: http\nurl: http://127.0.0.1:{lp2}/mcp\nheaders_helper: kit link header lk2\nlink_scopes: [knowledge:read, classroom:read]\n"));
     t.env("KIT_LINK_WAIT", "6");
     let lo2 = t.kit(&["link", "lk2"]);
     t.env("KIT_LINK_WAIT", "");
+    let _ = std::fs::remove_file(mb.join("hostname"));
+    let calls2 = log2.lock().unwrap().join(" | ");
+    t.check(
+        "kit link: a 90-letter host name: the question still hung (the scopes left out to fit 300 bytes), no 掛不了題 (#831)",
+        calls2.contains(&format!("要你按：{long} 要連 ")) && calls2.contains("指紋要是 SHA256:") && !calls2.contains("（lk2：") && !lo2.has("掛不了題"),
+        &[&lo2, &calls2],
+    );
     t.check(
         "kit link: no answer while waiting for the machine's yes: given up, the reason said, HOST.reg kept for the next try (#831)",
         lo2.rc != 0 && lo2.has("連不上") && t.read(&ld.join(format!("127.0.0.1_{lp2}.reg"))).trim() == "r9" && !ld.join(format!("127.0.0.1_{lp2}.id")).exists(),
