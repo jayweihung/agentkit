@@ -672,7 +672,7 @@ start
 start
 == state
 
-@@gold ex.1 748
+@@gold ex.1 747
 == rc 0
 == stdout
 kit：已匯出 9 個檔案到 @T@/ex/out（版本 0.4.0+gitea.12）
@@ -696,7 +696,7 @@ kit：已匯出 9 個檔案到 @T@/ex/out（版本 0.4.0+gitea.12）
 ./windows drwxr-xr-x 
 ./windows/kit.cmd -rw-r--r-- 3298888277 10
 
-@@gold ex.2 730
+@@gold ex.2 729
 == rc 0
 == stdout
 kit：已匯出 9 個檔案到 @T@/ex/out（版本 0.3.0）
@@ -720,7 +720,7 @@ kit：已匯出 9 個檔案到 @T@/ex/out（版本 0.3.0）
 ./windows drwxr-xr-x 
 ./windows/kit.cmd -rw-r--r-- 3298888277 10
 
-@@gold ex.3 822
+@@gold ex.3 821
 == rc 0
 == stdout
 kit：已匯出 8 個檔案到 @T@/ex/out（版本 0.3.0）
@@ -744,7 +744,7 @@ kit: docs/guide.md 在 git 裡有、資料夾裡沒有，跳過
 ./windows drwxr-xr-x 
 ./windows/kit.cmd -rw-r--r-- 3298888277 10
 
-@@gold ex.4 730
+@@gold ex.4 729
 == rc 0
 == stdout
 kit：已匯出 9 個檔案到 @T@/ex/out（版本 0.3.0）
@@ -852,7 +852,7 @@ kit: @T@/ex/fk 不是 git repo
 kit: 找不到 kit 的原始碼（有 unix/install.sh 和 rs/Cargo.toml 的 git clone）
 == out
 
-@@gold ex.15 730
+@@gold ex.15 729
 == rc 0
 == stdout
 kit：已匯出 9 個檔案到 @T@/ex/out（版本 0.3.0）
@@ -918,7 +918,7 @@ kit: 版本只能用英文、數字和 . + - _：a b
 kit: 版本只能用英文、數字和 . + - _：版
 == out
 
-@@gold ex.22 730
+@@gold ex.22 729
 == rc 0
 == stdout
 kit：已匯出 9 個檔案到 @T@/ex/out（版本 0.3.0）
