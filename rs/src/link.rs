@@ -112,12 +112,14 @@ fn fit(long: String, short: String) -> String {
     Some(long).filter(|x| x.len() <= 300).unwrap_or(short)
 }
 /// (#831) the site refuses this machine's key until jay opens its window for a new machine: his two steps in Nook asked as
-/// one question, once per kit link (12/21 a cell asked him for a yes that had nothing to press: the key was never registered)
+/// one question, once per kit link (12/21 a cell asked him for a yes that had nothing to press: the key was never registered);
+/// the question opens the site's /links (the window's page), so he presses it from the phone, away from this machine (12/21 19:1x
+/// "I'm not at the Mac, how do I approve?")
 fn ask_open(site: &str, what: &str) {
     let hn = String::from_utf8_lossy(&crate::pending::host()).into_owned();
     let fp = fp().map(|f| format!("；指紋要是 {f}")).unwrap_or_default();
-    let q = |w: &str| format!("要你按：{hn} 要連 {}{w}：Nook 設定→連結→「允許新機器登記」，提示條按「去核准」{fp}", host(site).replace('_', ":"));
-    hang(&format!("link-open-{}", host(site)), &fit(q(&format!("（{what}）")), q("")), "kit link 自己掛的：這台的金鑰等站長開放登記", "這台登記上、連結核准後，用它的格自己連上；kit link 結束時這題自己收掉", None);
+    let q = |w: &str| format!("要你按：{hn} 要連 {}{w}：打開這頁（手機也行）按「允許新機器登記」{fp}", host(site).replace('_', ":"));
+    hang(&format!("link-open-{}", host(site)), &fit(q(&format!("（{what}）")), q("")), "kit link 自己掛的：這台的金鑰等站長開放登記", "這台登記上後，再掛一題給你核准那一頁；核准後用它的格自己連上", Some(&format!("{site}/links")));
 }
 /// (#829) a link this approved machine asked, waiting for jay's yes: asked of him with its page (the site's /links/ID) one
 /// tap away, not only said in a cell's log (12/21 editor-fin's write scope waited hours for a question hung by hand)

@@ -594,7 +594,9 @@ chmod +x "$3/bin/python"
             && !calls.contains("bad")
             && calls.starts_with("POST /api/v1/auth/machines unsigned | POST /api/v1/auth/machines unsigned | asked ")
             // (#831) both of jay's steps asked by kit itself after the first refusal, taken back when linked
-            && calls.contains("允許新機器登記") && calls.contains("去核准") && calls.contains("指紋要是 SHA256:") && !lo.has("掛不了題") && calls.contains("lk：knowledge:read, classroom:read")
+            && calls.contains("允許新機器登記") && calls.contains("指紋要是 SHA256:")
+            // (#831, 12/21 jay away from the Mac) the window question opens the site's /links: pressed from the phone
+            && calls.split(" | ").find(|c| c.starts_with("asked ")).is_some_and(|c| c.contains(&format!("http://127.0.0.1:{lp}/links")) && !c.contains(&format!("{lp}/links/"))) && !lo.has("掛不了題") && calls.contains("lk：knowledge:read, classroom:read")
             && !std::fs::read_dir(mh.join(".config/agentkit/notes/pending")).into_iter().flatten().flatten().any(|e| e.file_name().to_string_lossy().starts_with("link-open-"))
             && calls.contains("GET /api/v1/auth/machines/r9 ok")
             // (#492 action 449) the window open and the machine registered: the window question taken back, only his yes
@@ -610,12 +612,12 @@ chmod +x "$3/bin/python"
     );
     // (#831) the site gives no answer while kit waits for the machine's yes: kit gives up at its end, says why, and keeps
     // HOST.reg (dropped, the next kit link registers anew and the site says the key is taken)
-    // (#831, t2j on 12952eb0) this machine's name long (90; a Linux one is at most 64): the question for jay still fits kit pending's 300 bytes, the
+    // (#831, t2j on 12952eb0) this machine's name long (110, so the question with its scopes is over 300 bytes; a Linux one is at most 64): the question for jay still fits kit pending's 300 bytes, the
     // scopes left out (the first link above, with the real short name, has them)
     let log2 = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
     let lp2 = link_site(mt.join("site2"), mh.join(".config/agentkit/notes/pending"), log2.clone());
     t.w(&mt.join("site2").join("drop"), "");
-    let long = "h".repeat(90);
+    let long = "h".repeat(110);
     t.w(&mb.join("hostname"), format!("#!/bin/sh\necho {long}\n"));
     exe(&mb.join("hostname"));
     t.w(&my("lk2.yaml"), &format!("type: http\nurl: http://127.0.0.1:{lp2}/mcp\nheaders_helper: kit link header lk2\nlink_scopes: [knowledge:read, classroom:read]\n"));
@@ -625,7 +627,7 @@ chmod +x "$3/bin/python"
     let _ = std::fs::remove_file(mb.join("hostname"));
     let calls2 = log2.lock().unwrap().join(" | ");
     t.check(
-        "kit link: a 90-letter host name: the question still hung (the scopes left out to fit 300 bytes), no 掛不了題 (#831)",
+        "kit link: a 110-letter host name: the question still hung (the scopes left out to fit 300 bytes), no 掛不了題 (#831)",
         calls2.contains(&format!("要你按：{long} 要連 ")) && calls2.contains("指紋要是 SHA256:") && !calls2.contains("（lk2：") && !lo2.has("掛不了題"),
         &[&lo2, &calls2],
     );
