@@ -133,6 +133,18 @@ pub fn run(t: &mut Ctx) {
             && t.read(&tb.join("t1/run/mcp.json")).contains("\"ma\""),
         &[&o, &pr],
     );
+    // (#825, t10v) kit open --tab checks tools.allow too (the way a Herdr tab starts an agent): the exact MCP names its own
+    // --allowedTools each, a built-in refused before Claude starts
+    t.w(&s.join("agents/al.md"), "---\nname: al\ndescription: a\nmcp: [ma]\ntools:\n  allow: [mcp__ma__get]\n---\nYou are al.\n");
+    let o = dry(t, &["open", "claude", "--agent", "al", "--tab", "al1"]);
+    t.check(&format!("{tag}: open --agent --tab: tools.allow's name as its own --allowedTools="), o.rc == 0 && line(o.text(), "--allowedTools=mcp__ma__get"), &[&o]);
+    t.w(&s.join("agents/al.md"), "---\nname: al\ndescription: a\nmcp: [ma]\ntools:\n  allow: [mcp__ma__get, Bash]\n---\nYou are al.\n");
+    let o = dry(t, &["open", "claude", "--agent", "al", "--tab", "al2"]);
+    t.check(&format!("{tag}: open --agent --tab: a built-in in tools.allow refused, no --allowedTools"), o.rc != 0 && o.has("tools.allow 不收 Bash") && !o.has("--allowedTools"), &[&o]);
+    let _ = std::fs::remove_file(s.join("agents/al.md"));
+    for x in ["al1", "al2"] {
+        let _ = std::fs::remove_dir_all(tb.join(x)); // (the tab list later counts t1's alone)
+    }
     let tt = |t: &Ctx, x: &str| t.read(&tb.join(x).join("tab.tsv"));
     let t1 = tt(t, "t1");
     t.check(

@@ -174,6 +174,8 @@ fn link_site(d: PathBuf, pend: PathBuf, log: std::sync::Arc<std::sync::Mutex<Vec
                     std::fs::write(d.join("pub"), field("pubkey")).unwrap();
                     r#"{"reg_id":"r9","approve_url":"https://example.com/links/r9","interval":1}"#.to_string()
                 }
+                // (#831) no answer while kit waits for jay's yes for the machine: kit keeps the registration's id
+                "/api/v1/auth/machines/r9" if d.join("drop").exists() => continue,
                 _ if !ok => r#"{"error":"bad_signature"}"#.to_string(),
                 "/api/v1/auth/machines/r9" => r#"{"status":"approved","machine_id":"m9"}"#.to_string(),
                 "/api/v1/auth/links" if body == r#"{"scopes":["knowledge:read","classroom:read"]}"# => r#"{"link_id":"l9","device_code":"dc9","interval":1}"#.to_string(),
@@ -586,6 +588,21 @@ chmod +x "$3/bin/python"
             && t.read(&ld.join(format!("127.0.0.1_{lp}.id"))).trim() == "m9"
             && calls.matches("POST /api/v1/auth/links/token ok").count() == 3,
         &[&lo, &calls, &tj],
+    );
+    // (#831) the site gives no answer while kit waits for the machine's yes: kit gives up at its end, says why, and keeps
+    // HOST.reg (dropped, the next kit link registers anew and the site says the key is taken)
+    let lp2 = link_site(mt.join("site2"), mh.join(".config/agentkit/notes/pending"), std::sync::Arc::new(std::sync::Mutex::new(Vec::new())));
+    for f in ["open", "drop"] {
+        t.w(&mt.join("site2").join(f), "");
+    }
+    t.w(&my("lk2.yaml"), &format!("type: http\nurl: http://127.0.0.1:{lp2}/mcp\nheaders_helper: kit link header lk2\nlink_scopes: [knowledge:read, classroom:read]\n"));
+    t.env("KIT_LINK_WAIT", "6");
+    let lo2 = t.kit(&["link", "lk2"]);
+    t.env("KIT_LINK_WAIT", "");
+    t.check(
+        "kit link: no answer while waiting for the machine's yes: given up, the reason said, HOST.reg kept for the next try (#831)",
+        lo2.rc != 0 && lo2.has("連不上") && t.read(&ld.join(format!("127.0.0.1_{lp2}.reg"))).trim() == "r9" && !ld.join(format!("127.0.0.1_{lp2}.id")).exists(),
+        &[&lo2],
     );
     #[cfg(unix)]
     {

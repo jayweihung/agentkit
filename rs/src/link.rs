@@ -15,8 +15,10 @@ const NS: &str = "kit-link";
 const API_MACHINES: &str = "/api/v1/auth/machines";
 /// an access token this near its end is refreshed before it is given
 const EARLY: i64 = 60;
-/// how long kit link waits for jay's yes (the site's request lives 10 minutes)
-const WAIT: i64 = 600;
+/// how long kit link waits for jay's yes (the site's request lives 10 minutes); KIT_LINK_WAIT seconds: the tests' shorter wait
+fn wait() -> i64 {
+    std::env::var("KIT_LINK_WAIT").ok().and_then(|x| x.parse().ok()).unwrap_or(600)
+}
 /// how long a refused machine key is offered again while jay has not opened the window (his question stays that long)
 const OPEN_WAIT: i64 = 2 * 3600;
 
@@ -195,7 +197,7 @@ fn call(site: &str, path: &str, body: Option<&str>, id: Option<&str>) -> Result<
 /// (curl timed out, the site's proxy answered 5xx or not JSON) counts as still pending: the request at the site stays good,
 /// and giving up would leave jay's yes with no one to take its token (#825)
 fn poll(site: &str, path: &str, body: Option<&str>, id: &str, mut every: i64) -> Result<crate::json::Doc, String> {
-    let end = now() + WAIT;
+    let end = now() + wait();
     let mut last = String::new();
     while now() < end {
         std::thread::sleep(std::time::Duration::from_secs(every.clamp(2, 60) as u64));
@@ -243,7 +245,7 @@ fn machine(site: &str, what: &str) -> Result<(String, bool), String> {
     let pubk = std::fs::read_to_string(k.with_extension("pub")).map_err(|e| e.to_string())?.trim().to_string();
     let sig = sign(&k, format!("register\n{pubk}").as_bytes())?;
     let body = format!("{{\"pubkey\":{},\"sig\":{}}}", json(&pubk), json(&sig));
-    let (end, open_end) = (now() + WAIT, now() + OPEN_WAIT);
+    let (end, open_end) = (now() + wait(), now() + OPEN_WAIT);
     let (code, d) = loop {
         let (code, d) = call(site, API_MACHINES, Some(&body), None)?;
         // (403: jay has not opened the site's window for a new machine (a Passkey, 10 minutes): asked of him, tried again for
