@@ -106,6 +106,25 @@ kit 沒有畫面，這份說明都用指令做。終端機程式裡的 kit 面�
 
 每一版改了什麼、更新後要做什麼，看 [changes.md](changes.md)。更新後把終端機程式整個關掉重開。每台跑 agent 的電腦或主機（例如連到的公司 Linux）都要更新。
 
+**公司的 kit 不會自己跟上新版**：`kit self-update` 拿的是公司 agentkit repo 裡的版本。kit 在外面的原始 repo 出了新版，要有人把它帶進公司的 repo，大家才更新得到。
+
+## 跟上新版（管理公司 kit repo 的人）
+
+多久做一次：changes.md 寫「每台都要更新」或跟資安有關的，出版後就帶進來；其他的至少每個月一次。
+
+1. 在連得到原始 repo 的電腦上，`kit self-update` 換到新版，`kit --version` 記下版本。
+2. 輸出一份給公司用的：
+
+       kit export-self <新的空資料夾> --version <版本>+gitea.<這版帶進來第幾次，從 1 起>
+
+   有不該帶進公司的字或非文字檔時，它會失敗、不留下資料夾：照訊息處理後再跑。
+3. 在公司 agentkit repo 的 clone 裡，**先刪掉所有追蹤的檔**（`git rm -r -q .`），再把輸出資料夾的內容整個複製進來：原始 repo 拿掉的檔才不會留在公司這邊。
+4. `git add -A`，commit 訊息只寫 `kit <版本>`，照公司的規定推上去（要審就開 PR）。
+5. 團隊來源的 `kit.yaml` 的 `kit_version` 改成這一版：還沒更新的人在 `kit sync`、`kit list` 時會被提醒去 `kit self-update`。
+6. 看 changes.md 從上次帶進來的版本到這版之間，有沒有「更新後要做」的事，轉告大家。
+
+kit 壞到連 `kit self-update` 都跑不起來的人，在自己的 clone 裡 `git pull`，再重跑安裝（上面第 1 節那行）。
+
 ## 給 IT 的說明：Claude 開啟時 kit 讀 claude.exe 的記憶體
 
 `kit sync` 會在 Claude Code 的設定（`%USERPROFILE%\.claude\settings.json`）加一個 SessionStart hook：每次 Claude 開啟時跑 `kit sync --hook`。
