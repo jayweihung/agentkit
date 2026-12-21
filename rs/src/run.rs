@@ -1254,11 +1254,7 @@ fn open_tab(k: &crate::Kit, tool: &str, agent: &[u8], id: &[u8], rest: &[B]) -> 
     }
     sh.tab_set(id, b"tool", tool.as_bytes());
     sh.tab_set(id, b"dir", &here);
-    sh.tab_set(id, b"pid", std::process::id().to_string().as_bytes());
-    #[cfg(windows)]
-    if let Some(st) = crate::os::proc_start(std::process::id()) {
-        sh.tab_set(id, b"start", st.as_bytes()); // (kit.ps1's: a pid used again is not this kit)
-    }
+    sh.tab_set(id, b"pid", std::process::id().to_string().as_bytes()); // (Windows: its start with it, tab_set)
     // tab_load: what the tab has and no layer below has (such a skill waits in hidden/)
     let mut l = L::default();
     let _ = std::fs::create_dir_all(p(&cat(&[&t, b"/.claude/skills"])));

@@ -722,7 +722,9 @@ pub fn patrol_main(args: &[B]) -> i32 {
         crate::relaunch::patrol(&sh); // (#492 §5: this machine's agents a kit change needs restarted, relaunch.rs)
         // (#492 action 41) this machine's cells, so also under --here (home's timer); said to the boss as a card from that cell,
         // like relaunch's failed try: a warning in a timer's output nobody reads
-        for (id, d) in dir_gone(&sh.conf.join("tabs"), crate::list_os::alive) {
+        // (#858: win-build/t30 gone hours before, its pid another program's by then: Windows reuses pids soon) alive as
+        // kit tab list sees it, the pid and, on Windows, its start time
+        for (id, d) in dir_gone(&sh.conf.join("tabs"), crate::agents::tab_alive) {
             let m = bb!("格 ", id, " 開在 ", d, "，那個資料夾被刪了：巡邏已建回（空的）；那格要重開才會在裡面起來（程式本身還掛在已刪的那個）");
             eprintln!("{}", String::from_utf8_lossy(&m));
             if let Ok(k) = std::env::current_exe() {
@@ -1114,13 +1116,14 @@ fn msg_of(o: &[u8]) -> B {
 }
 
 /// (#492) a cell kit opened whose folder was deleted while it runs (home/t2g, 12/15): a restart there would not start; made again, empty
+/// (ALIVE: given the tab's tab.tsv, is its program still the one kit started)
 fn dir_gone(tabs: &std::path::Path, alive: impl Fn(&[u8]) -> bool) -> Vec<(B, B)> {
     let mut v = Vec::new();
     for e in std::fs::read_dir(tabs).into_iter().flatten().flatten() {
         let Ok(t) = std::fs::read(e.path().join("tab.tsv")) else { continue };
         let get = |k: &[u8]| lines(&t).find_map(|l| l.strip_prefix(k)?.strip_prefix(b"\t").map(|x| x.to_vec())).unwrap_or_default();
         let (d, pid) = (get(b"dir"), get(b"pid"));
-        if d.is_empty() || pid.is_empty() || p(&d).exists() || !alive(&pid) {
+        if d.is_empty() || pid.is_empty() || pid == b"0" || p(&d).exists() || !alive(&t) {
             continue;
         }
         let mut b = std::fs::DirBuilder::new();
@@ -3162,7 +3165,7 @@ mod t {
             std::fs::create_dir_all(d.join("tabs").join(t)).unwrap();
             std::fs::write(d.join("tabs").join(t).join("tab.tsv"), format!("agent\treviewer\ndir\t{}\npid\t{pid}\n", d.join(format!("w{t}")).display())).unwrap();
         }
-        let got = dir_gone(&d.join("tabs"), |p| p == b"11");
+        let got = dir_gone(&d.join("tabs"), |t| t.ends_with(b"pid\t11\n"));
         assert_eq!(got.len(), 1);
         assert_eq!(got[0].0, b"t1".to_vec());
         assert!(d.join("wt1").is_dir() && !d.join("wt2").exists());

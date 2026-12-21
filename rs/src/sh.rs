@@ -389,22 +389,30 @@ impl Sh {
 
     /// tab_set TABDIR KEY VALUE : its first KEY line made KEY TAB VALUE (others of that key out), else one added; false: not written
     pub fn tab_set(&self, t: &[u8], k: &[u8], v: &[u8]) -> bool {
+        // (#858) on Windows a pid with its start time, in the same write: Windows soon gives a gone program's pid to another,
+        // and agents::tab_alive tells them apart by it; kit open wrote it but a relaunch's new pid kept the old one (unix:
+        // tab_alive goes by the pid alone)
+        let w = cfg!(windows) && k == b"pid";
+        let st = if w { proc_start(v) } else { B::new() };
+        let kv: &[(&[u8], &[u8])] = if w { &[(k, v), (b"start", &st)] } else { &[(k, v)] };
         let f = self.tab_dir(t).join("tab.tsv");
         let Ok(d) = std::fs::read(&f) else { return false };
-        let (mut o, mut done) = (B::new(), false);
+        let (mut o, mut done) = (B::new(), vec![false; kv.len()]);
         for l in lines(&d) {
-            if l.split(|&c| c == b'\t').next() == Some(k) {
-                if !done {
-                    o.extend_from_slice(&cat(&[k, b"\t", v, b"\n"]));
+            if let Some(i) = kv.iter().position(|x| l.split(|&c| c == b'\t').next() == Some(x.0)) {
+                if !done[i] {
+                    o.extend_from_slice(&cat(&[kv[i].0, b"\t", kv[i].1, b"\n"]));
                 }
-                done = true;
+                done[i] = true;
                 continue;
             }
             o.extend_from_slice(l);
             o.push(b'\n');
         }
-        if !done {
-            o.extend_from_slice(&cat(&[k, b"\t", v, b"\n"]));
+        for (i, x) in kv.iter().enumerate() {
+            if !done[i] {
+                o.extend_from_slice(&cat(&[x.0, b"\t", x.1, b"\n"]));
+            }
         }
         let tmp = self.tab_dir(t).join(format!("tab.tsv.{}", std::process::id()));
         std::fs::write(&tmp, &o).is_ok() && std::fs::rename(&tmp, &f).is_ok()
@@ -955,6 +963,22 @@ mod start_t {
         assert!(super::same_start(now, now) && super::same_start("一 12/21 01:26:25 2026".as_bytes(), now));
         assert!(!super::same_start("一 12/21 01:26:26 2026".as_bytes(), now) && !super::same_start(b"Sun Dec 20 01:26:25 2026", now));
         assert!(!super::same_start(b"", now) && !super::same_start("一".as_bytes(), b""));
+    }
+    /// (#858) a relaunch's new pid gets its own start time; the old one would make the cell look gone (agents::tab_alive)
+    #[cfg(windows)]
+    #[test]
+    fn a_new_pid_gets_its_start() {
+        let d = std::env::temp_dir().join(format!("kit-start-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("tabs").join("t1")).unwrap();
+        std::fs::write(d.join("tabs").join("t1").join("tab.tsv"), "agent\tx\npid\t1\nstart\t2001-01-01T00:00:00.000Z\n").unwrap();
+        let s = super::Sh::new(d.clone());
+        let me = std::process::id().to_string();
+        assert!(s.tab_set(b"t1", b"pid", me.as_bytes()));
+        let t = std::fs::read(d.join("tabs").join("t1").join("tab.tsv")).unwrap();
+        assert!(crate::agents::tab_alive(&t), "{}", String::from_utf8_lossy(&t));
+        assert_eq!(t.windows(6).filter(|w| w == b"start\t").count(), 1);
+        let _ = std::fs::remove_dir_all(&d);
     }
 }
 
