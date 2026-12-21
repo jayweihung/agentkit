@@ -584,7 +584,7 @@ impl Up {
             let repo = read(&cat(&[&self.lib, b"/.repo"])).map(|v| v.trim_ascii().to_vec()).unwrap_or_default();
             let win_fix = cat(&["）：kit 沒有它不能用，跑  powershell -NoProfile -ExecutionPolicy Bypass -File \"".as_bytes(), &crate::sh::join(&self.lib, b"install.ps1"), b"\" -Repo \"", &repo, b"\" -Rev ", c1, "  裝回來".as_bytes()]);
             st.set(b"rs", b"why", Some(&why));
-            let fix: &[u8] = if self.builds() {
+            let fix: &[u8] = if self.builds() && !self.approvals {
                 "）：kit 沒有它不能用，照上面說的修好後再 kit self-update".as_bytes()
             } else if cfg!(windows) {
                 &win_fix
