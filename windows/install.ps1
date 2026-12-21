@@ -194,6 +194,6 @@ if ($onWindows) {
 }
 if ($src -ne $repo) { Remove-Item -LiteralPath $src -Recurse -Force -ErrorAction SilentlyContinue }
 $v = ([IO.File]::ReadAllText((Join-Path $lib 'VERSION'))).Trim()
-if ($rsOk) { Say "kit-rs 也放好了（sha256 對過${rsRec}）" } elseif ($rsWhy) { Say "沒放 kit-rs（${rsWhy}）" }
+if ($rsOk) { Say "kit-rs 也放好了（sha256 對過${rsRec}）" } elseif ($rsWhy -and $rsHas) { Say "kit-rs 用這裡已有的這一版（例如自己編的），kit 可以用；~/src/kit-rs.git 沒有可放的：${rsWhy}" } elseif ($rsWhy) { Say "沒放 kit-rs（${rsWhy}）" }
 Say "kit $v 裝好了。下一步：kit init <團隊來源的網址>"
 exit 0

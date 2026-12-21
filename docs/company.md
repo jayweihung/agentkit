@@ -31,7 +31,7 @@
 
     Set-Location rs
     cargo build --release --locked
-    $lib = "$env:LOCALAPPDATA\Programs\agentkit\lib"; New-Item -ItemType Directory -Force $lib | Out-Null
+    $lib = if ($env:AGENTKIT_HOME) { "$env:AGENTKIT_HOME\lib" } else { "$env:LOCALAPPDATA\Programs\agentkit\lib" }; New-Item -ItemType Directory -Force $lib | Out-Null
     Get-ChildItem $lib -Filter 'kit-rs.old*.exe' | Remove-Item -Force -ErrorAction SilentlyContinue
     if (Test-Path "$lib\kit-rs.exe") { Rename-Item "$lib\kit-rs.exe" "kit-rs.old.$(Get-Random).exe" }
     Copy-Item target\release\kit-rs.exe "$lib\kit-rs.exe"
@@ -41,7 +41,9 @@
 kit-rs 會記住它是從哪個 commit 編的，kit 只跑跟自己同一個 commit 的 kit-rs：所以一定是 clone 現在的版本編、編完馬上裝，中間不要 `git pull`。
 正在用的 kit-rs.exe 不能覆蓋，所以先改名放旁邊（Windows 准許改名執行中的檔），下次再刪。
 
-Linux（例如連到的公司 Linux）：在 clone 裡 `cd rs && cargo build --release --locked && mkdir -p ~/.local/share/agentkit && cp target/release/kit-rs ~/.local/share/agentkit/ && cd .. && sh unix/install.sh`。
+Linux（例如連到的公司 Linux）：在 clone 裡 `cd rs && cargo build --release --locked && d=${AGENTKIT_HOME:-$HOME/.local/share/agentkit} && mkdir -p "$d" && cp target/release/kit-rs "$d/kit-rs.new" && mv -f "$d/kit-rs.new" "$d/kit-rs" && cd .. && sh unix/install.sh`（先複製成 `.new` 再換名：正在跑的 kit-rs 不能直接覆蓋）。
+
+裝的時候印「kit-rs 用這裡已有的這一版（例如自己編的）」是對的：公司沒有 CI 放的 `~/src/kit-rs.git`，用的就是剛剛編的那支。
 
 不用管理員權限。**開一個新的終端機**，打 `kit --version` 有出現版本就好了。
 已經開著的終端機程式要**整個關掉重開**，不然它裡面的分頁找不到 `kit`。
