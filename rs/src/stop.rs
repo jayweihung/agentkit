@@ -593,6 +593,18 @@ fn no_quotes(l: &str) -> String {
     out
 }
 
+/// Words that say nothing is asked of him, and words with a cue in them that ask nothing (the page is named 等你)
+const NOT_ASKED: &[&str] = &["沒有在等你", "沒在等你", "沒有等你", "不用等你", "沒有任何事要你", "沒有事要你", "沒有要你", "不需要你", "不要你"];
+const TOLD: &[&str] = &["你要知道", "你要注意", "等你頁", "等你下一個", "等你交代"];
+
+/// M's last line with something on it says nothing waits on him, and asks nothing next to it (「沒有在等你做 A，B 在等你按」 does)
+fn closes(m: &[u8]) -> bool {
+    let m = s(m);
+    let l = no_quotes(m.lines().filter(|l| !l.trim().is_empty()).last().unwrap_or(""));
+    let rest = NOT_ASKED.iter().chain(TOLD).fold(l.clone(), |x, t| x.replace(t, ""));
+    NOT_ASKED.iter().any(|t| l.contains(t)) && !["等你", "要你", "請你", "你按", "你決定", "你簽"].iter().any(|t| rest.contains(t))
+}
+
 /// said_nudge's awk on the last words M: Some(true) ids (2+ of IDS named, or one on a line of under 15 Chinese characters), Some(false)
 /// a line that asks jay (等你、要你 …), None neither. An id named: not with a letter, digit or _ right before or after it
 /// (#839) its last line asking him to say yes (「…，可以嗎？」「要我先改 A 嗎？」) asks too, unless it says 「在找我的」
@@ -602,6 +614,9 @@ fn said_kind(m: &[u8], ids: &[B]) -> Option<bool> {
     let has = |x: &[u8], t: &str| index_of(x, t.as_bytes());
     let cues: &[&str] = &["等你", "要你", "請你", "你要", "你按", "你決定", "你簽"];
     let cues = if ["不用你處理", "不用你做", "不需要你"].iter().any(|t| has(m, t).is_some()) { &cues[..3] } else { cues };
+    // (#839 action 37: his own last line says nothing waits on him: 「你按了通過」「要你簽的題目沒動」「回到等你」 above it tell of
+    // something, only the words that ask outright still do)
+    let cues = if closes(m) { &["請你", "在等你", "你決定"][..] } else { cues };
     let later = |x: &[u8]| ["到時", "之後", "以後", "排在最後"].iter().any(|t| has(x, t).is_some());
     let (mut ask, mut short) = (last_asks(m), false);
     let mut seen: Vec<&[u8]> = Vec::new();
@@ -610,7 +625,7 @@ fn said_kind(m: &[u8], ids: &[B]) -> Option<bool> {
             // (the word before the cue: 「按了之後會上線」 still asks now)
             // (#492 12/19: 「副作用你要知道」 tells him, asks nothing)
             // (#839: the rule's own last line 「沒有在等你，在等 CI 跑完」 says he is not asked)
-            let st = ["沒有在等你", "沒在等你", "沒有等你", "不用等你", "沒有要你", "不需要你", "不要你", "你要知道", "你要注意"].iter().fold(st.to_string(), |x, t| x.replace(t, ""));
+            let st = NOT_ASKED.iter().chain(TOLD).fold(st.to_string(), |x, t| x.replace(t, ""));
             let st = st.as_bytes();
             // (#492 12/19) a sentence saying 「在找我的」: that thing is a question already (maybe another tab's), as this hook asks
             if has(st, "在找我的").is_some() {
@@ -886,6 +901,20 @@ mod t {
         assert_eq!(said_kind("做完了。\n\n沒有在等你，在等 CI 跑完。".as_bytes(), &ids), None);
         assert_eq!(said_kind("在等 CI。沒在等你。".as_bytes(), &ids), None);
         assert_eq!(said_kind("在等你：新版要不要上線，在「找我的」那題按。".as_bytes(), &ids), Some(false));
+        // (#839 action 37: held in the night of 12/21 though the last line said it)
+        for x in [
+            "你按了 #8 的「通過」，這張卡收掉了。\n\n沒有在等你，在等別格。",
+            "核准名單、要你簽章的題目都沒動。\n沒有在等你，在等審查。",
+            "打開 #41、一路返回到等你，都正常。\n\n沒有在等你，在等 CI 跑完。",
+            "改好了。\n沒有任何事要你做。我在等另一格截等你頁的真畫面。",
+            "做完了。沒有在等你，接著等你下一個指示。",
+        ] {
+            assert_eq!(said_kind(x.as_bytes(), &ids), None, "{x}");
+        }
+        assert_eq!(said_kind("要結束這格請你自己輸入。\n沒有在等你。".as_bytes(), &ids), Some(false));
+        assert_eq!(said_kind("A 版要不要上線由你決定。\n沒有在等你。".as_bytes(), &ids), Some(false));
+        assert_eq!(said_kind("新版要你按通過才上線。\n沒有在等你做 A，B 要你按。".as_bytes(), &ids), Some(false));
+        assert_eq!(said_kind("你按了「通過」就上線。\n在等 CI。".as_bytes(), &ids), Some(false));
         // told of, not said
         assert_eq!(said_kind("標題列直接寫「等你：…」「等 CI 跑完：…」，說「在等你」卻沒掛題會被擋。".as_bytes(), &ids), None);
         assert_eq!(said_kind("他寫「以後有「在等你」。我怎麼知道」，改好了。".as_bytes(), &ids), None);
