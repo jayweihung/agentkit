@@ -5,6 +5,7 @@
 ## 0. 先準備好
 
 - **Git for Windows**：沒裝的話，kit 的安裝會停下來叫你先裝。
+- **Rust 的編譯工具**：kit 是一個執行檔（kit-rs），公司不下載編好的，每台從原始碼自己編（下面第 1 節）。要裝 Rust（`rustup`）和它在 Windows 要的 C++ 編譯工具，跟從原始碼編 Herdr 用的是同一套。編的時候 cargo 要從 crates.io 抓套件的原始碼。
 - **登得進公司的 Gitea**：先自己用 git clone 一次團隊來源的 repo，確定不會卡在帳號密碼。
   kit 跑 git 時會關掉帳號密碼的視窗（背景同步不能卡住），沒先登入好的話只會看到「沒辦法 clone」和 git 的錯誤訊息。
 - **git 的名字和公司信箱**（沒設的話送出時 commit 會失敗）：
@@ -26,9 +27,21 @@
 - `MachinePolicy` 或 `UserPolicy` 是 `AllSigned`：kit 跑不起來，要找 IT。
 - 第二行不是 `FullLanguage`（例如 `ConstrainedLanguage`）：kit 也跑不起來，要找 IT。
 
-把公司的 agentkit repo clone 下來，在那個資料夾裡打：
+把公司的 agentkit repo clone 下來，在那個資料夾裡**整段一次貼上**（先編 kit-rs、放進 kit 的資料夾，再裝；裝和更新都是這一段）：
 
+    Set-Location rs
+    cargo build --release --locked
+    $lib = "$env:LOCALAPPDATA\Programs\agentkit\lib"; New-Item -ItemType Directory -Force $lib | Out-Null
+    Get-ChildItem $lib -Filter 'kit-rs.old*.exe' | Remove-Item -Force -ErrorAction SilentlyContinue
+    if (Test-Path "$lib\kit-rs.exe") { Rename-Item "$lib\kit-rs.exe" "kit-rs.old.$(Get-Random).exe" }
+    Copy-Item target\release\kit-rs.exe "$lib\kit-rs.exe"
+    Set-Location ..
     powershell -NoProfile -ExecutionPolicy Bypass -File windows\install.ps1
+
+kit-rs 會記住它是從哪個 commit 編的，kit 只跑跟自己同一個 commit 的 kit-rs：所以一定是 clone 現在的版本編、編完馬上裝，中間不要 `git pull`。
+正在用的 kit-rs.exe 不能覆蓋，所以先改名放旁邊（Windows 准許改名執行中的檔），下次再刪。
+
+Linux（例如連到的公司 Linux）：在 clone 裡 `cd rs && cargo build --release --locked && mkdir -p ~/.local/share/agentkit && cp target/release/kit-rs ~/.local/share/agentkit/ && cd .. && sh unix/install.sh`。
 
 不用管理員權限。**開一個新的終端機**，打 `kit --version` 有出現版本就好了。
 已經開著的終端機程式要**整個關掉重開**，不然它裡面的分頁找不到 `kit`。
@@ -101,18 +114,17 @@ kit 沒有畫面，這份說明都用指令做。終端機程式裡的 kit 面�
 
 ## 更新
 
-    kit self-update
-    kit sync
+公司沒有編好的 kit-rs，`kit self-update` 放不上新版的 kit-rs，會停下來說找不到。改成：在公司 agentkit 的 clone 裡 `git pull`，再貼一次第 1 節那一段（編、放、裝），最後 `kit sync`。
 
 每一版改了什麼、更新後要做什麼，看 [changes.md](changes.md)。更新後把終端機程式整個關掉重開。每台跑 agent 的電腦或主機（例如連到的公司 Linux）都要更新。
 
-**公司的 kit 不會自己跟上新版**：`kit self-update` 拿的是公司 agentkit repo 裡的版本。kit 在外面的原始 repo 出了新版，要有人把它帶進公司的 repo，大家才更新得到。
+**公司的 kit 不會自己跟上新版**：`git pull` 拿的是公司 agentkit repo 裡的版本。kit 在外面的原始 repo 出了新版，要有人把它帶進公司的 repo，大家才更新得到。
 
 ## 跟上新版（管理公司 kit repo 的人）
 
 多久做一次：changes.md 寫「每台都要更新」或跟資安有關的，出版後就帶進來；其他的至少每個月一次。
 
-1. 在連得到原始 repo 的電腦上，`kit self-update` 換到新版，`kit --version` 記下版本。
+1. 在連得到原始 repo 的電腦上，clone 原始的 agentkit（之後 `git pull`），照第 1 節在那份 clone 編好、裝好，`kit --version` 記下版本（`export-self` 匯出的是裝 kit 的那份 clone）。
 2. 輸出一份給公司用的：
 
        kit export-self <新的空資料夾> --version <版本>+gitea.<這版帶進來第幾次，從 1 起>
@@ -120,10 +132,10 @@ kit 沒有畫面，這份說明都用指令做。終端機程式裡的 kit 面�
    有不該帶進公司的字或非文字檔時，它會失敗、不留下資料夾：照訊息處理後再跑。
 3. 在公司 agentkit repo 的 clone 裡，**先刪掉所有追蹤的檔**（`git rm -r -q .`），再把輸出資料夾的內容整個複製進來：原始 repo 拿掉的檔才不會留在公司這邊。
 4. `git add -A`，commit 訊息照 export-self 最後印的寫（`kit <版本>+gitea.<N>`），照公司的規定推上去（要審就開 PR）。
-5. 團隊來源的 `kit.yaml` 的 `kit_version` 改成這一版：還沒更新的人在 `kit sync`、`kit list` 時會被提醒去 `kit self-update`。
+5. 團隊來源的 `kit.yaml` 的 `kit_version` 改成這一版：還沒更新的人在 `kit sync`、`kit list` 時會被提醒更新（提醒寫的是 `kit self-update`，公司照上面「更新」那段做）。
 6. 看 changes.md 從上次帶進來的版本到這版之間，有沒有「更新後要做」的事，轉告大家。
 
-kit 壞到連 `kit self-update` 都跑不起來的人，在自己的 clone 裡 `git pull`，再重跑安裝（上面第 1 節那行）。
+kit 壞到跑不起來的人，一樣在自己的 clone 裡 `git pull`，再貼一次第 1 節那一段。
 
 ### 通用規則庫（library 來源，選用）
 
@@ -176,4 +188,4 @@ Mac、Linux 不讀記憶體：Mac 用 `ps -E`，Linux 讀 `/proc/<pid>/environ`�
 - **MCP 有列出來但連不上**：團隊的 `mcp/*.yaml` 用的指令（例如 `npx`、`python3`）這台電腦要有。`python3` 在 Windows 常常是微軟商店的空殼，要裝真的 Python。
 - **送出時說「git 的作者信箱 … 不是公司網域」**：`git config --global user.email 你的公司信箱`（`GIT_AUTHOR_EMAIL` 有設的話也要改）。
 - **Claude 一開就說「這個 session 沒有在存對話紀錄」**：這個 Claude 是從別的 Claude 裡開的，關掉後 `/resume` 找不回來。先叫它寫交接檔，關掉，在新的 PowerShell 打 `$env:CLAUDE_CODE_FORCE_SESSION_PERSISTENCE='1'; claude` 重開。
-- **Claude 沒讀到團隊規則**：打 `kit self-update` 換新版（舊版在 Windows 寫的路徑 Claude 讀不到），再 `kit sync`。
+- **Claude 沒讀到團隊規則**：照「更新」那段換新版（舊版在 Windows 寫的路徑 Claude 讀不到），再 `kit sync`。
