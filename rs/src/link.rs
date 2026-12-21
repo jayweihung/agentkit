@@ -83,8 +83,10 @@ fn ask_open(site: &str, what: &str) {
     }
     let id: String = format!("link-open-{}", host(site)).chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' { c } else { '-' }).collect();
     let hn = String::from_utf8_lossy(&crate::pending::host()).into_owned();
-    let fp = fp().map(|f| format!("；核准前對一下指紋是 {f}，不一樣就別按")).unwrap_or_default();
-    let q = format!("要你按：{hn} 要連 {}（{what}）。在 Nook 設定→連結→按「允許新機器登記」，跳出提示條後按「去核准」用 Passkey{fp}", host(site).replace('_', ":"));
+    let fp = fp().map(|f| format!("；指紋要是 {f}")).unwrap_or_default();
+    // (kit pending add takes 300 bytes: a long host name and scope list on a Mac went over, 12/21; the scopes go first)
+    let q = |w: &str| format!("要你按：{hn} 要連 {}{w}：Nook 設定→連結→「允許新機器登記」，提示條按「去核准」{fp}", host(site).replace('_', ":"));
+    let q = Some(q(&format!("（{what}）"))).filter(|x| x.len() <= 300).unwrap_or_else(|| q(""));
     let me = std::env::current_exe().map(|x| x.into_os_string()).unwrap_or_else(|_| "kit".into());
     let pid = std::process::id().to_string();
     let ok = Command::new(me)
@@ -92,9 +94,15 @@ fn ask_open(site: &str, what: &str) {
         .args(["--by-hand", "機器登記和連結核准只認站長在 Nook 用 Passkey 按（#679）", "--then", "這台登記上、連結核准後，用它的格自己連上；kit link 結束時這題自己收掉"])
         .stdin(Stdio::null())
         .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
-        .is_ok_and(|s| s.success());
+        .stderr(Stdio::piped())
+        .output()
+        .map(|o| {
+            if !o.status.success() {
+                say(&format!("掛不了題請站長開放登記：{}", String::from_utf8_lossy(&o.stderr).trim()));
+            }
+            o.status.success()
+        })
+        .unwrap_or(false);
     if ok {
         say(&format!("已掛題 {id} 請站長在 Nook 開放登記、再核准"));
         *a = Some(id);

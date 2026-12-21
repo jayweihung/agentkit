@@ -579,7 +579,7 @@ chmod +x "$3/bin/python"
             && !calls.contains("bad")
             && calls.starts_with("POST /api/v1/auth/machines unsigned | POST /api/v1/auth/machines unsigned | asked ")
             // (#831) both of jay's steps asked by kit itself after the first refusal, taken back when linked
-            && calls.contains("允許新機器登記") && calls.contains("去核准") && calls.contains("核准前對一下指紋是 SHA256:") && calls.contains("lk：knowledge:read, classroom:read")
+            && calls.contains("允許新機器登記") && calls.contains("去核准") && calls.contains("指紋要是 SHA256:") && !lo.has("掛不了題") && calls.contains("lk：knowledge:read, classroom:read")
             && !std::fs::read_dir(mh.join(".config/agentkit/notes/pending")).into_iter().flatten().flatten().any(|e| e.file_name().to_string_lossy().starts_with("link-open-"))
             && calls.contains("GET /api/v1/auth/machines/r9 ok")
             // the link asked with the reg_id before jay's yes for the machine: his one Passkey takes both (the site queues it)
