@@ -125,6 +125,16 @@ kit 沒有畫面，這份說明都用指令做。終端機程式裡的 kit 面�
 
 kit 壞到連 `kit self-update` 都跑不起來的人，在自己的 clone 裡 `git pull`，再重跑安裝（上面第 1 節那行）。
 
+### 通用規則庫（library 來源，選用）
+
+kit 原始 repo 同一個 GitHub 帳號底下有 `agentkit-library`：誰都能用的規則和 skill（回覆語言、寫測試、清 worktree 這類），沒有公司或個人的東西。公司要用的話，跟 kit 一樣先帶進 Gitea：
+
+1. 第一次：在 Gitea 開一個空的 `agentkit-library` repo；在連得到 GitHub 的電腦上 `git clone` 原始的 library，`git remote add gitea <Gitea 的網址>`，`git push gitea HEAD:main`（照公司的規定，要審就開 PR）。
+2. 團隊來源的 `kit.yaml` 加一行 `include: [<Gitea 上 library 的網址>]`：大家 `kit sync` 時 kit 會自動 clone 它，之後跟團隊來源一起同步，不用每個人自己 `kit init`。要大家都裝的規則寫在團隊來源的 `required`，library 自己的 `recommended` 只是建議。
+3. 跟上新版：跟 kit 同時做（上面的頻率）。在那份 clone 裡 `git pull`，看一下 `git log` 新增了什麼，再 `git push gitea HEAD:main`。只往前推，不改歷史；公司自己要改的規則放團隊來源，不要改 library，不然下次帶新版會衝突。
+
+只帶 library。原作者自己用的私人來源（寫著 `private: true` 的）不要帶進公司。
+
 ## 給 IT 的說明：Claude 開啟時 kit 讀 claude.exe 的記憶體
 
 `kit sync` 會在 Claude Code 的設定（`%USERPROFILE%\.claude\settings.json`）加一個 SessionStart hook：每次 Claude 開啟時跑 `kit sync --hook`。
