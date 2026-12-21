@@ -6213,7 +6213,7 @@ mod t {
         for x in ["給過 PR 6410 82571fa4：69 個測試過", "[#web #854] 給過 mods 82571fa4（含 1dc23c5）", "@t2h @t10v 給過 82571fa4", "reviewer：給過 PR 6410 82571fa4"] {
             assert!(head_ok(x.as_bytes(), k) && !no_verdict(x.as_bytes()), "{x}");
         }
-        for x in ["setup 928（82571fa4）：請 t1h 給過", "給過 PR 6410 1dc23c5a（含 82571fa4）", "給過前先看 82571fa4", "給過的是別版，82571fa4 還沒看", "82571fa4 可以合"] {
+        for x in ["setup 928（82571fa4）：請 t1h 給過", "給過 PR 6410 1dc23c5a（含 82571fa4）", "給過前先看 82571fa4", "給過的是別版，82571fa4 還沒看", "82571fa4 可以合", "給過 PR 6410 82571fa4 前請先 rebase", "給過 82571fa4 後再推"] {
             assert!(!head_ok(x.as_bytes(), k) && !explicit_ok(x.as_bytes(), k), "{x}");
         }
         for x in ["82571fa4：我只給意見，不算核准", "這不是核准：82571fa4 給過要 t1h 說", "自己提的不能自己給過 82571fa4", "82571fa4 不能給過"] {
@@ -6384,7 +6384,19 @@ fn head_ok(tx: &[u8], k: &[u8]) -> bool {
     a = a[w..].strip_prefix("：".as_bytes()).unwrap_or(a).trim_ascii_start();
     let Some(a) = a.strip_prefix("給過".as_bytes()) else { return false };
     let e = a.iter().position(|&c| !(c.is_ascii_alphanumeric() || b" #-_./".contains(&c))).unwrap_or(a.len());
-    a[..e].split(|&c| c == b' ').map(<[u8]>::to_ascii_lowercase).find(|w| (7..=64).contains(&w.len()) && w.iter().all(u8::is_ascii_hexdigit) && w.iter().any(u8::is_ascii_digit)).is_some_and(|w| sha_hit(k, &w))
+    let mut i = 0;
+    for w in a[..e].split(|&c| c == b' ') {
+        i += w.len();
+        if (7..=64).contains(&w.len()) && w.iter().all(u8::is_ascii_hexdigit) && w.iter().any(u8::is_ascii_digit) {
+            return sha_hit(k, &w.to_ascii_lowercase()) && !goes_on(&a[i..]);
+        }
+        i += 1;
+    }
+    false
+}
+/// (#880) what follows 「給過 <sha>」 makes it a time, not a pass: 「給過 <sha> 前請先 rebase」「… 後再推」
+fn goes_on(a: &[u8]) -> bool {
+    ["前", "後", "之前", "之後", "以前", "以後", "才", "再", "嗎"].iter().any(|w| a.trim_ascii_start().starts_with(w.as_bytes()))
 }
 /// 「K 要改」「K：要改」: a sha of K right before 要改
 fn explicit_fail(tx: &[u8], k: &[u8]) -> bool {
@@ -6436,7 +6448,7 @@ fn ok_shas(tx: &[u8]) -> Vec<B> {
         while b > 0 && tx[b - 1] == b' ' {
             b -= 1;
         }
-        if (tx[a..].starts_with(g) && clean_at(tx, a, g.len())) || (tx[..b].ends_with(g) && clean_at(tx, b - g.len(), g.len())) {
+        if (tx[a..].starts_with(g) && clean_at(tx, a, g.len())) || (tx[..b].ends_with(g) && clean_at(tx, b - g.len(), g.len()) && !goes_on(&tx[i..])) {
             o.push(w);
         }
     }

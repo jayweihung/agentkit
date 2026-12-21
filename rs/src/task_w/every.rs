@@ -285,7 +285,20 @@ impl Run<'_> {
             Some(_) => "送 /clear 失敗",
             None => "找不到這一格",
         };
-        let _ = self.notice(&bb!("定期 #", n(r), " 這輪沒開：清不掉脈絡（", owner, "：", why, "）"), b"");
+        // once for the same reason, till a round opens: an event not taken is sent again every minute or so
+        let (t, d) = (bb!("定期 #", n(r), " 這輪沒開：清不掉脈絡（", owner, "：", why, "）"), self.data());
+        let (opened, mut said) = (bb!(n(r), "|"), false);
+        for l in lines(&d) {
+            let (f, ok) = fields(l);
+            if ok && f[1] == b"everyrun" && fd(&f, 5).strip_prefix(&opened[..]).is_some_and(|k| k != b"0") {
+                said = false;
+            } else if ok && f[1] == b"notice" && fd(&f, 4).starts_with(&bb!("定期 #", n(r), " 這輪沒開：清不掉")) {
+                said = fd(&f, 4) == t;
+            }
+        }
+        if !said {
+            let _ = self.notice(&t, b"");
+        }
         false
     }
 
@@ -337,7 +350,7 @@ impl Run<'_> {
                     if !json {
                         self.say(bb!("  任務 #", id, " 定期 #", n(x.r), "：開了行動 #", n(j), " 給 ", x.owner));
                     }
-                } else {
+                } else if x.fresh {
                     no += 1;
                     if !json {
                         self.say(bb!("  任務 #", id, " 定期 #", n(x.r), "：這輪沒開（", x.owner, "；原因在卡上），過一下再送一次"));

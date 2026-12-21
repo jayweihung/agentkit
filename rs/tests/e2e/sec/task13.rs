@@ -357,6 +357,13 @@ pub fn run(t: &mut Ctx) {
     x.log_clear();
     let a_w = acts(&x);
     let ew = t.kit(&["event", "on", "fresh-x", "done", "--json"]);
+    t.kit(&["event", "on", "fresh-x", "done"]); // (sent again: the same reason said once)
+    // no such cell, not at its input box, not Claude: no round either, each said
+    let mut no_clear = Vec::new();
+    for l in ["", "{\"address\":\"t8\",\"agent\":\"claude-code\",\"status\":\"blocked\"}", "{\"address\":\"t8\",\"agent\":\"codex\",\"status\":\"idle\"}"] {
+        t.w(&ls, format!("{{\"terminals\":[{l}]}}\n"));
+        no_clear.push(t.kit(&["event", "on", "fresh-x", "done"]).rc);
+    }
     let a_w = acts(&x) - a_w;
     let fw = t.hc_log();
     t.hc_off();
@@ -380,7 +387,8 @@ pub fn run(t: &mut Ctx) {
             && a_w == 0
             && ew.rc == 5
             && ew.has("\"rounds\": 0, \"skipped\": 1")
-            && count_in(&x.card(&e), "定期 #3 這輪沒開：清不掉脈絡（t8：正在做事，不打斷）") == 1,
+            && no_clear == [5, 5, 5]
+            && ["正在做事，不打斷", "找不到這一格", "不是停在輸入框", "不是 Claude 格"].iter().all(|w| count_in(&x.card(&e), &format!("定期 #3 這輪沒開：清不掉脈絡（t8：{w}）")) == 1),
         &[&ew, &fb, &r3, &le3, &fl.join("\n"), &fw.join("\n"), &t.read(&x.card(&e))],
     );
 
