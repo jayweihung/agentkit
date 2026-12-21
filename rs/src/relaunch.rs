@@ -789,7 +789,10 @@ fn patrol_one(sh: &Sh) {
 }
 
 /// what a try says when it may have closed the program without typing the resume line (rescue looks again)
-const CLOSED: [&str; 2] = ["/exit 沒送出去", "打了 /exit，30 秒還沒關掉"];
+const CLOSED: [&str; 3] = ["/exit 沒送出去", "打了 /exit，30 秒還沒關掉", LATE];
+/// (#859) closed late is no card at once (12/21 win-build/t18: Claude there took 31 s to quit, rescue had it back a second
+/// later, the card stayed for nobody); still not quit 3 minutes on: said once
+const LATE: &str = "打了 /exit，3 分鐘還沒關掉，告訴主管了";
 const TYPED: &str = "補接回：打了接回指令";
 
 /// (#589) a try whose run went away (doing a minute on, no lock) or that gave up while its program was quitting, the program
@@ -824,6 +827,12 @@ fn rescue(sh: &Sh) {
                 }
             }
             save(sh, &a, &st);
+            continue;
+        }
+        if st.res == b"fail" && rw == CLOSED[1] && ago >= 180 && !st.tpid.is_empty() && crate::pending::alive(&st.tpid) {
+            st.rwhy = LATE.as_bytes().to_vec();
+            save(sh, &a, &st);
+            office_say(&a, &cat(&[&a, " 自動重開沒接回：打了 /exit，3 分鐘還沒關掉。它還在原本的程式上，要到那一格看停在哪".as_bytes()]));
             continue;
         }
         let stuck = (st.res == b"doing" && ago >= 60) || (st.res == b"fail" && CLOSED.contains(&rw.as_str()));
@@ -1018,7 +1027,7 @@ fn run(sh: &Sh, a: &[u8]) {
         save(sh, a, st);
         // (t1h on d37e76c3) a failed try after /exit leaves the tab without its agent (a shell, a menu): said to the boss as a
         // card from that tab (kit office say), not only red in kit status
-        if res == "fail" && w != "/exit 沒送出去" {
+        if res == "fail" && !CLOSED.contains(&w) { // (#859 those: rescue's, below)
             office_say(a, &cat(&[a, " 自動重開沒接回：".as_bytes(), w.as_bytes(), "。對話紀錄還在，要到那一格接回（kit tab resume）或選完選單".as_bytes()]));
         }
     };
