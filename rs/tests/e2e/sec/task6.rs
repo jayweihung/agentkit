@@ -82,7 +82,7 @@ pub fn run(t: &mut Ctx) {
         ("t32", &["task", "say", "4", "abcdef1234567890 我看一下"]),
         ("t32", &["task", "say", "4", format!("巡邏：等 review:{sa} 過了預計時間（行動 #1），現在卡在哪？").as_str()]),
         ("t32", &["task", "say", "4", "abcdef1234567890 可以合嗎？"]),
-        ("t31", &["task", "say", "5", "--kind", "hc", "--to", "rvw", "--", "[#x #5] abcdef1234567890 lgtm"]),
+        ("t31", &["task", "say", "5", "--kind", "hc", "--to", "rvw", "--", "[#x #5] 給過 PR 12 abcdef1234567890"]),
         ("t32", &["task", "say", "6", "abcdef1234567890 給過"]),
         ("t32", &["task", "say", "7", "--kind", "notice", "abcdef1234567890 給過"]),
         ("t32", &["task", "say", "8", "--json", "abcdef1234567890 給過"]),
@@ -134,7 +134,7 @@ pub fn run(t: &mut Ctx) {
         &format!("8 reviewed {sa}"),
         &format!("review\t{sa}\tok\tabcdef1234567890 給過，可以發\trvw"),
         &format!("review\t{sa}\tfail\tABCDEF1234567890 要改：少了測試\trvw"),
-        &format!("review\t{sa}\tok\t[#x #5] abcdef1234567890 lgtm\trvw"),
+        &format!("review\t{sa}\tok\t[#x #5] 給過 PR 12 abcdef1234567890\trvw"),
         &format!("review\t{sa}\tok\tabcdef1234567890 給過\trvw"),
     ]
     .join("\n");
@@ -220,6 +220,14 @@ pub fn run(t: &mut Ctx) {
         &[&n1, &n2],
     );
 
+    // (#880) words that say they are no pass, and a 給過 not beside the sha: not recorded, said why
+    let nv: Vec<String> = ["setup 928（fedcba98）：我只給意見，不算核准。自己提的不能自己給過，請 t1h 看", "fedcba98 給過這句不是核准", "fedcba98 看過了，可以合"].iter().map(|x| both(t, "t6", &["task", "say", "3", x])).collect();
+    let mv = met(&rv.join("conf/notes/tasks/3.tsv"), 1, "");
+    t.check(
+        "「不算核准」「不是核准」 and 給過 or 可以 away from the sha: no pass, said why (#880)",
+        nv[..2].iter().all(|x| x.lines().any(|l| l.starts_with("沒記成審查：認出 fedcba98，但話裡說了不算核准"))) && nv[2].lines().any(|l| l.starts_with("沒記成審查：認出 fedcba98，但認不出是給過還是要改")) && mv.is_empty(),
+        &[&nv.join("\n"), &mv.join("\n")],
+    );
     // (#297-323) 給過 said of another sha, the waited one only named in passing: not recorded for it
     let n3 = both(t, "t6", &["task", "say", "3", "core 1234567 給過（fedcba98 是別的，不是 core）"]);
     let m3 = met(&rv.join("conf/notes/tasks/3.tsv"), 1, "").join("\n");

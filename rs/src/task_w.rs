@@ -3905,7 +3905,7 @@ impl<'a> Run<'a> {
             (7..=64).contains(&w.len()) && w.iter().all(u8::is_ascii_hexdigit) && w.iter().any(u8::is_ascii_digit) && !k.starts_with(&w) && !w.starts_with(&k)
         });
         // (#305, t1h 12/11) a pass read wrong is worse than a fail read wrong: a question (嗎 ？ ?) is never a pass; 給過 / 通過 / 可以
-        // count only where nothing in their clause waits for or asks it (等 請 待 要 才 會 能 先 不 沒 未 before, 前 後 嗎 再 才 right after);
+        // counts only where nothing in its clause waits for or asks it (等 請 待 要 才 會 能 先 不 沒 未 before, 前 後 嗎 再 才 right after);
         // 「<sha> 給過」 or 「給過 <sha>」 said so: ok whatever else the line says (「…給過，對。不過…」); a bare 不過 is "but"
         let q = has(tx, "嗎".as_bytes()) || has(tx, "？".as_bytes()) || has(tx, b"?");
         // (#585 action 48) a line handing the review on (轉給 轉派 改派) is no verdict unless it says 「K 給過」 or 「K 要改」
@@ -3914,18 +3914,19 @@ impl<'a> Run<'a> {
             return (B::new(), false);
         }
         let fails = ["要改", "不給過", "審不過", "還不過", "沒過", "退", "不行", "不可以", "沒通過", "不通過", "未通過", "不能放", "先別", "別合", "不要合", "改好", "再改"];
-        let res: &[u8] = if !q && explicit_ok(tx, &k) {
+        // (#880, t10v 12/22) a pass is only one written as one: the sha and 給過 side by side, or 「給過 PR 6410 <sha>」 at the start.
+        // 「928（<sha>）：我只給意見，不算核准…不能自己給過，請 @t1h 給過」 was recorded as its writer's pass; lgtm, 通過, 可以 count no more
+        let not = no_verdict(tx);
+        let res: &[u8] = if !q && !not && (explicit_ok(tx, &k) || head_ok(tx, &k)) {
             b"ok"
         } else if fails.iter().any(|f| has(tx, f.as_bytes())) {
             b"fail"
-        } else if !q && !other && (["給過", "通過", "可以"].iter().any(|f| clean_word(tx, f.as_bytes())) || tx.windows(4).any(|w| w.eq_ignore_ascii_case(b"lgtm"))) {
-            b"ok"
         } else {
             if verdict && self.reviewer_ok(who, &k, &o) {
-                if let Some(g) = g.first() {
+                if let Some(g) = g.first().filter(|_| !not) {
                     return self.sha_wrong(g, &o);
                 }
-                return (bb!("沒記成審查：認出 ", &k[..k.len().min(8)], "，但", if q { "是問句（有「嗎」或問號）" } else if other { "話裡還有別的 sha，認不出給過是誰的" } else { "認不出是給過還是要改" }, "；寫成「", say_cut(&k), " 給過」或「", say_cut(&k), " 要改：…」"), false);
+                return (bb!("沒記成審查：認出 ", &k[..k.len().min(8)], "，但", if not { "話裡說了不算核准" } else if q { "是問句（有「嗎」或問號）" } else if other { "話裡還有別的 sha，認不出給過是誰的" } else { "認不出是給過還是要改" }, "；寫成「", say_cut(&k), " 給過」或「", say_cut(&k), " 要改：…」"), false);
             }
             return (B::new(), false);
         };
@@ -6206,9 +6207,18 @@ mod t {
         assert!(!explicit_ok("不給過 82571fa4".as_bytes(), k) && !explicit_ok("82571fa4 退一點，改好我就給過".as_bytes(), k));
         assert!(!explicit_ok("1234567aa 給過".as_bytes(), k));
         for x in ["等 t1h 給過 82571fa4 再合", "請 t1h 給過 82571fa4", "82571fa4 給過前請先 rebase", "不會給過 82571fa4", "82571fa4 給過後再推", "82571fa4 給過的那版有 bug"] {
-            assert!(!explicit_ok(x.as_bytes(), k) && !clean_word(x.as_bytes(), "給過".as_bytes()), "{x}");
+            assert!(!explicit_ok(x.as_bytes(), k), "{x}");
         }
-        assert!(clean_word("看過了，可以合".as_bytes(), "可以".as_bytes()) && !clean_word("改好才可以合".as_bytes(), "可以".as_bytes()));
+        // (#880) at the start, names and numbers before the sha; not one later in the line, nor another's sha first
+        for x in ["給過 PR 6410 82571fa4：69 個測試過", "[#web #854] 給過 mods 82571fa4（含 1dc23c5）", "@t2h @t10v 給過 82571fa4", "reviewer：給過 PR 6410 82571fa4"] {
+            assert!(head_ok(x.as_bytes(), k) && !no_verdict(x.as_bytes()), "{x}");
+        }
+        for x in ["setup 928（82571fa4）：請 t1h 給過", "給過 PR 6410 1dc23c5a（含 82571fa4）", "給過前先看 82571fa4", "給過的是別版，82571fa4 還沒看", "82571fa4 可以合"] {
+            assert!(!head_ok(x.as_bytes(), k) && !explicit_ok(x.as_bytes(), k), "{x}");
+        }
+        for x in ["82571fa4：我只給意見，不算核准", "這不是核准：82571fa4 給過要 t1h 說", "自己提的不能自己給過 82571fa4", "82571fa4 不能給過"] {
+            assert!(no_verdict(x.as_bytes()), "{x}");
+        }
     }
     #[test]
     fn review_sha_said() {
@@ -6260,10 +6270,6 @@ fn clean_at(tx: &[u8], p: usize, w: usize) -> bool {
         }
     }
     !["前", "後", "嗎", "再", "才", "的"].iter().any(|b| a.starts_with(b.as_bytes()))
-}
-/// (#305) TX has word W somewhere it is said (clean_at)
-fn clean_word(tx: &[u8], w: &[u8]) -> bool {
-    tx.windows(w.len()).enumerate().any(|(i, x)| x == w && clean_at(tx, i, w.len()))
 }
 /// (#275, #150-38) W, a sha someone wrote, names X, one an action waits review:<it> for: a whole one (a file's sha256, 64; a
 /// commit's, 40) by its first 16 or more; an old short wait (under 40) by a prefix either way (7 or more)
@@ -6360,6 +6366,25 @@ fn names_setup(t: &[u8]) -> bool {
 }
 fn explicit_ok(tx: &[u8], k: &[u8]) -> bool {
     ok_shas(tx).iter().any(|w| sha_hit(k, w))
+}
+/// (#880) TX says itself that it is no pass: 「不算核准」「只給意見」「不能（自己）給過」
+fn no_verdict(tx: &[u8]) -> bool {
+    ["不算核准", "不是核准", "不算給過", "不是給過", "不算審查", "只給意見", "不能給過", "不能自己給過", "不能算給過"].iter().any(|w| has(tx, w.as_bytes()))
+}
+/// (#880) TX starts with 給過 (after its [#x #N], @who, who：), then only names and numbers up to its first sha, K's: 「給過 PR 6410 <sha>：…」
+fn head_ok(tx: &[u8], k: &[u8]) -> bool {
+    let mut a = tx.trim_ascii_start();
+    if let Some(i) = a.starts_with(b"[").then(|| a.iter().position(|&c| c == b']')).flatten() {
+        a = a[i + 1..].trim_ascii_start();
+    }
+    while a.starts_with(b"@") {
+        a = a[a.iter().position(|&c| c == b' ').unwrap_or(a.len())..].trim_ascii_start();
+    }
+    let w = a.iter().position(|&c| !(c.is_ascii_alphanumeric() || b"-_/".contains(&c))).unwrap_or(a.len());
+    a = a[w..].strip_prefix("：".as_bytes()).unwrap_or(a).trim_ascii_start();
+    let Some(a) = a.strip_prefix("給過".as_bytes()) else { return false };
+    let e = a.iter().position(|&c| !(c.is_ascii_alphanumeric() || b" #-_./".contains(&c))).unwrap_or(a.len());
+    a[..e].split(|&c| c == b' ').map(<[u8]>::to_ascii_lowercase).find(|w| (7..=64).contains(&w.len()) && w.iter().all(u8::is_ascii_hexdigit) && w.iter().any(u8::is_ascii_digit)).is_some_and(|w| sha_hit(k, &w))
 }
 /// 「K 要改」「K：要改」: a sha of K right before 要改
 fn explicit_fail(tx: &[u8], k: &[u8]) -> bool {
