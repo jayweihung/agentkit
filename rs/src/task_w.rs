@@ -1266,6 +1266,13 @@ impl<'a> Run<'a> {
         if bh.is_empty() && ["重連", "重新連線", "重新連接"].iter().any(|w| has_(w)) {
             return tl("usage", "MCP 重連不用站長：kit tab relaunch <那格>（閒著才重開，存著的登入會重連、新工具就有）；還沒登入過的 MCP 走 kit link。真的只能他手做才加 --by-hand \"為什麼\"");
         }
+        // (#866, jay 12/21「為什麼一直要手動」: six PRs held by a cell's own label, then orderline #77 he had already let go in the
+        // App, each came back as "merge it on GitHub") merging is the reviewers' and the repo's release path, not his hands
+        let qa = bb!(text, "\n", stp.iter().map(|t| bb!(t[0], " ", t[3], "\n")).collect::<Vec<B>>().concat());
+        let qh = |w: &str| index_of(&qa, w.as_bytes()).is_some();
+        if !fyi && bh.is_empty() && !starts("驗收") && (qh("合併") || qh("merge") || qh("Merge")) && (qh("PR") || qh("/pull/") || qh("pull request")) {
+            return tl("usage", "合併 PR 不用站長按：審查格給過完整 head sha、CI 綠，由那個 repo 的放行程式合（不經過 agent，照審查紀錄和 CI 自己合）；那個 repo 還沒有放行程式，開卡給管它的格做一條（#866）。真的只能他合才加 --by-hand \"為什麼\"");
+        }
         let wild = |a: &str, b: &str| index_of(&text, a.as_bytes()).is_some_and(|i| index_of(&text[i + a.len()..], b.as_bytes()).is_some());
         if !starts("驗收") && (has_("審自己") || has_("自己的 PR") || has_("自己的PR") || has_("自己開的 PR") || has_("自己開的PR") || wild("approve", "own") || wild("review", "own")) {
             return tl("self-review", "不能審、放行自己開的 PR 不用問站長：請別格開同一支 PR（kit task act <卡> \"重開這支 PR\" --agent <別格>），由你來審，或交給 t1h／t2 審");
