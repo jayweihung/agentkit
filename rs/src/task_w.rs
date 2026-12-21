@@ -3922,6 +3922,9 @@ impl<'a> Run<'a> {
         } else if fails.iter().any(|f| has(tx, f.as_bytes())) {
             b"fail"
         } else {
+            if !not && !q && pass_shas(tx).iter().any(|x| x.1 && sha_hit(&k, &x.0)) {
+                return (bb!("沒記成審查：這是轉述別格的給過，要審的那格自己在這張卡說「", say_cut(&k), " 給過」才算"), false);
+            }
             if verdict && self.reviewer_ok(who, &k, &o) {
                 if let Some(g) = g.first().filter(|_| !not) {
                     return self.sha_wrong(g, &o);
@@ -6209,6 +6212,12 @@ mod t {
         for x in ["等 t1h 給過 82571fa4 再合", "請 t1h 給過 82571fa4", "82571fa4 給過前請先 rebase", "不會給過 82571fa4", "82571fa4 給過後再推", "82571fa4 給過的那版有 bug"] {
             assert!(!explicit_ok(x.as_bytes(), k), "{x}");
         }
+        for x in ["t1h 給過 82571fa4，可以推了", "home/t2j 已給過 82571fa4", "看了，reviewer 給過 82571fa4"] {
+            assert!(!explicit_ok(x.as_bytes(), k), "{x}");
+        }
+        for x in ["t1h：給過 82571fa4", "PR 6410 給過 82571fa4", "kit 給過 82571fa4", "t1h 說的都改了，82571fa4 給過"] {
+            assert!(explicit_ok(x.as_bytes(), k), "{x}");
+        }
         // (#880) at the start, names and numbers before the sha; not one later in the line, nor another's sha first
         for x in ["給過 PR 6410 82571fa4：69 個測試過", "[#web #854] 給過 mods 82571fa4（含 1dc23c5）", "@t2h @t10v 給過 82571fa4", "reviewer：給過 PR 6410 82571fa4"] {
             assert!(head_ok(x.as_bytes(), k) && !no_verdict(x.as_bytes()), "{x}");
@@ -6422,8 +6431,24 @@ fn explicit_fail(tx: &[u8], k: &[u8]) -> bool {
     }
     false
 }
+/// (#880, t2j 12/22) A, what comes before 「給過 <sha>」, ends in a cell's name (t1h, home/t2j, reviewer): that one's pass told on, not
+/// the speaker's. 「t1h：給過 <sha>」 is not (a name and ： only say who speaks)
+fn of_other(a: &[u8]) -> bool {
+    let mut a = a.trim_ascii_end();
+    for w in ["已經", "已", "也", "都"] {
+        a = a.strip_suffix(w.as_bytes()).unwrap_or(a).trim_ascii_end();
+    }
+    let s = a.iter().rposition(|&c| !(c.is_ascii_alphanumeric() || b"/-_".contains(&c))).map_or(0, |i| i + 1);
+    let w = &a[s..];
+    let t = w.rsplit(|&c| c == b'/').next().unwrap_or(w);
+    w == b"reviewer" || w == b"security" || (2..=5).contains(&t.len()) && t[0] == b't' && t[1..].iter().all(u8::is_ascii_alphanumeric) && t.iter().any(u8::is_ascii_digit)
+}
 /// (#275) the shas TX says 給過 of (explicit_ok's 「<sha> 給過」 or 「給過 <sha>」), lower case, as they come
 fn ok_shas(tx: &[u8]) -> Vec<B> {
+    pass_shas(tx).into_iter().filter(|x| !x.1).map(|x| x.0).collect()
+}
+/// ok_shas, and those told of another cell's pass (of_other: true)
+fn pass_shas(tx: &[u8]) -> Vec<(B, bool)> {
     let mut o = Vec::new();
     let g = "給過".as_bytes();
     let mut i = 0;
@@ -6448,8 +6473,10 @@ fn ok_shas(tx: &[u8]) -> Vec<B> {
         while b > 0 && tx[b - 1] == b' ' {
             b -= 1;
         }
-        if (tx[a..].starts_with(g) && clean_at(tx, a, g.len())) || (tx[..b].ends_with(g) && clean_at(tx, b - g.len(), g.len()) && !goes_on(&tx[i..])) {
-            o.push(w);
+        if tx[a..].starts_with(g) && clean_at(tx, a, g.len()) {
+            o.push((w, false));
+        } else if tx[..b].ends_with(g) && clean_at(tx, b - g.len(), g.len()) && !goes_on(&tx[i..]) {
+            o.push((w, of_other(&tx[..b - g.len()])));
         }
     }
     o

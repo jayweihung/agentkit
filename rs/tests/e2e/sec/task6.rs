@@ -174,7 +174,7 @@ pub fn run(t: &mut Ctx) {
         o.text().to_string()
     };
     let mut rr: Vec<String> = Vec::new();
-    rr.push(both(t, "t3", &["task", "say", "1", "t6 給過 abcdef1234567890 新頭"]));
+    rr.push(both(t, "t3", &["task", "say", "1", "abcdef1234567890 給過（t6 說的）新頭"]));
     both(t, "t5", &["task", "say", "1", "abcdef1234567890 給過"]);
     both(t, "t3", &["task", "act", "1", "審 abcdef1234567890", "--agent", "t4"]);
     // (#492 part 0, t1h/t10v) bound as reviewer and given 「審…」: still not a reviewer (a role is for sending, not approving)
@@ -228,6 +228,9 @@ pub fn run(t: &mut Ctx) {
         nv[..2].iter().all(|x| x.lines().any(|l| l.starts_with("沒記成審查：認出 fedcba98，但話裡說了不算核准"))) && nv[2].lines().any(|l| l.starts_with("沒記成審查：認出 fedcba98，但認不出是給過還是要改")) && mv.is_empty(),
         &[&nv.join("\n"), &mv.join("\n")],
     );
+    let ot = both(t, "t6", &["task", "say", "3", "t1h 給過 fedcba98，可以推了"]);
+    let mo = met(&rv.join("conf/notes/tasks/3.tsv"), 1, "");
+    t.check("a reviewer telling of another cell's 給過: not its own pass, said so (#880)", ot.lines().any(|l| l == "沒記成審查：這是轉述別格的給過，要審的那格自己在這張卡說「fedcba98 給過」才算") && mo.is_empty(), &[&ot, &mo.join("\n")]);
     // (#297-323) 給過 said of another sha, the waited one only named in passing: not recorded for it
     let n3 = both(t, "t6", &["task", "say", "3", "core 1234567 給過（fedcba98 是別的，不是 core）"]);
     let m3 = met(&rv.join("conf/notes/tasks/3.tsv"), 1, "").join("\n");

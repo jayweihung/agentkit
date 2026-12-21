@@ -195,6 +195,11 @@ pub fn main(args: &[B]) -> i32 {
         }
         return 0;
     }
+    // (#854) a cell with no way to mark an action (its tools.only has neither Bash nor kit-task's done): told so, it only answers
+    // once more that it cannot, each round. Its round is ended when the next one comes (every_end)
+    if !can_mark(&env("KIT_ONLY")) {
+        k.clear();
+    }
     // --hook: block once for each set of what is left (tab.tsv's stopcheck)
     if h.htab.is_empty() {
         return hook_out(json, &kit, &sh, B::new());
@@ -673,6 +678,12 @@ fn same_matter(x: &str, q: &[u8]) -> bool {
 /// {"decision": "block", "reason": TEXT} and a new line
 fn block(r: &[u8]) -> B {
     cat(&[b"{\"decision\": \"block\", \"reason\": ", &json_s(r), b"}\n"])
+}
+
+/// ONLY (KIT_ONLY, tools.only by commas; empty: every tool) can mark an action done or say what it waits for
+fn can_mark(only: &[u8]) -> bool {
+    let has = |t: &[u8]| matches!(t, b"Bash" | b"PowerShell" | b"mcp__kit-task__done" | b"mcp__kit-task__wait" | b"mcp__kit-task" | b"mcp__kit-task__*");
+    only.trim_ascii().is_empty() || only.split(|&c| c == b',').any(|t| has(t.trim_ascii()))
 }
 
 /// The block for what is left (X its lines for people, K tab.tsv's key).

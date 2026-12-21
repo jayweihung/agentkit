@@ -741,6 +741,18 @@ fn sh(t: &mut Ctx, x: &Tk) {
         h1.rc == 0 && j.at("decision").is_s("block") && j.at("reason").is_s(&why) && h2.text().is_empty() && file_lines(&t9).iter().any(|l| *l == format!("stopcheck\t{n}:act:1,{n}:act:2,{n}:meet:1")),
         &[&h1, &h2, &t.read(&t9)],
     );
+    // (#854) a cell whose tools.only has no way to mark: not asked to; with kit-task's done: asked (t9's own stopcheck kept: another tab's key)
+    let tf = t9.to_string_lossy().into_owned();
+    let keep = std::fs::read_to_string(&t9).unwrap_or_default();
+    let bare: String = keep.lines().filter(|l| !l.starts_with("stopcheck\t")).map(|l| format!("{l}\n")).collect();
+    t.w(&tf, bare.clone());
+    t.env("KIT_ONLY", "mcp__x__next_job,mcp__x__finish_job");
+    let g1 = hook(t, "t9", hin);
+    t.env("KIT_ONLY", "mcp__x__next_job,mcp__kit-task__done");
+    let g2 = hook(t, "t9", hin);
+    t.unenv("KIT_ONLY");
+    t.w(&tf, keep);
+    t.check("task stopcheck --hook: a cell with no way to mark an action (KIT_ONLY) is not blocked, one with kit-task's done is (#854)", g1.rc == 0 && g1.text().is_empty() && jp(&g2).at("decision").is_s("block"), &[&g1, &g2]);
     tk(t, &["act", &n, "1", "done", "--proof", "測過#1"]);
     let h3 = hook(t, "t9", hin);
     let h4 = hook(t, "t9", hin);

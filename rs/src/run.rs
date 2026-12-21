@@ -472,6 +472,14 @@ fn omp_limits_warn(deny: &[B]) {
         }
     }
 }
+/// (#854) KIT_ONLY: tools.only, for the Stop hook of the Claude started (stop.rs, can_mark); none: not the one of the cell kit ran in
+fn only_env(c: &mut std::process::Command, only: &[u8]) {
+    if only.is_empty() {
+        c.env_remove("KIT_ONLY");
+    } else {
+        c.env("KIT_ONLY", os(only));
+    }
+}
 /// (#831) ,"hooks":… for --settings: of each MCP server with a tool in tools.only, only the tools listed there run (Claude asks kit
 /// mcp-only-hook before each call), so a tool the server adds later is denied without a line in tools.deny. A server with none
 /// listed keeps all its tools but tools.deny's, as before. One matcher per server: no | or ^ for the cmd.exe an npm Claude runs in
@@ -1099,6 +1107,7 @@ fn open_temp(k: &crate::Kit, tool: &str, name: &[u8], rest: &[B]) -> i32 {
     c.env("_", &tp); // (bash sets it for a command it runs; not for exec)
     if tool == "claude" {
         crate::claude_token::give(&mut c, conf, None); // (#601)
+        only_env(&mut c, &l.only);
     }
     if tool == "codex" {
         c.env("KIT_CODEX_ONLY", os(&l.only)).env("KIT_CODEX_DENY", os(&chomp(l.deny.join(&b'\n'))));
@@ -1351,6 +1360,7 @@ fn open_tab(k: &crate::Kit, tool: &str, agent: &[u8], id: &[u8], rest: &[B]) -> 
     c.env("KIT_TAB", os(id));
     if tool == "claude" {
         crate::claude_token::give(&mut c, conf, Some((&sh, id))); // (#601)
+        only_env(&mut c, &l.only);
     }
     if tool == "codex" {
         c.env("KIT_CODEX_ONLY", os(&l.only)).env("KIT_CODEX_DENY", os(&chomp(l.deny.join(&b'\n'))));
