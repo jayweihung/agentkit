@@ -183,9 +183,13 @@ fn link_site(d: PathBuf, pend: PathBuf, log: std::sync::Arc<std::sync::Mutex<Vec
                 "/api/v1/auth/machines/r9" if d.join("drop").exists() => continue,
                 _ if !ok => r#"{"error":"bad_signature"}"#.to_string(),
                 "/api/v1/auth/machines/r9" => r#"{"status":"approved","machine_id":"m9"}"#.to_string(),
+                // (#829, t2j on e30cf621) the site gives no tier with just these scopes: HTTP 400
+                "/api/v1/auth/links" if d.join("no-tier").exists() => r#"{"detail":"no tier gives these scopes","x400":1}"#.to_string(),
                 "/api/v1/auth/links" if body == r#"{"scopes":["knowledge:read","classroom:read"]}"# => r#"{"link_id":"l9","device_code":"dc9","interval":1}"#.to_string(),
                 // (#829) jay said no in Nook
                 "/api/v1/auth/links/token" if d.join("deny").exists() => r#"{"error":"access_denied"}"#.to_string(),
+                // (#829, t2j on e30cf621) linked, but the site gave fewer scopes than asked
+                "/api/v1/auth/links/token" if d.join("short").exists() => r#"{"access_token":"a3","refresh_token":"r3","expires_in":3600,"scope":"knowledge:read"}"#.to_string(),
                 "/api/v1/auth/links/token" => {
                     polls += 1;
                     if polls == 1 {
@@ -204,7 +208,7 @@ fn link_site(d: PathBuf, pend: PathBuf, log: std::sync::Arc<std::sync::Mutex<Vec
                 "/api/v1/auth/links/refresh" => r#"{"detail":{"error":"revoked"}}"#.to_string(),
                 _ => "{}".to_string(),
             };
-            let code = if a.starts_with("<html>502") { "502 Bad Gateway" } else if a.contains("\"x503\"") { "503 Service Unavailable" } else if reg && a.contains("detail") { "403 Forbidden" } else if ok || reg { "200 OK" } else { "401 Unauthorized" };
+            let code = if a.starts_with("<html>502") { "502 Bad Gateway" } else if a.contains("\"x503\"") { "503 Service Unavailable" } else if a.contains("\"x400\"") { "400 Bad Request" } else if reg && a.contains("detail") { "403 Forbidden" } else if ok || reg { "200 OK" } else { "401 Unauthorized" };
             let _ = write!(s, "HTTP/1.0 {code}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{a}", a.len());
         }
     });
@@ -724,6 +728,36 @@ chmod +x "$3/bin/python"
             && n3 - n2 == 1 && lq().is_none()
             && by_hand.rc == 0 && by_hand.has("lk2 連上了") && !ld.join("lk2.declined").exists() && t.read(&lk2).contains("classroom:read"),
         &[&h4.err, &dec, &h5.out, &h5.err, &(n3 - n2).to_string(), &by_hand],
+    );
+    // (#829, t2j on e30cf621) a set the site gives no tier for (HTTP 400), and a link that came back still short: both refused,
+    // not later (asked again they get the same), so header asks neither again by itself
+    let site_d = mt.join("site");
+    let refused = |t: &mut Ctx, mark: &str| {
+        t.w(&lk2, r#"{"access_token":"old","refresh_token":"rold","expires_at":9999999999,"scope":"knowledge:read"}"#);
+        t.w(&site_d.join(mark), "");
+        let o = t.kit(&["link", "lk2"]);
+        let _ = std::fs::remove_file(site_d.join(mark));
+        let dec = t.read(&ld.join("lk2.declined"));
+        let n0 = log.lock().unwrap().iter().filter(|x| x.starts_with("POST /api/v1/auth/links ")).count();
+        let h = t.kit2(&["link", "header", "lk2"]);
+        std::thread::sleep(std::time::Duration::from_millis(500));
+        let n1 = log.lock().unwrap().iter().filter(|x| x.starts_with("POST /api/v1/auth/links ")).count();
+        let _ = std::fs::remove_file(ld.join("lk2.declined"));
+        (o, dec, h, n1 - n0)
+    };
+    let (o4, dec4, h6, n4) = refused(t, "no-tier");
+    t.check(
+        "kit link: the site takes no link for the set (HTTP 400): lk2.declined refused, the old pair still given, header asks it no more (#829)",
+        o4.rc == 1 && o4.has("HTTP 400") && dec4.starts_with("classroom:read knowledge:read\trefused\t")
+            && h6.rc == 0 && h6.out.trim() == r#"{"Authorization":"Bearer old"}"# && h6.err.contains("手動跑 kit link lk2") && n4 == 0,
+        &[&o4, &dec4, &h6.out, &h6.err, &n4.to_string()],
+    );
+    let (o5, dec5, h7, n5) = refused(t, "short");
+    t.check(
+        "kit link: linked, but the site gave fewer scopes than asked: the new pair kept, lk2.declined refused, header asks it no more (#829)",
+        o5.rc == 1 && o5.has("給的少了 classroom:read") && dec5.starts_with("classroom:read knowledge:read\trefused\t")
+            && h7.rc == 0 && h7.out.trim() == r#"{"Authorization":"Bearer a3"}"# && h7.err.contains("手動跑 kit link lk2") && n5 == 0,
+        &[&o5, &dec5, &h7.out, &h7.err, &n5.to_string()],
     );
     let o = t.kit(&["link", "bad/name"]);
     t.check("kit link: a name not letters, digits, - or _: the usage, exit 2", o.rc == 2, &[&o]);
