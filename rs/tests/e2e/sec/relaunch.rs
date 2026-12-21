@@ -470,6 +470,38 @@ fn run_unix(t: &mut Ctx) {
         exits(&l18k, "k1") == 1 && typed(&l18k, "k1") == 0 && st(t, "k1").split('\t').nth(5) == Some("ok"),
         &[&l18k, &st(t, "k1")],
     );
+    // (#878) one that came back: its own run goes on to the next in the queue, no patrol between; one that did not (q3): no
+    let two = |t: &mut Ctx, a: &str, b: &str, more: &mut Vec<Child>, at: i64, shell: &str| {
+        let mut rows = String::new();
+        for n in [a, b] {
+            more.push(sp("exec sleep 120"));
+            let p = more.last().unwrap().id();
+            t.w(&conf.join(format!("tabs/{n}/tab.tsv")), format!("tool\tclaude\ndir\t/nonexistent/{n}\nsession\t{}\npid\t{p}\n", sid("r1")));
+            t.w(&conf.join(format!("ctx/claude-{p}.json")), format!("{{\"session\": \"{}\", \"cwd\": \"/nonexistent/{n}\"}}", sid("r1")));
+            t.w(hs.join(format!("get-{n}")), get("idle", p, "claude", "/x"));
+            t.w(hs.join(format!("read-{n}")), IDLE);
+            t.w(hs.join(format!("exit-get-{n}")), get("idle", p, "zsh", "/x"));
+            t.w(hs.join(format!("exit-read-{n}")), format!("Resume this session with:\nclaude --resume {shell}\njay@hm ~ % \n"));
+            t.w(hs.join(format!("res-get-{n}")), get("idle", p + 100000, "claude", "/x"));
+            rows += &format!("{n}\tclaude\tClaude 換到第 1 份 token\t{p}\n");
+            if n == a {
+                t.w(&conf.join(format!("relaunch/{n}")), format!("{p}\t{}\tx\t0\t\t\t\t\n", now0 + at)); // (the patrol's look)
+            }
+        }
+        t.w(&conf.join("relaunch.tsv"), rows);
+        std::fs::create_dir_all(conf.join(format!("relaunch/{a}.lock"))).unwrap();
+        t.w(&log, "");
+        t.env("KIT_RS_NOW", (now0 + at).to_string());
+        t.kit_capped(240, &["office", "relaunch-run", a]);
+        t.read(&log)
+    };
+    let lq = two(t, "q1", "q2", &mut more, 7760, &sid("r1"));
+    let lq3 = two(t, "q3", "q4", &mut more, 7770, "99999999-1111-2222-3333-444455556666");
+    t.check(
+        "relaunch: a tab back: its run restarts the next in the queue at once, no patrol between (#878); one that did not come back: the next left for the patrol",
+        exits(&lq, "q1") == 1 && exits(&lq, "q2") == 1 && st(t, "q2").split('\t').nth(5) == Some("ok") && exits(&lq3, "q3") == 1 && exits(&lq3, "q4") == 0,
+        &[&lq, &st(t, "q1"), &st(t, "q2"), &lq3, &st(t, "q3")],
+    );
     // (#492) a Claude that ended on its own (crash, OOM), its tab at the shell, no try of the patrol's on it: typed back once
     // (f1); one left with /exit (f2): not; the next patrol, f1 at its shell again with the same conversation: not again
     for (n, last) in [("f1", r#"{"type":"user","message":{"content":"go on"}}"#), ("f2", r#"{"type":"user","message":{"content":"<command-name>/exit</command-name>"}}"#)] {
