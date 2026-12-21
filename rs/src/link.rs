@@ -72,41 +72,62 @@ fn host(site: &str) -> String {
     site.split("://").nth(1).unwrap_or(site).replace(':', "_")
 }
 
-/// the question ask_open hung (its name), taken back by unask when this kit link ends
+/// the question kit link hung (its name), taken back by unask when this kit link ends
 static ASKED: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
-/// (#831) the site refuses this machine's key until jay opens its window for a new machine: his two steps in Nook asked as
-/// one question, once per kit link (12/21 a cell asked him for a yes that had nothing to press: the key was never registered)
-fn ask_open(site: &str, what: &str) {
+/// a question for jay, hung once per kit link (ID; Q at most 300 bytes; WHY: kit pending's --no-task; AFTER: its --then; OPEN:
+/// the page his one step opens), kept for unask
+fn hang(id: &str, q: &str, why: &str, after: &str, open: Option<&str>) {
     let mut a = ASKED.lock().unwrap_or_else(|e| e.into_inner());
     if a.is_some() {
         return;
     }
-    let id: String = format!("link-open-{}", host(site)).chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' { c } else { '-' }).collect();
-    let hn = String::from_utf8_lossy(&crate::pending::host()).into_owned();
-    let fp = fp().map(|f| format!("；指紋要是 {f}")).unwrap_or_default();
-    // (kit pending add takes 300 bytes: a long host name and scope list on a Mac went over, 12/21; the scopes go first)
-    let q = |w: &str| format!("要你按：{hn} 要連 {}{w}：Nook 設定→連結→「允許新機器登記」，提示條按「去核准」{fp}", host(site).replace('_', ":"));
-    let q = Some(q(&format!("（{what}）"))).filter(|x| x.len() <= 300).unwrap_or_else(|| q(""));
+    let id: String = id.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' { c } else { '-' }).collect();
     let me = std::env::current_exe().map(|x| x.into_os_string()).unwrap_or_else(|_| "kit".into());
     let pid = std::process::id().to_string();
-    let ok = Command::new(me)
-        .args(["pending", "add", &q, "--id", &id, "--pid", &pid, "--no-task", "kit link 自己掛的：這台的金鑰等站長開放登記"])
-        .args(["--by-hand", "機器登記和連結核准只認站長在 Nook 用 Passkey 按（#679）", "--then", "這台登記上、連結核准後，用它的格自己連上；kit link 結束時這題自己收掉"])
+    let mut c = Command::new(me);
+    c.args(["pending", "add", q, "--id", &id, "--pid", &pid, "--no-task", why]);
+    if let Some(u) = open {
+        c.args(["--step", "打開這頁，用 Passkey 按同意", "--open", u]);
+    }
+    let ok = c
+        .args(["--by-hand", "機器登記和連結核准只認站長在 Nook 用 Passkey 按（#679）", "--then", after])
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::piped())
         .output()
         .map(|o| {
             if !o.status.success() {
-                say(&format!("掛不了題請站長開放登記：{}", String::from_utf8_lossy(&o.stderr).trim()));
+                say(&format!("掛不了題請站長按：{}", String::from_utf8_lossy(&o.stderr).trim()));
             }
             o.status.success()
         })
         .unwrap_or(false);
     if ok {
-        say(&format!("已掛題 {id} 請站長在 Nook 開放登記、再核准"));
+        say(&format!("已掛題 {id} 請站長在 Nook 按"));
         *a = Some(id);
     }
+}
+/// the first that fits kit pending's 300 bytes (a long host name and scope list on a Mac went over, 12/21; the scopes go first)
+fn fit(long: String, short: String) -> String {
+    Some(long).filter(|x| x.len() <= 300).unwrap_or(short)
+}
+/// (#831) the site refuses this machine's key until jay opens its window for a new machine: his two steps in Nook asked as
+/// one question, once per kit link (12/21 a cell asked him for a yes that had nothing to press: the key was never registered)
+fn ask_open(site: &str, what: &str) {
+    let hn = String::from_utf8_lossy(&crate::pending::host()).into_owned();
+    let fp = fp().map(|f| format!("；指紋要是 {f}")).unwrap_or_default();
+    let q = |w: &str| format!("要你按：{hn} 要連 {}{w}：Nook 設定→連結→「允許新機器登記」，提示條按「去核准」{fp}", host(site).replace('_', ":"));
+    hang(&format!("link-open-{}", host(site)), &fit(q(&format!("（{what}）")), q("")), "kit link 自己掛的：這台的金鑰等站長開放登記", "這台登記上、連結核准後，用它的格自己連上；kit link 結束時這題自己收掉", None);
+}
+/// (#829) a link this approved machine asked, waiting for jay's yes: asked of him with its page (the site's /links/ID) one
+/// tap away, not only said in a cell's log (12/21 editor-fin's write scope waited hours for a question hung by hand)
+fn ask_link(site: &str, name: &str, sc: &[String], lid: &str) {
+    if lid.is_empty() || !lid.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-') {
+        return;
+    }
+    let hn = String::from_utf8_lossy(&crate::pending::host()).into_owned();
+    let q = |w: &str| format!("要你按：{hn} 的 {name} 要連結{w}：在 Nook 用 Passkey 按同意");
+    hang(&format!("link-ok-{name}"), &fit(q(&format!("（{}）", sc.join(", "))), q("")), "kit link 自己掛的：連結等站長核准", "核准後用它的格自己連上；kit link 結束時這題自己收掉", Some(&format!("{site}/links/{lid}")));
 }
 /// the question ask_open hung, taken back (linked, refused or given up: nothing more for jay to press)
 fn unask() {
@@ -297,14 +318,24 @@ fn json(s: &str) -> String {
     String::from_utf8_lossy(&crate::claude::json_str(s.as_bytes())).into_owned()
 }
 
-/// the token pair in D kept as NAME's (its access token's end from expires_in)
+/// the token pair in D kept as NAME's (its access token's end from expires_in; the scopes the site gave, its scope, kept too:
+/// a refresh gives them, so a pair kept before is known within one access token's life)
 fn store(name: &str, d: &crate::json::Doc) -> Result<String, String> {
     let (Some(a), Some(r)) = (jv(d, "access_token"), jv(d, "refresh_token")) else {
         return Err(format!("沒拿到 token：{}", err(d).unwrap_or_default()));
     };
     let exp = now() + jv(d, "expires_in").and_then(|x| x.parse::<i64>().ok()).unwrap_or(900);
-    let j = format!("{{\"access_token\":{},\"refresh_token\":{},\"expires_at\":{exp}}}\n", json(&a), json(&r));
+    let sc = jv(d, "scope").map_or(String::new(), |x| format!(",\"scope\":{}", json(&x)));
+    let j = format!("{{\"access_token\":{},\"refresh_token\":{},\"expires_at\":{exp}{sc}}}\n", json(&a), json(&r));
     keep(&dir().join(format!("{name}.json")), j.as_bytes()).then_some(a).ok_or("存不了 token".into())
+}
+
+/// (#829) the scopes of SC NAME's kept pair was not given (the role's yaml asks more since: 12/21 editor-fin's link had no
+/// knowledge:write and its first save failed); empty: none missing, or not known (no pair, or kept before the site's scope was)
+fn short(name: &str, sc: &[String]) -> Vec<String> {
+    let d = std::fs::read(dir().join(format!("{name}.json"))).ok().and_then(|b| crate::json::Doc::parse(&b).ok());
+    let Some(have) = d.and_then(|d| jv(&d, "scope")) else { return Vec::new() };
+    sc.iter().filter(|x| !have.split_whitespace().any(|h| h == x.as_str())).cloned().collect()
 }
 
 /// kit link NAME: a link asked and waited for, its tokens kept
@@ -315,8 +346,13 @@ fn link(name: &str) -> Result<(), String> {
     let lk = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(mkdir().map_err(|e| e.to_string())?.join(format!("{name}.linking"))).map_err(|e| e.to_string())?;
     lk.lock().map_err(|e| e.to_string())?;
     if dir().join(format!("{name}.json")).is_file() {
-        say(&format!("{name} 已經連上了"));
-        return Ok(());
+        let m = short(name, &sc);
+        if m.is_empty() {
+            say(&format!("{name} 已經連上了"));
+            return Ok(());
+        }
+        // (the pair kept is used until the new one comes: what it has keeps working meanwhile)
+        say(&format!("{name} 的連結少了 {}：重新要一次", m.join(", ")));
     }
     let (mut id, ok) = machine(&s, &format!("{name}：{}", sc.join(", ")))?;
     let (code, d) = call(&s, "/api/v1/auth/links", Some(&format!("{{\"scopes\":[{}]}}", sc.iter().map(|x| json(x)).collect::<Vec<_>>().join(","))), Some(&id))?;
@@ -328,6 +364,7 @@ fn link(name: &str) -> Result<(), String> {
     };
     if ok {
         say(&format!("{name} 要連結：到 Nook 按同意"));
+        ask_link(&s, name, &sc, &jv(&d, "link_id").unwrap_or_default());
     } else {
         id = approved(&s, &id)?; // (his yes for the machine took this link too)
     }
@@ -388,20 +425,31 @@ fn token(name: &str) -> Result<Option<String>, String> {
     Err(format!("換不了 token（HTTP {code}）"))
 }
 
+/// kit link NAME started in the background, unless one is asking already (NAME.asking held)
+fn asking(name: &str) {
+    let busy = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(mkdir().unwrap_or_else(|_| dir()).join(format!("{name}.asking"))).map(|f| f.try_lock().is_err()).unwrap_or(true);
+    if !busy {
+        let me = std::env::current_exe().map(|x| x.into_os_string()).unwrap_or_else(|_| "kit".into());
+        let _ = Command::new(me).args(["link", name, "--asking"]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn();
+    }
+}
+
 /// kit link header NAME (the MCP's headersHelper): {"Authorization":"Bearer …"} on stdout; none: a link started in the
 /// background (jay's yes in Nook), and exit 1 so Claude says the MCP could not connect yet
 fn header(name: &str) -> i32 {
     match token(name) {
         Ok(Some(t)) => {
             put(false, format!("{{\"Authorization\":{}}}\n", json(&format!("Bearer {t}"))).as_bytes());
+            // (#829) the role's yaml asks scopes this pair has not: asked now, as the cell starts, not at its first failed call
+            let m = scopes(name).map(|sc| short(name, &sc)).unwrap_or_default();
+            if !m.is_empty() {
+                asking(name);
+                say(&format!("{name} 少了 {}：已送出請求，站長在 Nook 按同意後重連（/mcp）就有", m.join(", ")));
+            }
             0
         }
         Ok(None) => {
-            let busy = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(mkdir().unwrap_or_else(|_| dir()).join(format!("{name}.asking"))).map(|f| f.try_lock().is_err()).unwrap_or(true);
-            if !busy {
-                let me = std::env::current_exe().map(|x| x.into_os_string()).unwrap_or_else(|_| "kit".into());
-                let _ = Command::new(me).args(["link", name, "--asking"]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn();
-            }
+            asking(name);
             say(&format!("{name} 還沒連結：已送出請求，到 Nook 按同意後重連（/mcp）"));
             1
         }

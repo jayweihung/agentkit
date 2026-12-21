@@ -190,7 +190,7 @@ fn link_site(d: PathBuf, pend: PathBuf, log: std::sync::Arc<std::sync::Mutex<Vec
                     } else if polls == 4 {
                         r#"{"error":"authorization_pending"}"#.into()
                     } else {
-                        r#"{"access_token":"a1","refresh_token":"r1","expires_in":30}"#.into()
+                        r#"{"access_token":"a1","refresh_token":"r1","expires_in":30,"scope":"knowledge:read classroom:read"}"#.into()
                     }
                 }
                 "/api/v1/auth/links/refresh" if field("refresh_token") == "r1" => r#"{"access_token":"a2","refresh_token":"r2","expires_in":30}"#.to_string(),
@@ -651,6 +651,42 @@ chmod +x "$3/bin/python"
         "kit link: the same name asked twice at once: one link asked, the second waits and finds it kept",
         n1 - n0 == 1 && two.has("lk2 連上了") && two.has("lk2 已經連上了") && t.read(&ld.join("lk2.json")).contains("access_token"),
         &[&two, &(n1 - n0).to_string()],
+    );
+    // (#829) the pair kept has fewer scopes than the yaml asks (the role's link grew: 12/21 editor-fin had no knowledge:write):
+    // header still gives it, and asks a new link in the background at once, its question for jay hung with the site's page
+    // one tap away; the new pair (its scope kept) replaces the old, the question taken back; kit link then finds it whole
+    let (lk2, pend) = (ld.join("lk2.json"), mh.join(".config/agentkit/notes/pending"));
+    t.w(&lk2, r#"{"access_token":"old","refresh_token":"rold","expires_at":9999999999,"scope":"knowledge:read"}"#);
+    let n0 = log.lock().unwrap().iter().filter(|x| x.starts_with("POST /api/v1/auth/links ")).count();
+    let h = t.kit2(&["link", "header", "lk2"]);
+    let lq = || std::fs::read_dir(&pend).into_iter().flatten().flatten().find(|e| e.file_name().to_string_lossy().starts_with("link-ok-lk2"));
+    let mut q = String::new();
+    for _ in 0..100 {
+        if let Some(e) = lq() {
+            q = std::fs::read_to_string(e.path()).unwrap_or_default();
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    for _ in 0..150 {
+        if t.read(&lk2).contains("classroom:read") && lq().is_none() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    let (tj3, n1) = (t.read(&lk2), log.lock().unwrap().iter().filter(|x| x.starts_with("POST /api/v1/auth/links ")).count());
+    let again = t.kit(&["link", "lk2"]);
+    t.check(
+        "kit link header: the kept pair lacks a scope the yaml asks: still given, a new link asked in the background, jay's question hung with the site's /links/ID, the new pair (its scope) kept, the question taken back (#829)",
+        h.rc == 0
+            && h.out.trim() == r#"{"Authorization":"Bearer old"}"#
+            && h.err.contains("少了 classroom:read")
+            && q.contains("lk2 要連結") && q.contains(&format!("http://127.0.0.1:{lp}/links/l9"))
+            && tj3.contains("\"access_token\":\"a1\"") && tj3.contains("\"scope\":\"knowledge:read classroom:read\"")
+            && lq().is_none()
+            && n1 - n0 == 1
+            && again.has("lk2 已經連上了"),
+        &[&h.out, &h.err, &q, &tj3, &(n1 - n0).to_string(), &again],
     );
     let o = t.kit(&["link", "bad/name"]);
     t.check("kit link: a name not letters, digits, - or _: the usage, exit 2", o.rc == 2, &[&o]);
