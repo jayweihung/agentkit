@@ -74,6 +74,8 @@ struct Res {
     before: B,
     want: B,
 }
+/// (#822) a machine that builds kit-rs itself, without Rust
+const NO_CARGO: &str = "這台自己編 kit-rs，可是找不到 cargo（先裝 Rust：docs/company.md 第 1 節）";
 static RES: std::sync::Mutex<Option<Res>> = std::sync::Mutex::new(None);
 fn res_want(w: &[u8]) {
     if let Ok(mut g) = RES.lock() {
@@ -343,6 +345,61 @@ impl Up {
         })
     }
 
+    /// (#822) kit's folder has kit-rs.build: this machine builds kit-rs itself (written by the company's install steps)
+    fn builds(&self) -> bool {
+        bp(&crate::sh::join(&self.lib, b"kit-rs.build")).is_file()
+    }
+    /// (#822) C1's kit-rs built from the clone's source into T: git archive C1 rs into kit's cache, cargo build --release
+    /// --locked there with KIT_COMMIT=C1 (its target kept, so the next build does only what changed); T says C1 or Err
+    fn build(&self, c1: &[u8], t: &[u8]) -> Result<(), B> {
+        let j = crate::sh::join;
+        let repo = read(&cat(&[&self.lib, b"/.repo"])).map(|v| v.trim_ascii().to_vec()).unwrap_or_default();
+        if repo.is_empty() {
+            return Err("kit 的資料夾沒記它的 clone（.repo），編不了 kit-rs".as_bytes().to_vec());
+        }
+        let cache = if cfg!(windows) {
+            env("LOCALAPPDATA")
+        } else if env("XDG_CACHE_HOME").is_empty() {
+            j(&env("HOME"), b".cache")
+        } else {
+            env("XDG_CACHE_HOME")
+        };
+        let base = bp(&j(&cache, b"agentkit/kit-rs-build"));
+        let (src, tgt) = (base.join("src"), base.join("target"));
+        let _ = std::fs::remove_dir_all(&src);
+        if let Err(e) = std::fs::create_dir_all(&src) {
+            return Err(cat(&["建不了 ".as_bytes(), src.as_os_str().as_encoded_bytes(), "（".as_bytes(), e.to_string().as_bytes(), "）".as_bytes()]));
+        }
+        say(&cat(&["kit：這台自己編 kit-rs（".as_bytes(), cut12(c1), "；第一次要幾分鐘）".as_bytes()]));
+        let got = Command::new("git").arg("-C").arg(bp(&repo)).args(["-c", "core.autocrlf=false", "archive", "--format=tar"]).arg(bp(c1)).arg("rs").stdout(Stdio::piped()).stderr(Stdio::null()).spawn().is_ok_and(|mut g| {
+            let x = g.stdout.take().is_some_and(|o| Command::new("tar").args(["-x", "-f", "-", "-C"]).arg(&src).stdin(o).status().is_ok_and(|s| s.success()));
+            g.wait().is_ok_and(|s| s.success()) && x
+        });
+        if !got {
+            return Err(cat(&["從 ".as_bytes(), &repo, " 取不出 ".as_bytes(), cut12(c1), " 的原始碼".as_bytes()]));
+        }
+        let mut c = Command::new("cargo");
+        c.args(["build", "--release", "--locked"]).current_dir(src.join("rs")).env("KIT_COMMIT", bp(c1)).env("CARGO_TARGET_DIR", &tgt).stdin(Stdio::null()).stdout(Stdio::null());
+        if !env("QUIET").is_empty() {
+            c.arg("--quiet");
+        }
+        match c.status() {
+            Err(_) => return Err(NO_CARGO.as_bytes().to_vec()),
+            Ok(s) if !s.success() => return Err(format!("cargo build 沒成功（結束碼 {}，上面是它說的）", s.code().map_or("?".into(), |c| c.to_string())).into_bytes()),
+            Ok(_) => {}
+        }
+        let _ = std::fs::remove_dir_all(&src);
+        if let Err(e) = std::fs::copy(tgt.join("release").join(if cfg!(windows) { "kit-rs.exe" } else { "kit-rs" }), bp(t)) {
+            return Err(cat(&["編好的 kit-rs 拿不到（".as_bytes(), e.to_string().as_bytes(), "）".as_bytes()]));
+        }
+        crate::os::chmod(&bp(t), 0o755);
+        match Command::new(bp(t)).arg("--commit").stdin(Stdio::null()).output() {
+            Ok(o) if o.stdout.trim_ascii_end() == c1 => Ok(()),
+            Ok(o) => Err(cat(&["編好的 kit-rs 說它是 ".as_bytes(), cut12(o.stdout.trim_ascii_end()), "，不是 ".as_bytes(), cut12(c1)])),
+            Err(e) => Err(cat(&["編好的 kit-rs 跑不起來（".as_bytes(), e.to_string().as_bytes(), "）".as_bytes()])),
+        }
+    }
+
     /// rs_place COMMIT [check]: Ok when placed (or could be); check: nothing placed, taken away or said, Err(why) when not
     fn place(&self, c1: &[u8], check: bool) -> Result<(), B> {
         let j = crate::sh::join;
@@ -360,6 +417,16 @@ impl Up {
                 crate::items::State::from_conf(&crate::Kit::from_env().conf).set(b"rs", b"why", None); // (a why from a try before: gone)
             }
             return Ok(()); // (placed by an earlier self-update)
+        }
+        // (#822) a machine that builds kit-rs itself (the company takes in no built executables; kit's folder has kit-rs.build):
+        // ~/src/kit-rs.git never read; C1's kit-rs built here from the clone's source, then put in as one of CI's is
+        if self.builds() {
+            if check {
+                // (built once, when it is put in; here only whether it can be)
+                return if run(b"cargo", &[b"--version"], false).0 { Ok(()) } else { Err(NO_CARGO.as_bytes().to_vec()) };
+            }
+            let why = self.build(c1, &t).err().unwrap_or_default();
+            return self.put(c1, check, &t, &kr, why, cat(&["kit：kit-rs 放好了（這台從原始碼編的，".as_bytes(), cut12(c1), "）".as_bytes()]));
         }
         // a clone of CI's (e.g. root's, of jay's): its kit-rs branch fetched first; with approvals only (the signed sha256 decides)
         if !cfg!(windows) && self.approvals && run(b"git", &[&gd, b"remote", b"get-url", b"origin"], false).0 {
@@ -467,6 +534,12 @@ impl Up {
                 why = cat(&[&f, " 在這台跑不起來（".as_bytes(), &e, "）".as_bytes()]);
             }
         }
+        self.put(c1, check, &t, &kr, why, cat(&["kit：kit-rs 放好了（".as_bytes(), &f, "，sha256 對過".as_bytes(), rec, "）".as_bytes()]))
+    }
+
+    /// T (checked, WHY empty) put in as KR, DONE said; else WHY said and kept, T gone. check: T gone, nothing else
+    fn put(&self, c1: &[u8], check: bool, t: &[u8], kr: &[u8], mut why: B, done: B) -> Result<(), B> {
+        let j = crate::sh::join;
         if check {
             let _ = std::fs::remove_file(bp(&t));
             return if why.is_empty() { Ok(()) } else { Err(why) };
@@ -498,7 +571,7 @@ impl Up {
                 let _ = std::fs::rename(bp(&t), bp(&kr));
             }
             st.set(b"rs", b"why", None);
-            say(&cat(&["kit：kit-rs 放好了（".as_bytes(), &f, "，sha256 對過".as_bytes(), rec, "）".as_bytes()]));
+            say(&done);
             Ok(())
         } else {
             let _ = std::fs::remove_file(bp(&t)); // (the kit-rs there kept: an older kit-rs still runs, none does not)
@@ -506,7 +579,14 @@ impl Up {
             let repo = read(&cat(&[&self.lib, b"/.repo"])).map(|v| v.trim_ascii().to_vec()).unwrap_or_default();
             let win_fix = cat(&["）：kit 沒有它不能用，跑  powershell -NoProfile -ExecutionPolicy Bypass -File \"".as_bytes(), &crate::sh::join(&self.lib, b"install.ps1"), b"\" -Repo \"", &repo, b"\" -Rev ", c1, "  裝回來".as_bytes()]);
             st.set(b"rs", b"why", Some(&why));
-            say(&cat(&["kit：沒放 kit-rs（".as_bytes(), &why, if cfg!(windows) { &win_fix[..] } else { "）：kit 沒有它不能用，到 clone 裡跑 sh unix/install.sh 看怎麼裝回來".as_bytes() }]));
+            let fix: &[u8] = if self.builds() {
+                "）：kit 沒有它不能用，照上面說的修好後再 kit self-update".as_bytes()
+            } else if cfg!(windows) {
+                &win_fix
+            } else {
+                "）：kit 沒有它不能用，到 clone 裡跑 sh unix/install.sh 看怎麼裝回來".as_bytes()
+            };
+            say(&cat(&["kit：沒放 kit-rs（".as_bytes(), &why, fix]));
             Err(why)
         }
     }

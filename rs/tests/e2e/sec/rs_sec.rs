@@ -1139,6 +1139,54 @@ pub fn run(t: &mut Ctx) {
         crc > 128 && no != 0 && out.ends_with(&format!("kit: kit-rs 做 self-update 時當掉了。換新版：{how}")) && v1 == v0 && rds(x.kl.join("VERSION")) == "0.1.1\n" && kc == x.k2,
         &[&crc.to_string(), &out, &v1, &kc],
     );
+    // (#822) a machine that builds kit-rs itself (kit's folder has kit-rs.build; ~/src/kit-rs.git has none): kit self-update
+    // builds the newer commit's kit-rs from the clone's rs/ (cargo build --release --locked, KIT_COMMIT) and puts it in; no
+    // cargo there: kit not updated; cargo failing: kit as it was. A cargo of the test's: it writes a kit-rs saying KIT_COMMIT
+    let fc = td.join("fakecargo");
+    let built = |x: &mut Sec, t: &Ctx, cargo: &str| -> (i32, String, String, String, String) {
+        x.reset();
+        x.base(t);
+        let wa = x.p.join("w/agentkit");
+        w(wa.join("rs/Cargo.toml"), "[package]\nname = \"kit-rs\"\n");
+        x.git(t, &wa, &["add", "rs"]);
+        newer_nokrs(x, t);
+        // (kit as built here before: a whole kit, its kit-rs saying the commit installed)
+        w(x.kl.join("kit-rs"), format!("#!/bin/sh\necho {}\n", x.k1));
+        chmod(x.kl.join("kit-rs"), 0o755);
+        w(x.kl.join("kit-rs.build"), "");
+        rm_rf(&fc);
+        mkdir(&fc);
+        w(fc.join("cargo"), cargo);
+        chmod(fc.join("cargo"), 0o755);
+        let mut c = x.c(t, &x.wr);
+        c.arg("self-update").env("KIT_TEST", "1").current_dir(&x.p).env("HOME", &x.h).env("AGENTKIT_CONFIG", &x.c).env("AGENTKIT_SOURCES", x.h.join("agentkit"));
+        c.env_remove("XDG_CACHE_HOME").env("PATH", path_with(t, &[&fc, &x.sk])).env("CARGO_LOG", fc.join("log"));
+        let r = run_in(c, &td.join(".o"));
+        let mut kc = x.c(t, x.kl.join("kit-rs"));
+        kc.arg("--commit");
+        (r.rc, String::from_utf8_lossy(&[r.out, r.err].concat()).into_owned(), rds(x.kl.join("VERSION")), capture(kc), rds(fc.join("log")))
+    };
+    let ok_cargo = "#!/bin/sh\n[ \"$1\" = --version ] && { echo cargo 1; exit 0; }\n[ -f Cargo.toml ] || exit 3\necho \"$* $KIT_COMMIT\" >>\"$CARGO_LOG\"\nmkdir -p \"$CARGO_TARGET_DIR/release\"\nprintf '#!/bin/sh\\necho %s\\n' \"$KIT_COMMIT\" >\"$CARGO_TARGET_DIR/release/kit-rs\"\nchmod +x \"$CARGO_TARGET_DIR/release/kit-rs\"\n";
+    let (rc, out, v, kc, log) = built(&mut x, t, ok_cargo);
+    let k2 = x.k2.clone();
+    t.check(
+        "kit self-update, a machine that builds kit-rs itself (#822): the newer commit's kit-rs built from the clone's rs/ (cargo build --release --locked, KIT_COMMIT) and put in, ~/src/kit-rs.git not needed",
+        rc == 0 && v == "0.1.1\n" && kc == k2 && log == format!("build --release --locked {k2}\n") && out.contains(&format!("kit：kit-rs 放好了（這台從原始碼編的，{}）", &k2[..12])) && !x.h.join(".cache/agentkit/kit-rs-build/src").exists(),
+        &[&rc.to_string(), &out, &v, &kc, &log],
+    );
+    let (rc, out, v, kc, _) = built(&mut x, t, "#!/bin/sh\nexit 1\n");
+    let k1 = x.k1.clone();
+    t.check(
+        "kit self-update, builds kit-rs itself, no cargo that runs: said, kit not updated",
+        rc == 1 && v == "0.1.0\n" && kc == k1 && out.contains("這台自己編 kit-rs，可是找不到 cargo"),
+        &[&rc.to_string(), &out, &v, &kc],
+    );
+    let (rc, out, v, kc, _) = built(&mut x, t, "#!/bin/sh\n[ \"$1\" = --version ] && exit 0\necho 'error: could not compile' >&2\nexit 101\n");
+    t.check(
+        "kit self-update, builds kit-rs itself, cargo build failing: what cargo said shown, why said, kit and its kit-rs as they were",
+        rc == 1 && v == "0.1.0\n" && kc == k1 && out.contains("error: could not compile") && out.contains("cargo build 沒成功（結束碼 101"),
+        &[&rc.to_string(), &out, &v, &kc],
+    );
 
     // ---------- kit status --json with approvals (rs/src/status.rs): the signed list here already, its serial, the approved
     // commits next to the ones in use, what waits for the signer ----------

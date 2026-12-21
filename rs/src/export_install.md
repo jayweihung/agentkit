@@ -22,7 +22,7 @@ kit 本體是一個執行檔 kit-rs（原始碼在 `rs/`）。公司不用別人
 
     cd rs && cargo build --release --locked
     d=${AGENTKIT_HOME:-$HOME/.local/share/agentkit}; mkdir -p "$d"
-    cp target/release/kit-rs "$d/kit-rs.new" && mv -f "$d/kit-rs.new" "$d/kit-rs"
+    cp target/release/kit-rs "$d/kit-rs.new" && mv -f "$d/kit-rs.new" "$d/kit-rs" && : > "$d/kit-rs.build"
     cd .. && sh unix/install.sh
 
 開新的終端機後就能打 `kit`。安裝時印「kit-rs 用這裡已有的這一版（例如自己編的）」是對的：用的就是剛剛編的那支。
@@ -33,4 +33,4 @@ kit 本體是一個執行檔 kit-rs（原始碼在 `rs/`）。公司不用別人
     kit help
 
 每個指令的用法看 README.md，各版改了什麼看 docs/changes.md。
-更新：`git pull` 之後，上面這段再做一次，再 `kit sync`（不要用 `kit self-update`：它要拿編好的 kit-rs，公司沒有）。
+更新：`kit self-update`，再 `kit sync`。它拿公司 repo 的新版、用 cargo 從原始碼編那一版的 kit-rs 再換上（`kit-rs.build` 是上面那段寫的，告訴 kit 這台自己編）；編不起來 kit 維持原本的版本。kit 壞到不能用時：`git pull`，上面這段再做一次，再 `kit sync`。

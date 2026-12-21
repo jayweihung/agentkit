@@ -137,5 +137,5 @@ case ":$PATH:" in
         ;;
 esac
 
-if [ -n "$RS" ]; then say "kit-rs 也放好了（sha256 對過${rec}）"; elif [ -n "${why:-}" ]; then say "kit-rs 用這裡已有的這一版（例如自己編的），kit 可以用；~/src/kit-rs.git 沒有可放的：${why}"; fi
+if [ -n "$RS" ]; then say "kit-rs 也放好了（sha256 對過${rec}）"; elif [ -n "${why:-}" ]; then say "kit-rs 用這裡已有的這一版（例如自己編的），kit 可以用"; fi
 say "kit $(cat "$DEST/VERSION") 裝好了。下一步：kit init <團隊來源的網址>"

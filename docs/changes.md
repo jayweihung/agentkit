@@ -5,6 +5,7 @@
 **每台跑 agent 的電腦或主機都要更新**（例如連到的 Linux），不然那台的 agent 用不到新功能。
 
 ## 下一版
+- **自己從原始碼編 kit-rs 的機器（例如公司）也能 `kit self-update` 了（#822）**：kit 已經是 Rust 的執行檔，以前 `kit self-update` 只會拿 CI 編好放在 `~/src/kit-rs.git` 的 kit-rs，公司沒有，只能 `git pull` 再手動編、放、裝一次。現在 kit 的資料夾有 `kit-rs.build`（照 docs/company.md 第 1 節裝的會寫下），`kit self-update` 就從 clone 取要裝的那一版、用 `cargo build --release --locked` 編 kit-rs（暫存在 `~/.cache/agentkit/kit-rs-build`，Windows 是 `%LOCALAPPDATA%\agentkit\kit-rs-build`，之後只編改到的），核過它說的是那一版才換上；沒有 cargo 就不更新，編譯失敗 kit 維持原本的版本。安裝時用了已經在那裡的 kit-rs，也不再多說 `~/src/kit-rs.git` 沒有。更新後要做：這一版以前照第 1 節裝的，再照第 1 節做一次（會寫下 `kit-rs.build`），之後就用 `kit self-update`。
 - **`kit pending add --no-task` 掛的題不再記到這格手上的卡（#492）**：kit 自己掛的題（例如 `kit link` 的「允許新機器登記」）帶 `--no-task`，卻還是記到當時那格接的卡；那張卡一收，題也跟著收掉，站長的手機上就看不到了。現在帶 `--no-task` 的題不記到任何卡，收卡不會帶走它；沒帶的照舊記到手上的卡。
 - **自動重開時 `/exit` 關得慢，不再馬上開一張沒人要做的卡（#859）**：Windows 上的 Claude 有時要 30 秒以上才關，kit 先記成失敗、在卡上叫人去接回，可是一秒後補接回就把它接回來了，卡留給沒人看的那台。現在這種情況先交給補接回；3 分鐘後原本的程式還是沒關，才開一次卡。
 - **巡邏不再把早就關掉的格當成還在跑（#858）**：格的資料夾被刪了，巡邏會把資料夾建回來、在卡上說那格要重開。它只看格紀錄的程序號碼還在不在；Windows 很快會把號碼給別的程式用，所以一個幾小時前就關掉的格也被當成還在跑，建回一個空資料夾、開一張沒人能做的卡。現在跟 `kit tab list` 一樣，Windows 上也比對程序的開始時間；自動重開換了程序時，格紀錄的開始時間也跟著換（以前留著舊的，換過的格在 Windows 上會被當成沒在跑）。

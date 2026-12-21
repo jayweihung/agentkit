@@ -35,15 +35,17 @@
     Get-ChildItem $lib -Filter 'kit-rs.old*.exe' | Remove-Item -Force -ErrorAction SilentlyContinue
     if (Test-Path "$lib\kit-rs.exe") { Rename-Item "$lib\kit-rs.exe" "kit-rs.old.$(Get-Random).exe" }
     Copy-Item target\release\kit-rs.exe "$lib\kit-rs.exe"
+    New-Item -Force "$lib\kit-rs.build" | Out-Null
     Set-Location ..
     powershell -NoProfile -ExecutionPolicy Bypass -File windows\install.ps1
 
 kit-rs 會記住它是從哪個 commit 編的，kit 只跑跟自己同一個 commit 的 kit-rs：所以一定是 clone 現在的版本編、編完馬上裝，中間不要 `git pull`。
 正在用的 kit-rs.exe 不能覆蓋，所以先改名放旁邊（Windows 准許改名執行中的檔），下次再刪。
+`kit-rs.build` 告訴 kit「這台自己編 kit-rs」：之後 `kit self-update` 會自己從原始碼編新版（見「更新」）。
 
-Linux（例如連到的公司 Linux）：在 clone 裡 `cd rs && cargo build --release --locked && d=${AGENTKIT_HOME:-$HOME/.local/share/agentkit} && mkdir -p "$d" && cp target/release/kit-rs "$d/kit-rs.new" && mv -f "$d/kit-rs.new" "$d/kit-rs" && cd .. && sh unix/install.sh`（先複製成 `.new` 再換名：正在跑的 kit-rs 不能直接覆蓋）。
+Linux（例如連到的公司 Linux）：在 clone 裡 `cd rs && cargo build --release --locked && d=${AGENTKIT_HOME:-$HOME/.local/share/agentkit} && mkdir -p "$d" && cp target/release/kit-rs "$d/kit-rs.new" && mv -f "$d/kit-rs.new" "$d/kit-rs" && : > "$d/kit-rs.build" && cd .. && sh unix/install.sh`（先複製成 `.new` 再換名：正在跑的 kit-rs 不能直接覆蓋）。
 
-裝的時候印「kit-rs 用這裡已有的這一版（例如自己編的）」是對的：公司沒有 CI 放的 `~/src/kit-rs.git`，用的就是剛剛編的那支。
+裝的時候印「kit-rs 用這裡已有的這一版（例如自己編的）」是對的：用的就是剛剛編的那支。
 
 不用管理員權限。**開一個新的終端機**，打 `kit --version` 有出現版本就好了。
 已經開著的終端機程式要**整個關掉重開**，不然它裡面的分頁找不到 `kit`。
@@ -116,7 +118,9 @@ kit 沒有畫面，這份說明都用指令做。終端機程式裡的 kit 面�
 
 ## 更新
 
-公司沒有編好的 kit-rs，`kit self-update` 放不上新版的 kit-rs，會停下來說找不到。改成：在公司 agentkit 的 clone 裡 `git pull`，再貼一次第 1 節那一段（編、放、裝），最後 `kit sync`。
+打 `kit self-update`，再 `kit sync`。照第 1 節裝的（有 `kit-rs.build`），`kit self-update` 會拿公司 agentkit repo 的新版，用 cargo 從那一版的原始碼編 kit-rs（第一次幾分鐘，之後只編改到的），編好、核過它是那一版才換上；編不起來（例如沒有 cargo、編譯失敗）就說原因，kit 維持原本的版本。編的暫存放在 `~/.cache/agentkit/kit-rs-build`（Windows：`%LOCALAPPDATA%\agentkit\kit-rs-build`），可以刪，下次會重編。
+
+`kit self-update` 也不行時（例如 kit 壞到跑不起來）：在公司 agentkit 的 clone 裡 `git pull`，再貼一次第 1 節那一段（編、放、裝），最後 `kit sync`。
 
 每一版改了什麼、更新後要做什麼，看 [changes.md](changes.md)。更新後把終端機程式整個關掉重開。每台跑 agent 的電腦或主機（例如連到的公司 Linux）都要更新。
 
@@ -134,7 +138,7 @@ kit 沒有畫面，這份說明都用指令做。終端機程式裡的 kit 面�
    有不該帶進公司的字或非文字檔時，它會失敗、不留下資料夾：照訊息處理後再跑。
 3. 在公司 agentkit repo 的 clone 裡，**先刪掉所有追蹤的檔**（`git rm -r -q .`），再把輸出資料夾的內容整個複製進來：原始 repo 拿掉的檔才不會留在公司這邊。
 4. `git add -A`，commit 訊息照 export-self 最後印的寫（`kit <版本>+gitea.<N>`），照公司的規定推上去（要審就開 PR）。
-5. 團隊來源的 `kit.yaml` 的 `kit_version` 改成這一版：還沒更新的人在 `kit sync`、`kit list` 時會被提醒更新（提醒寫的是 `kit self-update`，公司照上面「更新」那段做）。
+5. 團隊來源的 `kit.yaml` 的 `kit_version` 改成這一版：還沒更新的人在 `kit sync`、`kit list` 時會被提醒更新。
 6. 看 changes.md 從上次帶進來的版本到這版之間，有沒有「更新後要做」的事，轉告大家。
 
 kit 壞到跑不起來的人，一樣在自己的 clone 裡 `git pull`，再貼一次第 1 節那一段。

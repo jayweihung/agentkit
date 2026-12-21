@@ -279,8 +279,8 @@ pub fn run(t: &mut Ctx) {
     let o = ins(&*t, &["--rev", &kc]);
     let hint = format!("~/src/kit-rs.git 沒有這一版（{}）的；它有的那一版這樣裝：sh unix/install.sh --rev {ones}", &kc[..12.min(kc.len())]);
     t.check(
-        "install.sh: no kit-rs of this commit to place, the one there is of it: kit installed, that one kept, why said",
-        o.rc == 0 && s256(&krs_rs) == b0 && o.has(&format!("kit-rs 用這裡已有的這一版（例如自己編的），kit 可以用；~/src/kit-rs.git 沒有可放的：{hint}")),
+        "install.sh: no kit-rs of this commit to place, the one there is of it: kit installed, that one kept and said used, nothing said of ~/src/kit-rs.git (#822: a machine that builds its own has none)",
+        o.rc == 0 && s256(&krs_rs) == b0 && o.has("kit-rs 用這裡已有的這一版（例如自己編的），kit 可以用") && !o.has("kit-rs.git"),
         &[&o],
     );
     let keep = t.read(&krs_rs);
