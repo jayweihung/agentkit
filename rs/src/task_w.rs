@@ -1425,7 +1425,9 @@ impl<'a> Run<'a> {
             }
         }
         // (jay 12/10) a question for jay names its card: --task N, or the card this tab took; none: --no-task "why"
-        let tn = if !tk.is_empty() { n(n10(&tk)) } else { self.tab_card() };
+        // (#492 action 458) --no-task: no card, not the one this tab took (12/21 kit link's own question rode on t6q5's #859
+        // and went with it when that card was closed)
+        let tn = if !tk.is_empty() { n(n10(&tk)) } else if !nt.is_empty() { B::new() } else { self.tab_card() };
         // (#492 action 55) one from another machine's cell too (KIT_TAB machine/cell over hc exec): root's kill-hc-orphan had none, so
         // nothing took it off once its processes were gone
         if nt.is_empty() && (!env("HC_TERMINAL_ID").is_empty() || far_tab(&env("KIT_TAB"))) && tn.is_empty() {

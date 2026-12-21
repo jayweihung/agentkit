@@ -260,6 +260,25 @@ pub fn run(t: &mut Ctx) {
         a1.is_empty() && block(&a2, ASK) && a3.is_empty() && a4.is_empty() && a5.is_empty(),
         &[&a1, &a2, &a3, &a4, &a5],
     );
+    // ---------- --no-task: not put on the card this tab took (#492 action 458) ----------
+    // 12/21: kit link's own question (--no-task) was asked from a cell that had taken #859; closing #859 took it too.
+    let c2 = json(t.kit_out(&["task", "new", "這格接的卡", "--json"]).text(), "id");
+    t.w(&kc.join("tabs/t9/tab.tsv"), &format!("task\t{c2}\n"));
+    t.env("HC_TERMINAL_ID", "t9");
+    t.kit(&["pending", "add", "--no-task", "kit 自己的事", "要你按：允許新機器登記", "--id", "nt1", "--keep", "--choice", "好"]);
+    t.kit(&["pending", "add", "要你同意：這張卡的事", "--id", "nt2", "--keep", "--choice", "好"]);
+    t.unenv("HC_TERMINAL_ID");
+    let sj = t.kit_out(&["task", "show", &c2, "--json"]).text().to_string();
+    let pf = inp.to_string_lossy().into_owned();
+    let dn = t.kit(&["task", "done", &c2, "沒有", "--proof", &pf, "--met"]);
+    let left = t.kit_out(&["pending", "--json"]).text().to_string();
+    t.check(
+        "pending add --no-task from a tab that took a card: not on that card (closing it leaves the question); without --no-task: on it",
+        !sj.contains("\"nt1\"") && sj.contains("\"nt2\"") && left.contains("\"nt1\"") && !left.contains("\"nt2\""),
+        &[&sj, &dn, &left],
+    );
+    t.kit(&["pending", "done", "nt1"]);
+    t.w(&kc.join("tabs/t9/tab.tsv"), "agent\tops\n");
     // ---------- a question asking for a word (回『可以』) has that word as a button (#253) ----------
     // jay 12/9: 「…回『可以』就做」 showed 做好了／你自己決定, not 可以.
     t.kit(&["pending", "add", "--no-task", "t", "要你同意：重開網站，回『可以』就做", "--id", "rw1", "--keep", "--step", "看說明頁"]);
