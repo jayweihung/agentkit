@@ -610,6 +610,22 @@ impl Ctx {
         self.run("ssh-keygen", &["-Y", "sign", "-q", "-f", &key.to_string_lossy(), "-n", "agentkit", &d.join("approved.txt").to_string_lossy()]).rc == 0
             && d.join("approved.txt.sig").exists()
     }
+    /// (#825) sign_src's folder (approved.txt and its .sig) and kit's config folder
+    pub fn sign_dirs(&self) -> (PathBuf, PathBuf) {
+        let conf = self.env.get(OsStr::new("AGENTKIT_CONFIG")).map(PathBuf::from).unwrap_or_else(|| self.home.join(".config/agentkit"));
+        (self.dir.join("signsrc"), conf)
+    }
+    /// (#825) an allowed_signers file for machine.yaml's signers: sign_src's key, or (OTHER) a key that signed nothing
+    pub fn signers_file(&self, other: bool) -> PathBuf {
+        let (d, _) = self.sign_dirs();
+        let key = if other { d.join("other") } else { d.join("key") };
+        if !key.exists() {
+            self.run("ssh-keygen", &["-q", "-t", "ed25519", "-N", "", "-C", "other", "-f", &key.to_string_lossy()]);
+        }
+        let f = d.join(if other { "signers-other" } else { "signers" });
+        self.w(&f, format!("approver namespaces=\"agentkit\" {}", self.read(&key.with_extension("pub"))));
+        f
+    }
     /// PROG ARGS in the section's environment and folder (2>&1)
     pub fn run(&self, prog: &str, args: &[&str]) -> Out {
         let mut c = self.cmd(Path::new(prog));

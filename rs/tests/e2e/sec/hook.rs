@@ -256,6 +256,31 @@ pub fn run(t: &mut Ctx) {
         &[&o],
     );
     let _ = std::fs::remove_dir_all(&tmp);
+    // (#825, t10v) a machine that only checks the signed list (machine.yaml approvals: + signers:, or self_update_approvals: +
+    // self_update_signers: as home has): the list from there, kit approve's (state.tsv sign) not there to fall back on
+    if signed {
+        let (sd, conf) = t.sign_dirs();
+        let (m, st) = (conf.join("machine.yaml"), conf.join("state.tsv"));
+        let (m0, st0) = (t.read(&m), t.read(&st));
+        t.w(&st, st0.lines().filter(|l| !l.starts_with("sign\t")).map(|l| format!("{l}\n")).collect::<String>());
+        let (good, other) = (t.signers_file(false), t.signers_file(true));
+        for (k, sg) in [("self_update_approvals", "self_update_signers"), ("approvals", "signers")] {
+            t.w(&m, format!("{m0}{k}: {}\n{sg}: {}\n", sd.display(), other.display()));
+            let o1 = t.kit(&["run", "gerrit"]);
+            t.w(&m, format!("{m0}{k}: {}\n{sg}: {}\n", sd.display(), good.display()));
+            let o2 = t.kit(&["run", "gerrit"]);
+            let l = lines(&o2);
+            t.check(
+                &format!("tools.allow with machine.yaml {k}: signed by a key {sg} does not have: refused; by its key: both names allowed"),
+                o1.rc != 0 && o1.has("沒有簽過的核准") && !o1.has("--allowedTools")
+                    && o2.rc == 0 && l.contains(&"--allowedTools=mcp__gerrit__get_change") && l.contains(&"--allowedTools=mcp__gerrit__list_changes"),
+                &[&o1, &o2],
+            );
+            let _ = std::fs::remove_dir_all(tmp_of(&o2));
+        }
+        t.w(&m, m0);
+        t.w(&st, st0);
+    }
     // a built-in, a wildcard, a prefix, another server, a name tools.deny has, a server with no tool: refused by run and check
     for (bad, why) in [
         ("Bash", "不收內建工具"),

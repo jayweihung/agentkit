@@ -325,10 +325,19 @@ pub(crate) fn signed_sha(ck: &Ck, st: &State, d: &[u8]) -> Option<B> {
     }
     if !appr.is_empty() {
         let sg = q.yget(&m, b"signers").join(&b'\n');
-        crate::sync_src::approved_for(appr, sg, &name)
-    } else {
-        signed_here(st, &name)
+        return crate::sync_src::approved_for(appr, sg, &name);
     }
+    // (#825) a machine that holds only kit itself to signed versions (self_update_approvals=, as home): the same signed
+    // list gives the source's commit; its sources still sync as they are. A line there kit cannot read: nothing signed
+    let su = q.yget(&m, b"self_update_approvals").join(&b'\n');
+    if su.is_empty() && crate::sync_files::key_broken(&m, b"self_update_approvals") {
+        return None;
+    }
+    if !su.is_empty() {
+        let sg = q.yget(&m, b"self_update_signers").join(&b'\n');
+        return crate::sync_src::approved_for(su, sg, &name);
+    }
+    signed_here(st, &name)
 }
 /// plugin_signed's half with no approvals=: kit approve's list and key here, the list signed by that key; the commit for NAME
 fn signed_here(st: &State, name: &[u8]) -> Option<B> {
