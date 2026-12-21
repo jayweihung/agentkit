@@ -180,6 +180,8 @@ fn link_site(d: PathBuf, pend: PathBuf, log: std::sync::Arc<std::sync::Mutex<Vec
                 "/api/v1/auth/links/token" => {
                     polls += 1;
                     if polls == 1 {
+                        continue; // (#825) the first poll gets no answer at all: kit waits on, it does not give up
+                    } else if polls == 2 {
                         r#"{"error":"authorization_pending"}"#.into()
                     } else {
                         r#"{"access_token":"a1","refresh_token":"r1","expires_in":30}"#.into()
@@ -582,7 +584,7 @@ chmod +x "$3/bin/python"
             && calls.find("POST /api/v1/auth/links ok").is_some_and(|i| calls.find("GET /api/v1/auth/machines/r9").is_some_and(|j| i < j))
             && !ld.join(format!("127.0.0.1_{lp}.reg")).exists()
             && t.read(&ld.join(format!("127.0.0.1_{lp}.id"))).trim() == "m9"
-            && calls.matches("POST /api/v1/auth/links/token ok").count() == 2,
+            && calls.matches("POST /api/v1/auth/links/token ok").count() == 3,
         &[&lo, &calls, &tj],
     );
     #[cfg(unix)]

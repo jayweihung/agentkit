@@ -182,19 +182,32 @@ fn call(site: &str, path: &str, body: Option<&str>, id: Option<&str>) -> Result<
     Ok((code.trim().parse().unwrap_or(0), d))
 }
 
-/// poll SITE PATH (signed as ID, BODY) every interval until it is no longer pending: the last answer
+/// poll SITE PATH (signed as ID, BODY) every interval until it is no longer pending: the last answer. A call that fails
+/// (curl timed out, the site's proxy answered 5xx or not JSON) counts as still pending: the request at the site stays good,
+/// and giving up would leave jay's yes with no one to take its token (#825)
 fn poll(site: &str, path: &str, body: Option<&str>, id: &str, mut every: i64) -> Result<crate::json::Doc, String> {
     let end = now() + WAIT;
+    let mut last = String::new();
     while now() < end {
         std::thread::sleep(std::time::Duration::from_secs(every.clamp(2, 60) as u64));
-        let (_, d) = call(site, path, body, Some(id))?;
+        let d = match call(site, path, body, Some(id)) {
+            Ok((c, _)) if c >= 500 => {
+                last = format!("HTTP {c}");
+                continue;
+            }
+            Ok((_, d)) => d,
+            Err(e) => {
+                last = e;
+                continue;
+            }
+        };
         match err(&d).or_else(|| jv(&d, "status")).as_deref() {
             Some("authorization_pending") | Some("pending") => {}
             Some("slow_down") => every += 5,
             _ => return Ok(d),
         }
     }
-    Err("10 分鐘沒有人按同意".into())
+    Err(if last.is_empty() { "10 分鐘沒有人按同意".into() } else { format!("10 分鐘沒有人按同意（最後一次連不上：{last}）") })
 }
 
 /// the machine's id at SITE and whether jay approved it. None yet: registered, its reg_id (the machine id to be) kept in
