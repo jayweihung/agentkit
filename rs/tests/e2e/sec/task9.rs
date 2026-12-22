@@ -218,11 +218,10 @@ pub fn run(t: &mut Ctx) {
     t.check("not dropped: one another tab gives, one that waits for something (#152 action 71)", e73.lines().filter(|l| l.starts_with("actdone")).count() == 1, &[&e73]);
 
     // ask:<cell> that said something on the card since: its time and first 40 characters, stuck from then
-    let n0 = now();
-    let hmv = sh_out("date", &["-d", &format!("@{}", n0 - 3600), "+%H:%M"]);
-    let hmv = if hmv.is_empty() { sh_out("date", &["-r", &(n0 - 3600).to_string(), "+%H:%M"]) } else { hmv };
     fresh(&ek);
     let n = now();
+    let hmv = sh_out("date", &["-d", &format!("@{}", n - 3600), "+%H:%M"]);
+    let hmv = if hmv.is_empty() { sh_out("date", &["-r", &(n - 3600).to_string(), "+%H:%M"]) } else { hmv };
     t.w(
         &ec.join("notes/tasks/1.tsv"),
         &format!(
