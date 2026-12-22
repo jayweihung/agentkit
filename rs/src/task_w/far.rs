@@ -386,6 +386,18 @@ pub(crate) fn far_stopcheck(sh: &Sh, json: bool) -> Result<(Vec<B>, Vec<crate::c
     }
 }
 
+/// (#932) kit task stopcheck --put-off SINCE on the cards' machine: its lines printed, 0; it could not be asked: 1
+pub fn far_put_off(sh: &Sh, since: i64) -> i32 {
+    let mut r = Run::new(sh, true, true);
+    match r.task_far(&[b"task".to_vec(), b"stopcheck".to_vec(), b"--put-off".to_vec(), since.to_string().into_bytes()], None) {
+        Ok(o) => {
+            put(false, &if o.is_empty() { o } else { bb!(o, "\n") });
+            0
+        }
+        Err(_) => 1,
+    }
+}
+
 /// (#341) kit task stopcheck --json's asked on the cards' machine (far_stopcheck reads its lines, which have no asked): the items
 /// of its "asked" array as it printed them; none, or it failed: empty
 pub fn far_asked(sh: &Sh) -> B {

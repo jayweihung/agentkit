@@ -2991,6 +2991,13 @@ impl<'a> Run<'a> {
         if !self.pf.is_empty() && su != b"done" && !(np == 3 && p3 == b"done") {
             return usage();
         }
+        // (#932) put off to a time while this cell's Claude account is nearly used up: said here, where it does it
+        if su == b"act" && self.wt.starts_with(b"time:") {
+            let (t, _) = self.sh.here_tab();
+            if !t.is_empty() && !far_tab(&t) && crate::claude_token::low(self.sh, &t) {
+                put(true, "kit：這格的 Claude 帳號快用完了。如果是因為額度才延，不用延：kit 會自己換到有額度的那份、接回原本的對話；都滿了就等重置，有額度時會通知你接著做\n".as_bytes());
+            }
+        }
         if !self.wy.is_empty() && !(np == 3 && (p3 == b"drop" || (su == b"every" && p3 == b"stop"))) {
             return usage();
         }

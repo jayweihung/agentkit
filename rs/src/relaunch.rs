@@ -162,6 +162,12 @@ fn moves(sh: &Sh, a: &[u8], what: &[u8]) -> bool {
     by_task(what) || (what.starts_with(TOKEN.as_bytes()) && crate::claude_token::to_other(sh, a))
 }
 const RETRY: i64 = 300;
+/// how kit tab claude's row starts: set by hand just now, not held back by the hour either (#932: 12/22 eight cells sat on the
+/// full slot after theirs was changed, restarted within the hour)
+pub(crate) const SET: &str = "帳號／模型換成";
+fn unheld(sh: &Sh, a: &[u8], what: &[u8]) -> bool {
+    what.starts_with(SET.as_bytes()) || moves(sh, a, what)
+}
 
 /// (#809, jay 12/20 「換完他們會繼續之前的工作嗎」) relaunch/.cut-TAB: its turn was cut by the usage limit: the slot it was on (-: its
 /// own /login), when, when it was last told to go on, how often. A Claude carries its conversation on on the next slot but
@@ -342,13 +348,71 @@ fn task_go(sh: &Sh) {
         }
     }
 }
+// ---------- (#932, jay 12/22 「換掉之後通知他，不然他會以為沒有額度了」) ----------
+/// relaunch/.low-TAB: since when its slot has had little or nothing left (claude_token::low), and when it was last asked for
+/// here. A cell that stopped there by itself, its actions put off to the reset, is no .cut-TAB and waits at an empty prompt
+fn low_path(sh: &Sh, a: &[u8]) -> PathBuf {
+    dir(sh).join(format!(".low-{}", s(a)))
+}
+/// an action put off this long before the patrol saw the slot low counts too (its use is asked every few minutes)
+const LOW_BEFORE: i64 = 900;
+/// each tab here: its slot low, noted; on a slot with room again (moved, or its own reset) and waiting: told, once, the
+/// actions it put off to a time meanwhile. None put off: nothing sent
+fn put_off(sh: &Sh) {
+    let now = sh.now();
+    for e in std::fs::read_dir(sh.conf.join("tabs")).into_iter().flatten().flatten() {
+        let a = e.file_name().into_encoded_bytes();
+        if a.starts_with(b".") || crate::agents::tab_bad(&a).is_some() || sh.tab_get(&a, b"tool") != b"claude" {
+            continue;
+        }
+        let f = low_path(sh, &a);
+        let was = std::fs::read_to_string(&f).ok();
+        if crate::claude_token::low(sh, &a) {
+            if was.is_none() {
+                let _ = std::fs::create_dir_all(dir(sh)).and_then(|_| std::fs::write(&f, format!("{now}\t0\n")));
+            }
+            continue;
+        }
+        let Some(was) = was else { continue };
+        let mut w = was.trim_end().split('\t').map(|x| x.parse::<i64>().unwrap_or(0));
+        let (since, tried) = (w.next().unwrap_or(0), w.next().unwrap_or(0));
+        if now - since > 8 * 86400 {
+            let _ = std::fs::remove_file(&f);
+            continue;
+        }
+        // (go_on, task_go tell it first; its run still at it; asked a moment ago and no answer: the cards are on another machine)
+        if cut_path(sh, &a).exists() || task_path(sh, &a).exists() || fresh(&lock(sh, &a)) || now - tried < RETRY || live_pid(sh, &a).is_none() || !get(sh, &a).is_some_and(|g| matches!(g.status.as_slice(), b"idle" | b"done")) {
+            continue;
+        }
+        let _ = std::fs::write(&f, format!("{since}\t{now}\n"));
+        let from = (since - LOW_BEFORE).to_string();
+        let Ok(o) = crate::hooks::kit_cmd(&[b"task", b"stopcheck", b"--put-off", from.as_bytes()]).env("KIT_TAB", p(&a)).env_remove("HC_TERMINAL_ID").stdout(std::process::Stdio::piped()).output() else { continue };
+        if !o.status.success() {
+            continue;
+        }
+        let l: Vec<&[u8]> = o.stdout.split(|&c| c == b'\n').filter(|l| !l.is_empty()).collect();
+        if !l.is_empty() {
+            let n = crate::claude_token::on_slot(sh, &a).map_or(String::new(), |n| format!("，現在用第 {n} 份帳號"));
+            let more = if l.len() > 8 { format!("…等 {} 件", l.len()) } else { String::new() };
+            let m = cat(&["（kit 自動通知）Claude 額度有了".as_bytes(), n.as_bytes(), "，對話還是原本的。帳號由 kit 自己換，額度滿了不用停、不用等重置。額度快滿那段時間你延後了這些行動：".as_bytes(), &l[..l.len().min(8)].join("、".as_bytes()), more.as_bytes(), "。因為額度才延的現在就接著做，那時停掉的子 agent、背景工作重派；有別的原因才延的照舊等，不用回".as_bytes()]);
+            if !sh.tell_send(&a, &m, Some(b"put-off"), None) {
+                continue;
+            }
+        }
+        let _ = std::fs::remove_file(&f);
+    }
+}
+
 /// this machine's tabs the usage limit stopped that are not at work on a slot with room yet, and why: not moved, or not gone
-/// on (kit claude-token status, kit status --json's claude_left; none: every one is)
-pub(crate) fn left(sh: &Sh) -> Vec<(B, String)> {
-    let q: Vec<(B, String)> = rows(sh).into_iter().filter(|r| !by_task(&r[2]) && moves(sh, &r[0], &r[2])).map(|[a, _, _, pid]| {
+/// on, and whether the limit did stop it (false: only to be moved, it works on till then) (kit claude-token status,
+/// kit status --json's claude_left; none: every one is)
+pub(crate) fn left(sh: &Sh) -> Vec<(B, String, bool)> {
+    let q: Vec<(B, String, bool)> = rows(sh).into_iter().filter(|r| !by_task(&r[2]) && moves(sh, &r[0], &r[2])).map(|[a, _, _, pid]| {
         let st = load(sh, &a);
         let why = if st.pid == pid && !st.why.is_empty() { s(&st.why).to_string() } else if st.res == b"fail" && st.tpid == pid { s(&st.rwhy).to_string() } else { "排了，還沒輪到".into() };
-        (a, format!("還沒換帳號：{why}"))
+        // (#932, 12/22: a cell at work was told of as stopped by the limit)
+        let cut = cut_get(sh, &a).is_some();
+        (a, format!("還沒換帳號：{why}"), cut)
     }).collect();
     let mut o = q;
     for a in cuts(sh) {
@@ -357,7 +421,7 @@ pub(crate) fn left(sh: &Sh) -> Vec<(B, String)> {
         }
         let Some(c) = cut_get(sh, &a) else { continue };
         let why = if c.3 > TELLS { "換了，叫了 3 次還沒接著做".into() } else if c.3 > 0 { format!("換了，叫了 {} 次，等它接著做", c.3) } else if crate::claude_token::has_room(sh, &a) { "換了，還沒叫它接著做".into() } else { "還沒換帳號：沒有有額度的一份，或等巡邏排它".to_string() };
-        o.push((a, why));
+        o.push((a, why, true));
     }
     o
 }
@@ -804,6 +868,7 @@ fn patrol_one(sh: &Sh) {
     fallen(sh);
     go_on(sh);
     task_go(sh);
+    put_off(sh);
     let mut rs = rows(sh);
     if rs.is_empty() {
         return;
@@ -847,12 +912,12 @@ fn patrol_one(sh: &Sh) {
         if mv {
             unmenu(sh, &a);
         }
-        let urgent = asked_now(sh, &a, &pid) || (mv && again(sh, &a, &st.what, &st, now));
+        let urgent = asked_now(sh, &a, &pid) || (unheld(sh, &a, &st.what) && again(sh, &a, &st.what, &st, now));
         let why = if st.res == b"fail" && st.tpid == pid && !urgent {
             Some("上次重開失敗：不自己再試，等人看")
         } else if !urgent && st.at > 0 && now - st.at < HOUR && st.res != b"doing" {
             // (doing: its run went away before it ended, no lock now: tried again)
-            Some(if mv { "剛重開過還沒換到，5 分鐘後再試" } else { "一小時內重開過，晚點再試" })
+            Some(if unheld(sh, &a, &st.what) { "剛重開過還沒換到，5 分鐘後再試" } else { "一小時內重開過，晚點再試" })
         } else {
             match get(sh, &a) {
                 None => Some("讀不到這一格（hc get）"),
@@ -1073,7 +1138,7 @@ fn run(sh: &Sh, a: &[u8]) {
     let Some([_, tool, what, pid]) = rows(sh).into_iter().find(|r| r[0] == a) else { return };
     let mut st = load(sh, a);
     let urgent = asked_now(sh, a, &pid);
-    let urgent = urgent || (moves(sh, a, &what) && again(sh, a, &what, &st, now));
+    let urgent = urgent || (unheld(sh, a, &what) && again(sh, a, &what, &st, now));
     if !mine(sh, a, &tool, &what) || st.pid != pid || (!urgent && ((st.res == b"fail" && st.tpid == pid) || (st.at > 0 && now - st.at < HOUR && st.res != b"doing"))) {
         return;
     }

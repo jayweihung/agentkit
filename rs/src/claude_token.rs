@@ -102,7 +102,18 @@ pub(crate) fn to_other(sh: &Sh, id: &[u8]) -> bool {
 }
 /// the slot tab ID's Claude runs on is not at its limit
 pub(crate) fn has_room(sh: &Sh, id: &[u8]) -> bool {
-    p(&sh.tab_get(id, b"oauth")).to_str().and_then(|o| o.parse().ok()).is_some_and(|n| !spent(&sh.conf, n, sh.now()))
+    on_slot(sh, id).is_some_and(|n| !spent(&sh.conf, n, sh.now()))
+}
+/// (#932) the slot tab ID's Claude runs on is at its limit, or LOW % of a window of it is used: a cell may put its work off
+pub(crate) fn low(sh: &Sh, id: &[u8]) -> bool {
+    let Some(n) = on_slot(sh, id) else { return false };
+    let now = sh.now();
+    spent(&sh.conf, n, now) || usage_get(&sh.conf, n).is_some_and(|f| [(3, 4), (5, 6)].iter().any(|&(u, r)| f[u].parse::<f64>().is_ok_and(|u| u >= LOW) && f[r].parse::<f64>().is_ok_and(|r| r as i64 > now)))
+}
+const LOW: f64 = 90.0;
+/// the slot tab ID's Claude runs on; none: its own /login
+pub(crate) fn on_slot(sh: &Sh, id: &[u8]) -> Option<u32> {
+    p(&sh.tab_get(id, b"oauth")).to_str().and_then(|o| o.parse().ok())
 }
 /// a slot set up here is not at its limit
 pub(crate) fn any_room(sh: &Sh) -> bool {
@@ -349,8 +360,8 @@ pub fn main(a: &[B]) -> i32 {
             if let Some((dry, back)) = cur.and_then(|c| runs_dry(&sh.conf, &have(&sh.conf), c, sh.now())) {
                 say(&format!("照最近的用量，約 {} 全部用完；最早 {} 才有一份能再用，中間 Claude 的格都會停", at(dry), at(back)));
             }
-            for (t, why) in crate::relaunch::left(&sh) {
-                say(&format!("額度滿停下、還沒接著做：{}：{why}", String::from_utf8_lossy(&t)));
+            for (t, why, cut) in crate::relaunch::left(&sh) {
+                say(&format!("{}：{}：{why}", if cut { "額度滿停下、還沒接著做" } else { "沒停，等它做完手上的就換" }, String::from_utf8_lossy(&t)));
             }
             // (#601 action 93, t10v) the folder's and each slot's mode, so no one has to measure them (never the contents)
             #[cfg(unix)]
@@ -784,6 +795,10 @@ fn usage_words(conf: &Path, n: u32, now: i64) -> String {
     if spent(conf, n, now) {
         w.push("已滿".into());
     }
+    // (asked every USAGE_EVERY: older, no one asks here, or Anthropic does not answer)
+    if let Some(m) = f[0].parse::<i64>().ok().map(|at| (now - at) / 60).filter(|&m| m >= 15) {
+        w.push(format!("（{m} 分鐘前查的）"));
+    }
     w.join("　")
 }
 
@@ -1177,7 +1192,7 @@ pub(crate) fn status_json(sh: &Sh) -> B {
     }
     o.extend_from_slice(if first { b"}" } else { b"\n  }" });
     // (#809) the tabs the usage limit stopped that are not at work again yet, and why
-    let l: Vec<B> = crate::relaunch::left(sh).into_iter().map(|(t, w)| cat(&[b"{\"tab\": ", &crate::sh::json_s(&t), b", \"why\": ", &crate::sh::json_s(w.as_bytes()), b"}"])).collect();
+    let l: Vec<B> = crate::relaunch::left(sh).into_iter().map(|(t, w, cut)| cat(&[b"{\"tab\": ", &crate::sh::json_s(&t), b", \"why\": ", &crate::sh::json_s(w.as_bytes()), b", \"cut\": ", if cut { b"true" } else { b"false" }, b"}"])).collect();
     o.extend_from_slice(&cat(&[b",\n  \"claude_left\": [", &l.join(&b", "[..]), b"]"]));
     o
 }
@@ -1243,7 +1258,7 @@ pub fn tab_main(a: &[B]) -> i32 {
     let mut said = format!("{}：帳號 {}、模型 {}", String::from_utf8_lossy(id), acs(a1), String::from_utf8_lossy(&m1));
     if (a0, &m0) != (a1, &m1) {
         let tool = sh.tab_get(id, b"tool");
-        let what = format!("帳號／模型換成 {}、{}", a1.map_or("auto".into(), |n| format!("第 {n} 份")), String::from_utf8_lossy(&m1));
+        let what = format!("{} {}、{}", crate::relaunch::SET, a1.map_or("auto".into(), |n| format!("第 {n} 份")), String::from_utf8_lossy(&m1));
         if let Some(pid) = if tool == b"claude" { crate::relaunch::live_pid(&sh, id) } else { None } {
             let q = queue(&sh, cat(&[id, b"\tclaude\t", what.as_bytes(), b"\t", &pid, b"\n"]), vec![id.clone()], &what);
             said = format!("{said}；{q}");

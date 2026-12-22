@@ -1251,6 +1251,19 @@ impl Card {
             .collect()
     }
 
+    /// (#932) this tab's open actions that wait for a time after NOW, the wait set at SINCE or later: "#card/k text"
+    pub(crate) fn put_off(&self, h: &Here, since: i64, now: i64) -> Vec<B> {
+        if self.lines.is_empty() || self.since.is_empty() || self.st == b"done" {
+            return Vec::new();
+        }
+        let ok = self.took(h);
+        (1..=self.ci.len())
+            .filter(|&j| !self.dn.contains_key(&(j as i64)) && self.for_here(j, h, ok))
+            .filter(|&j| self.wk.get(&(j as i64)).is_some_and(|w| w.met.is_none() && wkd(&w.key) == b"time" && w.since as i64 >= since && awk::num(wky(&w.key)) as i64 > now))
+            .map(|j| cat(&[b"#", &self.id, b"/", j.to_string().as_bytes(), b" ", String::from_utf8_lossy(&self.l(self.ci[j - 1]).x).chars().map(|c| if c.is_control() { ' ' } else { c }).take(24).collect::<String>().as_bytes()]))
+            .collect()
+    }
+
     /// this tab took the card
     fn took(&self, h: &Here) -> bool {
         !h.htab.is_empty() && (self.id == h.hhave || self.ord.iter().filter_map(|k| self.on.get(k)).any(|&j| self.l(j).b == h.htab))

@@ -18,6 +18,11 @@ fn env(k: &str) -> B {
 
 /// kit task stopcheck [--hook|--mid] [--json] (ARGS: the words after stopcheck): its exit code
 pub fn main(args: &[B]) -> i32 {
+    if let [f, at] = args {
+        if f == b"--put-off" && digits(at) {
+            return put_off_main(crate::awk::num(at) as i64);
+        }
+    }
     let (mut hook, mut json, mut mid) = (false, false, false);
     for a in args {
         match a.as_slice() {
@@ -239,7 +244,8 @@ pub fn main(args: &[B]) -> i32 {
     }
     let bl = if k.is_empty() { B::new() } else { left_block(&x, &k) };
     // a transcript to read: its last words first (said_nudge); no unchecked_redo then
-    let said = !active && tsv.is_file() && transcript_file(&hin).is_some();
+    // (#921) not to a cell that cannot mark: it has no way to put a question to jay either
+    let said = !active && can_mark(&env("KIT_ONLY")) && tsv.is_file() && transcript_file(&hin).is_some();
     if said && said_nudge(json, &kit, &sh, &h, &hin) {
         return 0;
     }
@@ -252,6 +258,29 @@ pub fn main(args: &[B]) -> i32 {
         return 0;
     }
     hook_out(json, &kit, &sh, bl)
+}
+
+/// (#932) kit task stopcheck --put-off SINCE (the patrol's, for a cell whose Claude account has room again): this tab's open
+/// actions that wait for a time still ahead, the wait set at SINCE or later, "#card/k text" a line
+fn put_off_main(since: i64) -> i32 {
+    let kit = Kit::from_env();
+    let sh = Sh::new(kit.conf.clone());
+    let env = |k: &str| std::env::var_os(k).map(|v| v.into_encoded_bytes()).unwrap_or_default();
+    if env("KIT_TASKS_HERE").is_empty() && !(env("TASK_ON").is_empty() && sh.office_get("tasks").is_empty()) {
+        return crate::task_w::far::far_put_off(&sh, since);
+    }
+    let (htab, hagent) = sh.here_tab();
+    if htab.is_empty() {
+        return 0;
+    }
+    let hhave = if far_tab(&htab) { env("KIT_TAB_TASK") } else { sh.tab_get(&htab, b"task") };
+    let h = Here { htab, hagent, hhave, agents: B::new(), mach: sh.office_get("machine") };
+    for (n, d) in kit.task_files() {
+        for l in Card::from_bytes(&n, &d).put_off(&h, since, sh.now()) {
+            put(false, &cat(&[&l, b"\n"]));
+        }
+    }
+    0
 }
 
 /// herdr_state STATE (OSC 7501 on Claude's terminal; Windows: kit.ps1's Herdr-State)

@@ -252,13 +252,18 @@ pub fn run(t: &mut Ctx) {
     t.unenv("HC_TERMINAL_ID");
     said(t, "要你決定要不要上線 B 版，在找我的。");
     let a4 = hks(t, "");
+    // (#921) the same words from a cell with no way to mark or ask (tools.only without Bash): not blocked
+    said(t, "要你決定要不要上線 C 版，選好跟我說。");
+    t.env("KIT_ONLY", "Read,Grep,Glob");
+    let a6 = hks(t, "");
+    t.unenv("KIT_ONLY");
     said(t, "還在等你按 q1");
     let _ = std::fs::remove_file(&tr);
     let a5 = hks(t, "");
     t.check(
-        "stopcheck --hook: asks jay (要你決定) with no question of this tab open: blocked once, kit pending add --then; right after a block (stop_hook_active), a question of its own open, no transcript: not",
-        a1.is_empty() && block(&a2, ASK) && a3.is_empty() && a4.is_empty() && a5.is_empty(),
-        &[&a1, &a2, &a3, &a4, &a5],
+        "stopcheck --hook: asks jay (要你決定) with no question of this tab open: blocked once, kit pending add --then; right after a block (stop_hook_active), a question of its own open, no transcript, a cell without Bash (#921): not",
+        a1.is_empty() && block(&a2, ASK) && a3.is_empty() && a4.is_empty() && a5.is_empty() && a6.is_empty(),
+        &[&a1, &a2, &a3, &a4, &a5, &a6],
     );
     // ---------- --no-task: not put on the card this tab took (#492 action 458) ----------
     // 12/21: kit link's own question (--no-task) was asked from a cell that had taken #859; closing #859 took it too.

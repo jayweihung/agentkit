@@ -543,6 +543,7 @@ pub fn run(t: &mut Ctx) {
     t.w(conf.join("relaunch.tsv"), format!("t5\tclaude\trule x\t{}\n", kids[0].id()));
     t.kit_capped(240, &["office", "patrol"]);
     let r5 = t.read(conf.join("relaunch.tsv"));
+    let s5 = t.kit(&["claude-token", "status"]);
     let _ = std::fs::remove_file(conf.join("claude-token/usage-2"));
     let _ = std::fs::remove_file(fb.join("curl-2"));
     t.w(conf.join("relaunch.tsv"), "");
@@ -553,10 +554,11 @@ pub fn run(t: &mut Ctx) {
     let (r6, f2) = (t.read(conf.join("relaunch.tsv")), conf.join("claude-token/full-2").exists());
     let (so, sj) = (t.kit(&["claude-token", "status"]), t.kit_out(&["status", "--json"]).text().to_string());
     t.check(
-        "claude-token: a tab on a full slot that is not the one in use queued whatever put it there, though another reason's row is there; one stopped on its own slot (told by hc's words, the line scrolled off): that slot marked, the tab queued; status and status --json's claude_left say who is left and why (#809)",
+        "claude-token: a tab on a full slot that is not the one in use queued whatever put it there, though another reason's row is there; one stopped on its own slot (told by hc's words, the line scrolled off): that slot marked, the tab queued; status and status --json's claude_left say who is left and why (#809), one not stopped told apart (#932)",
         r5.lines().any(|l| l.starts_with("t5\tclaude\tClaude 換到第 1 份")) && f2 && r6.lines().any(|l| l.starts_with("t6\tclaude\tClaude 換到第 1 份"))
-            && so.has("還沒接著做：t6：還沒換帳號") && sj.contains("{\"tab\": \"t6\", \"why\": \"還沒換帳號"),
-        &[&r5, &r6, &so, &sj],
+            && so.has("還沒接著做：t6：還沒換帳號") && sj.contains("{\"tab\": \"t6\", \"why\": \"還沒換帳號") && sj.contains("\"cut\": true}")
+            && s5.has("沒停，等它做完手上的就換：t5：還沒換帳號") && !s5.has("還沒接著做：t5"),
+        &[&r5, &r6, &so, &sj, &s5],
     );
     for k in &mut kids {
         let _ = k.kill();

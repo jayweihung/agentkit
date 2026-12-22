@@ -645,6 +645,40 @@ fn run_unix(t: &mut Ctx) {
             && told(&l27, "l1") == 0 && tl27.has("l1 換了有額度的 Claude 帳號") && told(&l28, "l1") == 0,
         &[&l26, &l27, &tl27, &l28],
     );
+    // ---------- (#932) its account has room again: told what it put off to a time meanwhile; one that put nothing off: nothing ----------
+    let usage = |t: &mut Ctx, n: u32, at: i64, pct: &str| t.w(ct.join(format!("usage-{n}")), format!("{at}\tallowed\t{0}\t-\t-\t{pct}\t{0}\n", now0 + 500000));
+    let _ = std::fs::remove_file(ct.join("full-1"));
+    for (n, o) in [("p1", 1), ("p2", 1)] {
+        let c = sp("exec sleep 120");
+        let p = c.id();
+        more.push(c);
+        t.w(&conf.join(format!("tabs/{n}/tab.tsv")), format!("tool\tclaude\ndir\t/nonexistent/{n}\nsession\t{}\noauth\t{o}\nwaits\t1\npid\t{p}\n", sid("r1")));
+        t.w(hs.join(format!("get-{n}")), get("idle", p, "claude", "/x"));
+        t.w(hs.join(format!("read-{n}")), IDLE);
+    }
+    usage(t, 1, now0 + 9400, "91.0");
+    usage(t, 2, now0 + 9400, "10.0");
+    let (_, l29) = patrol(t, 9400);
+    let low = ["p1", "p2"].map(|n| conf.join(format!("relaunch/.low-{n}")).exists());
+    t.env("KIT_TAB", "p1");
+    let on = t.kit(&["task", "new", "put off card"]);
+    let id: String = on.text().chars().skip_while(|c| *c != '#').skip(1).take_while(char::is_ascii_digit).collect();
+    t.kit(&["task", "act", &id, "wait for a sha", "--agent", "p1", "--wait", "ci:1234567"]);
+    let ow = t.kit(&["task", "act", &id, "write the pages", "--agent", "p1", "--wait", "time:12/31 23:59"]);
+    t.unenv("KIT_TAB");
+    let of = |l: &str, n: &str| l.lines().filter(|x| x.starts_with("send ") && x.contains(&format!(" {n} ")) && x.contains("Claude 額度有了")).map(str::to_string).collect::<Vec<_>>();
+    let (_, l30) = patrol(t, 9410);
+    usage(t, 1, now0 + 9420, "3.0"); // (its window reset; a move to another slot: the same, its slot is the new one)
+    let (_, l31) = patrol(t, 9420);
+    let (_, l32) = patrol(t, 9800);
+    t.check(
+        "relaunch: a cell whose account was nearly used up, with room again: told once which actions it put off to a time meanwhile, not the one that waits for something else; one that put nothing off: nothing sent (#932)",
+        low == [true, true] && of(&l29, "p1").len() + of(&l30, "p1").len() + of(&l32, "p1").len() == 0
+            && of(&l31, "p1").len() == 1 && of(&l31, "p1")[0].contains(&format!("#{id}/2 write the pages。")) && !l31.contains("wait for a sha")
+            && of(&l31, "p2").is_empty() && !["p1", "p2"].iter().any(|n| conf.join(format!("relaunch/.low-{n}")).exists()),
+        &[&l29, &l30, &l31, &l32, &on, &ow],
+    );
+    t.check("relaunch: kit task act --wait time: while its account is nearly used up: told not to put it off for that (#932)", ow.rc == 0 && ow.has("快用完了"), &[&ow]);
     for mut k in more {
         let _ = k.kill();
         let _ = k.wait();
