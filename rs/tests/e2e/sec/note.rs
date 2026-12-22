@@ -460,6 +460,19 @@ pub fn run(t: &mut Ctx) {
             && r6.has("第 4 行有 $變數 後面緊接中文"),
         &[&r1, &r2, &r3, &r4, &r5, &r6],
     );
+    // (#961) --root asked from another machine: its script and rootd are there, refused; an answer while the folder takes no
+    // writes (the cards moving): 沒有答到, not 已經有人答了, and the question stays
+    let far = run_in(t, &w, "env", &["KIT_TAB=far1/t2", kr.as_str(), "pending", "add", "--no-task", "t", "--keep", "--id", "x7", "--root", &scs, "--review", &rvs]);
+    k(t, &["pending", "add", "--no-task", "t", "--keep", "--id", "w1", "要你同意：試", "--choice", "好"]);
+    let _ = Command::new("chmod").args(["555", &pd.to_string_lossy()]).status();
+    let shut = k(t, &["pending", "answer", "w1", "--", "好"]);
+    let _ = Command::new("chmod").args(["755", &pd.to_string_lossy()]).status();
+    t.check(
+        "pending (#961): --root from another machine refused; an answer while the folder is read-only says 沒有答到 and keeps the question",
+        far.rc == 1 && far.has("far1/t2 掛的 --root 收不了") && !pd.join("root-mac-x7").exists() && (cfg!(windows) || (shut.rc == 1 && shut.has("沒有答到") && pd.join("w1").is_file())),
+        &[&far, &shut],
+    );
+    k(t, &["pending", "done", "w1"]);
     // #459: the phone's own signature names, with or without --sign: refused (the phone refuses to sign them too)
     let r1 = k(t, &["pending", "add", "--no-task", "t", "--keep", "--id", "root-connect", "要你簽：連 root", "--choice", "好", "--sign"]);
     let r2 = k(t, &["pending", "add", "--no-task", "t", "--keep", "--id", "root-enroll", "要你同意：登錄", "--choice", "好"]);

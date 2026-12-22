@@ -288,6 +288,10 @@ fn answer(r: &mut Run, sm: bool, a: &[B]) -> R<()> {
     // (#492) the question taken first, by a rename: two cells' patrols answering its default at once (#295: two decisions, two
     // cards its actions moved to), or a tap and a patrol: only the one that took it goes on
     let Some(mine) = take(&r.pd, &id) else {
+        // (#961) still there: nobody answered, this folder takes no writes (the cards being moved to another machine)
+        if r.pd.join(p(&id)).is_file() {
+            return die("no-write", bb!(id, " 沒有答到：這台現在寫不進（任務卡在搬家，或磁碟滿了）。題目還在，過兩分鐘再按一次"));
+        }
         return die("not_found", bb!(id, " 剛剛已經有人答了（打 kit pending 看還有哪些）"));
     };
     if on {

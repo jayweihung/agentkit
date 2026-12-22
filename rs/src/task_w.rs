@@ -1197,6 +1197,11 @@ impl<'a> Run<'a> {
         // (#781) a script for the Mac's root service: the question is kit's own words (rootd reads it back whole), signed, 裝 or not
         let by_root = !root.is_empty();
         if by_root {
+            // (#961) the script, its review and the rootd that runs it are on the machine that asked, not here
+            let from = env("KIT_TAB");
+            if far_tab(&from) {
+                return die("usage", bb!(from, " 掛的 --root 收不了：任務卡在 ", crate::pending::host(), "，那台讀不到你的腳本，簽了你那台的 rootd 也不收。改請站長在那台的終端機自己跑（要送審的照送），或把腳本放到 ", crate::pending::host(), " 由那台的格掛"));
+            }
             text = self.root_question(&root, &rv, &mut id, &text, &ch, &df, &stp, &sy, &bh, &ck, fyi)?;
             (sign, ch) = (true, vec![crate::rootd::YES.into(), crate::rootd::NO.into()]);
         } else if !rv.is_empty() {

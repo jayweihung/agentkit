@@ -977,7 +977,7 @@ fn setup(sh: &Sh, n: u32) -> i32 {
     let since = st_get(&sh.conf, &format!("revoked-{n}")).unwrap_or(0);
     let log = std::fs::read(sh.conf.join("decisions.log")).unwrap_or_default();
     if !approved_in(&log, id.as_bytes(), since, &mut |m, g| crate::pend_ans::pinned_good(m, g)) {
-        if !sh.conf.join("notes/pending").join(&id).is_file() {
+        if !hung(sh, &id) {
             let to = machines(sh).iter().map(|m| String::from_utf8_lossy(m).into_owned()).collect::<Vec<_>>().join("、");
             let q = format!("要你簽：kit 存第 {n} 份 Claude 一年期登入 token（你在瀏覽器選的帳號）到這台 secret/{}；kit 開的 Claude 格從環境變數拿到它", if to.is_empty() { String::new() } else { format!("、送到 {to}") });
             if let Err(e) = ask(&id, &q, "簽了 kit 自己接著開登入頁（在等的那個分頁或終端機），你在瀏覽器按同意") {
@@ -1069,6 +1069,21 @@ fn to_id(m: &[u8], own: Option<&Own>) -> String {
     let h = crate::rootd::hex(&crate::sha::sha256(&cat(&[m, b"\n", own.map_or(b"", |o| &o.sum)])));
     format!("key-claude-token-to-{}-{}", String::from_utf8_lossy(last(m)), &h[..32])
 }
+/// question ID is up already: here, or on the cards' machine (tasks=, #961: looked for here only, it was asked again and again)
+#[cfg(unix)]
+fn hung(sh: &Sh, id: &str) -> bool {
+    sh.conf.join("notes/pending").join(id).is_file() || (!sh.office_get("tasks").is_empty() && has_id(&crate::task_w::far::far_pend_json(sh), id))
+}
+/// kit pending --json X has a question ID
+#[cfg_attr(not(unix), allow(dead_code))]
+fn has_id(x: &[u8], id: &str) -> bool {
+    let Ok(d) = crate::json::Doc::parse(x) else { return false };
+    let want = format!("\"{id}\"");
+    d.leaves().split(|&c| c == b'\n').any(|l| {
+        let f: Vec<&[u8]> = l.splitn(4, |&c| c == b'\t').collect();
+        f.len() == 4 && f[0] == b"pending" && f[2] == b"id" && f[3] == want.as_bytes()
+    })
+}
 /// tokens may go to M: home as ~/.ssh/config has it, or one jay signed to_id(M) for in LOG after SINCE
 #[cfg_attr(not(unix), allow(dead_code))]
 fn may_send(m: &[u8], own: Option<&Own>, log: &[u8], since: i64, verify: &mut dyn FnMut(&[u8], &[u8]) -> bool) -> bool {
@@ -1094,7 +1109,7 @@ fn send(sh: &Sh, ts: &[(u32, B)], say: &dyn Fn(&str)) {
             let id = to_id(&m, own);
             let at = own.map_or(String::new(), |o| format!("；連到 {}", o.host));
             let q = format!("要你簽：kit 把 Claude 一年期登入 token 也送到 {}（office.conf 的 claude_token.send= 寫了 {ms}{at}），那台 kit 開的 Claude 格額度用完時自己換份", String::from_utf8_lossy(last(&m)));
-            let r = if sh.conf.join("notes/pending").join(&id).is_file() { Ok(()) } else {
+            let r = if hung(sh, &id) { Ok(()) } else {
                 // (the question holds 300 bytes: a long path goes here)
                 ask(&id, &q, &own.map_or("簽了 kit 自己送過去".into(), |o| format!("簽了 kit 自己送過去。照 {} 連，這份設定或對方的主機金鑰一改就要重簽", o.path)))
             };
@@ -1787,6 +1802,12 @@ mod pty {
 #[cfg(test)]
 mod t {
     use super::*;
+    #[test]
+    fn asked_there() {
+        let x = br#"{"pending": [{"kind": "owner", "id": "key-claude-token-2", "what": "key-claude-token-1"}]}"#;
+        assert!(has_id(x, "key-claude-token-2"));
+        assert!(!has_id(x, "key-claude-token-1") && !has_id(b"", "key-claude-token-2"));
+    }
     #[test]
     fn stop_failure() {
         assert!(limit_err(br#"{"hook_event_name":"StopFailure","error":"rate_limit"}"#));
