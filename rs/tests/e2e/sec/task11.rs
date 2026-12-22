@@ -248,7 +248,11 @@ howto-h6";
     b.s(&grep_c(kt(t, "t1", &["task", "act", "1", "1", "--wait", "ask:t2"]).text(), "；它剛回過，要等的是哪件？改用 --wait act:#k 或 time:").to_string());
     b.s(&grep_c(kt(t, "t1", &["task", "act", "1", "1", "--wait", "ask:t2"]).text(), "它剛回過").to_string());
     b.s(&grep_c(&hc_text(t), "在等你回").to_string());
+    // another cell spoke last: the answer still goes to the one that waits with the action
+    kt(t, "t3", &["task", "say", "1", "插一句", "--to", "t2"]);
+    let an = kt(t, "t2", &["task", "say", "1", "行了", "--answers", "1"]);
     back(t, &x);
     let oa = b.get();
     t.check("ask:<cell> set again within the hour: told once; set again after its answer: 它剛回過 said once (#152 action 65)", oa == "1\n1\n0\n1", &[&oa]);
+    t.check("--answers K: the words go to who waits with action K, not to who spoke last on the card (#492)", an.has("記在任務 #1 了（送給 t1）"), &[&an]);
 }

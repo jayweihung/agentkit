@@ -3572,7 +3572,18 @@ impl<'a> Run<'a> {
             // (#743 12/20: an action to each of 50 cells; each report went to the one that spoke last, which answered it
             // wasn't theirs, and on down the line) a crowded card: a reply goes to the one who opened it
             let crowded = self.card().crowded();
-            if to.is_empty() && kx == b"reply" && crowded {
+            // (#492, 12/22 #927: an answer to t56k went to the reviewer who had spoken last) --answers K: to who waits with K
+            let ask: Vec<B> = if to.is_empty() && kx == b"reply" && !as_bash() {
+                let ks: Vec<&[u8]> = self.ans.split(|&c| c == b',').collect();
+                self.task_open().into_iter().filter(|x| ks.contains(&&n(x.0)[..])).filter_map(|x| took.iter().find(|(t, a)| !t.is_empty() && (*a == x.1 || *t == x.1)).map(|(t, _)| t.clone()).or_else(|| self.atab(&x.1))).filter(|t| !t.is_empty()).collect()
+            } else {
+                Vec::new()
+            };
+            let asked = !ask.is_empty();
+            if asked {
+                tabs = ask;
+            }
+            if to.is_empty() && kx == b"reply" && crowded && !asked {
                 let d = self.data();
                 let first = lines(&d).find_map(|l| {
                     let f: Vec<&[u8]> = l.split(|&c| c == b'\t').collect();
@@ -3582,7 +3593,7 @@ impl<'a> Run<'a> {
                     tabs.push(t);
                 }
             }
-            if to.is_empty() && kx == b"reply" && !tx.starts_with("巡邏：".as_bytes()) && !crowded {
+            if to.is_empty() && kx == b"reply" && !tx.starts_with("巡邏：".as_bytes()) && !crowded && !asked {
                 // the one who said something last on the card (not this tab)
                 let d = self.data();
                 let (mut w, mut mine, mut wat): (Option<(B, B)>, usize, i64) = (None, 0, 0);
