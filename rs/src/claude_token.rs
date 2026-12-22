@@ -228,19 +228,23 @@ fn last(m: &[u8]) -> &[u8] {
 const SSH_O: &str = "-o BatchMode=yes -o ConnectTimeout=15";
 #[cfg_attr(not(unix), allow(dead_code))]
 /// ssh's arguments for running CMD at the end of ROUTE ("a" or "a/b/…"): each hop after the first an ssh run by the one before,
-/// its command in single quotes
-fn ssh_args(route: &[u8], cmd: &str) -> Vec<String> {
+/// its command in single quotes. CONF (office.conf ssh_config.<first hop>=, "" for none): an ssh config of its own for that
+/// machine, for one ~/.ssh/config doesn't name (#945)
+fn ssh_args(route: &[u8], cmd: &str, conf: &str) -> Vec<String> {
     let hops: Vec<String> = route.split(|&c| c == b'/').map(|h| String::from_utf8_lossy(h).into_owned()).collect();
     let cmd = hops[1..].iter().rev().fold(cmd.to_string(), |c, h| format!("ssh {SSH_O} {h} '{}'", c.replace('\'', r"'\''")));
-    SSH_O.split(' ').map(String::from).chain([hops[0].clone(), cmd]).collect()
+    let f = if conf.is_empty() { vec![] } else { vec!["-F".to_string(), conf.to_string()] };
+    f.into_iter().chain(SSH_O.split(' ').map(String::from)).chain([hops[0].clone(), cmd]).collect()
 }
 /// ssh ROUTE CMD with IN on its stdin (the token's variable never with it): its stdout, or its first line of error
 #[cfg(unix)]
-fn ssh(route: &[u8], cmd: &str, input: &[u8]) -> Result<B, String> {
+fn ssh(sh: &Sh, route: &[u8], cmd: &str, input: &[u8]) -> Result<B, String> {
     use std::io::Write;
     use std::process::{Command, Stdio};
     let mut c = Command::new("ssh");
-    c.args(ssh_args(route, cmd)).env_remove(ENV);
+    let hop = String::from_utf8_lossy(route.split(|&c| c == b'/').next().unwrap_or(route)).into_owned();
+    let conf = String::from_utf8_lossy(&sh.office_get(&format!("ssh_config.{hop}"))).into_owned();
+    c.args(ssh_args(route, cmd, &conf)).env_remove(ENV);
     let mut ch = c.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|e| e.to_string())?;
     if let Some(mut i) = ch.stdin.take() {
         let _ = i.write_all(input);
@@ -450,7 +454,7 @@ pub fn main(a: &[B]) -> i32 {
             for m in machines(&sh) {
                 let ms = String::from_utf8_lossy(&m).into_owned();
                 let rm = |o: B| if is_windows(&o) { win_rm(&fs) } else { format!("rm -f {}", fs.iter().map(|f| format!("{RDIR}/{f}")).collect::<Vec<_>>().join(" ")) };
-                match ssh(&m, "echo $env:OS %OS%", b"").and_then(|o| ssh(&m, &rm(o), b"")) {
+                match ssh(&sh, &m, "echo $env:OS %OS%", b"").and_then(|o| ssh(&sh, &m, &rm(o), b"")) {
                     Ok(_) => say(&format!("kit：刪掉 {ms} 的")),
                     Err(e) => say(&format!("kit：沒刪到 {ms} 的：{e}；到那台跑 kit claude-token revoke 再刪一次")),
                 }
@@ -995,7 +999,7 @@ fn send(sh: &Sh, ts: &[(u32, B)], say: &dyn Fn(&str)) {
             }
             continue;
         }
-        let win = match ssh(&m, "echo $env:OS %OS%", b"") {
+        let win = match ssh(sh, &m, "echo $env:OS %OS%", b"") {
             Ok(o) => is_windows(&o),
             Err(e) => {
                 say(&format!("沒送到 {ms}：{e}；等一下再跑一次 kit claude-token send"));
@@ -1005,7 +1009,7 @@ fn send(sh: &Sh, ts: &[(u32, B)], say: &dyn Fn(&str)) {
         let mut got = false;
         for (n, t) in ts {
             let f = format!("claude-oauth-{n}");
-            match ssh(&m, &if win { win_put(&f) } else { put_cmd(&f) }, &cat(&[t, b"\n"])) {
+            match ssh(sh, &m, &if win { win_put(&f) } else { put_cmd(&f) }, &cat(&[t, b"\n"])) {
                 Ok(_) => {
                     got = true;
                     say(&format!("第 {n} 份送到 {ms} 了"))
@@ -1015,7 +1019,7 @@ fn send(sh: &Sh, ts: &[(u32, B)], say: &dyn Fn(&str)) {
         }
         // (#601 action 69) its tabs stopped at the limit switched now, not at a limit hit that may never come again
         if got {
-            match ssh(&m, &after_send(win), b"") {
+            match ssh(sh, &m, &after_send(win), b"") {
                 Ok(o) => say(&format!("{ms} 停在額度的格：{}", String::from_utf8_lossy(o.trim_ascii()).lines().last().filter(|l| !l.is_empty()).unwrap_or("沒有"))),
                 Err(e) => say(&format!("{ms} 停在額度的格沒當場換：{e}（token 已送到；那邊下次額度用完時會換）")),
             }
@@ -1722,10 +1726,11 @@ mod t {
     #[test]
     fn routes() {
         let o = "-o BatchMode=yes -o ConnectTimeout=15";
-        let v = |r: &str, c: &str| ssh_args(r.as_bytes(), c).join(" ");
+        let v = |r: &str, c: &str| ssh_args(r.as_bytes(), c, "").join(" ");
         assert_eq!(v("home", "rm -f 'x'"), format!("{o} home rm -f 'x'"));
         assert_eq!(v("home/win-build", "echo 'a' b"), format!(r"{o} home ssh {o} win-build 'echo '\''a'\'' b'"));
-        assert_eq!(ssh_args(b"home/win-build", "x").len(), 6); // (the hops' command one argument)
+        assert_eq!(ssh_args(b"mac-studio", "x", "/k/ms.ssh").join(" "), "-F /k/ms.ssh -o BatchMode=yes -o ConnectTimeout=15 mac-studio x");
+        assert_eq!(ssh_args(b"home/win-build", "x", "").len(), 6); // (the hops' command one argument)
         assert_eq!(v("a/b/c", "x'y"), format!(r"{o} a ssh {o} b 'ssh {o} c '\''x'\''\'\'''\''y'\'''"));
         assert_eq!(last(b"home/win-build"), b"win-build");
         assert_eq!(last(b"home"), b"home");
