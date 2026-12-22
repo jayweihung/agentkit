@@ -127,6 +127,21 @@ pub(crate) fn rules_of(d: &[u8]) -> Vec<Rule> {
     rules(ls.iter())
 }
 
+/// (#956) the card's rules not stopped: a card with one is not done (nothing closes it on its own, kit task done says which to
+/// stop first; closed, no round ever opened again and no one was told: 11 cards, 12/18-22)
+pub(crate) fn live(d: &[u8]) -> Vec<Rule> {
+    if !has(d, b"\tevery\t") {
+        return Vec::new();
+    }
+    rules_of(d).into_iter().filter(|x| x.stop.is_none()).collect()
+}
+/// 「定期 #1 …、定期 #2 …」
+pub(super) fn names(v: &[Rule]) -> B {
+    v.iter().map(|x| bb!("定期 #", n(x.r), " ", crate::sh::office_cut(&x.text, 60))).collect::<Vec<B>>().join("、".as_bytes())
+}
+/// a round not opened this long after its time: its owner told
+const LATE: i64 = 1800;
+
 fn when(t: i64) -> B {
     crate::sh::date_at(t, "+%m/%d %H:%M").unwrap_or_default().trim().as_bytes().to_vec()
 }
@@ -239,8 +254,45 @@ impl Run<'_> {
         let k = self.count_acts() + 1;
         let mut sub = Run::new(self.sh, true, true);
         let ok = sub.task(&[b"act".to_vec(), self.tn.clone(), text.to_vec(), b"--agent".to_vec(), owner.to_vec()]).is_ok() && self.count_acts() == k;
-        let rec = if ok { self.add(b"everyrun", b"", &bb!(n(r), "|", n(k)), None, b"") } else { self.notice(&bb!("定期 #", n(r), " 這輪開不了行動給 ", owner, "（kit task act 被擋）：看 kit task every ", self.tn), b"") };
+        let rec = if ok {
+            self.add(b"everyrun", b"", &bb!(n(r), "|", n(k)), None, b"")
+        } else {
+            let t = bb!("定期 #", n(r), " 這輪開不了行動給 ", owner, "（kit task act 被擋）：看 kit task every ", self.tn);
+            if self.said_round(r, &t) { Ok(()) } else { self.notice(&t, b"") } // (tried again each patrol: said once a round)
+        };
         (ok && rec.is_ok()).then_some(k)
+    }
+
+    /// a line starting with T on the card since rule R's last round
+    fn said_round(&self, r: i64, t: &[u8]) -> bool {
+        let (d, run) = (self.data(), bb!(n(r), "|"));
+        let mut said = false;
+        for l in lines(&d) {
+            let (f, ok) = fields(l);
+            if ok && f[1] == b"everyrun" && fd(&f, 5).starts_with(&run) {
+                said = false;
+            } else if ok {
+                said |= fd(&f, 4).starts_with(t);
+            }
+        }
+        said
+    }
+
+    /// (#956) rule X's round due at AT still not opened LATE after: said on the card to its owner, the supervisor when the owner
+    /// cannot be told; once a round
+    fn every_late(&mut self, x: &Rule, at: i64) {
+        let h = bb!("定期 #", n(x.r), " 過了時間還沒開");
+        if self.said_round(x.r, &h) {
+            return;
+        }
+        let t = bb!(h, "（原定 ", when(at), "，給 ", x.owner, "）：這輪請自己補做，再看為什麼開不了（kit task every ", self.tn, "）；這格不在了就停掉、重記一條");
+        let (b, ok) = self.sh.boss();
+        let tn = self.tn.clone();
+        let mut to = vec![x.owner.clone()];
+        to.extend(ok.then_some(b).filter(|b| *b != x.owner));
+        if !to.iter().any(|w| self.kit_sub(&[&b"task"[..], b"say", &tn, b"--to", w, &t], &[("TASK_KEY", &bb!("task:", tn, ":patrol")[..])], false, true) == 0) {
+            let _ = self.notice(&t, b"");
+        }
     }
 
     /// OWNER as hc ls has it: its address, agent, status
@@ -305,21 +357,26 @@ impl Run<'_> {
         false
     }
 
-    /// the patrol's: each card not done, each rule with a time whose round is due: one action (the last one still open: none,
-    /// said once on the card for the round)
+    /// the patrol's: each rule not stopped, with a time whose round is due: one action (the last one still open: none, said once
+    /// on the card for the round). A card closed with such a rule (before #956): open again first
     pub(crate) fn every_due(&mut self) {
         let k = crate::Kit::from_env();
         let now = self.sh.now();
         for (id, d) in k.task_files() {
-            if card_done(&d) {
+            let v = live(&d);
+            if v.is_empty() {
                 continue;
             }
-            for x in rules_of(&d).into_iter().filter(|x| x.stop.is_none()) {
-                if !next(&x.spec, x.last).is_some_and(|t| t <= now) {
+            self.on_card(&id);
+            if card_done(&d) {
+                if self.add(b"set", b"doing", b"state", None, b"").is_err() {
                     continue;
                 }
-                self.tn = id.clone();
-                self.tf = self.td.join(format!("{}.tsv", s(&id)));
+                let _ = self.notice(&bb!("卡收了，但", names(&v), " 還沒停：改回 doing，照常每輪開。真的不再做就停掉那條再收"), b"");
+                self.say(bb!("任務 #", id, " 收了但還有定期：改回 doing"));
+            }
+            for x in v {
+                let Some(at) = next(&x.spec, x.last).filter(|&t| t <= now) else { continue };
                 if x.k > 0 && !self.act_done(x.k) && !self.every_end(&x, now) {
                     let _ = self.add(b"everyrun", b"", &bb!(n(x.r), "|0"), None, b"");
                     let _ = self.notice(&bb!("定期 #", n(x.r), " 這輪沒開：上一項（行動 #", n(x.k), "）還沒做完"), b"");
@@ -329,6 +386,8 @@ impl Run<'_> {
                     self.say(bb!("任務 #", id, " 定期 #", n(x.r), " 到了：開了行動 #", n(j), " 給 ", x.owner));
                 } else if x.fresh {
                     let _ = self.add(b"everyrun", b"", &bb!(n(x.r), "|0"), None, b""); // (at its next time, not each patrol)
+                } else if now - at >= LATE {
+                    self.every_late(&x, at);
                 }
             }
         }

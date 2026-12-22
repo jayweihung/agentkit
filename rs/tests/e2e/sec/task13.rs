@@ -427,9 +427,62 @@ pub fn run(t: &mut Ctx) {
         &[&format!("{a0} {a1} {a2} {a3} {a4} dropped {dropped}"), &wt, &t.read(&x.card(&e))],
     );
 
-    // the card done: its rules stop firing, said so
+    // (#956) a card with a rule not stopped is not done: closed by hand refused, set state done too; --all: its rules stopped with it
+    let e = new_id(t, &["還有定期"]);
+    at(t, "t7", &["task", "take", &e]);
+    at(t, "t7", &["task", "act", &e, "看建置結果", "--every", "on:build-y", "--agent", "t8"]);
+    let no = at(t, "t7", &["task", "done", &e, "收", "--proof", "測過 #3"]);
+    let no2 = at(t, "t7", &["task", "set", &e, "state", "done"]);
+    let still = show(t, &e).at("state").is_s("doing");
     let dn = at(t, "t7", &["task", "done", &e, "收", "--proof", "測過 #3", "--all"]);
-    t.check("a card done: its live rules named as stopped with it", dn.has("定期 #2 跟著停了"), &[&dn]);
+    let le = tko(t, &["every", &e]);
+    t.check(
+        "a card with a live rule: kit task done and set state done refused, naming it; --all: closed, its rules stopped (#956)",
+        no.rc == 1 && no.has("還有沒停的定期 #1 看建置結果") && no2.rc == 1 && no2.has("還有沒停的定期 #1") && still && dn.rc == 0 && dn.has("定期 #1 跟著停了") && le.has("定期 #1：看建置結果（每次 on:build-y → t8；停了：整張卡收了）"),
+        &[&no, &no2, &dn, &le],
+    );
+
+    // (#956) nor does kit close it: every action done 2 hours (the patrol), jay's 通過 on its 驗收. One closed before: open again, its
+    // round opened, once. A round that cannot be opened: said once; 30 minutes on, said for its owner, once
+    let put = |t: &mut Ctx, title: &str, more: &str| {
+        let id = new_id(t, &[title]);
+        t.w(x.card(&id), format!("{t0}\tnew\tdev\tt7\t{title}\t\n{t0}\ttake\tdev\tt7\t\t\n{more}"));
+        id
+    };
+    let done1 = format!("{t0}\tact\tdev\tt7\t做\t|\n{t0}\tactdone\tdev\tt7\t做\t1\t#3 過\n");
+    let auto = put(t, "自動收", &format!("{t0}\tevery\tdev\tt7\t巡\t7d|t7\n{done1}"));
+    let plain = put(t, "沒定期", &done1);
+    let acc = put(t, "驗收過", &format!("{t0}\tevery\tdev\tt7\t巡\t7d|t7\n{t0}\tact\tdev\tt7\t還在做\t|\n"));
+    let old = put(t, "早收了", &format!("{t0}\tevery\tdev\tt7\t巡早收的\t1h|t7\n{t0}\tdone\t\t\t內部卡做完自動收\t\n"));
+    let gone = put(t, "開不了", &format!("{t0}\tevery\tdev\tt7\t巡\t1h|No_Such\n"));
+    t.kit(&["pending", "add", "--how", "身分：t7；在哪：這台；跑了：kit task show", "--keep", "--id", "v-every", "--task", &acc, "驗收：看一下", "--choice", "通過", "--choice", "要改"]);
+    let av = t.kit(&["pending", "answer", "v-every", "通過"]);
+    let mut seen = Vec::new();
+    for s in [3600, 3700, 5399, 7100, 7200, 8000] {
+        t.env("KIT_RS_NOW", (t0 + s).to_string());
+        t.kit(&["office", "patrol"]);
+        let g = t.read(&x.card(&gone));
+        seen.push((g.matches("這輪開不了行動給").count(), g.matches("過了時間還沒開").count()));
+    }
+    t.unenv("KIT_RS_NOW");
+    let sts = [&auto, &plain, &acc, &old].map(|id| show(t, id).at("state").s().to_string());
+    let oc = t.read(&x.card(&old));
+    let (n_acc, n_old) = (kind_lines(&x.card(&acc), "act").len(), kind_lines(&x.card(&old), "act").len());
+    t.check(
+        "a card with a live rule is not closed by the patrol (every action done 2 hours) nor by 通過 on its 驗收, one without is (#956)",
+        sts[0] == "doing" && sts[1] == "done" && sts[2] == "doing" && n_acc == 1 && av.rc == 0 && av.has("站長驗收通過；卡上還有定期在跑，卡留著"),
+        &[&format!("{sts:?} {n_acc}"), &av],
+    );
+    t.check(
+        "a card closed with a live rule: the patrol opens it again, said once, its round opened once (#956)",
+        sts[3] == "doing" && n_old == 1 && oc.matches("還沒停：改回 doing").count() == 1,
+        &[&oc],
+    );
+    t.check(
+        "a round that cannot be opened: said once; 30 minutes past its time, once more for its owner (#956)",
+        seen == [(1, 0), (1, 0), (1, 0), (1, 1), (1, 1), (1, 1)],
+        &[&format!("{seen:?}"), &t.read(&x.card(&gone))],
+    );
 
     // (#492 action 326) a question like one still waiting for jay: asked, and the other named; unlike ones: nothing said
     let q1 = t.kit(&["pending", "add", "--keep", "--id", "eod-a", "--no-task", "測", "要你看：EODHD 金鑰全回 401，日線、即時、REST 都停了（訂閱到期嗎）"]);

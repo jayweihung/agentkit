@@ -1737,7 +1737,7 @@ impl Card {
         }
         let s = self.state(c);
         let nc = self.ci.len();
-        if s.fy != b"none" || self.st != b"doing" || s.nk > 0 || !self.ve.is_empty() || nc == 0 {
+        if s.fy != b"none" || self.st != b"doing" || s.nk > 0 || !self.ve.is_empty() || nc == 0 || self.recurs() {
             return None;
         }
         let (mut b, mut x) = (0f64, B::new());
@@ -1755,10 +1755,15 @@ impl Card {
         (c.now - b >= 7200.0).then(|| cat(&[&self.id, b"\x1f", &cc(&cat(&["自動收：行動都做完 2 小時，".as_bytes(), &x]), 95)]))
     }
 
+    /// (#956) a rule of its (kit task act --every) not stopped: a card that is never done by its actions being done
+    fn recurs(&self) -> bool {
+        crate::task_w::every::rules(self.lines.iter()).iter().any(|r| r.stop.is_none())
+    }
+
     /// (#150 action 22) a doing card autodone leaves (its 驗證, jay opened it): every action done 2 hours, no question
     /// waiting, not told since the last one: "id US whom" (its taker on it now; none: empty).
     pub fn closeup(&self, c: &Ctx) -> Option<B> {
-        if self.lines.is_empty() || self.since.is_empty() || self.st != b"doing" || self.ci.is_empty() || self.autodone(c).is_some() {
+        if self.lines.is_empty() || self.since.is_empty() || self.st != b"doing" || self.ci.is_empty() || self.recurs() || self.autodone(c).is_some() {
             return None;
         }
         if self.state(c).nk > 0 {
@@ -1948,7 +1953,7 @@ impl Card {
         // (#527) nothing left to do on it but a question to jay asked on it (a Natasha question's card): waiting on jay, not idle
         let ja = nb && (1..=nc).all(|j| dn(j as i64)) && self.asks.iter().any(|&i| c.live.contains_key(&self.l(i).e));
         // (#492 12/20: #760, #700 asked between runs) a recurring card with every action done waits for its rule, not idle
-        let ev = !any && crate::task_w::every::rules(self.lines.iter()).iter().any(|r| r.stop.is_none());
+        let ev = !any && self.recurs();
         if self.st != b"new" && now - lt - lost(lt) >= idle && !x && !ja && !ev {
             pz(&mut o, b"idle", fmt(lt).as_bytes(), lt, &self.ti, "很久沒有動靜".as_bytes(), &if nb { nw.join("、".as_bytes()) } else { B::new() }, 0.0);
         }

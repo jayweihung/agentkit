@@ -1083,7 +1083,7 @@ impl Run<'_> {
     }
     /// ( ENVS cmd_X ARGS ) in a subshell: kit-rs ARGS (DIRECT: it does all bash would; else not tried), else unix/kit's (it said
     /// 3); its words straight out (QUIET as this one's) or not kept; its exit code
-    fn kit_sub(&self, args: &[&[u8]], envs: &[(&str, &[u8])], keep: bool, direct: bool) -> i32 {
+    pub(super) fn kit_sub(&self, args: &[&[u8]], envs: &[(&str, &[u8])], keep: bool, direct: bool) -> i32 {
         self.kit_sub_io(args, envs, keep, keep, direct)
     }
     /// kit_sub, its stdout (OUT) and stderr (ERR) each kept or not

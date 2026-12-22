@@ -557,7 +557,12 @@ fn pure_wait(t: &[u8], w: &[u8], id: &[u8]) -> bool {
 fn accept(r: &mut Run, id: &[u8]) -> R<()> {
     let (o, of) = (r.tn.clone(), r.tf.clone());
     let d = std::fs::read(&of).unwrap_or_default();
-    let (x, acc) = moves(&d, id);
+    let (mut x, acc) = moves(&d, id);
+    // (#956) a rule of the card's still on: it stays open, its actions on it
+    let stay = !crate::task_w::every::live(&d).is_empty();
+    if stay {
+        x.clear();
+    }
     let (ch, tk) = r.tabs();
     let (mut m, mut c, mut w) = (B::new(), 0, Vec::<(B, B)>::new());
     if !x.is_empty() {
@@ -609,6 +614,11 @@ fn accept(r: &mut Run, id: &[u8]) -> R<()> {
         if !r.kit(&[b"task", b"act", &o, &n(k), b"done", b"--proof", &pf], &[("JSON_OUT", b""), ("QUIET", b"1"), ("KIT_TASKS_HERE", b"1"), ("KIT_AUTODONE", b"1")]) {
             r.warn(bb!("#", o, " 的行動 #", n(k), " 沒標成做完（站長驗收通過 ", id, "）"));
         }
+    }
+    if stay {
+        r.notice("站長驗收通過；卡上還有定期在跑，卡留著".as_bytes(), b"")?;
+        r.say(bb!("#", o, " 站長驗收通過；卡上還有定期在跑，卡留著"));
+        return Ok(());
     }
     let mv = if m.is_empty() { B::new() } else { bb!("；還沒做完的 ", n(c), " 項搬到 #", m) };
     r.notice(&bb!("站長驗收通過，這張收了", mv), b"")?;

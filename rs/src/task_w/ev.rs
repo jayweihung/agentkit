@@ -362,7 +362,7 @@ impl<'a> Run<'a> {
                 }
             }
         }
-        if dn {
+        if dn || !super::every::live(&d).is_empty() {
             return Ok(None);
         }
         let x = if let Some((y, v)) = pm.first() {

@@ -5612,6 +5612,10 @@ impl<'a> Run<'a> {
                 if !matches!(w2.as_slice(), b"new" | b"doing" | b"review" | b"verify" | b"done") {
                     return die("usage", bb!("狀態只能是 new、doing、review、verify、done：", w2));
                 }
+                let ev = every::live(&self.data());
+                if w2 == b"done" && !ev.is_empty() {
+                    return die("usage", self.recurs(&ev));
+                }
                 w2
             }
             b"channel" => {
@@ -5748,6 +5752,10 @@ impl<'a> Run<'a> {
         }
         Ok((s1, t1, f1, ft1, how))
     }
+    /// why a card with rules EV still on is not closed
+    fn recurs(&self, ev: &[every::Rule]) -> B {
+        bb!("任務 #", self.tn, " 還有沒停的", every::names(ev), "：收了就不會再開。還要定期做就不用收，卡留在 doing；不再做了先停（kit task every ", self.tn, " ", n(ev[0].r), " stop --why \"…\"）再收，或 kit task done 加 --all 整張一起停")
+    }
     fn done_cmd(&mut self) -> R<()> {
         let p1 = self.p1.clone();
         self.task_n(&p1)?;
@@ -5763,6 +5771,10 @@ impl<'a> Run<'a> {
             return die("usage", bb!("任務 #", self.tn, " 還有沒做完的行動：", xs, "。先標做完（kit task act ", self.tn, " K done --proof …），別格的請它標或改派（kit task act ", self.tn, " K --agent …）；真的整張不做了，加 --all 一起關"));
         }
         let d = self.data();
+        let ev = every::live(&d);
+        if !ev.is_empty() && !all {
+            return die("usage", self.recurs(&ev));
+        }
         let mut y = B::new();
         for l in lines(&d) {
             let (f, ok) = fields(l);
@@ -5784,6 +5796,9 @@ impl<'a> Run<'a> {
             if !v.is_empty() {
                 return die("usage", bb!("任務 #", self.tn, " 的驗收題站長還沒答：", v.join("、".as_bytes()), "。他答通過（或時間到照預設）就自動收卡，現在不用收；不用他驗了，先收回那題（kit pending done ", v[0], "）再收；收了卡還要留著那題，加 --keep-ask"));
             }
+        }
+        for x in &ev {
+            self.add(b"everystop", "整張卡收了".as_bytes(), &n(x.r), None, b"")?;
         }
         let (ha, ht) = (self.hagent.clone(), self.htab.clone());
         self.add(b"done", &tx, b"", Some((&ha, &ht)), &tpf)?;
@@ -5861,8 +5876,8 @@ impl<'a> Run<'a> {
             }
         }
         self.say(bb!("任務 #", self.tn, " 做完了，記下了下次怎麼改"));
-        for x in every::rules_of(&self.data()).iter().filter(|x| x.stop.is_none()) {
-            self.say(bb!("定期 #", n(x.r), " 跟著停了（卡做完了不再開）：", x.text));
+        for x in &ev {
+            self.say(bb!("定期 #", n(x.r), " 跟著停了（整張收了不再開）：", x.text));
         }
         if !x.is_empty() {
             self.say(bb!("沒做完的行動跟著關了（不會再叫醒、不會再列）：", xs));
