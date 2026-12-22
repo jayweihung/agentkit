@@ -16,8 +16,9 @@ const SLOTS: [u32; 3] = [1, 2, 3];
 pub(crate) const OLD_DAYS: i64 = 80;
 /// a slot found at its limit is not moved to again for this long (Claude's 5-hour window)
 const FULL_FOR: i64 = 5 * 3600;
-/// how often the patrol asks each slot's use
-const USAGE_EVERY: i64 = 10 * 60;
+/// how often the patrol asks each slot's use: each run of a timer of 5 minutes (jay 12/22 「5分鐘吧」), a bit less so that one a
+/// second early is not left for the next
+const USAGE_EVERY: i64 = 4 * 60;
 /// how far back the pace of the slot in use is taken from
 const PACE_FOR: i64 = 6 * 3600;
 /// a window this full (%) is at its limit (jay 12/18: a slot is used to 100% before it is left)

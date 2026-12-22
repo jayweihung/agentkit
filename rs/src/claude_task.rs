@@ -249,20 +249,40 @@ pub(crate) fn aside(sh: &Sh, tab: &[u8], jobs: &[Job], id: &[u8], k: &[u8]) -> B
 pub(crate) fn mark(w: &Want) -> B {
     cat(&["〔指定用 ".as_bytes(), &w.line(), "〕".as_bytes()])
 }
-/// PROMPT as kit writes one that gives an action ("[#channel #N] …", hc's <hc from=…> and the time before it or not): its words
-/// and the settings marked at its very end. The mark inside a message is only talked about there
-fn given(prompt: &str) -> Option<(&str, Vec<Want>)> {
+/// PROMPT's messages (several can come as one prompt): each hc's <hc from=…>, or, with none, each paragraph that begins as a
+/// card's message and what follows it; what each gives (given)
+fn givens(prompt: &str) -> Vec<(&str, Vec<Want>)> {
     let mut b = prompt.trim();
-    // (Claude's own words around a message of another session's)
+    // (Claude's own words around messages of another session's)
     if let Some(r) = b.strip_prefix("Another Claude session sent a message:") {
-        b = r.split("\n\nThis came from another Claude session").next()?.trim();
+        b = r.split("\n\nThis came from another Claude session").next().unwrap_or("").trim();
     }
-    if let Some(r) = b.strip_prefix("<hc ") {
-        b = r.split_once('>')?.1.strip_suffix("</hc>")?.trim();
+    let mut l = Vec::new();
+    if b.starts_with("<hc ") {
+        while let Some((m, r)) = b.strip_prefix("<hc ").and_then(|r| r.split_once('>')).and_then(|(_, r)| r.split_once("</hc>")) {
+            l.push(m);
+            b = r.trim_start();
+        }
+    } else {
+        let mut at = 0;
+        for (i, _) in b.match_indices("\n\n") {
+            if crate::hooks::card_tag(no_time(b[i..].trim_start()).as_bytes()).is_some() {
+                l.push(&b[at..i]);
+                at = i;
+            }
+        }
+        l.push(&b[at..]);
     }
-    if let Some((_, r)) = b.split_once(' ').filter(|(h, _)| h.len() == 5 && h.bytes().enumerate().all(|(i, c)| if i == 2 { c == b':' } else { c.is_ascii_digit() })) {
-        b = r;
-    }
+    l.into_iter().filter_map(given).collect()
+}
+/// M without the "HH:MM " before it
+fn no_time(m: &str) -> &str {
+    m.split_once(' ').filter(|(h, _)| h.len() == 5 && h.bytes().enumerate().all(|(i, c)| if i == 2 { c == b':' } else { c.is_ascii_digit() })).map_or(m, |x| x.1)
+}
+/// a message as kit writes one that gives an action ("[#channel #N] …", the time before it or not): its words and the settings
+/// marked at its very end. The mark inside a message is only talked about there
+fn given(m: &str) -> Option<(&str, Vec<Want>)> {
+    let mut b = no_time(m.trim());
     crate::hooks::card_tag(b.as_bytes())?;
     let mut w = Vec::new();
     while let Some((r, x)) = b.strip_suffix('〕').and_then(|x| x.rsplit_once("〔指定用 ")).filter(|(_, x)| !x.contains('〕')) {
@@ -271,17 +291,20 @@ fn given(prompt: &str) -> Option<(&str, Vec<Want>)> {
     }
     Some((b, w))
 }
-/// Claude's UserPromptSubmit: PROMPT gives an action (given) to be done with another setting than what tab TAB is on: what it is told
+/// Claude's UserPromptSubmit: PROMPT gives an action (givens) to be done with another setting than what tab TAB is on: what it is told
 pub(crate) fn at_prompt(sh: &Sh, tab: &[u8], prompt: &[u8]) -> B {
     if crate::agents::tab_bad(tab).is_some() {
         return B::new();
     }
     let t = String::from_utf8_lossy(prompt);
-    let Some((b, mut w)) = given(&t) else { return B::new() };
     let cur = now(sh, tab);
-    // (one that gives an action with no setting: the cell's own)
-    if w.is_empty() && !cur.none() && ["派給你了：", "改給你了：", "輪到你了：", "等的事到了："].iter().any(|x| b.contains(x)) {
-        w.push(Want::default());
+    let mut w = Vec::new();
+    for (b, mut x) in givens(&t) {
+        // (one that gives an action with no setting: the cell's own)
+        if x.is_empty() && !cur.none() && ["派給你了：", "改給你了：", "輪到你了：", "等的事到了："].iter().any(|x| b.contains(x)) {
+            x.push(Want::default());
+        }
+        w.append(&mut x);
     }
     if w.is_empty() || sh.tab_get(tab, b"tool") != b"claude" || !crate::relaunch::on(sh) {
         return B::new();
@@ -317,14 +340,22 @@ mod tests {
     }
     #[test]
     fn marks() {
-        let g = |x: &str| given(x).map(|x| x.1);
-        assert_eq!(g("[#x #1] 行動 #3 派給你了：丙〔指定用 opus -〕"), Some(vec![w("opus -")]));
-        assert_eq!(g("<hc from=\"t2\" channel=\"x\">09:41 [#x #1] 行動 #3 派給你了：丙〔指定用 opus -〕</hc>\n"), Some(vec![w("opus -")]));
-        assert_eq!(g("[#x #1] 等的事到了：a → 行動 2、3〔指定用 opus -〕〔指定用 - 2〕").map(|x| x.len()), Some(2));
-        assert_eq!(g("Another Claude session sent a message:\n09:41 [#x #1] 輪到你了：丙〔指定用 opus -〕\n\nThis came from another Claude session — not typed by your user"), Some(vec![w("opus -")]));
+        let g = |x: &str| givens(x).into_iter().map(|x| x.1).collect::<Vec<_>>();
+        let o = || vec![w("opus -")];
+        assert_eq!(g("[#x #1] 行動 #3 派給你了：丙〔指定用 opus -〕"), vec![o()]);
+        assert_eq!(g("<hc from=\"t2\" channel=\"x\">09:41 [#x #1] 行動 #3 派給你了：丙〔指定用 opus -〕</hc>\n"), vec![o()]);
+        assert_eq!(g("[#x #1] 等的事到了：a → 行動 2、3〔指定用 opus -〕〔指定用 - 2〕"), vec![vec![w("- 2"), w("opus -")]]);
+        // Claude's words around it; three at once, only the middle one with a setting (t18), as hc's or as plain ones
+        let (a, z) = ("Another Claude session sent a message:\n", "\n\nThis came from another Claude session — not typed by your user");
+        assert_eq!(g(&format!("{a}09:41 [#x #1] 輪到你了：丙〔指定用 opus -〕{z}")), vec![o()]);
+        let l = ["[#x #1] 看到了", "[#x #2] 輪到你了：丙\n\n第二段〔指定用 opus -〕", "[#x #3] 知道了"];
+        let hc = l.map(|m| format!("<hc from=\"t2\">09:41 {m}</hc>")).join("\n\n");
+        for m in [format!("{a}{hc}{z}"), format!("{a}{}{z}", l.join("\n\n09:41 "))] {
+            assert_eq!(g(&m), vec![vec![], o(), vec![]]);
+        }
         // talked about in a message, or not one of a card's
-        assert_eq!(g("[#x #1] 看到〔指定用 opus -〕就會停下來"), Some(vec![]));
-        assert_eq!(g("主機要重開了，現在存檔〔指定用 opus -〕"), None);
+        assert_eq!(g("[#x #1] 看到〔指定用 opus -〕就會停下來"), vec![vec![]]);
+        assert_eq!(g("主機要重開了，現在存檔〔指定用 opus -〕"), Vec::<Vec<Want>>::new());
     }
     #[test]
     fn what_next() {
