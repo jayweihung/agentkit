@@ -770,4 +770,24 @@ pub fn run(t: &mut Ctx) {
             && ud.rc != 0 && !file_lines(&rv.join("conf").join("notes").join("tasks").join("1.tsv")).iter().any(|l| l.split('\t').nth(1) == Some("done")),
         &[&u0, &u1, &ua.join("\n"), &ud],
     );
+
+    // (#954) two files in review on one card: the 給過 of one, recorded, then said in the reviewer's own act done, is not the
+    // other's old version; an old version of a waited one still is
+    fresh(t, &rv);
+    t.w(&rv.join("conf").join("office.conf"), "reviewer=t6\n");
+    let (h1, h2, h3) = ("a1".repeat(32), "b2".repeat(32), "c3".repeat(32));
+    as_(t, "KIT_TAB", "t3", &["task", "new", "兩個檔"]);
+    let tw = |t: &mut Ctx, a: &str, h: &str| as_(t, "KIT_TAB", "t3", &["task", "act", "1", a, "--wait", &format!("review:{h}")]);
+    tw(t, "送審甲", &h3);
+    tw(t, "1", &h1);
+    tw(t, "送審乙", &h2);
+    as_(t, "KIT_TAB", "t3", &["task", "act", "1", "審乙", "--agent", "t6"]);
+    let p2 = both(t, "t6", &["task", "say", "1", &format!("{h2} 給過")]);
+    let old = both(t, "t6", &["task", "act", "1", "3", "done", "--proof", &format!("{h3} 給過")]);
+    let own = both(t, "t6", &["task", "act", "1", "3", "done", "--proof", &format!("{h2} 給過")]);
+    t.check(
+        "two files in review on a card: the reviewer's act done naming the one it passed is done; the other's old version refused (#954)",
+        p2.contains("記下審查：b2b2b2b2 給過") && own.contains("行動 #3 做完了") && old.contains("沒標做完"),
+        &[&p2, &old, &own],
+    );
 }

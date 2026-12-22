@@ -4162,25 +4162,30 @@ impl<'a> Run<'a> {
     fn sha_wrong(&self, g: &[u8], o: &[(i64, B, B, B)]) -> (B, bool) {
         let d = self.data();
         let g8 = &g[..g.len().min(8)];
-        // each review key the card waited for or sent, in order: G an old one of them
+        // each review key an action of O waited for before, or a file O waits for was sent with: G an old one of them. One another
+        // action waited for is not (#954: the card had two files in review, and the one 給過 was read as the other's old version)
         let (mut old, mut name): (Vec<B>, Vec<(B, B)>) = (Vec::new(), Vec::new());
+        let mut sent: Vec<(B, B)> = Vec::new(); // (key, <machine>:<path>)
         for l in lines(&d) {
             let (f, ok) = fields(l);
             if !ok {
                 continue;
             }
             if f[1] == b"wait" {
-                if let Some(x) = f[4].strip_prefix(b"review:") {
+                let j = fd(&f, 5).split(|&c| c == b'|').next().unwrap_or(b"");
+                if let Some(x) = f[4].strip_prefix(b"review:").filter(|_| o.iter().any(|y| n(y.0) == j)) {
                     old.push(x.to_vec());
                 }
             } else if f[1] == b"set" && fd(&f, 5) == b"sent" {
                 let x = crate::awk::words(f[4]).first().map(|x| x.to_vec()).unwrap_or_default();
                 if let Some(i) = fd(&f, 6).iter().position(|&c| c == b':') {
                     name.push((x.clone(), last_part(&fd(&f, 6)[i + 1..]).to_vec()));
+                    sent.push((x, fd(&f, 6).to_vec()));
                 }
-                old.push(x);
             }
         }
+        let now = |p: &[u8]| sent.iter().any(|y| y.1 == p && o.iter().any(|x| x.2.get(7..) == Some(&y.0)));
+        old.extend(sent.iter().filter(|y| now(&y.1)).map(|y| y.0.clone()));
         let mut w: Vec<B> = Vec::new();
         for x in o {
             let k = x.2.get(7..).unwrap_or(b"");
