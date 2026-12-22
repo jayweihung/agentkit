@@ -4159,7 +4159,14 @@ impl<'a> Run<'a> {
             ks.push(self.add_act(&bb!("沒驗（審 ", &k[..8], " 時說）：", u), &bb!("|", sub))?);
         }
         let (a, z) = (ks.first().copied().unwrap_or(0), ks.last().copied().unwrap_or(0));
-        let r = if a == z { bb!("#", n(a)) } else { bb!("#", n(a), "–#", n(z)) };
+        let r = if a == z {
+            bb!("#", n(a))
+        } else if z - a + 1 == ks.len() as i64 {
+            bb!("#", n(a), "–#", n(z))
+        } else {
+            // (another cell's landed in between: not theirs too)
+            ks.iter().map(|k| bb!("#", n(*k))).collect::<Vec<_>>().join("、".as_bytes())
+        };
         // (t1h on f0e03527 ②) no one waits for it and no 審 action names it: said, so they are given to someone
         let to = if sub.is_empty() { bb!("，還沒派給誰（卡上沒有行動在等這個審查）：kit task act ", self.tn, " <行動> --agent <送審的格>") } else { bb!("，派給 ", sub) };
         Ok(bb!("\n沒驗的 ", n(self.unv.len() as i64), " 項記成行動 ", r, to, "：做完（或說明為什麼不用）才收得了卡"))
@@ -4749,6 +4756,8 @@ impl<'a> Run<'a> {
             }
         }
         let ks: B = k.iter().map(|v| v.to_string()).collect::<Vec<_>>().join(",").into_bytes();
+        // said once it is written, with the number it got (another cell may add one in between): what comes before it, after it
+        let mut late: Vec<(B, B)> = Vec::new();
         let t = nw(&tx);
         if !t.is_empty() {
             if let Some((j, o, _, _)) = self.task_open().into_iter().find(|x| nw(&x.3) == t) {
@@ -4759,7 +4768,7 @@ impl<'a> Run<'a> {
                 l.sort_by(|a, b| b.0.total_cmp(&a.0));
                 if !l.is_empty() {
                     let ls: Vec<B> = l.iter().take(3).map(|(_, j, x)| bb!("#", n(*j), "「", x, "」")).collect();
-                    self.warn(bb!("提醒：任務 #", self.tn, " 有字面相像、還沒做完的行動：", ls.join("、".as_bytes()), "；是同一件事就收掉新的這項（kit task act ", self.tn, " ", n(nk + 1), " drop --why \"跟 #", n(l[0].1), " 重複\"）；還是記下了"));
+                    late.push((bb!("提醒：任務 #", self.tn, " 有字面相像、還沒做完的行動：", ls.join("、".as_bytes()), "；是同一件事就收掉新的這項（kit task act ", self.tn, " "), bb!(" drop --why \"跟 #", n(l[0].1), " 重複\"）；還是記下了")));
                 }
             }
         }
@@ -4772,14 +4781,17 @@ impl<'a> Run<'a> {
             // (#585 action 48) a setup's sha256: setup's reviewer, as setup-install takes it, not the channel's
             if names_setup(&tx) && tx.split(|c| !c.is_ascii_alphanumeric()).any(|w| w.len() == 64 && w.iter().all(u8::is_ascii_hexdigit)) {
                 if let Some(t) = self.sh.reviewer_for(&to, b"setup") {
-                    self.warn(bb!("提醒：", to, " 不核准 setup（核准清單），setup 的審查格是 ", t, "；要它核准就改派：kit task act ", self.tn, " ", n(nk + 1), " --agent ", t));
+                    late.push((bb!("提醒：", to, " 不核准 setup（核准清單），setup 的審查格是 ", t, "；要它核准就改派：kit task act ", self.tn, " "), bb!(" --agent ", t)));
                 }
             } else if let Some(t) = self.sh.reviewer_for(&to, &self.chan()) {
-                self.warn(bb!("提醒：", to, " 不核准 #", self.chan(), " 的卡（核准清單），這張的審查格是 ", t, "；要它核准就改派：kit task act ", self.tn, " ", n(nk + 1), " --agent reviewer（kit 照頻道挑格）"));
+                late.push((bb!("提醒：", to, " 不核准 #", self.chan(), " 的卡（核准清單），這張的審查格是 ", t, "；要它核准就改派：kit task act ", self.tn, " "), " --agent reviewer（kit 照頻道挑格）".into()));
             }
         }
         let nk = self.add_act(&tx, &bb!(ks, "|", to))? - 1;
         self.nact = nk + 1;
+        for (a, z) in late {
+            self.warn(bb!(a, n(nk + 1), z));
+        }
         let cw = if self.cmo.is_empty() && self.cac.is_empty() { B::new() } else { bb!("（用 ", self.claude_set(&bb!("#", n(nk + 1)), &to)?, "）") };
         let dup = if to.is_empty() { None } else { self.said_dup(&to, nk + 1) };
         if let Some(j) = dup {
