@@ -6,7 +6,7 @@
 
 ## 下一版
 - **任務卡可以放在另一台，站長照常用自己的電腦操作（#961）**：放卡片那台的 `office.conf` 加 `peer.<那台 core 的名字>=<卡上的名字>`（連進來的名字跟卡上寫的不一樣時）和 `desk=<站長的電腦>`，站長的電腦也寫同一行 `desk=`。之後站長電腦上的 Kit 面板答題、排頻道、看巡邏、清「等你」，跟卡片在自己電腦上時一樣；別的格還是只能用自己的名字。卡片在自己這台的不用做什麼。
-- **`kit status --json` 多 `tasks_on`（#961）**：卡片放在別台時寫是哪一台（office.conf 的 `tasks=`），面板用它決定問誰；卡片在這台時沒有這個鍵。
+- **`kit status --json` 多 `tasks_on`、`tasks_as`（#961）**：卡片放在別台時寫是哪一台（office.conf 的 `tasks=`）、卡上叫這台什麼（`machine=`），面板用它決定問誰；卡片在這台時沒有這兩個鍵。
 - **`kit recommend list|take|drop` 在卡片不在的那台也能用（#961）**：自己轉到放卡片那台做。
 - **讀別台的目標數字改用 `hc file read`，叫 Windows 的 kit 改用 `kit.cmd`（#961）**：那台的 core 可以只開放這幾個只讀的動作，不用再放 `cat` 或 `cmd /c`。`~/.config/herdr-core/config.toml` 的 `exec` 有寫 `cmd /c kit …` 的，請改成 `kit.cmd …`（`cmd /c` 後面接 `&` 能跑別的程式）。
 - **Claude token 可以送到 `~/.ssh/config` 沒寫的機器（#945）**：`office.conf` 加一行 `ssh_config.<機器>=<ssh 設定檔的完整路徑>`。那個檔只能有一個 `Host <機器>`、一行 `HostName`、一行 `UserKnownHostsFile` 和一般連線設定（`Include`、`ProxyCommand`、`Match` 這類會被拒絕）。簽名認的是這份設定和對方的主機金鑰，改了任何一個就要重簽，`home` 也一樣。Windows 沒有送出這一步，不受影響。

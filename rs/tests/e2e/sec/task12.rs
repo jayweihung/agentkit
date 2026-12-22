@@ -759,7 +759,7 @@ pub fn run(t: &mut Ctx) {
 
     // ---------- #385: the tabs of another machine: an agent's name finds its tab there, and its new one when that tab is gone ----------
     let fl = fh.join("far.json");
-    fake(t, &fh, &format!("#!/bin/sh\ncase \"$*\" in *--help) echo \"--ttl\"; exit 0;; \"machine ls --json\") echo '{{\"machines\": [{{\"name\": \"far\", \"state\": \"connected\"}}]}}'; exit 0;; \"exec --on far \"*\" kit tab list --json\") cat \"{}\"; exit 0;; \"exec --on far \"*\" kit status --json\") cat \"{}.st\" 2>/dev/null; exit 0;; \"file read --on far /srv/roles\") cat \"{}\"; exit 0;; esac\ncase \"$1 $2\" in \"get t20\"|\"get t21\") echo '{{\"finished_ms\":179}}'; exit 0;; \"get far/root-x\") echo '{{\"error\":\"not_found\"}}'; exit 1;; esac\ncase \"$1\" in get) echo '{{\"finished_ms\":null}}'; exit 0;; ls) exit 0;; esac\nprintf '%s\\n' \"$*\" >> \"{}/log\"\necho '{{\"queued\":true}}'\n", fl.display(), fl.display(), c6.join("roles").display(), fh.display()));
+    fake(t, &fh, &format!("#!/bin/sh\ncase \"$*\" in *--help) echo \"--ttl\"; exit 0;; \"machine ls --json\") echo '{{\"machines\": [{{\"name\": \"far\", \"state\": \"connected\"}}]}}'; exit 0;; \"exec --on far \"*\" kit \"*) [ ! -f \"{}.win\" ] || {{ echo '{{\"error\":{{\"code\":\"denied\"}}}}' >&2; exit 1; }};; esac\ncase \"$*\" in \"exec --on far \"*\" kit\"*\" tab list --json\") cat \"{}\"; exit 0;; \"exec --on far \"*\" kit\"*\" status --json\") cat \"{}.st\" 2>/dev/null; exit 0;; \"file read --on far /srv/roles\") cat \"{}\"; exit 0;; esac\ncase \"$1 $2\" in \"get t20\"|\"get t21\") echo '{{\"finished_ms\":179}}'; exit 0;; \"get far/root-x\") echo '{{\"error\":\"not_found\"}}'; exit 1;; esac\ncase \"$1\" in get) echo '{{\"finished_ms\":null}}'; exit 0;; ls) exit 0;; esac\nprintf '%s\\n' \"$*\" >> \"{}/log\"\necho '{{\"queued\":true}}'\n", fl.display(), fl.display(), fl.display(), c6.join("roles").display(), fh.display()));
     let list = |t: &Ctx, id: &str| {
         t.w(&fl, format!("{{\"tabs\": [{{\"tab\": \"{id}\", \"agent\": \"designer\", \"live\": true}}, {{\"tab\": \"t2\", \"agent\": null, \"live\": false}}]}}\n"));
         if let Ok(h) = std::fs::OpenOptions::new().append(true).open(c6.join("tabs/.far")) {
@@ -808,6 +808,8 @@ pub fn run(t: &mut Ctx) {
     let o6 = kt(t, "t30", &["task", "act", "1", "照角色派的", "--agent", "designer"]);
     let s6 = sends(t);
     kt(t, "t3", &["task", "act", "1", "給遠端舊格的", "--agent", "far/t1h"]);
+    // (#961) far a Windows machine that lets this one run listed commands only: kit is denied there, kit.cmd is not
+    t.w(&fl.with_file_name("far.json.win"), "");
     let p2 = list(t, "t9");
     let sp2 = sends(t);
     let card = t.read(&c6.join("notes/tasks/1.tsv"));

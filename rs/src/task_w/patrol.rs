@@ -523,6 +523,20 @@ pub(crate) fn tell_once(r: &Run, name: &str, v: Vec<(B, B, (B, B))>, head: &str,
     let _ = std::fs::write(&f, keep.iter().flat_map(|k| bb!(k, "\n")).collect::<B>());
 }
 
+/// kit ARGS on machine M, SECS at most; Windows' kit is kit.cmd, which hc does not start as kit (spawn_failed) and a machine that
+/// lets this one run listed commands only refuses before starting (denied): kit.cmd then. Not cmd /c kit: a listed cmd would let it
+/// run anything after a & (#961)
+pub(crate) fn far_kit(sh: &Sh, m: &[u8], secs: &[u8], k: &[&[u8]]) -> (bool, B, B) {
+    let ask = |kit: &[u8]| {
+        let mut a: Vec<&[u8]> = vec![b"exec", b"--on", m, b"--timeout", secs, b"--", kit];
+        a.extend_from_slice(k);
+        sh.hc(&a)
+    };
+    let o = ask(b"kit");
+    let again = !o.0 && [&o.1, &o.2].iter().any(|x| [&b"spawn_failed"[..], b"denied"].iter().any(|w| crate::sh::index_of(x, w).is_some()));
+    if again { ask(b"kit.cmd") } else { o }
+}
+
 /// (#385) tabs/.far (Sh::far): which agent runs in which tab on each other machine, where the cards are, every 10 minutes; a
 /// machine that did not answer keeps its lines
 fn far_read(r: &Run) {
@@ -537,23 +551,11 @@ fn far_read(r: &Run) {
         if st != b"\"connected\"" {
             continue;
         }
-        let ask = |kit: &[u8], k: &[&[u8]]| {
-            let mut a: Vec<&[u8]> = vec![b"exec", b"--on", &m, b"--timeout", b"20", b"--", kit];
-            a.extend_from_slice(k);
-            sh.hc(&a)
-        };
-        let mut o = ask(b"kit", &[b"tab", b"list", b"--json"]);
-        let mut kit: &[u8] = b"kit";
-        if !o.0 && [&o.1, &o.2].iter().any(|x| crate::sh::index_of(x, b"spawn_failed").is_some()) {
-            // (Windows: kit is kit.cmd, which hc does not start by its name; not cmd /c kit: a machine that lets this one run these
-            // three reads only (core's [peers.X] exec) would let it run anything after a &, t10v)
-            kit = b"kit.cmd";
-            o = ask(kit, &[b"tab", b"list", b"--json"]);
-        }
+        let o = far_kit(sh, &m, b"20", &[b"tab", b"list", b"--json"]);
         if !o.0 || crate::sh::index_of(&o.1, b"\"tabs\"").is_none() {
             continue;
         }
-        let c = ask(kit, &[b"status", b"--json"]);
+        let c = far_kit(sh, &m, b"20", &[b"status", b"--json"]);
         if c.0 {
             far_cards(sh, &m, &c.1);
         }

@@ -195,8 +195,10 @@ case "$*" in *--help) echo "--ttl"; exit 0;; esac
 printf "%s\n" "$*" | sed -E "s/ [0-2][0-9]:[0-5][0-9] / /" >> "@D@/log"
 case $1 in get) case $2 in t7) echo "{\"pid\": 11, \"status\": \"working\"}";; t3) echo "{\"pid\": 12, \"status\": \"idle\"}";; *) exit 1;; esac;; send) echo "{\"queued\":true}";; esac
 "#;
-// metrics': far answers its part (two commits, the second a sha not there; a bad line each), gone is not reached
+// metrics': far (Windows, only listed commands run there: kit is denied, kit.cmd is not, #961) answers its part (two commits, the
+// second a sha not there; a bad line each), gone is not reached
 const FMX: &str = r#"#!/bin/sh
+case "$*" in "exec --on far "*" kit "*) echo "{\"error\":{\"code\":\"denied\"}}" >&2; exit 1;; esac
 case "$1 $2 $3" in "exec --on far") printf "commit\t@S1@\t1\tfar/t2\ncommit\t@SF@\t0\tfar/t2\nsend\tt2\t3\t0\t1\ncommit\tbad\t1\tx\nsend\tt;rm\t1\t0\t0\n";; "exec --on gone") exit 1;; *) printf "%s\n" "$*" >> "@D@/log";; esac
 "#;
 // held's: t7 done since @O@, t8 and t3 working

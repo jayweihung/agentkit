@@ -214,6 +214,11 @@ fn sh(t: &mut Ctx, x: &Tk) {
     t.w(&far.join("office.conf"), "tasks=store\nmachine=far1\n");
     let kl: Vec<String> = lines_of(&f2.join("log")).into_iter().filter(|l| l.starts_with("exec")).collect();
     t.check("a call with no tab there: KIT_DESK=1 sent only with this machine in its own desk=", kl.len() == 2 && !kl[0].contains("KIT_DESK") && kl[1].contains(" --env KIT_DESK=1 "), &[&k1, &k2, &kl.join("\n")]);
+    t.env("AGENTKIT_CONFIG", &far);
+    let st = t.kit(&["status", "--json"]);
+    t.env("AGENTKIT_CONFIG", &x.conf);
+    let sh = t.kit(&["status", "--json"]);
+    t.check("status --json: the cards on another machine: which one, and what they call this one; the cards here: neither", st.has("\"tasks_on\": \"store\",\n  \"tasks_as\": \"far1\"") && sh.has("\"tasks\"") && !sh.has("tasks_on") && !sh.has("tasks_as"), &[&st, &sh]);
     // ---------- the 3 shas on a card (sent for review, reviewed OK, installed); a meeting's step, options, the one recommended, each member's reply (kit 0.32.0, kit api 1.46) ----------
     let v = new_id(t, &["送審看看"]);
     commit(t, &w, &["x"]);

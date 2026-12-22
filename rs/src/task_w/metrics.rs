@@ -355,7 +355,7 @@ pub(crate) fn metrics_take(r: &mut Run) {
         if m.is_empty() || m == me {
             continue;
         }
-        let o = if sh.hc_path().is_some() { sh.hc(&[b"exec", b"--on", &m, b"--timeout", b"30", b"--", b"kit", b"office", b"metrics", b"--raw"]) } else { (false, B::new(), B::new()) };
+        let o = if sh.hc_path().is_some() { super::patrol::far_kit(sh, &m, b"30", &[b"office", b"metrics", b"--raw"]) } else { (false, B::new(), B::new()) };
         if o.0 {
             let mut x = o.1;
             while x.last() == Some(&b'\n') {
