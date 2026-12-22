@@ -157,6 +157,9 @@ pub fn run(t: &mut Ctx) {
         w.has("（用 sonnet）") && sent.contains("派給你了：丁〔指定用 sonnet 2〕") && h1.contains("這件行動指定用 opus") && !h2.contains("指定用"),
         &[&w, &sent, &h1, &h2],
     );
+    // as herdr-core hands it over, two of them waiting: each in <hc from="…">, a blank line apart
+    let h4 = hook(t, "t1", "handoff-hook", &format!(r#"{{"hook_event_name": "UserPromptSubmit", "prompt": "<hc from=\"t2\" channel=\"x\">好了\n看一下</hc>\n\n<hc from=\"t2\" channel=\"x\">{m}</hc>"}}"#));
+    t.check("claude-task: … in herdr-core's <hc from=\"…\"> too", h4.contains("這件行動指定用 opus"), &[&h4]);
 
     // ---------- done: the next one's, then its own ----------
     t.env("KIT_TAB", "t1");

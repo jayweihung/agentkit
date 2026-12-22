@@ -1144,7 +1144,8 @@ pub fn handoff_main() -> i32 {
     }
     t.extend_from_slice(&nd);
     // (#927) a message that gives an action another model or account is set for
-    let m = crate::claude_task::at_prompt(&sh, &env("HC_TERMINAL_ID"), no_hhmm(&str_of(b"prompt", &inp)));
+    // (read as JSON: another cell's message is in <hc from="…">, whose quotes str_of ends at)
+    let m = crate::claude_task::at_prompt(&sh, &env("HC_TERMINAL_ID"), no_hhmm(&crate::hook::json_unq(&crate::hook::json_at(&inp, &[b"prompt"]))));
     if !t.is_empty() && !m.is_empty() {
         t.push(b' ');
     }
