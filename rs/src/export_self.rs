@@ -1,5 +1,5 @@
 //! kit export-self <folder> [--version <version>] in Rust (#291): unix/kit's cmd_export_self, the same words, files and exit
-//! codes. The files git tracks in kit's own clone (kit_repo), copied from its working folder (not .github, CHANGELOG, LICENSE,
+//! codes. The files git tracks in kit's own clone (kit_repo), copied from its working folder (not .github, .ci, CHANGELOG, LICENSE,
 //! private-words.txt; never a link or a submodule), INSTALL.md and VERSION added, then scanned: no executables or archives,
 //! text only, no GitHub, none of the private words (in a file or a file's name). Any problem: the folder made is taken away.
 //! kit's folder: status.rs's kit_lib (Windows: kit-rs.exe's own folder, kit.ps1's KitLib). Exit 0;
@@ -91,9 +91,9 @@ fn kit_repo(lib: &[u8]) -> Option<B> {
     }
     None
 }
-/// export_skip REL: .github, CHANGELOG*, LICENSE*, LICENCE*, private-words.txt stay out
+/// export_skip REL: .github, .ci (its own CI's steps), CHANGELOG*, LICENSE*, LICENCE*, private-words.txt stay out
 fn export_skip(rel: &[u8]) -> bool {
-    if crate::sh::index_of(&cat(&[b"/", rel]), b"/.github/").is_some() {
+    if crate::sh::index_of(&cat(&[b"/", rel]), b"/.github/").is_some() || rel.starts_with(b".ci/") {
         return true;
     }
     let b = basename(rel).to_ascii_lowercase();
@@ -335,7 +335,7 @@ mod t {
     use super::*;
     #[test]
     fn parts() {
-        assert!(export_skip(b"a/.github/x") && export_skip(b"LICENSE.txt") && export_skip(b"docs/ChangeLog") && !export_skip(b"README.md"));
+        assert!(export_skip(b"a/.github/x") && export_skip(b".ci/mac/kit-rs.sh") && !export_skip(b"docs/.ci.md") && export_skip(b"LICENSE.txt") && export_skip(b"docs/ChangeLog") && !export_skip(b"README.md"));
         assert_eq!(mask_paths(&[b"sec".to_vec()], &[b"a/SECRET/b".to_vec(), b"c".to_vec()]), vec!["a/<不公開>/b".as_bytes().to_vec()]);
     }
 }
