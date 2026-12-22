@@ -770,7 +770,7 @@ kit: 連不到放任務卡的 far1（hc exec 結束碼 5：hc: not connected ）
 exec --on far1 --timeout 60 --env KIT_TASKS_HERE=1 --env KIT_TAB=rsm/tb --env KIT_AGENT=boss -- kit channel say herdr 給 qa 的檔 --file rep.txt --json
 == state
 
-@@gold step.67 448
+@@gold step.67 452
 == o
 {"error": {"code": "unreachable", "message": "連不到放任務卡的 far1（hc exec 結束碼 5：hc: not connected ）：這次沒寫到，這台也沒記"}}
 == e
@@ -778,7 +778,7 @@ kit: 連不到放任務卡的 far1（hc exec 結束碼 5：hc: not connected ）
 == c
 1
 == hc
-exec --on far1 --timeout 60 --env KIT_TASKS_HERE=1 --env KIT_TAB=rsm/t7 --env KIT_AGENT=dev -- kit channel say ops 代問 --for t9 --json
+exec --on far1 --timeout 60 --env KIT_TASKS_HERE=1 --env KIT_TAB=rsm/t7 --env KIT_AGENT=dev -- kit channel say ops 代問 --for rsm/t9 --json
 == state
 
 @@gold step.68 285
