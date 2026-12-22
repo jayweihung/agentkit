@@ -217,15 +217,16 @@ pub fn run(t: &mut Ctx) {
     let s4 = t.kit(&["task", "act", &cn, "10", "--text", "看 Z"]);
     let s5 = t.kit(&["task", "act", &cn, "審 W"]);
     let m: Vec<_> = ["8", "9", "10", "11"].iter().map(|k| t.kit(&["task", "act", &cn, k, "done", "--proof", &format!("好了 #{k}")])).collect();
-    // but its own 送審…／等審過 with no --agent are its to mark (t10v on d2a5448)
-    let s6 = t.kit(&["task", "act", &cn, "送審 PR 9，等審過"]);
+    // but its own 送審…／等審過／審過後… with no --agent are its to mark (t10v on d2a5448; #918)
+    let s6 = t.kit(&["task", "act", &cn, "送審 PR 9，等審過，審過後合併"]);
     let y6 = t.kit(&["task", "act", &cn, "12", "done", "--proof", "送了 #12"]);
     let e5 = t.kit(&["task", "show", &cn]);
     let mut all: Vec<&dyn Val> = vec![&s1, &s2, &s3, &s4, &s5, &s6, &y6, &e5];
     all.extend(m.iter().map(|r| r as &dyn Val));
     t.check(
-        "HC_PEER: 審 anywhere, the reviewer role by name, 審 --text'd away, 審 with no --agent: not marked done by the far tab that wrote it (t25, t10v on 7fa1fdc); its own 送審／等審 still are",
-        [&s1, &s2, &s3, &s4, &s5].iter().all(|r| r.rc == 0) && m.iter().all(|r| r.rc == 1 && r.has("別台的格只能標派給自己、或自己開的行動"))
+        "HC_PEER: 審 anywhere, the reviewer role by name, 審 --text'd away, 審 with no --agent: not marked done by the far tab that wrote it (t25, t10v on 7fa1fdc); its own 送審／等審／審過後 still are",
+        [&s1, &s2, &s3, &s4, &s5].iter().all(|r| r.rc == 0) && m[..3].iter().all(|r| r.rc == 1 && r.has("別台的格只能標派給自己、或自己開的行動"))
+            && m[3].rc == 1 && m[3].has("的字裡有「審」，又沒寫給誰")
             && ["請再審 Y", "看一下", "看 Z", "審 W"].iter().all(|w| e5.text().lines().any(|l| l.contains(w) && !l.contains("做完了")))
             && s6.rc == 0 && y6.rc == 0 && e5.text().lines().any(|l| l.contains("送審 PR 9") && l.contains("做完了")),
         &all,
@@ -240,7 +241,7 @@ pub fn run(t: &mut Ctx) {
     all.extend(v.iter().map(|r| r as &dyn Val));
     t.check(
         "HC_PEER: a reviewer's own 沒驗（審 …） action and its own plain one marked done by it; 審 behind the same start not (#337)",
-        u.iter().all(|r| r.rc == 0) && v[0].rc == 0 && v[1].rc == 0 && v[2].rc == 1 && v[2].has("別台的格只能標派給自己、或自己開的行動"),
+        u.iter().all(|r| r.rc == 0) && v[0].rc == 0 && v[1].rc == 0 && v[2].rc == 1 && v[2].has("的字裡有「審」，又沒寫給誰"),
         &all,
     );
     // (#150, t10v) ci_from=home here: event ci／deploy from far1 refused, event pr still taken; far1 listed: taken
