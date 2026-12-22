@@ -5561,15 +5561,18 @@ impl<'a> Run<'a> {
         }
         Ok(())
     }
-    /// (#927) kit task set N claude-cant K WHY: claude_task.rs says once that the cell of action K cannot be on its setting
+    /// (#927) kit task set N claude-cant K [WHY]: claude_task.rs says once that the cell of action K cannot be on its setting (no WHY: it can now)
     fn claude_cant(&mut self) -> R<()> {
-        let k = if self.np > 3 && digits(&self.p3) && self.p3.len() < 10 { n10(&self.p3) } else { 0 };
+        let k = if digits(&self.p3) && self.p3.len() < 10 { n10(&self.p3) } else { 0 };
         if k < 1 || k > self.count_acts() || self.act_done(k) {
             return usage();
         }
+        let w = self.card().claude_line(k);
+        if self.np == 3 {
+            return self.add(b"set", &w, &bb!("claude-cant#", n(k)), None, b"");
+        }
         let w2 = self.w2[self.p3.len() + 1..].to_vec();
         let why = self.task_text(&w2, PEND_MAX, false)?.0;
-        let w = self.card().claude_line(k);
         self.add(b"set", &bb!(w, " ", why), &bb!("claude-cant#", n(k)), None, b"")?;
         let to = self.task_open().into_iter().find(|x| x.0 == k).map(|x| x.1).unwrap_or_default();
         self.notice(&bb!("行動 #", n(k), " 指定用 ", Want::parse(&w).say(), "，", to, " 換不了：", why, "。它照現在的樣子做"), b"")

@@ -1105,7 +1105,7 @@ fn card_hc(inp: &[u8], sh: &Sh, top: &mut Top) {
     }
 }
 /// match(b, /^\[#[^] ]+ #[0-9]+\]/): its length
-fn card_tag(b: &[u8]) -> Option<usize> {
+pub(crate) fn card_tag(b: &[u8]) -> Option<usize> {
     if !b.starts_with(b"[#") {
         return None;
     }

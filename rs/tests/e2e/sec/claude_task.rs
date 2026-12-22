@@ -198,14 +198,18 @@ pub fn run(t: &mut Ctx) {
     hook(t, "t4", "task stopcheck --hook", "{\"stop_hook_active\":true}");
     std::thread::sleep(std::time::Duration::from_millis(500));
     let x = t.kit(&["task", "show", "1"]);
-    t.kit(&["task", "set", "1", "claude", "t2", "--account", "2"]);
+    // that account is here now; a message that only talks about a mark
+    t.w(conf.join("secret/claude-oauth-3"), "sk-ant-oat01-testTHIRDDxxxxyyyyzzzz0000111122223333444455556666777788889999aaaabbbb");
+    let h3 = hook(t, "t1", "handoff-hook", "{\"prompt\":\"[#x #1] 看到〔指定用 opus -〕會停下來\"}");
+    hook(t, "t2", "task stopcheck --hook", stop);
+    std::thread::sleep(std::time::Duration::from_millis(1500));
     let j2 = t.kit_out(&["task", "show", "1", "--json"]);
     t.check(
         "claude-task: a Codex cell, an account not on this machine: the card says why, once; the action is not held back; another setting: said no more",
         a4.rc == 0 && o4.contains("戊") && !o4.contains("先不要動手") && !o2.contains("第 3 份")
             && j.has("\"claude_cant\": \"這格是 codex，不是 Claude\"") && j.has("\"claude_cant\": \"這台沒有第 3 份帳號\"")
             && x.text().matches("t4 換不了：這格是 codex").count() == 1 && x.has("，換不了 model 或帳號：這台沒有第 3 份帳號")
-            && !j2.has("\"claude_cant\": \"這台沒有") && j2.has("不是 Claude\""),
+            && !h3.contains("指定用") && !j2.has("這台沒有第 3") && j2.has("不是 Claude\""),
         &[&a4, &o4, &o2, &j, &x, &j2],
     );
     for k in &mut kids {

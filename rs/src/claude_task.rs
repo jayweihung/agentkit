@@ -135,9 +135,23 @@ fn cannot(sh: &Sh, tab: &[u8], j: &Job) -> B {
         "這台關掉了自動重開（office.conf 的 relaunch.patrol）".into()
     } else if !crate::claude_token::has(sh, &j.want.acc) {
         cat(&["這台沒有第 ".as_bytes(), &j.want.acc, " 份帳號".as_bytes()])
+    } else if !j.want.model.is_empty() && !knows_back(sh, tab) {
+        "讀不到這格現在用的 model，換過去就換不回來".into()
     } else {
         B::new()
     }
+}
+/// the family tab TAB runs on as its own: noted before a card's setting took its place, else what its Claude says now
+fn own_family(sh: &Sh, tab: &[u8]) -> B {
+    let b = sh.tab_get(tab, b"claude.back");
+    if !b.is_empty() || !now(sh, tab).none() {
+        return b;
+    }
+    crate::relaunch::live_pid(sh, tab).and_then(|p| crate::claude_model::family(sh, &p)).unwrap_or("").into()
+}
+/// back from another model it gets its own again: claude --resume alone goes on with the last answer's
+fn knows_back(sh: &Sh, tab: &[u8]) -> bool {
+    crate::claude_token::model(sh, tab) != b"default" || !own_family(sh, tab).is_empty()
 }
 /// JOBS as this cell can do them (a part it cannot be on: its own), those said on their cards, each once (tab.tsv claude.cant:
 /// the ones said). None left with a setting: empty
@@ -153,6 +167,9 @@ pub(crate) fn able(sh: &Sh, tab: &[u8], jobs: Vec<Job>) -> Vec<Job> {
         } else if !crate::claude_token::has(sh, &j.want.acc) {
             j.want.acc.clear(); // (the model it can)
         }
+        if can && !j.want.model.is_empty() && !knows_back(sh, tab) {
+            j.want.model.clear();
+        }
         j
     }).collect();
     if l.iter().all(|j| j.want.none()) { Vec::new() } else { l }
@@ -165,8 +182,13 @@ fn say_cannot(sh: &Sh, tab: &[u8], jobs: &[Job]) {
         return;
     }
     let was = String::from_utf8_lossy(&was).into_owned();
-    for (_, j, why) in l.iter().filter(|x| !was.contains(&*String::from_utf8_lossy(&x.0))) {
+    let old = |x: &B| was.contains(&*String::from_utf8_lossy(x));
+    for (_, j, why) in l.iter().filter(|x| !old(&x.0)) {
         let _ = crate::hooks::kit_cmd(&[b"task", b"set", &j.id, b"claude-cant", &j.k, why]).spawn();
+    }
+    // (it can now: the reason taken back)
+    for j in jobs.iter().filter(|j| old(&j.text()) && !l.iter().any(|x| x.0 == j.text())) {
+        let _ = crate::hooks::kit_cmd(&[b"task", b"set", &j.id, b"claude-cant", &j.k]).spawn();
     }
 }
 
@@ -195,8 +217,8 @@ pub(crate) fn at_stop(sh: &Sh, tab: &[u8], left: &[(B, B)], jobs: &[Job]) -> boo
         return false;
     };
     // the family it had on its own, for the way back: claude --resume alone goes on with the last answer's model
-    if cur.none() && sh.tab_get(tab, b"claude.back").is_empty() {
-        sh.tab_set(tab, b"claude.back", crate::claude_model::family(sh, &pid).unwrap_or("").as_bytes());
+    if cur.none() {
+        sh.tab_set(tab, b"claude.back", &own_family(sh, tab));
     }
     sh.tab_set(tab, b"claude.task", &if to.none() { B::new() } else { to.line() });
     let model = crate::claude_token::model_args(sh, tab).pop().unwrap_or_default();
@@ -226,27 +248,44 @@ pub(crate) fn aside(sh: &Sh, tab: &[u8], jobs: &[Job], id: &[u8], k: &[u8]) -> B
 pub(crate) fn mark(w: &Want) -> B {
     cat(&["〔指定用 ".as_bytes(), &w.line(), "〕".as_bytes()])
 }
-/// Claude's UserPromptSubmit: PROMPT carries such marks and none is what tab TAB is on: what it is told
+/// PROMPT as kit writes one that gives an action ("[#channel #N] …", hc's <hc from=…> and the time before it or not): its words
+/// and the settings marked at its very end. The mark inside a message is only talked about there
+fn given(prompt: &str) -> Option<(&str, Vec<Want>)> {
+    let mut b = prompt.trim();
+    if let Some(r) = b.strip_prefix("<hc ") {
+        b = r.split_once('>')?.1.strip_suffix("</hc>")?.trim();
+    }
+    if let Some((_, r)) = b.split_once(' ').filter(|(h, _)| h.len() == 5 && h.bytes().enumerate().all(|(i, c)| if i == 2 { c == b':' } else { c.is_ascii_digit() })) {
+        b = r;
+    }
+    crate::hooks::card_tag(b.as_bytes())?;
+    let mut w = Vec::new();
+    while let Some((r, x)) = b.strip_suffix('〕').and_then(|x| x.rsplit_once("〔指定用 ")).filter(|(_, x)| !x.contains('〕')) {
+        w.push(Want::parse(x.as_bytes()));
+        b = r;
+    }
+    Some((b, w))
+}
+/// Claude's UserPromptSubmit: PROMPT gives an action (given) to be done with another setting than what tab TAB is on: what it is told
 pub(crate) fn at_prompt(sh: &Sh, tab: &[u8], prompt: &[u8]) -> B {
     if crate::agents::tab_bad(tab).is_some() {
         return B::new();
     }
-    let (t, m) = (String::from_utf8_lossy(prompt), "〔指定用 ");
+    let t = String::from_utf8_lossy(prompt);
+    let Some((b, mut w)) = given(&t) else { return B::new() };
     let cur = now(sh, tab);
     // (one that gives an action with no setting: the cell's own)
-    let plain = !cur.none() && t.starts_with("[#") && ["派給你了：", "改給你了：", "輪到你了：", "等的事到了："].iter().any(|x| t.contains(x));
-    if !(t.contains(m) || plain) || sh.tab_get(tab, b"tool") != b"claude" || !crate::relaunch::on(sh) {
-        return B::new();
-    }
-    let mut w: Vec<Want> = t.split(m).skip(1).filter_map(|r| r.split_once('〕')).map(|(x, _)| Want::parse(x.as_bytes())).collect();
-    w.iter_mut().filter(|w| !crate::claude_token::has(sh, &w.acc)).for_each(|w| w.acc.clear());
-    if w.is_empty() {
+    if w.is_empty() && !cur.none() && ["派給你了：", "改給你了：", "輪到你了：", "等的事到了："].iter().any(|x| b.contains(x)) {
         w.push(Want::default());
     }
-    match w.first() {
-        Some(x) if w.iter().all(|x| *x != cur) => cat(&["kit：這件行動指定用 ".as_bytes(), &x.say(), "，這格現在不是。這則訊息裡沒有別的事的話，不要動手，直接結束這一輪：kit 換好（同一個對話）會叫你接著做".as_bytes()]),
-        _ => B::new(),
+    if w.is_empty() || sh.tab_get(tab, b"tool") != b"claude" || !crate::relaunch::on(sh) {
+        return B::new();
     }
+    w.iter_mut().filter(|w| !crate::claude_token::has(sh, &w.acc)).for_each(|w| w.acc.clear());
+    if w.contains(&cur) {
+        return B::new();
+    }
+    cat(&["kit：這件行動指定用 ".as_bytes(), &w[w.len() - 1].say(), "，這格現在不是。這則訊息裡沒有別的事的話，不要動手，直接結束這一輪：kit 換好（同一個對話）會叫你接著做".as_bytes()])
 }
 
 #[cfg(test)]
@@ -270,6 +309,16 @@ mod tests {
         assert_eq!(x.text(), "（#9 行動 #3：優先，用 haiku -）".as_bytes());
         assert_eq!(Job::from_text(&x.text()), Some(x));
         assert_eq!(Job::from_text("任務 #9 還有：行動 #3 （#9 行動 #3：優先，用 haiku -）".as_bytes()), None);
+    }
+    #[test]
+    fn marks() {
+        let g = |x: &str| given(x).map(|x| x.1);
+        assert_eq!(g("[#x #1] 行動 #3 派給你了：丙〔指定用 opus -〕"), Some(vec![w("opus -")]));
+        assert_eq!(g("<hc from=\"t2\" channel=\"x\">09:41 [#x #1] 行動 #3 派給你了：丙〔指定用 opus -〕</hc>\n"), Some(vec![w("opus -")]));
+        assert_eq!(g("[#x #1] 等的事到了：a → 行動 2、3〔指定用 opus -〕〔指定用 - 2〕").map(|x| x.len()), Some(2));
+        // talked about in a message, or not one of a card's
+        assert_eq!(g("[#x #1] 看到〔指定用 opus -〕就會停下來"), Some(vec![]));
+        assert_eq!(g("主機要重開了，現在存檔〔指定用 opus -〕"), None);
     }
     #[test]
     fn what_next() {
