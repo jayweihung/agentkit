@@ -640,8 +640,9 @@ pub(crate) fn stopped(sh: &Sh, a: &[u8], sc: &str) -> bool {
 /// Claude's limit menu with the cursor on "Stop and wait for limit to reset" (its last lines)
 fn stop_wait(sc: &str) -> bool {
     let r = lines(sc);
-    r[r.len().saturating_sub(12)..].iter().any(|l| l.starts_with("❯ 1. Stop and wait for limit to reset"))
+    r[r.len().saturating_sub(12)..].iter().any(|l| l.starts_with(STOP_WAIT))
 }
+const STOP_WAIT: &str = "❯ 1. Stop and wait for limit to reset";
 /// hc says blocked and the screen is that menu under the limit's own line (#809 t10v: the cursor's line alone can be printed by
 /// anything over a permission prompt)
 fn at_menu(status: &[u8], sc: &str) -> bool {
@@ -649,9 +650,15 @@ fn at_menu(status: &[u8], sc: &str) -> bool {
 }
 /// (#809 12/20: nine cells sat at Claude's limit menu; hc says blocked there, as at a permission prompt, so none was restarted
 /// onto the next slot) A blocked with its cursor on that menu's "Stop and wait": one Esc, never an Enter (Esc on any prompt is
-/// no, should the words be faked over one); true: sent, its status is to be read again
+/// no, should the words be faked over one); true: sent, its status is to be read again. (#932: t7bb sat there, the limit's own
+/// line pushed off by what came in) without that line: the cursor nowhere below the menu's, and its slot at its limit as kit
+/// itself asked
 pub(crate) fn unmenu(sh: &Sh, a: &[u8]) -> bool {
-    if !get(sh, a).is_some_and(|g| at_menu(&g.status, &screen(sh, a))) {
+    let known = |g: &G, sc: &str| {
+        let last = lines(sc).into_iter().rev().find(|l| l.starts_with('❯'));
+        g.status == b"blocked" && last.is_some_and(|l| l.starts_with(STOP_WAIT)) && crate::claude_token::on_slot(sh, a).is_some() && !crate::claude_token::has_room(sh, a)
+    };
+    if !get(sh, a).is_some_and(|g| { let sc = screen(sh, a); at_menu(&g.status, &sc) || known(&g, &sc) }) {
         return false;
     }
     let ok = hc_anon(sh, &[b"keys", a, b"esc"]);

@@ -548,7 +548,7 @@ fn run_unix(t: &mut Ctx) {
     let gk = |s: &str| get(s, other.id(), "kit-rs", "/x").replace("\"keep\"", "\"argv\": [\"kit\", \"open\"], \"keep\"");
     let mut rl = String::new();
     let mut lp = std::collections::HashMap::new();
-    for n in ["l1", "l2", "l3", "l4", "l5", "l6", "l7"] {
+    for n in ["l1", "l2", "l3", "l4", "l5", "l6", "l7", "l8"] {
         let c = match n {
             "l1" => sp(&format!("sh -c 'sleep 120; : ci-heavy run {mark}' & wait")),
             "l2" => sp(&format!("sh -c 'sleep 120; : install-hold swap {mark}' & wait")),
@@ -565,7 +565,7 @@ fn run_unix(t: &mut Ctx) {
         if n != "l7" {
             t.w(&conf.join(format!("ctx/claude-{p}.json")), format!("{{\"session\": \"{}\", \"cwd\": \"/nonexistent/{n}\"}}", sid("r1")));
         }
-        t.w(hs.join(format!("get-{n}")), gk(if matches!(n, "l1" | "l4") { "blocked" } else { "error" }));
+        t.w(hs.join(format!("get-{n}")), gk(if matches!(n, "l1" | "l4" | "l8") { "blocked" } else { "error" }));
         t.w(hs.join(format!("read-{n}")), if n == "l3" { lim.replace("❯ \n", "❯ 再看一次 log\n") } else { lim.to_string() });
         t.w(hs.join(format!("exit-get-{n}")), gk("idle"));
         t.w(hs.join(format!("exit-read-{n}")), IDLE);
@@ -574,8 +574,12 @@ fn run_unix(t: &mut Ctx) {
     t.w(hs.join("read-l1"), "  ⎿  You've hit your weekly limit · resets Dec 23 at 2pm (Asia/Taipei)\n\n  What do you want to do?\n\n❯ 1. Stop and wait for limit to reset\n  2. Switch to extra usage\n\nEnter to confirm · Esc to cancel\n");
     // (t10v) l4: a permission prompt with the menu's line printed over it, no limit line: no key at all
     t.w(hs.join("read-l4"), "  ⎿  ❯ 1. Stop and wait for limit to reset\n❯ 1. Stop and wait for limit to reset\n\n  Do you want to proceed?\n❯ 1. Yes\n  2. No\n\nEsc to cancel\n");
-    t.w(hs.join("esc-get-l1"), gk("error"));
-    t.w(hs.join("esc-read-l1"), lim);
+    // (#932) l8: the menu with the limit's own line gone from the screen, its slot at its limit as kit has it
+    t.w(hs.join("read-l8"), "  16:54 [#nook #921] 通知\n\n  What do you want to do?\n\n  ❯ 1. Stop and wait for limit to reset\n    2. Wait here, then continue automatically at Dec 26 at 10am\n    3. Switch to usage credits\n\n  enter to confirm · esc to cancel\n");
+    for n in ["l1", "l8"] {
+        t.w(hs.join(format!("esc-get-{n}")), gk("error"));
+        t.w(hs.join(format!("esc-read-{n}")), lim);
+    }
     t.w(hs.join("cc-read-l3"), lim);
     t.w(&conf.join("relaunch/l1"), format!("{}\t1\tClaude 換到第 2 份 token\t{}\t{}\tfail\tx\t\n", lp["l1"], now0 + 8100 - 600, lp["l1"]));
     // l5, l6: each restarted 40 s ago; l5 hit the limit since, l6's hit was before it (the restart did not move it)
@@ -589,6 +593,11 @@ fn run_unix(t: &mut Ctx) {
         "relaunch: restarted a moment ago, then at the limit: moved at once; one a restart did not move waits 5 minutes (#809)",
         exits(&l21, "l5") == 1 && exits(&l21, "l6") == 0 && st(t, "l6").contains("5 分鐘後再試"),
         &[&l21, &st(t, "l5"), &st(t, "l6")],
+    );
+    t.check(
+        "relaunch: at the limit's menu with no limit line left on the screen: one Esc and moved (#932)",
+        l21.lines().filter(|x| *x == "keys l8 esc").count() == 1 && !l21.contains("keys l8 enter") && exits(&l21, "l8") == 1,
+        &[&l21, &st(t, "l8")],
     );
     t.check("relaunch: no conversation known by its pid (Windows): the one its tab notes (#809)", exits(&l21, "l7") == 1 && !st(t, "l7").contains("對話 id"), &[&l21, &st(t, "l7")]);
     let keys = |l: &str, n: &str, k: &str| l.lines().filter(|x| *x == format!("keys {n} {k}")).count();
