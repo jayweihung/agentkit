@@ -27,6 +27,11 @@ impl Out {
     pub fn has(&self, s: &str) -> bool {
         self.text.contains(s)
     }
+    /// its text with every line that is LINE taken out
+    pub fn without(mut self, line: &str) -> Out {
+        self.text = self.text.lines().filter(|l| *l != line).collect::<Vec<_>>().join("\n");
+        self
+    }
     /// the JSON value at PATH of its text (json(): kit_out's stdout is all JSON)
     pub fn json(&self, path: &str) -> String {
         json(&self.text, path)

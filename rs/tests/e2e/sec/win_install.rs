@@ -192,7 +192,11 @@ mod win {
         // Claude Code runs commands in Git Bash on Windows, which finds kit.exe by name but not kit.cmd
         let gb = PathBuf::from(std::env::var_os("ProgramFiles").unwrap_or_default()).join("Git").join("bin").join("bash.exe");
         let gb = gb.exists().then(|| s(&gb));
-        let bash = |t: &mut Ctx, line: &str| gb.as_ref().map(|b| t.run(b, &["-c", line, "_", &s(&inst)]));
+        // Git Bash keeps one /tmp for all of this account's shells, the first one's TEMP: another run of these tests that ends takes that
+        // folder with it, and bash says so before its answer
+        let bash = |t: &mut Ctx, line: &str| {
+            gb.as_ref().map(|b| t.run(b, &["-c", line, "_", &s(&inst)]).without("bash.exe: warning: could not find /tmp, please create!"))
+        };
         match bash(t, "export PATH=$(cygpath -u $1):$PATH; kit ci-template") {
             Some(o) => t.check("installed kit runs by name from Git Bash", o.rc == 0 && o.text() == tmpl, &[&o]),
             None => t.say("skip: no Git Bash here"),
