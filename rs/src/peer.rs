@@ -6,7 +6,7 @@
 
 /// the KIT_* a far call sends (task_w/far.rs), and Windows kit.cmd's KIT_RS_PS1 (set by kit.cmd here after anything sent: where
 /// kit's lib\ is); every other one is this machine's own business
-const KEEP: [&str; 8] = ["KIT_TASKS_HERE", "KIT_SHOT_IN", "KIT_TAB", "KIT_AGENT", "KIT_TAB_TASK", "KIT_REPO", "KIT_PROOF_WEAK", "KIT_RS_PS1"];
+const KEEP: [&str; 9] = ["KIT_TASKS_HERE", "KIT_SHOT_IN", "KIT_TAB", "KIT_AGENT", "KIT_TAB_TASK", "KIT_REPO", "KIT_PROOF_WEAK", "KIT_EVENT_CELLS", "KIT_RS_PS1"];
 
 /// what another machine's tab may ask of the cards here (#297, t10v's and t1h's list): the first word, the second ("": none, "*":
 /// any); the flags checked below, a few forms more after it

@@ -98,8 +98,10 @@ fn cell_ok(x: &[u8]) -> bool {
 }
 
 /// (#308) commit_cells SHA : the cells that pushed it, git here: its Herdr: <machine>/<tab> lines, the CI git's refs/by/<sha>/<tab>
-/// (the Mac's push hook: a tab there, as the cards' machine calls it) and refs/by-h/<sha>/<tab> (home's: home/<tab>, app-ci 351)
-fn commit_cells(sha: &[u8]) -> Vec<B> {
+/// (a Mac's push hook: a tab there), refs/by-s/<sha>/<tab> (another Mac's) and refs/by-h/<sha>/<tab> (home's: home/<tab>, app-ci 351).
+/// (#961) Which Mac: this machine's office.conf refs-by=<machine>, refs-by-s=<machine>; none: by's as it is (the cards were on that
+/// Mac), by-s's left out
+fn commit_cells(sh: &crate::sh::Sh, sha: &[u8]) -> Vec<B> {
     let mut o: Vec<B> = Vec::new();
     let tr = cmd_out("git", &["log", "-1", "--format=%(trailers:key=Herdr,valueonly)", &s(sha), "--"]).unwrap_or_default();
     o.extend(lines(&tr).map(|l| l.iter().filter(|&&c| c != b' ' && c != b'\r').copied().collect::<B>()).filter(|l| far_tab(l)));
@@ -107,12 +109,16 @@ fn commit_cells(sha: &[u8]) -> Vec<B> {
     let full: B = full.iter().filter(|c| !c.is_ascii_whitespace()).copied().collect();
     if full.len() == 40 && full.iter().all(u8::is_ascii_hexdigit) {
         let f = s(&full);
-        let rs = cmd_out("git", &["for-each-ref", "--format=%(refname)", &format!("refs/by/{f}/"), &format!("refs/by-h/{f}/")]).unwrap_or_default();
+        let rs = cmd_out("git", &["for-each-ref", "--format=%(refname)", &format!("refs/by/{f}/"), &format!("refs/by-s/{f}/"), &format!("refs/by-h/{f}/")]).unwrap_or_default();
+        let by = [("by", sh.office_get("refs-by")), ("by-s", sh.office_get("refs-by-s")), ("by-h", b"home".to_vec())];
         for l in lines(&rs) {
-            if let Some(t) = l.strip_prefix(format!("refs/by/{f}/").as_bytes()).filter(|t| cell_ok(t) && !t.contains(&b'/')) {
-                o.push(t.to_vec());
-            } else if let Some(t) = l.strip_prefix(format!("refs/by-h/{f}/").as_bytes()).filter(|t| cell_ok(t) && !t.contains(&b'/')) {
-                o.push(bb!("home/", t));
+            for (k, m) in &by {
+                let Some(t) = l.strip_prefix(format!("refs/{k}/{f}/").as_bytes()).filter(|t| cell_ok(t) && !t.contains(&b'/')) else { continue };
+                if !m.is_empty() {
+                    o.push(bb!(m, "/", t));
+                } else if *k == "by" {
+                    o.push(t.to_vec());
+                }
             }
         }
     }
@@ -711,8 +717,9 @@ impl<'a> Run<'a> {
             && ((kd == b"ci" && rs == b"ok" && !wkey.starts_with(b"pr/") && !wkey.starts_with(b"next@")) || (kd == b"pr" && matches!(rs.as_slice(), b"merged" | b"deployed")) || (kd == b"deploy" && rs == b"deployed"));
         let mut cells: Vec<B> = Vec::new();
         if live && kd == b"ci" {
+            // (another machine's with no machine's name would be taken for the tab of that name here: left out)
             let fw = if env("KIT_TASKS_HERE").is_empty() { B::new() } else { env("KIT_EVENT_CELLS") };
-            cells = if fw.is_empty() { commit_cells(&wkey) } else { fw.split(|&c| c == b',').filter(|x| cell_ok(x)).map(|x| x.to_vec()).collect() };
+            cells = if fw.is_empty() { commit_cells(&self.sh, &wkey) } else { fw.split(|&c| c == b',').filter(|x| far_tab(x)).map(|x| x.to_vec()).collect() };
         }
         if env("KIT_TASKS_HERE").is_empty() && !self.sh.office_get("tasks").is_empty() {
             // the cards are on another machine: kit event there (task_far), the commit's Task:, Action: read here with it

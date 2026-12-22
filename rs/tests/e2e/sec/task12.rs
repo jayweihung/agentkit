@@ -1234,6 +1234,31 @@ pub fn run(t: &mut Ctx) {
         r1.len() == 1 && r1[0].contains("#1 已合併（PR #77），你的行動還沒標：#3：qa 的") && p1.has("提示 t21"),
         &[&p1, &rq],
     );
+    // (#961) the tabs refs/by, refs/by-s name are the Macs' office.conf says, not this machine's of the same name; one that came
+    // from another machine with no machine's name is left out
+    ah(t, &["那台的", "--agent", "far/t21"]);
+    ah(t, &["另一台的", "--agent", "other/t21"]);
+    let hs = {
+        t.git(&hw, &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "fix\n\nTask: 1"]);
+        t.git(&hw, &["rev-parse", "HEAD"])
+    };
+    t.git(&hw, &["update-ref", &format!("refs/by/{hs}/t21"), &hs]);
+    t.git(&hw, &["update-ref", &format!("refs/by-s/{hs}/t21"), &hs]);
+    t.w(&hc8.join("office.conf"), "refs-by=far\nrefs-by-s=other\n");
+    ah(t, &["這台的", "--agent", "t21"]);
+    let m1 = t.kit(&["event", "ci", &hs, "ok"]);
+    ah(t, &["又一個", "--agent", "t21"]);
+    ah(t, &["又一個", "--agent", "far/t21"]);
+    t.env("KIT_TASKS_HERE", "1");
+    t.env("KIT_EVENT_CELLS", "t21,far/t21");
+    let m2 = t.kit(&["event", "ci", &hs, "ok"]);
+    t.unenv("KIT_EVENT_CELLS");
+    t.unenv("KIT_TASKS_HERE");
+    t.check(
+        "#961: refs/by, refs/by-s are the tabs of the machines office.conf names, not the one of that name here; sent from another machine without one: left out",
+        m1.has("提示 far/t21：") && m1.has("提示 other/t21：") && !m1.has("提示 t21：") && m2.has("提示 far/t21：") && !m2.has("提示 t21："),
+        &[&m1, &m2],
+    );
     back(t, &x);
 
     // ---------- #492: a word on a card goes to the tabs still at it, not every tab that ever took it, never boss for no one ----------

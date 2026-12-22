@@ -173,6 +173,11 @@ pub fn run(t: &mut Ctx) {
     let p3 = t.kit(&["task", "act", &p0, "1", "done", "--proof", "看過了沒問題"]);
     t.unenv("KIT_PROOF_WEAK");
     t.check("HC_PEER: KIT_REPO is the card's channel, KIT_PROOF_WEAK=1 refuses a proof that is only a sentence", p1.has("#far-repo") && p2.rc == 0 && p3.rc == 1 && p3.has("只寫一句話不算驗證"), &[&p1, &p2, &p3]);
+    // (#961) and the cells that pushed the commit, read there: told of their open actions
+    t.env("KIT_EVENT_CELLS", "far1/t3");
+    let e0 = t.kit(&["event", "ci", &"ef".repeat(20), "ok", "--task", &p0]);
+    t.unenv("KIT_EVENT_CELLS");
+    t.check("HC_PEER: KIT_EVENT_CELLS, the cells that pushed it, taken", e0.rc == 0 && e0.has("提示 far1/t3："), &[&e0]);
     // what the caller says it answered from (--from, KIT_ANSWER_FROM): the terminal
     let a1 = t.kit_out(&["pending", "answer", "d2", "好", "--from", "desktop", "--json"]);
     t.env("KIT_ANSWER_FROM", "phone");
