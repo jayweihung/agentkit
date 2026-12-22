@@ -440,6 +440,21 @@ fn sh(t: &mut Ctx, x: &Tk) {
             && lines_of(&x.card(&m)).iter().any(|l| l.contains("\tnotice\t\t") && l.ends_with("\t事件：ci aaaa111 紅 → 叫醒 dev（行動 1、2）\tdev")),
         &[&out, &rl.join("\n")],
     );
+    // (#952) one event wakes two cards: each notice sends its tab to its own card
+    let long = "通知大家這一版已經裝好了，順便看各台的版本有沒有一樣，不一樣的記在卡上，再找那一台的格問原因";
+    let two = ["先開的", "後開的"].map(|n| new_id(t, &[n, "--channel", "tq"]));
+    for c in &two {
+        tk(t, &["act", c, long, "--agent", "qa", "--wait", "on:two-cards"]);
+    }
+    t.w(&rlog, "");
+    pk(t, &rh, false, &["event", "on", "two-cards", "done", "--json"]);
+    let rl = lines_of(&rlog);
+    t.check(
+        "event: two cards woken at once: each notice says where its own card's action is (#952)",
+        rl.iter().filter(|l| l.starts_with("send ")).count() == 2
+            && two.iter().all(|c| rl.iter().any(|l| l.contains(&format!("[#tq #{c}]")) && l.ends_with(&format!("（kit task show {c} --act 1）")))),
+        &[&rl.join("\n")],
+    );
     t.w(&rlog, "");
     pk(t, &rh, true, &["task", "act", &m, "1", "done", "--proof", "測過#1"]);
     let o1 = t.read(&rlog);
