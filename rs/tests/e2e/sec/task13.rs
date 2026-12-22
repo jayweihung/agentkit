@@ -409,6 +409,7 @@ pub fn run(t: &mut Ctx) {
     let a2 = round(t, "working", 2);
     let a3 = round(t, "idle", 3);
     let dropped = count_in(&x.card(&e), "不做：那格停下來了，沒記做完");
+    let told = t.hc_log().iter().filter(|l| l.contains("收掉不做")).count(); // (on the card only: 11 at once were 11 messages)
     let wt = at(t, "t8", &["task", "act", &e, &a3.to_string(), "--wait", "on:never-x"]);
     let a4 = round(t, "idle", 4);
     // given to another cell: no longer the rule's to end
@@ -422,7 +423,7 @@ pub fn run(t: &mut Ctx) {
     t.check("--fresh: the last round given to another cell: not dropped, held (#854)", gv.rc == 0 && gg.rc == 0 && g1 == a4 + 1 && g2 == g1, &[&format!("{g1} {g2}"), &gv, &gg, &t.read(&x.card(&e))]);
     t.check(
         "--fresh: the last round still open and its cell stopped: dropped, the next opened; the cell at work, or that round waiting: held (#854)",
-        a1 == a0 + 1 && a2 == a1 && a3 == a2 + 1 && dropped == 1 && wt.rc == 0 && a4 == a3 && count_in(&x.card(&e), "不做：那格停下來了，沒記做完") == 1,
+        a1 == a0 + 1 && a2 == a1 && a3 == a2 + 1 && dropped == 1 && told == 0 && wt.rc == 0 && a4 == a3 && count_in(&x.card(&e), "不做：那格停下來了，沒記做完") == 1,
         &[&format!("{a0} {a1} {a2} {a3} {a4} dropped {dropped}"), &wt, &t.read(&x.card(&e))],
     );
 

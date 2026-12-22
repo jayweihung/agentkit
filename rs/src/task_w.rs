@@ -524,7 +524,7 @@ pub struct Run<'a> {
     pub(crate) json: bool,
     quiet: bool,
     silent: bool,
-    told: bool, // act: who it is for has just got these words (say_act): no wake
+    told: bool, // act: who it is for has just got these words (say_act): no wake; drop: no one told (every_end)
     pub(crate) htab: B,
     pub(crate) hagent: B,
     pub(crate) tn: B,
@@ -4955,7 +4955,7 @@ impl<'a> Run<'a> {
         let who = self.who_me();
         if drop {
             let mut seen: Vec<B> = Vec::new();
-            for (ag, t) in self.drop_told(k) {
+            for (ag, t) in if self.told { Vec::new() } else { self.drop_told(k) } {
                 if ag.is_empty() && t.is_empty() {
                     continue;
                 }

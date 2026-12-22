@@ -268,7 +268,10 @@ impl Run<'_> {
         let ks: Vec<i64> = self.task_open().into_iter().filter(|o| o.1 == x.owner && o.2.is_empty() && (o.3 == x.text || o.3.starts_with(&note))).map(|o| o.0).collect();
         let why = "那格停下來了，沒記做完；新的一輪會先清脈絡，不接著做".as_bytes().to_vec();
         for k in ks {
-            let _ = Run::new(self.sh, true, true).task(&[b"act".to_vec(), self.tn.clone(), n(k), b"drop".to_vec(), b"--why".to_vec(), why.clone()]);
+            // (#854: 11 rounds ended at once were 11 messages to the rule's cell: on the card only)
+            let mut sub = Run::new(self.sh, true, true);
+            sub.told = true;
+            let _ = sub.task(&[b"act".to_vec(), self.tn.clone(), n(k), b"drop".to_vec(), b"--why".to_vec(), why.clone()]);
         }
         self.act_done(x.k)
     }
