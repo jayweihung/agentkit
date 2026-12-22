@@ -250,6 +250,9 @@ fn main() {
     if !raw.is_empty() && matches!(raw[0].as_slice(), b"describe" | b"new" | b"tools" | b"outdated") {
         std::process::exit(kit_rs::gen::main(&raw)); // kit describe, new, tools, outdated (gen.rs)
     }
+    if !raw.is_empty() && raw[0] == b"show" {
+        std::process::exit(kit_rs::show::main(&raw[1..])); // kit show mcp NAME (show.rs)
+    }
     if !raw.is_empty() && matches!(raw[0].as_slice(), b"files" | b"used") {
         std::process::exit(if raw[0] == b"files" { kit_rs::files::files_main(&raw[1..]) } else { kit_rs::files::used_main(&raw[1..]) }); // (files.rs)
     }

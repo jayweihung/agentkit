@@ -521,6 +521,30 @@ fn unix(t: &mut Ctx) {
         o.rc == 1 && o.text() == "{\"error\": {\"code\": \"usage\", \"message\": \"用法：kit used --pid <pid> [--tool claude|codex|omp] [--dir 資料夾] [--json]\"}}",
         &[&o],
     );
+    // ---------- kit show mcp: how a server is reached (names only of what may be secret), the tools this conversation has of it ----------
+    t.w(&srcu.join("mcp/kit-ping.yaml"), "description: a ping\ncommand: python3\nargs: [\"${HOME}/p.py\"]\nenv:\n  PING_TOKEN: ${PING_TOKEN}\n  PLAIN: v4lue\n");
+    let sids = "0a1b2c3d-6666-4444-3333-444455556666";
+    t.w(&h8.join(".claude/sessions/5152.json"), format!("{{\"pid\":5152,\"sessionId\":\"{sids}\",\"cwd\":\"{pu}\"}}\n"));
+    t.w(
+        &pdu.join(format!("{sids}.jsonl")),
+        [
+            r#"{"type":"attachment","attachment":{"type":"deferred_tools_delta","addedNames":["mcp__kit-ping__before"],"removedNames":[]}}"#,
+            r#"{"type":"system","subtype":"compact_boundary","content":"Conversation compacted"}"#,
+            r#"{"type":"attachment","attachment":{"type":"deferred_tools_delta","addedNames":["WebSearch","mcp__kit-ping__ping","mcp__plugin_kit-mcp-ab12_kit-ping__pong","mcp__other__x"],"removedNames":[]}}"#,
+            r#"{"type":"attachment","attachment":{"type":"deferred_tools_record","entries":[{"name":"mcp__kit-ping__ping","description":"says \"pong\"\nback"}]}}"#,
+            "",
+        ]
+        .join("\n"),
+    );
+    let (o, o2, o3) = (t.kit_out(&["show", "mcp", "kit-ping", "--pid", "5152", "--tool", "claude", "--json"]), t.kit_out(&["show", "mcp", "../mcp/kit-ping"]), t.kit_out(&["show", "rule", "x"]));
+    t.check(
+        "show mcp: its command, variables by name only, the tools since the last summary with what is known of them; not the kit's -> says so; another kind -> usage",
+        o.text() == "{\"name\": \"kit-ping\", \"in_kit\": true, \"description\": \"a ping\", \"command\": \"python3\", \"url\": \"\", \"args\": [\"${HOME}/p.py\"], \"env\": [\"PING_TOKEN\", \"PLAIN\"], \"headers\": [], \"tools\": [{\"name\": \"ping\", \"description\": \"says \\\"pong\\\" back\"}, {\"name\": \"pong\", \"description\": \"\"}], \"note\": \"\"}"
+            && o2.text() == "{\"name\": \"../mcp/kit-ping\", \"in_kit\": false, \"tools\": null, \"note\": \"\"}"
+            && o3.rc == 1
+            && o3.has("\"usage\""),
+        &[&o, &o2, &o3],
+    );
 }
 
 fn win(t: &mut Ctx) {

@@ -21,7 +21,7 @@ const T0: &[u8] = b"00000000000000000";
 
 // ---------- CTX_AWK, FILES_AWK's functions ----------
 /// the end of a JSON string's body from I (after its opening quote): its closing quote's index; None: not closed
-fn str_end(s: &[u8], mut i: usize) -> Option<usize> {
+pub(crate) fn str_end(s: &[u8], mut i: usize) -> Option<usize> {
     while i < s.len() {
         match s[i] {
             b'"' => return Some(i),
@@ -46,7 +46,7 @@ fn strv(s: &[u8], k: &[u8]) -> B {
     B::new()
 }
 /// unesc: JSON escapes undone (\uXXXX kept), control characters a space
-fn unesc(s: &[u8]) -> B {
+pub(crate) fn unesc(s: &[u8]) -> B {
     let rep = |v: &[u8], f: &dyn Fn(&[u8]) -> Option<(usize, &'static [u8])>| -> B {
         let mut o = B::new();
         let mut i = 0;
@@ -693,6 +693,23 @@ impl Scan<'_> {
         }
     }
 }
+/// SERVER__TOOL of a tool's name after mcp__: the server as kit calls it (its plugin's own prefix off), the tool
+pub(crate) fn mcp_server(n: &[u8]) -> Option<(B, B)> {
+    let i = idx(n, b"__").filter(|&i| i > 0)?;
+    let mut x = unesc(&n[..i]);
+    if let Some(r) = x.strip_prefix(b"plugin_kit-mcp") {
+        let h = r.strip_prefix(b"-").map(|h| h.iter().take_while(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(c)).count());
+        let cut = match h {
+            Some(k) if k > 0 && r.get(1 + k) == Some(&b'_') => Some(14 + 1 + k + 1),
+            _ if r.first() == Some(&b'_') => Some(15),
+            _ => None,
+        };
+        if let Some(c) = cut {
+            x = x[c..].to_vec();
+        }
+    }
+    Some((x, unesc(&n[i + 2..])))
+}
 /// mcp__<server>__<tool> names of its tool_use calls: the servers (plugin_kit-mcp(-hash)_ off)
 fn mcp_names(l: &[u8]) -> Vec<B> {
     let pre = b"\"type\":\"tool_use\",\"id\":\"";
@@ -713,23 +730,8 @@ fn mcp_names(l: &[u8]) -> Vec<B> {
             from += p + 1;
             continue;
         };
-        let n = &l[b..e];
         from = e + 1;
-        if let Some(i) = idx(n, b"__").filter(|&i| i > 0) {
-            let mut x = unesc(&n[..i]);
-            if let Some(r) = x.strip_prefix(b"plugin_kit-mcp") {
-                let h = r.strip_prefix(b"-").map(|h| h.iter().take_while(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(c)).count());
-                let cut = match h {
-                    Some(k) if k > 0 && r.get(1 + k) == Some(&b'_') => Some(14 + 1 + k + 1),
-                    _ if r.first() == Some(&b'_') => Some(15),
-                    _ => None,
-                };
-                if let Some(c) = cut {
-                    x = x[c..].to_vec();
-                }
-            }
-            v.push(x);
-        }
+        v.extend(mcp_server(&l[b..e]).map(|(x, _)| x));
     }
     v
 }
@@ -1001,7 +1003,7 @@ pub(crate) struct Agent {
     pub tool: B,
     pub dir: B,
     pub log: B,
-    note: B,
+    pub note: B,
 }
 /// agent_guess, agent_log
 pub(crate) fn agent(pid: &[u8], tool: B, dir: B) -> Agent {

@@ -32,6 +32,8 @@ kit - 管理 AI 寫程式工具的 rule、skill、MCP 和 agent
                                   那個 agent 讀過、改過的檔案，新的在前（--json 給程式讀；--git：再加上 git 有變動的）
   kit used --pid <pid> [--tool claude|codex|omp] [--dir 資料夾] [--json]
                                   那個 agent 這次對話用了哪些 skill、MCP，幾次、第幾輪（--json 給程式讀）
+  kit show mcp <名字> [--pid <pid> [--tool claude|codex|omp] [--dir 資料夾]]
+                                  一個 MCP 怎麼連（環境變數和標頭只列名字）；帶 --pid 再加那個 agent 這次對話接到它的哪些工具（JSON）
   kit note ["做了什麼；下一步"]      agent 寫自己做到哪（一兩行，畫面上看得到）；不帶文字：印出現在寫的
   kit note --history [--dir 資料夾]   這個資料夾最近的進度（包括已經關掉的 agent），交接時先看
   kit note --history --agent <名字>   用這個 agent 的格子最近寫的進度（換過格子也在）

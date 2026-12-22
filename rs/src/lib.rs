@@ -47,6 +47,7 @@ pub mod sync_src;
 pub mod sync_plan;
 pub mod sh;
 pub mod sha;
+pub mod show;
 pub mod status;
 pub mod stop;
 pub mod tabs;
