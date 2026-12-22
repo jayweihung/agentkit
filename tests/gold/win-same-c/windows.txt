@@ -307,7 +307,7 @@ rc 1
 -- out
 
 -- err
-kit: 用法：kit pending add "在等你什麼" [--id 名字] [--pid 程式編號 | --keep] [--choice 選項]... [--task 編號 | --no-task 為什麼] [--sign | --fyi] [--say "你要打的那一句" [--in 格子]] [--blocking] [--by-hand 為什麼] [--then "按了之後會怎樣"] [--replaces 舊題名] [--default 選項 [--after 24h]] [--page 說明頁]... | kit pending add --root <腳本> --review <審查紀錄> [--id 名字] [--task 編號]（Mac：rootd 用 root 跑，站長手機按指紋）
+kit: 用法：kit pending add "在等你什麼" [--id 名字] [--pid 程式編號 | --keep] [--choice 選項]... [--task 編號 | --no-task 為什麼] [--sign | --fyi] [--say "你要打的那一句" [--in 格子]] [--blocking] [--by-hand 為什麼] [--then "按了之後會怎樣"] [--replaces 舊題名] [--default 選項 [--after 24h]] [--page 說明頁]... | kit pending add --root <腳本> --review <審查紀錄> --machine <hostname -s> [--id 名字] [--task 編號]（Mac：rootd 用 root 跑，站長手機按指紋）
 
 -- after
 
@@ -357,7 +357,7 @@ rc 1
 -- out
 
 -- err
-kit: 用法：kit pending add "在等你什麼" [--id 名字] [--pid 程式編號 | --keep] [--choice 選項]... [--task 編號 | --no-task 為什麼] [--sign | --fyi] [--say "你要打的那一句" [--in 格子]] [--blocking] [--by-hand 為什麼] [--then "按了之後會怎樣"] [--replaces 舊題名] [--default 選項 [--after 24h]] [--page 說明頁]... | kit pending add --root <腳本> --review <審查紀錄> [--id 名字] [--task 編號]（Mac：rootd 用 root 跑，站長手機按指紋）
+kit: 用法：kit pending add "在等你什麼" [--id 名字] [--pid 程式編號 | --keep] [--choice 選項]... [--task 編號 | --no-task 為什麼] [--sign | --fyi] [--say "你要打的那一句" [--in 格子]] [--blocking] [--by-hand 為什麼] [--then "按了之後會怎樣"] [--replaces 舊題名] [--default 選項 [--after 24h]] [--page 說明頁]... | kit pending add --root <腳本> --review <審查紀錄> --machine <hostname -s> [--id 名字] [--task 編號]（Mac：rootd 用 root 跑，站長手機按指紋）
 
 -- after
 
@@ -407,7 +407,7 @@ rc 1
 -- out
 
 -- err
-kit: 用法：kit pending add "在等你什麼" [--id 名字] [--pid 程式編號 | --keep] [--choice 選項]... [--task 編號 | --no-task 為什麼] [--sign | --fyi] [--say "你要打的那一句" [--in 格子]] [--blocking] [--by-hand 為什麼] [--then "按了之後會怎樣"] [--replaces 舊題名] [--default 選項 [--after 24h]] [--page 說明頁]... | kit pending add --root <腳本> --review <審查紀錄> [--id 名字] [--task 編號]（Mac：rootd 用 root 跑，站長手機按指紋）
+kit: 用法：kit pending add "在等你什麼" [--id 名字] [--pid 程式編號 | --keep] [--choice 選項]... [--task 編號 | --no-task 為什麼] [--sign | --fyi] [--say "你要打的那一句" [--in 格子]] [--blocking] [--by-hand 為什麼] [--then "按了之後會怎樣"] [--replaces 舊題名] [--default 選項 [--after 24h]] [--page 說明頁]... | kit pending add --root <腳本> --review <審查紀錄> --machine <hostname -s> [--id 名字] [--task 編號]（Mac：rootd 用 root 跑，站長手機按指紋）
 
 -- after
 

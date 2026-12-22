@@ -1,7 +1,8 @@
 //! (#781) kit rootd: the Mac's root service. jay's fingerprint on his phone takes the place of his password at the Mac for an
 //! install that needs root: `kit pending add --root <script>` asks him (kit writes the question itself, `compose`), and the
 //! service, run by launchd as root every 30 s (`kit rootd run --uid U --gid G --home H`), finds his signed 「裝」 in his
-//! decisions.log, checks it against root's pinned key, and runs the script whose sha256 the signed words name. t10v's ten
+//! decisions.log, checks it against root's pinned key, and runs the script whose sha256 the signed words name, on the machine
+//! they name (v2, #1002: the log's own host only says where the cards are). t10v's ten
 //! conditions (781-rootd-review-t10v.md on the card): the whole signed text parsed, nothing else from the log trusted; this
 //! machine's name; signed within 10 minutes; each signed message run once (its sha256 kept before it runs: ECDSA's signature
 //! bytes are not unique); his files read as him (`kit rootd read`, O_NOFOLLOW, his own regular file, 1 MiB at most), the copy
@@ -18,8 +19,11 @@ const STATE: &str = "/var/db/qt-sec";
 const LOGD: &str = "/var/log/qt-sec";
 /// the id every question for it starts with
 pub const ID: &str = "root-mac-";
-pub const HEAD: &str = "要你簽：Mac 用 root 跑 ";
-pub const TAG: &str = "root-mac-run v1";
+/// (the phone's fingerprint box shows its first 110 characters: the machine comes first)
+fn head(host: &[u8]) -> B {
+    ["要你簽：在 ".as_bytes(), host, " 用 root 跑 ".as_bytes()].concat()
+}
+pub const TAG: &str = "root-mac-run v2";
 pub const STOP: &str = "停用：sudo launchctl bootout system/dev.qt.rootd";
 pub const SEP: &str = "｜";
 pub const YES: &str = "裝";
@@ -88,19 +92,22 @@ pub fn hex(h: &[u8]) -> String {
     h.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// the question kit asks for SCRIPT at PATH (its bytes D): what it is for (USE, from its header: the agent's words, said so),
+/// the question kit asks for SCRIPT at PATH (its bytes D) on machine HOST (its hostname -s), named first and as a part of its own: what it is for (USE, from its header: the agent's words, said so),
 /// its review (the record's name and its sha256's first 16 hex: a reminder only, jay's account can write it), how to stop it
-pub fn compose(path: &[u8], d: &[u8], use_: &[u8], review: &[u8], review_sha: &str) -> B {
+pub fn compose(path: &[u8], d: &[u8], use_: &[u8], review: &[u8], review_sha: &str, host: &[u8]) -> B {
     let name = path.rsplit(|&c| c == b'/').next().unwrap_or(path);
     let mut o = B::new();
     for x in [
-        HEAD.as_bytes(),
+        head(host).as_slice(),
         name,
         "（用途，agent 寫的：".as_bytes(),
         use_,
         "）".as_bytes(),
         SEP.as_bytes(),
         TAG.as_bytes(),
+        SEP.as_bytes(),
+        "機器:".as_bytes(),
+        host,
         SEP.as_bytes(),
         "檔:".as_bytes(),
         path,
@@ -122,16 +129,23 @@ pub fn compose(path: &[u8], d: &[u8], use_: &[u8], review: &[u8], review_sha: &s
     o
 }
 
-/// the question's words WHAT read back, whole: the eight parts compose writes, in order, nothing more
-pub fn parse(what: &[u8], home: &[u8]) -> Result<Q, &'static str> {
+/// the question's words WHAT read back on HOST, whole: the nine parts compose writes, in order, nothing more, HOST named in
+/// both places
+pub fn parse(what: &[u8], home: &[u8], host: &[u8]) -> Result<Q, &'static str> {
     let f = split(what, SEP.as_bytes());
-    if f.len() != 8 || !f[0].starts_with(HEAD.as_bytes()) || f[1] != TAG.as_bytes() || f[7] != STOP.as_bytes() || !f[6].starts_with("審查:".as_bytes()) {
+    if f.get(1) == Some(&b"root-mac-run v1".as_slice()) {
+        return Err("舊格式（v1）沒寫是哪一台，不跑：用新版 kit 重掛");
+    }
+    if f.len() != 9 || f[1] != TAG.as_bytes() || f[8] != STOP.as_bytes() || !f[7].starts_with("審查:".as_bytes()) {
         return Err("題目不是 kit --root 組的格式");
     }
-    let path = f[2].strip_prefix("檔:".as_bytes()).filter(|x| path_ok(x, home)).ok_or("檔的路徑不對（要在家目錄底下、絕對路徑、沒有 . .. 或控制字元）")?;
-    let sha = f[3].strip_prefix(b"sha256:").filter(|x| x.len() == 64 && x.iter().all(|&c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c))).ok_or("sha256 要是 64 碼小寫 hex")?;
-    let size = f[4].strip_prefix("大小:".as_bytes()).and_then(digits).filter(|&n| n <= MAX).ok_or("大小不對")?;
-    let lines = f[5].strip_prefix("行數:".as_bytes()).and_then(digits).ok_or("行數不對")?;
+    if host.is_empty() || !f[0].starts_with(&head(host)) || f[2].strip_prefix("機器:".as_bytes()) != Some(host) {
+        return Err("題目寫的不是這台");
+    }
+    let path = f[3].strip_prefix("檔:".as_bytes()).filter(|x| path_ok(x, home)).ok_or("檔的路徑不對（要在家目錄底下、絕對路徑、沒有 . .. 或控制字元）")?;
+    let sha = f[4].strip_prefix(b"sha256:").filter(|x| x.len() == 64 && x.iter().all(|&c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c))).ok_or("sha256 要是 64 碼小寫 hex")?;
+    let size = f[5].strip_prefix("大小:".as_bytes()).and_then(digits).filter(|&n| n <= MAX).ok_or("大小不對")?;
+    let lines = f[6].strip_prefix("行數:".as_bytes()).and_then(digits).ok_or("行數不對")?;
     Ok(Q { path: path.to_vec(), sha: String::from_utf8_lossy(sha).into_owned(), size, lines })
 }
 
@@ -355,7 +369,7 @@ fn run(r: &Run) -> i32 {
             bad += 1;
             continue;
         }
-        let q = match parse(&what, &r.home) {
+        let q = match parse(&what, &r.home, &host) {
             Ok(q) => q,
             Err(why) => {
                 refuse(why);
@@ -481,25 +495,40 @@ pub fn main(a: &[B]) -> i32 {
 mod tests {
     use super::*;
     const H: &[u8] = b"/Users/u";
+    const M: &[u8] = b"host-studio";
     fn q(path: &[u8]) -> B {
-        compose(path, b"echo hi\n", "裝 svc".as_bytes(), b"kit-1-rev.txt", "0123456789abcdef0123")
+        compose(path, b"echo hi\n", "裝 svc".as_bytes(), b"kit-1-rev.txt", "0123456789abcdef0123", b"host-studio")
     }
     #[test]
     fn composed_reads_back() {
-        let got = parse(&q(b"/Users/u/.local/share/x/install"), H).unwrap();
+        let got = parse(&q(b"/Users/u/.local/share/x/install"), H, M).unwrap();
         assert_eq!(got, Q { path: b"/Users/u/.local/share/x/install".to_vec(), sha: hex(&crate::sha::sha256(b"echo hi\n")), size: 8, lines: 1 });
     }
     #[test]
     fn not_whole_refused() {
         let t = q(b"/Users/u/x");
         // one more part, one less, the path elsewhere, a .. in it, an upper-case sha
-        assert!(parse(&[&t[..], SEP.as_bytes(), b"x"].concat(), H).is_err());
-        assert!(parse(&t[..t.len() - STOP.len() - SEP.len()], H).is_err());
-        assert!(parse(&q(b"/etc/sudoers"), H).is_err());
-        assert!(parse(&q(b"/Users/u/../root/x"), H).is_err());
-        assert!(parse(&q(b"/Users/ux/x"), H).is_err());
+        assert!(parse(&[&t[..], SEP.as_bytes(), b"x"].concat(), H, M).is_err());
+        assert!(parse(&t[..t.len() - STOP.len() - SEP.len()], H, M).is_err());
+        assert!(parse(&q(b"/etc/sudoers"), H, M).is_err());
+        assert!(parse(&q(b"/Users/u/../root/x"), H, M).is_err());
+        assert!(parse(&q(b"/Users/ux/x"), H, M).is_err());
         let up = String::from_utf8(t.clone()).unwrap().replace(&hex(&crate::sha::sha256(b"echo hi\n")), &hex(&crate::sha::sha256(b"echo hi\n")).to_uppercase());
-        assert!(parse(up.as_bytes(), H).is_err());
+        assert!(parse(up.as_bytes(), H, M).is_err());
+    }
+    #[test]
+    fn this_machine_only() {
+        let sh = "a".repeat(64);
+        let t = |a: &str, b: &str| format!("要你簽：在 {a} 用 root 跑 x.sh（用途，agent 寫的：u）｜root-mac-run v2｜機器:{b}｜檔:/Users/u/x.sh｜sha256:{sh}｜大小:1｜行數:1｜審查:r sha256:0｜停用：sudo launchctl bootout system/dev.qt.rootd").into_bytes();
+        let (air, st) = ("host-air", "host-studio");
+        assert!(parse(&t(st, st), H, st.as_bytes()).is_ok());
+        assert!(parse(&t(air, air), H, air.as_bytes()).is_ok());
+        for (a, b, on) in [(air, air, st), (st, st, air), (air, st, st), (st, air, st), ("host-studio2", st, st), (st, "host-studio2", st), ("", "", "")] {
+            assert_eq!(parse(&t(a, b), H, on.as_bytes()), Err("題目寫的不是這台"), "{a} / {b} on {on}");
+        }
+        let v1 = format!("要你簽：Mac 用 root 跑 x.sh（用途，agent 寫的：u）｜root-mac-run v1｜檔:/Users/u/x.sh｜sha256:{sh}｜大小:1｜行數:1｜審查:r sha256:0｜停用：sudo launchctl bootout system/dev.qt.rootd");
+        assert_eq!(parse(v1.as_bytes(), H, M), Err("舊格式（v1）沒寫是哪一台，不跑：用新版 kit 重掛"));
+        assert!(parse(String::from_utf8(t(st, st)).unwrap().replace("run v2", "run v1").as_bytes(), H, M).is_err());
     }
     #[test]
     fn lines_taken() {

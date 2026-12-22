@@ -430,20 +430,28 @@ pub fn run(t: &mut Ctx) {
     t.w(&sc, "#!/bin/bash\n# 用途：裝測試\necho hi\n");
     t.w(&rv, "給過 1555c38b1410bb28617c169730ec49fd6002c8093906e502173081bf338dab6f t1h\n");
     let (scs, rvs) = (sc.display().to_string(), rv.display().to_string());
-    let r1 = k(t, &["pending", "add", "--no-task", "t", "--keep", "--id", "x1", "--root", &scs, "--review", &rvs]);
-    let r2 = k(t, &["pending", "add", "--no-task", "t", "--keep", "--id", "x2", "--root", &scs, "--review", &rvs]);
-    let r3 = k(t, &["pending", "add", "--no-task", "t", "--keep", "--id", "x3", "裝這個", "--root", &scs, "--review", &rvs]);
+    // (#1002) the machine named, this one; none or another: refused
+    let mc = if cfg!(windows) { std::env::var("COMPUTERNAME").unwrap_or_default() } else { String::from_utf8_lossy(&Command::new("hostname").arg("-s").output().unwrap().stdout).trim().to_string() };
+    let m1 = k(t, &["pending", "add", "--no-task", "t", "--keep", "--id", "m1", "--root", &scs, "--review", &rvs]);
+    let m2 = k(t, &["pending", "add", "--no-task", "t", "--keep", "--id", "m2", "--root", &scs, "--review", &rvs, "--machine", "host-air"]);
+    let r1 = k(t, &["pending", "add", "--no-task", "t", "--keep", "--id", "x1", "--root", &scs, "--review", &rvs, "--machine", &mc]);
+    let r2 = k(t, &["pending", "add", "--no-task", "t", "--keep", "--id", "x2", "--root", &scs, "--review", &rvs, "--machine", &mc]);
+    let r3 = k(t, &["pending", "add", "--no-task", "t", "--keep", "--id", "x3", "裝這個", "--root", &scs, "--review", &rvs, "--machine", &mc]);
     let r4 = k(t, &["pending", "add", "--no-task", "t", "--keep", "--id", "root-mac-x4", "要你簽：裝", "--sign", "--choice", "裝"]);
     let st = jp(&so(&t.kit_out(&["status", "--json"])));
     k(t, &["pending", "done", "root-mac-x1"]);
     t.w(&sc, "#!/bin/bash\n# 用途：裝測試\necho bye\n");
-    let r5 = k(t, &["pending", "add", "--no-task", "t", "--keep", "--id", "x5", "--root", &scs, "--review", &rvs]);
+    let r5 = k(t, &["pending", "add", "--no-task", "t", "--keep", "--id", "x5", "--root", &scs, "--review", &rvs, "--machine", &mc]);
     t.w(&sc, "#!/bin/bash\n# 用途：裝測試\necho \"${L}）\\$L）\"\necho \"停用：$L）\"\n");
-    let r6 = k(t, &["pending", "add", "--no-task", "t", "--keep", "--id", "x6", "--root", &scs, "--review", &rvs]);
-    let want = format!("要你簽：Mac 用 root 跑 inst.sh（用途，agent 寫的：裝測試）｜root-mac-run v1｜檔:{scs}｜sha256:1555c38b1410bb28617c169730ec49fd6002c8093906e502173081bf338dab6f｜大小:41｜行數:3｜審查:rev.txt sha256:f0c48072f697b7b7（紀錄在 jay 帳號寫得動，只是提醒）｜停用：sudo launchctl bootout system/dev.qt.rootd");
+    let r6 = k(t, &["pending", "add", "--no-task", "t", "--keep", "--id", "x6", "--root", &scs, "--review", &rvs, "--machine", &mc]);
+    let want = format!("要你簽：在 {mc} 用 root 跑 inst.sh（用途，agent 寫的：裝測試）｜root-mac-run v2｜機器:{mc}｜檔:{scs}｜sha256:1555c38b1410bb28617c169730ec49fd6002c8093906e502173081bf338dab6f｜大小:41｜行數:3｜審查:rev.txt sha256:f0c48072f697b7b7（紀錄在 jay 帳號寫得動，只是提醒）｜停用：sudo launchctl bootout system/dev.qt.rootd");
     t.check(
-        "pending add --root (#781): kit writes the question rootd reads back (path, sha256, size, lines, 用途, review), signed, 裝｜先不要, root-mac-x1; a second while it waits, words of its own, a root-mac- name without --root, a review of another sha, a $name then full-width (bash 3.2): refused",
+        "pending add --root (#781): kit writes the question rootd reads back (path, sha256, size, lines, 用途, review), signed, 裝｜先不要, root-mac-x1; a second while it waits, words of its own, a root-mac- name without --root, a review of another sha, a $name then full-width (bash 3.2), no --machine or another one (#1002): refused",
         r1.rc == 0
+            && m1.rc == 1
+            && m1.has("要帶 --machine")
+            && m2.rc == 1
+            && m2.has("只能在這台跑")
             && item(&st, "root-mac-x1")["what"] == J::Str(want.clone())
             && item(&st, "root-mac-x1")["sign"] == J::Bool(true)
             && item(&st, "root-mac-x1")["choices"] == jp(r#"["裝", "先不要"]"#)
@@ -458,11 +466,11 @@ pub fn run(t: &mut Ctx) {
             && !pd.join("root-mac-x5").exists()
             && r6.rc == 1
             && r6.has("第 4 行有 $變數 後面緊接中文"),
-        &[&r1, &r2, &r3, &r4, &r5, &r6],
+        &[&r1, &r2, &r3, &r4, &r5, &r6, &m1, &m2],
     );
     // (#961) --root asked from another machine: its script and rootd are there, refused; an answer while the folder takes no
     // writes (the cards moving): 沒有答到, not 已經有人答了, and the question stays
-    let far = run_in(t, &w, "env", &["KIT_TAB=far1/t2", kr.as_str(), "pending", "add", "--no-task", "t", "--keep", "--id", "x7", "--root", &scs, "--review", &rvs]);
+    let far = run_in(t, &w, "env", &["KIT_TAB=far1/t2", kr.as_str(), "pending", "add", "--no-task", "t", "--keep", "--id", "x7", "--root", &scs, "--review", &rvs, "--machine", &mc]);
     k(t, &["pending", "add", "--no-task", "t", "--keep", "--id", "w1", "要你同意：試", "--choice", "好"]);
     let _ = Command::new("chmod").args(["555", &pd.to_string_lossy()]).status();
     let shut = k(t, &["pending", "answer", "w1", "--", "好"]);
