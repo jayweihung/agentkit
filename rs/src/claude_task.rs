@@ -249,31 +249,42 @@ pub(crate) fn aside(sh: &Sh, tab: &[u8], jobs: &[Job], id: &[u8], k: &[u8]) -> B
 pub(crate) fn mark(w: &Want) -> B {
     cat(&["〔指定用 ".as_bytes(), &w.line(), "〕".as_bytes()])
 }
-/// PROMPT's messages (several can come as one prompt): each hc's <hc from=…>, or, with none, each paragraph that begins as a
-/// card's message and what follows it; what each gives (given)
+/// PROMPT's messages, as herdr-core puts several in as one prompt (its queue.rs joined): a blank line apart, those of a
+/// （整理 N 則通知） block a line apart; each in <hc from=…> or one that begins as a card's message. What each gives (given)
 fn givens(prompt: &str) -> Vec<(&str, Vec<Want>)> {
     let mut b = prompt.trim();
     // (Claude's own words around messages of another session's)
     if let Some(r) = b.strip_prefix("Another Claude session sent a message:") {
         b = r.split("\n\nThis came from another Claude session").next().unwrap_or("").trim();
     }
-    let mut l = Vec::new();
-    if b.starts_with("<hc ") {
-        while let Some((m, r)) = b.strip_prefix("<hc ").and_then(|r| r.split_once('>')).and_then(|(_, r)| r.split_once("</hc>")) {
-            l.push(m);
-            b = r.trim_start();
-        }
-    } else {
-        let mut at = 0;
-        for (i, _) in b.match_indices("\n\n") {
-            if crate::hooks::card_tag(no_time(b[i..].trim_start()).as_bytes()).is_some() {
-                l.push(&b[at..i]);
-                at = i;
-            }
-        }
-        l.push(&b[at..]);
+    let hc = |m: &str| m.strip_prefix("<hc ").and_then(|r| r.split_once('>')).is_some_and(|x| x.1.contains("</hc>"));
+    let begins = |m: &str| { let m = headed(m).0; hc(m) || crate::hooks::card_tag(no_time(m).as_bytes()).is_some() };
+    let (mut l, mut block) = (Vec::new(), false);
+    while !b.is_empty() {
+        let (m, d) = headed(b);
+        block |= d;
+        let (x, r) = if hc(m) {
+            m.split_once('>').and_then(|x| x.1.split_once("</hc>")).unwrap_or((m, ""))
+        } else {
+            m.split_at(m.match_indices('\n').map(|x| x.0).find(|&i| (block || m[i..].starts_with("\n\n")) && begins(&m[i..])).unwrap_or(m.len()))
+        };
+        l.push(x);
+        block &= !r.starts_with("\n\n");
+        b = r.trim_start();
     }
     l.into_iter().filter_map(given).collect()
+}
+/// M without what herdr-core heads a message with (（N 分鐘前送的）, （任務上已回）, （這段時間收到 …）, （整理 N 則通知）); whether the
+/// last was one of them
+fn headed(m: &str) -> (&str, bool) {
+    let (mut m, mut block) = (m.trim_start(), false);
+    while let Some((h, r)) = m.strip_prefix('（').and_then(|r| r.split_once('）')).filter(|(h, _)| {
+        h.ends_with(" 分鐘前送的") || *h == "任務上已回" || h.starts_with("這段時間收到 ") || h.starts_with("整理 ")
+    }) {
+        block |= h.starts_with("整理 ");
+        m = r.trim_start();
+    }
+    (m, block)
 }
 /// M without the "HH:MM " before it
 fn no_time(m: &str) -> &str {
@@ -353,6 +364,10 @@ mod tests {
         for m in [format!("{a}{hc}{z}"), format!("{a}{}{z}", l.join("\n\n09:41 "))] {
             assert_eq!(g(&m), vec![vec![], o(), vec![]]);
         }
+        // as herdr-core heads and joins them: late ones, a block of notices a line apart, then one of another sender's
+        let m = "（這段時間收到 4 則，最舊 12 分鐘前）\n（整理 2 則通知）\n（12 分鐘前送的）<hc from=\"t2\">09:41 [#x #1] 輪到你了：甲〔指定用 opus -〕</hc>\n<hc from=\"t2\">[#x #2] 看到了</hc>\n\n（任務上已回）（3 分鐘前送的）09:50 [#x #3] 輪到你了：乙〔指定用 opus -〕\n\n<hc from=\"t3\">[#x #4] 好</hc>";
+        assert_eq!(g(&format!("{a}{m}{z}")), vec![o(), vec![], o(), vec![]]);
+        assert_eq!(g("（整理 2 則通知）\n[#x #1] 輪到你了：甲〔指定用 opus -〕\n[#x #2] 看到了\n\n[#x #3] 列表：\n[#x #4] 乙〔指定用 opus -〕"), vec![o(), vec![], o()]);
         // talked about in a message, or not one of a card's
         assert_eq!(g("[#x #1] 看到〔指定用 opus -〕就會停下來"), vec![vec![]]);
         assert_eq!(g("主機要重開了，現在存檔〔指定用 opus -〕"), Vec::<Vec<Want>>::new());
