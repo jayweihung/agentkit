@@ -485,7 +485,7 @@ pub fn run(t: &mut Ctx) {
         &[&p1, &p2, &p3, &p4, &l1],
     );
     t.kit(&["tab", "rm", "t7", "t8", "t9", "pc1", "pc2", "pc3", "pc4"]);
-    home_dir(t, &tb, "sh: ");
+    home_dir(t, &tb, &s, "sh: ");
     // kit agent NAME delete (kit 0.21.0): the file out of its source; git rm when git has it
     t.w(&s.join("agents/gone.md"), "---\nname: gone\ndescription: g\n---\nx\n");
     t.w(&s.join("agents/kept.md"), "---\nname: kept\ndescription: k\n---\nx\n");
@@ -697,8 +697,8 @@ fn link_dir(t: &Ctx, to: &Path, l: &Path) -> bool {
 }
 /// (#296) kit open --tab in the home folder: a fresh start in ~/agents/<tab> (made 0700, said); a resume stays where its
 /// conversation is (the home folder tab.tsv kept; ~/agents/<tab> when kept there); ~/agents/<tab> a link: refused, the tool not
-/// started. TB: the tabs' folder; P: the tag in front of the step names
-fn home_dir(t: &mut Ctx, tb: &Path, p: &str) {
+/// started. TB: the tabs' folder; SRC: the source's; P: the tag in front of the step names
+fn home_dir(t: &mut Ctx, tb: &Path, src: &Path, p: &str) {
     let h = t.home();
     let back = t.dir();
     t.cd(&h);
@@ -800,6 +800,16 @@ fn home_dir(t: &mut Ctx, tb: &Path, p: &str) {
     let s1 = dry(t, &["open", "claude", "--tab", "hm9"]);
     t.cd(&a6);
     let s2 = dry(t, &["open", "claude", "--tab", "hm11"]);
+    // (#921) a role with folder: shared opens beside the running tab there; a kept tab of it too
+    t.w(&src.join("agents/wk.md"), "---\nname: wk\ndescription: w\nfolder: shared\n---\nYou are wk.\n");
+    t.cd(&a1);
+    let s4 = dry(t, &["open", "claude", "--agent", "wk", "--tab", "hm14"]);
+    let s5 = dry(t, &["open", "claude", "--tab", "hm14"]);
+    t.check(
+        &format!("{p}another tab's folder (#921): a role with folder: shared: opened there, new and kept"),
+        s4.rc == 0 && !s4.has("還在用") && s5.rc == 0 && !s5.has("還在用") && dir_of(&tt(t, "hm14")) == sl(&a1) && !ag.join("hm14").exists(),
+        &[&s4, &s5, &tt(t, "hm14")],
+    );
     // a project folder a running tab has (home's t1d and t1j both in ~/src/qt-app): opened there
     let pj = h.join("src").join("pj-hm");
     let _ = std::fs::create_dir_all(&pj);
@@ -1062,7 +1072,7 @@ fn win(t: &mut Ctx) {
         &[&oo, &o, &n_el],
     );
     let _ = std::fs::remove_dir(&tl); // (the link only)
-    home_dir(t, &tb, "tabs: ");
+    home_dir(t, &tb, &s, "tabs: ");
     let o = t.kit(&["tab", "rm", "t1"]);
     t.check("tabs: tab rm: its folder goes", o.rc == 0 && !tb.join("t1").exists(), &[&o]);
     t.cd(t.dir());

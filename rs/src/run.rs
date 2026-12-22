@@ -1196,7 +1196,9 @@ fn open_tab(k: &crate::Kit, tool: &str, agent: &[u8], id: &[u8], rest: &[B]) -> 
     let mut here = std::env::current_dir().map(|d| pb(&d)).unwrap_or_default();
     // (#296) not in the home folder: the tool goes where home_move says, before anything below reads the folder
     // (#474) only a cell's own ~/agents/<tab> folder moves when another running tab has it: two cells in one project folder is common
-    let taken = if crate::ctx_detail::under(&here, &crate::sh::join(&home(), b"agents")) { taken_by(&sh, id, &here) } else { None };
+    // (#921) a role with `folder: shared` works on one folder with others (a Wiki's curator, checker and teacher): never moved
+    let shared = || agent_of(&mut Ck::from_env(), &if new { agent.to_vec() } else { sh.tab_get(id, b"agent") }).flatten().is_some_and(|a| fm_val(&a.fm, b"folder") == [b"shared".to_vec()]);
+    let taken = if crate::ctx_detail::under(&here, &crate::sh::join(&home(), b"agents")) { taken_by(&sh, id, &here).filter(|_| !shared()) } else { None };
     match home_move(tool, id, &here, &sh.tab_get(id, b"dir"), rest, taken.as_deref()) {
         Err(m) => return die(&m),
         Ok(None) => {}
