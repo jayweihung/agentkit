@@ -786,6 +786,11 @@ pub(crate) fn root_limited(sh: &Sh, a: &[u8]) -> bool {
 /// in T, PID, what is under it or above it runs ROOT_CLAUDE (as the program, or the script a shell runs)
 #[cfg_attr(not(unix), allow(dead_code))]
 fn root_claude_in(t: &[(i64, i64, String)], pid: i64) -> bool {
+    let fam = root_fam(t, pid);
+    t.iter().any(|r| fam.contains(&r.0) && runs_root_claude(&r.2))
+}
+#[cfg_attr(not(unix), allow(dead_code))]
+fn root_fam(t: &[(i64, i64, String)], pid: i64) -> Vec<i64> {
     let pp: Vec<(i64, i64)> = t.iter().map(|x| (x.0, x.1)).collect();
     let mut fam = desc(&pp, pid);
     let mut x = pid;
@@ -793,17 +798,91 @@ fn root_claude_in(t: &[(i64, i64, String)], pid: i64) -> bool {
         fam.push(x);
         x = t.iter().find(|r| r.0 == x).map_or(0, |r| r.1);
     }
-    t.iter().filter(|r| fam.contains(&r.0)).any(|r| {
-        let w: Vec<&str> = r.2.split_whitespace().collect();
-        w.first() == Some(&ROOT_CLAUDE) || (w.first().is_some_and(|c| c.ends_with("bash") || c.ends_with("/sh")) && w.get(1) == Some(&ROOT_CLAUDE))
-    })
+    fam
+}
+#[cfg_attr(not(unix), allow(dead_code))]
+fn runs_root_claude(c: &str) -> bool {
+    let w: Vec<&str> = c.split_whitespace().collect();
+    w.first() == Some(&ROOT_CLAUDE) || (w.first().is_some_and(|c| c.ends_with("bash") || c.ends_with("/sh")) && w.get(1) == Some(&ROOT_CLAUDE))
+}
+/// the Claude root-claude runs there (its child), PID the tab's foreground program
+#[cfg_attr(not(unix), allow(dead_code))]
+fn root_claude_pid(t: &[(i64, i64, String)], pid: i64) -> Option<i64> {
+    let fam = root_fam(t, pid);
+    t.iter().find(|r| fam.contains(&r.0) && base(r.2.split_whitespace().next().unwrap_or("")) == "claude" && t.iter().any(|q| q.0 == r.1 && runs_root_claude(&q.2))).map(|r| r.0)
+}
+#[cfg_attr(not(unix), allow(dead_code))]
+fn base(w: &str) -> &str {
+    w.rsplit('/').next().unwrap_or(w)
+}
+/// (#1009) nothing under root's Claude PID would break half way were it cut now; Err: what might. Root's scripts can't be read
+/// from here and an install can have any name or sit after a `sleep` in one line, so only what is known to just look is let
+/// go (looks), anything else holds it: held wrongly it waits and a card says so, cut wrongly a machine is half installed
+#[cfg_attr(not(unix), allow(dead_code))]
+fn only_looks(t: &[(i64, i64, String)], pid: i64) -> Result<(), String> {
+    let pp: Vec<(i64, i64)> = t.iter().map(|x| (x.0, x.1)).collect();
+    // (desc stops at 1000: too many to know them all)
+    let under = desc(&pp, pid);
+    if under.len() >= 1000 {
+        return Err("它底下的程式太多，看不完，不確定有沒有在安裝，沒關它".into());
+    }
+    match t.iter().filter(|r| under.contains(&r.0)).find(|r| !looks(&r.2)) {
+        None => Ok(()),
+        Some(r) => Err(format!("它底下的 {} 認不出是只看狀態的，可能在安裝，沒關它", said_name(&r.2))),
+    }
+}
+/// the command a Claude Bash shell (its shell-snapshots line) was given, None: C is not one, or not as known
+#[cfg_attr(not(unix), allow(dead_code))]
+fn given(c: &str) -> Option<&str> {
+    let c = c.split_once("shell-snapshots")?.1.split_once("&& eval '")?.1;
+    Some(&c[..c.rfind("' < /dev/null && pwd -P")?])
+}
+/// C only looks and waits: sleep, tail, grep; a watch-* or wait-* script Claude wrote in its own jobs folder; its Bash shell
+/// whose whole command is one of these (no ; & | $: what comes next is not in the process list yet)
+#[cfg_attr(not(unix), allow(dead_code))]
+fn looks(c: &str) -> bool {
+    let c = if c.contains("shell-snapshots") {
+        match given(c) {
+            Some(g) if g.chars().all(|x| x.is_ascii_alphanumeric() || " ./_:=,+@%-".contains(x)) => g,
+            _ => return false,
+        }
+    } else {
+        c
+    };
+    let l = c.to_lowercase();
+    if l.contains("setup") || l.contains("install") {
+        return false;
+    }
+    let mut w = c.split_whitespace();
+    let py = match base(w.next().unwrap_or("")) {
+        "sleep" | "tail" | "grep" => return true,
+        "bash" | "sh" => false,
+        "python3" => true,
+        _ => return false,
+    };
+    let f = w.find(|x| !(py && matches!(*x, "-I" | "-u" | "-B"))).unwrap_or("");
+    let n = base(f);
+    f.starts_with('/') && f.contains("/.claude/jobs/") && !f.contains("/../") && (n.starts_with("watch-") || n.starts_with("wait-")) && n.ends_with(if py { ".py" } else { ".sh" })
+}
+/// what C is called in a note: its program and script, never its other words (they may hold a secret)
+#[cfg_attr(not(unix), allow(dead_code))]
+fn said_name(c: &str) -> String {
+    let bash = c.contains("shell-snapshots");
+    let c = if bash { given(c).unwrap_or("") } else { c };
+    let ok = |w: &&str| !w.is_empty() && w.len() <= 60 && w.chars().all(|x| x.is_ascii_alphanumeric() || "._-".contains(x));
+    let p = c.split_whitespace().next().map(base).filter(ok);
+    let f = c.split_whitespace().skip(1).map(base).find(|w| ok(w) && (w.ends_with(".sh") || w.ends_with(".py")));
+    let n = [p, f].into_iter().flatten().collect::<Vec<_>>().join(" ");
+    if bash { format!("背景指令（{n}…）") } else if n.is_empty() { "程式".into() } else { n }
 }
 /// (#601 action 53) /exit to root's tab A at its limit (root_limited), typed as is: its limit menu's "Stop and wait" taken
 /// first; never an Enter on another prompt (only jay answers there); what was done. Claude's background-work menu after it, or
 /// open already (no /exit then: its Enter would be the menu's): one Esc, it stays (t10v on #932: "Exit and stop tasks" would
-/// cut a setup it installs in the background halfway), Err
+/// cut a setup it installs in the background halfway), Err. (#1009) LONG (held so 10 minutes already) and nothing under it
+/// but what only looks (only_looks): that menu's exit taken; /exit taken as one more message (Claude 2.1.352 on, with
+/// background work): Ctrl+C twice (root_quit). Err too: still there
 #[cfg(unix)]
-pub(crate) fn root_exit(sh: &Sh, a: &[u8]) -> Result<&'static str, &'static str> {
+pub(crate) fn root_exit(sh: &Sh, a: &[u8], long: bool) -> Result<&'static str, String> {
     unmenu(sh, a);
     // (#809 t10v) read again after the Esc: a permission prompt that came next says blocked, and an Enter there is a yes
     let error = || get(sh, a).is_some_and(|g| g.status == b"error");
@@ -817,24 +896,112 @@ pub(crate) fn root_exit(sh: &Sh, a: &[u8]) -> Result<&'static str, &'static str>
     if asks(&lines(&screen(sh, a))) {
         return Ok("停在提示上要人選，沒送 /exit");
     }
+    let Some(pid) = root_pid(sh, a) else { return Err("讀不到 root-claude 底下的 Claude，沒送 /exit".into()) };
     let menu = || {
         let sc = screen(sh, a);
-        let up = sc.contains("Background work is running") && lines(&sc).iter().any(|l| l.trim_start_matches(['❯', ' ']).starts_with("1. Exit and stop tasks"));
-        up && {
-            hc_anon(sh, &[b"keys", a, b"esc"]);
-            true
-        }
+        sc.contains("Background work is running") && lines(&sc).iter().any(|l| l.trim_start_matches(['❯', ' ']).starts_with("1. Exit and stop tasks"))
     };
-    let bg = Err("有背景工作在跑，按 Esc 留著，10 分鐘後再試");
+    let at_exit = || if long { exit_menu(sh, a, pid) } else { esc(sh, a, "有背景工作在跑，按 Esc 留著，10 分鐘後再試".into()) };
     if menu() {
-        return bg;
+        return at_exit();
     }
     let sent = exit_keys(sh, a);
     std::thread::sleep(Duration::from_millis(1500));
     if menu() {
-        return bg;
+        return at_exit();
     }
-    Ok(if sent { "送了 /exit" } else { "送 /exit 時 hc 說失敗" })
+    if !sent {
+        return Err("送 /exit 時 hc 說失敗".into());
+    }
+    if gone(sh, a, pid, 6) {
+        return Ok("送了 /exit");
+    }
+    if !long {
+        return Err("送了 /exit，Claude 沒離開（當成一般訊息收下），10 分鐘後再試".into());
+    }
+    root_quit(sh, a, pid)
+}
+/// the Claude root-claude runs in tab A, as the process list says now
+#[cfg(unix)]
+fn root_pid(sh: &Sh, a: &[u8]) -> Option<i64> {
+    let g = get(sh, a).filter(|g| g.live)?;
+    root_claude_pid(&ps_table()?, n10(&g.fpid))
+}
+/// Claude PID gone within S seconds (the process list read and without it)
+#[cfg(unix)]
+fn gone(sh: &Sh, a: &[u8], pid: i64, s: u64) -> bool {
+    let t0 = Instant::now();
+    loop {
+        if ps_table().is_some_and(|t| !t.iter().any(|r| r.0 == pid)) || get(sh, a).is_some_and(|g| !g.live) {
+            return true;
+        }
+        if t0.elapsed() >= Duration::from_secs(s) {
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(500));
+    }
+}
+#[cfg(unix)]
+fn esc(sh: &Sh, a: &[u8], why: String) -> Result<&'static str, String> {
+    hc_anon(sh, &[b"keys", a, b"esc"]);
+    Err(why)
+}
+/// (#1009) read again before each key: tab A still Claude PID, stopped at its limit, and nothing under it but what only
+/// looks; its screen. (Claude gone, a Ctrl+C in root-claude's 5 seconds would end root-claude)
+#[cfg(unix)]
+fn still(sh: &Sh, a: &[u8], pid: i64) -> Result<String, String> {
+    let sc = screen(sh, a);
+    let t = ps_table().ok_or("讀不到它底下的程式，不確定有沒有在安裝，沒關它")?;
+    let g = get(sh, a).filter(|g| g.live && at_lim(g, &sc)).ok_or("已經不是停在額度上限，沒再按")?;
+    if root_claude_pid(&t, n10(&g.fpid)) != Some(pid) {
+        return Err("Claude 換了一個，沒再按".into());
+    }
+    only_looks(&t, pid).map(|_| sc)
+}
+/// (#1009) Ctrl+C twice, as jay would: the second only while Claude says "ctrl+c again to exit" (0.8 s on 2.1.356), at an
+/// empty box; then its background-work menu, if it asks
+#[cfg(unix)]
+fn root_quit(sh: &Sh, a: &[u8], pid: i64) -> Result<&'static str, String> {
+    let waits = |sc: &str| not_waiting(sc).filter(|w| *w != SHELLS).map_or(Ok(()), |w| Err(w.to_string()));
+    waits(&still(sh, a, pid)?)?;
+    hc_anon(sh, &[b"keys", a, b"ctrl+c"]);
+    let t0 = Instant::now();
+    loop {
+        let sc = still(sh, a, pid)?;
+        waits(&sc)?;
+        if lines(&sc).iter().rev().take(3).any(|l| l.to_lowercase().contains("again to exit")) {
+            break;
+        }
+        if t0.elapsed() > Duration::from_secs(1) {
+            return Err("按了一次 Ctrl+C，沒看到它說再按一次就離開，沒按第二次".into());
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    hc_anon(sh, &[b"keys", a, b"ctrl+c"]);
+    std::thread::sleep(Duration::from_millis(1500));
+    if gone(sh, a, pid, 0) {
+        return Ok("/exit 沒用，按 Ctrl+C 兩次離開");
+    }
+    exit_menu(sh, a, pid)
+}
+/// (#1009) Claude's background-work menu: Enter with its cursor (the last on the screen) on "1. Exit and stop tasks"; what
+/// may be an install under it: Esc
+#[cfg(unix)]
+fn exit_menu(sh: &Sh, a: &[u8], pid: i64) -> Result<&'static str, String> {
+    let sc = match still(sh, a, pid) {
+        Ok(sc) => sc,
+        Err(w) if get(sh, a).is_some_and(|g| g.status == b"error") => return esc(sh, a, format!("有背景工作在跑，按 Esc 留著：{w}")),
+        Err(w) => return Err(w),
+    };
+    let r = lines(&sc);
+    if asks(&r) || !sc.contains("Background work is running") {
+        return Err("Claude 還在，也不是停在離開的選單上，沒按 Enter".into());
+    }
+    if !r.iter().rev().find(|l| l.starts_with('❯')).is_some_and(|l| l.starts_with("❯ 1. Exit and stop tasks")) {
+        return esc(sh, a, "離開的選單上游標不在第 1 項，按 Esc 留著".into());
+    }
+    hc_anon(sh, &[b"keys", a, b"enter"]);
+    if gone(sh, a, pid, 10) { Ok("背景只有看狀態的程式，在離開的選單選了停掉它們離開") } else { Err("在離開的選單選了離開，Claude 還在".into()) }
 }
 /// Windows: the Toolhelp list, each one's command line (its program's name when that can't be read)
 #[cfg(windows)]
@@ -1443,6 +1610,30 @@ mod t {
         // a plain sudo claude; another tree's root-claude; its path only an argument to something else
         let plain = r(&[(1, 0, "init"), (30, 1, "sudo claude --continue"), (33, 30, "claude --continue"), (40, 1, "/bin/bash /usr/local/sbin/root-claude"), (41, 30, "less /usr/local/sbin/root-claude")]);
         assert!(!super::root_claude_in(&plain, 30) && !super::root_claude_in(&plain, 33));
+    }
+    /// (#1009) root's Claude is let go only over what is known to just look
+    #[test]
+    fn root_only_looks() {
+        use super::{looks, only_looks, root_claude_pid, said_name};
+        let sh = |c: &str| format!("/bin/bash -c source /h/.claude/shell-snapshots/snapshot-bash-x.sh 2>/dev/null || true && {{ 'eval' 'case \":$X:\" in esac' 2>/dev/null || :; }} && eval '{c}' < /dev/null && pwd -P >| /tmp/claude-1-cwd");
+        let j = "/h/.claude/jobs/1a/tmp";
+        for c in ["sleep 600".into(), format!("bash {j}/watch-a.sh"), format!("bash {j}/wait-ok-1.sh"), format!("python3 -I {j}/watch-b.py"), sh(&format!("bash {j}/watch-a.sh")), sh(&format!("python3 -I {j}/watch-b.py")), "tail -f /var/log/syslog".into()] {
+            assert!(looks(&c), "{c}");
+        }
+        for c in [
+            "bash /home/me/setup/890-x.sh".into(), "/bin/bash /usr/local/sbin/setup-install 890".into(), "apt-get upgrade".into(), "dpkg --configure -a".into(), "kubectl apply -f x.yaml".into(), "helm upgrade x y".into(),
+            "/home/me/ci/bin/install-hold swap app-ci x".into(), "cp a /etc/b".into(), "bash".into(), String::new(), "bash -c sleep 5; cp a b".into(), "python3 -c 1".into(), "bash /tmp/watch-a.sh".into(), format!("bash {j}/../../../watch-a.sh"),
+            format!("bash {j}/run.sh"), format!("bash {j}/wait-then-install.sh"), format!("bash {j}/watch-a.sh /home/me/setup/890-x.sh"),
+            // (what follows a sleep is not in the process list yet)
+            sh("sleep 600; cp a /etc/b"), sh(&format!("bash {j}/watch-a.sh && cp a b")), sh("sleep $(cp a b)"), sh("x && eval '\"'\"'sleep 5'\"'\"'"), sh("setup-install 890"), "/bin/bash -c source /h/.claude/shell-snapshots/x.sh".into(),
+        ] {
+            assert!(!looks(&c), "{c}");
+        }
+        let t = |x: &str| vec![(1, 0, "init".to_string()), (30, 1, "sudo root-claude".into()), (32, 30, "/bin/bash /usr/local/sbin/root-claude --again 0 0".into()), (33, 32, "/h/.local/bin/claude --resume 1".into()), (40, 33, sh(&format!("bash {j}/watch-a.sh"))), (41, 40, format!("bash {j}/watch-a.sh")), (42, 41, x.to_string()), (50, 1, "bash /home/me/setup/891-y.sh".into())];
+        assert_eq!((root_claude_pid(&t("sleep 5"), 30), root_claude_pid(&t("sleep 5"), 33), root_claude_pid(&t("sleep 5"), 50)), (Some(33), Some(33), None));
+        assert_eq!(only_looks(&t("sleep 5"), 33), Ok(()));
+        assert!(only_looks(&t("bash /home/me/setup/890-x.sh --key hunter2"), 33).is_err_and(|w| w.contains("bash 890-x.sh") && !w.contains("hunter2")));
+        assert_eq!((said_name("KEY=abc"), said_name(&sh("KEY=abc run x")), said_name(&sh("sleep 5; setup-install 890"))), ("程式".into(), "背景指令（…）".into(), "背景指令（sleep…）".into()));
     }
 }
 

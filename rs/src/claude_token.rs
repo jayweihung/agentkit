@@ -1556,12 +1556,18 @@ pub(crate) fn root_exit(sh: &Sh) -> Option<String> {
     let mut said = Vec::new();
     for a in sh.root_tabs() {
         let k = format!("root-exit-{}", String::from_utf8_lossy(&a));
-        if crate::agents::tab_bad(&a).is_some() || st_get(&sh.conf, &k).is_some_and(|t| now - t < 600) || !crate::relaunch::root_limited(sh, &a) {
+        if crate::agents::tab_bad(&a).is_some() || st_get(&sh.conf, &k).is_some_and(|t| now - t < 600) {
+            continue;
+        }
+        let who = String::from_utf8_lossy(&a).into_owned();
+        // since when its limit has held it (a /exit tried, Claude still there): not at its limit now, over
+        let kb = format!("root-bg-{who}");
+        if !crate::relaunch::root_limited(sh, &a) {
+            st_rm(&sh.conf, &kb);
             continue;
         }
         let Some(mut cur) = current(&sh.conf) else { break }; // (no slot set up here: root keeps its own login)
         st_set(&sh.conf, &k, now);
-        let who = String::from_utf8_lossy(&a).into_owned();
         if spent(&sh.conf, cur, now) {
             match advance(sh, cur, now) {
                 Some(n) => cur = n,
@@ -1571,21 +1577,21 @@ pub(crate) fn root_exit(sh: &Sh) -> Option<String> {
                 }
             }
         }
-        // (t10v on #932) background work holds it: said on a card once it has for an hour
-        let kb = format!("root-bg-{who}");
-        match crate::relaunch::root_exit(sh, &a) {
+        // (t10v on #932) background work holds it: said on a card once it has for an hour. (#1009) once it has for 10 minutes
+        // and none of it may be an install, it is quit
+        let t0 = st_get(&sh.conf, &kb).filter(|t| now - t < 86400);
+        match crate::relaunch::root_exit(sh, &a, t0.is_some_and(|t| now - t >= 600)) {
             Ok(did) => {
                 st_rm(&sh.conf, &kb);
                 said.push(log_hit(sh, &who, &format!("root 的格停在額度上限：{did}，root-claude 用第 {cur} 份接回")));
             }
             Err(did) => {
-                let t0 = st_get(&sh.conf, &kb).filter(|t| now - t < 86400);
                 if t0.is_none() {
                     st_set(&sh.conf, &kb, now);
                 }
                 if t0.is_some_and(|t| now - t >= 3600) {
                     st_rm(&sh.conf, &kb);
-                    crate::relaunch::office_say(&a, format!("{who} 停在額度上限一小時了，背景工作一直在跑，kit 沒關它：等背景工作做完再重開").as_bytes());
+                    crate::relaunch::office_say(&a, format!("{who} 停在額度上限一小時了，kit 沒關它：{did}").as_bytes());
                 }
                 said.push(log_hit(sh, &who, &format!("root 的格停在額度上限：{did}")));
             }
