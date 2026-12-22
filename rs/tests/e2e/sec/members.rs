@@ -112,4 +112,30 @@ pub fn run(t: &mut Ctx) {
         to(&l1, "t7") && to(&l2, "t7") && !to(&l2, "t10") && (12..20).all(|i| !to(&l1, &format!("t{i}")) && !to(&l2, &format!("t{i}"))),
         &[&l1.join("\n"), &l2.join("\n"), &r1, &r2, &card],
     );
+
+    // (#897 12/22) t7 opened a card and spoke on it, never took it: after take --off a word naming no one is not sent to it and
+    // members leaves it out; named, given an action, or on the card again (doing its action takes it), it is told
+    at(t, "t7", &["task", "new", "別的頻道的事"]);
+    at(t, "t7", &["task", "say", "4", "交給你們"]);
+    let said = |t: &mut Ctx, w: &str, more: &[&str]| {
+        x.log_clear();
+        t.hc_on();
+        at(t, "t8", &[&["task", "say", "4", w, "--kind", "reply"], more].concat());
+        t.hc_off();
+        t.hc_log()
+    };
+    let there = |t: &mut Ctx| J::parse(&tk(t, &["show", "4", "--json"]).text()).at("members").arr().iter().any(|v| v.at("tab").is_s("t7"));
+    let (a0, m0) = (said(t, "進度一", &[]), there(t));
+    at(t, "t7", &["task", "take", "4", "--off"]);
+    let (a1, m1) = (said(t, "進度二", &[]), there(t));
+    let a2 = said(t, "問你", &["--to", "t7"]);
+    at(t, "t8", &["task", "act", "4", "看一下", "--agent", "t7"]);
+    let (a3, m3) = (said(t, "進度三", &[]), there(t));
+    at(t, "t7", &["task", "act", "4", "1", "done", "--proof", "測過 #1"]);
+    let a4 = said(t, "進度四", &[]);
+    t.check(
+        "take --off by one that only opened the card (#897): no more words that name no one, not in members; named, given an action, back on it: told",
+        to(&a0, "t7") && m0 && !to(&a1, "t7") && !m1 && to(&a2, "t7") && to(&a3, "t7") && m3 && to(&a4, "t7"),
+        &[&a0.join("\n"), &a1.join("\n"), &a2.join("\n"), &a3.join("\n"), &a4.join("\n"), &format!("{m0} {m1} {m3}")],
+    );
 }

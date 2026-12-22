@@ -3554,6 +3554,10 @@ impl<'a> Run<'a> {
                     tabs.push(t);
                 }
             }
+            if to.is_empty() {
+                let c = self.card();
+                tabs.retain(|t| !c.let_go(t));
+            }
             let mut seen = std::collections::HashSet::new();
             // (#492) a tab that ended is not sent to (its words went on to boss); one named with --to still is (then it says it wasn't)
             let named = !to.is_empty();

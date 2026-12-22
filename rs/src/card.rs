@@ -927,6 +927,17 @@ impl Card {
         Some((self.ch.clone(), v))
     }
 
+    /// (#897) TAB (as written on the card) said `kit task take N --off` and since then neither took it nor spoke on it, and no
+    /// open action is for it: a word that names no one is not sent to it, `members` leaves it out. Also for one that only
+    /// opened the card or spoke on it, which has nothing taken to let go
+    pub fn let_go(&self, tab: &[u8]) -> bool {
+        let on = |k: &[u8]| matches!(k, b"off" | b"take" | b"from" | b"reply" | b"fyi" | b"page");
+        let Some(l) = self.lines.iter().rfind(|l| !tab.is_empty() && l.b == tab && on(&l.k)) else { return false };
+        // an action for it: by its tab, or (nobody has the card: wto knows no tab) by the tab or the agent it was given to
+        let its = |(a, t): (B, B)| t == tab || (t.is_empty() && (a == tab || (!a.is_empty() && a == l.a)));
+        l.k == b"off" && !(1..=self.ci.len()).any(|j| !self.dn.contains_key(&(j as i64)) && its(self.wto(self.ci[j - 1])))
+    }
+
     /// (#492) whom a word on the card goes to when it names no one: of the tabs that took it, the first (the one it is
     /// with), each an open action is for, and each that said or took something on it since NOW-1 day (kit's notices not
     /// counted). One that took it once, did its part and left the card is not told again.
@@ -2701,6 +2712,9 @@ impl Card {
                     m.agent = a.clone();
                 }
             }
+            // (#897) one that let the card go and has nothing open on it
+            let off: Vec<B> = self.lines.iter().filter(|l| l.k == b"off" && self.let_go(&l.b)).map(|l| norm(&l.b)).collect();
+            ms.retain(|m| !m.open.is_empty() || !off.contains(&m.tab));
             let nums = |o: &mut B, v: &[usize]| o.extend_from_slice(v.iter().map(|x| x.to_string()).collect::<Vec<_>>().join(", ").as_bytes());
             s(&mut o, ", \"members\": [");
             for (i, m) in ms.iter().enumerate() {
