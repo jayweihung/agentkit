@@ -367,14 +367,14 @@ fn task_repo() -> B {
 }
 
 /// kit task stopcheck's far part: the cards' machine's stopcheck lines for this tab, as TASK_AWK's left lines; Err: the exit code
-/// (its words said)
-pub fn far_stopcheck(sh: &Sh, json: bool) -> Result<Vec<B>, i32> {
+/// (its words said). Then its actions' Claude settings (#927), when one has any
+pub(crate) fn far_stopcheck(sh: &Sh, json: bool) -> Result<(Vec<B>, Vec<crate::claude_task::Job>), i32> {
     let mut r = Run::new(sh, !env("QUIET").is_empty(), false);
     r.json = json;
     crate::sh::json_out(json);
     let res = r.here_tab().and_then(|_| if r.htab.is_empty() { Ok(B::new()) } else { r.task_far(&[b"task".to_vec(), b"stopcheck".to_vec()], None) });
     match res {
-        Ok(o) => Ok(lines(&o).filter_map(far_left).collect()),
+        Ok(o) => Ok((lines(&o).filter_map(far_left).collect(), lines(&o).filter_map(crate::claude_task::Job::from_text).collect())),
         Err(Stop::Exit(c)) => Err(c),
         Err(Stop::Die(c, m)) => {
             put(true, &bb!("kit: ", m, "\n"));

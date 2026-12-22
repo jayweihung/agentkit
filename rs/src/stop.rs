@@ -79,11 +79,12 @@ pub fn main(args: &[B]) -> i32 {
     // (the Stop hook does not block on them), for a program that wakes this tab (setup 538); none: no "asked" at all
     let ask = json && !hook && std::env::var_os("KIT_RS_AS_BASH").is_none_or(|v| v.is_empty());
     let mut asked = B::new();
+    let mut jobs: Vec<crate::claude_task::Job> = Vec::new(); // (#927) this tab's open actions, when one has a Claude setting
     let mut rank: Vec<(B, usize)> = Vec::new(); // each card's level (#300, #355): what is left, 緊急 first
     if far {
         // the cards on another machine: its stopcheck lines for this tab, read back (task_far)
         match crate::task_w::far::far_stopcheck(&sh, json) {
-            Ok(o) => out = o,
+            Ok((o, j)) => (out, jobs) = (o, j),
             Err(3) if win => put(true, "kit: 問不到任務卡那台（office.conf 的 tasks=），這次沒檢查這格還有什麼要做\n".as_bytes()), // (no kit.ps1 to give it to)
             Err(c) => return c,
         }
@@ -95,10 +96,12 @@ pub fn main(args: &[B]) -> i32 {
         h.agents = sh.ask_agents();
         let c = kit.ctx();
         let m = if ask { sh.this_machine() } else { B::new() };
+        let own = crate::claude_task::owner_only(&sh, &[&h.htab, &h.hagent]);
         for (n, d) in kit.task_files() {
             let cd = Card::from_bytes(&n, &d);
             rank.push((n.clone(), crate::card::level_rank(cd.level())));
             out.extend(cd.left(&c, &h, false));
+            jobs.extend(cd.jobs(&h, own));
             for l in if ask { cd.asked(&h, &m) } else { Vec::new() } {
                 let f: Vec<&[u8]> = l.splitn(4, |&c| c == US).collect();
                 let g = |i: usize| f.get(i).copied().unwrap_or(b"");
@@ -108,8 +111,14 @@ pub fn main(args: &[B]) -> i32 {
                 asked.extend_from_slice(&cat(&[b"{\"id\": ", g(0), b", \"k\": ", g(1), b", \"agent\": ", &json_s(g(2)), b", \"text\": ", &json_s(g(3)), b"}"]));
             }
         }
+        if jobs.iter().all(|j| j.want.none()) {
+            jobs.clear();
+        }
         out.extend(chan_left(&kit, &h));
         crate::task_w::meet::split_close(&sh, &out); // (split work no one answered in ten minutes: closed, not left)
+    }
+    if hook || mid {
+        jobs = crate::claude_task::able(&sh, &h.htab, jobs);
     }
     // what is left, for people (x: the ones whose wait came first) and as JSON (a); k: tab.tsv's stopcheck
     let (mut a, mut k, mut xm) = (B::new(), B::new(), Vec::<(usize, u8, B)>::new());
@@ -153,6 +162,7 @@ pub fn main(args: &[B]) -> i32 {
         k.extend_from_slice(&cat(&[j, b":", t, b":", ag]));
         let came = t == b"act" && ((sfx.starts_with("（等的 ".as_bytes()) && index_of(&sfx["（等的 ".len()..], " 到了".as_bytes()).is_some()) || sfx == "（等的時間到了）".as_bytes());
         let r = rank.iter().find(|x| x.0 == j).map_or(2, |x| x.1);
+        let w2 = if (hook || mid) && t == b"act" { cat(&[&w2, &crate::claude_task::aside(&sh, &h.htab, &jobs, j, ag)]) } else { w2 };
         let line = if came { cat(&["先做（等的到了）：".as_bytes(), &w2]) } else { w2 };
         if mid {
             kl.push((cat(&[j, b":", t, b":", ag]), line.clone()));
@@ -180,6 +190,10 @@ pub fn main(args: &[B]) -> i32 {
         }
         if !x.is_empty() {
             put(false, &cat(&[&x.join(&b'\n'), b"\n"]));
+        }
+        // (#927) asked by the cell's machine (task_far): each one's setting too, a line it reads (Job::from_text; an older kit there leaves it out)
+        if !jobs.is_empty() && !env("KIT_TASKS_HERE").is_empty() {
+            put(false, &jobs.iter().flat_map(|j| [j.text(), b"\n".to_vec()]).collect::<Vec<_>>().concat());
         }
         let say = |m: &[u8]| {
             if env("QUIET").is_empty() {
@@ -217,6 +231,11 @@ pub fn main(args: &[B]) -> i32 {
                 return hook_out(json, &kit, &sh, block(format!("這一輪 commit 了 {n} 個，可是這格沒有接著還沒做完的任務卡：先 kit task new \"…\" --channel <頻道> 或 kit task take N，讓做的事對到卡（commit 訊息最後加 Task: N）").as_bytes()));
             }
         }
+    }
+    // (#927) what is next is to be done with another model or account: the restart into it is on its way, nothing asked now
+    let acts: Vec<(B, B)> = out.iter().map(|l| l.splitn(4, |&c| c == US).collect::<Vec<_>>()).filter(|f| f.get(1) == Some(&&b"act"[..]) && f.len() > 2).map(|f| (f[0].to_vec(), f[2].to_vec())).collect();
+    if tsv.is_file() && crate::claude_task::at_stop(&sh, &h.htab, &acts, &jobs) {
+        return 0;
     }
     let bl = if k.is_empty() { B::new() } else { left_block(&x, &k) };
     // a transcript to read: its last words first (said_nudge); no unchecked_redo then

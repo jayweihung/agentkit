@@ -913,6 +913,7 @@ impl<'a> Run<'a> {
             let nt = bb!("事件：", kd, " ", dk, " ", w, " → 叫醒 ", who, "（行動 ", jl.join("、".as_bytes()), "）");
             let tag = self.tag(&ch);
             let msg = bb!(tag, " 等的事到了：", kd, " ", dk, " ", w, if cw.is_empty() { B::new() } else { bb!("（一起測了 ", cw, "）") }, if note.is_empty() { B::new() } else { bb!("（", note, "）") }, " → 行動 ", x, hn);
+            let msg = bb!(msg, self.claude_marks(&ag, &ds[i], &jj)); // (#927)
             let key = bb!("task:", self.tn, ":event:", kd, ":", wkey);
             self.tier = et;
             let r = self.wake1(&ag, &t, &nt, &msg, &key);

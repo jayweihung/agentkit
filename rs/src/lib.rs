@@ -18,6 +18,7 @@ pub mod mcp_task;
 pub mod check;
 pub mod claude;
 pub mod claude_model;
+pub mod claude_task;
 pub mod claude_token;
 pub mod rootd;
 pub mod link;

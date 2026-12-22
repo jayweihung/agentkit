@@ -71,6 +71,9 @@ kit - 管理 AI 寫程式工具的 rule、skill、MCP 和 agent
   kit task design <編號> [--path|--cat]
                                     卡最上面釘的設計稿（最新一份 --page，2 MB 以內的檔在放卡那台存一份，同名是新版）：印標題和路徑；--cat：印內容
   kit task set <編號> state|channel|title|goal|verify|why|bounds <值>   改狀態（new、doing、review、verify、done）、頻道、標題、目標、怎麼驗證、為什麼、邊界（不做什麼）
+  kit task set <編號> claude <格|agent|#行動> [--model opus|sonnet|haiku|default] [--account 1|2|3|auto]
+                                          這張卡上那一格（或那項行動）用哪個 Claude model、哪個帳號；每個人各自設，沒設就用那格自己的。輪到那格做時 kit 自動換過去
+                                          （同一個對話），做完換回來。開卡、派行動時自己評估：簡單的 sonnet、haiku，難的 opus。審查、資安、root 的格只有站長能設
   kit task set <編號> sent|reviewed|live [sha|--file 檔|--read repo或檔] [--from sha] [--machine 機器]
                                     送審、審查 OK、實際裝的 sha（沒給：這個資料夾 git 的 HEAD；live 每台一筆，沒給 --machine：這台；--read：kit 自己讀，--on 機器：在那台讀；--from：squash 前審過的 PR head）
   kit task take <編號> [--off]       這一格接下這個任務（--off：放下）

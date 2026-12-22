@@ -1143,6 +1143,12 @@ pub fn handoff_main() -> i32 {
         t.push(b' ');
     }
     t.extend_from_slice(&nd);
+    // (#927) a message that gives an action another model or account is set for
+    let m = crate::claude_task::at_prompt(&sh, &env("HC_TERMINAL_ID"), no_hhmm(&str_of(b"prompt", &inp)));
+    if !t.is_empty() && !m.is_empty() {
+        t.push(b' ');
+    }
+    t.extend_from_slice(&m);
     card_hc(&inp, &sh, &mut top);
     if !t.is_empty() {
         put(false, &cat(&[b"{\"hookSpecificOutput\":{\"hookEventName\":\"UserPromptSubmit\",\"additionalContext\":", &json_s(&t), b"}}\n"]));

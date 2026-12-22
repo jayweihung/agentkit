@@ -12,7 +12,7 @@ pub fn ps_lib() -> Option<PathBuf> {
     f.parent().map(|p| p.to_path_buf())
 }
 /// what programs read (kit api), as unix/kit's KIT_API and kit.ps1's $script:KitApi (tests/sh/rs-win.sh checks the three are the same)
-pub const KIT_API: &str = "1.75";
+pub const KIT_API: &str = "1.76";
 /// KIT_VERSION (in kit's folder, status.rs's kit_lib; Windows: ps_lib), KIT_API
 pub fn version_api() -> (B, B) {
     #[cfg(windows)]

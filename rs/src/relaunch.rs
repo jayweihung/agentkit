@@ -139,7 +139,11 @@ pub(crate) fn on(sh: &Sh) -> bool {
 /// relaunch.tsv's row A TOOL WHAT is this patrol's (a Claude in a tab of this machine kit open started), not the Kit mod's
 pub(crate) fn mine(sh: &Sh, a: &[u8], tool: &[u8], what: &[u8]) -> bool {
     let sc = scope(sh);
-    (sc == "on" || (sc == "token" && (what.starts_with(TOKEN.as_bytes()) || sh.tab_get(a, b"waits") == b"1"))) && tool == b"claude" && crate::agents::tab_bad(a).is_none() && sh.tab_dir(a).join("tab.tsv").is_file()
+    (sc == "on" || (sc == "token" && (what.starts_with(TOKEN.as_bytes()) || by_task(what) || sh.tab_get(a, b"waits") == b"1"))) && tool == b"claude" && crate::agents::tab_bad(a).is_none() && sh.tab_dir(a).join("tab.tsv").is_file()
+}
+/// (#927) a row a card's setting made (claude_task.rs): the patrol's on a Mac too, not held back by the hour
+fn by_task(what: &[u8]) -> bool {
+    what.starts_with(crate::claude_task::ROW.as_bytes())
 }
 /// how claude_token.rs's rows (restart, pins) start
 const TOKEN: &str = "Claude 換到第";
@@ -149,13 +153,13 @@ const TOKEN: &str = "Claude 換到第";
 pub(crate) fn queued_move(q: &[u8], a: &[u8], pid: &[u8]) -> bool {
     crate::sync_files::records(q).into_iter().any(|l| {
         let f: Vec<&[u8]> = l.split(|&c| c == b'\t').collect();
-        f.len() > 3 && f[0] == a && f[2].starts_with(TOKEN.as_bytes()) && f[3].trim_ascii() == pid
+        f.len() > 3 && f[0] == a && (f[2].starts_with(TOKEN.as_bytes()) || by_task(f[2])) && f[3].trim_ascii() == pid
     })
 }
 /// (#809) A's row WHAT moves it to another token than the one it runs on: not held back by the hour or a failed try (both
 /// were the old slot's: 12/20 cells restarted onto the full one again then waited an hour), tried again RETRY later
 fn moves(sh: &Sh, a: &[u8], what: &[u8]) -> bool {
-    what.starts_with(TOKEN.as_bytes()) && crate::claude_token::to_other(sh, a)
+    by_task(what) || (what.starts_with(TOKEN.as_bytes()) && crate::claude_token::to_other(sh, a))
 }
 const RETRY: i64 = 300;
 
@@ -235,10 +239,106 @@ fn cuts(sh: &Sh) -> Vec<B> {
     v.sort();
     v
 }
+
+// ---------- (#927) a card's setting: the restart into it, and the cell told to go on (claude_task.rs) ----------
+/// relaunch/.task-TAB: the card and action it is restarted for, since when, when it was last told something, how often it was
+/// told to go on, 1 once told that the restart is held
+fn task_path(sh: &Sh, a: &[u8]) -> PathBuf {
+    dir(sh).join(format!(".task-{}", s(a)))
+}
+struct Task {
+    id: B,
+    k: B,
+    at: i64,
+    told: i64,
+    n: i64,
+    held: bool,
+}
+fn task_get(sh: &Sh, a: &[u8]) -> Option<Task> {
+    let d = std::fs::read(task_path(sh, a)).ok()?;
+    let f: Vec<&[u8]> = d.trim_ascii_end().split(|&c| c == b'\t').collect();
+    (f.len() == 6).then(|| Task { id: f[0].to_vec(), k: f[1].to_vec(), at: n10(f[2]), told: n10(f[3]), n: n10(f[4]), held: f[5] == b"1" })
+}
+fn task_put(sh: &Sh, a: &[u8], t: &Task) {
+    let _ = std::fs::create_dir_all(dir(sh)).and_then(|_| std::fs::write(task_path(sh, a), cat(&[&t.id, b"\t", &t.k, format!("\t{}\t{}\t{}\t{}\n", t.at, t.told, t.n, t.held as u8).as_bytes()])));
+}
+/// A's program PID is to be restarted, WHAT the row's words; JOB: what it goes on with there (none: its own setting back, nothing to do)
+pub(crate) fn task_queue(sh: &Sh, a: &[u8], pid: &[u8], what: &[u8], job: Option<&crate::claude_task::Job>) {
+    crate::addrm::relaunch_put(&sh.conf.join("relaunch.tsv"), &cat(&[a, b"\tclaude\t", what, b"\t", pid, b"\n"]));
+    match job {
+        Some(j) => task_put(sh, a, &Task { id: j.id.clone(), k: j.k.clone(), at: sh.now(), told: 0, n: 0, held: false }),
+        None => drop(std::fs::remove_file(task_path(sh, a))),
+    }
+}
+/// A runs on what is wanted as it is: its row of task_queue's taken back
+pub(crate) fn task_drop(sh: &Sh, a: &[u8]) {
+    let _ = std::fs::remove_file(task_path(sh, a));
+    if rows(sh).iter().any(|r| r[0] == a && by_task(&r[2])) {
+        // (a row with a program that is gone: relaunch_put leaves it out, and it takes the place of A's)
+        crate::addrm::relaunch_put(&sh.conf.join("relaunch.tsv"), &cat(&[a, b"\tclaude\t-\t999999999\n"]));
+    }
+}
+pub(crate) fn task_queued(sh: &Sh, a: &[u8], pid: &[u8]) -> bool {
+    rows(sh).iter().any(|r| r[0] == a && by_task(&r[2]) && r[3] == pid)
+}
+/// A waits for its restart and was not told it is held
+pub(crate) fn task_waits(sh: &Sh, a: &[u8]) -> bool {
+    task_get(sh, a).is_some_and(|t| !t.held)
+}
+fn tasks(sh: &Sh) -> Vec<B> {
+    let mut v: Vec<B> = std::fs::read_dir(dir(sh)).into_iter().flatten().flatten().filter_map(|e| e.file_name().into_encoded_bytes().strip_prefix(b".task-").map(<[u8]>::to_vec)).filter(|a| crate::agents::tab_bad(a).is_none()).collect();
+    v.sort();
+    v
+}
+/// a cell to be restarted for a card's setting, or not at work there yet (one told that it is held goes on as it is: the patrol's)
+pub(crate) fn task_left(sh: &Sh) -> bool {
+    tasks(sh).iter().any(|a| task_waits(sh, a)) || rows(sh).iter().any(|r| by_task(&r[2]) && task_get(sh, &r[0]).is_none())
+}
+/// held this long: the cell told, so it does not sit there
+const TASK_HELD: i64 = 300;
+/// each cell of task_queue's: restarted, told to go on with that action until it does; the restart held, told once why
+fn task_go(sh: &Sh) {
+    let now = sh.now();
+    for a in tasks(sh) {
+        let Some(mut t) = task_get(sh, &a) else { continue };
+        let Some(pid) = live_pid(sh, &a).filter(|_| sh.tab_dir(&a).join("tab.tsv").is_file()) else {
+            if now - t.at > 3600 {
+                let _ = std::fs::remove_file(task_path(sh, &a));
+            }
+            continue;
+        };
+        let (st, queued) = (load(sh, &a), task_queued(sh, &a, &pid));
+        if !queued && went_on(sh, &a, t.told.max(st.at).max(t.at)) {
+            let _ = std::fs::remove_file(task_path(sh, &a));
+            continue;
+        }
+        if fresh(&lock(sh, &a)) || (if queued { t.held || now - t.at < TASK_HELD } else { now - t.told < TELL_AGAIN }) || !get(sh, &a).is_some_and(|g| matches!(g.status.as_slice(), b"idle" | b"done")) {
+            continue;
+        }
+        let job = cat(&["任務 #".as_bytes(), &t.id, " 行動 #".as_bytes(), &t.k]);
+        let m = if queued {
+            t.held = true;
+            let why = if st.res == b"fail" && st.tpid == pid { &st.rwhy } else { &st.why };
+            cat(&["（kit 自動通知）".as_bytes(), &job, " 指定的 model 或帳號還換不過去：".as_bytes(), if why.is_empty() { "還沒輪到重開".as_bytes() } else { why }, "。有不需要的背景工作就停掉，結束這一輪後 kit 會再換；背景工作還要的話，先用現在的做".as_bytes()])
+        } else {
+            t.n += 1;
+            if t.n > TELLS {
+                office_say(&a, &cat(&[&a, " 換好 ".as_bytes(), &job, " 指定的 model 或帳號了，叫它接著做 3 次都沒動。要到那一格看它停在哪".as_bytes()]));
+                let _ = std::fs::remove_file(task_path(sh, &a));
+                continue;
+            }
+            cat(&["（kit 自動通知）換好 ".as_bytes(), &job, " 指定的 model 或帳號了，對話還是原本的。接著做這件；內容看 kit task show ".as_bytes(), &t.id, " --act ".as_bytes(), &t.k])
+        };
+        t.told = now;
+        if sh.tell_send(&a, &m, Some(b"task-model"), None) {
+            task_put(sh, &a, &t);
+        }
+    }
+}
 /// this machine's tabs the usage limit stopped that are not at work on a slot with room yet, and why: not moved, or not gone
 /// on (kit claude-token status, kit status --json's claude_left; none: every one is)
 pub(crate) fn left(sh: &Sh) -> Vec<(B, String)> {
-    let q: Vec<(B, String)> = rows(sh).into_iter().filter(|r| moves(sh, &r[0], &r[2])).map(|[a, _, _, pid]| {
+    let q: Vec<(B, String)> = rows(sh).into_iter().filter(|r| !by_task(&r[2]) && moves(sh, &r[0], &r[2])).map(|[a, _, _, pid]| {
         let st = load(sh, &a);
         let why = if st.pid == pid && !st.why.is_empty() { s(&st.why).to_string() } else if st.res == b"fail" && st.tpid == pid { s(&st.rwhy).to_string() } else { "排了，還沒輪到".into() };
         (a, format!("還沒換帳號：{why}"))
@@ -272,7 +372,7 @@ pub(crate) fn keep(sh: &Sh) {
         patrol(sh);
         let l = left(sh);
         // (told 3 times: a card says it now, nothing more to do here)
-        if l.iter().all(|x| cut_get(sh, &x.0).is_some_and(|c| c.3 > TELLS)) {
+        if l.iter().all(|x| cut_get(sh, &x.0).is_some_and(|c| c.3 > TELLS)) && !task_left(sh) {
             break;
         }
         if i + 1 == rounds {
@@ -341,6 +441,10 @@ fn rows(sh: &Sh) -> Vec<[B; 4]> {
         }
         let pid = f[3].trim_ascii();
         if pid.is_empty() || !crate::pending::alive(pid) {
+            continue;
+        }
+        // (#927: tried again at once, not held back by the hour: only for the program it was made for)
+        if by_task(f[2]) && sh.tab_get(f[0], b"pid") != pid {
             continue;
         }
         o.push([f[0].to_vec(), f[1].to_vec(), f[2].to_vec(), pid.to_vec()]);
@@ -692,6 +796,7 @@ fn patrol_one(sh: &Sh) {
     rescue(sh);
     fallen(sh);
     go_on(sh);
+    task_go(sh);
     let mut rs = rows(sh);
     if rs.is_empty() {
         return;
@@ -735,7 +840,7 @@ fn patrol_one(sh: &Sh) {
         if mv {
             unmenu(sh, &a);
         }
-        let urgent = asked_now(sh, &a, &pid) || (mv && again(sh, &a, &st, now));
+        let urgent = asked_now(sh, &a, &pid) || (mv && again(sh, &a, &st.what, &st, now));
         let why = if st.res == b"fail" && st.tpid == pid && !urgent {
             Some("上次重開失敗：不自己再試，等人看")
         } else if !urgent && st.at > 0 && now - st.at < HOUR && st.res != b"doing" {
@@ -947,8 +1052,12 @@ pub fn run_main(a: &[B]) -> i32 {
 
 /// a tab to be moved to another token may be restarted again: 5 minutes after the last restart, or at once when it was cut
 /// after that one (#809 12/20: home/t40, restarted 43 s before it hit the limit, waited 4 minutes more): a limit of the
-/// program it brought up, not a restart that did not move it
-fn again(sh: &Sh, a: &[u8], st: &St, now: i64) -> bool {
+/// program it brought up, not a restart that did not move it. (#927) for a card's setting: at once after one that came back,
+/// not again for a program one failed on (task_go says so to the cell)
+fn again(sh: &Sh, a: &[u8], what: &[u8], st: &St, now: i64) -> bool {
+    if by_task(what) {
+        return st.res != b"fail" || st.tpid != sh.tab_get(a, b"pid");
+    }
     now - st.at >= RETRY || cut_get(sh, a).is_some_and(|c| c.1 > st.at)
 }
 
@@ -957,7 +1066,7 @@ fn run(sh: &Sh, a: &[u8]) {
     let Some([_, tool, what, pid]) = rows(sh).into_iter().find(|r| r[0] == a) else { return };
     let mut st = load(sh, a);
     let urgent = asked_now(sh, a, &pid);
-    let urgent = urgent || (moves(sh, a, &what) && again(sh, a, &st, now));
+    let urgent = urgent || (moves(sh, a, &what) && again(sh, a, &what, &st, now));
     if !mine(sh, a, &tool, &what) || st.pid != pid || (!urgent && ((st.res == b"fail" && st.tpid == pid) || (st.at > 0 && now - st.at < HOUR && st.res != b"doing"))) {
         return;
     }

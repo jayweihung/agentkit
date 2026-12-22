@@ -21,6 +21,11 @@ fn live(conf: &Path, pid: &[u8]) -> B {
     crate::hooks::str_of(b"model", &std::fs::read(conf.join("ctx").join(p(&cat(&[b"claude-", pid, b".json"])))).unwrap_or_default())
 }
 
+/// the family the Claude of PID runs on; None: not said yet
+pub(crate) fn family(sh: &Sh, pid: &[u8]) -> Option<&'static str> {
+    fam(&live(&sh.conf, pid)).map(|x| x.0)
+}
+
 /// the model of the last answer in transcript lines D (not a sub-agent's, nor Claude Code's own <synthetic> ones)
 fn last_model(d: &[u8]) -> Option<B> {
     d.rsplit(|&c| c == b'\n')

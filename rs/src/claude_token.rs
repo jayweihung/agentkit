@@ -1104,12 +1104,24 @@ pub(crate) fn pins(sh: &Sh) -> Option<String> {
 }
 /// a tab's own account (tab.tsv claude.account: 1-3), none: auto (the office's one in use)
 pub(crate) fn fixed(sh: &Sh, id: &[u8]) -> Option<u32> {
-    match sh.tab_get(id, b"claude.account").as_slice() {
+    let t = crate::claude_task::now(sh, id).acc; // (#927 the card's it works on now, before its own)
+    if t.is_empty() || !has(sh, &t) { own(sh, id) } else { slot(&t) }
+}
+/// its own, whatever a card says now
+fn own(sh: &Sh, id: &[u8]) -> Option<u32> {
+    slot(&sh.tab_get(id, b"claude.account"))
+}
+fn slot(x: &[u8]) -> Option<u32> {
+    match x {
         b"1" => Some(1),
         b"2" => Some(2),
         b"3" => Some(3),
         _ => None,
     }
+}
+/// the slot N ("1") is set up here; none named: yes
+pub(crate) fn has(sh: &Sh, n: &[u8]) -> bool {
+    n.is_empty() || std::str::from_utf8(n).ok().and_then(|n| n.parse().ok()).is_some_and(|n| read(&sh.conf, n).is_some())
 }
 /// a tab's own model (tab.tsv claude.model), "default" when none
 pub(crate) fn model(sh: &Sh, id: &[u8]) -> B {
@@ -1122,8 +1134,11 @@ pub(crate) fn model(sh: &Sh, id: &[u8]) -> B {
 }
 /// kit open's words for a tab's model: --model M, none for default
 pub(crate) fn model_args(sh: &Sh, id: &[u8]) -> Vec<B> {
-    let m = model(sh, id);
-    if m == b"default" {
+    // (#927) the card's it works on now; back from one: the family it had (claude.back), when it has none of its own
+    let t = crate::claude_task::now(sh, id).model;
+    let m = if t.is_empty() { model(sh, id) } else { t };
+    let m = if m == b"default" { sh.tab_get(id, b"claude.back") } else { m };
+    if m.is_empty() {
         vec![]
     } else {
         vec![b"--model".to_vec(), m]
@@ -1149,8 +1164,14 @@ pub(crate) fn status_json(sh: &Sh) -> B {
         if sh.tab_get(&id, b"tool") != b"claude" {
             continue;
         }
-        let a = fixed(sh, &id).map_or("auto".into(), |n| n.to_string());
-        o.extend_from_slice(&cat(&[if first { b"" } else { b"," }, b"\n    ", &crate::sh::json_s(&id), b": {\"account\": ", &crate::sh::json_s(a.as_bytes()), b", \"model\": ", &crate::sh::json_s(&model(sh, &id)), b"}"]));
+        let a = own(sh, &id).map_or("auto".into(), |n| n.to_string());
+        // (#927) what it runs on now: a card's pick starts from it
+        let on = Some(sh.tab_get(&id, b"pid")).filter(|p| !p.is_empty() && crate::pending::alive(p)).map(|p| (crate::claude_model::family(sh, &p), slot(&sh.tab_get(&id, b"oauth"))));
+        let on = match on {
+            Some((m, s)) if m.is_some() || s.is_some() => format!(", \"on\": {{\"model\": {}, \"account\": {}}}", m.map_or("null".into(), |m| format!("\"{m}\"")), s.map_or("null".into(), |s| format!("\"{s}\""))),
+            _ => String::new(),
+        };
+        o.extend_from_slice(&cat(&[if first { b"" } else { b"," }, b"\n    ", &crate::sh::json_s(&id), b": {\"account\": ", &crate::sh::json_s(a.as_bytes()), b", \"model\": ", &crate::sh::json_s(&model(sh, &id)), on.as_bytes(), b"}"]));
         first = false;
     }
     o.extend_from_slice(if first { b"}" } else { b"\n  }" });
@@ -1196,7 +1217,7 @@ pub fn tab_main(a: &[B]) -> i32 {
     if !sh.tab_dir(id).join("tab.tsv").is_file() {
         return die(&format!("沒有分頁 {}（kit open --tab 開過、還沒清掉的才有）", String::from_utf8_lossy(id)));
     }
-    let (a0, m0) = (fixed(&sh, id), model(&sh, id));
+    let (a0, m0) = (own(&sh, id), model(&sh, id));
     if let Some(x) = acc {
         match x.as_slice() {
             b"auto" => {}
@@ -1216,7 +1237,7 @@ pub fn tab_main(a: &[B]) -> i32 {
         }
         sh.tab_set(id, b"claude.model", if x == b"default" { b"" } else { x });
     }
-    let (a1, m1) = (fixed(&sh, id), model(&sh, id));
+    let (a1, m1) = (own(&sh, id), model(&sh, id));
     let acs = |a: Option<u32>| a.map_or_else(|| format!("auto（現在第 {} 份）", current(&sh.conf).map_or("-".into(), |n| n.to_string())), |n| format!("第 {n} 份"));
     let mut said = format!("{}：帳號 {}、模型 {}", String::from_utf8_lossy(id), acs(a1), String::from_utf8_lossy(&m1));
     if (a0, &m0) != (a1, &m1) {
@@ -1341,7 +1362,7 @@ pub(crate) fn hit(sh: &Sh, tab: &[u8]) {
 }
 /// kit claude-token keep in the background (relaunch::keep), when a tab the limit stopped is left
 pub(crate) fn keep_bg(sh: &Sh) {
-    if std::env::var_os("KIT_RELAUNCH_WAIT").is_some_and(|v| v == "1") || crate::relaunch::left(sh).is_empty() {
+    if std::env::var_os("KIT_RELAUNCH_WAIT").is_some_and(|v| v == "1") || (crate::relaunch::left(sh).is_empty() && !crate::relaunch::task_left(sh)) {
         return;
     }
     #[cfg(unix)]

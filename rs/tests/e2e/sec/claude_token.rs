@@ -275,9 +275,21 @@ pub fn run(t: &mut Ctx) {
             && sj.contains("{\"slot\": 3, \"has\": false, \"days\": null, \"name\": null, \"five_h\": null, \"seven_d\": null, \"limited\": false, \"seen\": null}]")
             && sj.contains("\"claude_current\": 2")
             && sj.contains("\"t1\": {\"account\": \"1\", \"model\": \"sonnet\"}")
-            && sj.contains("\"t2\": {\"account\": \"auto\", \"model\": \"opus\"}")
+            && sj.contains("\"t2\": {\"account\": \"auto\", \"model\": \"opus\", \"on\": {\"model\": null, \"account\": \"1\"}}")
             && !sj.contains("sk-ant") && !sj.contains(&sha8(TOK)) && !sj.contains(&sha8(TOK2)),
         &[&o],
+    );
+    // (#927) a card's setting on it now goes before its own; its own is kept
+    let tf1 = conf.join("tabs/t1/tab.tsv");
+    let keep = t.read(&tf1);
+    t.w(&tf1, format!("{keep}claude.task\thaiku 2\n"));
+    t.kit(&["open", "claude", "--tab", "t1"]);
+    let (ar, en, own) = (t.read(fb.join("args")), t.read(fb.join("env")), t.kit(&["tab", "claude", "t1"]));
+    t.w(&tf1, t.read(&tf1).lines().filter(|l| !l.starts_with("claude.task\t")).map(|l| format!("{l}\n")).collect::<String>());
+    t.check(
+        "kit open with a card's setting (tab.tsv claude.task): its model and slot, the tab's own kept (#927)",
+        ar.contains("--model\nhaiku\n") && !ar.contains("sonnet") && en == TOK2 && own.has("t1：帳號 第 1 份、模型 sonnet"),
+        &[&ar, &own],
     );
     t.kit(&["tab", "claude", "t1", "--model", "default", "--account", "auto"]);
     let _ = sl.kill();

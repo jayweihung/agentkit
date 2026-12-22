@@ -5,7 +5,8 @@
 //! `Card::render` works out the rest from that state, now and the questions that still wait, and prints it.
 
 use crate::awk::{self, fmt, index, key, num, q, qn, starts, substr};
-use std::collections::{HashMap, HashSet};
+use crate::claude_task::{Job, Want};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 pub type B = Vec<u8>;
 
@@ -149,6 +150,8 @@ pub struct Card {
     wy: B,
     bd: B,
     lvl: B, // its level (#300, #355): 緊急 優先 一般 不急; none: 一般
+    cl: BTreeMap<B, (Want, Want, B)>, // (#927) each member's (":who") and action's ("#k") Claude model and account: the last set, the owner's last, who set the last (empty: the owner)
+    cant: BTreeMap<B, B>, // (#927) an action's (k) setting its cell cannot be on: "MODEL ACC why" (cant)
     pv: bool,
     ls: B,
     last: usize,
@@ -545,6 +548,8 @@ impl Card {
             wy: B::new(),
             bd: B::new(),
             lvl: B::new(),
+            cl: BTreeMap::new(),
+            cant: BTreeMap::new(),
             pv: false,
             ls: B::new(),
             last: 0,
@@ -633,6 +638,17 @@ impl Card {
                 b"goalcard" => self.gc = x.to_vec(),
                 b"sent" => self.hs = [tk(x, 1), tk(x, 2), tk(x, 5)],
                 b"reviewed" => self.hr = [tk(x, 1), tk(x, 2), tk(x, 5)],
+                _ if starts(e, b"claude:") || starts(e, b"claude#") => {
+                    let w = Want::parse(x);
+                    let c = self.cl.entry(e[6..].to_vec()).or_default();
+                    if l.a.is_empty() && l.b.is_empty() {
+                        c.1 = w.clone();
+                    }
+                    (c.0, c.2) = (w, if l.a.is_empty() { l.b.clone() } else { l.a.clone() });
+                }
+                _ if starts(e, b"claude-cant#") => {
+                    self.cant.insert(e[12..].to_vec(), x.to_vec());
+                }
                 _ if e == b"live" || starts(e, b"live:") => {
                     let lm = substr(e, 6, None).to_vec();
                     if !self.lv.contains_key(&lm) {
@@ -1235,6 +1251,51 @@ impl Card {
             .collect()
     }
 
+    /// this tab took the card
+    fn took(&self, h: &Here) -> bool {
+        !h.htab.is_empty() && (self.id == h.hhave || self.ord.iter().filter_map(|k| self.on.get(k)).any(|&j| self.l(j).b == h.htab))
+    }
+    /// action J is this tab's: given to it or its agent; to no one: the one that wrote it, OK (it took the card)
+    fn for_here(&self, j: usize, h: &Here, ok: bool) -> bool {
+        let li = self.l(self.ci[j - 1]);
+        let ag = ax(&li.e);
+        if ag.is_empty() { ok && li.b == h.htab } else { ag == h.hagent.as_slice() || ag == h.htab.as_slice() }
+    }
+    /// (#927) the Claude model and account KEY (":who", "#k") has on this card; OWN: only what the owner set counts
+    pub(crate) fn claude(&self, key: &[u8], own: bool) -> Want {
+        self.cl.get(key).map(|c| if own { c.1.clone() } else { c.0.clone() }).unwrap_or_default()
+    }
+    /// action J's, for the one WHO names (its tab, its agent): the action's own, else theirs on this card
+    pub(crate) fn claude_act(&self, j: i64, who: &[&[u8]], own: bool) -> Want {
+        who.iter().filter(|w| !w.is_empty()).fold(self.claude(format!("#{j}").as_bytes(), own), |a, w| a.or(&self.claude(&cat(&[b":", w]), own)))
+    }
+    /// KEY's setting for --json, and who set it (null: the owner)
+    fn claude_json(&self, key: &[u8]) -> B {
+        let by = self.cl.get(key).map_or(&b""[..], |c| &c.2);
+        cat(&[&self.claude(key, false).json(), b", \"by\": ", &if by.is_empty() { b"null".to_vec() } else { crate::sh::json_s(by) }])
+    }
+    /// (#927) action J's setting as the one it is given to has it (its line, kept with why it could not be used)
+    pub(crate) fn claude_line(&self, j: i64) -> B {
+        let ag = self.ci.get(j as usize - 1).map(|&i| ax(&self.l(i).e).to_vec()).unwrap_or_default();
+        self.claude_act(j, &[&ag], false).line()
+    }
+    /// why the cell of action J cannot be on its setting (claude_task.rs says it once); empty: it can, or the setting changed since
+    fn claude_cant(&self, j: i64) -> &[u8] {
+        let Some(x) = self.cant.get(j.to_string().as_bytes()) else { return b"" };
+        x.strip_prefix(&self.claude_line(j)[..]).and_then(|r| r.strip_prefix(b" ")).unwrap_or(b"")
+    }
+    /// (#927) this tab's open actions (the ones that wait too), each with its setting
+    pub(crate) fn jobs(&self, h: &Here, own: bool) -> Vec<Job> {
+        if self.lines.is_empty() || self.since.is_empty() || self.st == b"done" {
+            return Vec::new();
+        }
+        let ok = self.took(h);
+        (1..=self.ci.len())
+            .filter(|&j| !self.dn.contains_key(&(j as i64)) && self.for_here(j, h, ok))
+            .map(|j| Job { id: self.id.clone(), k: j.to_string().into_bytes(), rank: level_rank(self.level()), want: self.claude_act(j as i64, &[&h.htab, &h.hagent], own) })
+            .collect()
+    }
+
     pub fn left(&self, c: &Ctx, h: &Here, mine: bool) -> Vec<B> {
         let mut o: Vec<B> = Vec::new();
         let n = self.lines.len();
@@ -1273,14 +1334,7 @@ impl Card {
                 o.push(us(&[id, b"splitx", j.to_string().as_bytes(), &self.ch]));
             }
         }
-        let mut ok = !h.htab.is_empty() && *id == h.hhave;
-        for k in &self.ord {
-            if let Some(&j) = self.on.get(k) {
-                if !h.htab.is_empty() && self.l(j).b == h.htab {
-                    ok = true;
-                }
-            }
-        }
+        let mut ok = self.took(h);
         let nc = self.ci.len();
         if mine {
             ok = ok || (1..=nc).any(|j| {
@@ -1294,9 +1348,8 @@ impl Card {
         }
         for j in 1..=nc {
             let li = self.l(self.ci[j - 1]);
-            let ag = ax(&li.e);
             let jk = j as i64;
-            if dn(jk) || if !ag.is_empty() { ag != h.hagent.as_slice() && ag != h.htab.as_slice() } else { !ok || li.b != h.htab } {
+            if dn(jk) || !self.for_here(j, h, ok) {
                 continue;
             }
             if !awk::split1(af(&li.e), b',').into_iter().all(ad) {
@@ -1498,6 +1551,10 @@ impl Card {
             let sh7 = |x: &[u8]| if x.is_empty() { u("—").to_vec() } else { substr(bare(x), 1, Some(7)).to_vec() };
             pl(&[u("送審："), &sh7(hs), u("　審查 OK："), &sh7(hr), u("　實際裝的："), or(&ltx, u("—")), &tail]);
         }
+        let l: Vec<B> = self.cl.iter().filter(|(k, c)| k[0] == b':' && !c.0.none()).map(|(k, c)| cat(&[&k[1..], u(" 用 "), &c.0.say(), &if c.2.is_empty() { B::new() } else { cat(&[u("（"), &c.2, u(" 設的）")]) }])).collect();
+        if !l.is_empty() {
+            pl(&[u("Claude："), &l.join(u("；"))]);
+        }
         let fold = !all && act.is_none() && (1..=self.ci.len()).filter(|&j| self.dn.contains_key(&(j as i64))).count() > FOLD_DONE;
         let mut folded = 0;
         for j in 1..=self.ci.len() {
@@ -1526,6 +1583,14 @@ impl Card {
                 } else if let Some((t, wpr, wpn)) = &w.prog {
                     x.extend_from_slice(&cat(&[u("（"), or(wpn, wpr), u("；"), ago(now - t).as_bytes(), u("）")]));
                 }
+            }
+            let w = self.claude(format!("#{j}").as_bytes(), false);
+            if !w.none() {
+                x.extend_from_slice(&cat(&[u("，用 "), &w.say()]));
+            }
+            let w = self.claude_cant(jk);
+            if !w.is_empty() && !self.dn.contains_key(&jk) {
+                x.extend_from_slice(&cat(&[u("，換不了 model 或帳號："), w]));
             }
             if self.dn.contains_key(&jk) {
                 x.extend_from_slice(u("，做完了"));
@@ -2366,6 +2431,11 @@ impl Card {
         if mode != Mode::Status {
             s(&mut o, ", \"level\": "); // (kit task list --json, show --json; kit status --json's tasks: as kit.ps1's, none)
             q(&mut o, self.level());
+            // (#927) the members' Claude model and account on this card (none set: no key)
+            let l: Vec<B> = self.cl.iter().filter(|(k, c)| k[0] == b':' && !c.0.none()).map(|(k, _)| cat(&[b"{\"who\": ", &crate::sh::json_s(&k[1..]), b", ", &self.claude_json(k), b"}"])).collect();
+            if !l.is_empty() {
+                o.extend_from_slice(&cat(&[b", \"claude\": [", &l.join(&b", "[..]), b"]"]));
+            }
         }
         s(&mut o, ", \"agents\": [");
         o.extend_from_slice(&ags);
@@ -2472,6 +2542,15 @@ impl Card {
                         }
                         s(&mut o, "}");
                     }
+                }
+                let w = self.claude(format!("#{j}").as_bytes(), false);
+                if !w.none() {
+                    o.extend_from_slice(&cat(&[b", \"claude\": {", &self.claude_json(format!("#{j}").as_bytes()), b"}"]));
+                }
+                let w = self.claude_cant(j as i64);
+                if !w.is_empty() {
+                    s(&mut o, ", \"claude_cant\": ");
+                    q(&mut o, w);
                 }
                 s(&mut o, ", \"now\": {\"state\": ");
                 q(&mut o, nst[j]);

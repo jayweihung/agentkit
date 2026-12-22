@@ -4,6 +4,7 @@
 //! runs as bash does, through kit event (kit itself again, hooks.rs kit_self).
 
 use crate::card::Card;
+use crate::claude_task::Want;
 use crate::sh::*;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
@@ -602,6 +603,9 @@ pub struct Run<'a> {
     hlt: B,
     /// (#308) kit event: the cells that pushed the commit, read here, sent to the cards' machine (KIT_EVENT_CELLS)
     fcells: B,
+    /// (#927) --model, --account of kit task set N claude, act, new (empty: not given)
+    cmo: B,
+    cac: B,
 }
 
 #[derive(Default)]
@@ -1790,6 +1794,8 @@ impl<'a> Run<'a> {
             dec: false,
             rpl: B::new(),
             hlt: B::new(),
+            cmo: B::new(),
+            cac: B::new(),
             fcells: B::new(),
         }
     }
@@ -2581,6 +2587,9 @@ impl<'a> Run<'a> {
             self.notice(nt, ag)?;
         }
         if !self.wtab.is_empty() {
+            // (#927) one that gives an action (its key says which): its Claude setting on it
+            let j = key.strip_prefix(&bb!("task:", self.tn, ":act:")[..]).map(|r| n10(r.split(|&c| c == b':').next().unwrap_or(b""))).filter(|&j| j > 0);
+            let msg = &bb!(msg, j.map(|j| self.claude_marks(ag, &self.wtab, &[j])).unwrap_or_default())[..];
             if self.hc_here() && self.sh.tell_tier(self.tier, &self.wtab, msg, Some(key), Some("21600")) {
                 self.wok = true;
             } else {
@@ -2589,6 +2598,34 @@ impl<'a> Run<'a> {
             }
         }
         Ok(())
+    }
+    /// (#927) the marks of actions JJ for the cell AG, T: the Claude model and account each is to be done with (none set: none)
+    fn claude_marks(&self, ag: &[u8], t: &[u8], jj: &[i64]) -> B {
+        let c = self.card();
+        let mine = self.sh.tab_get(t, b"agent");
+        let who = [t, ag, &mine];
+        let own = crate::claude_task::owner_only(self.sh, &who);
+        let mut l: Vec<B> = jj.iter().filter(|&&j| !self.act_done(j)).map(|&j| c.claude_act(j, &who, own)).filter(|w| !w.none()).map(|w| crate::claude_task::mark(&w)).collect();
+        l.dedup();
+        l.concat()
+    }
+    /// (#927) --model, --account given: KEY's (":who", "#k") setting on this card changed so, WHO: whose it is (a reviewer's,
+    /// security's, root's cell: the owner's to set). Its words
+    fn claude_set(&mut self, key: &[u8], who: &[u8]) -> R<B> {
+        let own = crate::claude_task::owner_only(self.sh, &[who]);
+        let was = self.card().claude(key, own);
+        let w = was.change(&self.cmo, &self.cac).or_else(|m| die("usage", m.into()))?;
+        if w != was {
+            self.add(b"set", &w.line(), &bb!("claude", key), None, b"")?;
+        }
+        Ok(w.say())
+    }
+    /// claude_set would be refused: said before anything is written
+    fn claude_or_die(&self, who: &[u8]) -> R<()> {
+        if (self.cmo.is_empty() && self.cac.is_empty()) || (self.hagent.is_empty() && self.htab.is_empty()) || !crate::claude_task::owner_only(self.sh, &[who]) {
+            return Ok(());
+        }
+        die("not_allowed", bb!(who, " 是審查、資安或 root 的格（或現在讀不到核准清單，分不出來）：它用什麼 model、哪個帳號只有站長能設"))
     }
     /// (#386) what TAB did not get: it ended and no tab took over, told to the supervisor to give it to another
     fn to_boss(&mut self, t: &[u8], msg: &[u8], key: &[u8]) -> R<()> {
@@ -2789,6 +2826,19 @@ impl<'a> Run<'a> {
                                 }
                                 self.to = self.sh.addr_here(&v);
                             }
+                        }
+                        continue;
+                    }
+                    (b"set" | b"act" | b"new", b"--model" | b"--account") => {
+                        let v = arg(&mut it)?;
+                        let r = if x == b"--model" { Want::default().change(&v, b"") } else { Want::default().change(b"", &v) };
+                        if let Err(m) = r.and(if v.is_empty() { Err("--model、--account 後面要給值") } else { Ok(Want::default()) }) {
+                            return die("usage", bb!(m, "：", v));
+                        }
+                        if x == b"--model" {
+                            self.cmo = v;
+                        } else {
+                            self.cac = v;
                         }
                         continue;
                     }
@@ -4347,6 +4397,10 @@ impl<'a> Run<'a> {
         let (np, p2, p3, dd) = (self.np, self.p2.clone(), self.p3.clone(), self.dd);
         let p2d = digits(&p2);
         let in_range = |v: &[u8]| v.len() <= 9 && n10(v) >= 1 && n10(v) <= nk;
+        // (#927) --model, --account: with a new action, or one given (K --agent X); one there as it is: kit task set N claude #K
+        if !(self.cmo.is_empty() && self.cac.is_empty()) && !dd && (np == 3 && (p3 == b"done" || p3 == b"drop") || !self.ntx.is_empty() || np == 2 && p2d && self.to.is_empty()) {
+            return die("usage", bb!("要改一項已經有的行動用什麼 model、帳號：kit task set ", self.tn, " claude '#<行動>' --model … --account …"));
+        }
         if np == 2 && !self.wt.is_empty() && !dd && p2d {
             // K --wait: on an action there
             if !self.aft.is_empty() || !self.to.is_empty() {
@@ -4399,8 +4453,10 @@ impl<'a> Run<'a> {
                 self.root_or_die(&to, &tx)?;
             }
             self.boss_hop_or_die(&to, &tx)?;
+            self.claude_or_die(&to)?;
             self.unqueue(&[bb!("task:", self.tn, ":act:", n(k))]);
             self.add(b"give", &tx, &bb!(n(k), "|", to), None, b"")?;
+            self.claude_set(&bb!("#", n(k)), &to)?;
             self.load_warn(&to);
             let ch = self.chan();
             let tag = self.tag(&ch);
@@ -4608,6 +4664,7 @@ impl<'a> Run<'a> {
             self.shell_or_die(&to)?;
             self.root_or_die(&to, &tx)?;
         }
+        self.claude_or_die(if !to.is_empty() { &to } else if !self.hagent.is_empty() { &self.hagent } else { &self.htab })?;
         if !as_bash() && !to.is_empty() && !review_ask(&tx) {
             self.other_chan_warn(&to);
         }
@@ -4669,6 +4726,7 @@ impl<'a> Run<'a> {
             }
         }
         self.add(b"act", &tx, &bb!(ks, "|", to), None, b"")?;
+        let cw = if self.cmo.is_empty() && self.cac.is_empty() { B::new() } else { bb!("（用 ", self.claude_set(&bb!("#", n(nk + 1)), &to)?, "）") };
         let dup = if to.is_empty() { None } else { self.said_dup(&to, nk + 1) };
         if let Some(j) = dup {
             self.add(b"actdone", &self.act_text(j), &n(j), None, &bb!("不做：跟行動 #", n(nk + 1), " 重複（kit 從說的話自動補的）"))?;
@@ -4748,7 +4806,7 @@ impl<'a> Run<'a> {
         } else {
             let a = if ks.is_empty() { B::new() } else { bb!("（等 #", replace_all(&ks, b",", "、#".as_bytes()), " 做完）") };
             let w = if self.wt.is_empty() { B::new() } else { bb!("（等 ", self.wait_show(&bb!(self.wkind, ":", self.wkey)), self.wsay, "）") };
-            self.say(bb!("任務 #", self.tn, " 記下行動 #", n(nk + 1), "：", tx, a, w, tell));
+            self.say(bb!("任務 #", self.tn, " 記下行動 #", n(nk + 1), "：", tx, cw, a, w, tell));
             if let Some(j) = dup {
                 self.say(bb!("（行動 #", n(j), " 是 kit 從你剛說的話補給 ", to, " 的，跟這項重複：收掉了）"));
             }
@@ -5157,8 +5215,19 @@ impl<'a> Run<'a> {
         if !lvl.is_empty() {
             self.level_ok(&lvl, None)?;
         }
+        // (#927) --model, --account: for whom the card is (--to), else the cell that opens it
+        let cw = if !to.is_empty() { to.clone() } else if !self.htab.is_empty() { self.htab.clone() } else { self.hagent.clone() };
+        if !(self.cmo.is_empty() && self.cac.is_empty()) {
+            if cw.is_empty() {
+                return die("usage", "--model、--account 要跟 --to 一起給（那是哪一格用的）；開好再設：kit task set N claude <格> --model …".into());
+            }
+            self.claude_or_die(&cw)?;
+        }
         let tc = if !ch.is_empty() { ch.clone() } else { self.task_chan() };
         self.task_make(&tx, &tc)?;
+        if !(self.cmo.is_empty() && self.cac.is_empty()) {
+            self.claude_set(&bb!(":", cw), &cw)?;
+        }
         if !lvl.is_empty() && lvl != "一般".as_bytes() {
             self.add(b"set", &lvl, b"level", None, b"")?;
         }
@@ -5459,9 +5528,58 @@ impl<'a> Run<'a> {
         }
         Ok(())
     }
+    /// (#927) kit task set N claude WHO|#K [--model M] [--account A]
+    fn claude_cmd(&mut self) -> R<()> {
+        let x = self.p3.clone();
+        if self.np != 3 || (self.cmo.is_empty() && self.cac.is_empty()) {
+            return usage();
+        }
+        let (key, who) = match x.strip_prefix(b"#") {
+            Some(k) => {
+                if !digits(k) || k.len() > 9 || n10(k) < 1 || n10(k) > self.count_acts() {
+                    return die("not_found", bb!("任務 #", self.tn, " 沒有行動 ", x));
+                }
+                let k = n10(k);
+                if self.act_done(k) {
+                    return die("exists", bb!("任務 #", self.tn, " 的行動 #", n(k), " 已經做完了"));
+                }
+                (bb!("#", n(k)), self.task_open().into_iter().find(|x| x.0 == k).map(|x| x.1).unwrap_or_default())
+            }
+            None => {
+                let to = self.sh.addr_here(&x);
+                Self::who_or_die(&to)?;
+                self.reach_or_die(&to, false)?;
+                (bb!(":", to), to)
+            }
+        };
+        self.claude_or_die(&who)?;
+        let w = self.claude_set(&key, &who)?;
+        if self.json {
+            self.out_json(bb!("{\"id\": ", self.tn, ", \"who\": ", json_s(&x), ", ", self.card().claude(&key, false).json(), "}"));
+        } else {
+            self.say(bb!("任務 #", self.tn, " 的 ", if key[0] == b'#' { bb!("行動 ", key) } else { who }, " 用：", w));
+        }
+        Ok(())
+    }
+    /// (#927) kit task set N claude-cant K WHY: claude_task.rs says once that the cell of action K cannot be on its setting
+    fn claude_cant(&mut self) -> R<()> {
+        let k = if self.np > 3 && digits(&self.p3) && self.p3.len() < 10 { n10(&self.p3) } else { 0 };
+        if k < 1 || k > self.count_acts() || self.act_done(k) {
+            return usage();
+        }
+        let w2 = self.w2[self.p3.len() + 1..].to_vec();
+        let why = self.task_text(&w2, PEND_MAX, false)?.0;
+        let w = self.card().claude_line(k);
+        self.add(b"set", &bb!(w, " ", why), &bb!("claude-cant#", n(k)), None, b"")?;
+        let to = self.task_open().into_iter().find(|x| x.0 == k).map(|x| x.1).unwrap_or_default();
+        self.notice(&bb!("行動 #", n(k), " 指定用 ", Want::parse(&w).say(), "，", to, " 換不了：", why, "。它照現在的樣子做"), b"")
+    }
     fn set_cmd(&mut self) -> R<()> {
         let p1 = self.p1.clone();
         self.task_n(&p1)?;
+        if !(self.cmo.is_empty() && self.cac.is_empty()) && self.p2 != b"claude" {
+            return usage();
+        }
         let (p2, w2) = (self.p2.clone(), self.w2.clone());
         let tx = match p2.as_slice() {
             b"state" => {
@@ -5476,6 +5594,8 @@ impl<'a> Run<'a> {
                 }
                 self.chan_now(w2)
             }
+            b"claude" => return self.claude_cmd(),
+            b"claude-cant" => return self.claude_cant(),
             b"title" => self.task_text(&w2, PEND_MAX, false)?.0,
             b"goal" | b"verify" | b"why" | b"bounds" => self.task_text(&w2, TASK_MAX, false)?.0,
             b"level" => {
