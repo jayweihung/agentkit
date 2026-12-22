@@ -888,6 +888,17 @@ pub fn run(t: &mut Ctx) {
         cs.len() == 2 && cs[1].contains("自己開的卡 #3") && cs[1].contains("長長。處理好後") && cs[0].contains("自己開的卡 #1") && cs[0].contains("t18 自動重開沒接回 \"shell\"") && to(&sc, "t70", "t18 自動重開沒接回") && !to(&sc2, "t70", "t18 自動重開沒接回"),
         &[&q1, &q2, &sc, &sc2, &cs.join("\n--\n")],
     );
+    // (#961) a cell of another machine by its core's name (hc's from says it so), the cards calling that machine far
+    t.w(&cf, format!("{}peer.far-core=far\n", t.read(&cf)));
+    sends(t);
+    let o7b = kt(t, "t3", &["task", "act", "1", "用 core 的名字派的", "--agent", "far-core/t9"]);
+    let s7b = sends(t);
+    let k7 = t.read(&c6.join("notes/tasks/1.tsv"));
+    t.check(
+        "#961: an action given to <a machine's core name>/<tab>: written and sent as the name the cards have for it (office.conf peer.)",
+        to(&s7b, "far/t9", "用 core 的名字派的") && !k7.contains("far-core/") && !s7b.contains("far-core/"),
+        &[&o7b, &s7b, &k7],
+    );
     // (#961) a cell moved from another machine to this one, where the cards are: its agent runs here, no tab of it left there
     tab(t, "t62", "designer", "0");
     let q3 = list(t, "t9");

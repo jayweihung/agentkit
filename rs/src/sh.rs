@@ -155,7 +155,8 @@ impl Sh {
     }
 
     /// addr_here A[,B...] : each <this machine>/<tab> as <tab>; its host name is this machine too (#385: hc elsewhere calls it so,
-    /// office.conf's machine= another: one tab had two addresses).
+    /// office.conf's machine= another: one tab had two addresses). (#961) Another machine by its core's name: as the cards call it
+    /// (office.conf peer.<core's name>=<cards' name>), else what was sent to it waits for a cell nobody is.
     pub fn addr_here(&self, a: &[u8]) -> B {
         let m = self.this_machine();
         let here = |n: &[u8]| !n.is_empty() && (n == m.as_slice() || n.eq_ignore_ascii_case(self.host.get_or_init(crate::pending::host)));
@@ -163,6 +164,10 @@ impl Sh {
             .split(|&c| c == b',')
             .map(|x| match x.iter().position(|&c| c == b'/') {
                 Some(i) if i + 1 < x.len() && here(&x[..i]) => x[i + 1..].to_vec(),
+                Some(i) if i + 1 < x.len() => match self.office_get(&format!("peer.{}", String::from_utf8_lossy(&x[..i]))) {
+                    n if n.is_empty() => x.to_vec(),
+                    n => cat(&[&n, &x[i..]]),
+                },
                 _ => x.to_vec(),
             })
             .collect();
