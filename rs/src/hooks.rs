@@ -1207,16 +1207,26 @@ fn is_under(t: &[UserProc], pid: &[u8], top: &[u8]) -> bool {
 /// one ending, which macOS shows as "(ps)")
 #[cfg(unix)]
 pub(crate) fn other_user(top: &[u8]) -> B {
-    let me = cmd_out("id", &["-un"]).unwrap_or_default();
-    let mut t = user_procs();
+    other_in(user_procs(), &cmd_out("id", &["-un"]).unwrap_or_default(), top)
+}
+/// ... of what ps said. What this user's own agent started is not the agent (macOS's top is root's: one in the background
+/// made the whole cell "root", its Kit and context unseen)
+#[cfg(unix)]
+fn other_in(mut t: Vec<UserProc>, me: &[u8], top: &[u8]) -> B {
     t.retain(|x| !(x.comm == b"ps" || x.comm.ends_with(b"/ps") || (x.comm.starts_with(b"(") && x.comm.ends_with(b")"))));
-    t.iter().find(|x| x.pid != top && x.user != me && is_under(&t, &x.pid, top)).map_or(B::new(), |x| x.user.clone())
+    let mine: Vec<&B> = t.iter().filter(|x| x.user == me && is_agent(&x.comm) && is_under(&t, &x.pid, top)).map(|x| &x.pid).collect();
+    let its = |p: &B| mine.iter().any(|m| is_under(&t, p, m));
+    t.iter().find(|x| x.pid != top && x.user != me && is_under(&t, &x.pid, top) && !its(&x.pid)).map_or(B::new(), |x| x.user.clone())
+}
+#[cfg(unix)]
+fn is_agent(comm: &[u8]) -> bool {
+    matches!(comm.rsplit(|&c| c == b'/').next(), Some(b"claude" | b"codex" | b"omp"))
 }
 /// other_agent PID USER : USER's claude / codex / omp process under PID (the agent of a sudo -i), if any
 #[cfg(unix)]
 fn other_agent(top: &[u8], who: &[u8]) -> Option<B> {
     let t = user_procs();
-    t.iter().find(|x| x.user == who && matches!(x.comm.rsplit(|&c| c == b'/').next(), Some(b"claude" | b"codex" | b"omp")) && is_under(&t, &x.pid, top)).map(|x| x.pid.clone())
+    t.iter().find(|x| x.user == who && is_agent(&x.comm) && is_under(&t, &x.pid, top)).map(|x| x.pid.clone())
 }
 fn alive(p: &[u8]) -> bool {
     if cfg!(windows) {
@@ -2079,5 +2089,16 @@ mod t {
         let l = leaves(br#"{"modelSettings": {"m": {"autoCompactWindow": "400000"}}, "autoCompactWindow": {"a": 1}}"#);
         assert_eq!(json_get_leaf(&l, b"modelSettings.m.autoCompactWindow"), b"400000".to_vec());
         assert_eq!(json_get_leaf(&l, b"autoCompactWindow"), b"{".to_vec());
+    }
+    #[cfg(unix)]
+    #[test]
+    fn whose_agent() {
+        let t = |l: &[(&str, &str, &str, &str)]| l.iter().map(|x| UserProc { user: x.0.into(), pid: x.1.into(), ppid: x.2.into(), comm: x.3.into() }).collect::<Vec<_>>();
+        let mine = [("me", "10", "1", "/bin/zsh"), ("me", "20", "10", "/Users/me/.local/bin/claude"), ("me", "30", "20", "bash"), ("root", "40", "30", "top")];
+        assert_eq!(other_in(t(&mine), b"me", b"20"), b"".to_vec(), "top (root's on macOS) in the background of this user's own agent");
+        assert_eq!(other_in(t(&mine), b"me", b"10"), b"".to_vec(), "... asked by the terminal's shell");
+        let roots = [("me", "10", "1", "bash"), ("root", "20", "10", "sudo"), ("root", "30", "20", "claude"), ("root", "40", "30", "bash")];
+        assert_eq!(other_in(t(&roots), b"me", b"10"), b"root".to_vec(), "sudo -i, then an agent");
+        assert_eq!(other_in(t(&roots[..2]), b"me", b"10"), b"root".to_vec(), "sudo -i alone");
     }
 }
