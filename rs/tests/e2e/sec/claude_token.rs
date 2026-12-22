@@ -600,6 +600,26 @@ pub fn run(t: &mut Ctx) {
         q1.rc == 0 && !s1.contains("t9") && q2.rc == 0 && q2.has("root-claude 用第 2 份接回") && c3.trim() == "2" && s3.lines().filter(|l| *l == "keys t9 / e x i t enter").count() == 1 && q3.rc == 0 && !q3.has("t9") && lg.contains("\tt9\t"),
         &[&q1, &s1, &q2, &q3, &s3, &c3, &lg],
     );
+    // (#932 t10v) its background work: /exit's menu left with one Esc, never the Enter that stops the tasks; an hour of it: a card
+    let mut held = Vec::new();
+    for since in [None, Some(now - 3700)] {
+        for f in ["claude-token/root-exit-t9", "claude-token/full-2"] {
+            let _ = std::fs::remove_file(conf.join(f));
+        }
+        if let Some(s) = since {
+            t.w(conf.join("claude-token/root-bg-t9"), format!("{s}\n"));
+        }
+        t.w(fb.join("hc.send"), "");
+        t.w(fb.join("screen"), "⏺ 好了\n  ⎿  You've hit your weekly limit · resets Dec 23 at 2pm (Asia/Taipei)\n\n  Background work is running\n\n❯ 1. Exit and stop tasks\n  2. Stay\n");
+        let q = t.kit(&["claude-token", "hit", "--all"]);
+        held.push((q, t.read(fb.join("hc.send")), conf.join("claude-token/root-bg-t9").exists()));
+    }
+    let tl = t.kit(&["task", "list"]);
+    t.check(
+        "claude-token hit --all: root's cell with background work: /exit's menu left with an Esc, no Enter; an hour of it: said on a card once (#932)",
+        held.iter().all(|(q, k, _)| q.has("有背景工作在跑") && k.lines().filter(|l| *l == "keys t9 esc").count() == 1 && !k.lines().any(|l| l == "keys t9 enter")) && held[0].2 && !held[1].2 && tl.has("停在額度上限一小時了"),
+        &[&held[0].0, &held[0].1, &held[1].0, &held[1].1, &tl],
+    );
     // (#809 t10v) blocked, root's: the menu's line printed over a permission prompt: no key; with a limit line printed too: one Esc
     // (no), and still blocked after it: no Enter, no /exit
     let blocked = r#"{"state": "live", "status": "blocked", "foreground": {"pid": 300, "name": "sudo"}}"#;

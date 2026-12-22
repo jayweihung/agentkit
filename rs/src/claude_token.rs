@@ -1447,8 +1447,25 @@ pub(crate) fn root_exit(sh: &Sh) -> Option<String> {
                 }
             }
         }
-        let did = crate::relaunch::root_exit(sh, &a);
-        said.push(log_hit(sh, &who, &format!("root 的格停在額度上限：{did}，root-claude 用第 {cur} 份接回")));
+        // (t10v on #932) background work holds it: said on a card once it has for an hour
+        let kb = format!("root-bg-{who}");
+        match crate::relaunch::root_exit(sh, &a) {
+            Ok(did) => {
+                st_rm(&sh.conf, &kb);
+                said.push(log_hit(sh, &who, &format!("root 的格停在額度上限：{did}，root-claude 用第 {cur} 份接回")));
+            }
+            Err(did) => {
+                let t0 = st_get(&sh.conf, &kb).filter(|t| now - t < 86400);
+                if t0.is_none() {
+                    st_set(&sh.conf, &kb, now);
+                }
+                if t0.is_some_and(|t| now - t >= 3600) {
+                    st_rm(&sh.conf, &kb);
+                    crate::relaunch::office_say(&a, format!("{who} 停在額度上限一小時了，背景工作一直在跑，kit 沒關它：等背景工作做完再重開").as_bytes());
+                }
+                said.push(log_hit(sh, &who, &format!("root 的格停在額度上限：{did}")));
+            }
+        }
     }
     (!said.is_empty()).then(|| said.join("\n"))
 }

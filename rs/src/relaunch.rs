@@ -162,7 +162,8 @@ fn moves(sh: &Sh, a: &[u8], what: &[u8]) -> bool {
     by_task(what) || (what.starts_with(TOKEN.as_bytes()) && crate::claude_token::to_other(sh, a))
 }
 const RETRY: i64 = 300;
-/// how kit tab claude's row starts: set by hand just now, not held back by the hour either (#932: 12/22 eight cells sat on the
+/// how kit tab claude's row starts: set by hand just now, not held back by the hour either, one that failed left
+/// to a person (#932: 12/22 eight cells sat on the
 /// full slot after theirs was changed, restarted within the hour)
 pub(crate) const SET: &str = "帳號／模型換成";
 fn unheld(sh: &Sh, a: &[u8], what: &[u8]) -> bool {
@@ -457,7 +458,7 @@ pub(crate) fn keep(sh: &Sh) {
     let _ = std::fs::remove_dir_all(&lk);
 }
 /// kit office say M as a card from tab A
-fn office_say(a: &[u8], m: &[u8]) {
+pub(crate) fn office_say(a: &[u8], m: &[u8]) {
     if let Ok(k) = std::env::current_exe() {
         let _ = std::process::Command::new(k).args(["office", "say"]).arg(p(m)).arg("--tab").arg(p(a)).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status();
     }
@@ -781,30 +782,31 @@ fn root_claude_in(t: &[(i64, i64, String)], pid: i64) -> bool {
     })
 }
 /// (#601 action 53) /exit to root's tab A at its limit (root_limited), typed as is: its limit menu's "Stop and wait" taken
-/// first, Claude's background-work menu after it ("Exit and stop tasks", under the cursor); never an Enter on another prompt
-/// (only jay answers there); what was done
+/// first; never an Enter on another prompt (only jay answers there); what was done. Claude's background-work menu after it: one
+/// Esc, it stays (t10v on #932: "Exit and stop tasks" would cut a setup it installs in the background halfway), Err
 #[cfg(unix)]
-pub(crate) fn root_exit(sh: &Sh, a: &[u8]) -> &'static str {
+pub(crate) fn root_exit(sh: &Sh, a: &[u8]) -> Result<&'static str, &'static str> {
     unmenu(sh, a);
     // (#809 t10v) read again after the Esc: a permission prompt that came next says blocked, and an Enter there is a yes
     let error = || get(sh, a).is_some_and(|g| g.status == b"error");
     if !error() {
-        return "不是停在額度錯誤，沒按 Enter、沒送 /exit";
+        return Ok("不是停在額度錯誤，沒按 Enter、沒送 /exit");
     }
     if stop_wait(&screen(sh, a)) {
         hc_anon(sh, &[b"keys", a, b"enter"]);
         std::thread::sleep(Duration::from_millis(1500));
     }
     if asks(&lines(&screen(sh, a))) {
-        return "停在提示上要人選，沒送 /exit";
+        return Ok("停在提示上要人選，沒送 /exit");
     }
     let sent = exit_keys(sh, a);
     std::thread::sleep(Duration::from_millis(1500));
     let sc = screen(sh, a);
     if sc.contains("Background work is running") && lines(&sc).iter().any(|l| l.trim_start().starts_with("❯ 1. Exit and stop tasks")) {
-        hc_anon(sh, &[b"keys", a, b"enter"]);
+        hc_anon(sh, &[b"keys", a, b"esc"]);
+        return Err("有背景工作在跑，按 Esc 留著，10 分鐘後再試");
     }
-    if sent { "送了 /exit" } else { "送 /exit 時 hc 說失敗" }
+    Ok(if sent { "送了 /exit" } else { "送 /exit 時 hc 說失敗" })
 }
 /// Windows: the Toolhelp list, each one's command line (its program's name when that can't be read)
 #[cfg(windows)]
@@ -917,7 +919,7 @@ fn patrol_one(sh: &Sh) {
             Some("上次重開失敗：不自己再試，等人看")
         } else if !urgent && st.at > 0 && now - st.at < HOUR && st.res != b"doing" {
             // (doing: its run went away before it ended, no lock now: tried again)
-            Some(if unheld(sh, &a, &st.what) { "剛重開過還沒換到，5 分鐘後再試" } else { "一小時內重開過，晚點再試" })
+            Some(if mv { "剛重開過還沒換到，5 分鐘後再試" } else { "一小時內重開過，晚點再試" })
         } else {
             match get(sh, &a) {
                 None => Some("讀不到這一格（hc get）"),
@@ -1127,7 +1129,8 @@ pub fn run_main(a: &[B]) -> i32 {
 /// program it brought up, not a restart that did not move it. (#927) for a card's setting: at once after one that came back,
 /// not again for a program one failed on (task_go says so to the cell)
 fn again(sh: &Sh, a: &[u8], what: &[u8], st: &St, now: i64) -> bool {
-    if by_task(what) {
+    // (#932, t1h: kit tab claude's row the same: an /exit every 5 minutes with no end; on a full slot: tried on, as before)
+    if by_task(what) || !moves(sh, a, what) {
         return st.res != b"fail" || st.tpid != sh.tab_get(a, b"pid");
     }
     now - st.at >= RETRY || cut_get(sh, a).is_some_and(|c| c.1 > st.at)

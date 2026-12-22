@@ -195,6 +195,25 @@ fn sh(t: &mut Ctx, x: &Tk) {
             && !f.far.join("notes/tasks").is_dir(),
         &[&out, &f2l(t).join("\n")],
     );
+    // (#932) what a cell there put off to a time, asked for by its own machine's patrol; the hint said there, its account's use there
+    t.w(&f.far.join("tabs/t5/tab.tsv"), "agent\tdev5\ntool\tclaude\noauth\t1\n");
+    let c = fk(t, &f, &[], |t| t.kit_out(&["task", "new", "延後的卡", "--json"]));
+    let pn = format!("{}", jp(&c).at("id").n() as i64);
+    let w0 = fk(t, &f, &[], |t| t.kit(&["task", "act", &pn, "write the pages", "--agent", "far1/t5", "--wait", "time:12/31 23:59"]));
+    let at = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() as i64;
+    t.w(f.far.join("claude-token/usage-1"), format!("{at}\tallowed\t{0}\t-\t-\t95.0\t{0}\n", at + 90000));
+    let w1 = fk(t, &f, &[], |t| t.kit(&["task", "act", &pn, "check them", "--agent", "far1/t5", "--wait", "time:12/31 23:58"]));
+    let _ = std::fs::remove_dir_all(f.far.join("claude-token"));
+    let p0 = fk(t, &f, &[], |t| t.kit_out(&["task", "stopcheck", "--put-off", "0"]));
+    let p1 = fk(t, &f, &[], |t| t.kit_out(&["task", "stopcheck", "--put-off", &(at + 9000).to_string()]));
+    t.check(
+        "far task stopcheck --put-off: the cards' machine says what this cell put off since then, nothing for a later time; act --wait time: with its account nearly used up: the hint, said on its own machine (#932)",
+        p0.rc == 0 && p0.text().trim_end() == format!("#{pn}/1 write the pages\n#{pn}/2 check them") && p1.rc == 0 && p1.text().is_empty()
+            && w0.rc == 0 && !w0.has("快用完了") && w1.rc == 0 && w1.text().matches("快用完了").count() == 1,
+        &[&p0, &p1, &w0, &w1],
+    );
+    fk(t, &f, &[], |t| t.kit(&["task", "done", &pn, "下次早點說", "--proof", "測過#1", "--all"]));
+    t.w(&f.far.join("tabs/t5/tab.tsv"), "agent\tdev5\n");
     // (#385 行動 66) opened under a name (KIT_TAB=rev-named): the card machine still hears its hc terminal, far1/t5
     t.w(&f.far.join("tabs/rev-named/tab.tsv"), "agent\tdev5\n");
     let o = fk(t, &f, &[("KIT_TAB", "rev-named")], |t| t.kit_out(&["task", "show", &n, "--json"]));

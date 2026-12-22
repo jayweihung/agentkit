@@ -63,14 +63,15 @@ pub fn run(t: &mut Ctx) {
         &[&r.iter().map(|o| format!("{}: {}", o.rc, o.text())).collect::<Vec<_>>().join("\n")],
     );
     t.env("KIT_TAB", "far1/t3"); // (refused for what they are, not for a tab not said)
-    let refused: Vec<_> = [&["approve", "x", "y"][..], &["push"], &["collect", "https://example.com/r"], &["sync", "--all"], &["task", "check-commit", "/etc/hostname"], &["task", "sendcheck"], &["task", "stopcheck", "--hook"], &["task", "list", "--patrol"], &["task", "list", "--autodone"], &["task", "list", "--status"], &["channel", "join", "x", "--agent", "far1/t4"], &["office", "mine", "--clear", "a1"], &["office", "report"], &["office", "say", "--by-owner", "--", "x"], &["event", "review", "abc", "ok"], &["tab", "bind", "t1"]]
+    let refused: Vec<_> = [&["approve", "x", "y"][..], &["push"], &["collect", "https://example.com/r"], &["sync", "--all"], &["task", "check-commit", "/etc/hostname"], &["task", "sendcheck"], &["task", "stopcheck", "--hook"], &["task", "stopcheck", "--put-off", "5x"], &["task", "stopcheck", "--put-off", "5", "--hook"], &["task", "list", "--patrol"], &["task", "list", "--autodone"], &["task", "list", "--status"], &["channel", "join", "x", "--agent", "far1/t4"], &["office", "mine", "--clear", "a1"], &["office", "report"], &["office", "say", "--by-owner", "--", "x"], &["event", "review", "abc", "ok"], &["tab", "bind", "t1"]]
         .iter()
         .map(|a| t.kit(a))
         .collect();
+    let po = t.kit(&["task", "stopcheck", "--put-off", "5"]);
     t.check(
-        "HC_PEER: --version, --commit taken without a tab; approve, push, collect, sync with words (bare sync is let through), task check-commit/sendcheck/stopcheck --hook, task list --patrol/--autodone/--status, channel join --agent another tab, office mine --clear, office report/say --by-owner, event review, tab bind refused",
-        v1.rc == 0 && c1.rc == 0 && !c1.has("這台不做") && refused.len() == 16 && refused.iter().all(|o| o.rc == 1 && (o.has("這台不做") || o.has("別台叫的"))) && refused[0].has("「kit approve x」") && refused[4].has("「kit task check-commit」"),
-        &[&v1, &c1, &refused.iter().map(|o| format!("{}: {}", o.rc, o.text())).collect::<Vec<_>>().join("\n")],
+        "HC_PEER: --version, --commit taken without a tab; approve, push, collect, sync with words (bare sync is let through), task check-commit/sendcheck/stopcheck --hook, stopcheck --put-off with no number or more words, task list --patrol/--autodone/--status, channel join --agent another tab, office mine --clear, office report/say --by-owner, event review, tab bind refused",
+        po.rc == 0 && v1.rc == 0 && c1.rc == 0 && !c1.has("這台不做") && refused.len() == 18 && refused.iter().all(|o| o.rc == 1 && (o.has("這台不做") || o.has("別台叫的"))) && refused[0].has("「kit approve x」") && refused[4].has("「kit task check-commit」"),
+        &[&po, &v1, &c1, &refused.iter().map(|o| format!("{}: {}", o.rc, o.text())).collect::<Vec<_>>().join("\n")],
     );
     // (t10v 15:38) its own tab joins and leaves a channel, office mine is read; another tab's --agent, a --clear refused above
     let own = [
