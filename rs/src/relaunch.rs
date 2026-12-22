@@ -782,8 +782,9 @@ fn root_claude_in(t: &[(i64, i64, String)], pid: i64) -> bool {
     })
 }
 /// (#601 action 53) /exit to root's tab A at its limit (root_limited), typed as is: its limit menu's "Stop and wait" taken
-/// first; never an Enter on another prompt (only jay answers there); what was done. Claude's background-work menu after it: one
-/// Esc, it stays (t10v on #932: "Exit and stop tasks" would cut a setup it installs in the background halfway), Err
+/// first; never an Enter on another prompt (only jay answers there); what was done. Claude's background-work menu after it, or
+/// open already (no /exit then: its Enter would be the menu's): one Esc, it stays (t10v on #932: "Exit and stop tasks" would
+/// cut a setup it installs in the background halfway), Err
 #[cfg(unix)]
 pub(crate) fn root_exit(sh: &Sh, a: &[u8]) -> Result<&'static str, &'static str> {
     unmenu(sh, a);
@@ -799,12 +800,22 @@ pub(crate) fn root_exit(sh: &Sh, a: &[u8]) -> Result<&'static str, &'static str>
     if asks(&lines(&screen(sh, a))) {
         return Ok("停在提示上要人選，沒送 /exit");
     }
+    let menu = || {
+        let sc = screen(sh, a);
+        let up = sc.contains("Background work is running") && lines(&sc).iter().any(|l| l.trim_start_matches(['❯', ' ']).starts_with("1. Exit and stop tasks"));
+        up && {
+            hc_anon(sh, &[b"keys", a, b"esc"]);
+            true
+        }
+    };
+    let bg = Err("有背景工作在跑，按 Esc 留著，10 分鐘後再試");
+    if menu() {
+        return bg;
+    }
     let sent = exit_keys(sh, a);
     std::thread::sleep(Duration::from_millis(1500));
-    let sc = screen(sh, a);
-    if sc.contains("Background work is running") && lines(&sc).iter().any(|l| l.trim_start().starts_with("❯ 1. Exit and stop tasks")) {
-        hc_anon(sh, &[b"keys", a, b"esc"]);
-        return Err("有背景工作在跑，按 Esc 留著，10 分鐘後再試");
+    if menu() {
+        return bg;
     }
     Ok(if sent { "送了 /exit" } else { "送 /exit 時 hc 說失敗" })
 }
@@ -919,7 +930,7 @@ fn patrol_one(sh: &Sh) {
             Some("上次重開失敗：不自己再試，等人看")
         } else if !urgent && st.at > 0 && now - st.at < HOUR && st.res != b"doing" {
             // (doing: its run went away before it ended, no lock now: tried again)
-            Some(if mv { "剛重開過還沒換到，5 分鐘後再試" } else { "一小時內重開過，晚點再試" })
+            Some(if mv && !by_task(&st.what) { "剛重開過還沒換到，5 分鐘後再試" } else { "一小時內重開過，晚點再試" })
         } else {
             match get(sh, &a) {
                 None => Some("讀不到這一格（hc get）"),
@@ -1131,7 +1142,8 @@ pub fn run_main(a: &[B]) -> i32 {
 fn again(sh: &Sh, a: &[u8], what: &[u8], st: &St, now: i64) -> bool {
     // (#932, t1h: kit tab claude's row the same: an /exit every 5 minutes with no end; on a full slot: tried on, as before)
     if by_task(what) || !moves(sh, a, what) {
-        return st.res != b"fail" || st.tpid != sh.tab_get(a, b"pid");
+        // (skip: its background work kept it open, an Esc left it so: the hour, not an /exit every round)
+        return !matches!(st.res.as_slice(), b"fail" | b"skip") || st.tpid != sh.tab_get(a, b"pid");
     }
     now - st.at >= RETRY || cut_get(sh, a).is_some_and(|c| c.1 > st.at)
 }

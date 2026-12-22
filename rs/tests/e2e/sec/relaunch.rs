@@ -679,9 +679,10 @@ fn run_unix(t: &mut Ctx) {
         &[&l29, &l30, &l31, &l32, &on, &ow],
     );
     t.check("relaunch: kit task act --wait time: while its account is nearly used up: told not to put it off for that (#932)", ow.rc == 0 && ow.has("快用完了"), &[&ow]);
-    // (#932) its account or model set by hand: not held by a restart 40 s ago; one whose try failed is left to a person
+    // (#932) its account or model set by hand: not held by a restart 40 s ago; one whose try failed is left to a person; one
+    // its background work kept open (s3, a card's setting s4) not again every round
     let mut rl = String::new();
-    for (n, res) in [("s1", "ok"), ("s2", "fail")] {
+    for (n, res, what) in [("s1", "ok", "帳號／模型換成 auto、opus"), ("s2", "fail", "帳號／模型換成 auto、opus"), ("s3", "skip", "帳號／模型換成 auto、opus"), ("s4", "skip", "任務指定用 sonnet（任務 #1 行動 #1）")] {
         let c = sp("exec sleep 120");
         let p = c.id();
         more.push(c);
@@ -691,16 +692,16 @@ fn run_unix(t: &mut Ctx) {
         t.w(hs.join(format!("exit-get-{n}")), get("idle", p, "zsh", "/x"));
         t.w(hs.join(format!("exit-read-{n}")), format!("claude --resume {}\n$ \n", sid("r1")));
         t.w(hs.join(format!("res-get-{n}")), get("idle", p, "claude", "/x"));
-        t.w(&conf.join(format!("relaunch/{n}")), format!("{p}\t1\tx\t{}\t{p}\t{res}\tx\t\n", now0 + 9900 - if res == "ok" { 40 } else { 7200 }));
-        rl += &format!("{n}\tclaude\t帳號／模型換成 auto、opus\t{p}\n");
+        t.w(&conf.join(format!("relaunch/{n}")), format!("{p}\t1\tx\t{}\t{p}\t{res}\tx\t\n", now0 + 9900 - if res == "fail" { 7200 } else { 40 }));
+        rl += &format!("{n}\tclaude\t{what}\t{p}\n");
     }
     t.w(&conf.join("office.conf"), "machine=hm\nrelaunch.patrol=on\n");
     t.w(&conf.join("relaunch.tsv"), &rl);
     let (_, l33) = patrol(t, 9900);
     t.check(
-        "relaunch: kit tab claude's restart not held by one 40 s ago; one that failed for this program not tried again (#932)",
-        exits(&l33, "s1") == 1 && exits(&l33, "s2") == 0 && st(t, "s2").contains("上次重開失敗"),
-        &[&l33, &st(t, "s1"), &st(t, "s2")],
+        "relaunch: kit tab claude's restart not held by one 40 s ago; one that failed for this program not tried again, one left open for its background work not before the hour (#932)",
+        exits(&l33, "s1") == 1 && ["s2", "s3", "s4"].iter().all(|n| exits(&l33, n) == 0) && st(t, "s2").contains("上次重開失敗") && ["s3", "s4"].iter().all(|n| st(t, n).contains("一小時內重開過")),
+        &[&l33, &st(t, "s1"), &st(t, "s2"), &st(t, "s3"), &st(t, "s4")],
     );
     for mut k in more {
         let _ = k.kill();

@@ -52,7 +52,7 @@ exec /bin/ps "$@"
 "##;
 const HC: &str = r##"#!/bin/sh
 printf '%s\n' "${CLAUDE_CODE_OAUTH_TOKEN-unset}" >> "$FB/hc.env"
-case "$1" in ls) echo '{"terminals": []}';; read) [ -f "$FB/screen" ] && cat "$FB/screen";; get) [ -f "$FB/get" ] && cat "$FB/get";; send|keys) printf '%s\n' "$*" >> "$FB/hc.send";; esac
+case "$1" in ls) echo '{"terminals": []}';; read) [ -f "$FB/screen" ] && cat "$FB/screen";; get) [ -f "$FB/get" ] && cat "$FB/get";; send|keys) printf '%s\n' "$*" >> "$FB/hc.send"; case "$*" in *"/ e x i t enter") [ -f "$FB/exit-screen" ] && mv "$FB/exit-screen" "$FB/screen";; esac;; esac
 exit 0
 "##;
 
@@ -600,7 +600,8 @@ pub fn run(t: &mut Ctx) {
         q1.rc == 0 && !s1.contains("t9") && q2.rc == 0 && q2.has("root-claude 用第 2 份接回") && c3.trim() == "2" && s3.lines().filter(|l| *l == "keys t9 / e x i t enter").count() == 1 && q3.rc == 0 && !q3.has("t9") && lg.contains("\tt9\t"),
         &[&q1, &s1, &q2, &q3, &s3, &c3, &lg],
     );
-    // (#932 t10v) its background work: /exit's menu left with one Esc, never the Enter that stops the tasks; an hour of it: a card
+    // (#932 t10v) its background work: /exit's menu left with one Esc, never the Enter that stops the tasks; the menu open
+    // already: no /exit either (its Enter would be the menu's); an hour of it: a card
     let mut held = Vec::new();
     for since in [None, Some(now - 3700)] {
         for f in ["claude-token/root-exit-t9", "claude-token/full-2"] {
@@ -610,14 +611,24 @@ pub fn run(t: &mut Ctx) {
             t.w(conf.join("claude-token/root-bg-t9"), format!("{s}\n"));
         }
         t.w(fb.join("hc.send"), "");
-        t.w(fb.join("screen"), "⏺ 好了\n  ⎿  You've hit your weekly limit · resets Dec 23 at 2pm (Asia/Taipei)\n\n  Background work is running\n\n❯ 1. Exit and stop tasks\n  2. Stay\n");
+        let lim = "⏺ 好了\n  ⎿  You've hit your weekly limit · resets Dec 23 at 2pm (Asia/Taipei)\n";
+        let menu = format!("{lim}\n  Background work is running\n\n❯ 1. Exit and stop tasks\n  2. Stay\n  enter to confirm · esc to cancel\n");
+        if since.is_none() {
+            t.w(fb.join("screen"), format!("{lim}────\n❯ \n"));
+            t.w(fb.join("exit-screen"), menu);
+        } else {
+            t.w(fb.join("screen"), menu);
+        }
         let q = t.kit(&["claude-token", "hit", "--all"]);
         held.push((q, t.read(fb.join("hc.send")), conf.join("claude-token/root-bg-t9").exists()));
     }
     let tl = t.kit(&["task", "list"]);
     t.check(
-        "claude-token hit --all: root's cell with background work: /exit's menu left with an Esc, no Enter; an hour of it: said on a card once (#932)",
-        held.iter().all(|(q, k, _)| q.has("有背景工作在跑") && k.lines().filter(|l| *l == "keys t9 esc").count() == 1 && !k.lines().any(|l| l == "keys t9 enter")) && held[0].2 && !held[1].2 && tl.has("停在額度上限一小時了"),
+        "claude-token hit --all: root's cell with background work: /exit's menu left with an Esc, no Enter; open already: an Esc and no /exit; an hour of it: said on a card (#932)",
+        held.iter().all(|(q, k, _)| q.has("有背景工作在跑") && k.lines().filter(|l| *l == "keys t9 esc").count() == 1)
+            && held[0].1.lines().filter(|l| l.starts_with("keys t9")).eq(["keys t9 / e x i t enter", "keys t9 esc"])
+            && !held[1].1.contains("enter")
+            && held[0].2 && !held[1].2 && tl.has("停在額度上限一小時了"),
         &[&held[0].0, &held[0].1, &held[1].0, &held[1].1, &tl],
     );
     // (#809 t10v) blocked, root's: the menu's line printed over a permission prompt: no key; with a limit line printed too: one Esc
