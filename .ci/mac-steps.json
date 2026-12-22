@@ -1,0 +1,6 @@
+{
+  "schema": "app-ci-mac/1",
+  "steps": {
+    "kit-rs": {"run": ["/bin/bash", ".ci/mac/kit-rs.sh"], "timeout": 1500}
+  }
+}
