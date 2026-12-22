@@ -193,26 +193,83 @@ fn shell_c(r: &[u8]) -> Option<B> {
 }
 /// (#601, t10v ⑤) a command that prints the whole environment, Claude's login token with it, into the conversation: env or
 /// printenv, set with no words, export -p, declare/typeset with no name, ps's e, /proc/…/environ; the token's variable
-/// named at all, or a name looked up through another (${!x}, ${(P)x}); kit's secret/ named. Where a command starts (not quoted words, a heredoc); bash -c '…' too
-fn env_dump(cmd: &[u8]) -> bool {
+/// named at all, or a name looked up through another (${!x}, ${(P)x}); kit's secret/ named. Where a command starts (not quoted words, a heredoc); bash -c '…' too,
+/// and a heredoc a shell reads (#829). Text only written to a file is not looked at (written_only). The words that say so; none: fine
+fn env_dump(cmd: &[u8]) -> Option<B> {
+    let (mut c, mut k) = (B::new(), 0);
+    cmd_walk(cmd, &mut |w| {
+        if let Walk::Doc(d) = w {
+            if written_only(cmd, &d) {
+                c.extend_from_slice(&cmd[k..d.text.start]);
+                k = d.text.end;
+            }
+        }
+        false
+    });
+    c.extend_from_slice(&cmd[k..]);
     let n = crate::claude_token::ENV.as_bytes();
-    let has = |x: &[u8]| index_of(cmd, x).is_some();
     // (t10v on 4cd0f5d) the variable named at all (declare -p / typeset -p / printenv NAME, $NAME), a name looked up through
     // another (bash ${!x}, zsh ${(P)x}): refused too
-    if has(n) || has(b"${!") || has(b"${(P") || (has(b"environ") && has(b"/proc/")) || has(b"agentkit/secret") {
-        return true;
+    if let Some(x) = [n, b"${!", b"${(P", b"agentkit/secret"].into_iter().find(|x| index_of(&c, x).is_some()) {
+        return Some(x.to_vec());
     }
-    fn at(c: &[u8]) -> bool {
-        cmd_starts(c, &mut |r| {
-            let o = r.as_ptr() as usize - c.as_ptr() as usize;
-            // (cmd_starts took sudo, env, VAR=x off: looked at again here, from the command's start)
-            let lead = &c[c[..o].iter().rposition(|x| b";&|(`\n".contains(x)).map_or(0, |i| i + 1)..o];
-            let seg = &r[..r.iter().position(|x| b";&|)`<>".contains(x)).unwrap_or(r.len())];
-            let v: Vec<&[u8]> = lead.split(|&x| bl(x)).chain(seg.split(|&x| bl(x))).filter(|x| !x.is_empty()).collect();
-            dumps(&v) || shell_c(&c[o..]).is_some_and(|x| at(&x))
-        })
+    // (#829: "environment" beside a /proc/ path is prose, not /proc/…/environ)
+    if index_of(&c, b"/proc/").is_some() && c.windows(7).enumerate().any(|(i, x)| x == b"environ" && !c[i + 7..].starts_with(b"ment")) {
+        return Some("environ 和 /proc/".into());
     }
-    at(cmd)
+    // (N: how deep still, one shell's text in another's)
+    fn at(c: &[u8], n: usize) -> Option<B> {
+        if n == 0 {
+            return Some("包太多層".into());
+        }
+        let mut why = None;
+        cmd_walk(c, &mut |w| {
+            why = match w {
+                Walk::Start(r) => {
+                    let o = r.as_ptr() as usize - c.as_ptr() as usize;
+                    // (cmd_starts took sudo, env, VAR=x off: looked at again here, from the command's start)
+                    let lead = &c[c[..o].iter().rposition(|x| b";&|(`\n".contains(x)).map_or(0, |i| i + 1)..o];
+                    let seg = &r[..r.iter().position(|x| b";&|)`<>".contains(x)).unwrap_or(r.len())];
+                    let v: Vec<&[u8]> = lead.split(|&x| bl(x)).chain(seg.split(|&x| bl(x))).filter(|x| !x.is_empty()).collect();
+                    if dumps(&v) { Some(v.join(&b' ')) } else { shell_c(&c[o..]).and_then(|x| at(&x, n - 1)) }
+                }
+                Walk::Doc(d) if shell_reads(&c[..d.cmd.end]) => at(&c[d.text], n - 1),
+                _ => None,
+            };
+            why.is_some()
+        });
+        why
+    }
+    at(&c, 50)
+}
+/// (#829) the last line of C, a heredoc's command, names a shell (bash <<'E', cat <<'E' | sh): the text is run
+fn shell_reads(c: &[u8]) -> bool {
+    let l = &c[c.iter().rposition(|&x| x == b'\n').map_or(0, |i| i + 1)..];
+    l.split(|&x| bl(x) || b";&|(`<>".contains(&x)).any(|x| matches!(x.rsplit(|&c| c == b'/').next(), Some(b"sh" | b"bash" | b"zsh" | b"dash" | b"ksh")))
+}
+/// (#829: a reviewer's table with env, /proc/ in it was refused) cat > FILE <<'E': the text only goes to a document that nothing
+/// else in CMD names. Its marker quoted (else $x, $(…) in it are read), no pipe, no (…), one >, a plain file name; else false.
+/// (t10v: a document only: conftest.py, a Makefile are run by a pytest, a make that does not name them)
+fn written_only(cmd: &[u8], d: &Doc) -> bool {
+    let c = &cmd[d.cmd.clone()];
+    if !d.quoted || !c.starts_with(b"cat") || !c.get(3).is_some_and(|&x| bl(x) || x == b'>') || c.iter().any(|x| b"|(`".contains(x)) {
+        return false;
+    }
+    let Some(k) = c.iter().position(|&x| x == b'>') else { return false };
+    let r = &c[k..];
+    let r = &r[run(r, |x| x == b'>')..];
+    let r = &r[run(r, bl)..];
+    let m = marker(r);
+    let f: B = r[..m].iter().copied().filter(|x| !b"\"'".contains(x)).collect();
+    if index_of(&f, b"/dev/").is_some() || index_of(&f, b"/proc/").is_some() {
+        return false; // (not a file: /dev/stdout goes on to what reads the command)
+    }
+    let f = &f[f.iter().rposition(|&x| x == b'/').map_or(0, |i| i + 1)..];
+    if !(bl(c[k - 1]) || k == 3) || ![&b".md"[..], b".txt", b".html", b".csv"].iter().any(|x| f.ends_with(x)) || r[m..].contains(&b'>') || f.iter().any(|x| b"$*?[{~\\".contains(x)) {
+        return false;
+    }
+    let n = |x: &[u8]| x.windows(f.len()).filter(|x| *x == f).count();
+    n(&cmd[..d.text.start]) + n(&cmd[d.text.end..]) == 1
 }
 /// the words of one command (V) print the environment
 fn dumps(v: &[&[u8]]) -> bool {
@@ -469,14 +526,37 @@ fn runs_hc_send(cmd: &[u8]) -> bool {
 /// HC_SEND_AT's walk (awk -v pr=1: each start printed): F at each place a command starts, not in quotes, a heredoc or a
 /// comment, its leading sudo, env, VAR=x taken off (the rest of that line, 1000 bytes at most); true: F said so at one
 fn cmd_starts(cmd: &[u8], f: &mut dyn FnMut(&[u8]) -> bool) -> bool {
+    cmd_walk(cmd, &mut |w| matches!(w, Walk::Start(r) if f(r)))
+}
+/// what cmd_walk meets, in order
+enum Walk<'a> {
+    Start(&'a [u8]),
+    Doc(Doc),
+}
+/// a heredoc: its command (from its start to that line's end), its text; QUOTED: its marker in quotes ('E') and its end found
+struct Doc {
+    cmd: std::ops::Range<usize>,
+    text: std::ops::Range<usize>,
+    quoted: bool,
+}
+fn cmd_walk(cmd: &[u8], f: &mut dyn FnMut(Walk) -> bool) -> bool {
     let (mut q, mut b, mut st) = (0u8, false, false);
-    let (mut h, mut hk, mut nh): (Vec<B>, usize, Vec<B>) = (Vec::new(), 0, Vec::new());
+    let at = |x: &[u8]| x.as_ptr() as usize - cmd.as_ptr() as usize;
+    // (each heredoc: its marker, its command, quoted; CS: where the command now read starts; T0: where the text now read does)
+    type H = (B, std::ops::Range<usize>, bool);
+    let (mut h, mut hk, mut nh): (Vec<H>, usize, Vec<H>) = (Vec::new(), 0, Vec::new());
+    let (mut cs, mut t0) = (0, None);
     for l in lines(cmd) {
         let mut s = l.strip_suffix(b"\r").unwrap_or(l);
         if hk < h.len() {
+            let t = *t0.get_or_insert(at(l));
             s = &s[run(s, |c| c == b'\t')..];
-            if s == h[hk].as_slice() {
+            if s == h[hk].0.as_slice() {
+                if f(Walk::Doc(Doc { cmd: h[hk].1.clone(), text: t..at(l), quoted: h[hk].2 })) {
+                    return true;
+                }
                 hk += 1;
+                t0 = None;
             }
             continue;
         }
@@ -521,7 +601,8 @@ fn cmd_starts(cmd: &[u8], f: &mut dyn FnMut(&[u8]) -> bool) -> bool {
                     }
                     r = &r[n..];
                 }
-                if f(r) {
+                cs = at(r);
+                if f(Walk::Start(r)) {
                     return true;
                 }
             }
@@ -545,7 +626,9 @@ fn cmd_starts(cmd: &[u8], f: &mut dyn FnMut(&[u8]) -> bool) -> bool {
                     let r = &r[m0..];
                     let ml = marker(r);
                     if ml > 0 {
-                        nh.push(r[..ml].iter().copied().filter(|c| !b"\"'\\".contains(c)).collect());
+                        let m = &r[..ml];
+                        let quoted = ml > 2 && matches!(m[0], b'\'' | b'"') && m[ml - 1] == m[0] && m[1..ml - 1].iter().all(|c| c.is_ascii_alphanumeric() || *c == b'_');
+                        nh.push((m.iter().copied().filter(|c| !b"\"'\\".contains(c)).collect(), cs..at(s) + ln, quoted));
                         i += ml;
                     }
                 }
@@ -559,7 +642,8 @@ fn cmd_starts(cmd: &[u8], f: &mut dyn FnMut(&[u8]) -> bool) -> bool {
             hk = 0;
         }
     }
-    false
+    // (no end: read to the command's end)
+    hk < h.len() && t0.is_some_and(|t| f(Walk::Doc(Doc { cmd: h[hk].1.clone(), text: t..cmd.len(), quoted: false })))
 }
 
 // ---------- HC_SEND_AWK, HC_SEND_MSG: the hc send in a command, its address and message ----------
@@ -758,8 +842,8 @@ pub(crate) fn sendcheck(kit: &Kit, sh: &Sh, claude: bool, hin: &[u8]) -> B {
     if grep_lines(&cmd, &plugin_core) {
         return deny("裝外掛、MCP、skill 只能走 kit：別人寫的用 kit collect <原作者 repo> --to <來源> 再 kit add plugin|skill <名字>，MCP 用 kit new mcp --config；直接裝會讓每個開著的 Claude 停下來問要不要開（#246 12/9）".as_bytes());
     }
-    if env_dump(&cmd) {
-        return deny("這個指令會把整個環境變數（或 kit 的 secret/）印進對話紀錄：Claude 格的環境裡有登入 token（CLAUDE_CODE_OAUTH_TOKEN），印出來就外洩了（#601）。要看某個變數用 echo \"$名字\"，看有沒有設用 [ -n \"$名字\" ] && echo 有；token 本身用 kit claude-token status 看（只印 sha256 前 8 碼）".as_bytes());
+    if let Some(x) = env_dump(&cmd) {
+        return deny(&cat(&["這個指令會把整個環境變數（或 kit 的 secret/）印進對話紀錄：Claude 格的環境裡有登入 token（CLAUDE_CODE_OAUTH_TOKEN），印出來就外洩了（#601）。要看某個變數用 echo \"$名字\"，看有沒有設用 [ -n \"$名字\" ] && echo 有；token 本身用 kit claude-token status 看（只印 sha256 前 8 碼）。擋下的是這段：「".as_bytes(), &x, "」。只是要寫進檔案的文字，用 cat > 檔 <<'E'（E 要加引號；檔名 .md、.txt、.html 或 .csv），那個檔名在同一個指令裡不要再用到".as_bytes()]));
     }
     if mac_heavy(&cmd) {
         return deny("Mac 上的編譯和長測試要排鎖、只用省電核心：lockf -k ~/.cache/qt-app/mac-heavy.lock taskpolicy -b <這個指令>（cargo 加 -j 2，gradle 加 --max-workers=2；有 cd 就先 cd 再接 lockf；幾秒的小測試也一樣包，hook 看不出多久，鎖被占著就加 -t 60 最多等一分鐘）。12/10 半夜幾個一起跑，沒風扇的 Mac 過熱、WindowServer 沒回應，整台當機重開（ci-first）；能交給 CI 的就推 ci，Linux 能跑的送編譯機（ssh home 'ssh -o BatchMode=yes home-ci-appbuild …'）".as_bytes());
@@ -1148,11 +1232,33 @@ mod t {
             "python3 -c 'import os; print(os.environ)' /proc/self", "cat ~/.config/agentkit/secret/claude-oauth-1", "bash -c 'env'", "(env)", "FOO=1 env",
             "declare -p CLAUDE_CODE_OAUTH_TOKEN", "typeset -p CLAUDE_CODE_OAUTH_TOKEN", "v=CLAUDE_CODE_OAUTH_TOKEN; echo ${!v}", "echo ${!CLAUDE*}", "echo ${(P)v}",
             "printenv CLAUDE_CODE_OAUTH_TOKEN", "python3 -c 'import os; print(os.environ[\"CLAUDE_CODE_OAUTH_TOKEN\"])'"] {
-            assert!(env_dump(c.as_bytes()), "{c}");
+            assert!(env_dump(c.as_bytes()).is_some(), "{c}");
         }
         for c in ["env FOO=1 cargo test", "env -i PATH=/bin sh x", "set -euo pipefail", "export FOO=1", "declare -A m", "ps aux", "ps -ef", "echo env",
             "grep -n printenv x.rs", "git commit -m 'set'", "echo \"$HOME\"", "kit claude-token status", "cat <<EOF\nenv\nEOF"] {
-            assert!(!env_dump(c.as_bytes()), "{c}");
+            assert!(env_dump(c.as_bytes()).is_none(), "{c}");
+        }
+    }
+    /// (#829) a heredoc's text only written to a file is let through; one that is run, or may be, is still refused
+    #[test]
+    fn env_dump_heredoc() {
+        // (what a reviewer's table of a driver book's sentences had in it, and more)
+        const T: &str = "| printk | env |\nenv\nset\n`env`\nthe environment, /proc/self/environ\n${!v}\n$CLAUDE_CODE_OAUTH_TOKEN\n~/.config/agentkit/secret/x\n";
+        for c in ["cat > t.md <<'E'\n@E\n", "cd /x && cat >> \"$D/表 1.md\" <<\"E\"\n@E\nwc -l y", "cat <<'E' > d/t.md\n@E", "mkdir -p d; cat >t.md<<'E' && echo ok\n@E\n",
+            "cat > a.md <<'E'\n@E\ncat > b.md <<'E'\n@E\nls -l"] {
+            assert_eq!(env_dump(c.replace('@', T).as_bytes()), None, "{c}");
+        }
+        for c in ["cat > t.sh <<'E'\n@E\nbash t.sh", "cat > t.md <<E\n@E\n", "cat <<'E' | bash\n@E\n", "bash <<'E'\n@E\n", "cat > >(sh) <<'E'\n@E\n", "python3 - <<'E'\n@E\n",
+            "cat > t.md <<'E'\nx\nE\nenv", "cat > \"$F\" <<'E'\n@E\nbash $F", "cat > t.md <<'E'\n@", "bash -c \"$(cat <<'E'\n@E\n)\"", "cat > a <<'E' > t.sh\n@E\n. ./t.sh", "cat > a <<'E'\nx\nE\n@",
+            "{ cat > /dev/stdout <<'E'\n@E\n} | sh", "cat > /dev/fd/1.txt <<'E'\n@E\n", "cat > conftest.py <<'E'\n@E\npytest -q", "cat > Makefile <<'E'\n@E\nmake", "cat > mm.py <<'E'\n@E\npython3 -m mm"] {
+            assert!(env_dump(c.replace('@', T).as_bytes()).is_some(), "{c}");
+        }
+        let deep: String = (0..5000).map(|i| format!("bash <<'E{i}'\n")).collect();
+        assert!(env_dump(deep.as_bytes()).is_some());
+        // (a shell reads it: only what a command there does)
+        for (c, x) in [("bash <<'E'\ncd x\nenv\nE\n", Some("env")), ("cat <<'E' | sudo sh -s\nset\nE\n", Some("set")), ("/bin/zsh -s <<E\nexport -p\nE\n", Some("export -p")), ("bash <<'E'\nset -e\necho env\nE\n", None),
+            ("cat <<'E'\nenv\nE\n", None), ("echo 'the environment in /proc/1/maps'", None), ("cat /proc/1/environ", Some("environ 和 /proc/"))] {
+            assert_eq!(env_dump(c.as_bytes()), x.map(|x| x.as_bytes().to_vec()), "{c}");
         }
     }
     #[test]
