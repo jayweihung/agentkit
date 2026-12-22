@@ -1224,7 +1224,8 @@ fn stale_targets(dir: &std::path::Path, depth: usize, before: std::time::SystemT
 }
 
 /// (#785, the Mac's disk at 100% 12/20: a root install failed on it) this machine's disk under KIT_DISK_LOW_PCT (10) free:
-/// the cargo target folders under ~/src, ~/agents, ~/.cache and ~/*-dev not built in KIT_DISK_STALE_DAYS (3) go (they are
+/// the cargo target folders under ~/src, ~/agents, ~/.cache, ~/.claude/jobs (a background Claude's own files stay after it
+/// ends: 33 GB of one, #922) and ~/*-dev not built in KIT_DISK_STALE_DAYS (3) go (they are
 /// built again when needed); a card for the kit agent once a day saying what went and what is left. 0: off. Unix (Windows: kit.ps1)
 fn disk_upkeep(sh: &Sh) {
     let home = PathBuf::from(std::env::var_os("HOME").unwrap_or_default());
@@ -1240,7 +1241,7 @@ fn disk_upkeep(sh: &Sh) {
     }
     let days = num_env("KIT_DISK_STALE_DAYS", 3).max(1) as u64;
     let before = std::time::SystemTime::now() - std::time::Duration::from_secs(days * 86400);
-    let mut roots = vec![home.join("src"), home.join("agents"), home.join(".cache")];
+    let mut roots = vec![home.join("src"), home.join("agents"), home.join(".cache"), home.join(".claude/jobs")];
     roots.extend(std::fs::read_dir(&home).into_iter().flatten().flatten().map(|e| e.path()).filter(|x| x.file_name().is_some_and(|n| n.as_encoded_bytes().ends_with(b"-dev"))));
     let mut ts = Vec::new();
     for r in &roots {
