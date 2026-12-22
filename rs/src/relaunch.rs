@@ -288,6 +288,10 @@ pub(crate) fn task_drop(sh: &Sh, a: &[u8]) {
 pub(crate) fn task_queued(sh: &Sh, a: &[u8], pid: &[u8]) -> bool {
     rows(sh).iter().any(|r| r[0] == a && by_task(&r[2]) && r[3] == pid)
 }
+/// A's program here sits idle and no restart for a card's setting waits
+pub(crate) fn task_idle(sh: &Sh, a: &[u8]) -> bool {
+    live_pid(sh, a).is_some_and(|p| !task_queued(sh, a, &p)) && get(sh, a).is_some_and(|g| matches!(g.status.as_slice(), b"idle" | b"done"))
+}
 /// A waits for its restart and was not told it is held
 pub(crate) fn task_waits(sh: &Sh, a: &[u8]) -> bool {
     task_get(sh, a).is_some_and(|t| !t.held)
@@ -893,6 +897,7 @@ fn patrol_one(sh: &Sh) {
     rescue(sh);
     fallen(sh);
     go_on(sh);
+    crate::claude_task::settle(sh);
     task_go(sh);
     put_off(sh);
     let mut rs = rows(sh);

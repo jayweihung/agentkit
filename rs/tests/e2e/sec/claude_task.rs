@@ -183,6 +183,25 @@ pub fn run(t: &mut Ctx) {
     hook(t, "t1", "task stopcheck --hook", stop);
     hook(t, "t1", "task stopcheck --hook", stop);
     t.check("claude-task: on its own again: nothing kept of it", tsv(t, "claude.back").is_empty(), &[&t.read(conf.join("tabs/t1/tab.tsv"))]);
+    // ---------- idle on sonnet when another cell marks its action done: the patrol takes it back ----------
+    t.kit(&["task", "act", "1", "己", "--agent", "t1", "--model", "sonnet"]);
+    let was = t.read(conf.join("tabs/t1/tab.tsv"));
+    t.w(conf.join("tabs/t1/tab.tsv"), was.replace("claude.task\t\n", "claude.task\tsonnet -\n").replace("claude.back\t\n", "claude.back\topus\n"));
+    ctx(t, p2, "sonnet");
+    t.w(hs.join("get-t1"), get(p2, "claude"));
+    let (o1, l1) = patrol(t, 4000);
+    let (k1, r1) = (tsv(t, "claude.task"), rows(t));
+    t.env("KIT_TAB", "t2");
+    let dn = t.kit(&["task", "act", "1", "5", "done", "--proof", "#1 跑過了，看到對的結果"]);
+    t.unenv("KIT_TAB");
+    let (o2, l2) = patrol(t, 4300);
+    t.check(
+        "claude-task: idle on sonnet, its action still open: left there; marked done by another cell: the patrol queues the way back",
+        k1 == "sonnet -" && !r1.contains("t1\t") && dn.rc == 0 && tsv(t, "claude.task").is_empty() && tsv(t, "claude.back") == "opus" && (rows(t).contains("換回來") || l2.contains("keys t1 / e x i t")),
+        &[&o1, &l1, &r1, &dn, &o2, &l2, &rows(t), &t.read(conf.join("tabs/t1/tab.tsv"))],
+    );
+    t.w(conf.join("relaunch.tsv"), "");
+    ctx(t, p2, "opus");
     // ---------- a cell that cannot be on it: said on the card once, its action done as it is ----------
     t.w(conf.join("tabs/t4/tab.tsv"), "agent\tcx\ntool\tcodex\n");
     t.w(hs.join("get-t4"), get(p2, "codex"));

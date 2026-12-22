@@ -237,6 +237,18 @@ pub(crate) fn at_stop(sh: &Sh, tab: &[u8], left: &[(B, B)], jobs: &[Job]) -> boo
     job.is_some()
 }
 
+/// the patrol: a cell that sits idle on a card's setting looks again at what is left, as at its stop (kit task stopcheck
+/// --settle). Its action marked done by another cell left it there: the next words said to it were answered with that model
+pub(crate) fn settle(sh: &Sh) {
+    for tab in std::fs::read_dir(sh.conf.join("tabs")).into_iter().flatten().flatten().map(|e| e.file_name().into_encoded_bytes()) {
+        if tab.starts_with(b".") || crate::agents::tab_bad(&tab).is_some() || now(sh, &tab).none() || !crate::relaunch::task_idle(sh, &tab) {
+            continue;
+        }
+        use crate::os::OsStrExt;
+        let _ = crate::hooks::kit_cmd(&[b"task", b"stopcheck", b"--settle"]).env("HC_TERMINAL_ID", std::ffi::OsStr::from_bytes(&tab)).env_remove("KIT_TAB").status();
+    }
+}
+
 /// what a line of what is left says after it when its setting is not the one the cell is on: not to be started now
 pub(crate) fn aside(sh: &Sh, tab: &[u8], jobs: &[Job], id: &[u8], k: &[u8]) -> B {
     match jobs.iter().find(|j| j.id == id && j.k == k) {

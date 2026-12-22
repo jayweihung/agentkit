@@ -23,11 +23,12 @@ pub fn main(args: &[B]) -> i32 {
             return put_off_main(crate::awk::num(at) as i64);
         }
     }
-    let (mut hook, mut json, mut mid) = (false, false, false);
+    let (mut hook, mut json, mut mid, mut settle) = (false, false, false, false); // (settle: the patrol's own, claude_task.rs)
     for a in args {
         match a.as_slice() {
             b"--hook" => hook = true,
             b"--mid" => mid = true,
+            b"--settle" => settle = true,
             b"--json" => {
                 json = true;
                 crate::sh::json_out(true);
@@ -122,8 +123,13 @@ pub fn main(args: &[B]) -> i32 {
         out.extend(chan_left(&kit, &h));
         crate::task_w::meet::split_close(&sh, &out); // (split work no one answered in ten minutes: closed, not left)
     }
-    if hook || mid {
+    if hook || mid || settle {
         jobs = crate::claude_task::able(&sh, &h.htab, jobs);
+    }
+    let acts: Vec<(B, B)> = out.iter().map(|l| l.splitn(4, |&c| c == US).collect::<Vec<_>>()).filter(|f| f.get(1) == Some(&&b"act"[..]) && f.len() > 2).map(|f| (f[0].to_vec(), f[2].to_vec())).collect();
+    if settle {
+        crate::claude_task::at_stop(&sh, &h.htab, &acts, &jobs);
+        return 0;
     }
     // what is left, for people (x: the ones whose wait came first) and as JSON (a); k: tab.tsv's stopcheck
     let (mut a, mut k, mut xm) = (B::new(), B::new(), Vec::<(usize, u8, B)>::new());
@@ -238,7 +244,6 @@ pub fn main(args: &[B]) -> i32 {
         }
     }
     // (#927) what is next is to be done with another model or account: the restart into it is on its way, nothing asked now
-    let acts: Vec<(B, B)> = out.iter().map(|l| l.splitn(4, |&c| c == US).collect::<Vec<_>>()).filter(|f| f.get(1) == Some(&&b"act"[..]) && f.len() > 2).map(|f| (f[0].to_vec(), f[2].to_vec())).collect();
     if tsv.is_file() && crate::claude_task::at_stop(&sh, &h.htab, &acts, &jobs) {
         return 0;
     }
