@@ -520,6 +520,30 @@ fn unix(t: &mut Ctx) {
     let _ = std::fs::remove_file(pd.join("prompt-far9-t1h"));
     okh(t, at, &fhc, &["office", "patrol"]);
     let pr = pd.join("prompt-far9-t1h").exists();
+    // (#939 12/22: home/t1r at Claude's usage limit menu was asked about as a permission to allow) its menu up: the question is
+    // taken back and not put again; the same words higher up, another prompt below them: asked
+    let (mk, scr0) = (conf.join("notes/stuck/prompt-far9-t1h"), fhc.join("screen.txt"));
+    let _ = std::fs::remove_file(&mk);
+    for _ in 0..2 {
+        okh(t, at, &fhc, &["office", "patrol"]);
+    }
+    let m0 = pd.join("prompt-far9-t1h").exists();
+    t.w(&scr0, "You've hit your weekly limit · resets Dec 26, 10am\n What do you want to do?\n ❯ 1. Stop and wait for limit to reset\n   2. Upgrade your plan\n");
+    for _ in 0..3 {
+        okh(t, at, &fhc, &["office", "patrol"]);
+    }
+    let m1 = pd.join("prompt-far9-t1h").exists() || mk.exists();
+    t.w(&scr0, " ❯ 1. Stop and wait for limit to reset\n Do you want to run this?\n ❯ 1. Yes\n   2. No\n");
+    for _ in 0..2 {
+        okh(t, at, &fhc, &["office", "patrol"]);
+    }
+    let m2 = pd.join("prompt-far9-t1h").exists();
+    let _ = std::fs::remove_file(&scr0);
+    t.check(
+        "office patrol: a cell at Claude's usage limit menu (blocked) is not asked about as a permission prompt; one asked before is taken back (#939)",
+        m0 && !m1 && m2,
+        &[&m0.to_string(), &m1.to_string(), &m2.to_string()],
+    );
     t.unenv("KIT_PROMPT_MIN");
     let _ = std::fs::remove_file(&ls);
     let _ = std::fs::remove_file(&gj);

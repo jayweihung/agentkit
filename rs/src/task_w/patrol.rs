@@ -1462,7 +1462,7 @@ pub(crate) fn stuck_main(sh: &Sh, at: Option<&[u8]>) -> i32 {
     }
     let ls = crate::office::hc_ls();
     let Some(f) = lines(&ls).map(|l| l.split(|&c| c == US).collect::<Vec<&[u8]>>()).find(|f| fd(f, 0) == tab.as_slice()) else { return 0 };
-    if fd(&f, 2) != b"live" || fd(&f, 3) != b"blocked" {
+    if fd(&f, 2) != b"live" || fd(&f, 3) != b"blocked" || crate::relaunch::menu_up(r.sh, &tab) {
         return 0;
     }
     // named as start_stuck names it, <this machine>/<tab> on every machine, the cards' one too (#492 action 142, t1h): one
@@ -1509,6 +1509,10 @@ fn start_stuck(r: &mut Run, ls: &[u8]) -> i32 {
     for l in lines(&all) {
         let f: Vec<&[u8]> = l.splitn(5, |&c| c == b'\t').collect();
         // (#589 12/18) a prompt mid-talk (a permission to allow) too, after KIT_PROMPT_MIN: t6q5 waited 5 hours on one nobody saw
+        // (#939) Claude's menu at its usage limit is no permission to allow: nobody has to press there (usage, the account switch)
+        if matches!(fd(&f, 1), b"claude-code" | b"claude") && crate::relaunch::menu_up(r.sh, fd(&f, 0)) {
+            continue;
+        }
         let k = if fd(&f, 4) == b"0" || msg_trust(&r.sh.hc(&[b"get", fd(&f, 0), b"--json"]).1) { "t" } else { "p" };
         // (#492 action 142) a cell here by its machine too (home/t2, not t2): the machine's own patrol and another's that lists it
         // ask one question (prompt-home-t2), and hc attach there reaches it from any machine

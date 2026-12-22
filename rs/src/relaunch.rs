@@ -643,6 +643,13 @@ fn stop_wait(sc: &str) -> bool {
     r[r.len().saturating_sub(12)..].iter().any(|l| l.starts_with(STOP_WAIT))
 }
 const STOP_WAIT: &str = "❯ 1. Stop and wait for limit to reset";
+/// tab A's screen ends at that menu (its cursor there, none below)
+pub(crate) fn menu_up(sh: &Sh, a: &[u8]) -> bool {
+    last_wait(&screen(sh, a))
+}
+fn last_wait(sc: &str) -> bool {
+    lines(sc).into_iter().rev().find(|l| l.starts_with('❯')).is_some_and(|l| l.starts_with(STOP_WAIT))
+}
 /// hc says blocked and the screen is that menu under the limit's own line (#809 t10v: the cursor's line alone can be printed by
 /// anything over a permission prompt)
 fn at_menu(status: &[u8], sc: &str) -> bool {
@@ -655,8 +662,7 @@ fn at_menu(status: &[u8], sc: &str) -> bool {
 /// itself asked
 pub(crate) fn unmenu(sh: &Sh, a: &[u8]) -> bool {
     let known = |g: &G, sc: &str| {
-        let last = lines(sc).into_iter().rev().find(|l| l.starts_with('❯'));
-        g.status == b"blocked" && last.is_some_and(|l| l.starts_with(STOP_WAIT)) && crate::claude_token::on_slot(sh, a).is_some() && !crate::claude_token::has_room(sh, a)
+        g.status == b"blocked" && last_wait(sc) && crate::claude_token::on_slot(sh, a).is_some() && !crate::claude_token::has_room(sh, a)
     };
     if !get(sh, a).is_some_and(|g| { let sc = screen(sh, a); at_menu(&g.status, &sc) || known(&g, &sc) }) {
         return false;
