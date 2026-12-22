@@ -230,6 +230,19 @@ pub fn run(t: &mut Ctx) {
             && s6.rc == 0 && y6.rc == 0 && e5.text().lines().any(|l| l.contains("送審 PR 9") && l.contains("做完了")),
         &all,
     );
+    // (#337) what kit wrote in a reviewer's own name when nobody waited for its review (「沒驗（審 … 時說）：…」), and what a reviewer
+    // opened for itself: its to mark; a review behind the same words still not
+    t.w(&pc.join("office.conf"), &format!("{oc}reviewer=far1/t3\n"));
+    let u: Vec<_> = ["沒驗（審 abcdef12 時說）：沒跑 y", "記一下", "沒驗（審 abcdef12 時說）：審 V"].iter().map(|w| t.kit(&["task", "act", &cn, w])).collect();
+    let v: Vec<_> = ["13", "14", "15"].iter().map(|k| t.kit(&["task", "act", &cn, k, "done", "--proof", &format!("好了 #{k}")])).collect();
+    t.w(&pc.join("office.conf"), &oc);
+    let mut all: Vec<&dyn Val> = u.iter().map(|r| r as &dyn Val).collect();
+    all.extend(v.iter().map(|r| r as &dyn Val));
+    t.check(
+        "HC_PEER: a reviewer's own 沒驗（審 …） action and its own plain one marked done by it; 審 behind the same start not (#337)",
+        u.iter().all(|r| r.rc == 0) && v[0].rc == 0 && v[1].rc == 0 && v[2].rc == 1 && v[2].has("別台的格只能標派給自己、或自己開的行動"),
+        &all,
+    );
     // (#150, t10v) ci_from=home here: event ci／deploy from far1 refused, event pr still taken; far1 listed: taken
     t.w(&pc.join("office.conf"), "machine=cards1\ntasks=cards1\nci_from=home, far9\n");
     let c1 = t.kit(&["event", "ci", &"cd".repeat(20), "ok"]);

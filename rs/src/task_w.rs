@@ -158,6 +158,13 @@ fn how_ok(h: &[u8]) -> bool {
     })
 }
 
+/// T after the 「沒驗（審 <8 hex> 時說）：」 unverified_acts opens an action with; T as it is with no such start
+fn unverified_of(t: &[u8]) -> &[u8] {
+    let (a, z) = ("沒驗（審 ".as_bytes(), " 時說）：".as_bytes());
+    let r = t.strip_prefix(a).and_then(|r| (r.len() > 8 && r[..8].iter().all(u8::is_ascii_hexdigit)).then(|| &r[8..]));
+    r.and_then(|r| r.strip_prefix(z)).unwrap_or(t)
+}
+
 /// TELL_TIER (#305, as bash's tell_send reads it): digest or now, else ""
 fn tell_tier_env() -> &'static str {
     match env("TELL_TIER").as_slice() {
@@ -4810,19 +4817,20 @@ impl<'a> Run<'a> {
             // its words as opened: data() has --text's in place of them
             let raw = std::fs::read(&self.tf).unwrap_or_default();
             let t0 = lines(&raw).filter(|l| { let (f, ok) = fields(l); ok && f[1] == b"act" }).nth(k as usize - 1).map(|l| fields(l).0[4].to_vec()).unwrap_or_default();
+            // 送審／等審 are the writer's own steps, not a review (t10v on d2a5448)
+            let ask = |t: &[u8]| s(t).replace("送審", "").replace("等審", "").contains("審");
             let rvw = || {
                 let x = self.atab(&o).unwrap_or_else(|| o.clone());
                 let mut l = vec![self.sh.office_get("reviewer"), self.sh.office_get("reviewer.backup")];
                 let t: Vec<B> = l.iter().filter_map(|x| self.atab(x)).collect();
                 l.extend(t);
                 // (t25, t10v on 7fa1fdc) 審 anywhere in its words, as opened or as --text made them; a role's name; any channel's approver
-                // 送審／等審 are the writer's own steps, not a review (t10v on d2a5448)
-                let ask = |t: &[u8]| s(t).replace("送審", "").replace("等審", "").contains("審");
                 ask(&t0) || ask(&self.act_text(k)) || self.sh.is_reviewer(&o) || self.sh.approver_any(&o) || self.sh.approver_any(&x)
                     || l.iter().any(|y| !y.is_empty() && [&o, &x].iter().any(|z| self.sh.addr_here(y) == self.sh.addr_here(z)))
             };
-            // a review it wrote with no --agent is its own by default: still not its to mark
-            let own = noag && o == by && rvw();
+            // a review it wrote with no --agent is its own by default: still not its to mark. Its words say so, not its role: what a
+            // reviewer opens for itself, and the 「沒驗（審 abcd1234 時說）：…」 kit wrote in its name, are its own (#337)
+            let own = noag && o == by && (ask(unverified_of(&t0)) || ask(unverified_of(&self.act_text(k))));
             if !me(&o) && (!me(&by) || rvw()) || own {
                 return die("usage", bb!("別台的格只能標派給自己、或自己開的行動：行動 #", n(k), " 是 ", if o.is_empty() { "沒指定給誰".as_bytes().to_vec() } else { o }, " 的"));
             }
