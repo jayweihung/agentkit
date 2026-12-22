@@ -416,7 +416,8 @@ fn decisions(a: &[B]) -> i32 {
         let Ok(d) = std::fs::read(&log) else { return die(json, "not_found", &format!("讀不到 {}", log.display())) };
         for l in lines(&d) {
             let f: Vec<&[u8]> = if l.is_empty() { Vec::new() } else { l.split(|&c| c == b'\t').collect() };
-            if f.len() < 8 || f[7].is_empty() {
+            // (#961) a signature with no task: signed too, never left out unsaid
+            if f.len() < 8 || (f[7].is_empty() && f.get(8).is_none_or(|x| x.is_empty())) {
                 continue;
             }
             let r: Vec<B> = l.split(|&c| c == b'\t' || (c == 0x1f && !cfg!(windows))).map(|x| x.to_vec()).collect();

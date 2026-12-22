@@ -631,6 +631,12 @@ pub fn run(t: &mut Ctx) {
         let mut dls = t.read(&dl);
         dls += &format!("{a1}\ts2\t要你同意：換金鑰\t好\tmac1\t\t\t{tn2}\t{}\tterminal\t\n", sign(m.as_bytes()));
         t.w(&dl, &dls);
+        // (#961) a signature with no task beside it: checked too, not passed over
+        t.w(&dl, &format!("{dls}{a1}\ts0\t沒寫卡的\t好\tmac1\t\t\t\t{}\tterminal\t\n", sign(b"not this")));
+        let nt = kin_path_out(t, &w, &nohs, &["decisions", "verify", "--pub", &pubk, "--json"]);
+        let nj = jp(&so(&nt));
+        t.check("decisions verify: a bad signature with no task: listed, exit 1", nt.rc != 0 && nj["checked"].n() == 3 && nj["bad"].arr().iter().any(|x| x["id"].s() == "s0"), &[&nt]);
+        t.w(&dl, &dls);
         let o = kin_path_out(t, &w, &nohs, &["decisions", "verify", "--pub", &pubk, "--json"]);
         let o2 = kin_path(t, &w, &nohs, &["decisions", "verify", "--pub", &pubk]);
         t.check(

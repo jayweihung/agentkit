@@ -82,6 +82,26 @@ pub fn far_left(l: &[u8]) -> Option<B> {
     None
 }
 
+/// (#961) ARGS with a cell named only by its id (t3) as <ME>/<it>: a cell here writes its neighbours so, the cards' machine would
+/// take it for one of its own or refuse it. Only where kit reads a cell (these flags, --wait ask:t3, task set N claude t3),
+/// never a text; roles, <machine>/<cell> and what comes after -- stay
+fn far_cells(args: &[B], me: &[u8]) -> Vec<B> {
+    let cell = |x: &[u8]| x.len() > 1 && x[0] == b't' && x[1].is_ascii_digit() && x.iter().all(|c| c.is_ascii_digit() || c.is_ascii_lowercase());
+    let full = |v: &[u8]| v.split(|&c| c == b',').map(|x| if cell(x) { bb!(me, "/", x) } else { x.to_vec() }).collect::<Vec<B>>().join(&b","[..]);
+    let end = args.iter().position(|a| a == b"--").unwrap_or(args.len());
+    let mut v = args.to_vec();
+    for i in 2..end {
+        let a = &args[i];
+        v[i] = match args[i - 1].as_slice() {
+            b"--agent" | b"--to" | b"--with" | b"--owner" | b"--lead" | b"--for" => full(a),
+            b"--wait" => a.strip_prefix(b"ask:").map_or_else(|| a.clone(), |x| bb!("ask:", full(x))),
+            b"claude" if i == 4 && args[0] == b"task" && args[1] == b"set" => full(a),
+            _ => continue,
+        };
+    }
+    v
+}
+
 impl<'a> Run<'a> {
     /// task_far ARGS : kit ARGS on office.conf's tasks= machine (TASK_ON first) as this tab (KIT_TAB <machine=>/<tab>, KIT_AGENT,
     /// KIT_TAB_TASK its tab.tsv's task; KIT_REPO this folder's git repo; KIT_TASKS_HERE: not forwarded again; TFI: fed to it,
@@ -125,6 +145,9 @@ impl<'a> Run<'a> {
         // (a core that lets listed KIT_* names through only refuses the whole call for one more). Taken as one there only when
         // desk= there lists it too (peer.rs)
         let desk = ft.is_empty() && !crate::sh::is_root() && self.hagent.is_empty() && crate::peer::desk_lists(self.sh, &me);
+        // (a cell here only: the Kit panel, in no tab, writes them as the cards' machine does already (its t3 is that one's);
+        // root's own core has other cells)
+        let args = &if ft.is_empty() || crate::sh::is_root() { args.to_vec() } else { far_cells(args, &me) };
         if ft.is_empty() {
             // no tab here (a root shell, a script): its user on this machine, so the card says who wrote it, not 你
             ft = if cfg!(windows) {
@@ -613,5 +636,29 @@ mod t {
         assert_eq!(far_left("先做（等的到了）：任務 #1 還有：行動 #1 x".as_bytes()), None);
         assert_eq!(far_left("先做（等的到了）：任務 #385 還有：行動 #58 裝（等的 #385 行動 47 做完 到了：done，#385 行動 #47：開（等的 ci:x 到了）y）".as_bytes()), Some(us("385|act|58|裝|（等的 #385 行動 47 做完 到了：done，#385 行動 #47：開（等的 ci:x 到了）y）")));
         assert_eq!(far_left("先做（等的到了）：任務 #3 還有：行動 #2 等到 9 點（等的時間到了）".as_bytes()), Some(us("3|act|2|等到 9 點|（等的時間到了）")));
+    }
+}
+
+#[cfg(test)]
+mod cell_tests {
+    /// a cell's bare id is this machine's where kit reads a cell, and nowhere else
+    #[test]
+    fn far_cells_names_this_machine() {
+        let go = |a: &str| {
+            let v: Vec<Vec<u8>> = a.split('|').map(|x| x.as_bytes().to_vec()).collect();
+            String::from_utf8(super::far_cells(&v, b"laptop").join(&b'|')).unwrap()
+        };
+        for (a, want) in [
+            ("task|act|7|t3 看一下|--agent|t10v", "task|act|7|t3 看一下|--agent|laptop/t10v"),
+            ("task|say|7|--to|t4,box/t2,boss|t3", "task|say|7|--to|laptop/t4,box/t2,boss|t3"),
+            ("task|act|7|1|--wait|ask:t4", "task|act|7|1|--wait|ask:laptop/t4"),
+            ("task|act|7|1|--wait|act:#5", "task|act|7|1|--wait|act:#5"),
+            ("task|set|7|claude|t4|--model|opus", "task|set|7|claude|laptop/t4|--model|opus"),
+            ("task|set|7|why|t4", "task|set|7|why|t4"),
+            ("task|meet|7|--with|t4,t5", "task|meet|7|--with|laptop/t4,laptop/t5"),
+            ("task|say|7|--|--to|t4", "task|say|7|--|--to|t4"),
+        ] {
+            assert_eq!(go(a), want);
+        }
     }
 }

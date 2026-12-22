@@ -178,10 +178,12 @@ pub fn guard(args: &[Vec<u8>]) -> Result<(), String> {
         // (#659) the Kit mod's status --json --since-hash <its last hash> (kit api 1.67): the same read, unchanged said as {"same": true}
         || (args.len() == 4 && w(0) == "status" && w(1) == "--json" && w(2) == "--since-hash");
     let as_tab = AS_TAB.iter().any(|(c, subs)| w(0) == *c && subs.contains(&w(1)))
-        || (desk && ((w(0) == "office" && ["patrol", "report", "metrics"].contains(&w(1)) && args.len() == 3 && w(2) == "--json") || (w(0) == "channel" && w(1) == "order") || (w(0) == "recommend" && ["list", "take", "drop"].contains(&w(1)))));
+        // (#961) the Kit panel's two pages, read: these three words only (report takes a text, --file)
+        || (args.len() == 3 && w(0) == "office" && ["report", "metrics"].contains(&w(1)) && w(2) == "--json")
+        || (desk && ((w(0) == "office" && w(1) == "patrol" && args.len() == 3 && w(2) == "--json") || (w(0) == "channel" && w(1) == "order") || (w(0) == "recommend" && ["list", "take", "drop"].contains(&w(1)))));
     if !bare && !as_tab {
         return Err(format!(
-            "{peer} 叫的 kit 這台不做「kit {}」：別台只能叫任務卡、題目（task、pending）、頻道的 list／show／say／reply、自己 join／leave、office say、office mine（只看）、event ci／scratch／pr／deploy／on、tab list --json／show、一格的 list --json／context／note --pid --json（只讀），和 --version、api、status --json、self-update、不帶參數的 sync",
+            "{peer} 叫的 kit 這台不做「kit {}」：別台只能叫任務卡、題目（task、pending）、頻道的 list／show／say／reply、自己 join／leave、office say、office mine（只看）、office report／metrics --json（只看）、event ci／scratch／pr／deploy／on、tab list --json／show、一格的 list --json／context／note --pid --json（只讀），和 --version、api、status --json、self-update、不帶參數的 sync",
             [w(0), w(1)].join(" ").trim()
         ));
     }

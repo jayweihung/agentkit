@@ -307,6 +307,14 @@ fn sh(t: &mut Ctx, x: &Tk) {
         jp(&out).at("id").is_n(n.parse().unwrap_or(0.0)) && jp(&out).at("kind").is_s("reply") && ll.contains("\treply\tdev5\tfar1/t5\t遠端的進度\t") && ll.ends_with("\treply\tdev5\tfar1/t5\t遠端的進度\t") && o4.rc == 1 && code(&o4) == "not_found",
         &[&out, &o4, &ll],
     );
+    // (#961) a cell named by its id alone is the caller's machine's
+    let ca = fk(t, &f, &[], |t| t.kit(&["task", "act", &n, "看一下", "--agent", "t6"]));
+    let cw = fk(t, &f, &[], |t| t.kit(&["task", "act", &n, "2", "--wait", "ask:t6"]));
+    t.check(
+        "far task act --agent t6, --wait ask:t6: sent as far1/t6",
+        ["看一下 --agent far1/t6", "2 --wait ask:far1/t6"].iter().all(|x| f2l(t).iter().any(|l| l.ends_with(&format!("-- kit task act {n} {x}")))),
+        &[&ca, &cw, &f2l(t).join("\n")],
+    );
     fk(t, &f, &[], |t| t.kit(&["task", "done", &n, "下次早點說", "--proof", "測過#1", "--all"]));
     let j = show(t, &n);
     t.check("far task done: the card is done, this tab.tsv here has no task", j.at("state").is_s("done") && file_lines(&t5).iter().any(|l| l == "task\t"), &[&t.read(&t5)]);
