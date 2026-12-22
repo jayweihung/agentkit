@@ -161,6 +161,16 @@ pub fn run(t: &mut Ctx) {
         g2[0].rc == 1 && g2[0].has("--check 會在這台用 sh 跑") && g2[1].rc == 1 && g2[1].has("--check 會在這台用 sh 跑") && g2[2].rc == 1 && g2[2].has("只收 https") && !pd.join("g2").exists() && !pd.join("g3").exists(),
         &[&g2[0], &g2[1], &g2[2]],
     );
+    // (#961) what its kit saw there and this one can't: the repo it was called in (the card's channel), a proof that is only a sentence
+    t.env("KIT_REPO", "far-repo");
+    let p0 = json(t.kit_out(&["task", "new", "那台 repo 的事", "--json"]).text(), "id");
+    t.unenv("KIT_REPO");
+    let p1 = t.kit(&["task", "show", &p0]);
+    let p2 = t.kit(&["task", "act", &p0, "那台的事", "--agent", "far1/t3"]);
+    t.env("KIT_PROOF_WEAK", "1");
+    let p3 = t.kit(&["task", "act", &p0, "1", "done", "--proof", "看過了沒問題"]);
+    t.unenv("KIT_PROOF_WEAK");
+    t.check("HC_PEER: KIT_REPO is the card's channel, KIT_PROOF_WEAK=1 refuses a proof that is only a sentence", p1.has("#far-repo") && p2.rc == 0 && p3.rc == 1 && p3.has("只寫一句話不算驗證"), &[&p1, &p2, &p3]);
     // what the caller says it answered from (--from, KIT_ANSWER_FROM): the terminal
     let a1 = t.kit_out(&["pending", "answer", "d2", "好", "--from", "desktop", "--json"]);
     t.env("KIT_ANSWER_FROM", "phone");
@@ -330,6 +340,57 @@ pub fn run(t: &mut Ctx) {
         i1.rc == 0 && pd.join("i1").exists() && i2.rc == 1 && i2.has("hc machine ls 沒有這一台") && !pd.join("i2").exists(),
         &[&i1, &i2],
     );
+
+    // (#961) peer.<the core's name>=<the cards' name>: a machine that dialed in as desk-core is laptop; desk=laptop: its owner's
+    // calls (KIT_DESK=1, no tab found there) are the owner's here. Its tabs' calls, a machine not listed, and one it carries: as before
+    let dc = t.dir().join("desk");
+    let dp = dc.join("notes/pending");
+    t.env("AGENTKIT_CONFIG", &dc);
+    t.w(&dc.join("office.conf"), "machine=cards1\ntasks=cards1\npeer.desk-core=laptop\n");
+    t.env("HC_PEER", "desk-core");
+    t.env("KIT_TAB", "laptop/t6");
+    let d1 = add(t, "d1", &["--choice", "可以"]);
+    t.env("KIT_TAB", "desk-core/t6");
+    let d2 = add(t, "d2", &[]);
+    t.check("HC_PEER with a peer. line: its tab under the name the cards use taken, under the core's name refused", d1.rc == 0 && dp.join("d1").exists() && d2.rc == 1 && !dp.join("d2").exists(), &[&d1, &d2]);
+
+    let owner = |t: &Ctx| {
+        [&["pending", "answer", "d1", "可以", "--from", "desktop", "--json"][..], &["office", "mine", "--clear", "--json"], &["office", "patrol", "--json"], &["channel", "order", "a"]].iter().map(|a| t.kit(a)).collect::<Vec<_>>()
+    };
+    let far = |o: &crate::ctx::Out| o.has("這台不做") || o.has("別台叫的") || o.has("清的是全辦公室");
+    let says = |v: &[crate::ctx::Out]| v.iter().map(|o| format!("{}: {}", o.rc, o.text())).collect::<Vec<_>>().join("\n");
+    // the user's name as the tab, as far.rs sends it when it found none
+    t.env("KIT_TAB", "laptop/jay");
+    t.env("KIT_DESK", "1");
+    let n1 = owner(t); // (desk= not written)
+    t.w(&dc.join("office.conf"), "machine=cards1\ntasks=cards1\npeer.desk-core=laptop\ndesk=other, laptop\n");
+    t.unenv("KIT_DESK");
+    let n2 = owner(t); // (a tab's own call)
+    let d3 = add(t, "d3", &["--choice", "可以"]);
+    let answered = [&n1[0], &n2[0]].iter().all(|o| !o.has("desktop")) && n1[0].has("terminal");
+    t.check(
+        "HC_PEER: KIT_DESK from a machine desk= does not list, and a listed one's call without it: --clear, patrol, channel order refused, an answer the terminal's",
+        answered && n1[1..].iter().chain(&n2[1..]).all(|o| o.rc == 1 && far(o)) && d3.rc == 0,
+        &[&says(&n1), &says(&n2), &d3],
+    );
+    t.env("KIT_DESK", "1");
+    let y1 = t.kit_out(&["pending", "answer", "d3", "可以", "--from", "desktop", "--json"]);
+    let y2 = [&["office", "mine", "--clear", "--json"][..], &["office", "patrol", "--json"], &["office", "metrics", "--json"], &["channel", "order", "a"], &["recommend", "list", "--json"]].iter().map(|a| t.kit(a)).collect::<Vec<_>>();
+    let z = [&["office", "patrol"][..], &["office", "patrol", "--json", "--nudge"], &["push"], &["approve", "x", "y"], &["pending", "add", "x", "--id", "d4", "--check", "true"], &["task", "check-commit", "/etc/hostname"], &["task", "new", "x", "--file", "/etc/hostname"]]
+        .iter()
+        .map(|a| t.kit(a))
+        .collect::<Vec<_>>();
+    t.check(
+        "HC_PEER: a desk= machine's owner: the answer desktop's, --clear, patrol --json, metrics, channel order, recommend list let through; patrol with more, push, approve, --check, a file here still refused",
+        y1.rc == 0 && json(y1.text(), "from") == "desktop" && y2.iter().all(|o| !far(o)) && z.iter().all(|o| o.rc == 1 && far(o)) && !dp.join("d4").exists(),
+        &[&y1, &says(&y2), &says(&z)],
+    );
+    // a machine carried by it is not its owner
+    t.w(&dc.join("office.conf"), "machine=cards1\ntasks=cards1\npeer.desk-core=laptop\ndesk=laptop,box\nrelay.laptop=box\n");
+    t.env("KIT_TAB", "box/t1");
+    let r1 = t.kit(&["office", "mine", "--clear", "--json"]);
+    t.check("HC_PEER: a machine a desk= one carries: not its owner", r1.rc == 1 && far(&r1), &[&r1]);
+    t.unenv("KIT_DESK");
 
     // (#150, t1h C / t10v ③) a listed machine's green marking an action done: the tab it is for and the one who wrote it each
     // told once (hc send, not only the line on the card); the two the same tab: once

@@ -1092,9 +1092,12 @@ fn send(sh: &Sh, ts: &[(u32, B)], say: &dyn Fn(&str)) {
         let own = own.as_ref();
         if !may_send(&m, own, &log, since, &mut |x, g| crate::pend_ans::pinned_good(x, g)) {
             let id = to_id(&m, own);
-            let at = own.map_or(String::new(), |o| format!("；連到 {}，照 {}，這份設定或對方的主機金鑰一改就要重簽", o.host, o.path));
+            let at = own.map_or(String::new(), |o| format!("；連到 {}", o.host));
             let q = format!("要你簽：kit 把 Claude 一年期登入 token 也送到 {}（office.conf 的 claude_token.send= 寫了 {ms}{at}），那台 kit 開的 Claude 格額度用完時自己換份", String::from_utf8_lossy(last(&m)));
-            let r = if sh.conf.join("notes/pending").join(&id).is_file() { Ok(()) } else { ask(&id, &q, "簽了 kit 自己送過去") };
+            let r = if sh.conf.join("notes/pending").join(&id).is_file() { Ok(()) } else {
+                // (the question holds 300 bytes: a long path goes here)
+                ask(&id, &q, &own.map_or("簽了 kit 自己送過去".into(), |o| format!("簽了 kit 自己送過去。照 {} 連，這份設定或對方的主機金鑰一改就要重簽", o.path)))
+            };
             match r {
                 Ok(()) => say(&format!("沒送 {ms}：要站長簽 {id}（App 裡按指紋同意）；簽了跑 kit claude-token send")),
                 Err(e) => say(&format!("沒送 {ms}：要站長簽 {id}，題目掛不上：{e}")),

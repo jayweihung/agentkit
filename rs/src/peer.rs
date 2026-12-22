@@ -6,7 +6,7 @@
 
 /// the KIT_* a far call sends (task_w/far.rs), and Windows kit.cmd's KIT_RS_PS1 (set by kit.cmd here after anything sent: where
 /// kit's lib\ is); every other one is this machine's own business
-const KEEP: [&str; 6] = ["KIT_TASKS_HERE", "KIT_SHOT_IN", "KIT_TAB", "KIT_AGENT", "KIT_TAB_TASK", "KIT_RS_PS1"];
+const KEEP: [&str; 8] = ["KIT_TASKS_HERE", "KIT_SHOT_IN", "KIT_TAB", "KIT_AGENT", "KIT_TAB_TASK", "KIT_REPO", "KIT_PROOF_WEAK", "KIT_RS_PS1"];
 
 /// what another machine's tab may ask of the cards here (#297, t10v's and t1h's list): the first word, the second ("": none, "*":
 /// any); the flags checked below, a few forms more after it
@@ -93,6 +93,11 @@ fn named(id: &str) -> Option<String> {
     m.into_values().find(|(i, n)| i == id.as_bytes() && !n.is_empty()).map(|(_, n)| String::from_utf8_lossy(&n).into_owned())
 }
 
+/// (#961) office.conf's desk=a,b lists machine M: the owner's own computer
+pub fn desk_lists(sh: &crate::sh::Sh, m: &[u8]) -> bool {
+    sh.office_get("desk").split(|&c| c == b',').any(|x| x.trim_ascii() == m)
+}
+
 /// HC_PEER set: the env made safe and ARGS checked; Err: why it is refused, in plain words
 pub fn guard(args: &[Vec<u8>]) -> Result<(), String> {
     let Some(peer) = std::env::var_os("HC_PEER").filter(|v| !v.is_empty()) else { return Ok(()) };
@@ -111,12 +116,18 @@ pub fn guard(args: &[Vec<u8>]) -> Result<(), String> {
         return Ok(());
     }
     let raw = peer.clone();
+    // (#961) KIT_DESK=1: that machine's kit found no tab over who ran it (far.rs: its owner's own window there); read before the KIT_* go
+    let desk = std::env::var_os("KIT_DESK").is_some_and(|v| v == "1");
     // (#150 action 51) a line that machine's core dialed in on is named here by its core id (core.json): its name is the one this
     // core's machine list gives that id (core sets HC_PEER, the caller can't)
     let peer = match peer.len() == 32 && peer.bytes().all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c)) {
         true => named(&peer).ok_or_else(|| format!("HC_PEER 是 core id（{peer}），這台的 hc machine ls 沒有這一台，不做"))?,
         false => peer,
     };
+    // (#961) a machine that dials in is called by its own core's name (my-laptop-core) where the cards call it by another
+    // (laptop): this machine's office.conf peer.<the core's name>=<the cards' name>. Read here only, never sent
+    let al = crate::sh::Sh::new(crate::Kit::from_env().conf).office_get(&format!("peer.{peer}"));
+    let peer = if al.is_empty() { peer } else { String::from_utf8_lossy(&al).into_owned() };
     // (core's machine names: addr.rs check_name)
     if !peer.starts_with(|c: char| c.is_ascii_lowercase() || c.is_ascii_digit()) || !peer.bytes().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || b"-_.".contains(&c)) {
         return Err(format!("HC_PEER 不是機器名稱（{peer}），不做"));
@@ -151,6 +162,10 @@ pub fn guard(args: &[Vec<u8>]) -> Result<(), String> {
     if carried.is_some() {
         std::env::set_var("KIT_PEER_RELAY", &peer);
     }
+    // (#961) desk=a,b in this machine's office.conf: the owner's own computers, the cards kept here for them. Their Kit panel asks as
+    // the panel here does: as the owner (no tab), --from desktop kept, the patrol and the list of what waits for them read and
+    // cleared. Never one carried by it (relay.<peer>); the flags below are refused all the same
+    let desk = desk && carried.is_none() && desk_lists(&crate::sh::Sh::new(crate::Kit::from_env().conf), peer.as_bytes());
     if agent_read(args) {
         // (#796) a far context --detail estimates from the transcript: it never starts Claude Code here to ask
         if args.iter().any(|a| a == b"--detail") {
@@ -162,14 +177,15 @@ pub fn guard(args: &[Vec<u8>]) -> Result<(), String> {
     let bare = BARE.iter().any(|b| b.len() == args.len() && b.iter().enumerate().all(|(i, x)| w(i) == *x)) || (w(0) == "tab" && w(1) == "show")
         // (#659) the Kit mod's status --json --since-hash <its last hash> (kit api 1.67): the same read, unchanged said as {"same": true}
         || (args.len() == 4 && w(0) == "status" && w(1) == "--json" && w(2) == "--since-hash");
-    let as_tab = AS_TAB.iter().any(|(c, subs)| w(0) == *c && subs.contains(&w(1)));
+    let as_tab = AS_TAB.iter().any(|(c, subs)| w(0) == *c && subs.contains(&w(1)))
+        || (desk && ((w(0) == "office" && ["patrol", "report", "metrics"].contains(&w(1)) && args.len() == 3 && w(2) == "--json") || (w(0) == "channel" && w(1) == "order") || (w(0) == "recommend" && ["list", "take", "drop"].contains(&w(1)))));
     if !bare && !as_tab {
         return Err(format!(
             "{peer} 叫的 kit 這台不做「kit {}」：別台只能叫任務卡、題目（task、pending）、頻道的 list／show／say／reply、自己 join／leave、office say、office mine（只看）、event ci／scratch／pr／deploy／on、tab list --json／show、一格的 list --json／context／note --pid --json（只讀），和 --version、api、status --json、self-update、不帶參數的 sync",
             [w(0), w(1)].join(" ").trim()
         ));
     }
-    if as_tab && tab.is_empty() {
+    if as_tab && tab.is_empty() && !desk {
         return Err(format!("{peer} 叫的 kit 要說是 {peer} 的哪一格（KIT_TAB={tab_pre}<格>）：沒說的不能寫卡、答題"));
     }
     // (#150, t10v on f90ab023) kit event ci／deploy says a CI run's result and wakes the tabs waiting on it: with ci_from=a,b in
@@ -183,11 +199,11 @@ pub fn guard(args: &[Vec<u8>]) -> Result<(), String> {
             return Err(format!("kit event {} 只收 CI 那台自己發的（office.conf 的 ci_from={}）：{peer} 不在裡面，或是經它轉送的別台", w(1), String::from_utf8_lossy(ci.trim_ascii())));
         }
     }
-    if w(0) == "office" && args.iter().any(|a| a == b"--by-owner") {
+    if !desk && w(0) == "office" && args.iter().any(|a| a == b"--by-owner") {
         return Err("kit office say --by-owner 是用負責人的名義說，別台叫的不做".into());
     }
     // (office mine's cleared list is one for the office: a --clear here hides it from every tab)
-    if w(0) == "office" && w(1) == "mine" && args.iter().any(|a| a == b"--clear" || a.starts_with(b"--clear=")) {
+    if !desk && w(0) == "office" && w(1) == "mine" && args.iter().any(|a| a == b"--clear" || a.starts_with(b"--clear=")) {
         return Err("kit office mine --clear 清的是全辦公室共用的清單（每格都看不到了），別台叫的只能看（--json、--cleared）".into());
     }
     if w(0) == "channel" && (w(1) == "join" || w(1) == "leave") {
@@ -229,6 +245,19 @@ pub fn guard(args: &[Vec<u8>]) -> Result<(), String> {
             _ => continue,
         };
         return Err(why.to_string());
+    }
+    // (#961) from here on the same as asked at this computer: no tab, not another machine's. What came on stdin (KIT_SHOT_IN) is
+    // read only for a far call: those stay one, by its owner
+    if desk && as_tab && w(0) != "event" {
+        for k in ["KIT_TAB", "KIT_AGENT", "KIT_TAB_TASK"] {
+            std::env::remove_var(k);
+        }
+        std::env::set_var("KIT_TAB_PARENTS", "0");
+        if !shot_in {
+            std::env::remove_var("HC_PEER");
+            std::env::remove_var("KIT_TASKS_HERE");
+        }
+        return Ok(());
     }
     // (t10v on f244cf34) only a bare kit sync hands its steps the mark: nothing else checked here runs them
     if args.len() == 1 && args[0] == b"sync" {

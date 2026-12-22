@@ -267,19 +267,22 @@ fn main() {
         Some(b"context") => std::process::exit(kit_rs::hooks::context_main(&raw[1..])), // the Kit panel's, each agent (ctx_detail.rs)
         Some(b"note") => std::process::exit(kit_rs::note::main(&raw[1..])), // kit note (note.rs); 3: Windows only, the cards elsewhere
         Some(b"status") => std::process::exit(kit_rs::status::main(&raw[1..])), // kit status --json (status.rs)
-        Some(b"recommend") => std::process::exit(kit_rs::recommend::main(&raw[1..])), // kit recommend (recommend.rs, #615)
         _ => {}
     }
     let a: Vec<String> = std::env::args().skip(1).collect();
     let a: Vec<&str> = a.iter().map(|s| s.as_str()).collect();
     // kit office mine, kit channel list|show: on the cards' machine (cmd_office's, cmd_channel's far part), its words printed here
-    if matches!(a.as_slice(), ["office", "mine", ..] | ["channel", "list" | "show", ..]) && !a.contains(&"--status") && std::env::var_os("KIT_TASKS_HERE").map_or(true, |v| v.is_empty()) {
+    // (#961) recommend list|take|drop too: the Kit panel's, on the owner's computer the cards are not on
+    if matches!(a.as_slice(), ["office", "mine", ..] | ["channel", "list" | "show", ..] | ["recommend", "list" | "take" | "drop", ..]) && !a.contains(&"--status") && std::env::var_os("KIT_TASKS_HERE").map_or(true, |v| v.is_empty()) {
         let sh = kit_rs::sh::Sh::new(Kit::from_env().conf);
         if !sh.office_get("tasks").is_empty() {
             let json = a.iter().take_while(|x| **x != "--").any(|x| *x == "--json");
             let args: Vec<Vec<u8>> = a.iter().map(|x| x.as_bytes().to_vec()).collect();
             std::process::exit(kit_rs::task_w::far::far_kit(&sh, &args, json));
         }
+    }
+    if a.first() == Some(&"recommend") {
+        std::process::exit(kit_rs::recommend::main(&raw[1..])); // kit recommend (recommend.rs, #615)
     }
     // the cards on another machine (office.conf tasks=, TASK_ON; KIT_TASKS_HERE: asked from there): bash forwards it (unix/kit
     // hands these over before it looks, #291; task list --status, pending --lines: kit status's parts, this machine's own)

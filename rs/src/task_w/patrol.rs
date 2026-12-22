@@ -537,23 +537,23 @@ fn far_read(r: &Run) {
         if st != b"\"connected\"" {
             continue;
         }
-        let ask = |pre: &[&[u8]], k: &[&[u8]]| {
-            let mut a: Vec<&[u8]> = vec![b"exec", b"--on", &m, b"--timeout", b"20", b"--"];
-            a.extend_from_slice(pre);
-            a.push(b"kit");
+        let ask = |kit: &[u8], k: &[&[u8]]| {
+            let mut a: Vec<&[u8]> = vec![b"exec", b"--on", &m, b"--timeout", b"20", b"--", kit];
             a.extend_from_slice(k);
             sh.hc(&a)
         };
-        let mut o = ask(&[], &[b"tab", b"list", b"--json"]);
-        let mut win: &[&[u8]] = &[];
+        let mut o = ask(b"kit", &[b"tab", b"list", b"--json"]);
+        let mut kit: &[u8] = b"kit";
         if !o.0 && [&o.1, &o.2].iter().any(|x| crate::sh::index_of(x, b"spawn_failed").is_some()) {
-            win = &[b"cmd", b"/c"]; // (Windows: kit is kit.cmd, which hc does not start by its name)
-            o = ask(win, &[b"tab", b"list", b"--json"]);
+            // (Windows: kit is kit.cmd, which hc does not start by its name; not cmd /c kit: a machine that lets this one run these
+            // three reads only (core's [peers.X] exec) would let it run anything after a &, t10v)
+            kit = b"kit.cmd";
+            o = ask(kit, &[b"tab", b"list", b"--json"]);
         }
         if !o.0 || crate::sh::index_of(&o.1, b"\"tabs\"").is_none() {
             continue;
         }
-        let c = ask(win, &[b"status", b"--json"]);
+        let c = ask(kit, &[b"status", b"--json"]);
         if c.0 {
             far_cards(sh, &m, &c.1);
         }

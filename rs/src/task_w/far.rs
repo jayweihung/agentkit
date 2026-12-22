@@ -121,6 +121,10 @@ impl<'a> Run<'a> {
         if let Some(x) = ft.strip_prefix(&bb!(me, "/")[..]) {
             ft = x.to_vec();
         }
+        // (#961) nobody's tab, the shells above it looked at too: the owner's window here, said only when desk= here lists this machine
+        // (a core that lets listed KIT_* names through only refuses the whole call for one more). Taken as one there only when
+        // desk= there lists it too (peer.rs)
+        let desk = ft.is_empty() && !crate::sh::is_root() && self.hagent.is_empty() && crate::peer::desk_lists(self.sh, &me);
         if ft.is_empty() {
             // no tab here (a root shell, a script): its user on this machine, so the card says who wrote it, not 你
             ft = if cfg!(windows) {
@@ -148,6 +152,7 @@ impl<'a> Run<'a> {
         };
         env_arg("KIT_TAB", &if ft.is_empty() { B::new() } else { bb!(me, "/", ft) });
         env_arg("KIT_AGENT", &self.hagent);
+        env_arg("KIT_DESK", if desk { &b"1"[..] } else { b"" });
         env_arg("KIT_TAB_TASK", &tk);
         env_arg("KIT_REPO", &rp);
         env_arg("KIT_PROOF_WEAK", if self.pweak { &b"1"[..] } else { b"" });

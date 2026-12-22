@@ -582,6 +582,11 @@ impl St {
             let t = if ok { self.sh.agent_tab(&ob).unwrap_or_default() } else { B::new() };
             o.extend_from_slice(&cat(&[b",\n  \"office\": {\"boss\": ", &json_s(&ob), b", \"tab\": ", &or_null(&t), b"}"]));
         }
+        // (#961) the cards on another machine: which one (the Kit panel asks this machine's kit about those, not that one's)
+        let on = self.sh.office_get("tasks");
+        if !on.is_empty() && self.fl.is_none() && env("KIT_RS_AS_BASH").is_empty() {
+            o.extend_from_slice(&cat(&[b",\n  \"tasks_on\": ", &json_s(&on)]));
+        }
         if self.want("channels") {
             o.extend_from_slice(&cat(&[b",\n  \"channels\": [", &self.channels(), b"]"]));
         }

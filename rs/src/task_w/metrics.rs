@@ -478,7 +478,8 @@ fn max_ok(x: &[u8]) -> bool {
     digits(i) && (i == b"0" || i[0] != b'0') && fr.is_none_or(|f| digits(f))
 }
 
-/// goals_read MACHINE:PATH : the goals file's text (this machine or none: read here, PATH from home; else hc exec cat there)
+/// goals_read MACHINE:PATH : the goals file's text (this machine or none: read here, PATH from home; else hc file read there: #961, a
+/// machine that lets this one read that file only, no program run)
 fn goals_read(sh: &Sh, g: &[u8]) -> B {
     let (mut m, mut pt) = match g.iter().position(|&c| c == b':') {
         Some(i) => (g[..i].to_vec(), g[i + 1..].to_vec()),
@@ -497,7 +498,7 @@ fn goals_read(sh: &Sh, g: &[u8]) -> B {
         }
         std::fs::read(p(&pt)).unwrap_or_default()
     } else if sh.hc_path().is_some() {
-        sh.hc(&[b"exec", b"--on", &m, b"--timeout", b"20", b"--", b"cat", &pt]).1
+        sh.hc(&[b"file", b"read", b"--on", &m, &pt]).1
     } else {
         B::new()
     }

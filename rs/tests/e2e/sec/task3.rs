@@ -198,6 +198,22 @@ fn sh(t: &mut Ctx, x: &Tk) {
             && o4.text() == format!("記在任務 #{u} 了，送給 dev 了，等 dev 回"),
         &[&out, &e1, &o2, &o4, &f2l.join("\n"), &l.join("\n")],
     );
+    // (#961) the owner's window there (no tab): KIT_DESK=1 goes along only when desk= there lists that machine
+    t.w(&f2.join("log"), "");
+    let own = |t: &mut Ctx, conf: &str| {
+        t.w(&far.join("office.conf"), conf);
+        t.env("AGENTKIT_CONFIG", &far);
+        t.env("KIT_TAB_PARENTS", "0");
+        let o = pk(t, &f2, true, &["task", "show", &u]);
+        t.unenv("KIT_TAB_PARENTS");
+        t.env("AGENTKIT_CONFIG", &x.conf);
+        o
+    };
+    let k1 = own(t, "tasks=store\nmachine=far1\n");
+    let k2 = own(t, "tasks=store\nmachine=far1\ndesk=pc, far1\n");
+    t.w(&far.join("office.conf"), "tasks=store\nmachine=far1\n");
+    let kl: Vec<String> = lines_of(&f2.join("log")).into_iter().filter(|l| l.starts_with("exec")).collect();
+    t.check("a call with no tab there: KIT_DESK=1 sent only with this machine in its own desk=", kl.len() == 2 && !kl[0].contains("KIT_DESK") && kl[1].contains(" --env KIT_DESK=1 "), &[&k1, &k2, &kl.join("\n")]);
     // ---------- the 3 shas on a card (sent for review, reviewed OK, installed); a meeting's step, options, the one recommended, each member's reply (kit 0.32.0, kit api 1.46) ----------
     let v = new_id(t, &["送審看看"]);
     commit(t, &w, &["x"]);
