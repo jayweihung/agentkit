@@ -280,6 +280,22 @@ fn sh(t: &mut Ctx, x: &Tk) {
     t.env("KIT_ONLY", "mcp__x__next_job,mcp__x__finish_job");
     let m0 = fk(t, &f, &[], |t| t.kit_out(&["task", "stopcheck", "--mid"]));
     t.unenv("KIT_ONLY");
+    // (#829) the same tool call made by a subagent of the cell (agent_id): not told; nor may it mark, take or close; the main one may
+    let sa = r#"{"hook_event_name":"PostToolUse","agent_id":"a1b2","agent_type":"general-purpose","tool_name":"Bash","tool_input":{"command":"ls"},"tool_response":{"stdout":"x"}}"#;
+    let ms = fk(t, &f, &[], |t| t.kit_in(sa, &["task", "stopcheck", "--mid"]));
+    let pre = |who: &str, cmd: &str| format!(r#"{{"hook_event_name":"PreToolUse",{who}"tool_name":"Bash","tool_input":{{"command":"{cmd}"}}}}"#);
+    let (sub, main) = (r#""agent_id":"a1b2","agent_type":"general-purpose","#, r#""agent_type":"boss","#);
+    let s1 = fk(t, &f, &[], |t| t.kit_in(&pre(sub, "cd /tmp && kit task done 888"), &["task", "sendcheck", "--hook"]));
+    let s2 = fk(t, &f, &[], |t| t.kit_in(&pre(sub, "kit task act 888 849 done --proof x"), &["task", "sendcheck", "--hook"]));
+    let s3 = fk(t, &f, &[], |t| t.kit_in(&pre(sub, "kit task show 888"), &["task", "sendcheck", "--hook"]));
+    let s4 = fk(t, &f, &[], |t| t.kit_in(&pre(main, "kit task done 888"), &["task", "sendcheck", "--hook"]));
+    let why = |o: &Out| jp(o).at("hookSpecificOutput.permissionDecisionReason").s().to_string();
+    t.check(
+        "a subagent's tool call (agent_id): not told what the cell has to do, and kit task done, act N K done refused with 回報給主對話; kit task show, and the main conversation's done: let through (#829)",
+        ms.rc == 0 && ms.text().is_empty() && why(&s1).starts_with("「kit task done 888」") && why(&s1).contains("回報給主對話") && why(&s2).starts_with("「kit task act 888 849 done」")
+            && s3.text().is_empty() && s4.text().is_empty(),
+        &[&ms, &s1, &s2, &s3, &s4],
+    );
     let m1 = fk(t, &f, &[], |t| t.kit_out(&["task", "stopcheck", "--mid"]));
     let m2 = fk(t, &f, &[], |t| t.kit_out(&["task", "stopcheck", "--mid"]));
     t.unenv("KIT_MID_EVERY");

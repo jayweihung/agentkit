@@ -69,6 +69,11 @@ pub fn main(args: &[B]) -> i32 {
             hin = crate::hooks::stdin_all();
         }
         web = crate::webfetch::blocked(&hin).map(|u| crate::webfetch::hint(&u)).unwrap_or_default();
+        // (#829) a subagent is not told its cell's work (it took it, and did it beside the main conversation); midat as it was: the
+        // main conversation is told at its own next tool call
+        if crate::hook::in_subagent(&hin) {
+            return mid_out(&hin, web);
+        }
         let every: i64 = String::from_utf8_lossy(&env("KIT_MID_EVERY")).parse().unwrap_or(300);
         // (#854) nor in the middle of a round to a cell that cannot mark: 「領一件」 told again after a tool call reads as one more to do
         if h.htab.is_empty() || !can_mark(&env("KIT_ONLY")) || !sh.tab_dir(&h.htab).join("tab.tsv").is_file() {

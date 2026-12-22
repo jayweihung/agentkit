@@ -387,6 +387,39 @@ fn role_bg(cmd: &[u8]) -> bool {
     })
 }
 
+/// in_subagent HIN (#829): the hook runs in a subagent of the cell, not in its main conversation. agent_id at the input's top is
+/// there only then: Claude 2.1.355 (seen: PreToolUse, PostToolUse, PostToolUseFailure; a session opened with --agent has
+/// agent_type alone), Codex 0.169 (its hooks' schema). omp's tool_call says nothing of it: its subagents are not told apart.
+pub(crate) fn in_subagent(hin: &[u8]) -> bool {
+    index_of(hin, b"\"agent_id\"").is_some() && json_at(hin, &[b"agent_id"]).starts_with(b"\"") && !json_unq(&json_at(hin, &[b"agent_id"])).is_empty()
+}
+
+/// takes_work CMD (#829): the kit task command in it that takes a card, closes it, or changes an action already on it (act N K …),
+/// its words up to what is said; none: only looks, says, or adds an action
+fn takes_work(cmd: &[u8]) -> Option<B> {
+    let mut o = None;
+    cmd_starts(cmd, &mut |r| {
+        let e = r.iter().position(|&c| b";&|()`\n".contains(&c)).unwrap_or(r.len());
+        let v: Vec<B> = r[..e].split(|&c| bl(c)).filter(|x| !x.is_empty()).map(|x| x.iter().copied().filter(|c| !b"'\"".contains(c)).collect()).collect();
+        let is = |i: usize, x: &[u8]| v.get(i).is_some_and(|y| y == x);
+        if !(v.first().is_some_and(|x| x == b"kit" || x.ends_with(b"/kit")) && is(1, b"task")) {
+            return false;
+        }
+        // (an action's number, #K too, or a variable with done or drop after it)
+        let num = |x: &B| digits(x.strip_prefix(b"#").unwrap_or(x));
+        let n = if is(2, b"take") || is(2, b"done") {
+            4
+        } else if is(2, b"act") && (v.get(4).is_some_and(num) || is(5, b"done") || is(5, b"drop")) {
+            6
+        } else {
+            return false;
+        };
+        o = Some(v[..n.min(v.len())].join(&b' '));
+        true
+    });
+    o
+}
+
 /// home_8765 CMD ON_HOME (#501): a connection to the 8765 entry from inside home or home-ci (ssh home …, ssh home-ci…, or a
 /// cell on home): setups 171a and 173 let only root and tailscaled reach it there, and every try is a security alarm
 fn home_8765(cmd: &[u8], on_home: bool) -> bool {
@@ -845,6 +878,9 @@ pub(crate) fn sendcheck(kit: &Kit, sh: &Sh, claude: bool, hin: &[u8]) -> B {
     if let Some(x) = env_dump(&cmd) {
         return deny(&cat(&["這個指令會把整個環境變數（或 kit 的 secret/）印進對話紀錄：Claude 格的環境裡有登入 token（CLAUDE_CODE_OAUTH_TOKEN），印出來就外洩了（#601）。要看某個變數用 echo \"$名字\"，看有沒有設用 [ -n \"$名字\" ] && echo 有；token 本身用 kit claude-token status 看（只印 sha256 前 8 碼）。擋下的是這段：「".as_bytes(), &x, "」。只是要寫進檔案的文字，用 cat > 檔 <<'E'（E 要加引號；檔名 .md、.txt、.html 或 .csv），那個檔名在同一個指令裡不要再用到".as_bytes()]));
     }
+    if let Some(x) = takes_work(&cmd).filter(|_| in_subagent(hin)) {
+        return deny(&cat(&["「".as_bytes(), &x, "」會改掉主對話手上的卡：你是它開的子代理，它不知道你接了或標了，會跟你同時做同一件（#829）。做完就把結果（做了什麼、看到什麼）回報給主對話，由它接、由它標。查卡（kit task show、list）、在卡上說話（kit task say）照常可以".as_bytes()]));
+    }
     if mac_heavy(&cmd) {
         return deny("Mac 上的編譯和長測試要排鎖、只用省電核心：lockf -k ~/.cache/qt-app/mac-heavy.lock taskpolicy -b <這個指令>（cargo 加 -j 2，gradle 加 --max-workers=2；有 cd 就先 cd 再接 lockf；幾秒的小測試也一樣包，hook 看不出多久，鎖被占著就加 -t 60 最多等一分鐘）。12/10 半夜幾個一起跑，沒風扇的 Mac 過熱、WindowServer 沒回應，整台當機重開（ci-first）；能交給 CI 的就推 ci，Linux 能跑的送編譯機（ssh home 'ssh -o BatchMode=yes home-ci-appbuild …'）".as_bytes());
     }
@@ -1237,6 +1273,21 @@ mod t {
         for c in ["env FOO=1 cargo test", "env -i PATH=/bin sh x", "set -euo pipefail", "export FOO=1", "declare -A m", "ps aux", "ps -ef", "echo env",
             "grep -n printenv x.rs", "git commit -m 'set'", "echo \"$HOME\"", "kit claude-token status", "cat <<EOF\nenv\nEOF"] {
             assert!(env_dump(c.as_bytes()).is_none(), "{c}");
+        }
+    }
+    /// (#829) a subagent does not take, close or mark its cell's work
+    #[test]
+    fn subagent_takes_work() {
+        for (c, x) in [("kit task done 888", "kit task done 888"), ("cd /x && kit task take 12 --force", "kit task take 12"), ("export PATH=$HOME/.local/bin:$PATH; kit task act 888 849 done --proof \"a b\"", "kit task act 888 849 done"),
+            ("~/.local/bin/kit task act 7 '#3' --wait time:14:10", "~/.local/bin/kit task act 7 #3 --wait"), ("for k in 1 2; do kit task act 7 $k drop --why x; done", "kit task act 7 $k drop"), ("KIT_TAB=t1 kit task done 5 | tail -1", "kit task done 5")] {
+            assert_eq!(takes_work(c.as_bytes()).map(|v| String::from_utf8(v).unwrap()).as_deref(), Some(x), "{c}");
+        }
+        for c in ["kit task show 888", "kit task list", "kit task say 888 'kit task done 888'", "kit task act 888 \"再查一次\" --agent t1", "echo kit task done 888", "grep -n 'kit task take' x.md", "cat > n.md <<'E'\nkit task done 888\nE", "kit note done"] {
+            assert_eq!(takes_work(c.as_bytes()), None, "{c}");
+        }
+        for (j, x) in [(r#"{"agent_id":"a1b2","agent_type":"general-purpose","tool_name":"Bash"}"#, true), (r#"{"agent_type":"boss","tool_name":"Bash"}"#, false), (r#"{"agent_id":"","tool_name":"Bash"}"#, false),
+            (r#"{"agent_id":null,"tool_name":"Bash"}"#, false), (r#"{"tool_name":"Agent","tool_response":{"agent_id":"a1b2"}}"#, false), (r#"{"tool_name":"Bash","tool_input":{"command":"echo '\"agent_id\":\"x\"'"}}"#, false)] {
+            assert_eq!(in_subagent(j.as_bytes()), x, "{j}");
         }
     }
     /// (#829) a heredoc's text only written to a file is let through; one that is run, or may be, is still refused
