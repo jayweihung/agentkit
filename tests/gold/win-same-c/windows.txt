@@ -302,7 +302,7 @@ rc 0
 知道了
 
 
-@@gold same: pending add --keep --pid: usage 533
+@@gold same: pending add --keep --pid: usage 557
 rc 1
 -- out
 
@@ -352,7 +352,7 @@ kit: 沒有任務 #77（打 kit task list 看有哪些）
 -- after
 
 
-@@gold same: pending add, a word without its value: said here 533
+@@gold same: pending add, a word without its value: said here 557
 rc 1
 -- out
 
@@ -402,7 +402,7 @@ kit: office.conf 有 tasks=mac，還要寫 machine=<mac 的 hc 叫這台什麼>
 -- after
 
 
-@@gold same: pending add: no words 533
+@@gold same: pending add: no words 557
 rc 1
 -- out
 
