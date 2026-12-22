@@ -4204,8 +4204,7 @@ impl<'a> Run<'a> {
         } else {
             let (ok, out, _) = self.sh.hc(&[b"file", b"read", b"--on", m, f]);
             if ok && !out.is_empty() {
-                let _ = std::fs::create_dir_all(self.sh.conf.join("cache"));
-                let _ = std::fs::write(&copy, &out);
+                self.sh.keep_approvers(&out);
                 Some(out)
             } else {
                 std::fs::read(&copy).ok()

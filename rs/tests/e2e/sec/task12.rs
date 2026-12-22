@@ -969,12 +969,19 @@ pub fn run(t: &mut Ctx) {
     t.w(&c6.join("office.conf"), "approvers=far:/srv/roles\nchannel.herdr.agents=t3\nchannel.qt-app.agents=t3\n");
     t.w(&c6.join("cache/approvers"), "far/t7 reviewer setup,herdr,qt-app\n");
     t.w(&c6.join("roles"), "far/t7 reviewer setup,herdr\nfar/t8 reviewer qt-app\n");
+    let was = c6.join("cache/approvers.was"); // a second name for the copy as it is now: written over, it changes too
+    std::fs::hard_link(c6.join("cache/approvers"), &was).unwrap();
     let r9 = kt(t, "t3", &["task", "act", &cq, "照那台的新名單", "--agent", "reviewer"]);
     let s9n = sends(t);
     t.check(
         "#385: the approvers' list on another machine: routing reads it from there (not the copy a 給過 last left), and keeps the new copy",
         to(&s9n, "far/t8", "照那台的新名單") && !to(&s9n, "far/t7", "照那台的新名單") && t.read(&c6.join("cache/approvers")).contains("far/t8 reviewer qt-app"),
         &[&r9, &s9n],
+    );
+    t.check(
+        "#492: the copy is put in place whole, never written over (another kit reading it then found an empty list)",
+        t.read(&was) == "far/t7 reviewer setup,herdr,qt-app\n",
+        &[&t.read(&was)],
     );
     let _ = std::fs::remove_file(c6.join("office.conf"));
     let h4 = kt(t, "t3", &["task", "act", "1", "沒設名單的審查", "--agent", "reviewer"]);

@@ -260,6 +260,16 @@ impl Sh {
     pub fn many_tabs(&self, a: &[u8]) -> bool {
         !a.is_empty() && self.role_tabs(&self.addr_here(a)).len() > 1
     }
+    /// the copy of the approvers' list, put in place whole: written over, another kit reading it at that moment found it empty
+    /// and gave nothing to a reviewer (t1h, #492 12/22)
+    pub(crate) fn keep_approvers(&self, d: &[u8]) {
+        let c = self.conf.join("cache/approvers");
+        let t = c.with_extension(std::process::id().to_string());
+        let _ = std::fs::create_dir_all(self.conf.join("cache"));
+        if std::fs::write(&t, d).and_then(|_| std::fs::rename(&t, &c)).is_err() {
+            let _ = std::fs::remove_file(&t);
+        }
+    }
     /// the approvers' list as lines; None: office.conf names one that can't be read (or is empty)
     fn roles(&self) -> &Option<Vec<Role>> {
         self.listed.get_or_init(|| {
@@ -274,8 +284,7 @@ impl Sh {
                     let c = self.conf.join("cache/approvers");
                     let (ok, out, _) = self.hc(&[b"file", b"read", b"--on", &at[..i], &at[i + 1..]]);
                     if ok && !out.is_empty() {
-                        let _ = std::fs::create_dir_all(self.conf.join("cache"));
-                        let _ = std::fs::write(&c, &out);
+                        self.keep_approvers(&out);
                     }
                     c
                 }
