@@ -838,10 +838,12 @@ fn given(c: &str) -> Option<&str> {
     Some(&c[..c.rfind("' < /dev/null && pwd -P")?])
 }
 /// C only looks and waits: sleep, tail, grep; a watch-* or wait-* script Claude wrote in its own jobs folder; its Bash shell
-/// whose whole command is one of these (no ; & | $: what comes next is not in the process list yet)
+/// whose whole command is `sleep N` or one of those scripts, no word after it (no ; & | $: what comes next is not in the
+/// process list yet; and ps says a newline as a blank: "sleep 5\nstop x" reads as one sleep)
 #[cfg_attr(not(unix), allow(dead_code))]
 fn looks(c: &str) -> bool {
-    let c = if c.contains("shell-snapshots") {
+    let bash = c.contains("shell-snapshots");
+    let c = if bash {
         match given(c) {
             Some(g) if g.chars().all(|x| x.is_ascii_alphanumeric() || " ./_:=,+@%-".contains(x)) => g,
             _ => return false,
@@ -855,6 +857,8 @@ fn looks(c: &str) -> bool {
     }
     let mut w = c.split_whitespace();
     let py = match base(w.next().unwrap_or("")) {
+        "sleep" if bash => return w.next().is_some_and(|n| n.bytes().all(|b| b.is_ascii_digit())) && w.next().is_none(),
+        "tail" | "grep" if bash => return false,
         "sleep" | "tail" | "grep" => return true,
         "bash" | "sh" => false,
         "python3" => true,
@@ -862,6 +866,9 @@ fn looks(c: &str) -> bool {
     };
     let f = w.find(|x| !(py && matches!(*x, "-I" | "-u" | "-B"))).unwrap_or("");
     let n = base(f);
+    if bash && w.next().is_some() {
+        return false;
+    }
     f.starts_with('/') && f.contains("/.claude/jobs/") && !f.contains("/../") && (n.starts_with("watch-") || n.starts_with("wait-")) && n.ends_with(if py { ".py" } else { ".sh" })
 }
 /// what C is called in a note: its program and script, never its other words (they may hold a secret)
@@ -887,14 +894,14 @@ pub(crate) fn root_exit(sh: &Sh, a: &[u8], long: bool) -> Result<&'static str, S
     // (#809 t10v) read again after the Esc: a permission prompt that came next says blocked, and an Enter there is a yes
     let error = || get(sh, a).is_some_and(|g| g.status == b"error");
     if !error() {
-        return Ok("不是停在額度錯誤，沒按 Enter、沒送 /exit");
+        return Err("不是停在額度錯誤，沒按 Enter、沒送 /exit".into());
     }
     if stop_wait(&screen(sh, a)) {
         hc_anon(sh, &[b"keys", a, b"enter"]);
         std::thread::sleep(Duration::from_millis(1500));
     }
     if asks(&lines(&screen(sh, a))) {
-        return Ok("停在提示上要人選，沒送 /exit");
+        return Err("停在提示上要人選，沒送 /exit".into());
     }
     let Some(pid) = root_pid(sh, a) else { return Err("讀不到 root-claude 底下的 Claude，沒送 /exit".into()) };
     let menu = || {
@@ -984,20 +991,26 @@ fn root_quit(sh: &Sh, a: &[u8], pid: i64) -> Result<&'static str, String> {
     }
     exit_menu(sh, a, pid)
 }
+/// SC: Claude's background-work menu, its cursor (the last on the screen) on "1. Exit and stop tasks"
+#[cfg(unix)]
+fn on_exit(sc: &str) -> bool {
+    sc.contains("Background work is running") && lines(sc).iter().rev().find(|l| l.starts_with('❯')).is_some_and(|l| l.starts_with("❯ 1. Exit and stop tasks"))
+}
 /// (#1009) Claude's background-work menu: Enter with its cursor (the last on the screen) on "1. Exit and stop tasks"; what
 /// may be an install under it: Esc
 #[cfg(unix)]
 fn exit_menu(sh: &Sh, a: &[u8], pid: i64) -> Result<&'static str, String> {
     let sc = match still(sh, a, pid) {
         Ok(sc) => sc,
-        Err(w) if get(sh, a).is_some_and(|g| g.status == b"error") => return esc(sh, a, format!("有背景工作在跑，按 Esc 留著：{w}")),
+        // (its cursor there, whatever hc says: left open it may say blocked, and no later round would try again)
+        Err(w) if on_exit(&screen(sh, a)) => return esc(sh, a, format!("有背景工作在跑，按 Esc 留著：{w}")),
         Err(w) => return Err(w),
     };
     let r = lines(&sc);
     if asks(&r) || !sc.contains("Background work is running") {
         return Err("Claude 還在，也不是停在離開的選單上，沒按 Enter".into());
     }
-    if !r.iter().rev().find(|l| l.starts_with('❯')).is_some_and(|l| l.starts_with("❯ 1. Exit and stop tasks")) {
+    if !on_exit(&sc) {
         return esc(sh, a, "離開的選單上游標不在第 1 項，按 Esc 留著".into());
     }
     hc_anon(sh, &[b"keys", a, b"enter"]);
@@ -1617,7 +1630,7 @@ mod t {
         use super::{looks, only_looks, root_claude_pid, said_name};
         let sh = |c: &str| format!("/bin/bash -c source /h/.claude/shell-snapshots/snapshot-bash-x.sh 2>/dev/null || true && {{ 'eval' 'case \":$X:\" in esac' 2>/dev/null || :; }} && eval '{c}' < /dev/null && pwd -P >| /tmp/claude-1-cwd");
         let j = "/h/.claude/jobs/1a/tmp";
-        for c in ["sleep 600".into(), format!("bash {j}/watch-a.sh"), format!("bash {j}/wait-ok-1.sh"), format!("python3 -I {j}/watch-b.py"), sh(&format!("bash {j}/watch-a.sh")), sh(&format!("python3 -I {j}/watch-b.py")), "tail -f /var/log/syslog".into()] {
+        for c in ["sleep 600".into(), format!("bash {j}/watch-a.sh"), format!("bash {j}/wait-ok-1.sh"), format!("python3 -I {j}/watch-b.py"), sh(&format!("bash {j}/watch-a.sh")), sh(&format!("python3 -I {j}/watch-b.py")), sh("sleep 600"), "tail -f /var/log/syslog".into()] {
             assert!(looks(&c), "{c}");
         }
         for c in [
@@ -1625,7 +1638,9 @@ mod t {
             "/home/me/ci/bin/install-hold swap app-ci x".into(), "cp a /etc/b".into(), "bash".into(), String::new(), "bash -c sleep 5; cp a b".into(), "python3 -c 1".into(), "bash /tmp/watch-a.sh".into(), format!("bash {j}/../../../watch-a.sh"),
             format!("bash {j}/run.sh"), format!("bash {j}/wait-then-install.sh"), format!("bash {j}/watch-a.sh /home/me/setup/890-x.sh"),
             // (what follows a sleep is not in the process list yet)
-            sh("sleep 600; cp a /etc/b"), sh(&format!("bash {j}/watch-a.sh && cp a b")), sh("sleep $(cp a b)"), sh("x && eval '\"'\"'sleep 5'\"'\"'"), sh("setup-install 890"), "/bin/bash -c source /h/.claude/shell-snapshots/x.sh".into(),
+            sh("sleep 600; cp a /etc/b"),
+            // (a newline there reads as a blank)
+            sh("sleep 5 systemctl stop x sleep 5 systemctl start x"), sh("sleep 5 sleep 6"), sh("tail -f /var/log/syslog cp a b"), sh("grep -c a /etc/b"), sh(&format!("bash {j}/watch-a.sh cp a b")), sh(&format!("python3 -I {j}/watch-b.py cp a b")), sh(&format!("bash {j}/watch-a.sh && cp a b")), sh("sleep $(cp a b)"), sh("x && eval '\"'\"'sleep 5'\"'\"'"), sh("setup-install 890"), "/bin/bash -c source /h/.claude/shell-snapshots/x.sh".into(),
         ] {
             assert!(!looks(&c), "{c}");
         }
