@@ -228,28 +228,119 @@ fn last(m: &[u8]) -> &[u8] {
 const SSH_O: &str = "-o BatchMode=yes -o ConnectTimeout=15";
 #[cfg_attr(not(unix), allow(dead_code))]
 /// ssh's arguments for running CMD at the end of ROUTE ("a" or "a/b/…"): each hop after the first an ssh run by the one before,
-/// its command in single quotes. CONF (office.conf ssh_config.<first hop>=, "" for none): an ssh config of its own for that
-/// machine, for one ~/.ssh/config doesn't name (#945)
-fn ssh_args(route: &[u8], cmd: &str, conf: &str) -> Vec<String> {
+/// its command in single quotes. OWN: the options that say where the first hop is (Own::args), none: ~/.ssh/config does
+fn ssh_args(route: &[u8], cmd: &str, own: &[String]) -> Vec<String> {
     let hops: Vec<String> = route.split(|&c| c == b'/').map(|h| String::from_utf8_lossy(h).into_owned()).collect();
     let cmd = hops[1..].iter().rev().fold(cmd.to_string(), |c, h| format!("ssh {SSH_O} {h} '{}'", c.replace('\'', r"'\''")));
-    let f = if conf.is_empty() { vec![] } else { vec!["-F".to_string(), conf.to_string()] };
-    f.into_iter().chain(SSH_O.split(' ').map(String::from)).chain([hops[0].clone(), cmd]).collect()
+    own.iter().cloned().chain(SSH_O.split(' ').map(String::from)).chain([hops[0].clone(), cmd]).collect()
+}
+#[cfg_attr(not(unix), allow(dead_code))]
+/// (#945) where a route's first machine is, for one ~/.ssh/config doesn't name: office.conf ssh_config.<machine>=<file>. Agents can
+/// write both, so what was read (the file and the host keys it names) is what jay signs (to_id) and what ssh is given: read
+/// once, never the files again
+#[derive(Default)]
+struct Own {
+    path: String,
+    host: String,
+    /// its lines, each an ssh -o
+    opts: Vec<String>,
+    /// its UserKnownHostsFile's bytes
+    known: B,
+    /// both files' bytes, as signed for
+    sum: B,
+}
+#[cfg_attr(not(unix), allow(dead_code))]
+/// what such a file may set: nothing that runs a program, reads another file of settings or goes by way of another machine
+const OWN_KEYS: [&str; 14] = [
+    "hostname", "user", "port", "addressfamily", "identityfile", "identitiesonly", "identityagent", "hostkeyalias", "batchmode",
+    "preferredauthentications", "connecttimeout", "serveraliveinterval", "serveralivecountmax", "controlpath",
+];
+#[cfg_attr(not(unix), allow(dead_code))]
+impl Own {
+    /// HOP's settings, from the file at PATH (READ: a file's bytes)
+    fn new(hop: &str, path: &str, read: &dyn Fn(&str) -> Result<B, String>) -> Result<Own, String> {
+        let bad = |w: &str| Err(format!("ssh_config.{hop} 的 {path}：{w}"));
+        if !path.starts_with('/') {
+            return bad("要寫完整路徑");
+        }
+        let d = read(path)?;
+        let Ok(t) = std::str::from_utf8(&d) else { return bad("不是文字檔") };
+        let (mut o, mut hosts, mut kh) = (Own { path: path.into(), ..Own::default() }, 0, Vec::new());
+        for l in t.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')) {
+            let (k, v) = l.split_once(|c: char| c.is_whitespace() || c == '=').unwrap_or((l, ""));
+            let v = v.trim_start_matches(|c: char| c.is_whitespace() || c == '=');
+            match k.to_ascii_lowercase().as_str() {
+                "host" if v == hop => hosts += 1,
+                "userknownhostsfile" => kh.push(v),
+                "stricthostkeychecking" => {} // (always yes: args)
+                k if OWN_KEYS.contains(&k) => {
+                    if k == "hostname" {
+                        if !o.host.is_empty() {
+                            return bad("HostName 只能寫一行");
+                        }
+                        o.host = v.into();
+                    }
+                    o.opts.push(format!("{k}={v}"));
+                }
+                _ => return bad(&format!("不能有「{l}」（只收一個 Host {hop} 和連線用的設定）")),
+            }
+        }
+        if hosts != 1 || o.host.is_empty() {
+            return bad(&format!("要剛好一行 Host {hop}，和一行 HostName"));
+        }
+        match kh[..] {
+            [k] if k.starts_with('/') && !k.contains(|c: char| c.is_whitespace() || "\"'%$\\".contains(c)) => o.known = read(k)?,
+            _ => return bad("要剛好一行 UserKnownHostsFile，寫一個完整路徑"),
+        }
+        o.sum = cat(&[&crate::sha::sha256(&d), &crate::sha::sha256(&o.known)]);
+        Ok(o)
+    }
+    /// ssh's options, no settings file read; KNOWN: the file the host keys were put in. The host must have one of them
+    fn args(&self, known: &str) -> Vec<String> {
+        let fixed = ["ControlPath=none".to_string(), "StrictHostKeyChecking=yes".into(), format!("UserKnownHostsFile=\"{known}\""), "GlobalKnownHostsFile=/dev/null".into()];
+        let o = fixed.iter().chain(&self.opts).flat_map(|o| ["-o".to_string(), o.clone()]);
+        ["-F".to_string(), "none".into()].into_iter().chain(o).collect()
+    }
+}
+/// ROUTE's Own, None: ~/.ssh/config names its first machine
+#[cfg(unix)]
+fn place(sh: &Sh, route: &[u8]) -> Result<Option<Own>, String> {
+    let hop = String::from_utf8_lossy(route.split(|&c| c == b'/').next().unwrap_or(route)).into_owned();
+    let f = String::from_utf8_lossy(&sh.office_get(&format!("ssh_config.{hop}"))).into_owned();
+    if f.is_empty() {
+        return Ok(None);
+    }
+    Own::new(&hop, &f, &|x| std::fs::read(x).map_err(|e| format!("讀不到 {x}：{e}"))).map(Some)
 }
 /// ssh ROUTE CMD with IN on its stdin (the token's variable never with it): its stdout, or its first line of error
 #[cfg(unix)]
-fn ssh(sh: &Sh, route: &[u8], cmd: &str, input: &[u8]) -> Result<B, String> {
+fn ssh(sh: &Sh, route: &[u8], own: Option<&Own>, cmd: &str, input: &[u8]) -> Result<B, String> {
     use std::io::Write;
+    use std::os::unix::fs::OpenOptionsExt;
     use std::process::{Command, Stdio};
-    let mut c = Command::new("ssh");
-    let hop = String::from_utf8_lossy(route.split(|&c| c == b'/').next().unwrap_or(route)).into_owned();
-    let conf = String::from_utf8_lossy(&sh.office_get(&format!("ssh_config.{hop}"))).into_owned();
-    c.args(ssh_args(route, cmd, &conf)).env_remove(ENV);
-    let mut ch = c.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|e| e.to_string())?;
-    if let Some(mut i) = ch.stdin.take() {
-        let _ = i.write_all(input);
+    let mut a = Vec::new();
+    let known = sh.conf.join(format!("claude-token/known-{}", std::process::id()));
+    if let Some(o) = own {
+        let _ = std::fs::create_dir_all(sh.conf.join("claude-token"));
+        let _ = std::fs::remove_file(&known);
+        let w = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&known).and_then(|mut f| f.write_all(&o.known));
+        w.map_err(|e| format!("寫不了 {}：{e}", known.display()))?;
+        a = o.args(&known.to_string_lossy());
     }
-    let o = ch.wait_with_output().map_err(|e| e.to_string())?;
+    let run = || {
+        let mut c = Command::new("ssh");
+        c.args(ssh_args(route, cmd, &a)).env_remove(ENV);
+        let mut ch = c.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?;
+        if let Some(mut i) = ch.stdin.take() {
+            let _ = i.write_all(input);
+        }
+        ch.wait_with_output()
+    };
+    let o = run().map_err(|e| e.to_string());
+    if own.is_some() {
+        let _ = std::fs::remove_file(&known);
+    }
+    let o = o?;
     if o.status.success() {
         return Ok(o.stdout);
     }
@@ -454,7 +545,7 @@ pub fn main(a: &[B]) -> i32 {
             for m in machines(&sh) {
                 let ms = String::from_utf8_lossy(&m).into_owned();
                 let rm = |o: B| if is_windows(&o) { win_rm(&fs) } else { format!("rm -f {}", fs.iter().map(|f| format!("{RDIR}/{f}")).collect::<Vec<_>>().join(" ")) };
-                match ssh(&sh, &m, "echo $env:OS %OS%", b"").and_then(|o| ssh(&sh, &m, &rm(o), b"")) {
+                match place(&sh, &m).and_then(|w| ssh(&sh, &m, w.as_ref(), "echo $env:OS %OS%", b"").and_then(|o| ssh(&sh, &m, w.as_ref(), &rm(o), b""))) {
                     Ok(_) => say(&format!("kit：刪掉 {ms} 的")),
                     Err(e) => say(&format!("kit：沒刪到 {ms} 的：{e}；到那台跑 kit claude-token revoke 再刪一次")),
                 }
@@ -971,15 +1062,17 @@ fn ask(id: &str, q: &str, then: &str) -> Result<(), String> {
         o => Err(o.map_or_else(|e| e.to_string(), |o| String::from_utf8_lossy(&o.stderr).trim().to_string())),
     }
 }
-/// (#601) the question jay signs before tokens go to M (beyond home, the one he first agreed to)
+/// (#601) the question jay signs before tokens go to M (beyond home, the one he first agreed to). Its id has the whole route and
+/// what says where its first machine is (OWN) in it: another way there, another host or other host keys need another yes (#945)
 #[cfg_attr(not(unix), allow(dead_code))]
-fn to_id(m: &[u8]) -> String {
-    format!("key-claude-token-to-{}", String::from_utf8_lossy(last(m)))
+fn to_id(m: &[u8], own: Option<&Own>) -> String {
+    let h = crate::rootd::hex(&crate::sha::sha256(&cat(&[m, b"\n", own.map_or(b"", |o| &o.sum)])));
+    format!("key-claude-token-to-{}-{}", String::from_utf8_lossy(last(m)), &h[..32])
 }
-/// tokens may go to M: home, or one jay signed to_id(M) for in LOG after SINCE
+/// tokens may go to M: home as ~/.ssh/config has it, or one jay signed to_id(M) for in LOG after SINCE
 #[cfg_attr(not(unix), allow(dead_code))]
-fn may_send(m: &[u8], log: &[u8], since: i64, verify: &mut dyn FnMut(&[u8], &[u8]) -> bool) -> bool {
-    m == b"home" || approved_in(log, to_id(m).as_bytes(), since, verify)
+fn may_send(m: &[u8], own: Option<&Own>, log: &[u8], since: i64, verify: &mut dyn FnMut(&[u8], &[u8]) -> bool) -> bool {
+    (m == b"home" && own.is_none()) || approved_in(log, to_id(m, own).as_bytes(), since, verify)
 }
 /// the slots' tokens TS sent to each machines(): one not signed for is skipped (its question put up once); a Windows one gets
 /// them through PowerShell
@@ -989,9 +1082,18 @@ fn send(sh: &Sh, ts: &[(u32, B)], say: &dyn Fn(&str)) {
     let log = std::fs::read(sh.conf.join("decisions.log")).unwrap_or_default();
     for m in machines(sh) {
         let ms = String::from_utf8_lossy(&m).into_owned();
-        if !may_send(&m, &log, since, &mut |x, g| crate::pend_ans::pinned_good(x, g)) {
-            let id = to_id(&m);
-            let q = format!("要你簽：kit 把 Claude 一年期登入 token 也送到 {}（office.conf 的 claude_token.send= 寫了 {ms}），那台 kit 開的 Claude 格額度用完時自己換份", String::from_utf8_lossy(last(&m)));
+        let own = match place(sh, &m) {
+            Ok(o) => o,
+            Err(e) => {
+                say(&format!("沒送 {ms}：{e}"));
+                continue;
+            }
+        };
+        let own = own.as_ref();
+        if !may_send(&m, own, &log, since, &mut |x, g| crate::pend_ans::pinned_good(x, g)) {
+            let id = to_id(&m, own);
+            let at = own.map_or(String::new(), |o| format!("；連到 {}，照 {}，這份設定或對方的主機金鑰一改就要重簽", o.host, o.path));
+            let q = format!("要你簽：kit 把 Claude 一年期登入 token 也送到 {}（office.conf 的 claude_token.send= 寫了 {ms}{at}），那台 kit 開的 Claude 格額度用完時自己換份", String::from_utf8_lossy(last(&m)));
             let r = if sh.conf.join("notes/pending").join(&id).is_file() { Ok(()) } else { ask(&id, &q, "簽了 kit 自己送過去") };
             match r {
                 Ok(()) => say(&format!("沒送 {ms}：要站長簽 {id}（App 裡按指紋同意）；簽了跑 kit claude-token send")),
@@ -999,7 +1101,7 @@ fn send(sh: &Sh, ts: &[(u32, B)], say: &dyn Fn(&str)) {
             }
             continue;
         }
-        let win = match ssh(sh, &m, "echo $env:OS %OS%", b"") {
+        let win = match ssh(sh, &m, own, "echo $env:OS %OS%", b"") {
             Ok(o) => is_windows(&o),
             Err(e) => {
                 say(&format!("沒送到 {ms}：{e}；等一下再跑一次 kit claude-token send"));
@@ -1009,7 +1111,7 @@ fn send(sh: &Sh, ts: &[(u32, B)], say: &dyn Fn(&str)) {
         let mut got = false;
         for (n, t) in ts {
             let f = format!("claude-oauth-{n}");
-            match ssh(sh, &m, &if win { win_put(&f) } else { put_cmd(&f) }, &cat(&[t, b"\n"])) {
+            match ssh(sh, &m, own, &if win { win_put(&f) } else { put_cmd(&f) }, &cat(&[t, b"\n"])) {
                 Ok(_) => {
                     got = true;
                     say(&format!("第 {n} 份送到 {ms} 了"))
@@ -1019,7 +1121,7 @@ fn send(sh: &Sh, ts: &[(u32, B)], say: &dyn Fn(&str)) {
         }
         // (#601 action 69) its tabs stopped at the limit switched now, not at a limit hit that may never come again
         if got {
-            match ssh(sh, &m, &after_send(win), b"") {
+            match ssh(sh, &m, own, &after_send(win), b"") {
                 Ok(o) => say(&format!("{ms} 停在額度的格：{}", String::from_utf8_lossy(o.trim_ascii()).lines().last().filter(|l| !l.is_empty()).unwrap_or("沒有"))),
                 Err(e) => say(&format!("{ms} 停在額度的格沒當場換：{e}（token 已送到；那邊下次額度用完時會換）")),
             }
@@ -1726,11 +1828,10 @@ mod t {
     #[test]
     fn routes() {
         let o = "-o BatchMode=yes -o ConnectTimeout=15";
-        let v = |r: &str, c: &str| ssh_args(r.as_bytes(), c, "").join(" ");
+        let v = |r: &str, c: &str| ssh_args(r.as_bytes(), c, &[]).join(" ");
         assert_eq!(v("home", "rm -f 'x'"), format!("{o} home rm -f 'x'"));
         assert_eq!(v("home/win-build", "echo 'a' b"), format!(r"{o} home ssh {o} win-build 'echo '\''a'\'' b'"));
-        assert_eq!(ssh_args(b"mac-studio", "x", "/k/ms.ssh").join(" "), "-F /k/ms.ssh -o BatchMode=yes -o ConnectTimeout=15 mac-studio x");
-        assert_eq!(ssh_args(b"home/win-build", "x", "").len(), 6); // (the hops' command one argument)
+        assert_eq!(ssh_args(b"home/win-build", "x", &[]).len(), 6); // (the hops' command one argument)
         assert_eq!(v("a/b/c", "x'y"), format!(r"{o} a ssh {o} b 'ssh {o} c '\''x'\''\'\'''\''y'\'''"));
         assert_eq!(last(b"home/win-build"), b"win-build");
         assert_eq!(last(b"home"), b"home");
@@ -1759,14 +1860,46 @@ mod t {
     #[test]
     fn send_signed() {
         let row = |id: &str| format!("1800\t{id}\t要你簽：…\t同意\tmac1\t\t\t-\tGOOD\tphone\t\n");
-        let ok = |m: &str, log: String, since| may_send(m.as_bytes(), log.as_bytes(), since, &mut |_, s| s == b"GOOD");
-        assert!(ok("home", String::new(), 0)); // (what jay first agreed to)
-        assert!(!ok("home/win-build", String::new(), 0));
-        assert!(!ok("home/win-build", row("key-claude-token-2"), 0)); // (a slot's yes is not a machine's)
-        assert!(ok("home/win-build", row("key-claude-token-to-win-build"), 0));
-        assert!(!ok("home/win-build", row("key-claude-token-to-win-build"), 1800)); // (revoked since)
-        assert!(!ok("mac2", row("key-claude-token-to-win-build"), 0));
-        assert_eq!(to_id(b"home/win-build"), "key-claude-token-to-win-build");
+        let ok = |m: &str, o: Option<&Own>, log: String, since| may_send(m.as_bytes(), o, log.as_bytes(), since, &mut |_, s| s == b"GOOD");
+        let win = to_id(b"home/win-build", None);
+        assert!(win.starts_with("key-claude-token-to-win-build-"), "{win}");
+        assert!(ok("home", None, String::new(), 0)); // (what jay first agreed to)
+        assert!(!ok("home/win-build", None, String::new(), 0));
+        assert!(!ok("home/win-build", None, row("key-claude-token-2"), 0)); // (a slot's yes is not a machine's)
+        assert!(!ok("home/win-build", None, row("key-claude-token-to-win-build"), 0)); // (one that didn't say by way of what)
+        assert!(ok("home/win-build", None, row(&win), 0));
+        assert!(!ok("home/win-build", None, row(&win), 1800)); // (revoked since)
+        assert!(!ok("mac2/win-build", None, row(&win), 0)); // (another way there)
+        assert!(!ok("win-build", None, row(&win), 0));
+        // a machine office.conf says the place of: signed for with that file and its host keys, home too
+        let at = |hop: &str, conf: &str, keys: &str| Own::new(hop, "/c", &|x| Ok(if x == "/c" { conf } else { keys }.into())).ok().unwrap();
+        let conf = |hop: &str, ip: &str| format!("# mine\nHost {hop}\n  HostName {ip}\n  UserKnownHostsFile /k\n");
+        let a = at("mac2", &conf("mac2", "10.0.0.2"), "mac2 ssh-ed25519 A\n");
+        let yes = row(&to_id(b"mac2", Some(&a)));
+        assert!(ok("mac2", Some(&a), yes.clone(), 0));
+        assert!(!ok("mac2", None, yes.clone(), 0));
+        assert!(!ok("mac2", Some(&at("mac2", &conf("mac2", "10.0.0.3"), "mac2 ssh-ed25519 A\n")), yes.clone(), 0));
+        assert!(!ok("mac2", Some(&at("mac2", &conf("mac2", "10.0.0.2"), "mac2 ssh-ed25519 B\n")), yes, 0));
+        assert!(!ok("home", Some(&at("home", &conf("home", "10.0.0.2"), "")), String::new(), 0));
+    }
+    #[test]
+    fn own_conf() {
+        let get = |path: &str, conf: &str| Own::new("m", path, &|x| if x == "/k" { Ok(b"m ssh-ed25519 A\n".to_vec()) } else { Ok(conf.into()) });
+        let good = "Host m\n  HostName 10.0.0.2\n  User=jay\n  StrictHostKeyChecking no\n  UserKnownHostsFile /k\n";
+        let o = get("/c", good).ok().unwrap();
+        assert_eq!((o.host.as_str(), o.known.as_slice()), ("10.0.0.2", &b"m ssh-ed25519 A\n"[..]));
+        assert_eq!(
+            ssh_args(b"m", "x", &o.args("/t/known")).join(" "),
+            "-F none -o ControlPath=none -o StrictHostKeyChecking=yes -o UserKnownHostsFile=\"/t/known\" -o GlobalKnownHostsFile=/dev/null -o hostname=10.0.0.2 -o user=jay -o BatchMode=yes -o ConnectTimeout=15 m x"
+        );
+        assert!(get("c", good).is_err()); // (not a full path)
+        for l in ["Include /x", "ProxyCommand nc x 1", "ProxyJump x", "KnownHostsCommand /x", "Match exec true", "Host *", "HostName 10.0.0.3", "UserKnownHostsFile /k2"] {
+            assert!(get("/c", &format!("{good}{l}\n")).is_err(), "{l}");
+        }
+        for l in ["Host m\n", "  HostName 10.0.0.2\n", "  UserKnownHostsFile /k\n"] {
+            assert!(get("/c", &good.replace(l, "")).is_err(), "{l}");
+        }
+        assert!(get("/c", &good.replace("/k", "/k /k2")).is_err());
     }
     #[test]
     fn signed_yes() {
