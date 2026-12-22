@@ -562,6 +562,10 @@ pub fn run(t: &mut Ctx) {
     let f = td.join("wfake");
     fake_date(t, &f);
     script(t, &f.join("hc"), HC);
+    // the machine's and the account's name, the same wherever this runs (kit-ci.log's user@host; sign-message --json's \nHOST,
+    // which gh's word does not write H)
+    script(t, &f.join("hostname"), "#!/bin/sh\necho kitbox\n");
+    script(t, &f.join("id"), "#!/bin/sh\n[ \"$*\" = -un ] && { echo kituser; exit 0; }\nexec /usr/bin/id \"$@\"\n");
     let rsx_f = td.join("rs-exit");
     script(t, &f.join("kit-rs"), &format!("#!/bin/sh\n\"{}\" \"$@\"; s=$?\n[ \"$1\" = --commit ] || echo \"$s $1 $2\" >> \"{}\"\nexit $s\n", t.kit_rs().display(), rsx_f.display()));
     t.w(&rsx_f, "");
@@ -577,7 +581,7 @@ pub fn run(t: &mut Ctx) {
     // kit pending add keeps of the processes above it (a pid each, written N) the same
     let chain = td.join("chain");
     script(t, &chain, CHAIN);
-    let w = W { chain, td: td.clone(), ts: ts.clone(), host: host(), rs: t.kit_rs(), base: base.clone(), fx: fx.clone(), ft, fu, fnn, kit_sh: kit_sh.clone() };
+    let w = W { chain, td: td.clone(), ts: ts.clone(), host: "kitbox".into(), rs: t.kit_rs(), base: base.clone(), fx: fx.clone(), ft, fu, fnn, kit_sh: kit_sh.clone() };
     let tt = |n: i64| (B0 + n).to_string();
     let files = td.join("files");
 

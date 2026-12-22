@@ -111,11 +111,6 @@ pub fn lines(a: &[&str]) -> String {
 pub fn sha(b: &[u8]) -> String {
     g::sha256_hex(b)
 }
-/// this machine's name (hostname -s, else uname -n), the user (id -un)
-pub fn host() -> String {
-    let o = |p: &str, a: &[&str]| Command::new(p).args(a).output().ok().filter(|o| o.status.success()).map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).filter(|s| !s.is_empty());
-    o("hostname", &["-s"]).or_else(|| o("uname", &["-n"])).unwrap_or_default()
-}
 /// perl's s/(?<!B)\QV\E(?!A)/TO/g on X (B, A: the bytes that may not be next to it; none: plain)
 pub fn sub(x: &[u8], v: &[u8], to: &[u8], before: fn(u8) -> bool, after: fn(u8) -> bool) -> Vec<u8> {
     if v.is_empty() {
