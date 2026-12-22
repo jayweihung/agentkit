@@ -1081,11 +1081,11 @@ pub(crate) fn pins(sh: &Sh) -> Option<String> {
         if crate::relaunch::queued_move(&queued, &id, &pid) {
             continue;
         }
-        let on = |n: u32| o == n.to_string().as_bytes();
-        if spent(&sh.conf, f, now) && on(f) && f != cur && !spent(&sh.conf, cur, now) {
-            away.push((id, pid));
-        } else if !spent(&sh.conf, f, now) && !on(f) {
+        let r: u32 = p(&o).to_str().and_then(|o| o.parse().ok()).unwrap_or(f); // (the one it runs on)
+        if !spent(&sh.conf, f, now) && o != f.to_string().as_bytes() {
             back.push((id, pid));
+        } else if spent(&sh.conf, r, now) && r != cur && !spent(&sh.conf, cur, now) {
+            away.push((id, pid)); // (its own at its limit, and the one it went to instead since)
         }
     }
     let mut said = Vec::new();

@@ -185,6 +185,7 @@ pub fn run(t: &mut Ctx) {
     t.w(hs.join("get-t4"), get(p2, "codex"));
     let a4 = t.kit(&["task", "act", "1", "戊", "--agent", "t4", "--model", "sonnet"]);
     t.kit(&["task", "set", "1", "claude", "t2", "--account", "3"]);
+    t.w(conf.join("tabs/t2/tab.tsv"), format!("agent\tqa\ntool\tclaude\npid\t{p2}\n"));
     let o4 = hook(t, "t4", "task stopcheck --hook", stop);
     let o2 = hook(t, "t2", "task stopcheck --hook", stop);
     let mut j = t.kit_out(&["task", "show", "1", "--json"]);
@@ -209,7 +210,7 @@ pub fn run(t: &mut Ctx) {
         a4.rc == 0 && o4.contains("戊") && !o4.contains("先不要動手") && !o2.contains("第 3 份")
             && j.has("\"claude_cant\": \"這格是 codex，不是 Claude\"") && j.has("\"claude_cant\": \"這台沒有第 3 份帳號\"")
             && x.text().matches("t4 換不了：這格是 codex").count() == 1 && x.has("，換不了 model 或帳號：這台沒有第 3 份帳號")
-            && !h3.contains("指定用") && !j2.has("這台沒有第 3") && j2.has("不是 Claude\""),
+            && !h3.contains("指定用") && !j2.has("\"claude_cant\": \"這台沒有第 3") && j2.has("不是 Claude\""),
         &[&a4, &o4, &o2, &j, &x, &j2],
     );
     for k in &mut kids {

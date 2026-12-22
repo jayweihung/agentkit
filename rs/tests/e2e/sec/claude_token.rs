@@ -419,6 +419,11 @@ pub fn run(t: &mut Ctx) {
     t.w(conf.join("claude-token/current"), "2\n");
     let o = t.kit_capped(240, &["office", "patrol"]);
     t.check("claude-token: the patrol leaves slot 2 at 100% for slot 1", t.read(conf.join("claude-token/current")).trim() == "1", &[&o]);
+    // (#927) a machine whose cards are elsewhere (its timer's --here): it asks each slot's use itself
+    t.w(conf.join("claude-token/current"), "2\n");
+    t.w(conf.join("claude-token/usage-2"), format!("1\tallowed\t-\t-\t-\t10.0\t{}\n", now + 86400));
+    let o = t.kit_capped(240, &["office", "patrol", "--here"]);
+    t.check("claude-token: office patrol --here asks the slots' use too, and leaves the full one", t.read(conf.join("claude-token/current")).trim() == "1", &[&o]);
     let sj = t.kit_out(&["status", "--json"]).text().to_string();
     t.check("kit status --json: a slot's name, 7-day use and reset, limited", sj.contains(&format!("\"slot\": 2, \"has\": true, \"days\": 0, \"name\": null, \"five_h\": null, \"seven_d\": {{\"pct\": 100, \"resets\": {}}}, \"limited\": true", now + 86400)) && sj.contains("\"name\": \"one@example.com\""), &[&sj]);
     // (slot 1's 7-day window resets after slot 2's: once slot 2 has room again, the patrol goes back to use it up first)
@@ -440,6 +445,19 @@ pub fn run(t: &mut Ctx) {
     let r1 = t.read(conf.join("relaunch.tsv"));
     let o1 = t.kit(&["open", "claude", "--tab", "t3"]);
     let e1 = t.read(fb.join("env"));
+    // (#927) its own slot (3) and the one it went to instead (2) both at their limit: onto the one in use too
+    t.w(conf.join("tabs/t3/tab.tsv"), format!("tool\tclaude\ndir\t/nonexistent/t3\noauth\t2\nclaude.account\t3\npid\t{}\n", sl.id()));
+    t.w(conf.join("secret/claude-oauth-3"), TOK2);
+    let om = t.read(fb.join("omp.args")); // (omp gets this one too: not what is looked at below)
+    t.w(conf.join("claude-token/usage-3"), format!("{now}\trejected\t{r}\t-\t-\t100.0\t{r}\n", r = now + 86400));
+    t.w(conf.join("relaunch.tsv"), "");
+    let p3 = t.kit_capped(240, &["office", "patrol", "--here"]);
+    let r3 = t.read(conf.join("relaunch.tsv"));
+    t.check("claude-token: a tab whose own slot and the one it went to are both full: queued onto the one in use (1)", r3.contains("t3\t") && r3.contains("第 1 份"), &[&p3, &r3]);
+    t.w(fb.join("omp.args"), om);
+    for f in ["secret/claude-oauth-3", "claude-token/usage-3", "claude-token/omp-3"] {
+        let _ = std::fs::remove_file(conf.join(f));
+    }
     // (relaunched on slot 1 and running: kit open's own claude here exits at once)
     t.w(conf.join("tabs/t3/tab.tsv"), format!("tool\tclaude\ndir\t/nonexistent/t3\noauth\t1\nclaude.account\t2\npid\t{}\n", sl.id()));
     t.w(fb.join("curl-2"), ans("bbbb2222", "allowed", "0.5", now + 86400));

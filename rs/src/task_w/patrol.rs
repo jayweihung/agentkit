@@ -813,7 +813,17 @@ pub fn patrol_main(args: &[B]) -> i32 {
     // cards' patrol stays the card machine's, not run again from each machine. (#492 12/21) The same without --here there: one
     // run by hand on home asked jay a question (held-home-t1r) into home's own list, which its timer (--here) never closed
     let on = if env("KIT_TASKS_HERE").is_empty() { sh.office_get("tasks") } else { B::new() };
+    let mk = |q: bool| {
+        let mut r = Run::new(&sh, q, false);
+        let _ = r.here_tab();
+        r
+    };
     if here || !on.is_empty() {
+        // (#927, 12/22) its own Claude slots too: home's use was not asked for a day and a half, so it stayed on a slot at 99%
+        // while another, taken as full, had been reset to 0%
+        if env("KIT_RS_AS_BASH").is_empty() {
+            tokens(&mut mk(quiet), &[]);
+        }
         if let Some(f3) = f3 {
             let j = b"{\"stuck\": [], \"unwired\": [], \"repeats\": []}\n";
             if look {
@@ -825,11 +835,6 @@ pub fn patrol_main(args: &[B]) -> i32 {
         }
         return 0;
     }
-    let mk = |q: bool| {
-        let mut r = Run::new(&sh, q, false);
-        let _ = r.here_tab();
-        r
-    };
     let run = |name: &[u8], a1: &[u8], inp: Option<&[u8]>, q: bool| {
         let mut r = mk(q);
         part(&sh, &mut r, name, a1, inp)

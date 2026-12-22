@@ -316,13 +316,12 @@ fn task_go(sh: &Sh) {
             continue;
         }
         let job = cat(&["任務 #".as_bytes(), &t.id, " 行動 #".as_bytes(), &t.k]);
+        let mut note = B::new();
         let m = if queued {
             t.held = true;
             let why = if st.res == b"fail" && st.tpid == pid { &st.rwhy } else { &st.why };
             let why = if why.is_empty() { "還沒輪到重開".as_bytes() } else { why };
-            // on the card too: whoever set it sees why it is not used
-            let n = cat(&["行動 #".as_bytes(), &t.k, " 指定的 model 或帳號，".as_bytes(), &a, " 還換不過去：".as_bytes(), why, "。它停下來時會再換".as_bytes()]);
-            let _ = crate::hooks::kit_cmd(&[b"task", b"say", &t.id, b"--kind", b"notice", b"--", &n]).env("KIT_TAB", p(&a)).spawn();
+            note = cat(&["行動 #".as_bytes(), &t.k, " 指定的 model 或帳號，".as_bytes(), &a, " 還換不過去：".as_bytes(), why, "。它停下來時會再換".as_bytes()]);
             cat(&["（kit 自動通知）".as_bytes(), &job, " 指定的 model 或帳號還換不過去：".as_bytes(), why, "。有不需要的背景工作就停掉，結束這一輪後 kit 會再換；背景工作還要的話，先用現在的做".as_bytes()])
         } else {
             t.n += 1;
@@ -336,6 +335,10 @@ fn task_go(sh: &Sh) {
         t.told = now;
         if sh.tell_send(&a, &m, Some(b"task-model"), None) {
             task_put(sh, &a, &t);
+            // on the card too, once: whoever set it sees why it is not used
+            if !note.is_empty() {
+                let _ = crate::hooks::kit_cmd(&[b"task", b"say", &t.id, b"--kind", b"notice", b"--", &note]).env("KIT_TAB", p(&a)).spawn();
+            }
         }
     }
 }

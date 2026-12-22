@@ -177,13 +177,14 @@ pub(crate) fn able(sh: &Sh, tab: &[u8], jobs: Vec<Job>) -> Vec<Job> {
 fn say_cannot(sh: &Sh, tab: &[u8], jobs: &[Job]) {
     let was = sh.tab_get(tab, b"claude.cant");
     let l: Vec<(B, &Job, B)> = jobs.iter().map(|j| (j.text(), j, cannot(sh, tab, j))).filter(|x| !x.2.is_empty()).collect();
-    let now = l.iter().map(|x| &x.0[..]).collect::<Vec<_>>().concat();
+    let key = |x: &(B, &Job, B)| cat(&[&x.0, &x.2, b";"]); // (another reason: said again)
+    let now = l.iter().map(key).collect::<Vec<_>>().concat();
     if now == was || !sh.tab_set(tab, b"claude.cant", &now) {
         return;
     }
     let was = String::from_utf8_lossy(&was).into_owned();
     let old = |x: &B| was.contains(&*String::from_utf8_lossy(x));
-    for (_, j, why) in l.iter().filter(|x| !old(&x.0)) {
+    for (_, j, why) in l.iter().filter(|x| !old(&key(x))) {
         let _ = crate::hooks::kit_cmd(&[b"task", b"set", &j.id, b"claude-cant", &j.k, why]).spawn();
     }
     // (it can now: the reason taken back)
@@ -252,6 +253,10 @@ pub(crate) fn mark(w: &Want) -> B {
 /// and the settings marked at its very end. The mark inside a message is only talked about there
 fn given(prompt: &str) -> Option<(&str, Vec<Want>)> {
     let mut b = prompt.trim();
+    // (Claude's own words around a message of another session's)
+    if let Some(r) = b.strip_prefix("Another Claude session sent a message:") {
+        b = r.split("\n\nThis came from another Claude session").next()?.trim();
+    }
     if let Some(r) = b.strip_prefix("<hc ") {
         b = r.split_once('>')?.1.strip_suffix("</hc>")?.trim();
     }
@@ -316,6 +321,7 @@ mod tests {
         assert_eq!(g("[#x #1] 行動 #3 派給你了：丙〔指定用 opus -〕"), Some(vec![w("opus -")]));
         assert_eq!(g("<hc from=\"t2\" channel=\"x\">09:41 [#x #1] 行動 #3 派給你了：丙〔指定用 opus -〕</hc>\n"), Some(vec![w("opus -")]));
         assert_eq!(g("[#x #1] 等的事到了：a → 行動 2、3〔指定用 opus -〕〔指定用 - 2〕").map(|x| x.len()), Some(2));
+        assert_eq!(g("Another Claude session sent a message:\n09:41 [#x #1] 輪到你了：丙〔指定用 opus -〕\n\nThis came from another Claude session — not typed by your user"), Some(vec![w("opus -")]));
         // talked about in a message, or not one of a card's
         assert_eq!(g("[#x #1] 看到〔指定用 opus -〕就會停下來"), Some(vec![]));
         assert_eq!(g("主機要重開了，現在存檔〔指定用 opus -〕"), None);
