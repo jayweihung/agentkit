@@ -606,6 +606,8 @@ pub struct Run<'a> {
     /// (#927) --model, --account of kit task set N claude, act, new (empty: not given)
     cmo: B,
     cac: B,
+    /// (#492) the number of the action act_new wrote last
+    pub(crate) nact: i64,
 }
 
 #[derive(Default)]
@@ -1806,6 +1808,7 @@ impl<'a> Run<'a> {
             hlt: B::new(),
             cmo: B::new(),
             cac: B::new(),
+            nact: 0,
             fcells: B::new(),
         }
     }
@@ -1935,6 +1938,23 @@ impl<'a> Run<'a> {
             }
         }
         t
+    }
+    /// (#492) add an action, its number: where this very line is on the card. Another cell may write one between a count and
+    /// this (no lock, a line is one append), and the number counted before was then that one's
+    fn add_act(&mut self, text: &[u8], extra: &[u8]) -> R<i64> {
+        self.add(b"act", text, extra, None, b"")?;
+        let me = bb!(n(self.tt), "\tact\t", self.hagent, "\t", self.htab, "\t", text, "\t", extra);
+        let (mut c, mut k) = (0, 0);
+        for l in lines(&self.data()) {
+            let (f, ok) = fields(l);
+            if ok && f[1] == b"act" {
+                c += 1;
+                if l == me.as_slice() {
+                    k = c;
+                }
+            }
+        }
+        Ok(if k > 0 { k } else { c })
     }
     fn count_acts(&self) -> i64 {
         lines(&self.data()).filter(|l| {
@@ -2664,9 +2684,8 @@ impl<'a> Run<'a> {
         let x = bb!("回 ", self.who_me(), "：", office_cut(tx, 80));
         let mut sub = Run::new(self.sh, true, true);
         sub.told = true;
-        let j = self.count_acts() + 1;
         if sub.task(&[b"act".to_vec(), self.tn.clone(), x, b"--agent".to_vec(), t.to_vec()]).is_ok() {
-            self.warn(bb!("改記成它的行動 #", n(j), "，它看卡就看得到"));
+            self.warn(bb!("改記成它的行動 #", n(sub.nact), "，它看卡就看得到"));
         }
     }
     /// kit event ARGS as bash runs cmd_event in a subshell (its words not kept; ENVS: the caller's KIT_EVENT_*), here (ev.rs);
@@ -4135,11 +4154,12 @@ impl<'a> Run<'a> {
         let sub = o.iter().find(|x| x.2 == rk && !x.1.is_empty()).map(|x| x.1.clone()).or_else(|| {
             o.iter().filter(|x| review_ask(&x.3) && names(&x.3)).find_map(|x| by.get((x.0 - 1) as usize).map(|(a, t)| if t.is_empty() { a.clone() } else { t.clone() }))
         }).unwrap_or_default();
-        let nk = self.count_acts();
+        let mut ks: Vec<i64> = Vec::new();
         for u in self.unv.clone() {
-            self.add(b"act", &bb!("沒驗（審 ", &k[..8], " 時說）：", u), &bb!("|", sub), None, b"")?;
+            ks.push(self.add_act(&bb!("沒驗（審 ", &k[..8], " 時說）：", u), &bb!("|", sub))?);
         }
-        let r = if self.unv.len() == 1 { bb!("#", n(nk + 1)) } else { bb!("#", n(nk + 1), "–#", n(nk + self.unv.len() as i64)) };
+        let (a, z) = (ks.first().copied().unwrap_or(0), ks.last().copied().unwrap_or(0));
+        let r = if a == z { bb!("#", n(a)) } else { bb!("#", n(a), "–#", n(z)) };
         // (t1h on f0e03527 ②) no one waits for it and no 審 action names it: said, so they are given to someone
         let to = if sub.is_empty() { bb!("，還沒派給誰（卡上沒有行動在等這個審查）：kit task act ", self.tn, " <行動> --agent <送審的格>") } else { bb!("，派給 ", sub) };
         Ok(bb!("\n沒驗的 ", n(self.unv.len() as i64), " 項記成行動 ", r, to, "：做完（或說明為什麼不用）才收得了卡"))
@@ -4359,14 +4379,13 @@ impl<'a> Run<'a> {
             }) {
                 continue;
             }
-            let x = self.count_acts() + 1;
             let mut sub = Run::new(self.sh, true, true);
             sub.told = self.atab(&a).is_some_and(|t| sent.contains(&t));
             let args = vec![b"act".to_vec(), self.tn.clone(), office_cut(tx, 300), b"--agent".to_vec(), a.clone()];
             if sub.task(&args).is_err() {
                 continue;
             }
-            return Some((a, x));
+            return Some((a, sub.nact));
         }
         None
     }
@@ -4712,6 +4731,7 @@ impl<'a> Run<'a> {
                 self.wt = B::new();
             }
         }
+        let nk = self.count_acts(); // (again: the checks above ask hc, and take seconds)
         let mut k: Vec<i64> = Vec::new();
         for x in self.aft.clone() {
             if x.len() > 9 {
@@ -4758,7 +4778,8 @@ impl<'a> Run<'a> {
                 self.warn(bb!("提醒：", to, " 不核准 #", self.chan(), " 的卡（核准清單），這張的審查格是 ", t, "；要它核准就改派：kit task act ", self.tn, " ", n(nk + 1), " --agent reviewer（kit 照頻道挑格）"));
             }
         }
-        self.add(b"act", &tx, &bb!(ks, "|", to), None, b"")?;
+        let nk = self.add_act(&tx, &bb!(ks, "|", to))? - 1;
+        self.nact = nk + 1;
         let cw = if self.cmo.is_empty() && self.cac.is_empty() { B::new() } else { bb!("（用 ", self.claude_set(&bb!("#", n(nk + 1)), &to)?, "）") };
         let dup = if to.is_empty() { None } else { self.said_dup(&to, nk + 1) };
         if let Some(j) = dup {

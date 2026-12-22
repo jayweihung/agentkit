@@ -251,9 +251,9 @@ impl Run<'_> {
         if fresh && !self.every_clear(r, owner) {
             return None;
         }
-        let k = self.count_acts() + 1;
         let mut sub = Run::new(self.sh, true, true);
-        let ok = sub.task(&[b"act".to_vec(), self.tn.clone(), text.to_vec(), b"--agent".to_vec(), owner.to_vec()]).is_ok() && self.count_acts() == k;
+        let ok = sub.task(&[b"act".to_vec(), self.tn.clone(), text.to_vec(), b"--agent".to_vec(), owner.to_vec()]).is_ok();
+        let k = sub.nact;
         let rec = if ok {
             self.add(b"everyrun", b"", &bb!(n(r), "|", n(k)), None, b"")
         } else {

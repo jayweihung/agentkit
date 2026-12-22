@@ -1234,6 +1234,23 @@ pub fn run(t: &mut Ctx) {
         r1.len() == 1 && r1[0].contains("#1 已合併（PR #77），你的行動還沒標：#3：qa 的") && p1.has("提示 t21"),
         &[&p1, &rq],
     );
+    // (#492) another cell's action written while this one is being checked (hc's answer writes it): the number, and what it waits
+    // for, are of the line written here
+    let (c8f, hcf) = (hc8.join("notes/tasks/1.tsv"), fh8.join("hc"));
+    let (n0, hc0) = (t.read(&c8f).lines().filter(|l| l.split('\t').nth(1) == Some("act")).count(), t.read(&hcf));
+    t.w(&hcf, hc0.replacen("case \"$1\" in get)", &format!("case \"$1\" in get) [ -e \"{0}/did\" ] || {{ : > \"{0}/did\"; printf '1700000000\\tact\\tqa\\tt21\\t別格的\\t|t21\\n' >> \"{1}\"; }};", fh8.display(), c8f.display()), 1));
+    chmod_x(&hcf);
+    let ra = t.kit(&["task", "act", "1", "我的", "--agent", "t20", "--wait", "on:race492"]);
+    t.w(&hcf, hc0);
+    chmod_x(&hcf);
+    let cr = t.read(&c8f);
+    let acts: Vec<&str> = cr.lines().filter(|l| l.split('\t').nth(1) == Some("act")).skip(n0).filter_map(|l| l.split('\t').nth(4)).collect();
+    let w = cr.lines().rfind(|l| l.split('\t').nth(1) == Some("wait")).and_then(|l| l.split('\t').nth(5)).unwrap_or("").to_string();
+    t.check(
+        "#492: two cells add an action at once: each is told its own number, and --wait is on its own",
+        acts == ["別格的", "我的"] && ra.has(&format!("記下行動 #{}：我的", n0 + 2)) && w.split('|').next() == Some((n0 + 2).to_string().as_str()),
+        &[&ra, &cr],
+    );
     // (#961) the tabs refs/by, refs/by-s name are the Macs' office.conf says, not this machine's of the same name; one that came
     // from another machine with no machine's name is left out
     ah(t, &["那台的", "--agent", "far/t21"]);
