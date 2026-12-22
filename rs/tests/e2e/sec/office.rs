@@ -354,6 +354,21 @@ fn unix(t: &mut Ctx) {
     let p = oj(t, at, &["office", "patrol", "--json"]);
     t.check("office patrol: its rule stopped, a quiet recurring card is idle again", sel(&jp(p.text())["stuck"], |x: &J| num(&x["id"], 26)).to_string().contains("\"idle\""), &[&p]);
     drop(std::fs::remove_file(f("26")));
+    // #895: a window's look (--json) gets the round kept under a minute, not one of its own; one kept longer too, and a new round
+    // starts by itself for the next look
+    t.env("KIT_PATROL_KEEP", "60");
+    let (kf, nothing) = (conf.join("patrol.json"), "{\"stuck\": []}\n");
+    t.w(&kf, nothing);
+    let p = oj(t, at, &["office", "patrol", "--json"]);
+    t.check("office patrol --json: the last round's answer, kept under a minute", p.text() == nothing.trim_end() && t.read(&kf) == nothing, &[&p]);
+    let _ = std::fs::File::options().write(true).open(&kf).and_then(|h| h.set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(90)));
+    let p = oj(t, at, &["office", "patrol", "--json"]);
+    let next = (0..300).any(|_| {
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        cat(t, &kf).contains("\"idle\"")
+    });
+    t.check("office patrol --json: older than a minute: that answer at once, and a round of its own for the next one", p.text() == nothing.trim_end() && next, &[&p]);
+    t.env("KIT_PATROL_KEEP", "0");
     // #286: patrol did not run for ~3 h (the Mac down): that time is not counted, nothing is stuck; the gap is kept in down.tsv
     t.w(&conf.join("patrol.beat"), format!("{}\n", o + 60));
     let p = ok(t, at, &["office", "patrol"]);

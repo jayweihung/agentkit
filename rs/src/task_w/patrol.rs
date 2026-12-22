@@ -650,13 +650,49 @@ pub(crate) fn due_at(sh: &Sh, at: i64) {
         return;
     }
     let mut c = crate::hooks::kit_self();
-    c.args(["office", "due", "--at"]).arg(at.to_string()).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
+    c.args(["office", "due", "--at"]).arg(at.to_string());
+    detached(&mut c);
+}
+/// C started on its own: it outlives this kit, its output nowhere
+fn detached(c: &mut std::process::Command) {
+    c.stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
     c.env_remove("HC_SCOPE"); // (#589) herdr-core ends what an hc exec started when it ends
     #[cfg(unix)]
-    std::os::unix::process::CommandExt::process_group(&mut c, 0);
+    std::os::unix::process::CommandExt::process_group(c, 0);
     #[cfg(windows)]
-    std::os::windows::process::CommandExt::creation_flags(&mut c, 0x0000_0008 | 0x0000_0200); // DETACHED_PROCESS, CREATE_NEW_PROCESS_GROUP
+    std::os::windows::process::CommandExt::creation_flags(c, 0x0000_0008 | 0x0000_0200); // DETACHED_PROCESS, CREATE_NEW_PROCESS_GROUP
     let _ = c.spawn();
+}
+
+/// (#895) the last kit office patrol --json, for the windows and phones that ask every few seconds: a round reads every card and
+/// asks every cell (8 s of a core on a busy Mac, 18 to 31 s with the phone's status: it gave up at 20 s and showed an hour ago).
+/// Under KIT_PATROL_KEEP s old (60; 0: always a round, none kept: the tests): that. Under an hour: that too, one round started by
+/// itself for the next asker. Older or none: None, the caller runs its round
+fn kept(conf: &std::path::Path) -> Option<B> {
+    let keep = num_env("KIT_PATROL_KEEP", 60);
+    let old = |f: &std::path::Path| std::fs::metadata(f).and_then(|m| m.modified()).ok()?.elapsed().ok().map(|d| d.as_secs() as i64);
+    let f = conf.join("patrol.json");
+    let own = !env("KIT_PATROL_ROUND").is_empty(); // the round started below: it asks, it does not look
+    let age = old(&f).filter(|&a| !own && keep > 0 && a < 3600)?;
+    let b = std::fs::read(&f).ok().filter(|b| b.ends_with(b"}\n"))?;
+    let run = conf.join("patrol.run"); // a round started here and not over: not one more (120 s: one that died)
+    if age >= keep && old(&run).is_none_or(|a| a >= 120) && std::fs::write(&run, b"").is_ok() {
+        let mut c = crate::hooks::kit_self();
+        c.args(["office", "patrol", "--json"]).env("KIT_PATROL_ROUND", "1");
+        detached(&mut c);
+    }
+    Some(b)
+}
+/// a round's answer kept for kept()
+fn keep(conf: &std::path::Path, j: &[u8]) {
+    if num_env("KIT_PATROL_KEEP", 60) == 0 {
+        return;
+    }
+    let n = conf.join(format!("patrol.json.{}", std::process::id()));
+    if std::fs::write(&n, j).is_ok() {
+        let _ = std::fs::rename(&n, conf.join("patrol.json"));
+    }
+    let _ = std::fs::remove_file(conf.join("patrol.run"));
 }
 
 pub fn patrol_main(args: &[B]) -> i32 {
@@ -711,6 +747,11 @@ pub fn patrol_main(args: &[B]) -> i32 {
     }
     if let Some(t) = &stuck {
         return stuck_main(&sh, t.as_deref());
+    }
+    let look = json && !nudge && !here && idle == 120; // a window's or a phone's look
+    if let Some(j) = look.then(|| kept(&sh.conf)).flatten() {
+        put(false, &j);
+        return 0;
     }
     if env("KIT_RS_PID").is_empty() {
         std::env::set_var("KIT_RS_PID", crate::os::parent_id().to_string()); // (Windows: kit.cmd; unix: main.rs set it)
@@ -774,7 +815,11 @@ pub fn patrol_main(args: &[B]) -> i32 {
     let on = if env("KIT_TASKS_HERE").is_empty() { sh.office_get("tasks") } else { B::new() };
     if here || !on.is_empty() {
         if let Some(f3) = f3 {
-            f3.put(b"{\"stuck\": [], \"unwired\": [], \"repeats\": []}\n");
+            let j = b"{\"stuck\": [], \"unwired\": [], \"repeats\": []}\n";
+            if look {
+                keep(&sh.conf, j);
+            }
+            f3.put(j);
         } else if !here && !quiet {
             put(false, &bb!("（卡在 ", on, "，巡邏由那台跑；這裡只做了這台的維護）\n"));
         }
@@ -964,7 +1009,11 @@ pub fn patrol_main(args: &[B]) -> i32 {
         let ac = if acct.is_empty() { B::new() } else { bb!(", \"account\": [", acct.iter().map(|a| json_s(a)).collect::<Vec<_>>().join(&b", "[..]), "]") };
         let on = if onn.is_empty() { B::new() } else { bb!(", \"on_nobody\": [", onn.iter().map(|x| json_s(x)).collect::<Vec<_>>().join(&b", "[..]), "]") };
         let jw = if jy.is_empty() { B::new() } else { bb!(", \"jay_close\": [", jy.iter().map(|(j, _)| j.clone()).collect::<Vec<_>>().join(&b", "[..]), "]") };
-        f3.put(&bb!("{\"stuck\": [", js, "], \"unwired\": ", ua, ", \"repeats\": [", rj, "]", us, ac, on, jw, "}\n"));
+        let j = bb!("{\"stuck\": [", js, "], \"unwired\": ", ua, ", \"repeats\": [", rj, "]", us, ac, on, jw, "}\n");
+        if look {
+            keep(&sh.conf, &j);
+        }
+        f3.put(&j);
     } else {
         if out.is_empty() && co.is_empty() {
             r.say("（沒有卡住的任務）".as_bytes().to_vec());
