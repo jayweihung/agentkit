@@ -86,7 +86,8 @@ pub fn far_left(l: &[u8]) -> Option<B> {
 /// take it for one of its own or refuse it. Only where kit reads a cell (these flags, --wait ask:t3, task set N claude t3),
 /// never a text; roles, <machine>/<cell> and what comes after -- stay
 fn far_cells(args: &[B], me: &[u8]) -> Vec<B> {
-    let cell = |x: &[u8]| x.len() > 1 && x[0] == b't' && x[1].is_ascii_digit() && x.iter().all(|c| c.is_ascii_digit() || c.is_ascii_lowercase());
+    // four letters at most: an ask: may name a question too (t2fix)
+    let cell = |x: &[u8]| (2..=4).contains(&x.len()) && x[0] == b't' && x[1].is_ascii_digit() && x.iter().all(|c| c.is_ascii_digit() || c.is_ascii_lowercase());
     let full = |v: &[u8]| v.split(|&c| c == b',').map(|x| if cell(x) { bb!(me, "/", x) } else { x.to_vec() }).collect::<Vec<B>>().join(&b","[..]);
     let end = args.iter().position(|a| a == b"--").unwrap_or(args.len());
     let mut v = args.to_vec();
@@ -652,6 +653,7 @@ mod cell_tests {
             ("task|act|7|t3 看一下|--agent|t10v", "task|act|7|t3 看一下|--agent|laptop/t10v"),
             ("task|say|7|--to|t4,box/t2,boss|t3", "task|say|7|--to|laptop/t4,box/t2,boss|t3"),
             ("task|act|7|1|--wait|ask:t4", "task|act|7|1|--wait|ask:laptop/t4"),
+            ("task|act|7|1|--wait|ask:t2fix", "task|act|7|1|--wait|ask:t2fix"),
             ("task|act|7|1|--wait|act:#5", "task|act|7|1|--wait|act:#5"),
             ("task|set|7|claude|t4|--model|opus", "task|set|7|claude|laptop/t4|--model|opus"),
             ("task|set|7|why|t4", "task|set|7|why|t4"),

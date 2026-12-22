@@ -888,6 +888,24 @@ pub fn run(t: &mut Ctx) {
         cs.len() == 2 && cs[1].contains("自己開的卡 #3") && cs[1].contains("長長。處理好後") && cs[0].contains("自己開的卡 #1") && cs[0].contains("t18 自動重開沒接回 \"shell\"") && to(&sc, "t70", "t18 自動重開沒接回") && !to(&sc2, "t70", "t18 自動重開沒接回"),
         &[&q1, &q2, &sc, &sc2, &cs.join("\n--\n")],
     );
+    // (#961) a cell moved from another machine to this one, where the cards are: its agent runs here, no tab of it left there
+    tab(t, "t62", "designer", "0");
+    let q3 = list(t, "t9");
+    let k0 = t.read(&c6.join("notes/tasks/1.tsv"));
+    t.w(&fl, "{\"tabs\": [{\"tab\": \"t2\", \"agent\": null, \"live\": false}]}\n");
+    if let Ok(h) = std::fs::OpenOptions::new().append(true).open(c6.join("tabs/.far")) {
+        let _ = h.set_modified(std::time::UNIX_EPOCH);
+    }
+    let q4 = t.kit(&["office", "patrol"]);
+    let o8 = kt(t, "t30", &["task", "say", "1", "給搬來這台的", "--to", "far/t9"]);
+    let s8 = sends(t);
+    let k1 = t.read(&c6.join("notes/tasks/1.tsv"));
+    t.check(
+        "#961: an agent of another machine runs here too: its actions stay there while its tab is there; that tab gone: they go to the one here, what is sent to the old address too",
+        !k0.contains("far/t9 不在了") && k1.contains("巡邏：far/t9 不在了，同一個 agent 現在在 t62") && to(&s8, "t62", "給搬來這台的") && !s8.contains(" far/t9 "),
+        &[&q3, &q4, &o8, &s8, &k1],
+    );
+    let _ = std::fs::remove_dir_all(c6.join("tabs").join("t62"));
     // a role on the approvers' list: the list's tab, not one that calls itself so
     t.w(&c6.join("office.conf"), format!("approvers={}\n", c6.join("roles").display()));
     t.w(&c6.join("roles"), "# who\nfar/t5 auditor setup\n");

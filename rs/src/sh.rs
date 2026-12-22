@@ -493,7 +493,9 @@ impl Sh {
             v.extend(far.iter().filter(|x| x.2 != b"run").filter_map(|x| {
                 let i = x.0.iter().position(|&c| c == b'/')?;
                 let l = self.listed(&x.1);
-                let n = l.clone().or_else(|| self.held(&x.1).is_none().then(|| Self::far_of(&far, &cat(&[&x.0[..=i], &x.1]))).flatten())?;
+                let n = l.clone().or_else(|| self.held(&x.1).is_none().then(|| Self::far_of(&far, &cat(&[&x.0[..=i], &x.1]))).flatten())
+                    // (#961) its agent moved here: no tab of it left there, one runs here
+                    .or_else(|| (x.2 == b"gone").then(|| to(&x.1, Some(true))).flatten())?;
                 // (#693) on the list: there, whether or not its tab shows running (root's, started by sudo, never does)
                 (n != x.0 && (x.2 == b"gone" || l.is_some() || (far.iter().any(|y| y.0 == n && y.2 == b"run") && self.ended(&x.0)))).then(|| (x.0.clone(), n))
             }));
