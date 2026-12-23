@@ -2,6 +2,7 @@
   "schema": "app-ci-mac/1",
   "steps": {
     "kit-rs": {"run": ["/bin/bash", ".ci/mac/kit-rs.sh"], "timeout": 1500},
+    "kit-cross": {"run": ["/bin/bash", ".ci/mac/kit-cross.sh"], "timeout": 1500},
     "kit-test": {"run": ["/bin/bash", ".ci/mac/kit-test.sh"], "timeout": 1500}
   }
 }
