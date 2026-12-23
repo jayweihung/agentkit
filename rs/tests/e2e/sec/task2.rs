@@ -223,6 +223,29 @@ fn sh(t: &mut Ctx, x: &Tk) {
         o.rc == 0 && last == format!("exec --on store --timeout 60 --env KIT_TASKS_HERE=1 --env KIT_TAB=far1/t5 --env KIT_AGENT=dev5 --env KIT_REPO=my-repo -- kit task show {n} --json"),
         &[&o, &last],
     );
+    // (#1040) a card over what hc exec keeps (8 MB), one more line on it after every call: whole, of one moment; what has no parts: refused
+    let big = jp(&fk(t, &f, &[], |t| t.kit_out(&["task", "new", "很大的卡", "--json"]))).at("id").n() as i64;
+    let card = f.conf.join(format!("notes/tasks/{big}.tsv"));
+    let row = |x: &str| format!("1798039224\treply\tdev5\tfar1/t5\t{x}\t\n");
+    let c0 = t.read(&card) + &(0..9000).map(|i| row(&format!("第 {i} 則 {}", "字".repeat(330)))).collect::<String>();
+    t.w(&card, &c0);
+    let cap = x.tk.join("fhccap");
+    t.w(&cap.join("hc"), format!("#!/bin/sh\no=\"{0}/out\"\n\"{1}/hc\" \"$@\" > \"$o\"; r=$?\nhead -c 8388608 \"$o\"\n[ $(wc -c < \"$o\") -le 8388608 ] || echo \"[hc] output cut: kept the first 8 MB of stdout, 1 MB of stderr\" >&2\n[ \"$1\" != exec ] || cat \"{0}/row\" >> \"{2}\"\nexit $r\n", cap.display(), f.f2.display(), card.display()));
+    chmod_x(&cap.join("hc"));
+    t.w(&cap.join("row"), row("中間又多一則"));
+    let fc = Far { far: f.far.clone(), f2: cap, conf: f.conf.clone() };
+    let o = fk(t, &fc, &[], |t| t.kit_out(&["task", "show", &big.to_string(), "--json"]));
+    let j = o.text().trim_end().to_string();
+    let mid = jp(&o).at("thread").arr().iter().filter(|e| e.at("text").is_s("中間又多一則")).count();
+    let plain = fk(t, &fc, &[], |t| t.kit(&["task", "show", &big.to_string(), "--all"]));
+    t.check(
+        "far task show --json over hc exec's 8 MB: read in parts, whole and of one moment; without --json: refused, never half (#1040)",
+        o.rc == 0 && j.len() > 9 << 20 && j.ends_with('}') && jp(&o).at("id").n() as i64 == big && j.matches("則 字").count() == 9000 && mid == 1
+            && plain.rc == 1 && plain.has("超過 8 MB") && !plain.has("第 1 則"),
+        &[&o.rc.to_string(), &j.len().to_string(), &mid.to_string(), &plain.text().chars().take(300).collect::<String>()],
+    );
+    fk(t, &f, &[], |t| t.kit(&["task", "done", &big.to_string(), "無", "--proof", "測過#1", "--all"]));
+    let _ = std::fs::remove_file(&card);
     // (#466) root's cell in root's own core (KIT_TAB=root/t9 from a program here): as it is only when the approvers' list here
     // names that whole address server-root; another of its cells, a reviewer's, no list: under this machine, as before
     let oc = t.read(&f.far.join("office.conf"));

@@ -588,6 +588,8 @@ pub struct Run<'a> {
     so: ShaOpt,
     /// kit task show --act K
     sact: Option<usize>,
+    /// kit task show|list --json --part (#1040): that part of what it prints (far.rs task_parts)
+    part: B,
     /// --shot bytes sent from another machine (KIT_SHOT_IN=1): the folder they are put in, stdin's lines, how many taken
     shin: Option<(PathBuf, B)>,
     shn: usize,
@@ -1798,6 +1800,7 @@ impl<'a> Run<'a> {
             tier: "",
             so: ShaOpt::default(),
             sact: None,
+            part: B::new(),
             shin: None,
             shn: 0,
             pgin: Vec::new(),
@@ -2802,6 +2805,10 @@ impl<'a> Run<'a> {
                         self.flags.push("every");
                         continue;
                     }
+                    (b"list" | b"show", b"--part") => {
+                        self.part = arg(&mut it)?;
+                        continue;
+                    }
                     (b"show", b"--act") => {
                         let v = arg(&mut it)?;
                         match std::str::from_utf8(&v).ok().and_then(|x| x.trim_start_matches('#').parse::<usize>().ok()) {
@@ -3123,9 +3130,7 @@ impl<'a> Run<'a> {
                 if self.np != 0 {
                     return usage();
                 }
-                let k = crate::Kit::from_env();
-                put(false, &k.task_list(self.json, self.flag("all"), &find, &lst, &lsn, self.flag("every")));
-                Ok(())
+                self.put_part(|r| crate::Kit::from_env().task_list(r.json, r.flag("all"), &find, &lst, &lsn, r.flag("every")))
             }
             b"show" => {
                 if self.np != 1 {
@@ -3133,10 +3138,10 @@ impl<'a> Run<'a> {
                 }
                 let p1 = self.p1.clone();
                 self.task_n(&p1)?;
-                let k = crate::Kit::from_env();
                 if self.json {
-                    put(false, &k.task_show(&self.tn).unwrap_or_default());
+                    return self.put_part(|r| crate::Kit::from_env().task_show(&r.tn).unwrap_or_default());
                 } else {
+                    let k = crate::Kit::from_env();
                     let h = crate::card::Here { mach: self.sh.office_get("machine"), ..Default::default() };
                     put(false, &self.card().text(&crate::card::Ctx::new(k.now), &h, self.flag("all"), self.sact).unwrap_or_default());
                 }

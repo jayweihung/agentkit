@@ -103,7 +103,83 @@ fn far_cells(args: &[B], me: &[u8]) -> Vec<B> {
     v
 }
 
+/// (#1040) hc exec keeps the first 8 MB of what a program wrote, says so on stderr, and its exit code is the program's
+const HC_MAX: usize = 8 << 20;
+/// one --part's bytes
+const PART: usize = 6 << 20;
+
 impl<'a> Run<'a> {
+    /// kit task show|list --json: what MAKE says. --part 0: "ID LENGTH", a new line, its first PART bytes, then a "." (task_far takes
+    /// the new lines at the end away); all of it kept in cache/part-ID, so --part K/ID is of the same text however the cards
+    /// change in between. Kept ones over ten minutes old go when the next is written
+    pub(super) fn put_part(&self, make: impl FnOnce(&Self) -> B) -> R<()> {
+        if self.part.is_empty() {
+            put(false, &make(self));
+            return Ok(());
+        }
+        let bad = || die("usage", bb!("--part 要給 0，或 <第幾段>/<第 0 段印的代號>：", self.part));
+        let num = |x: &[u8]| std::str::from_utf8(x).ok().filter(|_| crate::sh::digits(x)).and_then(|x| x.parse::<usize>().ok());
+        let dir = self.sh.conf.join("cache");
+        let of = |d: &[u8], k: usize| d.chunks(PART).nth(k).unwrap_or_default().to_vec();
+        if self.part != b"0" {
+            let mut f = self.part.splitn(2, |&c| c == b'/');
+            let (k, id) = (f.next().and_then(num), f.next().unwrap_or_default());
+            let (Some(k), true) = (k, !id.is_empty() && id.iter().all(|c| c.is_ascii_digit() || *c == b'-')) else { return bad() };
+            let Ok(d) = std::fs::read(dir.join(format!("part-{}", s(id)))) else { return die("gone", "這份輸出已經清掉了，再讀一次".into()) };
+            put(false, &bb!(id, " ", n(d.len() as i64), "\n", of(&d, k), "."));
+            return Ok(());
+        }
+        let d = make(self);
+        let id = format!("{}-{}", crate::list::cksum(&d).0, d.len());
+        if d.len() > PART {
+            use crate::os::OpenOptionsExt as _;
+            use std::io::Write as _;
+            let _ = std::fs::create_dir_all(&dir);
+            for e in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
+                let old = || e.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|t| t.as_secs() > 600);
+                if e.file_name().to_string_lossy().starts_with("part-") && old() {
+                    let _ = std::fs::remove_file(e.path());
+                }
+            }
+            // whole under its name at once: another reader may have the same text's
+            let t = dir.join(format!("part-{id}.{}", std::process::id()));
+            let w = std::fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(&t).and_then(|mut f| f.write_all(&d)).and_then(|()| std::fs::rename(&t, dir.join(format!("part-{id}"))));
+            if w.is_err() {
+                let _ = std::fs::remove_file(&t);
+                return die("no-write", bb!("寫不進 ", crate::sh::pb(&dir), "：這份太大，要分段送"));
+            }
+        }
+        put(false, &bb!(id, " ", n(d.len() as i64), "\n", of(&d, 0), "."));
+        Ok(())
+    }
+
+    /// (#1040) kit ARGS (task show|list --json) there, over what hc exec keeps: a part at a time, put together here
+    fn task_parts(&mut self, args: &[B]) -> R<B> {
+        let (mut o, mut id) = (B::new(), B::new());
+        for k in 0.. {
+            let mut a = args.to_vec();
+            a.extend([b"--part".to_vec(), if k == 0 { b"0".to_vec() } else { bb!(n(k), "/", id) }]);
+            let x = self.task_far(&a, None)?;
+            let nl = x.iter().position(|&c| c == b'\n').unwrap_or(0);
+            let mut h = x[..nl].splitn(2, |&c| c == b' ');
+            let (i, len) = (h.next().unwrap_or_default().to_vec(), h.next().and_then(|l| s(l).parse::<usize>().ok()));
+            let part = x[nl..].strip_prefix(b"\n").and_then(|x| x.strip_suffix(b"."));
+            let (Some(len), Some(part)) = (len, part.filter(|p| !p.is_empty() && (k == 0 || i == id))) else {
+                return die("cut", "任務卡那台分段送來的內容不對，這次沒讀到".into());
+            };
+            id = i;
+            o.extend_from_slice(part);
+            if o.len() >= len {
+                break;
+            }
+        }
+        while o.last() == Some(&b'\n') {
+            o.pop();
+        }
+        self.tfo = o.clone();
+        Ok(o)
+    }
+
     /// task_far ARGS : kit ARGS on office.conf's tasks= machine (TASK_ON first) as this tab (KIT_TAB <machine=>/<tab>, KIT_AGENT,
     /// KIT_TAB_TASK its tab.tsv's task; KIT_REPO this folder's git repo; KIT_TASKS_HERE: not forwarded again; TFI: fed to it,
     /// KIT_SHOT_IN=1): what it printed (its new lines at the end gone), what it said on stderr passed on. Its own error: its output,
@@ -197,6 +273,14 @@ impl<'a> Run<'a> {
             Ok(o) => (o.status.code().unwrap_or(128 + 15), o.stdout, o.stderr),
             Err(_) => (127, B::new(), B::new()),
         };
+        if r == 0 && out.len() >= HC_MAX && lines(&e).any(|l| l.starts_with(b"[hc] output cut")) {
+            // (#1040) never half of it as if it were all
+            let read = args.len() > 1 && args[0] == b"task" && matches!(args[1].as_slice(), b"show" | b"list") && args.iter().any(|a| a == b"--json");
+            if read && !args.iter().any(|a| a == b"--part") {
+                return self.task_parts(args);
+            }
+            return die("cut", bb!("任務卡在 ", m, "，那台印的超過 8 MB，hc 只留前面：不完整，不拿來用"));
+        }
         while out.last() == Some(&b'\n') || (cfg!(windows) && out.last() == Some(&b'\r')) {
             out.pop();
         }
