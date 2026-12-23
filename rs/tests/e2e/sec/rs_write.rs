@@ -338,7 +338,7 @@ const STEPS: &[&str] = &[
     r#"KIT_TAB=t7;HIN=s2|sendcheck|--hook"#,
     r#"KIT_TAB=t8;HIN=s2|sendcheck|--hook"#,
     r#"KIT_TAB=t7;HIN=s3|sendcheck|--hook"#,
-    r#"KIT_TAB=t7;KIT_UNAME=Darwin;HIN=s4|sendcheck|--hook"#,
+    r#"KIT_TAB=t7;KIT_UNAME=Darwin;KIT_NCPU=10;HIN=s4|sendcheck|--hook"#,
     r#"KIT_TAB=t7;KIT_UNAME=Linux;HIN=s4|sendcheck|--hook"#,
     r#"KIT_TAB=t7;HIN=s5|sendcheck|--deny"#,
     r#"KIT_TAB=t7;HIN=s6|sendcheck|--hook"#,
