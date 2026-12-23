@@ -898,7 +898,7 @@ pub(crate) fn sendcheck(kit: &Kit, sh: &Sh, claude: bool, hin: &[u8]) -> B {
         return deny(&cat(&["編譯機上整個編譯（cargo build／test、gradle）或跑整套測試要排 ci-heavy，不然會跟 CI 搶硬碟、CI 的批次跟著變慢（#314、#492）：遠端那段改成 ci-heavy run --task ".as_bytes(), n, " -- <原本的指令>（只跑一兩段、cargo check、單一測試或測試檔不用排）；整套能交給 CI 的就推 ci".as_bytes()]));
     }
     if own_emulator(&cmd) {
-        return deny("在 home-ci 開自己的模擬器只走 emu-own：先 export ANDROID_ADB_SERVER_PORT=5038（被占就往上挑，到 5099），再 ~/bin/emu-own start <avd> <5600–5680 的偶數埠> [--min 45]。它一次只開一台，記憶體或磁碟忙就等，限記憶體和 CPU，時間到自己關；提早關用 emu-own stop <埠>，看在跑的用 emu-own list。直接跑 emulator 沒有限制，12/20 兩次把整台塞滿、手機入口停掉（#823）".as_bytes());
+        return deny("home-ci 沒有模擬器了，要開只在 Mac Studio（#945）：先 export ANDROID_ADB_SERVER_PORT=5039（被占就往上挑，到 5099），再 ~/bin/emu-own start <avd> <5600–5680 的偶數埠> [--min 45]；看在跑的用 emu-own list，用完 emu-own stop <埠>。別台的格：在卡上派給 Mac Studio 上管那個 App 的格跑（ci-first）".as_bytes());
     }
     if role_bg(&cmd) {
         return deny("角色格要開成視窗裡的分頁（跟 Agents 面板一樣，名字是角色、有角色頭像），不要在背景 kit open：在 Mac 跑 herdr-app do tab.new '{\"name\":\"<角色>\",\"space\":\"<機器>/<space id>\",\"argv\":[\"kit\",\"open\",\"claude\",\"--agent\",\"<角色>\",\"--tab-env\",\"HC_TERMINAL_ID\"],\"icon\":\"data/kit/bots/v2/<角色檔 bot:>.icon.svg\"}'（space id 看 herdr-app ls；回的 terminal 就是新格），不在 Mac 的請 mac-main 開。站長 12/14：t1y、t23、t24 背景開的，左欄看不出角色（規則 open-cells）".as_bytes());
