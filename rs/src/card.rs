@@ -2086,7 +2086,10 @@ impl Card {
         }
         if !self.gc.is_empty() {
             let due = num(&gv(&self.gc, 2));
-            if now >= due {
+            // (#492 action 566: #896, asked eight times in a day) every open action waits for a time to come: nothing to ask till then
+            let mut open = (1..=nc).filter(|&j| !dn(j as i64)).peekable();
+            let timed = open.peek().is_some() && open.all(|j| self.wk.get(&(j as i64)).is_some_and(|w| w.met.is_none() && wkd(&w.key) == b"time" && now < num(&w.eta)));
+            if now >= due && !timed {
                 let g1 = gv(&self.gc, 1);
                 let z = cat(&["目標卡過了期限還沒達成（負責 ".as_bytes(), &g1, "）".as_bytes()]);
                 pz(&mut o, b"goal_overdue", fmt(due).as_bytes(), due, &gv(&self.gc, 4), &z, &g1, 0.0);

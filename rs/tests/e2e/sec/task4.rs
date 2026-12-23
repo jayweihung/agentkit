@@ -435,6 +435,19 @@ pub fn run(t: &mut Ctx) {
             && !s5.has("目標卡"),
         &[&p1, &n1, &o7, &s5],
     );
+    let gt = new_id(t, &["等時間的目標"]);
+    tk(t, &["goal", &gt, "--owner", "dev60", "--due", "2026-01-02 03:04", "--when", "全部上線"]);
+    let a1 = tk(t, &["act", &gt, "到時候再看一次", "--agent", "dev60", "--wait", "time:2099-01-02 03:04"]);
+    let p3 = t.kit_out(&["office", "patrol", "--json"]);
+    tk(t, &["act", &gt, "還能做的", "--agent", "dev60"]);
+    let p4 = t.kit_out(&["office", "patrol", "--json"]);
+    let over = |j: J| j.at("stuck").arr().iter().filter(|s| s.at("why").is_s("goal_overdue")).count();
+    tk(t, &["done", &gt, "x", "--proof", "#1", "--all"]);
+    t.check(
+        "office patrol: a goal card past its due whose open actions all wait for a time to come: not goal_overdue; one that waits for nothing: is (#492)",
+        a1.rc == 0 && over(jp(&p3)) == 0 && over(jp(&p4)) == 1,
+        &[&a1, &p3, &p4],
+    );
 
     // ---------- --proof evidence: a commit (its CI here: red, still running; one green: enough), #N, a URL or machine:/path (form only), a file here (it has to be there), another machine's (home ~/x); short of it: refused, said on stderr, counted (#79) ----------
     let v = new_id(t, &["證據"]);
