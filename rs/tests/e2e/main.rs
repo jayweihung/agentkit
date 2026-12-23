@@ -30,7 +30,7 @@ use std::time::Instant;
 const LABEL: &str = if cfg!(windows) { "kit.ps1" } else { "kit" };
 // the slowest first (measured), so the run is not left waiting on one started last
 const SLOW: &str = if cfg!(windows) {
-    "task2 task basics plugins dir office review task3 hook list-json mcp tools context push-direct collect only-kit push signed push-auto tell authoring place agents"
+    "plugins win-install task2 task basics dir office review task3 hook list-json mcp tools context push-direct collect only-kit push signed push-auto tell authoring place agents"
 } else {
     "task12 task task4 task9 task6 task5 task11 task10 task2 task3 task7 task8 rs-write rs-office rs-gen rs-addrm rs-run dir mcp tools office place context files list-json basics versions push-direct codex-block hook"
 };
