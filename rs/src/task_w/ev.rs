@@ -1020,7 +1020,8 @@ impl<'a> Run<'a> {
             }
         }
         let (mut po, mut op): (B, bool) = (b"null".to_vec(), false);
-        if js.is_empty() && pg {
+        // (#684) a sub-agent's end is its own cell's: hooks on other machines send every one, they can't see who waits here
+        if js.is_empty() && (pg || kd == b"on" && wkey.starts_with(b"subagent-")) {
             if !json {
                 self.say("  沒有行動在等：只記下來".into());
             }

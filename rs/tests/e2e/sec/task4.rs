@@ -875,6 +875,23 @@ pub fn run(t: &mut Ctx) {
         o1.text().is_empty() && o2.text().is_empty() && n0 == n1 && n_kind(&x.card(&sa), "met") > 0 && lg.contains("等的事到了：on subagent-a018f326452274b7e done（general-purpose）"),
         &[&o1, &o2, &n0, &n1, &lg],
     );
+    // from another machine (its hook can't see the cards here) a sub-agent no action waits for: the others on the card not woken
+    let sq = new_id(t, &["子 agent 沒人等"]);
+    at(t, "t62", &["task", "take", &sq]);
+    at(t, "t61", &["task", "take", &sq]);
+    let n0 = wc_l(&x.card(&sq));
+    x.log_clear();
+    t.hc_on();
+    let o1 = at(t, "t61", &["event", "on", "subagent-b0b0", "done", "--task", &sq, "--note", "general-purpose"]);
+    t.hc_off();
+    let lg = log(t);
+    let n1 = wc_l(&x.card(&sq));
+    let kept = t.read(&evf).contains("\ton\tsubagent-b0b0\tdone\t");
+    t.check(
+        "event on subagent-… no action waits for: kept for a --wait that comes later; nothing on the card, no one woken",
+        o1.rc == 0 && kept && n0 == n1 && lg.is_empty(),
+        &[&o1, &n0, &n1, &lg],
+    );
     let nk = new_id(t, &["一張就好"]);
     at(t, "t66", &["task", "take", &nk]);
     let nkc = show(t, &nk).at("channel").s().to_string();
