@@ -362,7 +362,7 @@ pub fn run(t: &mut Ctx) {
     t.check("HC_PEER with a peer. line: its tab under the name the cards use taken, under the core's name refused", d1.rc == 0 && dp.join("d1").exists() && d2.rc == 1 && !dp.join("d2").exists(), &[&d1, &d2]);
 
     let owner = |t: &Ctx| {
-        [&["pending", "answer", "d1", "可以", "--from", "desktop", "--json"][..], &["office", "mine", "--clear", "--json"], &["office", "patrol", "--json"], &["channel", "order", "a"]].iter().map(|a| t.kit(a)).collect::<Vec<_>>()
+        [&["pending", "answer", "d1", "可以", "--from", "desktop", "--json"][..], &["office", "mine", "--clear", "--json"], &["office", "patrol", "--json"], &["recommend", "list", "--json"]].iter().map(|a| t.kit(a)).collect::<Vec<_>>()
     };
     let far = |o: &crate::ctx::Out| o.has("這台不做") || o.has("別台叫的") || o.has("清的是全辦公室");
     let says = |v: &[crate::ctx::Out]| v.iter().map(|o| format!("{}: {}", o.rc, o.text())).collect::<Vec<_>>().join("\n");
@@ -376,7 +376,7 @@ pub fn run(t: &mut Ctx) {
     let d3 = add(t, "d3", &["--choice", "可以"]);
     let answered = [&n1[0], &n2[0]].iter().all(|o| !o.has("desktop")) && n1[0].has("terminal");
     t.check(
-        "HC_PEER: KIT_DESK from a machine desk= does not list, and a listed one's call without it: --clear, patrol, channel order refused, an answer the terminal's",
+        "HC_PEER: KIT_DESK from a machine desk= does not list, and a listed one's call without it: --clear, patrol, recommend refused, an answer the terminal's",
         answered && n1[1..].iter().chain(&n2[1..]).all(|o| o.rc == 1 && far(o)) && d3.rc == 0,
         &[&says(&n1), &says(&n2), &d3],
     );
@@ -398,6 +398,25 @@ pub fn run(t: &mut Ctx) {
     let r1 = t.kit(&["office", "mine", "--clear", "--json"]);
     t.check("HC_PEER: a machine a desk= one carries: not its owner", r1.rc == 1 && far(&r1), &[&r1]);
     t.unenv("KIT_DESK");
+
+    // (#1045) kit channel order from another machine's panel (its user's name as the tab), no desk=: written here; a name with a
+    // line break or = and a call with no tab refused, office.conf as it was
+    let oc = "machine=cards1\ntasks=cards1\npeer.desk-core=laptop\nchannel.a.repos=\nchannel.b.repos=\n";
+    let conf = |t: &Ctx| t.read(&dc.join("office.conf"));
+    t.w(&dc.join("office.conf"), oc);
+    t.env("KIT_TAB", "laptop/jay");
+    let bad = [&["channel", "order", "b\ndesk=laptop"][..], &["channel", "order", "b=1"], &["channel", "order", "a", "--member", "t1\ndesk=laptop"], &["channel", "order", "a", "--member", "t1", "--before", "t2=x"]].iter().map(|a| t.kit(a)).collect::<Vec<_>>();
+    t.unenv("KIT_TAB");
+    let m1 = t.kit(&["channel", "order", "b", "--before", "a"]);
+    let c1 = conf(t);
+    t.env("KIT_TAB", "laptop/jay");
+    let m2 = t.kit(&["channel", "order", "b", "--before", "a"]);
+    let c2 = conf(t);
+    t.check(
+        "HC_PEER channel order: another machine's panel moves a channel, that line alone added; a line break or = in a name, no tab: refused, nothing written",
+        bad.iter().all(|o| o.rc == 1 && o.has("只能")) && m1.rc == 1 && m1.has("要說是") && c1 == oc && m2.rc == 0 && c2.replace("channel.order=b,a\n", "") == oc && c2 != oc,
+        &[&says(&bad), &m1, &m2, &c1, &c2],
+    );
 
     // (#150, t1h C / t10v ③) a listed machine's green marking an action done: the tab it is for and the one who wrote it each
     // told once (hc send, not only the line on the card); the two the same tab: once
