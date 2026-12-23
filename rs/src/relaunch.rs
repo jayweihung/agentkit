@@ -734,14 +734,21 @@ fn not_waiting(sc: &str) -> Option<&'static str> {
     }
     None
 }
-/// the id in the bottom-most `claude … --resume <id>` line (what it printed as it quit)
+/// the id in the bottom-most `claude … --resume <id>` line (what it printed as it quit); cut by a narrow window, with its rest
+/// on the next line
 fn resume_id(sc: &str) -> Option<String> {
-    for l in sc.lines().rev() {
+    let ls: Vec<&str> = sc.lines().collect();
+    for (n, l) in ls.iter().enumerate().rev() {
         let Some(i) = l.find("--resume") else { continue };
         if !l[..i].contains("claude") {
             continue;
         }
-        let id: String = l[i + 8..].trim_start_matches(['=', ' ']).chars().take_while(|c| c.is_ascii_hexdigit() || *c == '-').collect();
+        let of = |x: &str| -> String { x.chars().take_while(|c| c.is_ascii_hexdigit() || *c == '-').collect() };
+        let rest = l[i + 8..].trim_start_matches(['=', ' ']).trim_end();
+        let mut id = of(rest);
+        if id.len() == rest.len() && id.len() < 36 {
+            id += &of(ls.get(n + 1).unwrap_or(&"")).chars().take(36 - id.len()).collect::<String>();
+        }
         if id.len() >= 8 {
             return Some(id);
         }
@@ -1498,12 +1505,23 @@ fn run(sh: &Sh, a: &[u8]) {
     // (#492 action 135) a tab that never talked prints no resume line; one whose login changed prints another id: kit open
     // then starts a new conversation as its role (never talked) or carries the old one on under a new id (another login:
     // --fork-session, #601 action 28; the SessionStart hook notes the new id as the tab's session), so the shell in front is enough
-    match resume_id(&screen(sh, a)) {
-        _ if crate::run::resume_goes_fresh(sh, a, &sid) => {}
+    let fresh = crate::run::resume_goes_fresh(sh, a, &sid);
+    // (#1068 home/t4c 12/24: said another conversation's 2 s after /exit, its own line there when looked at) the line may
+    // come after the shell is in front: read again for 5 s
+    let (mut seen, t0) = (resume_id(&screen(sh, a)), Instant::now());
+    while !fresh && !(ended && seen.is_none()) && seen.as_ref().is_none_or(|r| r.as_bytes() != sid.as_slice()) && t0.elapsed() < Duration::from_secs(5) {
+        std::thread::sleep(Duration::from_millis(500));
+        seen = resume_id(&screen(sh, a));
+    }
+    match seen {
+        _ if fresh => {}
         // (#601) ended by kit (end_proc), it may print no resume line: the conversation kit read before (sid) is typed back
         None if ended => {}
         None => return end(&mut st, "fail", "畫面上找不到它印的接回指令，沒有打"),
-        Some(r) if r.as_bytes() != sid.as_slice() => return end(&mut st, "fail", "畫面上的接回指令不是原本那個對話，沒有打"),
+        Some(r) if r.as_bytes() != sid.as_slice() => {
+            let own = String::from_utf8_lossy(&sid).chars().take(8).collect::<String>();
+            return end(&mut st, "fail", &format!("畫面上的接回指令（{}）不是原本那個對話（{own}），沒有打", r.chars().take(8).collect::<String>()));
+        }
         _ => {}
     }
     if sh.tab_get(a, b"session") != sid {
@@ -1611,6 +1629,9 @@ mod t {
         assert!(!super::asks(&super::lines("────\n❯ /exit\n────\n  /exit   Exit the REPL\n")));
         assert_eq!(resume_id("bye\nResume this session with:\nclaude --resume 67cdd347-0fe2-4414-8197-d53016595ccb\n$ \n").as_deref(), Some("67cdd347-0fe2-4414-8197-d53016595ccb"));
         assert_eq!(resume_id("claude --resume\n$ kit open claude\n"), None);
+        // a window narrower than the line; words after a whole id are not its rest
+        assert_eq!(resume_id("claude --resume 67cdd347-0fe2-44\n14-8197-d53016595ccb\n$ \n").as_deref(), Some("67cdd347-0fe2-4414-8197-d53016595ccb"));
+        assert_eq!(resume_id("claude --resume 67cdd347-0fe2-4414-8197-d53016595ccb\nabc\n").as_deref(), Some("67cdd347-0fe2-4414-8197-d53016595ccb"));
         assert!(super::shell(b"-zsh") && super::shell(b"pwsh.exe") && super::shell(b"bash") && !super::shell(b"claude"));
         assert_eq!(super::desc(&[(2, 1), (3, 2), (4, 9), (5, 3)], 1), vec![2, 3, 5]);
     }

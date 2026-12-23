@@ -111,6 +111,11 @@ fn run_unix(t: &mut Ctx) {
         t.w(hs.join(format!("res-get-{n}")), get("idle", p + 100000, "claude", "/x"));
         tsv += &format!("{n}\tclaude\trule x\t{p}\n");
     }
+    // (#1068) r1: an older line on its screen first, its own only 2 s after /exit
+    let r1 = hs.join("exit-read-r1");
+    std::fs::rename(&r1, hs.join("late-r1")).unwrap();
+    t.w(&r1, "claude --resume 88888888-1111-2222-3333-444455556666\n$ \n");
+    let _late = sp(&format!("for i in $(seq 200); do grep -q 'keys r1 / e x i t' '{0}' && break; sleep 0.3; done; sleep 2; mv '{1}/late-r1' '{1}/read-r1'", log.display(), hs.display()));
     // another machine's tab, and a Codex here (the Kit mod's): never touched, listed as before
     tsv += &format!("home/t6\tclaude\trule x\t{}\nr8\tcodex\trule x\t{}\n", other.id(), other.id());
     t.w(&conf.join("relaunch.tsv"), &tsv);
