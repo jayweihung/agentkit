@@ -1158,6 +1158,15 @@ fn note_tab(k: &crate::Kit, name: &[u8], tool: &str) {
     sh.tab_set(&id, b"tool", tool.as_bytes());
     sh.tab_set(&id, b"dir", &std::env::current_dir().map(|d| pb(&d)).unwrap_or_default());
     sh.tab_set(&id, b"pid", std::process::id().to_string().as_bytes());
+    role_label(&sh, name);
+}
+/// (#1036) the terminal this runs in carries its role as its Herdr label kit.role=NAME (no role: cleared): a screen that may
+/// not run kit on this machine still names the cell. One opened under another name (kit open --tab NAME) too
+fn role_label(sh: &crate::sh::Sh, name: &[u8]) {
+    let id = env("HC_TERMINAL_ID");
+    if !id.is_empty() && sh.hc_path().is_some() {
+        sh.hc_code(&[b"label", &id, &cat(&[b"kit.role=", name])]);
+    }
 }
 #[cfg(unix)]
 extern "C" {
@@ -1266,6 +1275,7 @@ fn open_tab(k: &crate::Kit, tool: &str, agent: &[u8], id: &[u8], rest: &[B]) -> 
     sh.tab_set(id, b"tool", tool.as_bytes());
     sh.tab_set(id, b"dir", &here);
     sh.tab_set(id, b"pid", std::process::id().to_string().as_bytes()); // (Windows: its start with it, tab_set)
+    role_label(&sh, &sh.tab_get(id, b"agent"));
     // tab_load: what the tab has and no layer below has (such a skill waits in hidden/)
     let mut l = L::default();
     let _ = std::fs::create_dir_all(p(&cat(&[&t, b"/.claude/skills"])));

@@ -467,13 +467,21 @@ pub fn run(t: &mut Ctx) {
         t.w(&hp.join("me"), me);
         t.w(&hp.join("log"), "");
         let o = dry(t, &["open", "claude", "--tab", tab]);
-        (o, t.read(&hp.join("log")))
+        // (#1036) no role: its kit.role label cleared, each time
+        let l = t.read(&hp.join("log"));
+        (o, l.strip_suffix("label pc kit.role=\n").unwrap_or("?").to_string())
     };
     let (p1, l1) = pc(t, "{\"keep\":false,\"parent\":null,\"labels\":{}}", "pc1");
     let (p2, l2) = pc(t, "{\"keep\":true,\"parent\":null,\"labels\":{\"where\":\"主機 / 6\"}}", "pc2");
     let (p3, l3) = pc(t, "{\"keep\":false,\"parent\":\"t1\",\"labels\":{}}", "pc3");
     t.w(&hp.join("ls"), "{\"terminals\":[{\"address\":\"pc\"}]}");
     let (p4, l4) = pc(t, "{\"keep\":false,\"parent\":null,\"labels\":{}}", "pc4");
+    // (#1036) a role's cell carries it as its terminal's label: made, opened again, or opened under a name of its own
+    t.w(&hp.join("me"), "{\"keep\":true}");
+    t.w(&hp.join("log"), "");
+    let r1 = dry(t, &["open", "claude", "--agent", "hello", "--tab", "pc5"]);
+    let r2 = dry(t, &["open", "claude", "--tab", "pc5"]);
+    let lr = t.read(&hp.join("log"));
     t.unenv("HC_TERMINAL_ID");
     t.path_first(&[hd.as_path()]);
     t.check(
@@ -484,7 +492,12 @@ pub fn run(t: &mut Ctx) {
             && p4.rc == 0 && l4.is_empty() && p4.has("在背景開、沒有分頁"),
         &[&p1, &p2, &p3, &p4, &l1],
     );
-    t.kit(&["tab", "rm", "t7", "t8", "t9", "pc1", "pc2", "pc3", "pc4"]);
+    t.check(
+        &format!("{tag}: kit open puts the cell's role on its terminal, again each time it opens (#1036)"),
+        r1.rc == 0 && r2.rc == 0 && lr == "label pc kit.role=hello\nlabel pc kit.role=hello\n",
+        &[&r1, &r2, &lr],
+    );
+    t.kit(&["tab", "rm", "t7", "t8", "t9", "pc1", "pc2", "pc3", "pc4", "pc5"]);
     home_dir(t, &tb, &s, "sh: ");
     // kit agent NAME delete (kit 0.21.0): the file out of its source; git rm when git has it
     t.w(&s.join("agents/gone.md"), "---\nname: gone\ndescription: g\n---\nx\n");
