@@ -1026,7 +1026,7 @@ fn sh(t: &mut Ctx, x: &Tk) {
     t.w(
         &fhg.join("hc"),
         format!(
-            "#!/bin/sh\ncase \"$1 $2\" in \"get ghost-x\") exit 3;; \"get far-y\") exit 5;; \"get t55\") echo \"{{\\\"foreground\\\":{{\\\"name\\\":\\\"zsh\\\"}}}}\"; exit 0;; esac\nprintf \"%s\\n\" \"$*\" | sed -E \"s/ [0-2][0-9]:[0-5][0-9] / /\" >> \"{}\"\necho \"{{\\\"queued\\\":true}}\"\n",
+            "#!/bin/sh\ncase \"$1 $2\" in \"get ghost-x\") exit 3;; \"get root/t\"*) exit 4;; \"get far-y\") exit 5;; \"get t55\") echo \"{{\\\"foreground\\\":{{\\\"name\\\":\\\"zsh\\\"}}}}\"; exit 0;; esac\nprintf \"%s\\n\" \"$*\" | sed -E \"s/ [0-2][0-9]:[0-5][0-9] / /\" >> \"{}\"\necho \"{{\\\"queued\\\":true}}\"\n",
             fhgl.display()
         ),
     );
@@ -1066,6 +1066,30 @@ fn sh(t: &mut Ctx, x: &Tk) {
         wu == [("no_agent".to_string(), "給 shell 格".to_string()), ("unreachable".to_string(), "給幽靈".to_string())] && nudged(1, "ghost-x") && nudged(2, "t55"),
         &[&uo, &gl],
     );
+    // (#1028) root's cell in root's own core: this machine's hc has no machine root (exit 4), that machine wakes it
+    let rl = cg.join("roles1028");
+    t.w(&rl, "root/t9 server-root herdr\nroot/t7 reviewer herdr\n");
+    let gc = cg.join("office.conf");
+    let had = gc.is_file().then(|| t.read(&gc));
+    t.w(&gc, format!("{}approvers={}\n", had.clone().unwrap_or_default(), rl.display()));
+    let ugt = t.read(&ugc);
+    let acts: String = ["root/t9", "root/t8", "root/t7"].iter().map(|a| format!("{}\tact\t\t\t給 {a}\t|{a}\n", now())).collect();
+    t.w(&ugc, format!("{ugt}{acts}"));
+    t.w(&nl, format!("{nlt}root/t7\t{0}\nroot/t8\t{0}\nroot/t9\t{0}\n", now() - 700));
+    let ur = kg(t, &fhg, &cg, &conf, &[], true, &["office", "patrol", "--json"]);
+    let mut wr: Vec<String> = jp(&ur).at("stuck").arr().iter().filter(|s| s.at("why").is_s("unreachable")).map(|s| s.at("text").s().to_string()).collect();
+    wr.sort();
+    t.check(
+        "patrol: root/t9, the approvers' list's server-root: not unreachable; a root cell not on the list, or on it as another role: unreachable (#1028)",
+        wr == ["給 root/t7", "給 root/t8", "給幽靈"],
+        &[&ur],
+    );
+    t.w(&ugc, ugt); // (back as it was)
+    t.w(&nl, &nlt);
+    match had {
+        Some(c) => t.w(&gc, c),
+        None => t.w(&gc, ""),
+    }
     let vg = format!("{}", jp(&kg(t, &fhg, &cg, &conf, &[], true, &["task", "new", "問 t56", "--json"])).at("id").n() as i64);
     kg(t, &fhg, &cg, &conf, &[("KIT_TAB", "t6")], false, &["task", "act", &vg, "等 t56 回", "--wait", "ask:t56"]);
     t.w(&fhgl, "");

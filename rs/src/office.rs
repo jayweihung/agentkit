@@ -1145,14 +1145,17 @@ fn tab_of(sh: &sh::Sh, n: &str) -> B {
 }
 
 /// tab_state of each NAME at once (kit office patrol's actions given to a name no agent answers): "NAME TAB live|shell|gone"
-/// lines; live: its tab runs something not a shell (or hc can't tell), shell: only its shell, gone: hc knows no such tab (3, 4)
+/// lines; live: its tab runs something not a shell (or hc can't tell), shell: only its shell, gone: hc knows no such tab (3, 4);
+/// (#1028) root's cell in root's own core, whole address (root/t9) server-root on the approvers' list: live, jay's hc never sees it
+/// and that machine wakes it; one no longer on the list: gone
 pub fn tab_states(names: &[&str]) -> B {
     let sh = sh::Sh::new(Kit::from_env().conf);
     let ts: Vec<B> = names.iter().map(|n| tab_of(&sh, n)).collect();
     let Some(g) = hc_gets(&sh, &ts) else { return names.iter().flat_map(|n| format!("{n}\tlive\n").into_bytes()).collect() };
     let mut o = B::new();
-    for (n, (c, out)) in names.iter().zip(g) {
+    for ((n, t), (c, out)) in names.iter().zip(&ts).zip(g) {
         let st = match c {
+            Some(3 | 4) if t.starts_with(b"root/") && sh.root_cell(t) => "live",
             Some(0) => {
                 let lv = sh::leaves(&out);
                 // (#509: its program ended, no shell)
