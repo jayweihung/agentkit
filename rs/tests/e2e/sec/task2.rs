@@ -223,6 +223,25 @@ fn sh(t: &mut Ctx, x: &Tk) {
         o.rc == 0 && last == format!("exec --on store --timeout 60 --env KIT_TASKS_HERE=1 --env KIT_TAB=far1/t5 --env KIT_AGENT=dev5 --env KIT_REPO=my-repo -- kit task show {n} --json"),
         &[&o, &last],
     );
+    // (#466) root's cell in root's own core (KIT_TAB=root/t9 from a program here): as it is only when the approvers' list here
+    // names that whole address server-root; another of its cells, a reviewer's, no list: under this machine, as before
+    let oc = t.read(&f.far.join("office.conf"));
+    let rl = f.far.join("roles");
+    t.w(&rl, "root/t9 server-root herdr\nbox/t2 reviewer herdr\n");
+    let says = |t: &mut Ctx, conf: &str, tab: &str| {
+        t.w(&f.far.join("office.conf"), conf);
+        fk(t, &f, &[("KIT_TAB", tab), ("HC_TERMINAL_ID", "")], |t| t.kit_out(&["task", "show", &n, "--json"]));
+        let l = f2l(t).last().cloned().unwrap_or_default();
+        l.split(" --env ").find_map(|x| x.strip_prefix("KIT_TAB=")).unwrap_or("-").to_string()
+    };
+    let listed = format!("{oc}approvers={}\n", rl.display());
+    let got = [says(t, &listed, "root/t9"), says(t, &listed, "root/t8"), says(t, &listed, "box/t2"), says(t, &oc, "root/t9")];
+    t.w(&f.far.join("office.conf"), &oc);
+    t.check(
+        "far task: KIT_TAB=root/t9 goes as it is only when the approvers' list here names root/t9 server-root (#466)",
+        got == ["root/t9", "far1/root/t8", "far1/box/t2", "far1/root/t9"],
+        &[&got.join("\n")],
+    );
     // (#492) a service naming itself with this machine (setup-approved: HC_TERMINAL_ID=home/setup-approved): the machine not twice
     let o = fk(t, &f, &[("HC_TERMINAL_ID", "far1/svc")], |t| t.kit_out(&["task", "show", &n, "--json"]));
     let last = f2l(t).last().cloned().unwrap_or_default();

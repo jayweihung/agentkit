@@ -142,6 +142,9 @@ impl<'a> Run<'a> {
         if let Some(x) = ft.strip_prefix(&bb!(me, "/")[..]) {
             ft = x.to_vec();
         }
+        // (#466) root's cell in root's own core (root/t9), a program here for it with KIT_TAB: said as it is, only the address the
+        // approvers' list here names server-root. The cards' machine takes it only with relay.<this machine>= listing root
+        let root = ft.contains(&b'/') && self.sh.root_cell(&ft);
         // (#961) nobody's tab, the shells above it looked at too: the owner's window here, said only when desk= here lists this machine
         // (a core that lets listed KIT_* names through only refuses the whole call for one more). Taken as one there only when
         // desk= there lists it too (peer.rs)
@@ -174,7 +177,7 @@ impl<'a> Run<'a> {
                 c.arg("--env").arg(std::ffi::OsStr::from_bytes(&bb!(k, "=", v)));
             }
         };
-        env_arg("KIT_TAB", &if ft.is_empty() { B::new() } else { bb!(me, "/", ft) });
+        env_arg("KIT_TAB", &if ft.is_empty() || root { ft } else { bb!(me, "/", ft) });
         env_arg("KIT_AGENT", &self.hagent);
         env_arg("KIT_DESK", if desk { &b"1"[..] } else { b"" });
         env_arg("KIT_TAB_TASK", &tk);
