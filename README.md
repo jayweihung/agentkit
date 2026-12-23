@@ -1165,6 +1165,7 @@ kit 會記住這次用的核准紀錄和金鑰（0.6.8 起），之後只要給�
     self_update_signers: <allowed_signers 檔>
 
 - 同時有 `approvals:` 時看 `approvals:`（整套都核）。
+- kit 的 clone（`~/src/agentkit`）要先有 `origin`（`git -C ~/src/agentkit remote -v` 看得到；沒有就 `remote add origin <kit 的 repo>`）：核准的那一版從那裡抓，沒有的話 `kit self-update` 會停在「沒有 origin」。要裝哪一版由簽過的核准紀錄決定，不看 origin 上最新的是哪個。
 - `kit add`、`kit rm`、`kit init`、`kit sync` 重寫 `machine.yaml` 時照原值寫回這兩行。有寫、kit 卻讀不出值（縮排、加引號）時，`kit self-update` 不更新，`kit add`、`kit rm` 這些也不改 `machine.yaml`（重寫會弄丟那一行），都是結束碼 1：修好那一行再試。
 - `kit status --json` 在 `approvals` 後面多 `"self_update_approvals"`、`"self_update_signers"`：`machine.yaml` 有其中一行才有，值照寫的（讀不出值是 `null`）。
 - 核准模式下 `kit self-update` 把 kit 的 clone（`~/src/agentkit`）切到核准的那個 commit（detached HEAD）。要退回不核簽章的舊版，兩步：先把 `machine.yaml` 換回沒有這兩行的備份、`git -C ~/src/agentkit checkout master`（回到有 upstream 的分支），再用那個 clone 的 `unix/install.sh --rev <舊版>`。只做第二步的話，舊版 kit 不認得這兩行，clone 又停在 detached HEAD 沒有 upstream，之後的 `kit self-update` 會一直停在那一版。
