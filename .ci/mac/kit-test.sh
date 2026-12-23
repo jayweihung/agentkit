@@ -1,0 +1,44 @@
+#!/bin/bash
+# kit's sections that test what changed since the last release (CI_PUSHED, home's), on macOS: BSD date, sed and ps, and
+# kit-rs's code that only macOS runs. As the CI's own account, in its sandbox. 0 passed, 10 not run (said why), else red.
+# What every section uses changed (most of rs/): the whole suite, once a day only, unless unix/ or a line of rs/src that
+# names macOS changed; Linux runs all of it each time. /bin/bash 3.2
+set -uo pipefail
+cd "$(dirname "$0")/../.." || exit 1
+[ -f "$HOME/.cargo/env" ] && . "$HOME/.cargo/env"
+say() { echo "NOTE: $1"; exit "$2"; }
+SEC=${KIT_MAC_SEC:-240} b=${CI_PUSHED:-} day=$HOME/.cache/kit-e2e-day K=$PWD/rs/target/release/kit-rs
+# left to Linux: rs-win (made-up pastes, nothing in it is the Mac's), and what the sandbox can't run: ps is setuid, which it
+# refuses (who is above a process), and a fake server on a port of its own is not among the step's ports
+NOT=" rs-win claude-task context list-json mcp mech note open plugins push relaunch review rs-notab signed task2 transcript versions "
+# a Mac that is someone's own (CI falls back to one when its Mac can't be reached): not run there. $USER: id can't look a
+# name up in the step's sandbox
+case ${USER:-} in qtrel | qtci) ;; *) say "CI 的 Mac 連不上，這次不在別台跑" 10 ;; esac
+t0=$(date +%s)
+# each step starts with an empty CI_OUT: kit-rs.sh first, so the release still finds its kit-rs there (built already: a copy)
+/bin/bash .ci/mac/kit-rs.sh || exit 1
+[ -n "$b" ] && [ "$b" != "$CI_SHA" ] && git merge-base --is-ancestor "$b" HEAD 2>/dev/null || say "找不到上次出版的 commit 可以比，這次沒跑" 10
+L=$(mktemp -d) || exit 1; trap 'rm -rf "$L"' EXIT
+# the system's tools, bash (Homebrew's, if it is there), python3 and cargo: not the Mac's real claude, codex or omp
+mkdir "$L/bin"; for x in bash python3 cargo rustc; do p=$(PATH="/opt/homebrew/bin:$HOME/.cargo/bin:$PATH" command -v $x) && ln -s "$p" "$L/bin/$x"; done
+E=("HOME=$HOME" "USER=$USER" LANG=en_US.UTF-8 "TMPDIR=$L" "PATH=$L/bin:/usr/bin:/bin:/usr/sbin:/sbin" "KIT_RS=$K" "KIT_COMMIT=$CI_SHA" KIT_TEST_ITEMS=1
+  "CARGO_TARGET_DIR=$HOME/.cache/kit-e2e" CARGO_INCREMENTAL=1 CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 CARGO_PROFILE_RELEASE_OPT_LEVEL=0)
+runner() { env -i "${E[@]}" nice -n 10 cargo test --manifest-path rs/Cargo.toml --release --locked --offline --test e2e --no-run -q -j 4 "$@"; }
+runner || say "測試的 runner 在 Mac 編不成" 1
+R=$(runner --message-format=json | sed -n '/"name":"e2e"/s/.*"executable":"\([^"]*\)".*/\1/p' | tail -n 1)
+[ -x "$R" ] || say "找不到測試的 runner" 1
+s=$(env -i "${E[@]}" "$R" --changed "$b" --list 2> "$L/why") || { cat "$L/why"; say "挑不出要跑的段：$(tail -n 1 "$L/why")" 1; }
+m=$(echo $s | wc -w); s=$(for x in $s; do [ "${NOT#* $x }" != "$NOT" ] || echo "$x"; done); n=$(echo $s | wc -w | tr -d ' ')
+m=$((m - n)) built=$(( $(date +%s) - t0 )); [ $m = 0 ] && m= || m="；另外 $m 段留給 Linux（CI 帳號的沙箱裡跑不了）"
+[ "$n" != 0 ] || say "跟 ${b:0:7} 比，沒有要在 Mac 跑的段$m" 0
+all=; if grep -q '^every section: ' "$L/why"; then all=1
+  if [ "$(cat "$day" 2>/dev/null)" = "$(date +%F)" ] && [ -z "$(git diff --name-only "$b" HEAD -- unix)" ] && ! git diff -U0 "$b" HEAD -- rs/src | grep '^[-+]' | grep -qiE 'macos|darwin'; then
+    say "改到每一段都用的，今天在 Mac 跑過整份了，這次留給 Linux（改到 macOS 專用的才再跑）" 10; fi
+fi
+# in a session of their own (no terminal to write to), stopped after SEC seconds or when this is
+perl -MPOSIX=setsid -e 'my $t = shift; my $p = fork; if (!$p) { setsid(); exec @ARGV; exit 127 } my $k = sub { kill "TERM", -$p; sleep 2; kill "KILL", -$p; exit shift }; $SIG{ALRM} = sub { $k->(124) }; $SIG{$_} = sub { $k->(143) } for qw(HUP INT TERM); alarm $t; waitpid $p, 0; exit($? & 127 ? 1 : $? >> 8)' \
+  "$SEC" env -i "${E[@]}" nice -n 10 "$R" -j 4 $s > "$L/log" 2>&1; rc=$?; cat "$L/log"
+f=$(sed -n 's/^FAIL: \[\([a-z0-9-]*\)\].*/\1/p' "$L/log" | sort -u | paste -sd' ' -)
+if [ $rc = 124 ]; then [ -z "$f" ] || say "Mac 上紅了：${f}（超過 $SEC 秒，其他的沒跑完）" 1; say "$n 段跑了 $SEC 秒還沒完，停掉，沒跑完的由 Linux 測；跑完的都過" 10; fi
+[ $rc != 0 ] || [ -z "$all" ] || date +%F > "$day"
+say "$n 段、$(sed -nE 's/^kit: ([0-9]+) passed, ([0-9]+) failed.*/\1 個過、\2 個沒過/p' "$L/log" | tail -n 1)${f:+（${f}）}；編 $built 秒，共 $(( $(date +%s) - t0 )) 秒$m" $rc
