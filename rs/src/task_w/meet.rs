@@ -245,6 +245,7 @@ impl<'a> Run<'a> {
             };
             self.add(b"meetend", &tx, &n(k), None, b"")?;
             self.meet_unqueue(k);
+            self.far_named(&tx);
             if self.meet_topic(k).as_deref() == Some("分工".as_bytes()) {
                 let ch = self.chan();
                 let tn = self.tn.clone();

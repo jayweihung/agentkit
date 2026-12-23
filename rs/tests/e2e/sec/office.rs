@@ -1649,6 +1649,21 @@ fn unix(t: &mut Ctx) {
         !t.read(&rrc.join("notes/tasks/1.tsv")).contains("做成機制") && acts == "做成機制：setup 588 照新底重出：線上 app-ci 換過了\t|t56k",
         &[&r3, &t.read(&rrc.join("notes/tasks/2.tsv"))],
     );
+    // (#1046; #1041 got 做成機制 for each) a review of another PR or commit each time is not the same thing done again
+    let ro = tt.join("repeat4");
+    let (row, roc) = (ro.join("w"), ro.join("conf"));
+    mkd(&row);
+    let mut s = format!("{n}\tnew\t\t\t審稿\tkit\n{n}\ttake\tdev\tt7\t\t\n");
+    for (i, pr, sha) in [(7200, 313, "677f963f14a70d56"), (3600, 314, "4178b20f7ec65f60"), (0, 317, "1998c5a244716b45")] {
+        s += &format!("{0}\tact\tdev\tt7\t送審 PR {pr}：審過就收，合併由程式做\t|dev\n{0}\treply\t\tt56k\t內容看過 {sha}\t\n", n - i);
+    }
+    t.w(&roc.join("notes/tasks/1.tsv"), &s);
+    let r4 = ok(t, At { cwd: &row, conf: &roc }, &["office", "patrol"]);
+    t.check(
+        "office patrol (#1046): three PRs sent for review, three commits read, an hour apart: no 做成機制",
+        !r4.has("同一件事做了") && !t.read(&roc.join("notes/tasks/1.tsv")).contains("做成機制"),
+        &[&r4],
+    );
     // patrol: 3 cards of one channel stuck 4 hours or more (not yours to decide): one card for the supervisor to find the root cause, once (jay 12/8)
     let rca = tt.join("rca");
     let (aw, ac) = (rca.join("w"), rca.join("conf"));

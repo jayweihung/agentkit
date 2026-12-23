@@ -221,6 +221,14 @@ fn nz(s: &[u8]) -> B {
     o
 }
 
+/// (#1046, #1041) a review asked or given of one commit or PR (「送審 PR 313：…」, 「內容看過 c3319fd…」): the next one's words are
+/// the same without its number, but it is another piece of work, not the same thing done again
+fn one_review(s: &[u8]) -> bool {
+    let h = &s[..s.len().min(60)];
+    let has = |w: &str| h.windows(w.len()).any(|x| x == w.as_bytes());
+    let sha = s.split(|c| !c.is_ascii_alphanumeric()).any(|w| (7..=40).contains(&w.len()) && w.iter().all(u8::is_ascii_hexdigit) && w.iter().any(u8::is_ascii_digit));
+    ["審", "看過", "給過"].iter().any(|w| has(w)) && (sha || has("PR ") || has("PR#"))
+}
 /// TASK_AWK's ct (as office_cut): its first 80 bytes, a character not cut in two.
 fn ct(s: &[u8]) -> &[u8] {
     if s.len() <= 80 {
@@ -1913,7 +1921,7 @@ impl Card {
                 continue;
             }
             let x = nz(&l.x);
-            if x.len() < 7 {
+            if x.len() < 7 || (nb && one_review(&l.x)) {
                 continue;
             }
             if nb {

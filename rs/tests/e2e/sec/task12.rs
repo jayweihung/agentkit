@@ -1367,5 +1367,43 @@ pub fn run(t: &mut Ctx) {
     t.w(&cf9, format!("{}channel.top.agents=t44,t45\nchannel.top.lead=t44\nchannel.c30.parent=top\n", std::fs::read_to_string(&cf9).unwrap_or_default()));
     let (p1, p2) = (kt(t, "t44", &["task", "act", "4", "上層負責人接", "--agent", "t44"]), kt(t, "t45", &["task", "act", "4", "上層成員接", "--agent", "t45"]));
     t.check("#575: a sub-channel's card: its parent's lead gives itself an action, not told; the parent's other members are", p1.rc == 0 && !p1.has("你不在") && p2.has("你不在 #c30"), &[&p1, &p2]);
+    // (#1046) work on a card given to a cell of another product's channel (one with repos): refused with who is in this one, until
+    // --why; then kept on the card and told to the one given it. Not: a channel with no repos, a cell of none, a review asked for,
+    // one with no cell of its own giving it (a script)
+    t.w(&cf9, "machine=here\nchannel.app.repos=app\nchannel.app.agents=t40,t42\nchannel.look.repos=look\nchannel.look.agents=here/t41\nchannel.guard.agents=t43\n");
+    kt(t, "t40", &["task", "new", "手機看盤", "--channel", "app"]);
+    let card = |t: &Ctx| t.read(&c9.join("notes/tasks/5.tsv"));
+    let b1 = kt(t, "t40", &["task", "act", "5", "手機畫面", "--agent", "t41"]);
+    let kept = card(t).contains("手機畫面");
+    sends9(t);
+    let b2 = kt(t, "t40", &["task", "act", "5", "手機畫面", "--agent", "t41", "--why", "只有它有這個鍵盤"]);
+    let sb = sends9(t);
+    t.check(
+        "#1046: another product's cell given work: refused, says whose it is and who is in this channel, nothing kept; with --why: kept, the reason on the card and in what the cell is told",
+        b1.rc != 0 && b1.has("t41 是 #look 的格，不在 #app") && b1.has("t40,t42") && b1.has("--why") && !kept
+            && b2.rc == 0 && card(t).contains("給了別的頻道的格 t41，因為：只有它有這個鍵盤") && to9(&sb, "t41") && sb.contains("你不在 #app，它的格是 t40,t42；找你是因為：只有它有這個鍵盤"),
+        &[&b1, &b2, &sb],
+    );
+    let (b3, b4, b5, b6) = (
+        kt(t, "t40", &["task", "act", "5", "看權限", "--agent", "t43"]),
+        kt(t, "t40", &["task", "act", "5", "文件", "--agent", "t44"]),
+        kt(t, "t40", &["task", "act", "5", "審畫面好不好讀", "--agent", "t41"]),
+        kt(t, "t40", &["task", "act", "5", "電腦版", "--agent", "t42"]),
+    );
+    let b7 = kt(t, "t40", &["task", "act", "5", "5", "--agent", "t41"]);
+    let b8 = kt(t, "t41", &["task", "act", "5", "順手再做一頁", "--agent", "t41"]);
+    t.check(
+        "#1046: a cell of a channel with no repos, of none, a review asked for, a member: as before; an action moved to the other product's cell: refused too; that cell giving itself more there, though given some once: told",
+        b3.rc == 0 && b4.rc == 0 && b5.rc == 0 && b6.rc == 0 && ![&b3, &b4, &b5, &b6].iter().any(|o| o.has("不在 #app")) && b7.rc != 0 && b7.has("不在 #app") && b8.rc == 0 && b8.has("你不在 #app"),
+        &[&b3, &b4, &b5, &b6, &b7, &b8],
+    );
+    kt(t, "t40", &["task", "meet", "5", "--with", "t42", "分工"]);
+    let b9 = kt(t, "t40", &["task", "meet", "5", "--close", "電腦版 t42，手機由 t41"]);
+    t.check("#1046: a meeting's words give work to another product's cell: said to who closed it, the member not named", b9.rc == 0 && b9.has("結論裡的 t41 是 #look 的格") && !b9.has("結論裡的 t42"), &[&b9]);
+    let (c1, c2) = (
+        kt(t, "t40", &["task", "act", "5", "每天看畫面", "--every", "7d", "--agent", "t41"]),
+        kt(t, "t40", &["task", "act", "5", "每天看畫面", "--every", "7d", "--agent", "t41", "--why", "只有它看得出來"]),
+    );
+    t.check("#1046: a repeating one: refused the same, and with --why the reason is on the card", c1.rc != 0 && c1.has("不在 #app") && c2.rc == 0 && card(t).contains("給了別的頻道的格 t41，因為：只有它看得出來"), &[&c1, &c2]);
     back(t, &x);
 }

@@ -2172,9 +2172,11 @@ impl<'a> Run<'a> {
         let inn = |ags: &[u8]| ags.split(|&c| c == b',').any(|x| mine(x.trim_ascii()));
         // someone else already gave it an action on this card: it was asked in (how infra and security come to a card); no list of who may
         let isme = |x: &[u8]| mine(x) || (!self.hagent.is_empty() && x == self.hagent.as_slice());
+        // (#1046) not when it is another product's cell: work given once made each later one its own (herdr-design, #1032)
+        let far = self.other_product(me).is_some();
         for l in lines(&self.data()) {
             let (f, ok) = fields(l);
-            if !ok || isme(f[2]) || isme(f[3]) {
+            if far || !ok || isme(f[2]) || isme(f[3]) {
                 continue;
             }
             let e = fd(&f, 5);
@@ -2199,6 +2201,65 @@ impl<'a> Run<'a> {
             }
         }
         self.warn(bb!("提醒：任務 #", self.tn, " 是 #", ch, " 的事，你不在 #", ch, "（成員 ", ags, "），該由那個頻道的格做；真的要你接，先在卡上講定（kit task say ", self.tn, "），還是記下了"));
+    }
+    /// (#1046) TO (a tab, or a role's name) works for another product than this card's: (its channel, this card's members). It is in
+    /// a channel with repos of its own (channel.X.repos), not in this card's channel, nor its parent or a sub-channel. None for
+    /// those any channel asks in: who may approve or holds root (the approvers' list), a cell of a channel with no repos
+    /// (security, infra), one of no channel; and for a card whose channel lists no members
+    fn other_product(&self, to: &[u8]) -> Option<(B, B)> {
+        if to.is_empty() || self.sh.approver_any(to) || self.sh.root_cell(to) {
+            return None;
+        }
+        let tab = self.sh.addr_here(&self.atab(to).unwrap_or_else(|| to.to_vec()));
+        if self.sh.approver_any(&tab) || self.sh.root_cell(&tab) {
+            return None;
+        }
+        let inn = |ags: &[u8]| ags.split(|&c| c == b',').map(|x| x.trim_ascii()).any(|x| !x.is_empty() && (x == to || self.sh.addr_here(x) == tab));
+        let (ch, cc) = (self.chan(), self.chan_conf());
+        let ags = cc.iter().find(|c| c.0 == ch).map(|c| c.2.clone()).filter(|a| !a.trim_ascii().is_empty())?;
+        let up = crate::office::chan_parents(&crate::Kit { conf: self.sh.conf.clone(), now: 0.0 });
+        let near = |x: &B| *x == ch || up.get(&ch) == Some(x) || up.get(x) == Some(&ch);
+        if cc.iter().any(|c| near(&c.0) && inn(&c.2)) {
+            return None;
+        }
+        cc.into_iter().find(|c| !c.1.trim_ascii().is_empty() && inn(&c.2)).map(|c| (c.0, ags))
+    }
+    /// (#1046, jay 12/24: one product's phone screen went to another product's cell, and no one said so) a cell giving another product's
+    /// cell work on this card says why (--why), or it is refused; what the one given it is told, after the action's words. A
+    /// script or the owner (no cell of its own): given, and told. A review asked for: neither
+    fn far_or_die(&self, to: &[u8], tx: &[u8]) -> R<B> {
+        if as_bash() || to.is_empty() || review_ask(tx) || self.mine_to(to) {
+            return Ok(B::new());
+        }
+        let Some((of, ags)) = self.other_product(to) else { return Ok(B::new()) };
+        let ch = self.chan();
+        if blank(&self.wy) && !self.htab.is_empty() {
+            return die("usage", bb!(to, " 是 #", of, " 的格，不在 #", ch, "：這件是 #", ch, " 的事，先給它的格（", ags, "）。真的要 ", to, " 做，加 --why \"為什麼找它\"；還沒記"));
+        }
+        let why = if blank(&self.wy) { B::new() } else { bb!("；找你是因為：", self.wy) };
+        Ok(bb!("（你不在 #", ch, "，它的格是 ", ags, why, "。覺得不該你做就在卡上說、退回去）"))
+    }
+    /// what far_or_die let through, kept on the card: whose cell it is and why
+    fn far_note(&mut self, what: &[u8], to: &[u8], far: &[u8]) -> R<()> {
+        if far.is_empty() {
+            return Ok(());
+        }
+        let w = if blank(&self.wy) { "沒寫為什麼".as_bytes().to_vec() } else { bb!("因為：", self.wy) };
+        self.notice(&bb!(what, " 給了別的頻道的格 ", to, "，", w), b"")
+    }
+    /// (#1046) a meeting's words name cells of another product: said to who concluded it (「手機由 t8」 on #1032)
+    fn far_named(&self, tx: &[u8]) {
+        let mut seen: Vec<B> = Vec::new();
+        for w in tx.split(|c| !(c.is_ascii_alphanumeric() || matches!(c, b'/' | b'-' | b'_'))) {
+            let t = last_part(w);
+            if t.len() < 2 || t[0] != b't' || !t[1].is_ascii_digit() || seen.iter().any(|x| x == w) {
+                continue;
+            }
+            seen.push(w.to_vec());
+            if let Some((of, ags)) = self.other_product(w) {
+                self.warn(bb!("提醒：結論裡的 ", w, " 是 #", of, " 的格，不在 #", self.chan(), "（成員 ", ags, "）：這個頻道的事先給它的格；真的要它做，派給它時加 --why"));
+            }
+        }
     }
     /// task_owner AGENT : an action given to the owner is refused (#152 action 63: never woken)
     fn owner_or_die(&self, x: &[u8]) -> R<()> {
@@ -3034,7 +3095,8 @@ impl<'a> Run<'a> {
                 put(true, "kit：這格的 Claude 帳號快用完了。如果是因為額度才延，不用延：kit 會自己換到有額度的那份、接回原本的對話；都滿了就等重置，有額度時會通知你接著做\n".as_bytes());
             }
         }
-        if !self.wy.is_empty() && !(np == 3 && (p3 == b"drop" || (su == b"every" && p3 == b"stop"))) {
+        // (#1046) also with --agent: why it goes to a cell of another channel (far_or_die)
+        if !self.wy.is_empty() && !(np == 3 && (p3 == b"drop" || (su == b"every" && p3 == b"stop"))) && !(su == b"act" && !self.to.is_empty() && self.ntx.is_empty()) {
             return usage();
         }
         if !self.shots.is_empty() && su != b"say" && !(su == b"act" && np == 3 && p3 == b"done") {
@@ -4517,14 +4579,16 @@ impl<'a> Run<'a> {
                 self.root_or_die(&to, &tx)?;
             }
             self.boss_hop_or_die(&to, &tx)?;
+            let far = if moved_on { B::new() } else { self.far_or_die(&to, &tx)? };
             self.claude_or_die(&to)?;
             self.unqueue(&[bb!("task:", self.tn, ":act:", n(k))]);
             self.add(b"give", &tx, &bb!(n(k), "|", to), None, b"")?;
+            self.far_note(&bb!("行動 #", n(k)), &to, &far)?;
             self.claude_set(&bb!("#", n(k)), &to)?;
             self.load_warn(&to);
             let ch = self.chan();
             let tag = self.tag(&ch);
-            self.wake1(&to, b"", &bb!("行動 #", n(k), " 改給 ", to), &bb!(tag, " 行動 #", n(k), " 改給你了：", tx), &bb!("task:", self.tn, ":act:", n(k)))?;
+            self.wake1(&to, b"", &bb!("行動 #", n(k), " 改給 ", to), &bb!(tag, " 行動 #", n(k), " 改給你了：", tx, far), &bb!("task:", self.tn, ":act:", n(k)))?;
             if self.json {
                 self.out_json(bb!("{\"id\": ", self.tn, ", \"k\": ", n(k), ", \"agent\": ", json_s(&to), ", \"sent\": ", if self.wok { "true" } else { "false" }, "}"));
             } else {
@@ -4720,6 +4784,7 @@ impl<'a> Run<'a> {
             return die("usage", bb!("行動的內容只有數字（", tx, "）：任務 #", self.tn, " 沒有行動 #", tx, "；要開新行動，寫要做什麼"));
         }
         let to = self.to.clone();
+        let mut far = B::new();
         if !to.is_empty() {
             self.owner_or_die(&to)?;
             self.boss_hop_or_die(&to, &tx)?;
@@ -4727,6 +4792,7 @@ impl<'a> Run<'a> {
             self.reach_or_die(&to, false)?;
             self.shell_or_die(&to)?;
             self.root_or_die(&to, &tx)?;
+            far = self.far_or_die(&to, &tx)?;
         }
         self.claude_or_die(if !to.is_empty() { &to } else if !self.hagent.is_empty() { &self.hagent } else { &self.htab })?;
         if !as_bash() && !to.is_empty() && !review_ask(&tx) {
@@ -4794,6 +4860,7 @@ impl<'a> Run<'a> {
         }
         let nk = self.add_act(&tx, &bb!(ks, "|", to))? - 1;
         self.nact = nk + 1;
+        self.far_note(&bb!("行動 #", n(nk + 1)), &to, &far)?;
         for (a, z) in late {
             self.warn(bb!(a, n(nk + 1), z));
         }
@@ -4869,7 +4936,7 @@ impl<'a> Run<'a> {
         let mut tell = B::new();
         if !as_bash() && !to.is_empty() && !self.told && self.wt.is_empty() && !cell_same(&to, &self.htab) && to != self.hagent && k.iter().all(|v| self.act_done(*v)) {
             let ch = self.chan();
-            self.wake1(&to, b"", b"", &bb!(self.tag(&ch), " 行動 #", n(nk + 1), " 派給你了：", tx), &bb!("task:", self.tn, ":act:", n(nk + 1)))?;
+            self.wake1(&to, b"", b"", &bb!(self.tag(&ch), " 行動 #", n(nk + 1), " 派給你了：", tx, far), &bb!("task:", self.tn, ":act:", n(nk + 1)))?;
             tell = if self.wok { bb!("（送給 ", self.wtab, "）") } else { "（沒送到）".into() };
         }
         if self.json {
