@@ -569,6 +569,7 @@ fn accept(r: &mut Run, id: &[u8]) -> R<()> {
     }
     let (ch, tk) = r.tabs();
     let (mut m, mut c, mut w) = (B::new(), 0, Vec::<(B, B)>::new());
+    let mut fix: Option<(B, B)> = None;
     if !x.is_empty() {
         let mut ti = B::new();
         for f in card_lines(&d) {
@@ -609,6 +610,27 @@ fn accept(r: &mut Run, id: &[u8]) -> R<()> {
             w.push((ow.clone(), bb!("#", k, "→#", n(c))));
         }
         r.notice(&bb!("從 #", o, " 搬過來：站長驗收通過 ", id, "，那張收了"), b"")?;
+        // (#1061) one another product's cell has: its reason comes along (far_note's words on the old card); one with none stays
+        // its own, and a cell of this channel gets an action to give it to theirs
+        let (mut out, mut to) = (Vec::<B>::new(), B::new());
+        for (i, y) in x.iter().enumerate() {
+            let Some((of, ags)) = r.other_product(&y[7]) else { continue };
+            let nk = n(i + 1);
+            let had = bb!("行動 #", y[0], " 給了別的頻道的格 ", y[7], "，因為：");
+            if let Some(w) = card_lines(&d).filter(|f| f[1] == b"notice").filter_map(|f| f[4].strip_prefix(&had[..])).last() {
+                r.notice(&bb!("行動 #", nk, " 給了別的頻道的格 ", y[7], "，因為：", w), b"")?;
+                continue;
+            }
+            out.push(bb!("#", nk, "（", y[7], "，#", of, " 的格）"));
+            // one that was on the old card, else the channel's first
+            let a: Vec<&[u8]> = ags.split(|&c| c == b',').map(|x| x.trim_ascii()).filter(|x| !x.is_empty()).collect();
+            to = a.iter().find(|x| tk.iter().any(|(t, _)| t == *x)).or(a.first()).map(|x| x.to_vec()).unwrap_or_default();
+        }
+        if !out.is_empty() {
+            let tx = bb!("改派給 #", ch, " 的格：行動 ", out.join("、".as_bytes()), " 搬過來時還在別的頻道的格手上，沒寫為什麼；真的要它做：--agent 還是它，加 --why");
+            r.add(b"act", &tx, &bb!("|", to), Some((b"kit", b"")), b"")?;
+            fix = Some((to, bb!("行動 #", n(c + 1), " 派給你了：", tx)));
+        }
     }
     r.tn = o.clone();
     r.tf = of;
@@ -654,6 +676,12 @@ fn accept(r: &mut Run, id: &[u8]) -> R<()> {
         let chs = if ch.is_empty() { B::new() } else { bb!(ch, " #") };
         if r.sh.hc_path().is_some() {
             r.sh.tell_tier("now", &t, &bb!("[#", chs, m, "] 站長驗收通過 #", o, "，那張收了；你還沒做完的行動搬到 #", m, "（", pl.join("、".as_bytes()), "），之後用 kit task act ", m, " <新編號> …"), Some(&bb!("task:", m, ":moved")), None);
+        }
+    }
+    if let Some((to, tx)) = fix {
+        let t = if to.contains(&b'/') { Some(to) } else { r.atab(&to) };
+        if let Some(t) = t.filter(|t| *t != r.htab && r.sh.hc_path().is_some()) {
+            r.sh.tell_tier("now", &t, &bb!("[#", ch, " #", m, "] ", tx), Some(&bb!("task:", m, ":act:", n(c + 1))), None);
         }
     }
     Ok(())

@@ -868,7 +868,7 @@ fn pend_far_ps(sh: &Sh, sub: &[u8], args: &[B]) -> Option<i32> {
         let mut i = 0;
         while i < args.len() {
             let a = args[i].as_slice();
-            if matches!(a, b"--pid" | b"--in" | b"--id" | b"--task" | b"--choice" | b"--say" | b"--default" | b"--after" | b"--page" | b"--step" | b"--copy" | b"--note" | b"--open" | b"--check" | b"--check-what" | b"--by-hand" | b"--then" | b"--no-task") {
+            if matches!(a, b"--pid" | b"--in" | b"--id" | b"--task" | b"--choice" | b"--say" | b"--default" | b"--after" | b"--page" | b"--step" | b"--copy" | b"--note" | b"--open" | b"--check" | b"--check-what" | b"--by-hand" | b"--then" | b"--no-task" | b"--why") {
                 let mut v = args.get(i + 1)?.clone();
                 i += 2;
                 if a == b"--pid" {
@@ -1062,7 +1062,7 @@ impl<'a> Run<'a> {
         Ok(q)
     }
     fn pending_add(&mut self, a: &[B]) -> R<()> {
-        const USE: &str = "用法：kit pending add \"在等你什麼\" [--id 名字] [--pid 程式編號 | --keep] [--choice 選項]... [--task 編號 | --no-task 為什麼] [--sign | --fyi] [--say \"你要打的那一句\" [--in 格子]] [--blocking] [--by-hand 為什麼] [--then \"按了之後會怎樣\"] [--replaces 舊題名] [--default 選項 [--after 24h]] [--page 說明頁]... | kit pending add --root <腳本> --review <審查紀錄> --machine <hostname -s> [--id 名字] [--task 編號]（Mac：rootd 用 root 跑，站長手機按指紋）";
+        const USE: &str = "用法：kit pending add \"在等你什麼\" [--id 名字] [--pid 程式編號 | --keep] [--choice 選項]... [--task 編號 [--why \"為什麼是你掛\"] | --no-task 為什麼] [--sign | --fyi] [--say \"你要打的那一句\" [--in 格子]] [--blocking] [--by-hand 為什麼] [--then \"按了之後會怎樣\"] [--replaces 舊題名] [--default 選項 [--after 24h]] [--page 說明頁]... | kit pending add --root <腳本> --review <審查紀錄> --machine <hostname -s> [--id 名字] [--task 編號]（Mac：rootd 用 root 跑，站長手機按指紋）";
         let usage = || die::<()>("usage", USE.into());
         let tl = |c: &'static str, m: &str| die::<()>(c, m.as_bytes().to_vec());
         let (mut id, mut pid, mut tk, mut rpl, mut text, mut ch) = (B::new(), B::new(), B::new(), B::new(), B::new(), Vec::<B>::new());
@@ -1083,7 +1083,7 @@ impl<'a> Run<'a> {
             let v = a.get(i + 1);
             let need = matches!(
                 f,
-                b"--id" | b"--pid" | b"--task" | b"--replaces" | b"--by-hand" | b"--no-task" | b"--page" | b"--then" | b"--default" | b"--after" | b"--say" | b"--in" | b"--step" | b"--copy" | b"--note" | b"--open" | b"--check" | b"--check-what" | b"--choice" | b"--how" | b"--root" | b"--review" | b"--machine"
+                b"--id" | b"--pid" | b"--task" | b"--replaces" | b"--by-hand" | b"--no-task" | b"--page" | b"--then" | b"--default" | b"--after" | b"--say" | b"--in" | b"--step" | b"--copy" | b"--note" | b"--open" | b"--check" | b"--check-what" | b"--choice" | b"--how" | b"--root" | b"--review" | b"--machine" | b"--why"
             );
             if need && v.is_none() {
                 return usage();
@@ -1104,7 +1104,7 @@ impl<'a> Run<'a> {
                     i += 1;
                     continue;
                 }
-                b"--by-hand" | b"--no-task" | b"--then" | b"--default" | b"--say" => {
+                b"--by-hand" | b"--no-task" | b"--then" | b"--default" | b"--say" | b"--why" => {
                     let c = norm(v);
                     if c.is_empty() {
                         return usage();
@@ -1124,6 +1124,12 @@ impl<'a> Run<'a> {
                             th = c
                         }
                         b"--default" => df = c,
+                        b"--why" => {
+                            if c.len() > PEND_MAX {
+                                return tl("too-long", "--why 太長（最多 300 bytes）");
+                            }
+                            self.wy = c
+                        }
                         _ => sy = c,
                     }
                 }
@@ -1465,6 +1471,16 @@ impl<'a> Run<'a> {
         if nt.is_empty() && (!env("HC_TERMINAL_ID").is_empty() || far_tab(&env("KIT_TAB"))) && tn.is_empty() {
             return tl("usage", "要站長決定的題要寫是哪張卡：加 --task <卡號>（這個決定屬於哪張卡）；真的沒有卡（例如整台機器的事），加 --no-task \"為什麼\"");
         }
+        // (#1061) a card of another product: its own cells ask there, unless this one is on it
+        let mut why = B::new();
+        if !tn.is_empty() {
+            let tf = (std::mem::replace(&mut self.tn, tn.clone()), std::mem::replace(&mut self.tf, self.td.join(format!("{}.tsv", s(&tn)))));
+            let far = if self.at_card() { Ok(B::new()) } else { self.me_far("題沒掛") };
+            (self.tn, self.tf) = tf;
+            if !far?.is_empty() {
+                why = self.wy.clone();
+            }
+        }
         let _ = std::fs::create_dir_all(&self.pd);
         let w = std::fs::metadata(&self.pd).is_ok_and(|m| m.is_dir()) && crate::pending::writable(&self.pd);
         if !w {
@@ -1590,6 +1606,9 @@ impl<'a> Run<'a> {
             // (#731) its --how kept on the card too (the question goes once answered): show --json's verified.how
             let hw: B = if as_bash() { B::new() } else { how.iter().map(|&c| if c == b'\t' || c == b'\n' || c == b'\r' { b' ' } else { c }).collect() };
             self.add(b"ask", &text, &id, None, &hw)?;
+            if !why.is_empty() {
+                self.notice(&bb!("題目 ", id, " 是別的頻道的格 ", self.htab, " 掛的，因為：", why), b"")?;
+            }
         } else {
             self.tn = B::new();
         }
@@ -2170,24 +2189,10 @@ impl<'a> Run<'a> {
         let ch = self.chan();
         let cc = self.chan_conf();
         let inn = |ags: &[u8]| ags.split(|&c| c == b',').any(|x| mine(x.trim_ascii()));
-        // someone else already gave it an action on this card: it was asked in (how infra and security come to a card); no list of who may
         let isme = |x: &[u8]| mine(x) || (!self.hagent.is_empty() && x == self.hagent.as_slice());
-        // (#1046) not when it is another product's cell: work given once made each later one its own (herdr-design, #1032)
-        let far = self.other_product(me).is_some();
-        for l in lines(&self.data()) {
-            let (f, ok) = fields(l);
-            if far || !ok || isme(f[2]) || isme(f[3]) {
-                continue;
-            }
-            let e = fd(&f, 5);
-            let who = match f[1] {
-                b"act" => after_bar(e),
-                b"give" => e.iter().position(|&c| c == b'|').map_or(&b""[..], |p| &e[p + 1..]),
-                _ => continue,
-            };
-            if isme(who) {
-                return;
-            }
+        // no list of who may; (#1046, #1061) another product's cell: me_far's, each time
+        if self.asked_in() {
+            return;
         }
         let Some((_, _, ags)) = cc.into_iter().find(|c| c.0 == ch) else { return };
         if ags.is_empty() || inn(&ags) {
@@ -2206,7 +2211,7 @@ impl<'a> Run<'a> {
     /// a channel with repos of its own (channel.X.repos), not in this card's channel, nor its parent or a sub-channel. None for
     /// those any channel asks in: who may approve or holds root (the approvers' list), a cell of a channel with no repos
     /// (security, infra), one of no channel; and for a card whose channel lists no members
-    fn other_product(&self, to: &[u8]) -> Option<(B, B)> {
+    pub(crate) fn other_product(&self, to: &[u8]) -> Option<(B, B)> {
         if to.is_empty() || self.sh.approver_any(to) || self.sh.root_cell(to) {
             return None;
         }
@@ -2226,9 +2231,13 @@ impl<'a> Run<'a> {
     }
     /// (#1046, jay 12/24: one product's phone screen went to another product's cell, and no one said so) a cell giving another product's
     /// cell work on this card says why (--why), or it is refused; what the one given it is told, after the action's words. A
-    /// script or the owner (no cell of its own): given, and told. A review asked for: neither
+    /// script or the owner (no cell of its own): given, and told. A review asked for: neither. (#1061) a cell giving itself one: the
+    /// same (me_far)
     fn far_or_die(&self, to: &[u8], tx: &[u8]) -> R<B> {
-        if as_bash() || to.is_empty() || review_ask(tx) || self.mine_to(to) {
+        if self.mine_to(to) {
+            return self.me_far("還沒記");
+        }
+        if as_bash() || to.is_empty() || review_ask(tx) {
             return Ok(B::new());
         }
         let Some((of, ags)) = self.other_product(to) else { return Ok(B::new()) };
@@ -2238,6 +2247,42 @@ impl<'a> Run<'a> {
         }
         let why = if blank(&self.wy) { B::new() } else { bb!("；找你是因為：", self.wy) };
         Ok(bb!("（你不在 #", ch, "，它的格是 ", ags, why, "。覺得不該你做就在卡上說、退回去）"))
+    }
+    /// (#1061: a cell of one product gave itself two actions on another's cards, only reminded) this cell on a card of another
+    /// product: refused with whose card it is (NOT: what was not done), unless --why; what far_note keeps then, else empty. Not
+    /// the boss, nor who has no cell (the owner, a script)
+    fn me_far(&self, not: &str) -> R<B> {
+        if as_bash() || self.htab.is_empty() || self.hagent == self.sh.boss().0 {
+            return Ok(B::new());
+        }
+        let Some((of, ags)) = self.other_product(&self.htab) else { return Ok(B::new()) };
+        // (a channel may list it by its role's name)
+        if ags.split(|&c| c == b',').any(|x| !self.hagent.is_empty() && x.trim_ascii() == self.hagent.as_slice()) {
+            return Ok(B::new());
+        }
+        let ch = self.chan();
+        if blank(&self.wy) {
+            return die("usage", bb!("你是 #", of, " 的格，不在 #", ch, "：#", self.tn, " 是 #", ch, " 的事，交給它的格（", ags, "）。真的要你來，加 --why \"為什麼是你\"；", not));
+        }
+        Ok(ags)
+    }
+    /// someone else gave this cell an action on this card: it was asked in (how infra and security come to a card)
+    fn asked_in(&self) -> bool {
+        let me = &self.htab;
+        let isme = |x: &[u8]| !x.is_empty() && (!me.is_empty() && (x == me.as_slice() || x.ends_with(&bb!("/", me)) || me.ends_with(&bb!("/", x))) || x == self.hagent.as_slice());
+        lines(&self.data()).any(|l| {
+            let (f, ok) = fields(l);
+            let e = fd(&f, 5);
+            ok && !isme(f[2]) && !isme(f[3]) && match f[1] {
+                b"act" => isme(after_bar(e)),
+                b"give" => e.iter().position(|&c| c == b'|').is_some_and(|p| isme(&e[p + 1..])),
+                _ => false,
+            }
+        })
+    }
+    /// this cell took the card, or was asked in
+    fn at_card(&self) -> bool {
+        self.takers().iter().any(|(a, t)| if t.is_empty() { *a == self.hagent } else { cell_same(t, &self.htab) }) || self.asked_in()
     }
     /// what far_or_die let through, kept on the card: whose cell it is and why
     fn far_note(&mut self, what: &[u8], to: &[u8], far: &[u8]) -> R<()> {
@@ -2943,7 +2988,7 @@ impl<'a> Run<'a> {
                         self.pf = arg(&mut it)?;
                         continue;
                     }
-                    (b"act" | b"every", b"--why") => {
+                    (b"act" | b"every" | b"take", b"--why") => {
                         self.wy = arg(&mut it)?;
                         continue;
                     }
@@ -3095,8 +3140,9 @@ impl<'a> Run<'a> {
                 put(true, "kit：這格的 Claude 帳號快用完了。如果是因為額度才延，不用延：kit 會自己換到有額度的那份、接回原本的對話；都滿了就等重置，有額度時會通知你接著做\n".as_bytes());
             }
         }
-        // (#1046) also with --agent: why it goes to a cell of another channel (far_or_die)
-        if !self.wy.is_empty() && !(np == 3 && (p3 == b"drop" || (su == b"every" && p3 == b"stop"))) && !(su == b"act" && !self.to.is_empty() && self.ntx.is_empty()) {
+        // (#1046) also with --agent: why it goes to a cell of another channel (far_or_die); (#1061) a new action of its own, take
+        let new = !digits(&self.p2) || self.dd;
+        if !self.wy.is_empty() && !(np == 3 && (p3 == b"drop" || (su == b"every" && p3 == b"stop"))) && !(su == b"act" && (new || !self.to.is_empty()) && self.ntx.is_empty()) && !(su == b"take" && !self.flag("off")) {
             return usage();
         }
         if !self.shots.is_empty() && su != b"say" && !(su == b"act" && np == 3 && p3 == b"done") {
@@ -4579,7 +4625,7 @@ impl<'a> Run<'a> {
                 self.root_or_die(&to, &tx)?;
             }
             self.boss_hop_or_die(&to, &tx)?;
-            let far = if moved_on { B::new() } else { self.far_or_die(&to, &tx)? };
+            let far = if moved_on && blank(&self.wy) { B::new() } else { self.far_or_die(&to, &tx)? }; // (#1061: --why for the one that has it: kept)
             self.claude_or_die(&to)?;
             self.unqueue(&[bb!("task:", self.tn, ":act:", n(k))]);
             self.add(b"give", &tx, &bb!(n(k), "|", to), None, b"")?;
@@ -4784,7 +4830,7 @@ impl<'a> Run<'a> {
             return die("usage", bb!("行動的內容只有數字（", tx, "）：任務 #", self.tn, " 沒有行動 #", tx, "；要開新行動，寫要做什麼"));
         }
         let to = self.to.clone();
-        let mut far = B::new();
+        let far;
         if !to.is_empty() {
             self.owner_or_die(&to)?;
             self.boss_hop_or_die(&to, &tx)?;
@@ -4793,9 +4839,11 @@ impl<'a> Run<'a> {
             self.shell_or_die(&to)?;
             self.root_or_die(&to, &tx)?;
             far = self.far_or_die(&to, &tx)?;
+        } else {
+            far = self.me_far("還沒記")?; // (#1061) no --agent: its own
         }
         self.claude_or_die(if !to.is_empty() { &to } else if !self.hagent.is_empty() { &self.hagent } else { &self.htab })?;
-        if !as_bash() && !to.is_empty() && !review_ask(&tx) {
+        if !as_bash() && !to.is_empty() && !review_ask(&tx) && far.is_empty() {
             self.other_chan_warn(&to);
         }
         if !as_bash() && !to.is_empty() && review_ask(&tx) {
@@ -4860,7 +4908,8 @@ impl<'a> Run<'a> {
         }
         let nk = self.add_act(&tx, &bb!(ks, "|", to))? - 1;
         self.nact = nk + 1;
-        self.far_note(&bb!("行動 #", n(nk + 1)), &to, &far)?;
+        let who = if to.is_empty() { self.htab.clone() } else { to.clone() };
+        self.far_note(&bb!("行動 #", n(nk + 1)), &who, &far)?;
         for (a, z) in late {
             self.warn(bb!(a, n(nk + 1), z));
         }
@@ -5656,7 +5705,12 @@ impl<'a> Run<'a> {
             }
             self.say(bb!("放下任務 #", tn));
         } else {
+            // (#1061) as an action it gives itself; not one already on the card, or given work there by someone else
+            let far = if self.at_card() { B::new() } else { self.me_far("還沒接")? };
             self.add(b"take", b"", b"", None, b"")?;
+            if !far.is_empty() {
+                self.notice(&bb!("別的頻道的格 ", ht, " 接了這張卡，因為：", self.wy), b"")?;
+            }
             self.take_tab(&ht, &tn);
             self.task_split()?;
             self.say(bb!("接下任務 #", tn, "（這格的 task 是 ", tn, "）"));

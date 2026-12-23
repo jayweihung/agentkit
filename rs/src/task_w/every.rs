@@ -181,7 +181,7 @@ impl Run<'_> {
         if to.is_empty() {
             return die("usage", "定期的行動要給誰：加 --agent <格或角色>".into());
         }
-        let mut far = B::new();
+        let far;
         if !self.to.is_empty() {
             self.owner_or_die(&to)?;
             Self::who_or_die(&to)?;
@@ -189,6 +189,8 @@ impl Run<'_> {
             self.shell_or_die(&to)?;
             self.root_or_die(&to, &tx)?;
             far = self.far_or_die(&to, &tx)?;
+        } else {
+            far = self.me_far("還沒記")?; // (#1061)
         }
         self.add(b"every", &tx, &bb!(sp, "|", to, if self.fresh { "|fresh" } else { "" }), None, b"")?;
         let rs = rules_of(&self.data());
