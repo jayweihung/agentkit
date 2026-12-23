@@ -125,7 +125,12 @@ fn grep_lines(cmd: &[u8], core: &dyn Fn(&[u8]) -> bool) -> bool {
 fn mac_heavy(cmd: &[u8]) -> bool {
     let u = env("KIT_UNAME");
     let mac = if u.is_empty() { std::env::consts::OS == "macos" } else { u == b"Darwin" };
-    mac && heavy_here(cmd)
+    mac && !many_cores() && heavy_here(cmd)
+}
+/// A Mac with 16 cores or more (the Mac Studio: a fan, the agents' own machine) builds several things at once on all of them
+/// (#945 action 373); the lock and the efficiency cores are for the MacBook Air, which overheated.
+fn many_cores() -> bool {
+    std::str::from_utf8(&env("KIT_NCPU")).ok().and_then(|n| n.parse().ok()).unwrap_or_else(|| std::thread::available_parallelism().map_or(1, |n| n.get())) >= 16
 }
 fn heavy_here(cmd: &[u8]) -> bool {
     // (bash -c, bash -lc, zsh -lc, sh -c "…": its string looked at too, one level; t1h's review S3)

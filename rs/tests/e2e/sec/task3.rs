@@ -712,7 +712,9 @@ fn sh(t: &mut Ctx, x: &Tk) {
     // #286: a heavy job on the Mac without the lock and the efficiency cores
     let hv = |t: &mut Ctx, cmd: &str, os: &str| -> Out {
         t.env("KIT_UNAME", os);
+        t.env("KIT_NCPU", "10");
         let o = sc(t, "t51", cmd, false);
+        t.unenv("KIT_NCPU");
         t.unenv("KIT_UNAME");
         o
     };
@@ -730,6 +732,13 @@ fn sh(t: &mut Ctx, x: &Tk) {
         [&h1, &h2, &h3].iter().all(|o| deny(o) && why(o).contains("taskpolicy -b")) && h4.text().is_empty() && h5.text().is_empty() && h6.text().is_empty(),
         &[&h1, &h2, &h3, &h4, &h5, &h6],
     );
+    // #945 action 373: a Mac with 16 cores or more (the Mac Studio) builds without the lock
+    t.env("KIT_UNAME", "Darwin");
+    t.env("KIT_NCPU", "18");
+    let h0 = sc(t, "t51", "cargo build -j 6", false);
+    t.unenv("KIT_NCPU");
+    t.unenv("KIT_UNAME");
+    t.check("task sendcheck --hook on a Mac with 18 cores: cargo build without the lock: nothing (#945)", h0.text().is_empty(), &[&h0]);
     // #152: the three refused by mistake (12/12): a heredoc whose text names the lock, grep for it, ssh to the build machine; then the lock
     // with taskpolicy -b but a second job bare, and the whole suite over ssh on the build machine: a hint, not refused (#314)
     let h7 = hv(t, &format!("cat > /tmp/n.txt <<'EOF'\nkit task act 5 \"{lock} taskpolicy -b cargo build 再推\"\nbash tests/run.sh\nEOF"), "Darwin");
