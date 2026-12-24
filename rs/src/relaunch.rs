@@ -16,7 +16,7 @@
 //! (relaunch.patrol=on: all of them). Windows: the same code (hc, the processes under it from Toolhelp and their
 //! command lines, kit tab resume's PowerShell line).
 use crate::sh::{cat, json_s, leaves, n10, p, s, Sh, B};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::{Duration, Instant};
 
@@ -77,7 +77,7 @@ fn now_path(sh: &Sh, a: &[u8]) -> PathBuf {
 pub(crate) fn asked_now(sh: &Sh, a: &[u8], pid: &[u8]) -> bool {
     !pid.is_empty() && std::fs::read(now_path(sh, a)).is_ok_and(|x| x.trim_ascii() == pid)
 }
-const TUSE: &str = "用法：kit tab relaunch <分頁> [--now]";
+const TUSE: &str = "用法：kit tab relaunch <分頁> [--now [--ask <站長答過的題名>]]";
 /// kit tab relaunch TAB [--now]: TAB (a tab of this machine kit open started) put in relaunch.tsv, its own reason kept when
 /// listed; --now: asked for now (now_path). Who restarts it is as before (this patrol, or the Kit mod in the window)
 pub fn tab_main(a: &[B]) -> i32 {
@@ -85,9 +85,10 @@ pub fn tab_main(a: &[B]) -> i32 {
         crate::sh::put(true, format!("kit: {m}\n").as_bytes());
         1
     };
-    let (t, now) = match a {
-        [t] => (t, false),
-        [t, f] if f == b"--now" => (t, true),
+    let (t, now, ask) = match a {
+        [t] => (t, false, None),
+        [t, f] if f == b"--now" => (t, true, None),
+        [t, f, g, id] if f == b"--now" && g == b"--ask" && !id.is_empty() => (t, true, Some(id)),
         _ => return die(TUSE),
     };
     if let Some(m) = crate::agents::tab_bad(t) {
@@ -101,6 +102,17 @@ pub fn tab_main(a: &[B]) -> i32 {
     let Some(pid) = live_pid(&sh, t) else {
         return die(&format!("{} 的程式不在了，不用重開", s(t)));
     };
+    if let Some(id) = ask {
+        if tool != b"claude" || sh.root_cell(t) {
+            return die("--ask 只給這台 kit open 開的 Claude 格");
+        }
+        let Some(said) = answered(&sh, t, id) else {
+            return die(&format!("一天內沒有站長對 {} 的回答（要 {} 自己掛的題）：先 kit pending add 問他", s(id), s(t)));
+        };
+        if std::fs::create_dir_all(dir(&sh)).and_then(|_| std::fs::write(ask_path(&sh.conf, t), cat(&[format!("{}\t", sh.now()).as_bytes(), &pid, b"\t0\t0\t", id, b"\t", &said, b"\n"]))).is_err() {
+            return die("寫不了 relaunch/ 的記號");
+        }
+    }
     let f = sh.conf.join("relaunch.tsv");
     let old = std::fs::read(&f).unwrap_or_default();
     let had = crate::sync_files::records(&old).into_iter().find_map(|l| {
@@ -115,6 +127,111 @@ pub fn tab_main(a: &[B]) -> i32 {
     patrol(&sh); // (#633) idle (or --now) restarted there and then, not at the next patrol; held: the patrol tries again
     crate::sh::put(false, format!("kit：排了重開 {}{}\n", s(t), if now { "（現在：不等你離開那格、不等子 agent 做完；停在提示上、輸入框有字或有背景 shell 還是不動）" } else { "（閒著才重開）" }).as_bytes());
     0
+}
+
+// ---------- (#1120) a command jay's answer allows: prompts as before for that restart ----------
+/// relaunch/.ask-TAB: when, the program's pid then, when it was last told to go on, how often, the question, his answer
+fn ask_path(conf: &Path, a: &[u8]) -> PathBuf {
+    conf.join("relaunch").join(format!(".ask-{}", s(a)))
+}
+/// how long after it was asked for a start of TAB prompts instead of refusing (seconds)
+const ASK: i64 = 3600;
+/// TAB started now prompts as it did before (kit tab relaunch TAB --now --ask ID within the hour). Not a looser setting: what
+/// asked then asks now, and only jay answers a prompt
+pub(crate) fn ask_on(conf: &Path, a: &[u8]) -> bool {
+    std::fs::read(ask_path(conf, a)).is_ok_and(|d| (0..=ASK).contains(&(crate::Kit::from_env().now as i64 - n10(d.split(|&c| c == b'\t').next().unwrap_or(b"")))))
+}
+/// jay's answer (App or phone, not one a default gave) to question ID that tab A itself asked, within a day
+fn answered(sh: &Sh, a: &[u8], id: &[u8]) -> Option<B> {
+    let d = std::fs::read(sh.conf.join("decisions.log")).ok()?;
+    let r = d.split(|&c| c == b'\n').filter_map(|l| {
+        let f: Vec<&[u8]> = l.split(|&c| c == b'\t').collect();
+        (f.len() > 9 && f[1] == id && f[5] == a && matches!(f[9], b"phone" | b"desktop") && (0..=86400).contains(&(sh.now() - n10(f[0])))).then(|| f[3].to_vec())
+    }).last();
+    r
+}
+/// each tab restarted for --ask: told his answer and to go on, until it does
+fn ask_go(sh: &Sh) {
+    let now = sh.now();
+    for e in std::fs::read_dir(dir(sh)).into_iter().flatten().flatten() {
+        let Some(a) = e.file_name().into_encoded_bytes().strip_prefix(b".ask-").map(<[u8]>::to_vec).filter(|a| crate::agents::tab_bad(a).is_none()) else { continue };
+        let d = std::fs::read(e.path()).unwrap_or_default();
+        let f: Vec<&[u8]> = d.trim_ascii_end().split(|&c| c == b'\t').collect();
+        let gone = || drop(std::fs::remove_file(e.path()));
+        if f.len() != 6 || now - n10(f[0]) > ASK {
+            gone();
+            continue;
+        }
+        let (told, n) = (n10(f[2]), n10(f[3]) + 1);
+        let Some(pid) = live_pid(sh, &a).filter(|p| p != f[1]) else { continue };
+        // (the notice of refused_go: up on the screen now, nothing to tell)
+        if f[5] == b"-" {
+            gone();
+            continue;
+        }
+        if n > 1 && went_on(sh, &a, told) {
+            gone();
+            continue;
+        }
+        if fresh(&lock(sh, &a)) || now - told < TELL_AGAIN || !get(sh, &a).is_some_and(|g| matches!(g.status.as_slice(), b"idle" | b"done")) {
+            continue;
+        }
+        if n > TELLS {
+            office_say(&a, &cat(&[&a, " 照站長答的 ".as_bytes(), f[4], " 重開好了，叫它接著做 3 次都沒動。要到那一格看它停在哪（程式 ".as_bytes(), &pid, "）".as_bytes()]));
+            gone();
+            continue;
+        }
+        let m = cat(&["（kit 自動通知）重開好了，對話還是原本的。站長對 ".as_bytes(), f[4], " 答：「".as_bytes(), f[5], "」。答的是同意才跑那一條，不同意就別做；這次要他同意的指令會照舊在畫面上問，等他按。接著做那件事".as_bytes()]);
+        if sh.tell_send(&a, &m, Some(b"ask"), None) {
+            let _ = std::fs::write(e.path(), cat(&[f[0], b"\t", f[1], format!("\t{now}\t{n}\t").as_bytes(), f[4], b"\t", f[5], b"\n"]));
+        }
+    }
+}
+/// Claude's own words, at the end of the screen, where a turn stopped after 20 refused in a row
+const REFUSED: &str = "actions were refused and no work went ahead in between";
+/// …where auto mode waits for its notice, which is not shown while prompts are refused
+const NOTICE: &str = "denied until permissions.denyInsteadOfPrompting is off";
+/// the words SC ends with (above the input box), if one of the two
+fn refused(sc: &str) -> Option<&'static str> {
+    let r = lines(sc);
+    let e = r.iter().rposition(|l| l.starts_with('❯')).unwrap_or(r.len());
+    let t = r[e.saturating_sub(8)..e].join(" ");
+    [REFUSED, NOTICE].into_iter().find(|w| t.contains(w))
+}
+/// relaunch/.refused-TAB: told already. A Claude that stopped there waits at an empty prompt, no menu up: told once what to do;
+/// for the notice, restarted with prompts, so jay sees it
+fn refused_go(sh: &Sh) {
+    if sh.office_get("claude.prompts") != b"refuse" {
+        return;
+    }
+    for e in std::fs::read_dir(sh.conf.join("tabs")).into_iter().flatten().flatten() {
+        let a = e.file_name().into_encoded_bytes();
+        if a.starts_with(b".") || crate::agents::tab_bad(&a).is_some() || sh.tab_get(&a, b"tool") != b"claude" || sh.root_cell(&a) || fresh(&lock(sh, &a)) || ask_path(&sh.conf, &a).exists() {
+            continue;
+        }
+        let Some(pid) = live_pid(sh, &a) else { continue };
+        if !get(sh, &a).is_some_and(|g| matches!(g.status.as_slice(), b"idle" | b"done" | b"error")) {
+            continue;
+        }
+        let f = dir(sh).join(format!(".refused-{}", s(&a)));
+        let Some(w) = refused(&screen(sh, &a)) else {
+            let _ = std::fs::remove_file(&f);
+            continue;
+        };
+        if f.exists() || std::fs::create_dir_all(dir(sh)).and_then(|_| std::fs::write(&f, b"")).is_err() {
+            continue;
+        }
+        if w == NOTICE {
+            let _ = std::fs::write(ask_path(&sh.conf, &a), cat(&[format!("{}\t", sh.now()).as_bytes(), &pid, "\t0\t0\t自動模式的通知\t-\n".as_bytes()]));
+            crate::addrm::relaunch_put(&sh.conf.join("relaunch.tsv"), &cat(&[&a, "\tclaude\t自動模式的通知要站長按\t".as_bytes(), &pid, b"\n"]));
+            office_say(&a, &cat(&[&a, " 的自動模式有一個通知要站長按，按掉以前它的指令都被擋：kit 會重開它，讓通知跳出來".as_bytes()]));
+            continue;
+        }
+        let m = "（kit 自動通知）你連續很多個動作被擋，Claude 自己停了這一輪。被擋的不要再試、也不要換寫法：要站長同意的用 kit pending add 問他，在卡上記下在等什麼；其他還能做的現在接著做".as_bytes();
+        if !sh.tell_send(&a, m, Some(b"refused"), None) {
+            let _ = std::fs::remove_file(&f);
+        }
+    }
 }
 
 /// what the patrol restarts here: relaunch.patrol (not as bash: KIT_RS_AS_BASH, the gold sections, none). A Mac's default,
@@ -842,6 +959,8 @@ fn patrol_one(sh: &Sh) {
     crate::claude_task::settle(sh);
     task_go(sh);
     put_off(sh);
+    ask_go(sh);
+    refused_go(sh);
     let mut rs = rows(sh);
     if rs.is_empty() {
         return;
@@ -1349,6 +1468,16 @@ pub(crate) fn rows_json(sh: &Sh, rows: &[[B; 4]]) -> B {
 
 #[cfg(test)]
 mod t {
+    #[test]
+    fn refused() {
+        use super::{refused, NOTICE, REFUSED};
+        let end = "\n\n────\n❯ \n────\n  Opus 5.5 · context 17%\n  ⏵⏵ auto mode on (shift+tab to cycle)\n";
+        assert_eq!(refused(&format!("⏺ Bash(x)\n  20 actions were refused and no work went ahead in\n  between, so Claude stopped.{end}")), Some(REFUSED));
+        assert_eq!(refused(&format!("  Calls that need the classifier are denied until\n  permissions.denyInsteadOfPrompting is off and the notice is answered.{end}")), Some(NOTICE));
+        // said long before the end; typed in the box
+        assert_eq!(refused(&format!("  20 actions were refused and no work went ahead in between\n{}{end}", "⏺ 做別的\n".repeat(9))), None);
+        assert_eq!(refused("⏺ 好了\n❯ 20 actions were refused and no work went ahead in between\n"), None);
+    }
     #[test]
     fn screens() {
         use super::{limited, not_waiting, resume_id};

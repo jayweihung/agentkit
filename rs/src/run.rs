@@ -322,6 +322,7 @@ struct L {
     deny: Vec<B>,
     allow: Vec<B>,
     mem: B,
+    refuse: Option<B>, // (#1120) this tab: a call that would ask is refused (denyInsteadOfPrompting)
 }
 fn toml_str(s: &[u8]) -> B {
     let mut o = b"\"".to_vec();
@@ -542,6 +543,9 @@ fn launch_args(tool: &str, out: &[u8], skdir: &[u8], l: &L, conf: &Path, lib: &P
             pr.extend_from_slice(&cat(&[b"- ", n, b": ", &chomp(desc.join(&b'\n')), b" (", &d, b"SKILL.md)\n"]));
         }
     }
+    if let (Some(t), true) = (&l.refuse, l.only.is_empty()) {
+        pr.extend_from_slice(&cat(&["\n## 指令被擋下，說 denyInsteadOfPrompting is on\n那條指令要站長同意：以前會停在畫面上問，現在直接擋掉。不是寫法的問題：不要換寫法、換工具、包成腳本或拆開再試，也不要改允許清單。先做別的；真的非做不可才問：`kit pending add \"要你同意：<做什麼、動到什麼>\" --id <短名字> --task <卡號> --choice 可以 --choice 不要`。他答可以之後跑 `kit tab relaunch ".as_bytes(), t, " --now --ask <短名字>`，你會重開、接回同一段對話，那時再跑那一條，畫面會照舊跳出來讓他按。\n".as_bytes()]));
+    }
     let prf = cat(&[out, b"/prompt.md"]);
     std::fs::write(p(&prf), &pr).ok()?;
     let mut la: Vec<B> = Vec::new();
@@ -610,7 +614,8 @@ fn launch_args(tool: &str, out: &[u8], skdir: &[u8], l: &L, conf: &Path, lib: &P
             let mem = if l.mem.is_empty() { Vec::new() } else { cat(&[b",\"autoMemoryDirectory\":", &crate::claude::json_str(&l.mem)]) };
             // (#601) the login tokens kit keeps: not read by the agent
             let hk = only_hooks(&l.only, l.mcp.iter().map(|(n, _)| n.as_slice()), lib);
-            la.extend([b"--settings".to_vec(), cat(&[b"{\"promptSuggestionEnabled\":false", &mem, &hk, b",\"permissions\":{\"deny\":[\"Read(~/.config/agentkit/secret/**)\"]}}"])]);
+            let dp: &[u8] = if l.refuse.is_some() { b"\"denyInsteadOfPrompting\":true," } else { b"" };
+            la.extend([b"--settings".to_vec(), cat(&[b"{\"promptSuggestionEnabled\":false", &mem, &hk, b",\"permissions\":{", dp, b"\"deny\":[\"Read(~/.config/agentkit/secret/**)\"]}}"])]);
         }
         "codex" => {
             la.extend([b"-c".to_vec(), cat(&[b"developer_instructions=", &arg_toml(&if cfg!(windows) { pr.clone() } else { chomp(pr) })])]);
@@ -1352,6 +1357,11 @@ fn open_tab(k: &crate::Kit, tool: &str, agent: &[u8], id: &[u8], rest: &[B]) -> 
         // stops at "Adding a new directory" for it (win-build 12/18) unless Claude trusts it
         crate::sync_dirs::open_trust(&t);
     }
+    // (#1120) a prompt nobody is there to answer stops the cell: refused instead, the agent goes on and asks with kit pending.
+    // office.conf claude.prompts=refuse only: in Manual mode (kit cannot see the account's default) it would refuse every command.
+    // Prompts as before for an hour after jay's answer (ask_on), and in a mode the caller names
+    let named = rest.iter().any(|a| a.starts_with(b"--permission-mode") || a == b"--dangerously-skip-permissions");
+    l.refuse = (tool == "claude" && !named && sh.office_get("claude.prompts") == b"refuse" && !crate::relaunch::ask_on(conf, id)).then(|| id.to_vec());
     rm_rf(&p(&cat(&[&t, b"/run"])));
     let Some(la) = launch_args(tool, &cat(&[&t, b"/run"]), &cat(&[&t, b"/.claude/skills"]), &l, conf, &lib()) else { return back() };
     // (#601) the tab's own model (kit tab claude --model), before the caller's words

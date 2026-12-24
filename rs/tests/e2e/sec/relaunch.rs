@@ -370,6 +370,80 @@ fn run_unix(t: &mut Ctx) {
             && exits(&l14, "n3") == 0 && st(t, "n3").contains("輸入框有字") && conf.join("relaunch/.now-n3").exists(),
         &[&l13, &n1_13, &o13, &o13b, &o13c, &sj13, &rl13, &l13b, &l14, &st(t, "n1"), &st(t, "n3")],
     );
+    // (#1120) --ask ID: jay's own answer to a question that tab asked, within a day: restarted now with prompts (relaunch/.ask-TAB),
+    // then told the answer until it goes on; a default's answer, another tab's question, one too old: refused, not restarted
+    let mut apid = std::collections::HashMap::new();
+    for n in ["a1", "a2", "a3", "a4"] {
+        let c = sp("exec sleep 120");
+        let p = c.id();
+        apid.insert(n, p);
+        more.push(c);
+        t.w(&conf.join(format!("tabs/{n}/tab.tsv")), format!("agent\trole{n}\ntool\tclaude\ndir\t/nonexistent/{n}\nsession\t{}\npid\t{p}\n", sid("r1")));
+        t.w(&conf.join(format!("ctx/claude-{p}.json")), format!("{{\"session\": \"{}\", \"cwd\": \"/nonexistent/{n}\"}}", sid("r1")));
+        t.w(hs.join(format!("get-{n}")), get("idle", p, "claude", "/x"));
+        t.w(hs.join(format!("read-{n}")), IDLE);
+        t.w(hs.join(format!("exit-get-{n}")), get("idle", p, "zsh", "/x"));
+        t.w(hs.join(format!("exit-read-{n}")), format!("Resume this session with:\nclaude --resume {}\njay@hm ~ % \n", sid("r1")));
+        t.w(hs.join(format!("res-get-{n}")), get("idle", p + 100000, "claude", "/x"));
+    }
+    let new = sp("exec sleep 120");
+    let npid2 = new.id();
+    more.push(new);
+    t.w(hs.join("exit-tsv-a1"), format!("agent\trolea1\ntool\tclaude\ndir\t/nonexistent/a1\nsession\t{}\npid\t{npid2}\n", sid("r1")));
+    let dl = |at: i64, id: &str, tab: &str, by: &str| format!("{at}\t{id}\t要你同意：刪掉舊的\t可以\thm\t{tab}\trole\t\t\t{by}\t\n");
+    let t0 = now0 + 7400;
+    t.w(&conf.join("decisions.log"), dl(t0 - 60, "rm-a", "a1", "phone") + &dl(t0 - 60, "rm-b", "a1", "auto") + &dl(t0 - 60, "rm-c", "a2", "desktop") + &dl(t0 - 90000, "rm-d", "a1", "phone"));
+    t.w(&log, "");
+    let bad: Vec<_> = ["rm-b", "rm-c", "rm-d", "rm-none"].iter().map(|i| t.kit(&["tab", "relaunch", "a1", "--now", "--ask", i])).collect();
+    let (lb, mark0) = (t.read(&log), conf.join("relaunch/.ask-a1").exists());
+    let oa = t.kit(&["tab", "relaunch", "a1", "--now", "--ask", "rm-a"]);
+    let (la, m1) = (t.read(&log), t.read(conf.join("relaunch/.ask-a1")));
+    t.w(hs.join("get-a1"), get("idle", npid2, "claude", "/x"));
+    let told = |l: &str, n: &str, w: &str| l.lines().filter(|x| x.starts_with("send ") && x.contains(&format!(" {n} ")) && x.contains(w)).count();
+    let conv = t.home().join(format!(".claude/projects/-x/{}.jsonl", sid("r1")));
+    let cw = t.read(&conv);
+    t.w(&conv, "{}\n");
+    let (_, l20) = patrol(t, 7400);
+    let (_, l21) = patrol(t, 7460); // too soon to tell it again
+    let kept21 = conf.join("relaunch/.ask-a1").exists();
+    // it went on: an assistant's turn in its conversation after it was told
+    t.w(&conv, "{\"type\":\"assistant\",\"timestamp\":\"2099-01-01T00:00:00.000Z\"}\n");
+    let (_, l22) = patrol(t, 7700);
+    let gone22 = !conf.join("relaunch/.ask-a1").exists();
+    t.w(&conv, cw);
+    t.check(
+        "relaunch: kit tab relaunch TAB --now --ask ID: only jay's own answer (phone, desktop) to that tab's question within a day; restarted now, told the answer once it is back, not again too soon, done when it goes on (#1120)",
+        bad.iter().all(|o| o.rc != 0 && o.text().contains("（要 a1 自己掛的題）")) && exits(&lb, "a1") == 0 && !mark0
+            && oa.rc == 0 && exits(&la, "a1") == 1 && m1.ends_with(&format!("\t{}\t0\t0\trm-a\t可以\n", apid["a1"]))
+            && told(&l20, "a1", "站長對 rm-a 答：「可以」") == 1 && told(&l21, "a1", "rm-a") == 0 && kept21 && told(&l22, "a1", "rm-a") == 0 && gone22,
+        &[&bad[0], &bad[1], &bad[2], &bad[3], &lb, &oa, &la, &m1, &l20, &l21, &l22],
+    );
+    // claude.prompts=refuse: a Claude stopped after 20 refused in a row: told once what to do; at auto mode's notice, not shown
+    // while prompts are refused: listed for a restart with prompts, nothing said to it after; without the line neither is looked at
+    let stop = |w: &str| IDLE.replace("⏺ 好了\n", &format!("⏺ Bash(x)\n  {w}\n"));
+    t.w(hs.join("read-a3"), stop("20 actions were refused and no work went ahead in between, so Claude stopped."));
+    t.w(hs.join("read-a4"), stop("Calls that need the classifier are denied until permissions.denyInsteadOfPrompting is off and the notice is answered."));
+    let (_, l23) = patrol(t, 8400);
+    t.w(&conf.join("office.conf"), "machine=hm\nrelaunch.patrol=token\nclaude.prompts=refuse\n");
+    let (_, l24) = patrol(t, 9100);
+    let (rl24, m4) = (t.read(conf.join("relaunch.tsv")), t.read(conf.join("relaunch/.ask-a4")));
+    let (_, l25) = patrol(t, 9800);
+    t.w(hs.join("read-a3"), IDLE);
+    patrol(t, 10500);
+    let left = conf.join("relaunch/.refused-a3").exists();
+    t.w(hs.join("get-a4"), get("idle", npid2, "claude", "/x"));
+    t.w(hs.join("read-a4"), IDLE);
+    let tsv4 = t.read(conf.join("tabs/a4/tab.tsv")).replace(&format!("pid\t{}", apid["a4"]), &format!("pid\t{npid2}"));
+    t.w(&conf.join("tabs/a4/tab.tsv"), tsv4);
+    let (_, l26) = patrol(t, 11200);
+    t.check(
+        "relaunch: claude.prompts=refuse: a Claude stopped after 20 refused is told once; at auto mode's notice it is listed for a restart with prompts and then nothing is said to it; without the line neither (#1120)",
+        told(&l23, "a3", "不要再試") == 0 && !l23.contains("自動模式") && told(&l24, "a3", "不要再試") == 1 && told(&l25, "a3", "不要再試") == 0 && !left
+            && rl24.contains(&format!("a4\tclaude\t自動模式的通知要站長按\t{}\n", apid["a4"])) && m4.ends_with("\t自動模式的通知\t-\n")
+            && told(&l26, "a4", "") == 0 && !conf.join("relaunch/.ask-a4").exists(),
+        &[&l23, &l24, &rl24, &m4, &l25, &l26],
+    );
+    t.w(&conf.join("office.conf"), "machine=hm\nrelaunch.patrol=on\n");
     // (#492 action 216) tab.tsv's pid gone while its Claude runs on in front there (home/t2q 12/19, after an OOM): relaunch
     // takes the one in front and writes it back; a shell in front: still gone
     let dead = {

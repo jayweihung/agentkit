@@ -202,6 +202,33 @@ pub fn run(t: &mut Ctx) {
         o.rc == 7 && en == TOK && !ar.contains("sk-ant") && tsv.contains("oauth\t1") && ar.contains("Read(~/.config/agentkit/secret/**)"),
         &[&o, &en, &ar, &tsv],
     );
+    // (#1120) office.conf claude.prompts=refuse: a call that would ask is refused, beside the rule on kit's tokens; the agent told
+    // what to do then. Not without the line, not in a mode the caller names, not in the hour after an answer (relaunch/.ask-TAB)
+    let was = t.read(conf.join("office.conf"));
+    let pr = conf.join("tabs/t1/run/prompt.md");
+    const REF: &str = "\"permissions\":{\"denyInsteadOfPrompting\":true,\"deny\":[\"Read(~/";
+    const OLD: &str = "\"permissions\":{\"deny\":[\"Read(~/";
+    let told = |t: &Ctx| t.read(&pr).contains("kit tab relaunch t1 --now --ask <短名字>");
+    let p0 = told(t);
+    t.w(&conf.join("office.conf"), format!("{was}\nclaude.prompts=refuse\n"));
+    t.kit(&["open", "claude", "--tab", "t1"]);
+    let (a1, p1) = (t.read(fb.join("args")), told(t));
+    t.kit(&["open", "claude", "--tab", "t1", "--", "--permission-mode", "plan"]);
+    let (a2, p2) = (t.read(fb.join("args")), told(t));
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
+    t.w(&conf.join("relaunch/.ask-t1"), format!("{}\t1\t0\t0\trm-x\t可以\n", now - 60));
+    t.kit(&["open", "claude", "--tab", "t1"]);
+    let (a3, p3) = (t.read(fb.join("args")), told(t));
+    t.w(&conf.join("relaunch/.ask-t1"), format!("{}\t1\t0\t0\trm-x\t可以\n", now - 3700));
+    t.kit(&["open", "claude", "--tab", "t1"]);
+    let (a4, p4) = (t.read(fb.join("args")), told(t));
+    let _ = std::fs::remove_file(conf.join("relaunch/.ask-t1"));
+    t.w(&conf.join("office.conf"), was);
+    t.check(
+        "claude-token: office.conf claude.prompts=refuse: denyInsteadOfPrompting beside the rule on kit's tokens and the prompt says what to do; not without it, nor in a named mode, nor within the hour of jay's answer (#1120)",
+        ar.contains(OLD) && !p0 && a1.contains(REF) && p1 && a2.contains(OLD) && !p2 && a3.contains(OLD) && !p3 && a4.contains(REF) && p4,
+        &[&ar, &a1, &a2, &a3, &a4],
+    );
     let mut hold = Vec::new();
     holding(&conf, TOK, &mut hold);
     holding(&conf, TOK2, &mut hold);
