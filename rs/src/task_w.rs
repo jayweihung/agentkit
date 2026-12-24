@@ -6278,7 +6278,13 @@ impl<'a> Run<'a> {
                     }
                     self.wkey = n(k);
                 } else if let (None, Some((y, mo, da, h, mi))) = (d, Self::ymd(x)) {
-                    let y = if y < 0 { n10(date(&["+%Y"]).unwrap_or_default().as_bytes()) } else { y };
+                    let y = if y < 0 {
+                        let v = date(&["+%Y %m"]).unwrap_or_default();
+                        let (y0, m0) = v.split_once(' ').unwrap_or((&v, "1"));
+                        near_year(n10(y0.as_bytes()), n10(m0.as_bytes()), mo)
+                    } else {
+                        y
+                    };
                     let xs = format!("{y:04}-{mo:02}-{da:02} {h:02}:{mi:02}");
                     let w = date(&["-j", "-f", "%Y-%m-%d %H:%M:%S", &format!("{xs}:00"), "+%s"]).or_else(|| date(&["-d", &xs, "+%s"])).unwrap_or_default();
                     let back = if w.is_empty() { None } else { date(&["-r", &w, "+%Y-%m-%d %H:%M"]).or_else(|| date(&["-d", &format!("@{w}"), "+%Y-%m-%d %H:%M"])) };
@@ -6294,7 +6300,7 @@ impl<'a> Run<'a> {
         }
         Ok(())
     }
-    /// re3 YYYY[-/]M[-/]D[ T]+H:MM, re4 M/D +H:MM (year -1: this year)
+    /// re3 YYYY[-/]M[-/]D[ T]+H:MM, re4 M/D +H:MM (year -1: none given, near_year)
     fn ymd(x: &[u8]) -> Option<(i64, i64, i64, i64, i64)> {
         let s = s(x);
         let num = |t: &str, a: usize, b: usize| t.len() >= a && t.len() <= b && t.bytes().all(|c| c.is_ascii_digit());
@@ -6648,6 +6654,7 @@ mod t {
         assert_eq!(hhmm(b"24:00"), None);
         assert_eq!(Run::ymd(b"2026-12-10 15:30"), Some((2026, 12, 10, 15, 30)));
         assert_eq!(Run::ymd(b"12/10 15:30"), Some((-1, 12, 10, 15, 30)));
+        assert_eq!([near_year(2026, 12, 1), near_year(2026, 12, 12), near_year(2026, 12, 11), near_year(2026, 7, 1), near_year(2026, 6, 1)], [2027, 2026, 2026, 2027, 2026]);
         assert_eq!(str_of(b"path", br#"{"ok": true, "path" : "/a/b"}"#), b"/a/b".to_vec());
         assert_eq!(shot_base(b"/x/.a b.png"), b"a_b.png".to_vec());
         let k = b"82571fa4cc";
@@ -6935,6 +6942,11 @@ fn pass_shas(tx: &[u8]) -> Vec<(B, bool)> {
     o
 }
 
+/// the year of a month MO given without one, in month M0 of year Y0: half a year or more back is next year's (2026-12: 「01/05」
+/// was 2026-01-05, its wait over at once; five waits of 12/22 to 12/25)
+fn near_year(y0: i64, m0: i64, mo: i64) -> i64 {
+    y0 + i64::from(m0 - mo >= 6)
+}
 /// times T : the N of 「按 N 次」 in a step text (三次, 3 次, 3次), the biggest one, at least 1 (#433)
 fn times(t: &[u8]) -> usize {
     let c: Vec<char> = String::from_utf8_lossy(t).chars().collect();
