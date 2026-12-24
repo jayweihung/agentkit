@@ -169,6 +169,16 @@ fn unverified_of(t: &[u8]) -> &[u8] {
     r.and_then(|r| r.strip_prefix(z)).unwrap_or(t)
 }
 
+/// (#1149) X asks for something, speaks to the one who reads it, or says stop
+fn wants(x: &[u8]) -> bool {
+    let ask = ["?", "？", "請", "麻煩", "幫", "要不要", "你", "輪到", "沒過", "馬上", "急", "@"];
+    let stop = ["停", "不要", "先別", "別再", "別裝", "別跑", "別動", "別推", "別用", "收回", "外流", "作廢"];
+    ask.iter().chain(&stop).any(|w| has(x, w.as_bytes()))
+}
+/// X is how a review came out
+fn verdict(x: &[u8]) -> bool {
+    ["給過", "要改", "退回", "沒問題"].iter().any(|w| has(x, w.as_bytes()))
+}
 /// TELL_TIER (#305, as bash's tell_send reads it): digest or now, else ""
 fn tell_tier_env() -> &'static str {
     match env("TELL_TIER").as_slice() {
@@ -1762,7 +1772,10 @@ impl<'a> Run<'a> {
         }
         self.event(&[b"ask", o, b"replaced", b"--note", &bb!("換成 ", nw)], &[("KIT_EVENT_PROG", b"1"), ("JSON_OUT", b"")]);
         let who: B = self.who_me();
-        if !ot.is_empty() && !cell_same(&ot, &self.htab) && self.sh.hc_path().is_some() && self.sh.tell_tier("digest", &ot, &bb!("[題目換了] 你掛的 ", o, "（", ow, "）被 ", who, " 換成 ", nw, "，舊的收掉了；等它的行動改等 ", nw), Some(&bb!("pend:replaced:", o)), None) {
+        if !ot.is_empty() && !cell_same(&ot, &self.htab) && self.sh.hc_path().is_some() && {
+            let (m, key) = (bb!("[題目換了] 你掛的 ", o, "（", ow, "）被 ", who, " 換成 ", nw, "，舊的收掉了；等它的行動改等 ", nw), bb!("pend:replaced:", o));
+            crate::later::add(self.sh, &ot, &m, &key) || self.sh.tell_tier("digest", &ot, &m, Some(&key), None)
+        } {
             return Ok((k, ot));
         }
         Ok((k, B::new()))
@@ -2859,7 +2872,9 @@ impl<'a> Run<'a> {
             // (#927) one that gives an action (its key says which): its Claude setting on it
             let j = key.strip_prefix(&bb!("task:", self.tn, ":act:")[..]).map(|r| n10(r.split(|&c| c == b':').next().unwrap_or(b""))).filter(|&j| j > 0);
             let msg = &bb!(msg, j.map(|j| self.claude_marks(ag, &self.wtab, &[j])).unwrap_or_default())[..];
-            if self.hc_here() && self.sh.tell_tier(self.tier, &self.wtab, msg, Some(key), Some("21600")) {
+            // (#1149) an action dropped is nothing to do: with what else it is told as it works
+            let drop = key.starts_with(&bb!("task:", self.tn, ":drop:"));
+            if self.hc_here() && (drop && crate::later::add(self.sh, &self.wtab, msg, key) || self.sh.tell_tier(self.tier, &self.wtab, msg, Some(key), Some("21600"))) {
                 self.wok = true;
             } else {
                 // (#693: read as lost, 240 times in 14 days: a root cell takes no messages, its timer looks at the cards each minute)
@@ -2926,6 +2941,29 @@ impl<'a> Run<'a> {
             _ if self.sh.root_cell(t) => bb!("（", t, " 不收訊息，記在卡上了）"),
             _ => "（沒送到）".into(),
         }
+    }
+    /// (#1149) the tabs whose last day's words here asked this cell something (to it, or to no one by name) after what it said
+    /// before its last line, the one just written
+    fn asked_me(&self) -> Vec<B> {
+        let (d, since) = (self.data(), self.sh.now() - 86400);
+        let (mut v, mut was): (Vec<B>, Vec<B>) = (Vec::new(), Vec::new());
+        for l in lines(&d) {
+            let (f, ok) = fields(l);
+            if !ok || !matches!(f[1], b"reply" | b"fyi" | b"hc") || crate::awk::num(f[0]) < since as f64 {
+                continue;
+            }
+            // (hc: from whom in the sixth, to whom in the fourth)
+            let (from, to) = if f[1] == b"hc" { (fd(&f, 5), f[3]) } else { (f[3], fd(&f, 5)) };
+            if from == self.htab.as_slice() {
+                if f[1] != b"hc" {
+                    was = std::mem::take(&mut v);
+                }
+            } else if !from.is_empty() && wants(f[4]) && (to.is_empty() || to.split(|&c| c == b',').any(|t| t == self.htab.as_slice() || t == self.hagent.as_slice())) {
+                v.push(from.to_vec());
+            }
+        }
+        v.extend(was);
+        v
     }
     /// (#297 action 111) TAB is there and hc did not take TX (a root cell): an action for it here, as its stopcheck and timer
     /// read the card; one such open here already: that is enough. (#693) Its own work here is not: nothing would tell it there are
@@ -3828,6 +3866,7 @@ impl<'a> Run<'a> {
             }
         }
         let (mut sent, mut fail, mut tabs, mut fb) = (Vec::<B>::new(), false, Vec::<B>::new(), B::new());
+        let mut slow: Vec<B> = Vec::new(); // (#1149) of sent: the ones it is kept for
         if !sys {
             let (ch, took) = self.tabs();
             if !to.is_empty() {
@@ -3930,6 +3969,10 @@ impl<'a> Run<'a> {
             // 【進度】／【決定】 in front too
             let tg = bb!(self.tag(&ch), " ");
             let tx = tx.strip_prefix(&tg[..]).map(|s| s.to_vec()).unwrap_or_else(|| tx.to_vec());
+            // (#1149) said by a cell to no one by name, asking nothing: 7 in 10 of the turns it started did nothing. Not a verdict that
+            // woke no one (rv says what came of it), nor to one that asked this cell and had no answer yet
+            let quiet = to.is_empty() && matches!(kx, b"reply" | b"fyi") && !asked && !took.is_empty() && !self.htab.is_empty() && !key.ends_with(b":patrol") && !wants(&tx) && (has(&rv, " → 叫醒 ".as_bytes()) || self.rvsaid.is_none() && !verdict(&tx));
+            let owes = if quiet { self.asked_me() } else { Vec::new() };
             for t in tabs.clone() {
                 let mut x = bb!(dk.1, tx);
                 if uq {
@@ -3952,7 +3995,10 @@ impl<'a> Run<'a> {
                         }
                     }
                 }
-                if self.hc_here() && self.sh.tell_tier(if uq { "now" } else { tell_tier_env() }, &t, &bb!(self.tag(&ch), " ", x), Some(&key), None) {
+                if quiet && !owes.contains(&t) && crate::later::add(self.sh, &t, &bb!(self.tag(&ch), " ", self.who_me(), "：", x), &key) {
+                    slow.push(t.clone());
+                    sent.push(t);
+                } else if self.hc_here() && self.sh.tell_tier(if uq { "now" } else { tell_tier_env() }, &t, &bb!(self.tag(&ch), " ", x), Some(&key), None) {
                     sent.push(t);
                 } else {
                     fail = true;
@@ -4013,7 +4059,10 @@ impl<'a> Run<'a> {
             } else if sent.is_empty() {
                 B::new()
             } else {
-                bb!("（送給 ", sent.join("、".as_bytes()), "）")
+                let now: Vec<B> = sent.iter().filter(|t| !slow.contains(t)).cloned().collect();
+                let a = if now.is_empty() { B::new() } else { bb!("（送給 ", now.join("、".as_bytes()), "）") };
+                let b = if slow.is_empty() { B::new() } else { bb!("（", slow.join("、".as_bytes()), " 工作時順便看到，最晚約一小時；要它馬上看就加 --to）") };
+                bb!(a, b)
             };
             self.say(bb!("記在任務 #", self.tn, " 了", dk.2, m));
         }
@@ -5320,7 +5369,10 @@ impl<'a> Run<'a> {
         } else if let Some(cl) = cl {
             let now = self.sh.now();
             if now - cl < 300 && self.hc_here() {
-                self.sh.tell_tier("digest", &cw, &bb!("[#", self.tn, "] ", who, " 把你寫的行動 #", n(k), " 標成做完了：", tx, "（不對就說一聲、再開一項）"), Some(&bb!("task:", self.tn, ":closed:", n(k))), None);
+                let (m, key) = (bb!("[#", self.tn, "] ", who, " 把你寫的行動 #", n(k), " 標成做完了：", tx, "（不對就說一聲、再開一項）"), bb!("task:", self.tn, ":closed:", n(k)));
+                if !crate::later::add(self.sh, &cw, &m, &key) {
+                    self.sh.tell_tier("digest", &cw, &m, Some(&key), None);
+                }
             }
         }
         let (ch, woke) = self.card().wake(&n(k)).unwrap_or_default();

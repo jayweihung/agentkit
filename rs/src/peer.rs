@@ -224,8 +224,8 @@ pub fn guard(args: &[Vec<u8>]) -> Result<(), String> {
     if w(0) == "task" && w(1) == "list" && args.iter().any(|a| a == b"--patrol" || a == b"--autodone" || a == b"--status") {
         return Err("kit task list --patrol、--autodone、--status 是這台自己巡邏、狀態列用的，別台叫的不做".into());
     }
-    // (far_stopcheck's two; --hook reads a Stop hook's JSON on stdin, its transcript_path a file here, and does its side actions)
-    if w(0) == "task" && w(1) == "stopcheck" && !(args.len() == 2 || (args.len() == 3 && w(2) == "--json") || (args.len() == 4 && w(2) == "--put-off" && !args[3].is_empty() && args[3].iter().all(u8::is_ascii_digit))) {
+    // (far_stopcheck's; --hook reads a Stop hook's JSON on stdin, its transcript_path a file here, and does its side actions)
+    if w(0) == "task" && w(1) == "stopcheck" && !(args.len() == 2 || (args.len() == 3 && (w(2) == "--json" || w(2) == "--later")) || (args.len() == 4 && w(2) == "--put-off" && !args[3].is_empty() && args[3].iter().all(u8::is_ascii_digit))) {
         return Err("別台叫的 kit task stopcheck 只收 --json、--put-off <秒>：--hook、--mid 是這台的 agent 自己的 Stop hook 用的".into());
     }
     // (t10v 2bba786) the whole line, -- too: a -- may be a flag's value (--then -- --check …), after it kit may read flags still

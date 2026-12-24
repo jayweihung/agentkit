@@ -436,6 +436,70 @@ fn sh(t: &mut Ctx, x: &Tk) {
         jp(&out).at("id").is_n(n.parse().unwrap_or(0.0)) && jp(&out).at("kind").is_s("reply") && ll.contains("\treply\tdev5\tfar1/t5\t遠端的進度\t") && ll.ends_with("\treply\tdev5\tfar1/t5\t遠端的進度\t") && o4.rc == 1 && code(&o4) == "not_found",
         &[&out, &o4, &ll],
     );
+    // (#1149) said to no one by name, asking nothing: kept for a cell that takes them at its --mid (far1/t5 did), not sent; a
+    // question, a verdict no action waited for, words to it by name, an answer to what it asked: sent as ever
+    let sent = |t: &Ctx, w: &str| t.hc_log().iter().any(|l| l.starts_with("send ") && l.contains(w));
+    let say = |t: &mut Ctx, a: &[&str]| {
+        t.env("HC_TERMINAL_ID", "t61");
+        t.hc_on();
+        let mut v = vec!["task", "say", n.as_str()];
+        v.extend_from_slice(a);
+        let o = t.kit(&v);
+        t.path_reset();
+        t.unenv("HC_TERMINAL_ID");
+        o
+    };
+    x.log_clear();
+    let k1 = say(t, &["量好了：三秒"]);
+    let k2 = say(t, &["請再量一次"]);
+    say(t, &["1a2b3c4d 給過"]);
+    let k3 = say(t, &["磁碟清單太寬", "--fail", "1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d"]);
+    say(t, &["先不要裝那支"]);
+    say(t, &["指名的一句", "--to", "far1/t5"]);
+    fk(t, &f, &[], |t| t.kit(&["task", "say", &n, "這個要測嗎？"]));
+    say(t, &["測過了"]);
+    say(t, &["又想到一點"]);
+    let l1 = t.hc_log().join("\n");
+    t.check(
+        "kit task say to no one by name, asking nothing: kept for the cell that takes them as it works, said so; asking, stop, 給過, --fail no one waits for, --to, the answer to what it asked: sent (#1149)",
+        k1.has("工作時順便看到") && !sent(t, "量好了：三秒") && !sent(t, "又想到一點") && ["請再量一次", "1a2b3c4d 給過", "磁碟清單太寬", "先不要裝那支", "指名的一句", "測過了"].iter().all(|w| sent(t, w)),
+        &[&k1, &k2, &k3, &l1],
+    );
+    t.env("KIT_MID_EVERY", "0");
+    let g1 = fk(t, &f, &[], |t| t.kit_out(&["task", "stopcheck", "--mid"]));
+    let g2 = fk(t, &f, &[], |t| t.kit_out(&["task", "stopcheck", "--mid"]));
+    t.unenv("KIT_MID_EVERY");
+    // an action it wrote, marked done here: kept too; an hour without its --mid: the patrol sends them, one message, once
+    fk(t, &f, &[], |t| t.kit(&["task", "act", &n, "量記憶體", "--agent", "t61"]));
+    let na = show(t, &n).at("acts").arr().len().to_string();
+    x.log_clear();
+    t.env("HC_TERMINAL_ID", "t61");
+    t.hc_on();
+    t.kit(&["task", "act", &n, &na, "done", "--proof", "測過#1"]);
+    t.path_reset();
+    t.unenv("HC_TERMINAL_ID");
+    say(t, &["放著的一句"]);
+    let quiet = !sent(t, "量記憶體") && !sent(t, "放著的一句");
+    let ld = x.conf.join("notes/later/far1~t5");
+    let files = || std::fs::read_dir(&ld).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| !p.file_name().unwrap().to_string_lossy().starts_with('.')).collect::<Vec<_>>();
+    t.hc_on();
+    t.kit(&["office", "patrol", "--here"]);
+    let early = files().len();
+    for p in files() {
+        let c = t.read(&p);
+        let (at, w) = c.split_once('\t').unwrap();
+        t.w(&p, format!("{}\t{w}", at.parse::<i64>().unwrap() - 3700));
+    }
+    t.kit(&["office", "patrol", "--here"]);
+    t.path_reset();
+    let l2: Vec<String> = t.hc_log().into_iter().filter(|l| l.contains("放著的一句") || l.contains("量記憶體")).collect();
+    let c = jp(&g1).at("hookSpecificOutput.additionalContext").s().to_string();
+    t.check(
+        "stopcheck --mid: the words kept for it, told once, marked as other cells'; what waited an hour: one message from the patrol (#1149)",
+        c.contains("不是站長說的") && c.contains("t61：量好了：三秒") && c.contains("又想到一點") && !c.contains("請再量一次") && g2.text().is_empty()
+            && quiet && early == 2 && files().is_empty() && l2.iter().any(|l| l.contains("放著的一句")) && l2.iter().any(|l| l.contains("量記憶體")),
+        &[&g1, &g2, &early.to_string(), &l2.join("\n")],
+    );
     // (#961) a cell named by its id alone is the caller's machine's
     let ca = fk(t, &f, &[], |t| t.kit(&["task", "act", &n, "看一下", "--agent", "t6"]));
     let cw = fk(t, &f, &[], |t| t.kit(&["task", "act", &n, "2", "--wait", "ask:t6"]));

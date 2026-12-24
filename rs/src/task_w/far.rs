@@ -490,14 +490,28 @@ fn task_repo() -> B {
 }
 
 /// kit task stopcheck's far part: the cards' machine's stopcheck lines for this tab, as TASK_AWK's left lines; Err: the exit code
-/// (its words said). Then its actions' Claude settings (#927), when one has any
-pub(crate) fn far_stopcheck(sh: &Sh, json: bool) -> Result<(Vec<B>, Vec<crate::claude_task::Job>), i32> {
+/// (its words said). Then its actions' Claude settings (#927), when one has any, and, LATER (--mid), the words kept there for it
+/// (#1149; a kit there without --later: none)
+pub(crate) const LATER: &[u8] = b"later\t";
+type Left = (Vec<B>, Vec<crate::claude_task::Job>, Vec<B>);
+pub(crate) fn far_stopcheck(sh: &Sh, json: bool, later: bool) -> Result<Left, i32> {
     let mut r = Run::new(sh, !env("QUIET").is_empty(), false);
     r.json = json;
     crate::sh::json_out(json);
-    let res = r.here_tab().and_then(|_| if r.htab.is_empty() { Ok(B::new()) } else { r.task_far(&[b"task".to_vec(), b"stopcheck".to_vec()], None) });
+    let ask = |r: &mut Run| r.task_far(&[b"task".to_vec(), b"stopcheck".to_vec()], None);
+    let res = r.here_tab().and_then(|_| match r.htab.is_empty() {
+        true => Ok(B::new()),
+        _ if later => {
+            let mut q = Run::new(sh, true, true);
+            match q.task_far(&[b"task".to_vec(), b"stopcheck".to_vec(), b"--later".to_vec()], None) {
+                Err(Stop::Exit(_)) => ask(&mut r), // (an older kit, or a relay that does not take it; not one that cannot be reached)
+                o => o,
+            }
+        }
+        _ => ask(&mut r),
+    });
     match res {
-        Ok(o) => Ok((lines(&o).filter_map(far_left).collect(), lines(&o).filter_map(crate::claude_task::Job::from_text).collect())),
+        Ok(o) => Ok((lines(&o).filter_map(far_left).collect(), lines(&o).filter_map(crate::claude_task::Job::from_text).collect(), lines(&o).filter_map(|l| l.strip_prefix(LATER)).map(<[u8]>::to_vec).collect())),
         Err(Stop::Exit(c)) => Err(c),
         Err(Stop::Die(c, m)) => {
             put(true, &bb!("kit: ", m, "\n"));

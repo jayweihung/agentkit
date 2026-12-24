@@ -24,11 +24,14 @@ pub fn main(args: &[B]) -> i32 {
         }
     }
     let (mut hook, mut json, mut mid, mut settle) = (false, false, false, false); // (settle: the patrol's own, claude_task.rs)
+    // (#1149) a cell's --mid asking from its machine: what is left, then the words kept for it (later.rs)
+    let later = args == [b"--later".to_vec()];
     for a in args {
         match a.as_slice() {
             b"--hook" => hook = true,
             b"--mid" => mid = true,
             b"--settle" => settle = true,
+            b"--later" if later => {}
             b"--json" => {
                 json = true;
                 crate::sh::json_out(true);
@@ -89,6 +92,7 @@ pub fn main(args: &[B]) -> i32 {
         sh.tab_set(&h.htab, b"midat", sh.now().to_string().as_bytes());
     }
     let mut out: Vec<B> = Vec::new();
+    let mut kept: Vec<B> = Vec::new(); // (#1149) the words kept for this cell
     // (#341, --json, not KIT_RS_AS_BASH) asked: the actions on cards that wait --wait ask:<this tab>, not answered yet; not left
     // (the Stop hook does not block on them), for a program that wakes this tab (setup 538); none: no "asked" at all
     let ask = json && !hook && std::env::var_os("KIT_RS_AS_BASH").is_none_or(|v| v.is_empty());
@@ -97,8 +101,8 @@ pub fn main(args: &[B]) -> i32 {
     let mut rank: Vec<(B, usize)> = Vec::new(); // each card's level (#300, #355): what is left, 緊急 first
     if far {
         // the cards on another machine: its stopcheck lines for this tab, read back (task_far)
-        match crate::task_w::far::far_stopcheck(&sh, json) {
-            Ok((o, j)) => (out, jobs) = (o, j),
+        match crate::task_w::far::far_stopcheck(&sh, json, mid) {
+            Ok((o, j, l)) => (out, jobs, kept) = (o, j, l),
             Err(3) if win => put(true, "kit: 問不到任務卡那台（office.conf 的 tasks=），這次沒檢查這格還有什麼要做\n".as_bytes()), // (no kit.ps1 to give it to)
             Err(c) => return c,
         }
@@ -130,6 +134,9 @@ pub fn main(args: &[B]) -> i32 {
         }
         out.extend(chan_left(&kit, &h));
         crate::task_w::meet::split_close(&sh, &out); // (split work no one answered in ten minutes: closed, not left)
+        if mid || later {
+            kept = crate::later::take(&sh, &h.htab);
+        }
     }
     if hook || mid || settle {
         jobs = crate::claude_task::able(&sh, &h.htab, jobs);
@@ -199,6 +206,10 @@ pub fn main(args: &[B]) -> i32 {
             let m = cat(&["新輪到你的事（kit task stopcheck；手上這段做到一個段落就去做，急的先做）：".as_bytes(), &new.join("；".as_bytes())]);
             web = if web.is_empty() { m } else { cat(&[&web, b"\n", &m]) };
         }
+        if !kept.is_empty() {
+            let m = cat(&[crate::later::HEAD.as_bytes(), b"\n", &kept.join(&b'\n')]);
+            web = if web.is_empty() { m } else { cat(&[&web, b"\n", &m]) };
+        }
         return mid_out(&hin, web);
     }
     if !hook {
@@ -213,6 +224,10 @@ pub fn main(args: &[B]) -> i32 {
         // (#927) asked by the cell's machine (task_far): each one's setting too, a line it reads (Job::from_text; an older kit there leaves it out)
         if !jobs.is_empty() && !env("KIT_TASKS_HERE").is_empty() {
             put(false, &jobs.iter().flat_map(|j| [j.text(), b"\n".to_vec()]).collect::<Vec<_>>().concat());
+        }
+        if later {
+            put(false, &kept.iter().map(|x| cat(&[crate::task_w::far::LATER, x, b"\n"])).collect::<Vec<_>>().concat());
+            return 0;
         }
         let say = |m: &[u8]| {
             if env("QUIET").is_empty() {
