@@ -355,6 +355,23 @@ pub fn run(t: &mut Ctx) {
     t.unenv("KIT_TAB");
     let j9 = kto(t, "t1", &["task", "show", "9", "--json"]).text().to_string();
     let l9 = t.read(&et.join("log"));
+    // (#693) a time it set itself: put off again, done early; one t1 set, or set anew over its own, holds; so does an action it waits for
+    kt(t, "t1", &["task", "new", "自己掛的時間"]);
+    for a in ["自己等", "別格叫它等", "別格改過", "等行動"] {
+        kt(t, "t1", &["task", "act", "10", a, "--agent", "teacher"]);
+    }
+    let far = "time:2099-01-01T09:00";
+    kt(t, "t5", &["task", "act", "10", "1", "--wait", far]);
+    kt(t, "t1", &["task", "act", "10", "2", "--wait", far]);
+    kt(t, "t5", &["task", "act", "10", "3", "--wait", far]);
+    kt(t, "t1", &["task", "act", "10", "3", "--wait", "time:2099-01-02T09:00"]);
+    kt(t, "t5", &["task", "act", "10", "4", "--wait", "act:10#2"]);
+    let dn = |i: u32, k: u32| call(i, "done", &format!("{{\"task\": 10, \"act\": {k}, \"proof\": \"看了 #{k}\"}}"));
+    let put = call(70, "wait", "{\"task\": 10, \"act\": 1, \"for\": \"time:2099-02-01T09:00\"}");
+    t.env("KIT_TAB", "t5");
+    let o14 = t.kit_in(&[put, dn(71, 1), dn(72, 2), dn(73, 3), dn(74, 4)].concat(), &["mcp-task"]).text().to_string();
+    t.unenv("KIT_TAB");
+    let j10 = kto(t, "t1", &["task", "show", "10", "--json"]).text().to_string();
     let wj = kto(t, "t1", &["task", "show", "2", "--json"]).text().to_string();
     let (c1, c2) = (kto(t, "t1", &["task", "show", "1"]).text().to_string(), kto(t, "t1", &["task", "show", "2"]).text().to_string());
     let rl = kto(t, "t1", &["recommend", "list"]).text().to_string();
@@ -415,6 +432,10 @@ pub fn run(t: &mut Ctx) {
         && no(37, "還在等別的事") && no(38, "不是派給你")
         && wj.contains("3#1") && wj.contains("never-answered") && !wj.contains("t1r");
     t.check("kit mcp-task wait: its own action only, a time or an action only, not one still waiting (#492)", ok, &[&o4, &wj]);
+    let ok = [70, 71].iter().all(|&i| r(&o14, i).ends_with("\"isError\": false}}"))
+        && [72, 73, 74].iter().all(|&i| r(&o14, i).contains("還在等別的事") && r(&o14, i).ends_with("\"isError\": true}}"))
+        && [0, 1, 2, 3].map(|i| json(&j10, &format!("acts.{i}.done"))) == ["true", "false", "false", "false"];
+    t.check("kit mcp-task: a time its own cell set: put off again, done early; one another cell set, an action waited for: not (#693)", ok, &[&o14, &j10]);
     let met = |i: usize| json(&j9, &format!("acts.{i}.wait.met"));
     let ok = [60, 61, 62, 63, 64].iter().all(|&i| r(&o13, i).contains("沒有在等你回") && r(&o13, i).ends_with("\"isError\": true}}"))
         && r(&o13, 65).contains("answers 要給行動號碼")

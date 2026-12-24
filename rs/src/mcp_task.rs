@@ -136,7 +136,8 @@ const SKEW: i64 = 60_000;
 
 /// action A of card N is this cell's and not done (#570 action 133: a cell with no shell marks its own work done); Ok(Some):
 /// why not. Still waiting on something (--wait not met: an answer, a review) is not done either, or the one waiting for it is
-/// woken early (t10v)
+/// woken early (t10v). (#693) A time this cell set itself is no one's answer: done early, or put off again (67 of 92 refused
+/// in 14 days); one another cell set still holds
 fn mine_open(n: &str, a: &str, me: &[B]) -> Result<Option<String>, String> {
     let (lv, is_me) = card(n, me)?;
     let at = |k: String| lv.get(&k).map(Vec::as_slice);
@@ -147,7 +148,15 @@ fn mine_open(n: &str, a: &str, me: &[B]) -> Result<Option<String>, String> {
         return Ok(Some(format!("#{n} 的行動 #{a} 不是派給你、或已經做完：只能標自己的")));
     }
     if at(format!("acts\t{i}\twait\tkind")).is_some() && at(format!("acts\t{i}\twait\tmet")) == Some(b"null") {
-        return Ok(Some(format!("#{n} 的行動 #{a} 還在等別的事（--wait 還沒到）：等到了再標、再改")));
+        let own = at(format!("acts\t{i}\twait\tkind")) == Some(b"\"time\"") && {
+            // (who set the wait it has now: the last one of A's in the card's thread, extra 「A|when」)
+            let th = |i: usize, k: &str| at(format!("thread\t{i}\t{k}"));
+            let last = (1..=lv.len()).take_while(|&i| th(i, "kind").is_some()).filter(|&i| th(i, "kind") == Some(b"\"wait\"") && th(i, "extra").and_then(unstr).is_some_and(|x| x.split('|').next() == Some(a))).last();
+            last.and_then(|i| th(i, "tab")).is_some_and(&is_me)
+        };
+        if !own {
+            return Ok(Some(format!("#{n} 的行動 #{a} 還在等別的事（--wait 還沒到）：等到了再標、再改")));
+        }
     }
     Ok(None)
 }
