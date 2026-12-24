@@ -1,5 +1,5 @@
 //! (#1150) a source an agent cannot reach (a tool its role lacks, a server that does not answer, a sign-in refused, a *_source
-//! that finds nothing), told to the ones who can mend it at once: seldom does the cell itself say so. Claude's PostToolUse,
+//! that finds nothing, a server whose writes are used up for the day), told to the ones who can mend it at once: seldom does the cell itself say so. Claude's PostToolUse,
 //! PostToolUseFailure (kit task stopcheck --mid) and PreToolUse (kit mcp-only-hook) see each; 3 times by one cell, or by 2 cells,
 //! in 30 minutes: an action on office.conf's miss_task= for miss_agent=, once a day for the same thing on one machine.
 //! miss_skip=TOOL,…: tools a role is meant not to have. No miss_task=: nothing is kept.
@@ -21,8 +21,8 @@ fn failed(hin: &[u8]) -> Option<(B, &'static str)> {
     let (n, e) = (s(b"tool_name"), s(b"error"));
     let n = n.strip_prefix(b"mcp__")?.to_vec();
     let why = why(&n, &e)?;
-    // (a server that is away: the server, whichever of its tools was asked)
-    let what = if why == NO_ANSWER || why == NO_SIGN_IN { n[..index_of(&n, b"__").unwrap_or(n.len())].to_vec() } else { n };
+    // (a server that is away or full: the server, whichever of its tools was asked)
+    let what = if [NO_ANSWER, NO_SIGN_IN, FULL].contains(&why) { n[..index_of(&n, b"__").unwrap_or(n.len())].to_vec() } else { n };
     Some((what, why))
 }
 /// AGENT's place in a line of what is being told on now, of what could not be
@@ -31,11 +31,14 @@ const FAILED: &[u8] = b"failed";
 const NOT_FOUND: &str = "找不到";
 const NO_ANSWER: &str = "服務沒回";
 const NO_SIGN_IN: &str = "登入被拒";
+const FULL: &str = "今天的次數用完了";
 fn why(n: &[u8], e: &[u8]) -> Option<&'static str> {
     let e = String::from_utf8_lossy(e).to_ascii_lowercase();
     let e: String = e.chars().take(400).collect();
     let has = |w: &[&str]| w.iter().any(|w| e.contains(w));
-    if has(&["rejected the credential", "unauthorized", "requires re-auth", "http 401"]) {
+    if has(&["write_quota: "]) {
+        Some(FULL)
+    } else if has(&["rejected the credential", "unauthorized", "requires re-auth", "http 401"]) {
         Some(NO_SIGN_IN)
     } else if has(&["timed out", "did not connect", "unreachable", "econnrefused", "econnreset", "fetch failed", "error posting to endpoint: <html>", "bad gateway", "service unavailable"]) {
         Some(NO_ANSWER)
@@ -124,6 +127,9 @@ fn keep(sh: &Sh, tab: &[u8], agent: &[u8], what: &[u8], why: &str) -> B {
     let mut c = crate::hooks::kit_self();
     c.arg("source-miss").args([os(what), os(why.as_bytes()), os(&tx)]);
     crate::task_w::patrol::detached(&mut c);
+    if why == FULL {
+        return "今天的次數用完了，kit 正在報給負責修的人。要存的先放自己的資料夾，等次數重算再存；先做不用存的事，不要一直試".as_bytes().to_vec();
+    }
     "這個來源拿不到，kit 正在報給負責修的人（萬一送不到，下次抓不到時會再報），修好會請你再抓一次。先做別的：不要猜編號一直試，也不要沒看到來源就自己寫".as_bytes().to_vec()
 }
 fn os(b: &[u8]) -> std::ffi::OsString {
@@ -176,6 +182,15 @@ mod t {
         assert_eq!(w("lib__page", "Error executing tool page: not_found"), None);
         assert_eq!(w("lib__page", "MCP server \"lib\" rejected the credential from its headersHelper"), Some("登入被拒"));
         assert_eq!(w("lib__page", "Error POSTing to endpoint: <html> <head><title>405 Not Allowed</title>"), Some("服務沒回"));
+        assert_eq!(w("lib__save", "Error POSTing to endpoint: {\"error\":\"write_quota: 今天一般的寫入已滿 540 次\"}"), Some("今天的次數用完了"));
         assert_eq!(w("lib__save", "Error executing tool save: bad_args: 要帶 page"), None);
+    }
+    /// two cells stopped by it in two different tools: the same thing, the server
+    #[test]
+    fn full_is_the_servers() {
+        let h = |t: &str| format!(r#"{{"hook_event_name":"PostToolUseFailure","tool_name":"{t}","error":"write_quota: full"}}"#);
+        for t in ["mcp__lib-write__save_page", "mcp__lib-write__enqueue"] {
+            assert_eq!(failed(h(t).as_bytes()), Some((b"lib-write".to_vec(), "今天的次數用完了")));
+        }
     }
 }
