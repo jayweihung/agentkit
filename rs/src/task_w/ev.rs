@@ -33,7 +33,9 @@ pub fn event_main(args: &[B]) -> i32 {
     let mut r = Run::new(&sh, !env("QUIET").is_empty(), false);
     r.json = args.iter().any(|a| a == b"--json");
     crate::sh::json_out(r.json);
-    match r.event_cmd(args, &opt(&[])) {
+    // (#1150 action 41) a review typed: nothing of review_rec's own words to it (KIT_EVENT_CARD: "checked on that card") from outside
+    let o = if args.iter().find(|a| !a.starts_with(b"-")).is_some_and(|k| k == b"review") { Opt::default() } else { opt(&[]) };
+    match r.event_cmd(args, &o) {
         Ok(()) => 0,
         Err(Stop::Exit(c)) => c,
         Err(Stop::Die(c, m)) => {
@@ -233,6 +235,12 @@ impl<'a> Run<'a> {
             }
         }
         o
+    }
+
+    /// (#1150) the actions on other cards that wait for the review of K: 「t3（#4 行動 1）」 each
+    pub(super) fn review_elsewhere(&self, k: &[u8]) -> Vec<B> {
+        let who = |h: &Hit| if !h.ag.is_empty() { h.ag.clone() } else if !h.t.is_empty() { h.t.clone() } else { "你".into() };
+        self.ev_list(b"review", k).iter().filter(|h| h.id != self.tn).map(|h| bb!(who(h), "（#", h.id, " 行動 ", n(h.j), "）")).collect()
     }
 
     /// on_waits : the on:<name> waits not met on cards not done, "name（#N 行動 k）" 、 between, newest cards first, 10 at most
@@ -616,6 +624,10 @@ impl<'a> Run<'a> {
         if rs.is_empty() || rs.len() > 20 {
             return die("usage", "結果只能有小寫英文字母、數字、_、-，最多 20 個字（例如 ok、fail、merged、answered）".into());
         }
+        // (#1150 action 41) a word of neither met the waits all the same, the list not asked
+        if kd == b"review" && !matches!(rs.as_slice(), b"ok" | b"fail") {
+            return die("usage", bb!("審查的結果只能是 ok（給過）或 fail（要改）：", rs));
+        }
         if !note.is_empty() {
             if norm(&note).is_empty() {
                 return u();
@@ -772,13 +784,15 @@ impl<'a> Run<'a> {
         let et = if kd == b"review" || (kd == b"ask" && rs == b"answered") || (matches!(kd.as_slice(), b"ci" | b"scratch") && rs == b"fail") { "now" } else { "digest" };
         // a PR stuck (and a ci:pr/ wait whose PR's head moved, #274): wake who waits, keep waiting
         let nd = (kd == b"pr" && matches!(rs.as_slice(), b"blocked" | b"stale")) || (kd == b"ci" && wkey.starts_with(b"pr/") && rs == b"stale");
-        // (#1150 action 37) kit event review typed, not from words on a card (KIT_EVENT_CARD: checked there): each card it would count
-        // on asks its channel's list who may; none takes it: nothing written, no one woken
+        // (#1150 action 37) a review: each card it would count on asks its channel's list who may. Said on a card (KIT_EVENT_CARD:
+        // checked there): the others waiting for it too (asked for on one card, waited for on another: 8 of 8 looked at were not
+        // met). Typed: none takes it, nothing written, no one woken
         let mut bad: Vec<B> = Vec::new();
-        if kd == b"review" && matches!(rs.as_slice(), b"ok" | b"fail") && o.card.is_empty() && !super::as_bash() {
+        if kd == b"review" && !super::as_bash() {
             let mut ids: Vec<B> = self.ev_list(&kd, &wkey).into_iter().map(|h| h.id).collect();
             ids.dedup();
-            if ids.is_empty() {
+            ids.retain(|id| *id != o.card);
+            if ids.is_empty() && o.card.is_empty() {
                 ids.extend(self.event_card(&kd, &wkey, &tk, &note, &pn));
             }
             let was = (self.tn.clone(), self.tf.clone());
@@ -794,7 +808,7 @@ impl<'a> Run<'a> {
             }
             (self.tn, self.tf) = was;
             let why = whys.join("；".as_bytes());
-            if !ids.is_empty() && bad.len() == ids.len() {
+            if o.card.is_empty() && !ids.is_empty() && bad.len() == ids.len() {
                 return die("not-approver", bb!("沒記成審查，沒叫醒誰。", why, "。審過的格自己在卡上說：kit task say <卡> \"…\" --pass <完整 sha>"));
             }
             if !why.is_empty() {
@@ -840,10 +854,16 @@ impl<'a> Run<'a> {
             let mut seen = std::collections::HashSet::new();
             out.retain(|h| seen.insert((h.id.clone(), h.j)));
         }
-        if !o.card.is_empty() {
+        if !o.card.is_empty() && kd != b"review" {
             out.retain(|h| h.id == o.card);
         }
         out.retain(|h| !bad.contains(&h.id));
+        // said on a card where no action waits for it, met on another: its card keeps that K is reviewed all the same
+        if kd == b"review" && rs == b"ok" && !o.card.is_empty() && !out.is_empty() && !out.iter().any(|h| h.id == o.card) {
+            self.tn = o.card.clone();
+            self.tf = self.td.join(format!("{}.tsv", s(&o.card)));
+            self.add(b"set", &bb!(wkey, tree_sp(&wkey)), b"reviewed", None, b"")?;
+        }
         if !o.acts.is_empty() {
             let a = bb!(",", o.acts, ",");
             out.retain(|h| has(&a, &bb!(",", n(h.j), ",")));
@@ -1007,12 +1027,13 @@ impl<'a> Run<'a> {
                 if !digits(&t) {
                     continue;
                 }
-                // (#150, t1h on 273ad38e) another machine's CI (HC_PEER_CI: any tab of a ci_from machine can say green): not an
-                // action waiting on a review or an answer
+                // not an action whose review has not come (#1150); (#150, t1h on 273ad38e) another machine's CI (HC_PEER_CI: any tab of
+                // a ci_from machine can say green): nor one waiting on an answer
                 let far = std::env::var_os("HC_PEER_CI").is_some();
-                let cd = if far { std::fs::read(self.td.join(format!("{}.tsv", s(&t)))).unwrap_or_default() } else { B::new() };
+                let cd = std::fs::read(self.td.join(format!("{}.tsv", s(&t)))).unwrap_or_default();
+                let hold: &[&[u8]] = if far { &[b"review", b"ask", b"act"] } else { &[b"review"] };
                 for k in a.split(|&c| c == b',').filter(|k| !k.is_empty()) {
-                    if far && crate::card::Card::from_bytes(&t, &cd).act_waits(n10(k) as i64, &[b"review", b"ask", b"act"]) {
+                    if crate::card::Card::from_bytes(&t, &cd).act_waits(n10(k) as i64, hold) {
                         continue;
                     }
                     let pr = bb!("CI ", dk, " 全綠（", pf, " 寫 Action: ", k, "）");

@@ -4451,11 +4451,16 @@ impl<'a> Run<'a> {
                 return (m, true);
             }
         }
+        let was = if dry { Vec::new() } else { self.review_elsewhere(k) };
         if dry || !self.event(&[b"review", &k, res, b"--note", &office_cut(tx, 200)], &[("QUIET", b"1"), ("KIT_EVENT_CARD", &self.tn), ("KIT_EVENT_FROM", speaker)]) {
             return (B::new(), false);
         }
         let rk = bb!("review:", k);
-        let w: Vec<B> = o.iter().filter(|x| x.2 == rk).map(|x| bb!(if x.1.is_empty() { "你".as_bytes().to_vec() } else { x.1.clone() }, "（行動 ", n(x.0), "）")).collect();
+        let mut w: Vec<B> = o.iter().filter(|x| x.2 == rk).map(|x| bb!(if x.1.is_empty() { "你".as_bytes().to_vec() } else { x.1.clone() }, "（行動 ", n(x.0), "）")).collect();
+        if !was.is_empty() {
+            let now = self.review_elsewhere(k);
+            w.extend(was.into_iter().filter(|x| !now.contains(x)));
+        }
         let wake = if w.is_empty() { bb!("（卡上還沒有行動在等它：送審的格之後掛 --wait review:", k, " 會直接算到）") } else { bb!(" → 叫醒 ", w.join("、".as_bytes())) };
         let mut m = bb!("記下審查：", &k[..k.len().min(8)], " ", if res == b"ok" { "給過" } else { "要改" }, wake);
         if res != b"ok" {
@@ -4648,7 +4653,12 @@ impl<'a> Run<'a> {
             return bb!("經 ", p.as_encoded_bytes(), " 代傳的格說的不算");
         }
         let o: Vec<(i64, B, B, B)> = self.task_open().into_iter().filter(|x| x.2.starts_with(b"review:")).collect();
-        self.review_not_here(&self.htab, &self.hagent, res, k, &o)
+        // (a sha cut short: as each whole one waited for that begins with it, else one's own is not seen as one's own)
+        let mut ks: Vec<&[u8]> = o.iter().map(|x| &x.2[7..]).filter(|w| w.starts_with(k)).collect();
+        if ks.is_empty() {
+            ks.push(k);
+        }
+        ks.iter().map(|k| self.review_not_here(&self.htab, &self.hagent, res, k, &o)).find(|w| !w.is_empty()).unwrap_or_default()
     }
     /// (#385) why WHO's pass of K does not count by the list of who may approve what, office.conf approvers=[MACHINE:]FILE, each line
     /// 「<machine>/<tab> <role> <what>,<what>」: what = a card's channel, or setup (a file's whole sha256). Not set, or nobody listed
