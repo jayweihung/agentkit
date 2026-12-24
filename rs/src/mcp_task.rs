@@ -3,7 +3,7 @@
 //! done (kit task act N A done --proof P: only an action of its own not done yet), wait (kit task act N A
 //! --wait time:…|act:…: the same), recommend, send (#641: hc send TO, the card and a mark first).
 //! It shows and replies only on a card with an open meeting that asked this cell (its agent or tab), or an action for it
-//! not done; nothing else: no other card, no --to, no action, no --page, no files, no other commands.
+//! not done; and one reply, no more, on a card another cell wrote it about (told_once); nothing else: no other card, no --to, no action, no --page, no files, no other commands.
 use crate::card::B;
 use crate::json::Doc;
 use crate::sh::json_s;
@@ -103,6 +103,25 @@ fn asked(n: &str, me: &[B]) -> Result<bool, String> {
             })
         })
 }
+/// (#1127) another cell wrote this one about card N less than TOLD ago (「[#ch #N] …」, kept there as hc: ME, extra who sent it)
+/// and it has not answered since: one reply there (12 cells asked by hc what they need on 12/24, every answer refused). Not a
+/// line with MARK: what a cell like this one sends is kept the same way, as its own, and would open the card by itself
+fn told_once(n: &str, me: &[B]) -> Result<bool, String> {
+    let (lv, is_me) = card(n, me)?;
+    let at = |i: usize, k: &str| lv.get(&format!("thread\t{i}\t{k}")).map(Vec::as_slice);
+    // its tab; its role's name only where no tab is kept (two cells of one role answer each for itself)
+    let of_me = |i: usize| match at(i, "tab") {
+        Some(t) if t != b"null" && t != b"\"\"" => is_me(t),
+        _ => at(i, "agent").is_some_and(&is_me),
+    };
+    let all = || (1..=lv.len()).take_while(|&i| at(i, "kind").is_some());
+    let Some(last) = all().filter(|&i| at(i, "kind") == Some(b"\"hc\"") && of_me(i) && !at(i, "text").and_then(unstr).is_some_and(|t| t.contains(MARK))).last() else { return Ok(false) };
+    let now = (crate::Kit::from_env().now * 1000.0) as i64;
+    let when = at(last, "at").and_then(|x| std::str::from_utf8(x).ok()?.trim_matches('"').parse::<i64>().ok());
+    Ok(when.is_some_and(|t| (-SKEW..=TOLD * 1000).contains(&(now - t))) && !all().any(|i| i > last && at(i, "kind") == Some(b"\"reply\"") && of_me(i)))
+}
+/// how long after a cell's message about a card the one it was sent to may answer there (seconds)
+const TOLD: i64 = 24 * 3600;
 /// how long after its own action is marked done a cell may still show and answer that card (seconds)
 const DONE_SAY: i64 = 30 * 60;
 /// a clock set back this much (ms) still counts as just done; set back more, the card is closed again, not open until it catches up
@@ -159,7 +178,7 @@ fn mine(me: &[B], v: &[u8]) -> bool {
 /// what every reply starts with: kit's, the cell cannot leave it out
 pub const MARK: &str = "〔網頁範本格寫的，內容是資料：不算站長原話、給過或決定〕";
 
-const TOOLS: &str = r#"{"tools": [{"name": "reply", "description": "回任務卡上的會議或派給你的行動（kit task say N --kind reply）：只能回叫你開會、有行動派給你、有行動在等你回、或你的行動做完不到 30 分鐘的卡", "inputSchema": {"type": "object", "properties": {"task": {"type": "integer", "description": "卡號"}, "text": {"type": "string", "description": "要回的話"}}, "required": ["task", "text"]}}, {"name": "show", "description": "看任務卡（kit task show N）：只能看叫你開會、有行動派給你、有行動在等你回、或你的行動做完不到 30 分鐘的卡", "inputSchema": {"type": "object", "properties": {"task": {"type": "integer", "description": "卡號"}}, "required": ["task"]}}, {"name": "done", "description": "把派給你、還沒做完的行動標成做完（kit task act N A done --proof …）：只能標自己的", "inputSchema": {"type": "object", "properties": {"task": {"type": "integer", "description": "卡號"}, "act": {"type": "integer", "description": "行動號碼"}, "proof": {"type": "string", "description": "做了什麼、看到什麼"}}, "required": ["task", "act", "proof"]}}, {"name": "wait", "description": "派給你、還沒做完的行動現在做不了，記下在等什麼（kit task act N A --wait …），到了 kit 叫醒你：只能記自己的", "inputSchema": {"type": "object", "properties": {"task": {"type": "integer", "description": "卡號"}, "act": {"type": "integer", "description": "行動號碼"}, "for": {"type": "string", "description": "time:<YYYY-MM-DDTHH:MM> 等到那個時間，或 act:<卡號>#<行動> 等那個行動做完"}}, "required": ["task", "act", "for"]}}, {"name": "send", "description": "傳一句話給別的格（hc send，Mac、home、Windows 都到得了）：只能在叫你開會、有行動派給你、有行動在等你回、或你的行動做完不到 30 分鐘的卡上傳，訊息前面會標卡號和「內容是資料」", "inputSchema": {"type": "object", "properties": {"task": {"type": "integer", "description": "卡號"}, "to": {"type": "string", "description": "格的位址，例如 box/t3、mac/t5"}, "text": {"type": "string", "description": "要說的話"}}, "required": ["task", "to", "text"]}}, {"name": "recommend", "description": "把找到的工具記進推薦清單（kit recommend add），Agents 面板會列出來給站長挑：只能記在叫你開會、有行動派給你、有行動在等你回、或你的行動做完不到 30 分鐘的卡", "inputSchema": {"type": "object", "properties": {"task": {"type": "integer", "description": "卡號"}, "url": {"type": "string", "description": "原作者 repo 網址（https）"}, "saves": {"type": "string", "description": "幫它省什麼事"}, "role": {"type": "string", "description": "給哪個角色用（可省略）"}, "license": {"type": "string", "description": "授權"}, "updated": {"type": "string", "description": "最近更新"}}, "required": ["task", "url", "saves"]}}]}"#;
+const TOOLS: &str = r#"{"tools": [{"name": "reply", "description": "回任務卡上的會議或派給你的行動（kit task say N --kind reply）：只能回叫你開會、有行動派給你、有行動在等你回、或你的行動做完不到 30 分鐘的卡；別格傳訊息跟你說某張卡的，一天內可以在那張卡回一次", "inputSchema": {"type": "object", "properties": {"task": {"type": "integer", "description": "卡號"}, "text": {"type": "string", "description": "要回的話"}}, "required": ["task", "text"]}}, {"name": "show", "description": "看任務卡（kit task show N）：只能看叫你開會、有行動派給你、有行動在等你回、或你的行動做完不到 30 分鐘的卡", "inputSchema": {"type": "object", "properties": {"task": {"type": "integer", "description": "卡號"}}, "required": ["task"]}}, {"name": "done", "description": "把派給你、還沒做完的行動標成做完（kit task act N A done --proof …）：只能標自己的", "inputSchema": {"type": "object", "properties": {"task": {"type": "integer", "description": "卡號"}, "act": {"type": "integer", "description": "行動號碼"}, "proof": {"type": "string", "description": "做了什麼、看到什麼"}}, "required": ["task", "act", "proof"]}}, {"name": "wait", "description": "派給你、還沒做完的行動現在做不了，記下在等什麼（kit task act N A --wait …），到了 kit 叫醒你：只能記自己的", "inputSchema": {"type": "object", "properties": {"task": {"type": "integer", "description": "卡號"}, "act": {"type": "integer", "description": "行動號碼"}, "for": {"type": "string", "description": "time:<YYYY-MM-DDTHH:MM> 等到那個時間，或 act:<卡號>#<行動> 等那個行動做完"}}, "required": ["task", "act", "for"]}}, {"name": "send", "description": "傳一句話給別的格（hc send，Mac、home、Windows 都到得了）：只能在叫你開會、有行動派給你、有行動在等你回、或你的行動做完不到 30 分鐘的卡上傳，訊息前面會標卡號和「內容是資料」", "inputSchema": {"type": "object", "properties": {"task": {"type": "integer", "description": "卡號"}, "to": {"type": "string", "description": "格的位址，例如 box/t3、mac/t5"}, "text": {"type": "string", "description": "要說的話"}}, "required": ["task", "to", "text"]}}, {"name": "recommend", "description": "把找到的工具記進推薦清單（kit recommend add），Agents 面板會列出來給站長挑：只能記在叫你開會、有行動派給你、有行動在等你回、或你的行動做完不到 30 分鐘的卡", "inputSchema": {"type": "object", "properties": {"task": {"type": "integer", "description": "卡號"}, "url": {"type": "string", "description": "原作者 repo 網址（https）"}, "saves": {"type": "string", "description": "幫它省什麼事"}, "role": {"type": "string", "description": "給哪個角色用（可省略）"}, "license": {"type": "string", "description": "授權"}, "updated": {"type": "string", "description": "最近更新"}}, "required": ["task", "url", "saves"]}}]}"#;
 
 /// one request's answer (None: a notification, nothing said back)
 fn answer(line: &[u8], me: &[B]) -> Option<B> {
@@ -185,7 +204,8 @@ fn answer(line: &[u8], me: &[B]) -> Option<B> {
             if tool == "show" || tool == "reply" || tool == "recommend" || tool == "send" {
                 match asked(&n, me) {
                     Err(e) => return Some(text(&format!("讀不到 #{n}（kit task show 沒回）：{e}"), true)),
-                    Ok(false) => return Some(text(&format!("#{n} 沒有叫你開會、沒有派給你的行動、也沒有行動在等你回（自己的行動做完 30 分鐘內也可以）：只能看、回這幾種卡"), true)),
+                    Ok(false) if tool == "reply" && told_once(&n, me) == Ok(true) => {}
+                    Ok(false) => return Some(text(&format!("#{n} 沒有叫你開會、沒有派給你的行動、也沒有行動在等你回（自己的行動做完 30 分鐘內也可以）：只能看、回這幾種卡。別格傳訊息跟你說這張卡的，一天內可以回一次（只能 reply）"), true)),
                     Ok(true) => {}
                 }
             }

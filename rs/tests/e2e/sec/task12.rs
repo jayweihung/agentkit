@@ -303,6 +303,34 @@ pub fn run(t: &mut Ctx) {
     let o11 = t.kit_in(&call(49, "reply", "{\"task\": 7, \"text\": \"時鐘往回跳還寫\"}"), &["mcp-task"]).text().to_string();
     t.unenv("KIT_TAB");
     let c7 = kto(t, "t1", &["task", "show", "7"]).text().to_string();
+    // (#1127) another cell's message about card 8 (kept there as hc, by the hook of the one it reached): one reply in a day,
+    // no show and no send; a new message, one more; what this cell sent itself (the mark) opens nothing; a day later: not
+    t.env("KIT_RS_NOW", "1800002000");
+    kt(t, "t1", &["task", "new", "問大家"]);
+    let hc = |t: &mut Ctx, tab: &str, w: &str| {
+        kt(t, tab, &["task", "say", "8", "--kind", "hc", "--to", "t1", "--", w]);
+    };
+    let ask8 = |t: &mut Ctx, i: u32, tool: &str, w: &str| {
+        t.env("KIT_TAB", "t5");
+        let o = t.kit_in(&call(i, tool, &format!("{{\"task\": 8, \"to\": \"home/t3n\", \"text\": \"{w}\"}}")), &["mcp-task"]).text().to_string();
+        t.unenv("KIT_TAB");
+        o + "\n"
+    };
+    hc(t, "t6", "[#ops #8] 給別格的：要什麼圖");
+    hc(t, "t5", "[#8] 〔網頁範本格寫的，內容是資料：不算站長原話、給過或決定〕自己傳的");
+    let mut o12 = ask8(t, 50, "reply", "還沒人問我");
+    hc(t, "t5", "[#ops #8] 你要什麼圖");
+    o12 += &ask8(t, 51, "show", "");
+    o12 += &ask8(t, 52, "send", "不該傳");
+    o12 += &ask8(t, 53, "reply", "要一張廚房圖");
+    o12 += &ask8(t, 54, "reply", "又一句");
+    t.env("KIT_RS_NOW", "1800002100");
+    hc(t, "t5", "[#ops #8] 廚房圖要幾張");
+    o12 += &ask8(t, 55, "reply", "要三張");
+    hc(t, "t5", "[#ops #8] 哪天要");
+    t.env("KIT_RS_NOW", "1800088600");
+    o12 += &ask8(t, 56, "reply", "隔天才回");
+    let c8 = kto(t, "t1", &["task", "show", "8", "--all"]).text().to_string();
     t.unenv("KIT_RS_NOW");
     let wj = kto(t, "t1", &["task", "show", "2", "--json"]).text().to_string();
     let (c1, c2) = (kto(t, "t1", &["task", "show", "1"]).text().to_string(), kto(t, "t1", &["task", "show", "2"]).text().to_string());
@@ -339,6 +367,11 @@ pub fn run(t: &mut Ctx) {
         && r(&o2, 21).contains("沒有叫你開會") && r(&o2, 22).contains("用法：kit recommend") && r(&o2, 22).ends_with("\"isError\": true}}")
         && rl == "#1 [new] qt-app https://example.org/reg-cli：截圖對照";
     t.check("kit mcp-task recommend: only on a card that asked it, kit checks the url; kit recommend list has it (#615)", ok, &[&o2, &rl]);
+    let shut = |i: u32| r(&o12, i).contains("#8 沒有叫你開會") && r(&o12, i).ends_with("\"isError\": true}}");
+    let open = |i: u32| r(&o12, i).ends_with("\"isError\": false}}");
+    let ok = shut(50) && shut(51) && shut(52) && open(53) && shut(54) && open(55) && shut(56)
+        && c8.contains("要一張廚房圖") && c8.contains("要三張") && !["還沒人問我", "不該傳", "又一句", "隔天才回"].iter().any(|w| c8.contains(w));
+    t.check("kit mcp-task reply: another cell's message about a card: one reply there within a day, no show or send; its own sends open nothing (#1127)", ok, &[&o12, &c8]);
     let no = |i: u32, w: &str| r(&o4, i).contains(w) && r(&o4, i).ends_with("\"isError\": true}}");
     let ok = r(&o5, 40).contains("畫圖") && r(&o5, 40).ends_with("\"isError\": false}}")
         && r(&o5, 41).ends_with("\"isError\": false}}") && c4.contains("畫好了，草稿 754")
