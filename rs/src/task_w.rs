@@ -3244,8 +3244,8 @@ impl<'a> Run<'a> {
         if su == b"act" && np == 3 && p3 == b"drop" && !self.dd {
             self.task_why()?;
         }
-        // (#693) a recurring rule's round with nothing in it has nothing to point at: its 「沒有…」 is enough; one that did something shows it
-        let round = ["沒有", "沒事"].iter().any(|w| has(&self.pf, w.as_bytes())) && su == b"act" && digits(&self.p1) && digits(&self.p2) && round_of(&std::fs::read(self.td.join(format!("{}.tsv", n10(&self.p1)))).unwrap_or_default(), n10(&self.p2));
+        // (#693) a recurring rule's round with nothing in it has nothing to point at: a proof that starts 「沒有…」 is enough; one that did something shows it
+        let round = ["沒有", "沒事"].iter().any(|w| self.pf.trim_ascii_start().starts_with(w.as_bytes())) && su == b"act" && digits(&self.p1) && digits(&self.p2) && round_of(&std::fs::read(self.td.join(format!("{}.tsv", n10(&self.p1)))).unwrap_or_default(), n10(&self.p2));
         if !self.pf.is_empty() && (!round || blank(&self.pf)) {
             self.proof_ev()?;
         }

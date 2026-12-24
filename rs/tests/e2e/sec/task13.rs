@@ -325,7 +325,10 @@ pub fn run(t: &mut Ctx) {
     );
 
     // that one done: the next round opens again; a round missed opens once
-    at(t, "t7", &["task", "act", &e, "1", "done", "--proof", "巡過了 #3"]);
+    // (#693) a round's action with nothing found: 「沒有…」 is its proof; other words with nothing to point at: not
+    let q1 = at(t, "t7", &["task", "act", &e, "1", "done", "--proof", "改好了，沒有問題"]);
+    let q2 = at(t, "t7", &["task", "act", &e, "1", "done", "--proof", "沒有新的事"]);
+    t.check("a rule's round marked done: 「沒有…」 at the start is enough, elsewhere in the words not (#693)", q1.has("只寫一句話不算驗證") && q2.has("行動 #1 做完了"), &[&q1, &q2]);
     t.env("KIT_RS_NOW", (t0 + 30000).to_string());
     t.kit(&["office", "patrol"]);
     t.kit(&["office", "patrol"]);

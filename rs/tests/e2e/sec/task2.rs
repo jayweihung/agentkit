@@ -742,7 +742,7 @@ fn sh(t: &mut Ctx, x: &Tk) {
     );
     let pc = new_id(t, &["等 PR"]);
     tt(t, "t6", &["take", &pc]);
-    tt(t, "t6", &["act", &pc, "CI 綠了就放行", "--wait", "pr:6610"]);
+    tt(t, "t6", &["act", &pc, "checks 過了就合", "--wait", "pr:6610"]);
     tt(t, "t6", &["act", &pc, "合了就換版", "--wait", "pr:6610"]);
     x.log_clear();
     t.hc_on();

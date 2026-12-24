@@ -822,7 +822,7 @@ impl<'a> Run<'a> {
         let mut pw: Vec<(B, i64)> = Vec::new();
         if !pn.is_empty() && !pg {
             let mut p = self.ev_list(b"pr", &pn);
-            p.retain(|h| rs != b"ok" || ["綠", "CI", "檢查", "測試"].iter().any(|w| has(&h.x, w.as_bytes())));
+            p.retain(|h| rs != b"ok" || ["綠", "CI", "檢查", "測試", "checks", "過了", "後合"].iter().any(|w| has(&h.x, w.as_bytes())));
             pw = p.iter().map(|h| (h.id.clone(), h.j)).collect();
             out.extend(p);
         }
