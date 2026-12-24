@@ -36,7 +36,7 @@ all=; if grep -q '^every section: ' "$L/why"; then all=1
 fi
 # in a session of their own (no terminal to write to), stopped after SEC seconds or when this is
 perl -MPOSIX=setsid -e 'my $t = shift; my $p = fork; if (!$p) { setsid(); exec @ARGV; exit 127 } my $k = sub { kill "TERM", -$p; sleep 2; kill "KILL", -$p; exit shift }; $SIG{ALRM} = sub { $k->(124) }; $SIG{$_} = sub { $k->(143) } for qw(HUP INT TERM); alarm $t; waitpid $p, 0; exit($? & 127 ? 1 : $? >> 8)' \
-  "$SEC" env -i "${E[@]}" nice -n 10 "$R" -j 4 $s > "$L/log" 2>&1; rc=$?; cat "$L/log"
+  "$SEC" env -i "${E[@]}" nice -n 10 "$R" -j 4 $s > "$L/log" 2>&1; rc=$?; cat "$L/log"; [ $rc = 0 ] || cat "$L/why" # (why each section was picked: app-ci tells a red of this change from the machine's)
 f=$(sed -n 's/^FAIL: \[\([a-z0-9-]*\)\].*/\1/p' "$L/log" | sort -u | paste -sd' ' -)
 if [ $rc = 124 ]; then [ -z "$f" ] || say "Mac 上紅了：${f}（超過 $SEC 秒，其他的沒跑完）" 1; say "$n 段跑了 $SEC 秒還沒完，停掉，沒跑完的由 Linux 測；跑完的都過" 10; fi
 [ $rc != 0 ] || [ -z "$all" ] || date +%F > "$day"

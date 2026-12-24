@@ -3644,8 +3644,8 @@ impl<'a> Run<'a> {
             return true;
         }
         for i in 0..pf.len() {
-            // (草稿|存稿|draft)[ #:]*[0-9]{3,6}: a draft in the wiki's queue, read there by its number (#693: 170 such in 14 days)
-            if let Some(w) = ["草稿", "存稿", "draft"].iter().find(|w| pf[i..].starts_with(w.as_bytes())) {
+            // (稿|draft|wiki_verify)[ #:]*[0-9]{3,6}: a draft in the wiki's queue, read there by its number (#693: 170 such in 14 days)
+            if let Some(w) = ["稿", "draft", "wiki_verify"].iter().find(|w| pf[i..].starts_with(w.as_bytes())) {
                 let j = i + w.len() + pf[i + w.len()..].iter().take_while(|c| b" #:".contains(c)).count();
                 if (3..=6).contains(&dg(pf, j)) {
                     return true;

@@ -39,8 +39,8 @@ fn why(n: &[u8], e: &[u8]) -> Option<&'static str> {
         Some(NO_SIGN_IN)
     } else if has(&["timed out", "did not connect", "unreachable", "econnrefused", "econnreset", "fetch failed", "error posting to endpoint: <html>", "bad gateway", "service unavailable"]) {
         Some(NO_ANSWER)
-    } else if n.ends_with(b"_source") && has(&["not_found"]) && !has(&["目次沒有"]) {
-        // (a chapter that is not in the book: its answer names the ones that are)
+    } else if n.ends_with(b"_source") && has(&["not_found"]) && !has(&["目次沒有", "有的是："]) {
+        // (a chapter not in the book, a file not among the page's sources: the answer names the ones that are)
         Some(NOT_FOUND)
     } else {
         None
@@ -124,7 +124,7 @@ fn keep(sh: &Sh, tab: &[u8], agent: &[u8], what: &[u8], why: &str) -> B {
     let mut c = crate::hooks::kit_self();
     c.arg("source-miss").args([os(what), os(why.as_bytes()), os(&tx)]);
     crate::task_w::patrol::detached(&mut c);
-    "這個來源拿不到，kit 會報給負責修的人（沒報成，下次抓不到再報），修好會請你再抓一次。先做別的：不要猜編號一直試，也不要沒看到來源就自己寫".as_bytes().to_vec()
+    "這個來源拿不到，kit 正在報給負責修的人（萬一送不到，下次抓不到時會再報），修好會請你再抓一次。先做別的：不要猜編號一直試，也不要沒看到來源就自己寫".as_bytes().to_vec()
 }
 fn os(b: &[u8]) -> std::ffi::OsString {
     String::from_utf8_lossy(b).into_owned().into()
@@ -171,6 +171,8 @@ mod t {
         let w = |n: &str, e: &str| why(n.as_bytes(), e.as_bytes());
         assert_eq!(w("lib__repo_source", "Error executing tool repo_source: not_found: 只有領了的單能讀來源"), Some("找不到"));
         assert_eq!(w("lib__book_source", "Error executing tool book_source: not_found: 目次沒有「43」"), None);
+        assert_eq!(w("lib__wiki_source", "Error executing tool wiki_source: not_found: 這頁登記的來源沒有「a.h」；有的是：a.c、b.c"), None);
+        assert_eq!(w("lib__wiki_source", "Error executing tool wiki_source: not_found: 沒有這頁，或這頁不能在這裡看"), Some("找不到"));
         assert_eq!(w("lib__page", "Error executing tool page: not_found"), None);
         assert_eq!(w("lib__page", "MCP server \"lib\" rejected the credential from its headersHelper"), Some("登入被拒"));
         assert_eq!(w("lib__page", "Error POSTing to endpoint: <html> <head><title>405 Not Allowed</title>"), Some("服務沒回"));

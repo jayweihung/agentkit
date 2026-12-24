@@ -517,7 +517,11 @@ pub fn mcp_only_main(listed: &[B]) -> i32 {
         // (#1150) the same tool by another server in the role: its name; none: told to the ones who can mend it, once denied
         let only = std::env::var_os("KIT_ONLY").map(|v| v.into_encoded_bytes()).unwrap_or_default();
         let same = crate::miss::same_tool(&t, &only);
-        let more = if same.is_empty() { B::new() } else { cat(&["。這格有同一支，名字是 ".as_bytes(), &same, "：改叫它".as_bytes()]) };
+        let more = if same.is_empty() {
+            // (a role with reply and no send, 45 times in 3 days: the card takes what it has to say)
+            let reply = t == b"mcp__kit-task__send" && only.split(|&c| c == b',').any(|x| x.trim_ascii() == b"mcp__kit-task__reply");
+            if reply { "。有話要說：用 mcp__kit-task__reply 回在那張卡上".as_bytes().to_vec() } else { B::new() }
+        } else { cat(&["。這格有同一支，名字是 ".as_bytes(), &same, "：改叫它".as_bytes()]) };
         put(false, &crate::hook::deny(&cat(&["kit：這個角色的 tools.only 沒有 ".as_bytes(), n, "，不能用。真的需要，請管角色檔的人加進 tools.only".as_bytes(), &more])));
         if same.is_empty() {
             crate::miss::not_listed(&t);

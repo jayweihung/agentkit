@@ -380,7 +380,7 @@ fn sh(t: &mut Ctx, x: &Tk) {
     let acts: Vec<&String> = ls.iter().filter(|l| l.contains("拿不到來源：lib__repo_source（找不到）")).collect();
     t.check(
         "a source not reached: nothing without miss_task=, nothing for the agent's own mistake; the 3rd time in half an hour an action on that card, one only, with none of the error's words in it, and the cell told it is reported (#1150)",
-        none && q0.text().is_empty() && own.text().is_empty() && q1.text().is_empty() && q2.text().is_empty() && q3.has("會報給負責修的人") && q4.text().is_empty()
+        none && q0.text().is_empty() && own.text().is_empty() && q1.text().is_empty() && q2.text().is_empty() && q3.has("正在報給負責修的人") && q4.text().is_empty()
             && told() && acts.len() == 1 && acts[0].contains("半小時內試了 3 次") && !acts[0].contains("只有領了的單") && !acts[0].contains("abc123") && acts[0].contains("far1/t5"),
         &[&q0, &own, &q1, &q2, &q3, &q4],
     );
@@ -389,6 +389,15 @@ fn sh(t: &mut Ctx, x: &Tk) {
     let w1 = t.kit_in(r#"{"tool_name":"mcp__lib__page"}"#, &["mcp-only-hook", "mcp__lib__save"]);
     t.unenv("KIT_ONLY");
     t.check("mcp-only-hook: a tool the role has by another server: denied, told its name there (#1150)", w1.has("deny") && w1.has("名字是 mcp__lib-read__page：改叫它"), &[&w1]);
+    // send where the role has reply: told to use that; a role with neither: not
+    let send = |t: &mut Ctx, only: &str| {
+        t.env("KIT_ONLY", only);
+        let o = t.kit_in(r#"{"tool_name":"mcp__kit-task__send"}"#, &["mcp-only-hook", "mcp__kit-task__show"]);
+        t.unenv("KIT_ONLY");
+        o
+    };
+    let (s1, s2) = (send(t, "mcp__kit-task__show, mcp__kit-task__reply"), send(t, "mcp__kit-task__show"));
+    t.check("mcp-only-hook: kit-task's send in a role with reply only: denied, told to reply on the card (#1150)", s1.has("deny") && s1.has("mcp__kit-task__reply 回在那張卡上") && s2.has("deny") && !s2.has("reply"), &[&s1, &s2]);
     // one the role has nowhere: denied, and reported by itself at the 3rd; a card that does not take it: a line says so, not told
     let nolist = |t: &mut Ctx| {
         t.env("HC_TERMINAL_ID", "t5");
