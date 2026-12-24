@@ -177,6 +177,16 @@ pub fn run(t: &mut Ctx) {
     let k3 = ask(t, &[]);
     t.kit(&["pending", "done", "ac"]);
     older(t, &rows, "far1", &[6], -1600);
+    // CI's commit of this card not read here yet, and passed-at an hour old: nothing seems missing, so it is said
+    pass(t, &a);
+    let ks = ask(t, &[]);
+    t.kit(&["pending", "done", "ac"]);
+    let at = std::fs::File::options().write(true).open(app.join(".git/passed-at")).unwrap();
+    at.set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(4000)).unwrap();
+    let kt = ask(t, &[]);
+    t.kit(&["pending", "done", "ac"]);
+    pass(t, &b);
+    t.check("a 驗收 while what CI passed was not read for an hour: taken, and says old and new can't be told; read just now: not said", ks.rc == 0 && !ks.has("比不出來") && kt.rc == 0 && kt.has("面板新舊比不出來（aa"), &[&ks, &kt]);
     t.check(
         "a 驗收 while an open window lacks the card's commit: refused, which computer; --behind: taken, said with it; the window closed: taken",
         k1.rc == 1 && k1.has(&format!("far1 的 aa 面板還是 1.2.2（{}），沒有這張卡的 {}", &a[..7], &b[..7])) && !k1.has("cards1") && k2.rc == 0 && kj.has("還沒換到新版的電腦：far1 的人不在") && k3.rc == 0,
@@ -232,4 +242,19 @@ pub fn run(t: &mut Ctx) {
     patrol(t);
     let n4 = acts(t);
     t.check("patrol: marked done and still behind: again 30 minutes later; dropped: not again", n2 == 2 && n3 == 3 && n4.lines().count() == 3, &[&n2.to_string(), &n3.to_string(), &n4]);
+
+    // five long titles: as many as the action's text holds
+    let mut z = b.clone();
+    for i in 0..5 {
+        z = commit(t, &app, &format!("long {i}"), &format!("{i}{}\n\nTask: {c1}", "\u{1f600}".repeat(90)));
+    }
+    pass(t, &z);
+    t.w(&late, "");
+    patrol(t);
+    older(t, &late, "far1", &[2], 1900);
+    patrol(t);
+    let n5 = acts(t);
+    let last = n5.lines().last().unwrap_or("");
+    let long = |i: usize| last.contains(&format!("「{i}{}」", "\u{1f600}".repeat(79)));
+    t.check("patrol: titles too long for an action: the newest that fit, the action still opened", n5.lines().count() == 4 && last.contains("落後 6 個 commit") && long(4) && long(3) && !long(0), &[&n5]);
 }

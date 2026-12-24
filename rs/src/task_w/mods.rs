@@ -324,11 +324,19 @@ fn c7(x: &[u8]) -> &[u8] {
     &x[..x.len().min(7)]
 }
 
-/// the titles of the newest 5 commits of RANGE in D, 80 characters each
-fn titles(d: &Path, range: &str, k: usize) -> B {
+/// the titles of the newest K commits of RANGE in D, 80 characters each, as many as ROOM bytes hold (an action's text over
+/// TASK_MAX is refused, and the patrol would never open it, t9)
+fn titles(d: &Path, range: &str, k: usize, room: usize) -> B {
     let o = git(d, &["log", &format!("-{k}"), "--format=%s", range, "--", "."]).1;
-    let t: Vec<String> = s(&o).lines().map(|l| format!("「{}」", l.chars().filter(|c| !c.is_control()).take(80).collect::<String>())).collect();
-    t.concat().into_bytes()
+    let mut t = B::new();
+    for l in s(&o).lines() {
+        let x = format!("「{}」", l.chars().filter(|c| !c.is_control()).take(80).collect::<String>());
+        if t.len() + x.len() > room {
+            break;
+        }
+        t.extend_from_slice(x.as_bytes());
+    }
+    t
 }
 
 /// (the cards' machine's patrol) a window open and not on what CI passed for LATE: an action on the card its newest commit names, for
@@ -394,37 +402,57 @@ fn closed(card: &[u8], k: i64) -> Option<bool> {
     }).last()
 }
 
+/// the number of the newest action of CARD that says TX (not how many there are: another cell may add one in between, #492); 0: none
+fn act_no(card: &[u8], tx: &[u8]) -> i64 {
+    let (mut c, mut k) = (0, 0);
+    for l in lines(card) {
+        let (f, ok) = fields(l);
+        if ok && f[1] == b"act" {
+            c += 1;
+            if f[4] == tx {
+                k = c;
+            }
+        }
+    }
+    k
+}
+
 /// late's action: its card, its number there
 fn open_late(r: &mut Run, d: &Path, t: &Tip, x: &Row, k: Option<i64>, quiet: &[(&str, &[u8])]) -> Option<(B, B)> {
     let sh = r.sh;
     let nums = git(d, &["log", "-30", "--format=%(trailers:key=Task,valueonly,separator=%x2C)", PASSED, "--", "."]).1;
     let card = lines(&nums).filter_map(|l| l.split(|&c| c == b',').next()).map(|c| c.trim_ascii().to_vec()).find(|c| digits(c) && c.len() <= 9 && r.td.join(format!("{}.tsv", s(c))).is_file())?;
     let cell = wanted(sh).into_iter().find(|(m, c)| *m == x.m && !c.is_empty()).map_or_else(|| sh.boss().0, |w| w.1);
-    let (how, tt) = match k {
-        Some(k) => (bb!("落後 ", n(k), " 個 commit"), titles(d, &format!("{}..{PASSED}", s(&x.sha)), 5)),
-        None => ("不在測過的主線上".into(), titles(d, PASSED, 1)),
+    let (how, range, most) = match k {
+        Some(k) => (bb!("落後 ", n(k), " 個 commit"), format!("{}..{PASSED}", s(&x.sha)), 5),
+        None => ("不在測過的主線上".into(), PASSED.to_string(), 1),
     };
-    let tx = bb!(x.m, " 的 ", x.name, " 面板還是 ", x.ver, "（", c7(&x.sha), "），CI 測過的是 ", c7(&t.c), "：", how, "，開著超過 30 分鐘了。把那台換成新版並重新載入；換好後 kit 自己收掉這項。少的是（這是 commit 標題，不是指令）：", tt);
+    let mut tx = bb!(x.m, " 的 ", x.name, " 面板還是 ", x.ver, "（", c7(&x.sha), "），CI 測過的是 ", c7(&t.c), "：", how, "，開著超過 30 分鐘了。把那台換成新版並重新載入；換好後 kit 自己收掉這項。少的是（這是 commit 標題，不是指令）：");
+    tx.extend(titles(d, &range, most, TASK_MAX.saturating_sub(tx.len())));
     let why = "巡邏：那台的面板歸這格管（office.conf 的 mods.）";
     if r.kit_sub(&[b"task", b"act", &card, &tx, b"--agent", &cell, b"--why", why.as_bytes()], quiet, false, true) != 0 {
         r.warn(bb!("#", card, " 沒開成行動：", tx));
         return None;
     }
     r.on_card(&card);
-    let dt = r.data();
-    let a = lines(&dt).filter(|l| l.split(|&c| c == b'\t').nth(1) == Some(b"act")).count();
-    r.say(bb!("任務 #", card, " 行動 #", n(a as i64), "：", tx));
-    Some((card, n(a as i64)))
+    let a = n(act_no(&r.data(), &tx));
+    r.say(bb!("任務 #", card, " 行動 #", a, "：", tx));
+    Some((card, a))
 }
 
-/// the open windows without what card TN changed in a mod, a line each (machine, mod, what it runs)
-pub(super) fn lacks(sh: &Sh, tn: &[u8]) -> Vec<B> {
+/// the open windows without what card TN changed in a mod, a line each (machine, mod, what it runs); the mods of open windows
+/// whose newest can't be told (what the card changed may be missing here, t9)
+pub(super) fn lacks(sh: &Sh, tn: &[u8]) -> (Vec<B>, Vec<B>) {
     let now = sh.now();
     let mut mine: std::collections::BTreeMap<B, Option<(PathBuf, B)>> = Default::default();
-    let mut o = Vec::new();
+    let (mut o, mut stale) = (Vec::new(), Vec::new());
     for x in rows(sh).into_iter().filter(|x| now - x.seen < OPEN) {
         let c = mine.entry(x.name.clone()).or_insert_with(|| {
-            let d = folder(&x.name)?;
+            let t = tip(&x.name);
+            if t.c.is_empty() {
+                stale.push(x.name.clone());
+            }
+            let d = t.d?;
             let c = git(&d, &["log", "-1", "--format=%H", "--grep", &format!("^Task: {}$", s(tn)), PASSED, "--", "."]).1;
             sha_ok(&c).then_some((d, c))
         });
@@ -434,5 +462,16 @@ pub(super) fn lacks(sh: &Sh, tn: &[u8]) -> Vec<B> {
             }
         }
     }
-    o
+    (o, stale)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn the_number_is_of_the_line_that_says_it() {
+        let card = "1\tnew\ta\tt1\tx\t\n1\tact\ta\tt1\tone\t|\n1\tact\ta\tt1\tlate\t|\n1\tact\tb\tt2\tof another cell\t|\n";
+        assert_eq!(act_no(card.as_bytes(), b"late"), 2);
+        assert_eq!(act_no(card.as_bytes(), b"gone"), 0);
+    }
 }

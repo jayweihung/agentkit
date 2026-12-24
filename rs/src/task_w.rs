@@ -1542,7 +1542,10 @@ impl<'a> Run<'a> {
         }
         // (#1094, jay 12/24「以為都好了」) nor while a computer's open window has not loaded what this card changed in a Herdr mod
         if crate::pending::shows_result(&text) && !tn.is_empty() && !as_bash() {
-            let l = mods::lacks(self.sh, &tn);
+            let (l, stale) = mods::lacks(self.sh, &tn);
+            if !stale.is_empty() {
+                self.warn(bb!("面板新舊比不出來（", stale.join("、".as_bytes()), "：放卡那台超過 1 小時沒讀到 CI 測過的版本），各台換了沒請自己看過再請他驗收"));
+            }
             if !l.is_empty() && bd.is_empty() {
                 return die("usage", bb!("還有開著的電腦沒換到這張卡的新版，站長在那台看到的還是舊的：", l.join("；".as_bytes()), "。等那台換好再掛（kit mods list --json 看各台）；真的要照掛，加 --behind \"哪台、為什麼\""));
             }
