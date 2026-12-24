@@ -2242,6 +2242,12 @@ impl Card {
         let mut nxd: Vec<B> = vec![B::new(); nc + 1];
         let mut nnx: Vec<Option<f64>> = vec![None; nc + 1];
         let mut nap: Vec<usize> = vec![0; nc + 1];
+        // what a cell said (its line, its time), read once: a card can have hundreds of actions, each looks for its owner's last word
+        let said: Vec<(usize, f64, &Line)> = (1..=n)
+            .map(|t| (t, self.l(t)))
+            .filter(|(_, l)| matches!(l.k.as_slice(), b"reply" | b"fyi" | b"notice" | b"wait") && !patrol(&l.x))
+            .map(|(t, l)| (t, l.tn(), l))
+            .collect();
         for j in 1..=nc {
             let i = self.ci[j - 1];
             let li = self.l(i);
@@ -2249,16 +2255,12 @@ impl Card {
             nown[j] = if !x.is_empty() { x.to_vec() } else if !li.a.is_empty() { li.a.clone() } else { li.b.clone() };
             let jbt: &[u8] = if !x.is_empty() { b"" } else { &li.b };
             let jt0 = self.gt.get(&(j as i64)).copied().unwrap_or_else(|| li.tn());
-            for t in i + 1..=n {
-                let lt = self.l(t);
-                if matches!(lt.k.as_slice(), b"reply" | b"fyi" | b"notice" | b"wait")
-                    && lt.tn() >= jt0
-                    && !patrol(&lt.x)
-                    && ((!lt.a.is_empty() && lt.a == nown[j]) || (!lt.b.is_empty() && (lt.b == nown[j] || lt.b == jbt)))
-                {
-                    nl2[j] = t;
-                }
-            }
+            nl2[j] = said
+                .iter()
+                .rev()
+                .take_while(|x| x.0 > i)
+                .find(|x| x.1 >= jt0 && ((!x.2.a.is_empty() && x.2.a == nown[j]) || (!x.2.b.is_empty() && (x.2.b == nown[j] || x.2.b == jbt))))
+                .map_or(0, |x| x.0);
             let (mut xs, mut xd) = (B::new(), B::new());
             for a in awk::split1(af(&li.e), b',') {
                 if !awk::key(a).map_or(false, ad) {
