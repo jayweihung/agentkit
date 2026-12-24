@@ -616,6 +616,42 @@ pub fn run(t: &mut Ctx) {
         &[&mv, &su],
     );
 
+    // (#1150 action 35) a review said on a qt-app card by qt-app's reviewer, its words naming the herdr card #2: qt-app's card's only;
+    // the herdr card's action set to wait for that sha after it: still waiting, until herdr's reviewer passes it; that pass said on
+    // another herdr card counts for a wait set later
+    fresh(t, &rv);
+    t.w(&list, "m1/t6 reviewer herdr\nm1/t7 security herdr\nm1/t8 reviewer qt-app\n");
+    t.w(&rv.join("conf/office.conf"), &format!("machine=m1\nreviewer=t6\napprovers={}\nchannel.herdr.agents=t3\nchannel.qt-app.agents=t3\n", list.display()));
+    for (i, ch) in [("1", "qt-app"), ("2", "herdr"), ("3", "herdr"), ("4", "herdr")] {
+        as_(t, "KIT_TAB", "t3", &["task", "new", &format!("單 {i}"), "--channel", ch]);
+    }
+    as_(t, "KIT_TAB", "t3", &["task", "act", "1", &format!("審 {sa}"), "--agent", "t8"]);
+    let c0 = both(t, "t8", &["task", "say", "1", "給過，正式站那次由 #2 行動 1 看", "--pass", &sa]);
+    let card = |i: &str| std::fs::read_to_string(rv.join(format!("conf/notes/tasks/{i}.tsv"))).unwrap_or_default();
+    let rec = |i: &str| card(i).lines().filter(|l| l.contains("\tset\t") && l.contains("\treviewed")).count();
+    let (r1, r2) = (rec("1"), rec("2"));
+    t.check(
+        "approvers= : a review said on one card, its words naming another (#2): kept on the card it was said on, not on #2 (#1150)",
+        c0.contains("記下審查：abcdef12 給過") && r1 == 1 && r2 == 0 && !card("2").contains("事件：review"),
+        &[&c0, &card("1"), &card("2")],
+    );
+    let w1 = k3(t, &["task", "act", "2", "合併", "--agent", "t3", "--wait", &format!("review:{sa}")]);
+    let (r2, m2) = (rec("2"), card("2").contains("\tmet\t"));
+    let c1 = both(t, "t6", &["task", "say", "2", "abcdef1234567890 給過"]);
+    let w2 = k3(t, &["task", "act", "3", "合併", "--agent", "t3", "--wait", &format!("review:{sa}")]);
+    t.check(
+        "approvers= : a wait set after another channel's reviewer passed the sha: not met, said why; met by this channel's reviewer, and that pass counts for a later wait on another card of the channel (#1150)",
+        w1.contains("不算這張卡的審查：m1/t8 在核准清單上只能核准 qt-app，這件是 herdr。照舊等") && !w1.contains("不用等") && r2 == 0 && !m2
+            && c1.contains("記下審查：abcdef12 給過 → 叫醒 t3（行動 1）") && w2.contains("不用等，現在就做") && rec("3") == 1,
+        &[&w1, &c1, &w2, &card("2"), &card("3")],
+    );
+    // the author's own tab, listed: its pass on another card is none for the card where it waits
+    let sb = format!("bbbbbb1234{}", "0".repeat(30));
+    as_(t, "KIT_TAB", "t3", &["task", "act", "3", &format!("審 {sb}"), "--agent", "t7"]);
+    let c2 = both(t, "t7", &["task", "say", "3", "給過", "--pass", &sb]);
+    let w3 = k3(t, &["task", "act", "4", "合併", "--agent", "t7", "--wait", &format!("review:{sb}")]);
+    t.check("approvers= : one's own pass said on another card does not meet its own wait (#1150)", c2.contains("記下審查：bbbbbb12 給過") && w3.contains("不算這張卡的審查") && !w3.contains("不用等，現在就做"), &[&c2, &w3]);
+
     // (#575, t10v) a sub-channel (channel.X.parent=) is approved as itself: the parent's listed cell does not pass its cards
     fresh(t, &rv);
     t.w(&list, "m1/t6 reviewer nook\nm1/t8 reviewer classroom\n");

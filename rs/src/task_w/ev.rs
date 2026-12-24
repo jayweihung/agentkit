@@ -1049,6 +1049,8 @@ impl<'a> Run<'a> {
             if !tk.is_empty() && !std::fs::metadata(self.td.join(format!("{}.tsv", n10(&tk)))).is_ok_and(|m| m.len() > 0) {
                 self.warn(bb!("沒有任務 #", n(n10(&tk)), "，改找別的"));
             }
+            // (#1150 action 35) a review said on a card: that card's (its channel's list let it), never one its words name (#N)
+            let tk = if kd == b"review" && !o.card.is_empty() { o.card.clone() } else { tk };
             if let Some(id) = self.event_card(&kd, &wkey, &tk, &note, &pn) {
                 self.tn = id.clone();
                 self.tf = self.td.join(format!("{}.tsv", s(&id)));

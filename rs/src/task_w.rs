@@ -4590,9 +4590,10 @@ impl<'a> Run<'a> {
     /// waits for that review (its author, or one passing on another's word). No reviewer= set: anyone, as before.
     fn reviewer_ok(&self, who: &[B], k: &[u8], o: &[(i64, B, B, B)]) -> bool {
         // (#297 action 289, t10v) a tab another machine carried (peer.rs): no review of its counts
-        if std::env::var_os("KIT_PEER_RELAY").is_some() {
-            return false;
-        }
+        std::env::var_os("KIT_PEER_RELAY").is_none() && self.reviewer_is(who, k, o)
+    }
+    /// reviewer_ok of a review said before, not by who runs this
+    fn reviewer_is(&self, who: &[B], k: &[u8], o: &[(i64, B, B, B)]) -> bool {
         let rv = self.sh.office_get("reviewer");
         if rv.is_empty() {
             return true;
@@ -4620,6 +4621,22 @@ impl<'a> Run<'a> {
             ok.extend(self.sh.approvers_of(b"setup"));
         }
         ok.iter().any(|x| same(x))
+    }
+    /// (#1150 action 35) why the review RES (ok|fail) of K that TAB said before, on whatever card, is none for this card: the
+    /// checks of review_rec, with this card's channel; "": it counts
+    fn review_not_here(&self, tab: &[u8], res: &[u8], k: &[u8], o: &[(i64, B, B, B)]) -> B {
+        let who = [tab.to_vec()];
+        let is = self.reviewer_is(&who, k, o);
+        let no = if is && res != b"ok" { B::new() } else { self.not_approver(&who, k, o) };
+        if is && no.is_empty() {
+            no
+        } else if tab.is_empty() {
+            "沒記是哪一格說的".into()
+        } else if no.is_empty() {
+            bb!(tab, " 不是這張卡的審查格")
+        } else {
+            no
+        }
     }
     /// (#385) why WHO's pass of K does not count by the list of who may approve what, office.conf approvers=[MACHINE:]FILE, each line
     /// 「<machine>/<tab> <role> <what>,<what>」: what = a card's channel, or setup (a file's whole sha256). Not set, or nobody listed
@@ -6560,14 +6577,33 @@ impl<'a> Run<'a> {
         }
         let e = std::fs::read(&ev).unwrap_or_default();
         let (mut r, mut t) = (B::new(), B::new());
+        // (#1150 action 35) a review said on another card was checked for that card's channel: checked for this one's too
+        let o: Vec<(i64, B, B, B)> = if self.wkind == b"review" { self.task_open().into_iter().filter(|x| x.2.starts_with(b"review:")).collect() } else { Vec::new() };
+        let (mut seen, mut no): (Vec<(B, B, B)>, B) = (Vec::new(), B::new());
         for l in lines(&e) {
             let f: Vec<&[u8]> = l.split(|&c| c == b'\t').collect();
             if fd(&f, 1) == self.wkind.as_slice() && crate::awk::sha_hit(&self.wkind, &self.wkey, fd(&f, 2)) {
+                if self.wkind == b"review" {
+                    let (tab, rs) = (fd(&f, 6), fd(&f, 3));
+                    let why = match seen.iter().find(|x| x.0 == tab && x.1 == rs) {
+                        Some(x) => x.2.clone(),
+                        None => {
+                            let w = self.review_not_here(tab, rs, &self.wkey, &o);
+                            seen.push((tab.to_vec(), rs.to_vec(), w.clone()));
+                            w
+                        }
+                    };
+                    if !why.is_empty() {
+                        no = bb!("；之前有一次「", event_word(rs), "」（", wait_hm(fd(&f, 0)), "）不算這張卡的審查：", why, "。照舊等");
+                        continue;
+                    }
+                }
                 r = fd(&f, 3).to_vec();
                 t = fd(&f, 0).to_vec();
             }
         }
         if r != b"ok" && r != b"fail" {
+            self.wsay.extend_from_slice(&no);
             return Ok(());
         }
         let k7 = self.wkey[..self.wkey.len().min(7)].to_vec();
