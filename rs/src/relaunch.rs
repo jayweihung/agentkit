@@ -106,8 +106,8 @@ pub fn tab_main(a: &[B]) -> i32 {
         if tool != b"claude" || sh.root_cell(t) {
             return die("--ask 只給這台 kit open 開的 Claude 格");
         }
-        let Some(said) = answered(&sh, t, id) else {
-            return die(&format!("一天內沒有站長對 {} 的回答（要 {} 自己掛的題；要簽章的題還要驗得過簽章）：先 kit pending add 問他", s(id), s(t)));
+        let Some((_, said)) = answered(&sh, t, id) else {
+            return die(&format!("一天內站長沒有對 {} 答「可以」（要 {} 自己掛的題；要簽章的題還要驗得過簽章）：先 kit pending add 問他", s(id), s(t)));
         };
         if std::fs::create_dir_all(dir(&sh)).and_then(|_| std::fs::write(ask_path(&sh.conf, t), cat(&[format!("{}\t", sh.now()).as_bytes(), &pid, b"\t0\t0\t", id, b"\t", &said, b"\n"]))).is_err() {
             return die("寫不了 relaunch/ 的記號");
@@ -141,16 +141,18 @@ const ASK: i64 = 3600;
 pub(crate) fn ask_on(conf: &Path, a: &[u8]) -> bool {
     std::fs::read(ask_path(conf, a)).is_ok_and(|d| (0..=ASK).contains(&(crate::Kit::from_env().now as i64 - n10(d.split(|&c| c == b'\t').next().unwrap_or(b"")))))
 }
-/// jay's answer (App or phone, not one a default gave) to question ID that tab A itself asked, within a day. One a signature is
+/// what jay said yes to: his last answer (App or phone, not one a default gave) to question ID that tab A itself asked, within a
+/// day, if it is YES → the question, the answer. Anything else he answered: None, as not answered (t9). One a signature is
 /// needed for (del-, sec-…, pending::needs_sign): only with a good one (t9: ask_go tells the agent he said so, and auto mode
 /// takes that for his word; anyone here can write a row)
-fn answered(sh: &Sh, a: &[u8], id: &[u8]) -> Option<B> {
+const YES: [&str; 2] = ["可以", "同意"];
+fn answered(sh: &Sh, a: &[u8], id: &[u8]) -> Option<(B, B)> {
     let d = std::fs::read(sh.conf.join("decisions.log")).ok()?;
     let r = d.split(|&c| c == b'\n').filter_map(|l| {
         let f: Vec<&[u8]> = l.split(|&c| c == b'\t').collect();
-        (f.len() > 9 && f[1] == id && f[5] == a && matches!(f[9], b"phone" | b"desktop") && (!crate::pending::needs_sign(id) || signed(&f)) && (0..=86400).contains(&(sh.now() - n10(f[0])))).then(|| f[3].to_vec())
+        (f.len() > 9 && f[1] == id && f[5] == a && matches!(f[9], b"phone" | b"desktop") && (!crate::pending::needs_sign(id) || signed(&f)) && (0..=86400).contains(&(sh.now() - n10(f[0])))).then(|| (f[2].to_vec(), f[3].to_vec()))
     }).last();
-    r
+    r.filter(|(_, x)| YES.iter().any(|y| y.as_bytes() == x.as_slice()))
 }
 #[cfg(unix)]
 fn signed(f: &[&[u8]]) -> bool {
@@ -192,7 +194,12 @@ fn ask_go(sh: &Sh) {
             gone();
             continue;
         }
-        let m = cat(&["（kit 自動通知）重開好了，對話還是原本的。站長對 ".as_bytes(), f[4], " 答：「".as_bytes(), f[5], "」。答的是同意才跑那一條，不同意就別做；這次要他同意的指令會照舊在畫面上問，等他按。接著做那件事".as_bytes()]);
+        // (from decisions.log again, not this file: any program here can write it)
+        let Some((q, said)) = answered(sh, &a, f[4]) else {
+            gone();
+            continue;
+        };
+        let m = cat(&["（kit 自動通知）重開好了，對話還是原本的。站長對 ".as_bytes(), f[4], "（題目：".as_bytes(), &q, "）答：「".as_bytes(), &said, "」。只有題目寫的那件事可以做，別的不算；要他同意的指令這次會照舊在畫面上問，等他按；他按了拒絕就停下來，不要換寫法。接著做那件事".as_bytes()]);
         if sh.tell_send(&a, &m, Some(b"ask"), None) {
             let _ = std::fs::write(e.path(), cat(&[f[0], b"\t", f[1], format!("\t{now}\t{n}\t").as_bytes(), f[4], b"\t", f[5], b"\n"]));
         }
