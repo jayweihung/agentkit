@@ -459,8 +459,8 @@ impl<'a> Run<'a> {
             let tag = self.tag(&ch);
             let msg = bb!(tag, " 事件：", kd, " ", dk, " ", w, if note.is_empty() { B::new() } else { bb!("（", note, "）") }, "，卡上沒有行動在等它。看要做什麼：輪到你的就做，要等就 kit task act ", self.tn, " \"…\" --wait ", kd, ":", wkey, "，要別格做就 kit task act ", self.tn, " \"…\" --agent <格>，不用做了就收卡");
             let key = bb!("task:", self.tn, ":event:", kd, ":", wkey, ":none");
-            // (#1149) merged, or a thing done, that no action waits for: of 304 such wakes in 5 days 253 did nothing; told as it works
-            self.tier = if (kd == b"pr" && rs == b"merged") || (kd == b"on" && rs == b"done") { LATER } else { et };
+            // (#1149) merged, or a thing done, that no action waits for: of 304 such wakes in 5 days 253 did nothing; told as it works (a note that asks for something: sent)
+            self.tier = if (kd == b"pr" && rs == b"merged") || (kd == b"on" && rs == b"done" && !wants(note)) { LATER } else { et };
             let r = self.wake1(&ag, &t, &nt, &msg, &key);
             self.tier = "";
             r?;

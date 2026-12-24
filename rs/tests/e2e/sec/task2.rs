@@ -516,6 +516,7 @@ fn sh(t: &mut Ctx, x: &Tk) {
     t.hc_on();
     let e1 = t.kit(&["event", "pr", "70", "merged", "--task", &n]);
     let e2 = t.kit(&["event", "on", "bench-70", "done", "--task", &n, "--note", "跑完了"]);
+    let e4 = t.kit(&["event", "on", "bench-71", "done", "--task", &n, "--note", "跑完了，請看第 3 筆"]);
     let e3 = t.kit(&["event", "pr", "71", "blocked", "--task", &n, "--note", "檢查沒過"]);
     t.path_reset();
     // (as before: what comes after counts the kinds an event ever came for)
@@ -525,9 +526,9 @@ fn sh(t: &mut Ctx, x: &Tk) {
     }
     let l3 = t.hc_log().join("\n");
     t.check(
-        "event no action waits for: a PR merged, a thing done, kept for the cell to see as it works; a PR blocked: sent (#1149)",
-        e1.has("far1/t5 工作時順便看到") && e2.has("far1/t5 工作時順便看到") && !sent(t, "pr 70 merged") && !sent(t, "bench-70") && e3.has("（送給 far1/t5）") && files().len() == 2,
-        &[&e1, &e2, &e3, &l3],
+        "event no action waits for: a PR merged, a thing done, kept for the cell to see as it works; a PR blocked, a note that asks: sent (#1149)",
+        e1.has("far1/t5 工作時順便看到") && e2.has("far1/t5 工作時順便看到") && !sent(t, "pr 70 merged") && !sent(t, "bench-70") && e3.has("（送給 far1/t5）") && e4.has("（送給 far1/t5）") && files().len() == 2,
+        &[&e1, &e2, &e3, &e4, &l3],
     );
     // (#961) a cell named by its id alone is the caller's machine's
     let ca = fk(t, &f, &[], |t| t.kit(&["task", "act", &n, "看一下", "--agent", "t6"]));
