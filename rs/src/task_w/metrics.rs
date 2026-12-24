@@ -300,14 +300,14 @@ fn metric_rows(y: &[u8], items: &[u8]) -> B {
 }
 
 /// a lock folder left by a kit that died (find -mmin +10): taken away; then made, else another kit has it (false)
-fn lock(f: &std::path::Path) -> bool {
+pub(super) fn lock(f: &std::path::Path) -> bool {
     let l = PathBuf::from(format!("{}.lock", f.display()));
     if l.metadata().ok().and_then(|m| m.modified().ok()).and_then(|t| t.elapsed().ok()).is_some_and(|d| d.as_secs() > 600) {
         let _ = std::fs::remove_dir(&l);
     }
     std::fs::create_dir(&l).is_ok()
 }
-fn unlock(f: &std::path::Path) {
+pub(super) fn unlock(f: &std::path::Path) {
     let _ = std::fs::remove_dir(format!("{}.lock", f.display()));
 }
 

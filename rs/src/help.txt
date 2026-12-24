@@ -127,6 +127,9 @@ kit - 管理 AI 寫程式工具的 rule、skill、MCP 和 agent
                                     辦公室有沒有照卡的規矩做：昨天的各項比例、近幾天（預設 7）的走勢、目標、哪幾格沒做到（每天量一次前一天的）
   kit office mine [--clear 編號 | --cleared] [--json]
                                     找我的：等你答的題、要你自己做的事、CI 紅、卡住的卡（一張卡一則），電腦和手機同一份；--clear 清掉一則（換台還在），--cleared 看清掉的
+  kit mods loaded <面板> --ver 版本 [--app 版本] | kit mods open <面板>
+                                    面板自己叫的：這台的 Herdr 載入了哪一版的面板（commit 由 kit 讀資料夾）／視窗還開著（約每 10 分鐘）
+  kit mods list --json              各台的視窗載入了哪一版，跟 CI 測過的比：new、behind、unknown（不認得這版）、stale（比不出來）、none（沒回報）
   kit channel list [--agent agent] [--json]
                                     頻道（專案）：各管哪些 repo、有哪些成員、各狀態幾張任務（只在任務上出現的也列；--agent：它在的頻道）
   kit channel set <頻道> [--repo repo]... [--agent agent]... [--lead agent] [--json]

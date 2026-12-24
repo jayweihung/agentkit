@@ -592,7 +592,7 @@ pub fn pend_far(sh: &Sh, sub: &[u8], args: &[B]) -> Option<i32> {
         while i < args.len() {
             let (f, v) = (args[i].as_slice(), args.get(i + 1));
             match f {
-                b"--pid" | b"--in" | b"--page" | b"--open" | b"--id" | b"--task" | b"--no-task" | b"--choice" | b"--say" | b"--default" | b"--after" | b"--step" | b"--copy" | b"--note" | b"--check" | b"--check-what" | b"--by-hand" | b"--then" | b"--why" | b"--shot" | b"--no-shot" => {
+                b"--pid" | b"--in" | b"--page" | b"--open" | b"--id" | b"--task" | b"--no-task" | b"--choice" | b"--say" | b"--default" | b"--after" | b"--step" | b"--copy" | b"--note" | b"--check" | b"--check-what" | b"--by-hand" | b"--then" | b"--why" | b"--shot" | b"--no-shot" | b"--behind" => {
                     let v = v?.clone();
                     i += 2;
                     let v = match f {

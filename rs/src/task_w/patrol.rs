@@ -776,11 +776,7 @@ pub fn patrol_main(args: &[B]) -> i32 {
         }
         // (#492 action 115) a Herdr layout here naming a mod that isn't installed (#534: 熱門 removed from herdr-jay, the
         // window's own layout, from another repo, still had it for hours): a card for the kit/Herdr agent, once a pair
-        let hh = match std::env::var_os("HERDR_APP_HOME").filter(|v| !v.is_empty()) {
-            Some(v) => PathBuf::from(v),
-            None => p(&crate::run::home()).join(".config").join("herdr-app"), // (Windows: USERPROFILE when HOME is unset, t1h)
-        };
-        let miss = layout_mods_missing(&hh);
+        let miss = layout_mods_missing(&super::mods::herdr_home());
         let said = sh.conf.join("notes/layout-mods");
         let old = std::fs::read(&said).unwrap_or_default();
         let now: Vec<B> = miss.iter().map(|(f, m)| bb!(f, "\t", m)).collect();
@@ -979,6 +975,7 @@ pub fn patrol_main(args: &[B]) -> i32 {
         no_design(&r, k.no_design());
         act_stale(&r, &k);
         ask_old(&r);
+        super::mods::late(&mut mk(quiet)); // (#1094)
     }
     if json {
         let mut js = B::new();

@@ -182,9 +182,14 @@ pub fn guard(args: &[Vec<u8>]) -> Result<(), String> {
         // (#961) the Kit panel's two pages, read: these three words only (report takes a text, --file)
         || (args.len() == 3 && w(0) == "office" && ["report", "metrics"].contains(&w(1)) && w(2) == "--json")
         || (desk && ((w(0) == "office" && w(1) == "patrol" && args.len() == 3 && w(2) == "--json") || (w(0) == "recommend" && ["list", "take", "drop"].contains(&w(1)))));
-    if !bare && !as_tab {
+    // (#1094) which mods that machine's Herdr window loaded: its own row only (task_w/mods.rs, by KIT_TAB's machine), the whole line
+    let mods = crate::task_w::mods::peer_ok(args);
+    if mods && tab.is_empty() {
+        return Err(format!("{peer} 叫的 kit mods 要說是哪一台（KIT_TAB={tab_pre}…）：只能寫自己那台"));
+    }
+    if !bare && !as_tab && !mods {
         return Err(format!(
-            "{peer} 叫的 kit 這台不做「kit {}」：別台只能叫任務卡、題目（task、pending）、頻道的 list／show／say／reply／order、自己 join／leave、office say、office mine（只看）、office report／metrics --json（只看）、event ci／scratch／pr／deploy／on、tab list --json／show、一格的 list --json／context／note --pid --json（只讀），和 --version、api、status --json、self-update、不帶參數的 sync",
+            "{peer} 叫的 kit 這台不做「kit {}」：別台只能叫任務卡、題目（task、pending）、頻道的 list／show／say／reply／order、自己 join／leave、office say、office mine（只看）、office report／metrics --json（只看）、event ci／scratch／pr／deploy／on、tab list --json／show、一格的 list --json／context／note --pid --json（只讀）、mods loaded／open／list --json（只寫自己那台），和 --version、api、status --json、self-update、不帶參數的 sync",
             [w(0), w(1)].join(" ").trim()
         ));
     }

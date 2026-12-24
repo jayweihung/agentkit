@@ -22,6 +22,7 @@ pub mod office_w;
 pub mod patrol;
 pub mod every;
 pub mod metrics;
+pub mod mods;
 pub use ev::event_main;
 
 pub enum Stop {
@@ -869,7 +870,7 @@ fn pend_far_ps(sh: &Sh, sub: &[u8], args: &[B]) -> Option<i32> {
         let mut i = 0;
         while i < args.len() {
             let a = args[i].as_slice();
-            if matches!(a, b"--pid" | b"--in" | b"--id" | b"--task" | b"--choice" | b"--say" | b"--default" | b"--after" | b"--page" | b"--step" | b"--copy" | b"--note" | b"--open" | b"--check" | b"--check-what" | b"--by-hand" | b"--then" | b"--no-task" | b"--why" | b"--shot" | b"--no-shot") {
+            if matches!(a, b"--pid" | b"--in" | b"--id" | b"--task" | b"--choice" | b"--say" | b"--default" | b"--after" | b"--page" | b"--step" | b"--copy" | b"--note" | b"--open" | b"--check" | b"--check-what" | b"--by-hand" | b"--then" | b"--no-task" | b"--why" | b"--shot" | b"--no-shot" | b"--behind") {
                 let mut v = args.get(i + 1)?.clone();
                 i += 2;
                 if a == b"--pid" {
@@ -1067,13 +1068,13 @@ impl<'a> Run<'a> {
         Ok(q)
     }
     fn pending_add(&mut self, a: &[B]) -> R<()> {
-        const USE: &str = "用法：kit pending add \"在等你什麼\" [--id 名字] [--pid 程式編號 | --keep] [--choice 選項]... [--task 編號 [--why \"為什麼是你掛\"] | --no-task 為什麼] [--sign | --fyi] [--say \"你要打的那一句\" [--in 格子]] [--blocking] [--by-hand 為什麼] [--then \"按了之後會怎樣\"] [--replaces 舊題名] [--default 選項 [--after 24h]] [--shot 圖]... [--no-shot 為什麼] [--page 說明頁]... | kit pending add --root <腳本> --review <審查紀錄> --machine <hostname -s> [--id 名字] [--task 編號]（Mac：rootd 用 root 跑，站長手機按指紋）";
+        const USE: &str = "用法：kit pending add \"在等你什麼\" [--id 名字] [--pid 程式編號 | --keep] [--choice 選項]... [--task 編號 [--why \"為什麼是你掛\"] | --no-task 為什麼] [--sign | --fyi] [--say \"你要打的那一句\" [--in 格子]] [--blocking] [--by-hand 為什麼] [--then \"按了之後會怎樣\"] [--replaces 舊題名] [--default 選項 [--after 24h]] [--shot 圖]... [--no-shot 為什麼] [--behind 哪台、為什麼] [--page 說明頁]... | kit pending add --root <腳本> --review <審查紀錄> --machine <hostname -s> [--id 名字] [--task 編號]（Mac：rootd 用 root 跑，站長手機按指紋）";
         let usage = || die::<()>("usage", USE.into());
         let tl = |c: &'static str, m: &str| die::<()>(c, m.as_bytes().to_vec());
         let (mut id, mut pid, mut tk, mut rpl, mut text, mut ch) = (B::new(), B::new(), B::new(), B::new(), B::new(), Vec::<B>::new());
         let (mut keep, mut sign, mut fyi, mut blk) = (false, false, false, false);
         let (mut bh, mut nt, mut th, mut df, mut af, mut sy, mut tin, mut ck, mut ckw) = (B::new(), B::new(), B::new(), B::new(), B::new(), B::new(), B::new(), B::new(), B::new());
-        let (mut how, mut ns) = (B::new(), B::new());
+        let (mut how, mut ns, mut bd) = (B::new(), B::new(), B::new());
         let (mut root, mut rv, mut mc) = (B::new(), B::new(), B::new());
         let mut stp: Vec<[B; 4]> = Vec::new();
         let mut i = 0;
@@ -1088,7 +1089,7 @@ impl<'a> Run<'a> {
             let v = a.get(i + 1);
             let need = matches!(
                 f,
-                b"--id" | b"--pid" | b"--task" | b"--replaces" | b"--by-hand" | b"--no-task" | b"--page" | b"--then" | b"--default" | b"--after" | b"--say" | b"--in" | b"--step" | b"--copy" | b"--note" | b"--open" | b"--check" | b"--check-what" | b"--choice" | b"--how" | b"--root" | b"--review" | b"--machine" | b"--why" | b"--shot" | b"--no-shot"
+                b"--id" | b"--pid" | b"--task" | b"--replaces" | b"--by-hand" | b"--no-task" | b"--page" | b"--then" | b"--default" | b"--after" | b"--say" | b"--in" | b"--step" | b"--copy" | b"--note" | b"--open" | b"--check" | b"--check-what" | b"--choice" | b"--how" | b"--root" | b"--review" | b"--machine" | b"--why" | b"--shot" | b"--no-shot" | b"--behind"
             );
             if need && v.is_none() {
                 return usage();
@@ -1157,6 +1158,15 @@ impl<'a> Run<'a> {
                     }
                     if ns.len() > PEND_MAX {
                         return tl("too-long", "--no-shot 太長（最多 300 bytes）：一句話說為什麼沒有畫面可以附");
+                    }
+                }
+                b"--behind" => {
+                    bd = norm(v);
+                    if bd.is_empty() {
+                        return usage();
+                    }
+                    if bd.len() > PEND_MAX {
+                        return tl("too-long", "--behind 太長（最多 300 bytes）：一句話說哪台還沒換到、為什麼照掛");
                     }
                 }
                 b"--after" => af = v.to_vec(),
@@ -1529,6 +1539,16 @@ impl<'a> Run<'a> {
         // (#1097, jay 12/24「像這種任務都沒附圖我哪知道成果」) one that shows him something done has its pictures on the card
         if crate::pending::shows_result(&text) && self.shots.is_empty() && ns.is_empty() && !cards.shots.contains_key(&tn) {
             return tl("usage", "要站長看成果的題（驗收、看一下）要附圖，他才看得到做成什麼樣子：加 --shot <截圖檔>（最多 6 張；或先 kit task say <卡> \"這是什麼\" --shot <圖> 附到卡上）；真的沒有畫面（例如只改背景程式）加 --no-shot \"為什麼\"");
+        }
+        // (#1094, jay 12/24「以為都好了」) nor while a computer's open window has not loaded what this card changed in a Herdr mod
+        if crate::pending::shows_result(&text) && !tn.is_empty() && !as_bash() {
+            let l = mods::lacks(self.sh, &tn);
+            if !l.is_empty() && bd.is_empty() {
+                return die("usage", bb!("還有開著的電腦沒換到這張卡的新版，站長在那台看到的還是舊的：", l.join("；".as_bytes()), "。等那台換好再掛（kit mods list --json 看各台）；真的要照掛，加 --behind \"哪台、為什麼\""));
+            }
+            if !l.is_empty() {
+                how = bb!(how, if how.is_empty() { "" } else { "；" }, "還沒換到新版的電腦：", bd);
+            }
         }
         // (#492 12/19) the patrol already asks jay to type a line in that cell (held-…, its messages held): that wakes it to its
         // cards; another 「go type in home/t2」 is the same trip for him (t2-wake-cards next to held-home-t2)

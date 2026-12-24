@@ -89,6 +89,9 @@ fn main() {
     if raw.len() >= 2 && raw[0] == b"channel" && raw[1] == b"reply" {
         std::process::exit(kit_rs::task_w::chan::reply_main(&raw[2..])); // a write: its words straight out
     }
+    if !raw.is_empty() && raw[0] == b"mods" {
+        std::process::exit(kit_rs::task_w::mods::main(&raw[1..])); // which mods each computer's Herdr window loaded (#1094)
+    }
     if !raw.is_empty() && raw[0] == b"event" {
         std::process::exit(kit_rs::task_w::event_main(&raw[1..]));
     }

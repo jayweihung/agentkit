@@ -12,7 +12,7 @@ rs install code : unix/kit-gone.sh
 frozen rs-sec : unix/kit
 install code win-install : windows/install.ps1
 uninstall install only-kit kit-mcp plugins codex context crlf dir place review tools rs-uni win-own : rs/src/uninstall.rs
-rs rs-write rs-office rs-push rs-src rs-sec rs-uni rs-tool rs-col rs-upd rs-gen rs-addrm rs-run rs-notab level task task2 task3 task4 task5 task6 task7 task8 task9 task10 task11 task12 task13 mech list-json api win-same-d2b winlint : rs/*
+rs rs-write rs-office rs-push rs-src rs-sec rs-uni rs-tool rs-col rs-upd rs-gen rs-addrm rs-run rs-notab level task task2 task3 task4 task5 task6 task7 task8 task9 task10 task11 task12 task13 mods mech list-json api win-same-d2b winlint : rs/*
 rs-write : tests/gold/rs-write/*
 rs-hooks : tests/gold/rs-hooks/*
 rs : tests/gold/rs/*
