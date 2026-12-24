@@ -666,7 +666,7 @@ pub fn run(t: &mut Ctx) {
     // review has not come
     let e5 = both(t, "t3", &["event", "review", &sc, "passed"]);
     t.env("KIT_EVENT_CARD", "4");
-    let e6 = both(t, "t3", &["event", "review", &sc, "ok"]);
+    let e6 = both(t, "t3", &["event", "--note", "x", "review", &sc, "ok"]);
     t.unenv("KIT_EVENT_CARD");
     let k4 = card("4").lines().filter(|l| l.contains("\tact\t")).count().to_string();
     let e7 = both(t, "t3", &["event", "ci", &sc, "ok", "--task", "4", "--action", &k4]);
@@ -705,9 +705,49 @@ pub fn run(t: &mut Ctx) {
     let c4 = card("4");
     t.check(
         "approvers= : a review said on the card it was asked on, waited for on another card: met and woken there, both cards keep it reviewed; not when that card's channel does not let the reviewer, nor one's own (#1150)",
-        d1.contains("記下審查：eeeeee12 給過（卡上還沒有行動在等它") && m1 == b4 && m3 == b4 && r4 == 0 && d3.contains("記下審查：ffffff12 給過（卡上還沒有行動在等它") && d4.contains("沒記成審查：") && d2.contains("記下審查：dddddd12 給過 → 叫醒 t3（#4 行動 3）") && c4.matches("\tmet\t").count() == b4 + 1
+        d1.contains("記下審查：eeeeee12 給過（在等它的 t3（#4 行動 4） 沒算到") && m1 == b4 && m3 == b4 && r4 == 0 && d3.contains("記下審查：ffffff12 給過（在等它的 t7（#4 行動 5） 沒算到") && d4.contains("沒記成審查：") && d2.contains("記下審查：dddddd12 給過 → 叫醒 t3（#4 行動 3）") && c4.matches("\tmet\t").count() == b4 + 1
             && c4.contains("事件：review dddddd1 綠 → 叫醒 t3（行動 3）") && !c4.lines().any(|l| l.contains("事件：review") && l.contains("沒有行動在等")) && rec("3") == b3 + 2,
         &[&d0, &d1, &d2, &d3, &d4, &c4, &card("3")],
+    );
+
+    // the same words sent by hc: written down by the one they were sent to, asked of the one that said them (t27 on aa1dfd41: t8's, written
+    // by t6, passed the herdr card); a file changed since it was sent there: not passed there either
+    let (sg, sh) = (format!("abababab1234{}", "0".repeat(28)), format!("cdcdcdcd1234{}", "0".repeat(28)));
+    for (i, x) in [("1", &sg), ("3", &sh)] {
+        as_(t, "KIT_TAB", "t3", &["task", "act", i, "送審", "--agent", "t3", "--wait", &format!("review:{x}")]);
+    }
+    for x in [&sg, &sh] {
+        as_(t, "KIT_TAB", "t3", &["task", "act", "4", "hc 說的", "--agent", "t3", "--wait", &format!("review:{x}")]);
+    }
+    let mets = || card("4").matches("\tmet\t").count();
+    let b0 = mets();
+    let h1 = both(t, "t6", &["task", "say", "1", "--kind", "hc", "--to", "t8", "--", &format!("[#qt-app #1] 給過 {sg}")]);
+    let b1 = mets();
+    let h2 = both(t, "t8", &["task", "say", "3", "--kind", "hc", "--to", "t6", "--", &format!("[#herdr #3] 給過 {sh}")]);
+    let b2 = mets();
+    let h3 = k3(t, &["task", "act", "2", "晚掛", "--agent", "t3", "--wait", &format!("review:{sg}")]);
+    let row = std::fs::read_to_string(rv.join("conf/notes/tasks/events.tsv")).unwrap_or_default();
+    let tabs: Vec<&str> = row.lines().filter(|l| l.contains(&sg) || l.contains(&sh)).filter_map(|l| l.split('\t').nth(6)).collect();
+    t.check(
+        "approvers= : a review sent by hc, waited for on another card: asked of the one that said it, not the one it was sent to, at once and for a later wait (#1150)",
+        h1.contains("記下審查：abababab 給過 → 叫醒 t3（行動 ") && !h1.contains("（#4 行動 ") && b1 == b0 && h2.contains("記下審查：cdcdcdcd 給過 → 叫醒 t3（行動 ") && h2.contains("、t3（#4 行動 ") && b2 == b0 + 1
+            && h3.contains("不算這張卡的審查：m1/t8 在核准清單上只能核准 qt-app") && tabs == ["t8", "t6"] && rec("2") == 1,
+        &[&h1, &h2, &h3, &row, &card("4")],
+    );
+    let wf = rv.join("moved.sh");
+    t.w(&wf, "v1\n");
+    as_(t, "KIT_TAB", "t3", &["task", "act", "4", "等檔", "--agent", "t3", "--wait", &format!("review:{}", wf.display())]);
+    let fk = card("4").lines().rev().find_map(|l| l.split('\t').find_map(|x| x.strip_prefix("review:").map(|x| x.to_string()))).unwrap_or_default();
+    as_(t, "KIT_TAB", "t3", &["task", "act", "3", &format!("審 {fk}"), "--agent", "t6"]);
+    t.w(&wf, "v2\n");
+    let f1 = both(t, "t6", &["task", "say", "3", "給過", "--pass", &fk]);
+    let b3 = mets();
+    t.w(&wf, "v1\n");
+    let f2 = both(t, "t6", &["event", "review", &fk, "ok"]);
+    t.check(
+        "approvers= : a file changed since it was sent on another card: its earlier version passed is none there; back to that version: is (#1150)",
+        fk.len() == 64 && f1.contains("給過（在等它的 t3（#4 行動 ") && b3 == b2 && mets() == b2 + 1 && !f2.contains("沒記成審查"),
+        &[&f1, &f2, &card("4")],
     );
 
     // (#575, t10v) a sub-channel (channel.X.parent=) is approved as itself: the parent's listed cell does not pass its cards

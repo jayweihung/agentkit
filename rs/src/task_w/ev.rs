@@ -16,11 +16,21 @@ pub(super) struct Opt {
     acts: B,
     from: B,
     sub: bool,
+    /// typed (kit event …), not called by another part of kit
+    typed: bool,
+    /// a review: the cell that said it, (tab, agent); a word sent by hc is written on the card by the one it was sent to (#1150)
+    who: Option<(B, B)>,
 }
 /// Opt of ENVS, else of the environment
 pub(super) fn opt(envs: &[(&str, &[u8])]) -> Opt {
     let g = |k: &str| envs.iter().find(|(a, _)| *a == k).map(|(_, v)| v.to_vec()).unwrap_or_else(|| env(k));
-    Opt { prog: !g("KIT_EVENT_PROG").is_empty(), card: g("KIT_EVENT_CARD"), acts: g("KIT_EVENT_ACTS"), from: g("KIT_EVENT_FROM"), sub: !g("KIT_EVENT_SUB").is_empty() }
+    Opt { prog: !g("KIT_EVENT_PROG").is_empty(), card: g("KIT_EVENT_CARD"), acts: g("KIT_EVENT_ACTS"), from: g("KIT_EVENT_FROM"), sub: !g("KIT_EVENT_SUB").is_empty(), typed: false, who: None }
+}
+
+impl Opt {
+    pub(super) fn said_by(self, who: (B, B)) -> Opt {
+        Opt { who: Some(who), ..self }
+    }
 }
 
 /// kit event ARGS : unix/kit's cmd_event; 3: not done here (unix/kit does it)
@@ -33,9 +43,7 @@ pub fn event_main(args: &[B]) -> i32 {
     let mut r = Run::new(&sh, !env("QUIET").is_empty(), false);
     r.json = args.iter().any(|a| a == b"--json");
     crate::sh::json_out(r.json);
-    // (#1150 action 41) a review typed: nothing of review_rec's own words to it (KIT_EVENT_CARD: "checked on that card") from outside
-    let o = if args.iter().find(|a| !a.starts_with(b"-")).is_some_and(|k| k == b"review") { Opt::default() } else { opt(&[]) };
-    match r.event_cmd(args, &o) {
+    match r.event_cmd(args, &Opt { typed: true, ..opt(&[]) }) {
         Ok(()) => 0,
         Err(Stop::Exit(c)) => c,
         Err(Stop::Die(c, m)) => {
@@ -437,7 +445,8 @@ impl<'a> Run<'a> {
         if kd == b"pr" {
             ts.extend(cells_in(note).into_iter().map(|c| (B::new(), c)));
         }
-        let mut seen = bb!(" ", self.htab, " ");
+        // (the one that wrote it down, when another said it: it has read it)
+        let mut seen = bb!(" ", self.htab, " ", self.sh.here_tab().0, " ");
         for (t, ag) in ts {
             if t.is_empty() && ag.is_empty() {
                 continue;
@@ -612,6 +621,8 @@ impl<'a> Run<'a> {
         if !matches!(kd.as_slice(), b"ci" | b"scratch" | b"pr" | b"deploy" | b"review" | b"ask" | b"on" | b"act") {
             return die("usage", bb!("事件的種類只能是 ci、scratch、pr、deploy、review、ask、on、act：", kd));
         }
+        // (#1150 action 41) a review typed: nothing of review_rec's own words to it (KIT_EVENT_CARD: "checked on that card") from outside
+        let o = &if o.typed && kd == b"review" { Opt::default() } else { o.clone() };
         self.wkind = kd.clone();
         self.wait_key(&ky)?;
         let wkey = self.wkey.clone();
@@ -766,6 +777,9 @@ impl<'a> Run<'a> {
         }
         // (the tab before anything is written: a parent's tab not looked up is unix/kit's)
         self.here_tab()?;
+        if let Some(w) = &o.who {
+            (self.htab, self.hagent) = w.clone();
+        }
         // who waits for deploy:N (the release only, not CI or the merge) is woken too
         let mut dw = false;
         if kd == b"pr" && rs == b"deployed" && !o.sub {
@@ -800,7 +814,12 @@ impl<'a> Run<'a> {
             for id in &ids {
                 self.tn = id.clone();
                 self.tf = self.td.join(format!("{}.tsv", s(id)));
-                let why = self.review_no(&rs, &wkey);
+                let mut why = self.review_no(&rs, &wkey);
+                if why.is_empty() && rs == b"ok" {
+                    // (the file sent there, changed since: as on the card it was said on, #275)
+                    let wo: Vec<(i64, B, B, B)> = self.task_open().into_iter().filter(|x| x.2.starts_with(b"review:")).collect();
+                    why = self.file_moved(&wkey, &wo).map(|m| m.strip_prefix("沒記成審查：".as_bytes()).unwrap_or(&m).to_vec()).unwrap_or_default();
+                }
                 if !why.is_empty() {
                     whys.push(bb!("任務 #", id, "：", why));
                     bad.push(id.clone());

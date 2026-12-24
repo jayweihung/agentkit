@@ -4452,16 +4452,24 @@ impl<'a> Run<'a> {
             }
         }
         let was = if dry { Vec::new() } else { self.review_elsewhere(k) };
-        if dry || !self.event(&[b"review", &k, res, b"--note", &office_cut(tx, 200)], &[("QUIET", b"1"), ("KIT_EVENT_CARD", &self.tn), ("KIT_EVENT_FROM", speaker)]) {
+        // (who said it, not who writes it down: hc's words, one name, a tab or an agent)
+        let by = match who {
+            [t, a, ..] => (t.clone(), a.clone()),
+            [x] => self.atab(x).map_or((x.clone(), B::new()), |t| (t, x.clone())),
+            [] => Default::default(),
+        };
+        let eo = ev::opt(&[("QUIET", b"1"), ("KIT_EVENT_CARD", &self.tn), ("KIT_EVENT_FROM", speaker)]).said_by(by);
+        if dry || !self.event_run(&[b"review", &k, res, b"--note", &office_cut(tx, 200)], &eo) {
             return (B::new(), false);
         }
         let rk = bb!("review:", k);
         let mut w: Vec<B> = o.iter().filter(|x| x.2 == rk).map(|x| bb!(if x.1.is_empty() { "你".as_bytes().to_vec() } else { x.1.clone() }, "（行動 ", n(x.0), "）")).collect();
-        if !was.is_empty() {
-            let now = self.review_elsewhere(k);
-            w.extend(was.into_iter().filter(|x| !now.contains(x)));
-        }
-        let wake = if w.is_empty() { bb!("（卡上還沒有行動在等它：送審的格之後掛 --wait review:", k, " 會直接算到）") } else { bb!(" → 叫醒 ", w.join("、".as_bytes())) };
+        let now = if was.is_empty() { Vec::new() } else { self.review_elsewhere(k) };
+        let still: Vec<B> = was.iter().filter(|x| now.contains(x)).cloned().collect();
+        w.extend(was.into_iter().filter(|x| !now.contains(x)));
+        let wake = if w.is_empty() && !still.is_empty() {
+            bb!("（在等它的 ", still.join("、".as_bytes()), " 沒算到：說的格不能核准那張卡、或那邊送審的檔改過了）")
+        } else if w.is_empty() { bb!("（卡上還沒有行動在等它：送審的格之後掛 --wait review:", k, " 會直接算到）") } else { bb!(" → 叫醒 ", w.join("、".as_bytes())) };
         let mut m = bb!("記下審查：", &k[..k.len().min(8)], " ", if res == b"ok" { "給過" } else { "要改" }, wake);
         if res != b"ok" {
             // (#305) a 要改 read wrong: what puts it right
