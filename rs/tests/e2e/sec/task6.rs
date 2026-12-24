@@ -117,7 +117,7 @@ pub fn run(t: &mut Ctx) {
         "記在任務 #4 了（送給 t31）",
         "記在任務 #4 了（送給 t31）",
         "記在任務 #4 了（送給 t31）",
-        "沒記成審查：認出 abcdef12，但是問句（有「嗎」或問號）；寫成「abcdef1234567890 給過」或「abcdef1234567890 要改：…」",
+        "沒記成審查：認出 abcdef12，但是問句（有「嗎」或問號）；寫成「abcdef1234567890 給過」或「abcdef1234567890 要改：…」，或加 --pass／--fail <完整 sha>；只是說明就不用理",
         "記在任務 #5 了",
         "記下審查：abcdef12 給過 → 叫醒 rv（行動 1）",
         "記在任務 #6 了（送給 t31）",
@@ -144,20 +144,28 @@ pub fn run(t: &mut Ctx) {
         &[&rv1],
     );
 
-    // 「退一點，改好我就給過」, 「審過，退一點」 (#234: recorded ok, and nothing), 「b870cff 給過」: each card's met line
+    // 「退一點，改好我就給過」, 「審過，退一點」 (#234), an answer about another version's 要改 (#1086: recorded as this one's): no verdict,
+    // the reviewer told how to write one; 「要改 <sha>」, 「b870cff 給過」: each card's met line
     fresh(t, &rv);
-    for i in 1..=3 {
+    for i in 1..=5 {
         let i = i.to_string();
         as_(t, "KIT_TAB", "t31", &["task", "new", &format!("審 {i}")]);
         let w = if i == "3" { format!("review:b870cff012345678{}", "0".repeat(24)) } else { format!("review:{sa}") };
         as_(t, "KIT_TAB", "t31", &["task", "act", &i, "等審查", "--wait", &w]);
     }
-    as_(t, "KIT_TAB", "t32", &["task", "say", "1", "abcdef1234567890 退一點，改好我就給過"]);
-    as_(t, "KIT_TAB", "t32", &["task", "say", "2", "abcdef1234567890 審過，退一點"]);
+    let nr: Vec<String> = [("1", "abcdef1234567890 退一點，改好我就給過"), ("2", "abcdef1234567890 審過，退一點"), ("4", "回 t25：舊的要改（56df9370）我不改口，那版真的有問題，已經取代。行動 #1 現在等的是 review:abcdef1234567890")]
+        .iter()
+        .map(|(i, x)| as_(t, "KIT_TAB", "t32", &["task", "say", i, x]).text().to_string())
+        .collect();
+    as_(t, "KIT_TAB", "t32", &["task", "say", "5", "要改 abcdef1234567890：少了測試"]);
     as_(t, "KIT_TAB", "t32", &["task", "say", "3", "b870cff012345678 給過"]);
     let td = rv.join("conf/notes/tasks");
-    let rb1 = (1..=3).flat_map(|i| met(&td.join(format!("{i}.tsv")), i, "")).collect::<Vec<_>>().join("\n");
-    t.check("review verdict: 「退一點，改好我就給過」 and 「審過，退一點」 fail, 「b870cff 給過」 ok (#234)", rb1 == "1 1|fail\n2 1|fail\n3 1|ok", &[&rb1]);
+    let rb1 = (1..=5).flat_map(|i| met(&td.join(format!("{i}.tsv")), i, "")).collect::<Vec<_>>().join("\n");
+    t.check(
+        "review verdict: 「退一點，改好我就給過」, 「審過，退一點」 and an answer about another version's 要改: none, said how to write it (#1086); 「b870cff 給過」 ok, 「要改 <sha>」 fail (#234)",
+        rb1 == "3 1|ok\n5 1|fail" && nr.iter().all(|x| x.lines().any(|l| l.starts_with("沒記成審查：認出 abcdef12，但") && l.contains("--pass／--fail"))),
+        &[&rb1, &nr.join("\n")],
+    );
 
     // #152 (kit-rs): with office.conf reviewer= set, only a reviewer's verdict counts: reviewer=, reviewer.backup=, a cell given 「審…」
     // here; not the one whose action waits for that review (even the backup: its author passing on 「t6 給過」), not anyone else
@@ -216,7 +224,7 @@ pub fn run(t: &mut Ctx) {
     t.check(
         "a reviewer's line not taken as a review (#377): the sha not one waited for (#275: which is which, how to send it again) / a question: said which, how to write it",
         n1.lines().any(|l| l == "沒記成審查：給過的 1234567 對不上卡上在等審的 sha（行動 #1 等 fedcba98）。審的是 fedcba98：看過再說「fedcba98 給過」；要審的其實是 1234567：送審的格重送（kit task act 3 1 --wait review:<1234567 的完整 sha>）")
-            && n2.lines().any(|l| l == "沒記成審查：認出 fedcba98，但是問句（有「嗎」或問號）；寫成「fedcba98 給過」或「fedcba98 要改：…」"),
+            && n2.lines().any(|l| l == "沒記成審查：認出 fedcba98，但是問句（有「嗎」或問號）；寫成「fedcba98 給過」或「fedcba98 要改：…」，或加 --pass／--fail <完整 sha>；只是說明就不用理"),
         &[&n1, &n2],
     );
 
@@ -616,7 +624,7 @@ pub fn run(t: &mut Ctx) {
         &[&pa],
     );
 
-    // 「<sha> 給過（…），對。不過請確認」 ok (#305: 不過 is "but"); 「<sha> 看了，還不過」 fail; a question, waited for, asked for, 給過前, 不會給過: no verdict
+    // 「<sha> 給過（…），對。不過請確認」 ok (#305: 不過 is "but"); 「<sha> 看了，還不過」 (#1086), a question, waited for, asked for, 給過前, 不會給過: no verdict
     fresh(t, &rv);
     for i in 1..=8 {
         let i = i.to_string();
@@ -638,8 +646,8 @@ pub fn run(t: &mut Ctx) {
     let td = rv.join("conf/notes/tasks");
     let rc1 = (1..=8).flat_map(|i| met(&td.join(format!("{i}.tsv")), i, "")).collect::<Vec<_>>().join("\n");
     t.check(
-        "review verdict: 「<sha> 給過…不過…」 ok, 「還不過」 fail; 給過了嗎？, 等…給過, 請…給過, 給過前, 不會給過: none; 給過的那版…要改: fail (#305)",
-        rc1 == "1 1|ok\n2 1|fail\n8 1|fail",
+        "review verdict: 「<sha> 給過…不過…」 ok; 「還不過」, 給過了嗎？, 等…給過, 請…給過, 給過前, 不會給過, 給過的那版…要改: none (#305, #1086)",
+        rc1 == "1 1|ok",
         &[&rc1],
     );
     t.hc_off();
