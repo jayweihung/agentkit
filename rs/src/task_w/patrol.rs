@@ -2632,6 +2632,14 @@ fn cell_moved(r: &mut Run, only: &[u8]) -> i32 {
                 r.say(bb!("頻道 ", nm, " 的成員：", ag.join(&b','), " → ", v.join(&b',')));
                 ch = true;
             }
+        } else if let Some((nm, w)) = l.strip_prefix(b"channel.").and_then(|x| crate::sh::index_of(x, b".lead=").map(|i| (&x[..i], &x[i + 6..]))) {
+            // (#466 行動 107) who leads it: the same
+            let w = w.strip_suffix(b"\r").unwrap_or(w);
+            if let Some(x) = cell(w).and_then(|a| gone.iter().find(|x| x.0 == a && !x.1.is_empty())) {
+                r.say(bb!("頻道 ", nm, " 的負責：", w, " → ", x.1));
+                l = bb!("channel.", nm, ".lead=", x.1, if l.ends_with(b"\r") { "\r" } else { "" });
+                ch = true;
+            }
         }
         o.extend_from_slice(&bb!(l, "\n"));
     }

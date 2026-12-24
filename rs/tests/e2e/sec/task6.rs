@@ -485,11 +485,14 @@ pub fn run(t: &mut Ctx) {
     as_(t, "KIT_TAB", "t3", &["task", "act", "6", "送審", "--wait", &format!("review:dddddd1234{}", "0".repeat(30))]);
     ap.push(both(t, "t8", &["task", "say", "6", "dddddd1234000000 給過"]));
     // (#492 行動 126) 「審…」 given by address to a reviewer the list doesn't have for the card's channel: said, with the one it has
-    let (w9, w8) = (k3(t, &["task", "act", "6", "審 dddddd1234", "--agent", "t9"]), k3(t, &["task", "act", "6", "重審 dddddd1234", "--agent", "t8"]));
+    let (w9, w8) = (k3(t, &["task", "act", "6", "審 dddddd1234", "--agent", "t9"]), k3(t, &["task", "act", "6", "重審 dddddd5678", "--agent", "t8"]));
+    // (#693) not sent unless meant so: half of those were (its reading only)
+    let wy = k3(t, &["task", "act", "6", "審 dddddd1234 的核心那段", "--agent", "t9", "--why", "那段是它寫的"]);
+    let wo = k3(t, &["task", "act", "6", "審 dddddd9012，只要意見", "--agent", "t9"]);
     t.check(
-        "a review sent by address to the other channel's reviewer: said which one approves this card's channel (#492 行動 126)",
-        w9.contains("提醒：t9 不核准 #qt-app 的卡（核准清單），這張的審查格是 t8") && w9.contains("記下行動") && !w8.contains("提醒："),
-        &[&w9, &w8],
+        "a review sent by address to the other channel's reviewer: not sent, said which one approves this card's channel; --why, or 意見 asked only: sent (#492 行動 126, #693)",
+        w9.contains("t9 不核准 #qt-app 的卡（核准清單），它說給過也不算，沒有派。要核准：--agent t8。") && !w9.contains("記下行動") && w8.contains("記下行動") && wy.contains("記下行動") && wo.contains("記下行動"),
+        &[&w9, &w8, &wy, &wo],
     );
     // (#492: #480 act 45) 「要審：…」 given the reviewer with --wait review: a review asked, as 「審…」: the wait dropped, its verdict taken
     let we = format!("review:eeeeee1234{}", "0".repeat(30));
@@ -531,6 +534,8 @@ pub fn run(t: &mut Ctx) {
     as_(t, "KIT_TAB", "t3", &["task", "act", "9", "要 root：裝 setup 833", "--agent", "t5", "--wait", &format!("review:{fs}")]);
     as_(t, "KIT_TAB", "t3", &["task", "act", "9", "送審", "--wait", &format!("review:{cm}")]);
     let u1 = k3(t, &["task", "act", "9", &format!("審 setup 833（sha256 {fs}）"), "--agent", "t8"]);
+    // (#693) ~/ci/bin's scripts have a sha256 too: the channel's reviewer's, no setup
+    let u0 = k3(t, &["task", "act", "9", &format!("審 ~/ci/bin/app-ci.new（setup 833 那支叫的，sha256 {fs}）"), "--agent", "t8"]);
     let u2 = both(t, "t8", &["task", "say", "9", &format!("{fs} 轉給你：setup 不歸我核，我看過沒退回什麼")]);
     let u3 = both(t, "t8", &["task", "say", "9", "c9c9c91234000000 轉給 t9 看：我沒退"]);
     let u6 = both(t, "t8", &["task", "say", "9", &format!("{fs} 給過")]);
@@ -541,7 +546,7 @@ pub fn run(t: &mut Ctx) {
     let u7 = both(t, "t8", &["task", "say", "9", "c9c9c95678000000 要改，轉給作者"]);
     t.check(
         "a setup's sha256 (setup 833) on a qt-app card: sent to qt-app's reviewer said to be setup's; its line not kept (給過 too), setup's reviewer's 給過 is; a 轉給 line no verdict unless 「K 要改」 (#585)",
-        u1.contains("提醒：t8 不核准 setup（核准清單），setup 的審查格是") && u1.contains("記下行動")
+        u1.contains("t8 不核准 setup（核准清單），它說給過也不算，沒有派。要核准：--agent ") && !u1.contains("記下行動") && u0.contains("記下行動")
             && !u2.contains("記下審查") && !u3.contains("記下審查") && !u6.contains("記下審查")
             && u4.contains("記下審查：cdcdcdcd 給過") && u5.contains("記下審查：c9c9c912 給過") && u7.contains("記下審查：c9c9c956 要改"),
         &[&u1, &u2, &u3, &u6, &u4, &u5, &u8_, &u7],

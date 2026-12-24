@@ -298,7 +298,20 @@ pub fn run(t: &mut Ctx) {
     t.kit(&["office", "patrol"]);
     let p3 = acts(&x);
     let held = count_in(&x.card(&e), "定期 #1 這輪沒開：上一項（行動 #1）還沒做完");
+    // (#693) the 2nd round in a row not opened: its owner told, once however many more
+    let mut st0 = vec![count_in(&x.card(&e), "定期 #1 停住了")];
+    for s in [10900, 14500, 18100] {
+        t.env("KIT_RS_NOW", (t0 + s).to_string());
+        t.kit(&["office", "patrol"]);
+        st0.push(count_in(&x.card(&e), "定期 #1 停住了：行動 #1 沒做完，後面每一輪都不開"));
+    }
+    let told = t.hc_log().iter().filter(|l| l.contains(" t7 ") && l.contains("定期 #1 停住了")).count();
     t.hc_off();
+    t.check(
+        "a rule's rounds not opened twice in a row: said on the card and to its owner once, not again for each after (#693)",
+        st0 == [0, 1, 1, 1] && told == 1,
+        &[&format!("{st0:?} told {told}"), &t.read(&x.card(&e))],
+    );
     t.check(
         "the patrol: before due nothing; at due one action (same words, the owner's), the owner woken; again before the next none; due with the last one open: none, a notice once",
         p0 == 0

@@ -300,6 +300,22 @@ impl Run<'_> {
         }
     }
 
+    /// (#693: the office's own round and its question to every cell not opened for 3 days, waiting for another card's action, and
+    /// nobody told) rule X not opened twice in a row, its last round K still open: said to its owner, once till one opens
+    fn every_held(&mut self, x: &Rule) {
+        let (d, run) = (self.data(), bb!(n(x.r), "|"));
+        let skipped = lines(&d).filter_map(|l| Some(fields(l)).filter(|(f, ok)| *ok && f[1] == b"everyrun").and_then(|(f, _)| fd(&f, 5).strip_prefix(&run[..]).map(|k| k == b"0"))).collect::<Vec<_>>();
+        // (the 2nd, once: 41 in a row has been)
+        if skipped.iter().rev().take_while(|z| **z).count() != 2 {
+            return;
+        }
+        let t = bb!("定期 #", n(x.r), " 停住了：行動 #", n(x.k), " 沒做完，後面每一輪都不開。還在等就改成有時間的（--wait \"time:MM/DD HH:MM\"）或放掉（drop --why），下一輪才會開");
+        let tn = self.tn.clone();
+        if self.kit_sub(&[&b"task"[..], b"say", &tn, b"--to", &x.owner, &t], &[("TASK_KEY", &bb!("task:", tn, ":patrol")[..])], false, true) != 0 {
+            let _ = self.notice(&t, b"");
+        }
+    }
+
     /// OWNER as hc ls has it: its address, agent, status
     fn cell(&self, owner: &[u8]) -> Option<[B; 3]> {
         let (_, o, _) = self.sh.hc(&[b"ls", b"--json"]);
@@ -385,6 +401,7 @@ impl Run<'_> {
                 if x.k > 0 && !self.act_done(x.k) && !self.every_end(&x, now) {
                     let _ = self.add(b"everyrun", b"", &bb!(n(x.r), "|0"), None, b"");
                     let _ = self.notice(&bb!("定期 #", n(x.r), " 這輪沒開：上一項（行動 #", n(x.k), "）還沒做完"), b"");
+                    self.every_held(&x);
                     continue;
                 }
                 if let Some(j) = self.every_open(x.r, &x.text, &x.owner, x.fresh) {

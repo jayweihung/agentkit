@@ -328,7 +328,7 @@ fn answer(r: &mut Run, sm: bool, a: &[B]) -> R<()> {
             b"check" => "[kit 檢查過了]",
             _ => "[你的回答]",
         };
-        let (ok, o) = hc_send(r, &pi.tab, &bb!(tag, " ", pi.what, "：", text));
+        let (ok, o) = hc_send(r, &r.sh.now_tab(&pi.tab), &bb!(tag, " ", pi.what, "：", text)); // (#693: its cell moved to another tab since)
         if ok {
             sent = true;
         } else {
@@ -414,10 +414,12 @@ fn tell_card(r: &Run, pi: &Item, id: &[u8], text: &[u8], pfrom: &[u8]) {
             continue;
         }
         seen.push(t.clone());
-        if t == pi.tab || t == r.htab {
+        if t == pi.tab || t == r.sh.now_tab(&pi.tab) || t == r.htab {
             continue;
         }
-        r.sh.tell_tier("now", &t, &msg, Some(&bb!("task:", r.tn, ":answer:", id)), None);
+        // (#693: of 826 told with no action waiting for it, 49% did something on the card in 20 minutes, 37% in any 20 before) the
+        // first of the card now; the others at their turn's end. Who waits for it (ask:) is woken by its event
+        r.sh.tell_tier(if seen.len() == 1 { "now" } else { "digest" }, &t, &msg, Some(&bb!("task:", r.tn, ":answer:", id)), None);
     }
 }
 

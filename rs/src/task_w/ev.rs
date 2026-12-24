@@ -423,7 +423,9 @@ impl<'a> Run<'a> {
                 return Ok(());
             }
         }
-        let (ch, mut ts) = self.tabs();
+        // (#693: of those with nothing on the card for a day 3 of 42 had any use of it, of the others 58%) the ones still at it
+        let ch = self.tabs().0;
+        let mut ts = self.card().at_it(self.sh.now());
         if kd == b"pr" {
             ts.extend(cells_in(note).into_iter().map(|c| (B::new(), c)));
         }
@@ -617,7 +619,12 @@ impl<'a> Run<'a> {
             if norm(&note).is_empty() {
                 return u();
             }
-            note = self.task_text(&note, PEND_MAX, false)?.0;
+            // (#693) too long: cut and sent, never the event lost for its words
+            note = self.task_text(&note, usize::MAX, false)?.0;
+            if note.len() > PEND_MAX {
+                note = bb!(office_cut(&note, PEND_MAX - 3), "…");
+                self.warn(bb!("--note 最多 ", n(PEND_MAX as i64), " bytes：後面截掉了，事件照送；長的用 kit task say 寫在卡上"));
+            }
         }
         if !pn.is_empty() {
             if kd != b"ci" {
@@ -810,10 +817,12 @@ impl<'a> Run<'a> {
             let a = bb!(",", o.acts, ",");
             out.retain(|h| has(&a, &bb!(",", n(h.j), ",")));
         }
-        // --pr N: the PR's CI ended: who waits for pr:N is woken too (the wait stays: merged ends it)
+        // --pr N: the PR's CI ended: who waits for pr:N is woken too (the wait stays: merged ends it); green: only an action that
+        // speaks of it (「CI 全綠後放 ok」), the others wait for the merge (#693)
         let mut pw: Vec<(B, i64)> = Vec::new();
         if !pn.is_empty() && !pg {
-            let p = self.ev_list(b"pr", &pn);
+            let mut p = self.ev_list(b"pr", &pn);
+            p.retain(|h| rs != b"ok" || ["綠", "CI", "檢查", "測試"].iter().any(|w| has(&h.x, w.as_bytes())));
             pw = p.iter().map(|h| (h.id.clone(), h.j)).collect();
             out.extend(p);
         }

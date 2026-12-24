@@ -261,6 +261,9 @@ impl<'a> Run<'a> {
         if wi.is_empty() {
             return usage();
         }
+        if wi == b"all" {
+            return self.meet_all(&tx);
+        }
         let mut a: Vec<B> = Vec::new();
         for x in wi.split(|&c| c == b',') {
             Self::who_or_die(x)?;
@@ -287,6 +290,44 @@ impl<'a> Run<'a> {
         } else {
             self.say(bb!("任務 #", self.tn, " 開了會議 #", n(k), "：", tx));
             self.say(ml);
+        }
+        Ok(())
+    }
+    /// (#693, 12/25: 「every cell asked」 was 29 names from memory, all 15 teachers left out) --with all: every agent cell hc has
+    /// open, on each machine, not this one, six to a meeting; those it cannot ask named, and how many of how many
+    fn meet_all(&mut self, tx: &[u8]) -> R<()> {
+        let ls = crate::office::hc_ls();
+        let (mut ask, mut not): (Vec<B>, Vec<B>) = (Vec::new(), Vec::new());
+        for l in lines(&ls) {
+            let f: Vec<&[u8]> = l.split(|&c| c == 0x1f).collect();
+            if !matches!(fd(&f, 1), b"claude-code" | b"claude" | b"codex" | b"omp") {
+                continue;
+            }
+            let a = self.sh.addr_here(f[0]);
+            if a == self.htab || ask.contains(&a) {
+                continue;
+            }
+            if fd(&f, 2) == b"live" && self.reach_or_die(&a, false).is_ok() { ask.push(a) } else { not.push(a) }
+        }
+        // root's own core: hc here does not see it, a meeting's question can't be sent there
+        not.extend(self.sh.root_tabs());
+        if ask.is_empty() {
+            return die("not_found", "hc ls 沒有別的 agent 格".into());
+        }
+        let mut ms: Vec<B> = Vec::new();
+        for g in ask.chunks(6) {
+            let mut sub = Run::new(self.sh, true, true);
+            sub.task(&[b"meet".to_vec(), self.tn.clone(), b"--with".to_vec(), g.join(&b","[..]), tx.to_vec()])?;
+            ms.push(n(self.meets_open().pop().unwrap_or(0)));
+        }
+        if self.json {
+            let q = |v: &[B]| v.iter().map(|x| json_s(x)).collect::<Vec<_>>().join(&b", "[..]);
+            self.out_json(bb!("{\"id\": ", self.tn, ", \"meets\": [", ms.join(&b", "[..]), "], \"asked\": [", q(&ask), "], \"not_asked\": [", q(&not), "]}"));
+        } else {
+            self.say(bb!("任務 #", self.tn, " 問了 ", n(ask.len() as i64), " 格（會議 #", ms.join("、#".as_bytes()), "）：", ask.join("、".as_bytes())));
+            if !not.is_empty() {
+                self.say(bb!("沒問到 ", n(not.len() as i64), " 格：", not.join("、".as_bytes()), "；要問就各派一項行動（root 格寫「要 root：…」）"));
+            }
         }
         Ok(())
     }
@@ -317,7 +358,7 @@ impl<'a> Run<'a> {
             let mut t = tabs.iter().find(|(t, a)| a == g && !t.is_empty()).map(|x| x.0.clone()).or_else(|| self.sh.agent_tab_in(g, &ch)).unwrap_or_default();
             let mut ok = false;
             let chs = if ch.is_empty() { B::new() } else { bb!(ch, " #") };
-            let ask = |t: &[u8]| bb!("[#", chs, self.tn, "] 開會：", topic, xe, "請用 kit task say ", self.tn, self.task_on(t), " --kind reply 回你的看法（一兩句，有選項就列選項和你建議哪個）。");
+            let ask = |t: &[u8]| bb!("[#", chs, self.tn, "] 開會：", topic, xe, "請用 kit task say ", self.tn, self.task_on(t), " --kind reply 回你的看法（一兩句，有選項就列選項和你建議哪個）。沒有終端機就用 kit-task 的 reply，卡號 ", self.tn, "。");
             if t.is_empty() && summon {
                 if let Some(x) = self.summon(g, &ch, &ask(b"")) {
                     (t, ok) = (x, true);

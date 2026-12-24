@@ -567,7 +567,7 @@ fn sh(t: &mut Ctx, x: &Tk) {
         jp(&out).is(r#"{"id":1,"meet":1,"sent":[{"agent":"qa","tab":"t8","sent":true},{"agent":"dev","tab":"t7","sent":true},{"agent":"nobody","tab":null,"sent":false}]}"#)
             && m == "meet\t用 A 還是 B？\tqa,dev,nobody"
             && wc_l(&x.fhc.join("log")) == 2
-            && l.iter().any(|x| key_line(x, "send --json --queue --key task:1:", " t8 [#my-repo #1] 開會：用 A 還是 B？請用 kit task say 1 --kind reply 回你的看法（一兩句，有選項就列選項和你建議哪個）。"))
+            && l.iter().any(|x| key_line(x, "send --json --queue --key task:1:", " t8 [#my-repo #1] 開會：用 A 還是 B？請用 kit task say 1 --kind reply 回你的看法（一兩句，有選項就列選項和你建議哪個）。沒有終端機就用 kit-task 的 reply，卡號 1。"))
             && l.iter().any(|x| x.contains(" t7 [#my-repo #1] 開會："))
             && keys5(&l) == 1,
         &[&out, &m, &l.join("\n")],
@@ -1159,11 +1159,29 @@ fn ps(t: &mut Ctx, x: &Tk) {
     let sent: Vec<String> = j.at("sent").arr().iter().map(|s| format!("{}:{}:{}", s.at("agent").s(), s.at("tab").s(), if s.at("sent").t() { "True" } else { "False" })).collect();
     t.check(
         "task meet: a meet line (the agents each once), the question to each agent tab over hc; no tab: not sent",
-        j.at("id").is_n(1.0) && j.at("meet").is_n(1.0) && sent.join(",") == "qa:t8:True,dev:t7:True,nobody::False" && has(&c1, "\tmeet\t\t\t用 A 還是 B？\tqa,dev,nobody\n") && l.iter().filter(|x| x.ends_with("t8 [#my-repo #1] 開會：用 A 還是 B？請用 kit task say 1 --kind reply 回你的看法（一兩句，有選項就列選項和你建議哪個）。")).count() == 1 && l.len() == 2,
+        j.at("id").is_n(1.0) && j.at("meet").is_n(1.0) && sent.join(",") == "qa:t8:True,dev:t7:True,nobody::False" && has(&c1, "\tmeet\t\t\t用 A 還是 B？\tqa,dev,nobody\n") && l.iter().filter(|x| x.ends_with("t8 [#my-repo #1] 開會：用 A 還是 B？請用 kit task say 1 --kind reply 回你的看法（一兩句，有選項就列選項和你建議哪個）。沒有終端機就用 kit-task 的 reply，卡號 1。")).count() == 1 && l.len() == 2,
         &[&l.join("\n")],
     );
     tt(t, "t8", &["say", "1", "選 A"]);
     tt(t, "t8", &["say", "1", "真的選 A"]);
+    // (#693) --with all: every agent cell hc lists, here or on another machine, six to a meeting; not a shell; one that ended
+    // named, not asked
+    let lsf = t.task_dir().join("fakehc/ls.json");
+    let row = |a: &str, g: &str, s: &str| format!("{{\"address\": \"{a}\", \"agent\": \"{g}\", \"state\": \"{s}\", \"status\": \"idle\"}}");
+    let mut rows: Vec<String> = (1..=7).map(|i| row(&format!("far/t{i}"), "claude-code", "live")).collect();
+    rows.extend([row("far/t8", "zsh", "live"), row("far/t9", "claude-code", "exited"), row("far/ta", "codex", "live")]);
+    t.w(&lsf, format!("{{\"terminals\": [{}]}}\n", rows.join(", ")));
+    let na = new_id(t, &["問大家"]);
+    t.hc_on();
+    let ja = jp(&tt(t, "t7", &["meet", &na, "--with", "all", "卡到什麼？", "--json"]));
+    t.hc_off();
+    let _ = std::fs::remove_file(&lsf);
+    let sa = show(t, &na);
+    t.check(
+        "task meet --with all: every agent cell of hc ls, six to a meeting; an ended one named (#693)",
+        pj(ja.at("asked")) == "far/t1,far/t2,far/t3,far/t4,far/t5,far/t6,far/t7,far/ta" && pj(ja.at("not_asked")) == "far/t9" && pj(ja.at("meets")) == "1,2" && pj(sa.at("meets.1.with")) == "far/t7,far/ta",
+        &[&format!("{ja:?} {sa:?}")],
+    );
     let j = show(t, "1");
     let m = j.at("meets.0");
     t.check("task show --json: meets after acts, replies", keys(&j) == show_keys && keys(m) == MEET.join(",") && m.at("replies").is_n(1.0) && m.at("open").t() && pj(m.at("with")) == "qa,dev,nobody", &[&format!("{j:?}")]);

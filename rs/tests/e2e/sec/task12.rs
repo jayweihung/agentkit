@@ -409,6 +409,39 @@ pub fn run(t: &mut Ctx) {
         && r(&o3, 32).contains("讀不到審查名單") && r(&o3, 32).ends_with("\"isError\": true}}") && !lg.contains("名單不見");
     t.check("kit mcp-task send: hc send to an address only, on a card that asked it, the card and the mark first, one line, kept on the card; not to root's nor an approver's address, nothing while the approvers' list named can't be read, at most 2000 bytes, 2 to one cell in 10 minutes (#641, t10v)", ok, &[&o2, &lg, &c2]);
 
+    // (#1146) kit updated while a cell's mcp-task runs: the tools and what they do are the new kit's from the next call on, said
+    // once that they changed (8 cells were refused for hours after the fix was out)
+    #[cfg(unix)]
+    {
+        use std::io::{BufRead, Write};
+        use std::os::unix::fs::PermissionsExt;
+        let nd = t.dir().join("mcpnew");
+        std::fs::create_dir_all(&nd).unwrap();
+        let ex = nd.join("kit-rs");
+        std::fs::copy(t.kit_rs(), &ex).unwrap();
+        let mut c = std::process::Command::new(&ex).arg("mcp-task").env_clear().env("HOME", &nd).env("AGENTKIT_CONFIG", nd.join("conf")).env("PATH", "/usr/bin:/bin")
+            .stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped()).spawn().unwrap();
+        let mut i = c.stdin.take().unwrap();
+        let o = std::io::BufReader::new(c.stdout.take().unwrap());
+        writeln!(i, r#"{{"jsonrpc": "2.0", "id": 1, "method": "ping"}}"#).unwrap();
+        let mut o = o.lines().map_while(Result::ok);
+        let mut got = vec![o.next().unwrap_or_default()];
+        std::fs::write(nd.join("new"), "#!/bin/sh\nread l\ncase $l in *tools/list*) echo NEW-LIST;; *reply*) echo NEW-REPLY;; *) echo NEW-OTHER;; esac\n").unwrap();
+        std::fs::set_permissions(nd.join("new"), std::fs::Permissions::from_mode(0o755)).unwrap();
+        std::fs::rename(nd.join("new"), &ex).unwrap();
+        for l in [r#"{"jsonrpc": "2.0", "id": 2, "method": "tools/list"}"#, r#"{"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "reply", "arguments": {}}}"#, r#"{"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "send", "arguments": {}}}"#] {
+            writeln!(i, "{l}").unwrap();
+        }
+        drop(i);
+        got.extend(o);
+        let _ = c.wait();
+        t.check(
+            "kit mcp-task: a new kit put in its place: the list and a reply are the new one's, the change said once; send stays with this one (it counts them) (#1146)",
+            got.len() == 5 && got[0].contains("\"id\": 1") && got[1].contains("notifications/tools/list_changed") && got[2] == "NEW-LIST" && got[3] == "NEW-REPLY" && got[4].contains("\"id\": 4"),
+            &[&got.join("\n")],
+        );
+    }
+
     // ---------- 0.32.42: --wait act:<card>#<action>; --wait review:<a file>; reviewer.backup=; a 要你按 whose only way is a page ----------
     let ea = t.dir().join("ev49");
     fake(t, &ea.join("bin"), &format!("#!/bin/sh\ncase \"$*\" in *--help) echo \"--ttl\"; exit 0;; esac\ncase $1 in ls) echo {{}}; exit;; get) [ \"$2\" = t2 ] && [ -f \"{e}/blocked\" ] && s=blocked || s=idle; echo \"{{\\\"pid\\\": 1, \\\"status\\\": {{\\\"state\\\": \\\"$s\\\"}}, \\\"foreground\\\": {{\\\"name\\\": \\\"claude\\\"}}}}\"; exit;; esac\nprintf \"%s\\n\" \"$*\" >> \"{e}/log\"\necho \"{{\\\"queued\\\":true}}\"\n", e = ea.display()));

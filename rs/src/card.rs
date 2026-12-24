@@ -972,6 +972,11 @@ impl Card {
         if took.len() > CROWD || self.crowded() {
             return took.into_iter().take(1).collect();
         }
+        self.at_it(now)
+    }
+    /// say_to's, however crowded the card
+    pub fn at_it(&self, now: i64) -> Vec<(B, B)> {
+        let Some((_, took)) = self.tabs() else { return Vec::new() };
         let open: Vec<(B, B)> = (1..=self.ci.len()).filter(|j| !self.dn.contains_key(&(*j as i64))).map(|j| self.wto(self.ci[j - 1])).collect();
         let since = (now - 86400) as f64;
         took.into_iter()

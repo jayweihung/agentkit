@@ -615,8 +615,24 @@ fn said_nudge(json: bool, kit: &Kit, sh: &Sh, h: &Here, hin: &[u8]) -> bool {
         return false; // (not kept: no block, or it would block every time)
     }
     herdr("working");
-    put(json, &block(r.as_bytes()));
+    let mut r = r.as_bytes().to_vec();
+    if said_kind(&m, &ids) == Some(false) {
+        // (#693: held twice in a night over a word, one of the two over a question he had answered a moment before)
+        if let Some(w) = asks_in(&m) {
+            r = cat(&["是這句：「".as_bytes(), &crate::sh::office_cut(w.trim().as_bytes(), 150), "」。".as_bytes(), &r]);
+        }
+        if let Some((q, a)) = just_answered(&std::fs::read(kit.conf.join("decisions.log")).unwrap_or_default(), sh.now() as f64, &h.htab, &said_about(&m)) {
+            r = cat(&["你掛的「".as_bytes(), &q, "」他剛答了：「".as_bytes(), &a, "」，不用再掛，照答案接著做、改寫那句。不是同一件才照下面做。".as_bytes(), &r]);
+        }
+    }
+    put(json, &block(&r));
     true
+}
+
+/// what TAB asked about X that he answered in the hour before NOW, in decisions.log's lines D: (question, answer), the newest
+fn just_answered(d: &[u8], now: f64, tab: &[u8], x: &str) -> Option<(B, B)> {
+    let f = d.split(|&c| c == b'\n').rev().take(50).map(|l| l.split(|&c| c == b'\t').collect::<Vec<_>>());
+    f.filter(|f| f.len() > 5 && !tab.is_empty() && f[5] == tab).find(|f| now - s(f[0]).parse::<f64>().unwrap_or(0.0) < 3600.0 && same_matter(x, f[2])).map(|f| (f[2].to_vec(), f[3].to_vec()))
 }
 
 /// the questions TAB or AGENT asked, of a kit pending --json (all on one line; its "answered" are not waiting); None: not reached
@@ -663,11 +679,8 @@ fn closes(m: &[u8]) -> bool {
     NOT_ASKED.iter().any(|t| l.contains(t)) && !["等你", "要你", "請你", "你按", "你決定", "你簽"].iter().any(|t| rest.contains(t))
 }
 
-/// said_nudge's awk on the last words M: Some(true) ids (2+ of IDS named, or one on a line of under 15 Chinese characters), Some(false)
-/// a line that asks jay (等你、要你 …), None neither. An id named: not with a letter, digit or _ right before or after it
-/// (#839) its last line asking him to say yes (「…，可以嗎？」「要我先改 A 嗎？」) asks too, unless it says 「在找我的」
-fn said_kind(m: &[u8], ids: &[B]) -> Option<bool> {
-    let w = |c: Option<&u8>| c.is_some_and(|c| c.is_ascii_alphanumeric() || *c == b'_');
+/// The first sentence of M that asks jay (等你、要你 …), None none
+fn asks_in(m: &[u8]) -> Option<String> {
     // (#377: 「不用你處理」 said somewhere: only a line that asks him outright is one; a thing for later 「到時…給你決定」 is not)
     let has = |x: &[u8], t: &str| index_of(x, t.as_bytes());
     let cues: &[&str] = &["等你", "要你", "請你", "你要", "你按", "你決定", "你簽"];
@@ -676,21 +689,27 @@ fn said_kind(m: &[u8], ids: &[B]) -> Option<bool> {
     // something, only the words that ask outright still do)
     let cues = if closes(m) { &["請你", "在等你", "你決定"][..] } else { cues };
     let later = |x: &[u8]| ["到時", "之後", "以後", "排在最後"].iter().any(|t| has(x, t).is_some());
-    let (mut ask, mut short) = (last_asks(m), false);
-    let mut seen: Vec<&[u8]> = Vec::new();
-    for ln in m.split(|&c| c == b'\n') {
-        for st in no_quotes(&s(ln)).split(['。', '！', '？', '；']) {
+    m.split(|&c| c == b'\n').find_map(|ln| {
+        no_quotes(&s(ln)).split(['。', '！', '？', '；']).find(|st| {
             // (the word before the cue: 「按了之後會上線」 still asks now)
             // (#492 12/19: 「副作用你要知道」 tells him, asks nothing)
             // (#839: the rule's own last line 「沒有在等你，在等 CI 跑完」 says he is not asked)
             let st = NOT_ASKED.iter().chain(TOLD).fold(st.to_string(), |x, t| x.replace(t, ""));
             let st = st.as_bytes();
             // (#492 12/19) a sentence saying 「在找我的」: that thing is a question already (maybe another tab's), as this hook asks
-            if has(st, "在找我的").is_some() {
-                continue;
-            }
-            ask |= cues.iter().filter_map(|c| has(st, c)).min().is_some_and(|i| !later(&st[..i]));
-        }
+            has(st, "在找我的").is_none() && cues.iter().filter_map(|c| has(st, c)).min().is_some_and(|i| !later(&st[..i]))
+        }).map(String::from)
+    })
+}
+
+/// said_nudge's awk on the last words M: Some(true) ids (2+ of IDS named, or one on a line of under 15 Chinese characters), Some(false)
+/// a line that asks jay (等你、要你 …), None neither. An id named: not with a letter, digit or _ right before or after it
+/// (#839) its last line asking him to say yes (「…，可以嗎？」「要我先改 A 嗎？」) asks too, unless it says 「在找我的」
+fn said_kind(m: &[u8], ids: &[B]) -> Option<bool> {
+    let w = |c: Option<&u8>| c.is_some_and(|c| c.is_ascii_alphanumeric() || *c == b'_');
+    let (ask, mut short) = (last_asks(m) || asks_in(m).is_some(), false);
+    let mut seen: Vec<&[u8]> = Vec::new();
+    for ln in m.split(|&c| c == b'\n') {
         let mut c: i64 = -1;
         for id in ids.iter().filter(|x| !x.is_empty()) {
             let mut l: &[u8] = ln;
@@ -990,6 +1009,16 @@ mod t {
         assert_eq!(said_kind("原因找到了。\n\n我先改 nvim-jay，再請 Windows 那格試，可以嗎？".as_bytes(), &ids), Some(false));
         assert_eq!(said_kind("這個字是什麼意思？".as_bytes(), &ids), None);
         assert_eq!(said_kind("我先改 A，可以嗎？\n\n後來查到不用改，已經好了。".as_bytes(), &ids), None);
+    }
+    #[test]
+    fn what_was_asked_and_answered() {
+        assert_eq!(asks_in("改好了。\n新版要你按通過才上線。其他沒事。".as_bytes()).as_deref(), Some("新版要你按通過才上線"));
+        assert_eq!(asks_in("改好了。沒有在等你，在等 CI。".as_bytes()), None);
+        let d = "1000\tq0\t要你同意：改 nvim-jay，支援新的 nvim\t不要\tm\tm/t3\tdev\t1\n5000\tq1\t要你同意：改 nvim-jay，支援新的 nvim\t可以\tm\tm/t3\tdev\t1\n5001\tq2\t要你同意：改 nvim-jay，支援新的 nvim\t先不要\tm\tm/t4\tdev\t1\n".as_bytes();
+        let x = said_about("我先改 nvim-jay 支援 nvim 0.13，可以嗎？".as_bytes());
+        assert_eq!(just_answered(d, 5100.0, b"m/t3", &x), Some(("要你同意：改 nvim-jay，支援新的 nvim".as_bytes().to_vec(), "可以".as_bytes().to_vec())));
+        assert_eq!(just_answered(d, 9000.0, b"m/t3", &x), None);
+        assert_eq!(just_answered(d, 5100.0, b"m/t3", &said_about("要你按指紋裝 root 服務。".as_bytes())), None);
     }
     #[test]
     fn asked_by_each_question() {

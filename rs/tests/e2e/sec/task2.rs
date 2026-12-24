@@ -742,21 +742,24 @@ fn sh(t: &mut Ctx, x: &Tk) {
     );
     let pc = new_id(t, &["等 PR"]);
     tt(t, "t6", &["take", &pc]);
-    tt(t, "t6", &["act", &pc, "PR 好了就收", "--wait", "pr:6610"]);
+    tt(t, "t6", &["act", &pc, "CI 綠了就放行", "--wait", "pr:6610"]);
+    tt(t, "t6", &["act", &pc, "合了就換版", "--wait", "pr:6610"]);
     x.log_clear();
     t.hc_on();
     let oc = t.kit_out(&["event", "ci", "6610abcdef0", "ok", "--pr", "6610", "--note", "#6610 CI 綠", "--json"]);
     t.hc_off();
     let sc = show(t, &pc);
+    let of = t.kit_out(&["event", "ci", "6610abcdef1", "fail", "--pr", "6610", "--json"]);
     let rp = t.kit(&["event", "pr", "1", "ok", "--pr", "6610"]);
     let l = t.hc_log();
     let m = jp(&oc);
     t.check(
-        "event ci --pr N: who waits for pr:N is woken too, its wait stays open (progress); --pr on another kind: usage",
+        "event ci --pr N: green wakes who waits for pr:N to do something once it is green, not who waits for the merge (#693); red wakes both; the wait stays open (progress); --pr on another kind: usage",
         m.at("matched").arr().iter().map(|x| (x.at("id").n() as i64, x.at("k").n() as i64)).collect::<Vec<_>>() == [(pc.parse::<i64>().unwrap_or(0), 1)]
             && l.iter().any(|x| x.contains("#6610 CI 綠"))
             && sc.at("acts.0.wait.met").null()
             && sc.at("acts.0.wait.progress.result").is_s("ok")
+            && jp(&of).at("matched").ids("k") == [1, 2]
             && rp.rc != 0,
         &[&oc, &rp],
     );
@@ -841,7 +844,6 @@ fn sh(t: &mut Ctx, x: &Tk) {
         &["event", "pr", "012", "ok"],
         &["event", "ask", ".x", "answered"],
         &["event", "ci", "abcdef1", "ok", "extra"],
-        &["event", "ci", "abcdef1", "ok", "--note", &note301],
     ] {
         rs.push(t.kit(a).rc);
     }
@@ -860,9 +862,17 @@ fn sh(t: &mut Ctx, x: &Tk) {
         rs.push(tk(t, a).rc);
     }
     t.check(
-        "event, --wait: a short or not-hex sha, kind time or unknown, a result not lowercase, missing or extra words, pr 012, ask .x, a long note; --wait no key, foo:, 25:00, time with --eta, --eta alone or 0, with done, on one not there: refused, nothing written",
-        code(&b1) == "usage" && code(&b2) == "usage" && rs.len() == 18 && rs.iter().all(|&r| r != 0) && wc_l(&ce) == n0 && wc_l(&evf) == n1,
+        "event, --wait: a short or not-hex sha, kind time or unknown, a result not lowercase, missing or extra words, pr 012, ask .x; --wait no key, foo:, 25:00, time with --eta, --eta alone or 0, with done, on one not there: refused, nothing written",
+        code(&b1) == "usage" && code(&b2) == "usage" && rs.len() == 17 && rs.iter().all(|&r| r != 0) && wc_l(&ce) == n0 && wc_l(&evf) == n1,
         &[&b1, &b2, &format!("{rs:?}")],
+    );
+    // (#693) a note too long: its end cut, the event kept and sent all the same
+    let lo = t.kit(&["event", "ci", "abcdef1", "ok", "--note", &note301]);
+    let kept = cut(&last_line(&evf), &[5]);
+    t.check(
+        "event --note over 300 bytes: cut, said so, the event kept (#693)",
+        lo.rc == 0 && lo.has("--note 最多 300 bytes：後面截掉了，事件照送") && kept == format!("{}…", "0".repeat(297)),
+        &[&lo, &kept],
     );
     tt(t, "t6", &["act", &e, "定時", "--wait", "time:23:59"]);
     let tl = last_line(&ce);

@@ -806,7 +806,7 @@ fn unix(t: &mut Ctx) {
     let log = cat(t, &lg);
     t.check(
         "office patrol --nudge: a meeting: a notice line, its question again to the agents not replied only",
-        rxl(&log, "send --json --queue --key task:20:{n}:4 --ttl {n} t7 [#office #20] 開會：用哪個？請用 kit task say 20 --kind reply 回你的看法（一兩句，有選項就列選項和你建議哪個）。")
+        rxl(&log, "send --json --queue --key task:20:{n}:4 --ttl {n} t7 [#office #20] 開會：用哪個？請用 kit task say 20 --kind reply 回你的看法（一兩句，有選項就列選項和你建議哪個）。沒有終端機就用 kit-task 的 reply，卡號 20。")
             && !log.contains(" t3 ")
             && cut(&last(&f("20")), &[2, 5, 6]) == "notice\t巡邏：會議等回覆，現在卡在哪？\tdev"
             && p.lines().any(|x| x == "任務 #20 會議 #1 再問一次：用哪個？")
@@ -2020,7 +2020,7 @@ fn win(t: &mut Ctx) {
     let lo = log(t);
     t.check(
         "office patrol --nudge: a meeting: a notice line, its question again to the agent not replied",
-        lo.iter().filter(|x| x.ends_with("t7 [#office #20] 開會：用哪個？請用 kit task say 20 --kind reply 回你的看法（一兩句，有選項就列選項和你建議哪個）。")).count() == 1
+        lo.iter().filter(|x| x.ends_with("t7 [#office #20] 開會：用哪個？請用 kit task say 20 --kind reply 回你的看法（一兩句，有選項就列選項和你建議哪個）。沒有終端機就用 kit-task 的 reply，卡號 20。")).count() == 1
             && !lo.iter().any(|x| x.contains(" t3 "))
             && t.read(&f(&td, "20")).ends_with("\tnotice\t\t\t巡邏：會議等回覆，現在卡在哪？\tdev\n")
             && p.has("任務 #20 會議 #1 再問一次：用哪個？"),

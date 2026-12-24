@@ -320,6 +320,22 @@ fn is_space(c: u8) -> bool {
     matches!(c, b' ' | b'\t' | b'\n' | 0x0b | 0x0c | b'\r')
 }
 
+/// (#693) action K of a card (its lines D) was opened by a recurring rule (everyrun "R|K")
+fn round_of(d: &[u8], k: i64) -> bool {
+    let z = bb!("|", n(k));
+    lines(d).any(|l| matches!(fields(l), (f, true) if f[1] == b"everyrun" && fd(&f, 5).ends_with(&z)))
+}
+/// (#693) X without what is in quotes (「」『』“”): an example or someone's words, not this cell asking
+fn no_quoted(x: &[u8]) -> B {
+    let mut o = s(x);
+    for (a, z) in [('「', '」'), ('『', '』'), ('“', '”')] {
+        while let Some(i) = o.find(a) {
+            let Some(j) = o[i..].find(z) else { break };
+            o.replace_range(i..i + j + z.len_utf8(), " ");
+        }
+    }
+    o.into_bytes()
+}
 /// task_say_act's names: grep -oE '(等 *N(/N)? *(審|回)|給 *N(/N)? *審|請 *N(/N)?)' (N [a-z0-9][a-z0-9_-]*), the words around taken off
 fn said_names(tx: &[u8]) -> Vec<B> {
     let name = |s: &[u8], mut i: usize| -> Option<usize> {
@@ -2866,7 +2882,8 @@ impl<'a> Run<'a> {
         if self.task_open().iter().any(|x| cell_same(&x.1, t)) {
             return;
         }
-        let x = bb!("回 ", self.who_me(), "：", office_cut(tx, 80));
+        // (root_or_die: an action for root says so)
+        let x = bb!(if self.sh.root_cell(t) { "要 root：看卡上的話，回 " } else { "回 " }, self.who_me(), "：", office_cut(tx, 80));
         let mut sub = Run::new(self.sh, true, true);
         sub.told = true;
         if sub.task(&[b"act".to_vec(), self.tn.clone(), x, b"--agent".to_vec(), t.to_vec()]).is_ok() {
@@ -3227,7 +3244,9 @@ impl<'a> Run<'a> {
         if su == b"act" && np == 3 && p3 == b"drop" && !self.dd {
             self.task_why()?;
         }
-        if !self.pf.is_empty() {
+        // (#693) a recurring rule's round with nothing in it has nothing to point at: its 「沒有…」 is enough; one that did something shows it
+        let round = ["沒有", "沒事"].iter().any(|w| has(&self.pf, w.as_bytes())) && su == b"act" && digits(&self.p1) && digits(&self.p2) && round_of(&std::fs::read(self.td.join(format!("{}.tsv", n10(&self.p1)))).unwrap_or_default(), n10(&self.p2));
+        if !self.pf.is_empty() && (!round || blank(&self.pf)) {
             self.proof_ev()?;
         }
         if su == b"act" {
@@ -4559,7 +4578,7 @@ impl<'a> Run<'a> {
     }
     /// task_say_act : what was said waits for or asks a cell (等 <它> 審|回、請 <它>、給 <它> 審) with no open action here: an action for it
     fn say_act(&self, tx: &[u8], sent: &[B]) -> Option<(B, i64)> {
-        for a in said_names(tx) {
+        for a in said_names(&no_quoted(tx)) {
             if cell_same(&a, &self.htab) || (!self.hagent.is_empty() && a == self.hagent) {
                 continue;
             }
@@ -4909,6 +4928,18 @@ impl<'a> Run<'a> {
             return die("usage", bb!("行動的內容只有數字（", tx, "）：任務 #", self.tn, " 沒有行動 #", tx, "；要開新行動，寫要做什麼"));
         }
         let to = self.to.clone();
+        // (#492 行動 126, #693) a review sent by address to a reviewer that doesn't approve this card's channel (a setup's sha256:
+        // that doesn't approve setups, #585 action 48): not sent, who does is said. Not moved by kit: of 5 days' 101 such, half
+        // were meant so (its reading only, a part it knows); those say 意見 or --why. A program's (no tab): as given
+        if !self.htab.is_empty() && self.wy.is_empty() && !has(&tx, "意見".as_bytes()) && (tx.starts_with("審".as_bytes()) || tx.starts_with("重審".as_bytes())) {
+            // (~/ci/bin's scripts have a sha256 too, no setup's)
+            let setup = names_setup(&tx) && !has(&tx, b"ci/bin/") && tx.split(|c| !c.is_ascii_alphanumeric()).any(|w| w.len() == 64 && w.iter().all(u8::is_ascii_hexdigit));
+            let ch = if setup { b"setup".to_vec() } else { self.chan() };
+            if let Some(t) = self.sh.reviewer_for(&to, &ch) {
+                let what = if setup { "setup".into() } else { bb!("#", ch, " 的卡") };
+                return die("usage", bb!(to, " 不核准 ", what, "（核准清單），它說給過也不算，沒有派。要核准：--agent ", t, "。就是要 ", to, " 看：加 --why \"為什麼找它\""));
+            }
+        }
         let far;
         if !to.is_empty() {
             self.owner_or_die(&to)?;
@@ -4973,18 +5004,6 @@ impl<'a> Run<'a> {
         // (#385) a role more than one tab has (server-root: t2, root-herdr, root-qt-app): the card names the one picked for its
         // channel, else every tab bound to the role takes the action as its own
         let to = if self.sh.many_tabs(&to) { self.atab(&to).unwrap_or(to) } else { to };
-        // (#492 行動 126) a review sent by address to a reviewer that doesn't approve this card's channel: said, not moved
-        // (one may be asked for its reading only)
-        if tx.starts_with("審".as_bytes()) || tx.starts_with("重審".as_bytes()) {
-            // (#585 action 48) a setup's sha256: setup's reviewer, as setup-install takes it, not the channel's
-            if names_setup(&tx) && tx.split(|c| !c.is_ascii_alphanumeric()).any(|w| w.len() == 64 && w.iter().all(u8::is_ascii_hexdigit)) {
-                if let Some(t) = self.sh.reviewer_for(&to, b"setup") {
-                    late.push((bb!("提醒：", to, " 不核准 setup（核准清單），setup 的審查格是 ", t, "；要它核准就改派：kit task act ", self.tn, " "), bb!(" --agent ", t)));
-                }
-            } else if let Some(t) = self.sh.reviewer_for(&to, &self.chan()) {
-                late.push((bb!("提醒：", to, " 不核准 #", self.chan(), " 的卡（核准清單），這張的審查格是 ", t, "；要它核准就改派：kit task act ", self.tn, " "), " --agent reviewer（kit 照頻道挑格）".into()));
-            }
-        }
         let nk = self.add_act(&tx, &bb!(ks, "|", to))? - 1;
         self.nact = nk + 1;
         let who = if to.is_empty() { self.htab.clone() } else { to.clone() };
@@ -6488,7 +6507,8 @@ impl<'a> Run<'a> {
     /// task_askwho K : action K waits ask:<a tab or agent>: that one told who waits for its reply
     /// #377 B: on:<key> that no open action names: nobody will send it
     fn onwho(&self) {
-        if self.wkind != b"on" || crate::Kit::from_env().on_nobody(Some(&self.wkey)).is_empty() {
+        // (#693) subagent-<id>: kit's SubagentStop hook sends it
+        if self.wkind != b"on" || self.wkey.starts_with(b"subagent-") || crate::Kit::from_env().on_nobody(Some(&self.wkey)).is_empty() {
             return;
         }
         let k = &self.wkey;
@@ -6605,6 +6625,9 @@ mod t {
         assert_eq!(said_names("好了，等 home/t2 審，請 t3 看，給 qa 審".as_bytes()), vec![b"home/t2".to_vec(), b"t3".to_vec(), b"qa".to_vec()]);
         assert_eq!(said_names("t1d6 請 12/14（一）09:02 掛單，請 7 位看，等 home/t2 回".as_bytes()), vec![b"home/t2".to_vec()]);
         assert_eq!(said_names("等 t2 看".as_bytes()), Vec::<B>::new());
+        // (#693) an example in quotes asks no one
+        assert_eq!(said_names(&no_quoted("回話裡寫「請 t3 看」會被當派工，等 home/t2 審".as_bytes())), vec![b"home/t2".to_vec()]);
+        assert_eq!(no_quoted("只有「開頭".as_bytes()), "只有「開頭".as_bytes());
         assert!(why_left("不做了了".as_bytes()).is_empty());
         assert_eq!(why_left("跟 #3 重複，那邊做了".as_bytes()), "跟#3重複那邊做了".as_bytes());
         assert!(mach_path(b"mac:/a/b") && mach_path(b"ab:C:x") && !mach_path(b"m:/a") && !mach_path(b"/a:/b"));
