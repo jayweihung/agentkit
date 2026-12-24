@@ -50,7 +50,8 @@ exit 0
 // (#351) an hc whose ls has hc attach rows
 const HC_A: &str = r##"#!/bin/sh
 case "$1 $2" in
-    "ls --json") echo '{"terminals": [{"address": "t1", "agent": "claude-code", "state": "live", "status": "blocked", "turn": 2}, {"address": "t6g3", "agent": "attach", "attach": "home/t1p", "state": "live", "status": "blocked", "turn": 3}, {"address": "t3pw", "agent": "claude-code", "attach": "", "state": "live", "status": "done", "turn": 4}]}'; exit 0;;
+    "ls --json") echo '{"terminals": [{"address": "t1", "agent": "claude-code", "state": "live", "status": "blocked", "turn": 2}, {"address": "t6g3", "agent": "attach", "attach": "home/t1p", "state": "live", "status": "blocked", "turn": 3}, {"address": "t3pw", "agent": "claude-code", "attach": "", "state": "live", "status": "done", "turn": 4}, {"address": "t9w", "agent": "claude-code", "state": "live", "status": "blocked", "turn": 0}]}'; exit 0;;
+    "get t9w") echo '{"pid": 1, "cwd": "/x", "status": {"state": "blocked"}, "foreground": {"name": "Python", "argv": ["python3", "/h/.local/bin/root-open", "root/t1"]}}'; exit 0;;
     "get t1") echo '{"pid": 1, "cwd": "/x", "status": {"state": "blocked"}}'; exit 0;;
     get*) echo '{"pid": 1, "cwd": "/x"}'; exit 0;;
 esac
@@ -1308,8 +1309,8 @@ pub fn run(t: &mut Ctx) {
     let at_ls = exec(&rs, &["office", "hc-ls"], &files, &e, None).all();
     let at_open = exec(&rs, &["agents", "--open", "--json"], &files, &e, None).all();
     t.check(
-        "#351: hc ls's attach rows (hc attach in front, its address or empty) are no agents: not in kit office hc-ls (patrol's stuck, limit), not in kit agents --open",
-        grep(&at_ls, "^t1") && !grep_e(&at_ls, "^(t6g3|t3pw)") && at_open.contains("\"t1\"") && !grep_e(&at_open, "t6g3|t3pw"),
+        "#351, #1124: hc ls's attach rows (hc attach in front, its address or empty) and a terminal opened with root-open are no agents: not in kit office hc-ls (patrol's stuck, limit), not in kit agents --open",
+        grep(&at_ls, "^t1") && !grep_e(&at_ls, "^(t6g3|t3pw|t9w)") && at_open.contains("\"t1\"") && !grep_e(&at_open, "t6g3|t3pw|t9w"),
         &[&at_ls, &at_open],
     );
 }

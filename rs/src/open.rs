@@ -847,7 +847,11 @@ pub(crate) fn hc_terms(shh: &sh::Sh) -> Vec<[B; 9]> {
             let tool: &[u8] = match r[1].as_slice() { b"claude-code" | b"claude" => b"claude", b"codex" => b"codex", b"omp" | b"pi" => b"omp", _ => continue };
             let (_, g, _) = shh.hc(&[b"get", &r[0], b"--json"]);
             let (mut p, mut fp, mut fc, mut c, mut st, mut ms, mut rm, mut sm) = Default::default();
-            for (kk, v) in sh::leaves(&g) {
+            let lv = sh::leaves(&g);
+            if crate::relaunch::window(&lv) {
+                continue;
+            }
+            for (kk, v) in lv {
                 let kk = kk.join(&b'\t');
                 match kk.as_slice() {
                     b"pid" => p = v,

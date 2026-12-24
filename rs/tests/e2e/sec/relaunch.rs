@@ -514,6 +514,21 @@ fn run_unix(t: &mut Ctx) {
             && [&l15, &l16, &l17].iter().all(|l| !l.contains("read v2") && exits(l, "v2") == 0),
         &[&l15, &sv1, &d15, &l16, &l17, &d17, &st(t, "v1")],
     );
+    // (#1124) the same screen in a terminal opened with root-open (a window onto root's agent): no key, no /exit
+    let c = sp("exec sleep 120");
+    let p = c.id();
+    more.push(c);
+    t.w(&conf.join("tabs/v3/tab.tsv"), format!("tool\tclaude\ndir\t/nonexistent/v3\nsession\t{}\npid\t{p}\n", sid("r1")));
+    t.w(&conf.join(format!("ctx/claude-{p}.json")), format!("{{\"session\": \"{}\", \"cwd\": \"/nonexistent/v3\"}}", sid("r1")));
+    t.w(hs.join("get-v3"), get("", p, "claude", "/x").replace("\"keep\"", "\"argv\": [\"zsh\", \"-lic\", \"/h/.local/bin/root-open\", \"root/t1\"], \"keep\""));
+    t.w(hs.join("read-v3"), view);
+    t.w(&conf.join("relaunch.tsv"), format!("v3\tclaude\tClaude 換到第 1 份 token\t{p}\n"));
+    let (_, l17w) = patrol(t, 7650);
+    t.check(
+        "relaunch: a terminal opened with root-open, whatever its screen says, gets no key from kit (#1124)",
+        l17w.contains("get v3") && !l17w.contains("keys v3"),
+        &[&l17w, &st(t, "v3")],
+    );
     // (#601 12/18) at its limit with background work Claude takes /exit as one more message: 30 s on, kit ends its process
     // once, and with no resume line printed types back the conversation it read before (a tab of its own: w1's exit-get-
     // from the #585 round is still there and would bring its shell back at /exit)

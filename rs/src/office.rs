@@ -1392,7 +1392,7 @@ pub(crate) fn unq(s: &[u8]) -> B {
 
 /// kit office patrol's hc ls, once for start_stuck and start_limit: "address US agent US state US status US turn US where US cwd" of
 /// each terminal with an address (TAB, CR, LF, US made spaces), in hc's order; not one with `hc attach <t>` in front (hc's
-/// "attach": a window on another terminal, not an agent: #351)
+/// "attach": a window on another terminal, not an agent: #351), nor one opened with root-open (#1124)
 pub fn hc_ls() -> B {
     let sh = sh::Sh::new(Kit::from_env().conf);
     let (_, out, _) = sh.hc(&[b"ls", b"--json"]);
@@ -1412,6 +1412,7 @@ pub fn hc_ls() -> B {
     }
     rows.iter()
         .filter(|(i, r)| !r[0].is_empty() && !views.contains(*i))
+        .filter(|(_, r)| r[1].is_empty() || r[0].contains(&b'/') || !crate::relaunch::window(&sh::leaves(&sh.hc(&[b"get", &r[0], b"--json"]).1)))
         .flat_map(|(_, r)| [r.join(&b"\x1f"[..]), b"\n".to_vec()].concat())
         .collect()
 }

@@ -706,6 +706,15 @@ fn get(sh: &Sh, a: &[u8]) -> Option<G> {
     }
     Some(g)
 }
+/// (#1124) hc get --json's leaves are of a terminal opened with root-open: a window onto root's own agent in another core. Its
+/// screen and status are that agent's, and what is typed there goes to root: only its person types there, kit takes it for no agent
+pub(crate) fn window(lv: &[(Vec<B>, B)]) -> bool {
+    lv.iter().any(|(k, v)| {
+        let k: Vec<&[u8]> = k.iter().map(|x| x.as_slice()).collect();
+        matches!(k.as_slice(), [b"argv", _] | [b"foreground", b"argv", _])
+            && crate::office::unq(v).rsplit(|&c| c == b'/' || c == b'\\').next() == Some(&b"root-open"[..])
+    })
+}
 /// the name of the program in front, of hc get --json's leaves. (#809, #822 win-build/t18) Windows: kit open runs as
 /// cmd.exe /c …kit.cmd open claude …, in front all along: that is the program ("kit"), not the tab's shell back
 pub(crate) fn front(lv: &[(Vec<B>, B)]) -> B {
@@ -945,6 +954,10 @@ pub(crate) fn exit_keys(sh: &Sh, a: &[u8]) -> bool {
 
 /// hc ARGS not as this terminal (typed as is, not in hc's <hc from=…>: a /exit wrapped is only text to it, #377)
 pub(crate) fn hc_anon(sh: &Sh, a: &[&[u8]]) -> bool {
+    // (every key kit presses goes through here; hc refuses a send there itself, a key it does not)
+    if a.len() > 1 && a[0] == b"keys" && window(&leaves(&sh.hc(&[b"get", a[1], b"--json"]).1)) {
+        return false;
+    }
     let Some(h) = sh.hc_path() else { return false };
     let mut c = std::process::Command::new(h);
     for x in a {
