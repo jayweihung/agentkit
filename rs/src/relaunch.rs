@@ -106,7 +106,13 @@ pub fn tab_main(a: &[B]) -> i32 {
         if tool != b"claude" || sh.root_cell(t) {
             return die("--ask 只給這台 kit open 開的 Claude 格");
         }
-        let Some((_, said)) = answered(&sh, t, id) else {
+        if cfg!(windows) && crate::pending::needs_sign(id) {
+            return die(&format!("{} 是要簽章的題，Windows 這台驗不了簽章：請 Mac 或 Linux 那台的格做這件事", s(id)));
+        }
+        let Ok(r) = answered(&sh, t, id) else {
+            return die(&format!("問不到放任務卡那台（{}），不知道站長答了沒：等一下再跑一次", s(&sh.office_get("tasks"))));
+        };
+        let Some((_, said)) = r else {
             return die(&format!("一天內站長沒有對 {} 答「可以」（要 {} 自己掛的題；要簽章的題還要驗得過簽章）：先 kit pending add 問他", s(id), s(t)));
         };
         if std::fs::create_dir_all(dir(&sh)).and_then(|_| std::fs::write(ask_path(&sh.conf, t), cat(&[format!("{}\t", sh.now()).as_bytes(), &pid, b"\t0\t0\t", id, b"\t", &said, b"\n"]))).is_err() {
@@ -146,21 +152,53 @@ pub(crate) fn ask_on(conf: &Path, a: &[u8]) -> bool {
 /// needed for (del-, sec-…, pending::needs_sign): only with a good one (t9: ask_go tells the agent he said so, and auto mode
 /// takes that for his word; anyone here can write a row)
 const YES: [&str; 2] = ["可以", "同意"];
-fn answered(sh: &Sh, a: &[u8], id: &[u8]) -> Option<(B, B)> {
-    let d = std::fs::read(sh.conf.join("decisions.log")).ok()?;
-    let r = d.split(|&c| c == b'\n').filter_map(|l| {
-        let f: Vec<&[u8]> = l.split(|&c| c == b'\t').collect();
-        (f.len() > 9 && f[1] == id && f[5] == a && matches!(f[9], b"phone" | b"desktop") && (!crate::pending::needs_sign(id) || signed(&f)) && (0..=86400).contains(&(sh.now() - n10(f[0])))).then(|| (f[2].to_vec(), f[3].to_vec()))
-    }).last();
-    r.filter(|(_, x)| YES.iter().any(|y| y.as_bytes() == x.as_slice()))
+/// the cards (and so the questions) on another machine (tasks=): A's rows are there too, under <this machine>/A. That machine is
+/// asked, by this one: a message a tab here could write is never taken for one. Err: it could not be asked (not: not answered)
+fn answered(sh: &Sh, a: &[u8], id: &[u8]) -> Result<Option<(B, B)>, ()> {
+    let d = std::fs::read(sh.conf.join("decisions.log")).unwrap_or_default();
+    let mut r: Vec<Vec<B>> = d.split(|&c| c == b'\n').map(|l| l.split(|&c| c == b'\t').map(<[u8]>::to_vec).collect::<Vec<B>>()).filter(|f| f.get(5).is_some_and(|t| t == a)).collect();
+    let (on, me) = (sh.office_get("tasks"), sh.office_get("machine"));
+    if !on.is_empty() && on != me {
+        r.extend(far_rows(&crate::task_w::far::far_pend_json(sh), &cat(&[&me, b"/", a])).ok_or(())?);
+    }
+    Ok(said(&r, id, sh.now(), &mut |m, g| pinned(m, g)))
 }
-#[cfg(unix)]
-fn signed(f: &[&[u8]]) -> bool {
-    crate::pend_ans::pinned_good(&crate::pend_ans::row_msg(f), f[8])
+/// the answers to tab TAB's questions in a kit pending --json J of the cards' machine, as rows of decisions.log; TAB is
+/// <machine>/<tab>, the whole of it the same: that machine's own t2 is not this one's. None: J is not one
+fn far_rows(j: &[u8], tab: &[u8]) -> Option<Vec<Vec<B>>> {
+    let mut m = std::collections::BTreeMap::<i64, std::collections::HashMap<B, B>>::new();
+    let l = leaves(j);
+    if !l.iter().any(|(k, _)| k.first().is_some_and(|x| x == b"answered")) {
+        return None;
+    }
+    for (k, v) in l {
+        if let [x, i, f] = &k[..] {
+            if x == b"answered" {
+                m.entry(n10(i)).or_default().insert(f.clone(), if v.first() == Some(&b'"') { crate::hook::json_unq(&v) } else { v });
+            }
+        }
+    }
+    Some(m.into_values().filter(|o| o.get(&b"tab"[..]).is_some_and(|t| t == tab)).map(|o| {
+        let g = |k: &str| o.get(k.as_bytes()).filter(|v| v.as_slice() != b"null").cloned().unwrap_or_default();
+        let at = (n10(&g("at")) / 1000).to_string().into_bytes();
+        let task = if g("task").is_empty() { b"-".to_vec() } else { g("task") };
+        vec![at, g("id"), g("question"), g("answer"), g("host"), g("tab"), g("agent"), task, g("sig"), g("from")]
+    }).collect())
 }
-/// (root's pinned keys are not on Windows: nothing to check with, so no answer)
-#[cfg(not(unix))]
-fn signed(_: &[&[u8]]) -> bool {
+/// the last one to question ID in the rows R (decisions.log's fields, one tab's), if YES; VERIFY: a message and its signature
+fn said(r: &[Vec<B>], id: &[u8], now: i64, verify: &mut dyn FnMut(&[u8], &[u8]) -> bool) -> Option<(B, B)> {
+    let mut ok = |f: &[B]| {
+        let x: Vec<&[u8]> = f.iter().map(|x| x.as_slice()).collect();
+        x.len() > 9 && x[1] == id && matches!(x[9], b"phone" | b"desktop") && (0..=86400).contains(&(now - n10(x[0])))
+            && (!crate::pending::needs_sign(id) || (!x[8].is_empty() && verify(&crate::pend_ans::row_msg(&x), x[8])))
+    };
+    r.iter().filter(|f| ok(f)).max_by_key(|f| n10(&f[0])).filter(|f| YES.iter().any(|y| y.as_bytes() == f[3])).map(|f| (f[2].clone(), f[3].clone()))
+}
+/// signed by one of root's pinned keys here (Windows has none: nothing to check with, so no answer)
+fn pinned(_m: &[u8], _g: &[u8]) -> bool {
+    #[cfg(unix)]
+    return crate::pend_ans::pinned_good(_m, _g);
+    #[cfg(not(unix))]
     false
 }
 /// each tab restarted for --ask: told his answer and to go on, until it does
@@ -194,12 +232,13 @@ fn ask_go(sh: &Sh) {
             gone();
             continue;
         }
-        // (from decisions.log again, not this file: any program here can write it)
-        let Some((q, said)) = answered(sh, &a, f[4]) else {
+        // (from decisions.log again, not this file: any program here can write it; the cards' machine not reached: next time)
+        let Ok(r) = answered(sh, &a, f[4]) else { continue };
+        let Some((q, said)) = r else {
             gone();
             continue;
         };
-        let m = cat(&["（kit 自動通知）重開好了，對話還是原本的。站長對 ".as_bytes(), f[4], "（題目：".as_bytes(), &q, "）答：「".as_bytes(), &said, "」。只有題目寫的那件事可以做，別的不算；要他同意的指令這次會照舊在畫面上問，等他按；他按了拒絕就停下來，不要換寫法。詢問只等 2 分鐘，沒人按到不算同意，也不算拒絕：跟他和在卡上各說一聲就停，等他說人在了再原樣跑一次。接著做那件事".as_bytes()]);
+        let m = cat(&["（kit 自動通知）重開好了，對話還是原本的。站長對 ".as_bytes(), f[4], "（題目：".as_bytes(), &q, "）答：「".as_bytes(), &said, "」。只有題目寫的那件事可以做，別的不算；要他同意的指令這次會照舊在畫面上問，等他按；他按了拒絕就停下來，不要換寫法。詢問只等 2 分鐘：現在重開過了，再被擋就是沒人按到（訊息跟直接擋的一樣），不算同意，也不算拒絕：跟他和在卡上各說一聲就停，等他說人在了再原樣跑一次。接著做那件事".as_bytes()]);
         if sh.tell_send(&a, &m, Some(b"ask"), None) {
             let _ = std::fs::write(e.path(), cat(&[f[0], b"\t", f[1], format!("\t{now}\t{n}\t").as_bytes(), f[4], b"\t", f[5], b"\n"]));
         }
@@ -1512,6 +1551,36 @@ mod t {
         // said long before the end; typed in the box
         assert_eq!(refused(&format!("  20 actions were refused and no work went ahead in between\n{}{end}", "⏺ 做別的\n".repeat(9))), None);
         assert_eq!(refused("⏺ 好了\n❯ 20 actions were refused and no work went ahead in between\n"), None);
+    }
+    // (#1120) the questions on the cards' machine: jay's answer to a tab here read from that one's kit pending --json
+    #[cfg(unix)]
+    #[test]
+    fn far_answers() {
+        use super::{far_rows, said};
+        // (a throwaway key's: what jay's phone signs, herdr-decision-v1 … cardhost)
+        let key = b"BGSrJpLCmGOh/ozmtMw7uNk9fV8rjDrSt+eSDAYwvitSSaO1UJaooVJtkx++FzUC3qhA3kMzbO7/4GFAq/6z24w=";
+        let sig = "MEQCIBYxSKJ6yljaJnkU0KZGRX1OllgDinulbTyPJKf30HVhAiAflZV19tjhq9tM/ixLJb+cnzh+iyX4BrCvb0TjmYNGFQ==";
+        let row = |id: &str, tab: &str, ans: &str, sig: &str, at: i64| format!("{{\"id\": \"{id}\", \"question\": \"要你同意：刪掉舊的\", \"answer\": \"{ans}\", \"at\": {at}000, \"host\": \"cardhost\", \"tab\": \"{tab}\", \"agent\": null, \"signed\": true, \"task\": 1120, \"sig\": {}, \"from\": \"phone\", \"by\": null}}", if sig.is_empty() { "null".into() } else { format!("\"{sig}\"") });
+        let ask = |id: &str, rows: &[String]| {
+            let j = format!("{{\"pending\": [], \"answered\": [{}]}}\n", rows.join(", "));
+            said(&far_rows(j.as_bytes(), b"hm/t2").unwrap(), id.as_bytes(), 1100, &mut |m, g| crate::pend_ans::dec_check(m, g, key) == 0).map(|(q, a)| String::from_utf8([q, b"|".to_vec(), a].concat()).unwrap())
+        };
+        let yes = Some("要你同意：刪掉舊的|可以".to_string());
+        assert_eq!(ask("rm-x", &[row("rm-x", "hm/t2", "可以", "", 1000)]), yes);
+        assert_eq!(ask("del-x", &[row("del-x", "hm/t2", "可以", sig, 1000)]), yes);
+        // another machine's tab of that number, the cards' machine's own one, a longer name
+        for t in ["cards1/t2", "t2", "xhm/t2", "hm/t22"] {
+            assert_eq!(ask("rm-x", &[row("rm-x", t, "可以", "", 1000)]), None, "{t}");
+        }
+        // 不要, also after an earlier 可以 (the list is newest first)
+        assert_eq!(ask("rm-x", &[row("rm-x", "hm/t2", "不要", "", 1050), row("rm-x", "hm/t2", "可以", "", 1000)]), None);
+        // the signature: one letter of it, what it was signed for, none
+        assert_eq!(ask("del-x", &[row("del-x", "hm/t2", "可以", &sig.replacen("YxS", "YxT", 1), 1000)]), None);
+        assert_eq!(ask("del-x", &[row("del-x", "hm/t2", "同意", sig, 1000)]), None);
+        assert_eq!(ask("del-x", &[row("del-x", "hm/t2", "可以", "", 1000)]), None);
+        // not asked: not the same as no answer
+        assert!(far_rows(b"", b"hm/t2").is_none() && far_rows(b"{\"error\": {\"code\": \"unreachable\"}}", b"hm/t2").is_none());
+        assert!(far_rows(b"{\"pending\": [], \"answered\": []}", b"hm/t2").is_some_and(|r| r.is_empty()));
     }
     #[test]
     fn screens() {

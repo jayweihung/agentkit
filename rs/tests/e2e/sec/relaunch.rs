@@ -16,6 +16,7 @@ case "$*" in *--help) echo "usage: --ttl --queue"; exit 0;; esac
 mvp() { [ -f "$HS/$1-$3" ] && mv "$HS/$1-$3" "$HS/$2-$3"; return 0; }
 case "$1" in
     ls) echo '{"terminals": []}';;
+    exec) case "$*" in *" -- kit pending --json") [ -f "$HS/far.json" ] || { echo "[hc] cards1: unreachable" >&2; exit 125; }; cat "$HS/far.json";; esac;;
     get) [ -f "$HS/dies-$2" ] && ! kill -0 "$(cat "$HS/dies-$2")" 2>/dev/null && { rm -f "$HS/dies-$2"; mvp dget get "$2"; mvp dread read "$2"; }
         [ -f "$HS/get-$2" ] || exit 3; cat "$HS/get-$2";;
     read) [ -f "$HS/read-$2" ] && cat "$HS/read-$2";;
@@ -425,6 +426,39 @@ fn run_unix(t: &mut Ctx) {
             && told(&l20, "a1", "站長對 rm-a（題目：要你同意：刪掉舊的）答：「可以」") == 1 && told(&l20, "a2", "") == 0 && !fake && told(&l21, "a1", "rm-a") == 0 && kept21 && told(&l22, "a1", "rm-a") == 0 && gone22,
         &[&bad[0], &bad[1], &bad[2], &bad[3], &bad[4], &bad[5], &bad[6], &bad[7], &lb, &oa, &la, &m1, &l20, &l21, &l22],
     );
+    // the cards on another machine (tasks=): his answer is there, asked as hm/<tab>; not reached: said so, and a tab already
+    // restarted is told at a later patrol
+    t.w(&conf.join("office.conf"), "machine=hm\ntasks=cards1\nrelaunch.patrol=on\n");
+    t.w(&conf.join("decisions.log"), "");
+    let far = |id: &str, tab: &str| format!("{{\"id\": \"{id}\", \"question\": \"要你同意：清掉\", \"answer\": \"可以\", \"at\": {}000, \"host\": \"c\", \"tab\": \"{tab}\", \"agent\": null, \"signed\": false, \"task\": 5, \"sig\": null, \"from\": \"phone\", \"by\": null}}", t0 - 60);
+    let of1 = t.kit(&["tab", "relaunch", "a2", "--now", "--ask", "rm-far"]);
+    t.w(hs.join("far.json"), format!("{{\"pending\": [], \"answered\": [{}, {}]}}\n", far("rm-far", "hm/a2"), far("rm-own", "a2")));
+    let of2 = t.kit(&["tab", "relaunch", "a2", "--now", "--ask", "rm-own"]);
+    t.w(&log, "");
+    let of3 = t.kit(&["tab", "relaunch", "a2", "--now", "--ask", "rm-far"]);
+    let (lf, mf) = (t.read(&log), t.read(conf.join("relaunch/.ask-a2")));
+    let new2 = sp("exec sleep 120");
+    let np = new2.id();
+    more.push(new2);
+    t.w(hs.join("get-a2"), get("idle", np, "claude", "/x"));
+    t.w(hs.join("read-a2"), IDLE);
+    let tsv2 = t.read(conf.join("tabs/a2/tab.tsv")).replace(&format!("pid\t{}", apid["a2"]), &format!("pid\t{np}"));
+    t.w(&conf.join("tabs/a2/tab.tsv"), tsv2);
+    let fj = t.read(hs.join("far.json"));
+    let _ = std::fs::remove_file(hs.join("far.json"));
+    let (_, lf1) = patrol(t, 7800);
+    let kept = conf.join("relaunch/.ask-a2").exists();
+    t.w(hs.join("far.json"), fj);
+    let (_, lf2) = patrol(t, 7900);
+    t.check(
+        "relaunch: --ask with the cards on another machine: jay's answer read there, for this machine's tab only; not reached: said so, told later (#1120)",
+        of1.rc != 0 && of1.text().contains("問不到放任務卡那台（cards1）") && of2.rc != 0 && of2.text().contains("（要 a2 自己掛的題；")
+            && of3.rc == 0 && exits(&lf, "a2") == 1 && mf.ends_with(&format!("\t{}\t0\t0\trm-far\t可以\n", apid["a2"]))
+            && told(&lf1, "a2", "rm-far") == 0 && kept && told(&lf2, "a2", "站長對 rm-far（題目：要你同意：清掉）答：「可以」") == 1,
+        &[&of1, &of2, &of3, &lf, &mf, &lf1, &lf2],
+    );
+    let _ = std::fs::remove_file(conf.join("relaunch/.ask-a2"));
+    t.w(&conf.join("office.conf"), "machine=hm\nrelaunch.patrol=on\n");
     // claude.prompts=refuse: a Claude stopped after 20 refused in a row: told once what to do; at auto mode's notice, not shown
     // while prompts are refused: listed for a restart with prompts, nothing said to it after; without the line neither is looked at
     let stop = |w: &str| IDLE.replace("⏺ 好了\n", &format!("⏺ Bash(x)\n  {w}\n"));
