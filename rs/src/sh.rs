@@ -235,9 +235,9 @@ impl Sh {
         let a = self.addr_here(a);
         a == b"server-root" || self.roles().iter().flatten().any(|r| r.role == b"server-root" && r.tab == a)
     }
-    /// (#601 action 53) the tabs here the approvers' list names server-root
+    /// (#1009) the cells the approvers' list names server-root, as hc here calls them (root/t13: a core of root's own)
     pub(crate) fn root_tabs(&self) -> Vec<B> {
-        self.roles().iter().flatten().filter(|r| r.role == b"server-root" && !r.tab.contains(&b'/')).map(|r| r.tab.clone()).collect()
+        self.roles().iter().flatten().filter(|r| r.role == b"server-root").map(|r| r.tab.clone()).collect()
     }
     /// (#570) A is a role kit never opens a cell for by itself (kit task meet's summon): on the approvers' list, held (held_in,
     /// card channel CH), or root's (the role, a tab named for it, or a name with a -root- part)

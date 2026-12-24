@@ -1543,65 +1543,18 @@ fn hit_all(sh: &Sh) -> Option<String> {
         Some(switch(sh, &lim, &names.join(",")))
     };
     keep_bg(sh);
-    let m: Vec<String> = [mine, root_exit(sh)].into_iter().flatten().collect();
-    (!m.is_empty()).then(|| m.join("\n"))
+    mine
 }
-/// (#601 action 53) root's tabs here (the approvers' list's server-root) at Claude's usage limit under root-claude (setup 842):
-/// the slot in use moved on when it is at its limit, then one /exit; root-claude starts Claude again with --continue on the
-/// slot in use. Never a resume line, relaunch.tsv or a new tab; a tab once in 10 minutes; what was done (also in hit.log).
-/// Unix only: root-claude is Linux's
+/// (#1009) root's cell stopped on slot N (root-claude's word for it): this machine still on that slot, and Anthropic gives it no room
+/// there (its limit, or a login it refuses): moved to the next one, which root-claude takes by itself
 #[cfg(unix)]
-pub(crate) fn root_exit(sh: &Sh) -> Option<String> {
+pub(crate) fn root_held(sh: &Sh, n: u32) {
     let now = sh.now();
-    let mut said = Vec::new();
-    for a in sh.root_tabs() {
-        let k = format!("root-exit-{}", String::from_utf8_lossy(&a));
-        if crate::agents::tab_bad(&a).is_some() || st_get(&sh.conf, &k).is_some_and(|t| now - t < 600) {
-            continue;
-        }
-        let who = String::from_utf8_lossy(&a).into_owned();
-        // since when its limit has held it (a /exit tried, Claude still there): not at its limit now, over
-        let kb = format!("root-bg-{who}");
-        if !crate::relaunch::root_limited(sh, &a) {
-            st_rm(&sh.conf, &kb);
-            continue;
-        }
-        let Some(mut cur) = current(&sh.conf) else { break }; // (no slot set up here: root keeps its own login)
-        st_set(&sh.conf, &k, now);
-        if spent(&sh.conf, cur, now) {
-            match advance(sh, cur, now) {
-                Some(n) => cur = n,
-                None => {
-                    said.push(log_hit(sh, &who, &format!("root 的格停在額度上限，第 {cur} 份也滿了，沒有別份可以換，沒送 /exit")));
-                    continue;
-                }
-            }
-        }
-        // (t10v on #932) background work holds it: said on a card once it has for an hour. (#1009) once it has for 10 minutes
-        // and none of it may be an install, it is quit
-        let t0 = st_get(&sh.conf, &kb).filter(|t| now - t < 86400);
-        match crate::relaunch::root_exit(sh, &a, t0.is_some_and(|t| now - t >= 600)) {
-            Ok(did) => {
-                st_rm(&sh.conf, &kb);
-                said.push(log_hit(sh, &who, &format!("root 的格停在額度上限：{did}，root-claude 用第 {cur} 份接回")));
-            }
-            Err(did) => {
-                if t0.is_none() {
-                    st_set(&sh.conf, &kb, now);
-                }
-                if t0.is_some_and(|t| now - t >= 3600) {
-                    st_rm(&sh.conf, &kb);
-                    crate::relaunch::office_say(&a, format!("{who} 停在額度上限一小時了，kit 沒關它：{did}").as_bytes());
-                }
-                said.push(log_hit(sh, &who, &format!("root 的格停在額度上限：{did}")));
-            }
+    if current(&sh.conf) == Some(n) && (spent(&sh.conf, n, now) || !roomy(sh, n, now)) {
+        if let Some(m) = advance(sh, n, now) {
+            log_hit(sh, "root", &format!("root 的格停在第 {n} 份，換到第 {m} 份（root-claude 自己接回）"));
         }
     }
-    (!said.is_empty()).then(|| said.join("\n"))
-}
-#[cfg(not(unix))]
-pub(crate) fn root_exit(_: &Sh) -> Option<String> {
-    None
 }
 /// LIM's tabs at the limit: the switch, the restarts (relaunch.rs), a line in claude-token/hit.log; what it did
 fn switch(sh: &Sh, lim: &[(B, B)], who: &str) -> String {

@@ -2091,10 +2091,8 @@ fn tokens(r: &mut Run, lim: &[(B, B)]) {
     if let Some(m) = crate::claude_token::turn(r.sh, lim) {
         r.say(m.into_bytes());
     }
-    // (#601 action 53) root's cell is no kit tab (turn skips it): its own /exit under root-claude
-    if let Some(m) = crate::claude_token::root_exit(r.sh) {
-        r.say(m.into_bytes());
-    }
+    #[cfg(unix)]
+    root_down(r);
     if let Some(m) = crate::claude_token::pins(r.sh) {
         r.say(m.into_bytes());
     }
@@ -2118,6 +2116,105 @@ fn tokens(r: &mut Run, lim: &[(B, B)]) {
         let id = format!("claude-token-{n}");
         if r.pd.join(&id).is_file() {
             r.kit_sub(&[b"pending", b"done", id.as_bytes()], &[("QUIET", b"1")], false, true);
+        }
+    }
+}
+
+/// (#1009, jay 12/24: "他額度過期了我都不知道") root's cell stopped KIT_STUCK_MIN minutes, on the machine that runs root-claude: at a
+/// limit or a login refused (what root-claude wrote in state.json), a menu, an error, or its Claude gone: a question for jay
+/// saying which, taken back once it moves on. Only read here: root-claude takes the next slot by itself, nothing of jay's may
+/// press a key there. What stands on its screen is never put in the question
+#[cfg(unix)]
+fn root_down(r: &mut Run) {
+    let at = |k: &str, d: &str| if env(k).is_empty() { d.to_string() } else { s(&env(k)).to_string() };
+    if !std::path::Path::new(&at("KIT_ROOT_CLAUDE", "/usr/local/sbin/root-claude")).is_file() || !r.hc_here() {
+        return;
+    }
+    let d = r.sh.conf.join("notes/stuck");
+    if std::fs::create_dir_all(&d).is_err() {
+        return;
+    }
+    let js = std::fs::read(at("KIT_ROOT_STATE", "/run/root-claude/state.json")).unwrap_or_default();
+    let j = |k: &[u8]| {
+        let v = crate::hook::json_at(&js, &[k]);
+        if v.starts_with(b"\"") { crate::hook::json_unq(&v) } else { v }
+    };
+    let now = r.sh.now();
+    let mut keep: Vec<B> = Vec::new();
+    for a in r.sh.root_tabs() {
+        let (ok, g, _) = r.sh.hc(&[b"get", &a, b"--json"]);
+        let name: B = a.iter().map(|&c| if c.is_ascii_alphanumeric() || b"._-".contains(&c) { c } else { b'-' }).collect();
+        let pre = bb!("rootcell-", name, "-");
+        if !ok {
+            keep.push(pre); // (not read: what was asked stays)
+            continue;
+        }
+        let lv = crate::sh::leaves(&g);
+        let get = |k: &[u8]| lv.iter().find(|(p, _)| p.join(&b'\t') == k).map(|(_, v)| crate::office::unq(v)).unwrap_or_default();
+        let ms = get(b"status_ms");
+        let since = if digits(&ms) { n10(&ms) / 1000 } else { now };
+        let (kind, why) = (j(b"error"), j(b"why"));
+        let slot = j(b"slot");
+        let nth = if digits(&slot) && n10(&slot) > 0 { bb!("第 ", slot, " 份") } else { "這一份".into() };
+        let ours = j(b"tab") == a;
+        const SU: &str = "打 sudo root-claude 按 Enter（會問密碼），它接回原本的對話";
+        const EXIT: &str = "它會自己換到有額度的那份；過 10 分鐘還沒動，在那一格打 /exit 按 Enter";
+        let (k, what, step, since): (&str, B, &str, i64) = if get(b"state") != b"live" {
+            ("gone", "關掉了".into(), SU, 0)
+        } else if crate::relaunch::shell(&crate::relaunch::front(&lv)) {
+            ("shell", "裡的 Claude 結束了".into(), SU, 0)
+        } else if ours && kind == b"rate_limit" {
+            ("limit", bb!("停了：Claude ", nth, "額度滿了"), EXIT, n10(&j(b"since")))
+        } else if ours && !matches!(&kind[..], b"" | b"slot" | b"unknown") {
+            ("login", bb!("停了：Claude ", nth, "登入失效或帳號不能用"), EXIT, n10(&j(b"since")))
+        } else if get(b"status\tstate") == b"blocked" {
+            let sc = r.sh.hc(&[b"read", &a]).1;
+            if acct_screen(&sc) {
+                ("acct", "停在換帳號的選單".into(), "按 Esc：這個 Claude 會關掉，幾秒後自己用有額度的那份接回原本的對話", since)
+            } else {
+                ("menu", "停在一個要人選的畫面".into(), "看畫面選一個", since)
+            }
+        } else if get(b"status\tstate") == b"error" {
+            if crate::relaunch::limited(b"error", &s(&r.sh.hc(&[b"read", &a, b"--lines", b"60"]).1)) {
+                ("limit", "停了：Claude 額度滿了".into(), "在那一格打 /exit 按 Enter，它會用有額度的那份接回", since)
+            } else {
+                ("error", "停在錯誤，沒在做事".into(), "在那一格打「繼續」按 Enter", since)
+            }
+        } else {
+            continue;
+        };
+        if ours && digits(&slot) && matches!(k, "limit" | "login") {
+            crate::claude_token::root_held(r.sh, n10(&slot) as u32);
+        }
+        let id = bb!(pre, k);
+        keep.push(id.clone());
+        let fp = d.join(s(&id));
+        let raw = std::fs::read(&fp).unwrap_or_default();
+        let seen = raw.split(|&c| c == b'\n').next().filter(|t| digits(t)).map(n10);
+        if seen.is_none() {
+            let _ = std::fs::write(&fp, bb!(n(now), "\n"));
+        }
+        let t = if since > 0 { since } else { seen.unwrap_or(now) };
+        if now - t < num_env("KIT_STUCK_MIN", 3) * 60 || asked(&raw) || r.pd.join(s(&id)).is_file() {
+            continue;
+        }
+        let q = bb!("要你按：root 那格（server-root）", what);
+        let why = if matches!(k, "limit" | "login") && ours && !why.is_empty() { bb!("，還沒換：", why) } else { B::new() };
+        let Some(q) = fits(vec![bb!(q, why), q.clone()]) else { continue };
+        let args: Vec<&[u8]> = vec![b"pending", b"add", b"--keep", b"--id", &id, &q, b"--no-task", "root 那格停住了，不屬於哪張卡".as_bytes(), b"--by-hand", "root 的格只有站長能按鍵".as_bytes(), b"--step", (if since > 0 { "在手機打開 root 那格（每按一個鍵要按一次指紋）" } else { "在那台主機開一個終端機" }).as_bytes(), b"--step", step.as_bytes(), b"--then", "那格動了這題自己收掉".as_bytes()];
+        if r.kit_sub(&args, &[("QUIET", b"1")], false, true) != 0 {
+            r.warn(bb!("沒掛成 ", id, " 的題（", a, " 停住了）"));
+            continue;
+        }
+        let _ = std::fs::write(&fp, bb!(n(t), "\nasked\n"));
+    }
+    let names: Vec<B> = std::fs::read_dir(&d).map(|it| it.flatten().map(|e| e.file_name().into_encoded_bytes()).filter(|x| x.starts_with(b"rootcell-")).collect()).unwrap_or_default();
+    for id in names.into_iter().filter(|x| !keep.iter().any(|k| k == x || k.ends_with(b"-") && x.starts_with(k))) {
+        let fp = d.join(s(&id));
+        let was = asked(&std::fs::read(&fp).unwrap_or_default());
+        let _ = std::fs::remove_file(&fp);
+        if was {
+            r.kit_sub(&[b"pending", b"done", &id], &[("QUIET", b"1")], false, true);
         }
     }
 }

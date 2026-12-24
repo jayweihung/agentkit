@@ -434,8 +434,8 @@ fn zsh_only(cmd: &[u8]) -> bool {
 /// needs_yes CMD (#1120, security's rule): it may do what a person has to allow (delete, change rights or settings, stop a
 /// program, reach a key, send out), or is not sure not to: its question is left to be asked. A word anywhere, in quotes too
 fn needs_yes(cmd: &[u8]) -> bool {
-    const DO: [&str; 45] = [
-        "rm", "rmdir", "unlink", "shred", "truncate", "dd", "-delete", "clean", "reset", "restore", "prune", "drop", "mv", "remove", "uninstall", "del", "rd", "remove-item", "chmod", "chown", "chflags", "chgrp", "xattr", "icacls", "sudo", "su",
+    const DO: [&str; 46] = [
+        "rm", "rmdir", "unlink", "shred", "truncate", "dd", "delete", "-delete", "clean", "reset", "restore", "prune", "drop", "mv", "remove", "uninstall", "del", "rd", "remove-item", "chmod", "chown", "chflags", "chgrp", "xattr", "icacls", "sudo", "su",
         "doas", "defaults", "launchctl", "systemctl", "kill", "pkill", "killall", "eval", "source", "push", "curl", "wget", "scp", "sftp", "rsync", "ssh", "nc", "security", "gh",
     ];
     const KEYS: [&str; 10] = [".ssh", ".env", "secret", ".tutor", "keychain", "credential", ".pem", ".age", "id_ed25519", "id_rsa"];
@@ -468,7 +468,7 @@ fn ask_rule(sh: &Sh, hin: &[u8], cmd: &[u8]) -> Option<B> {
     std::fs::write(&f, &b"xx"[..n + 1]).ok()?;
     let (htab, _) = sh.here_tab();
     log_line(&sh.conf.join("asks.tsv"), &cat(&[sh.now().to_string().as_bytes(), b"\t", &htab, b"\tzsh\n"]));
-    Some("這個指令用了只有 zsh 才懂的寫法（${(f)x}、${${x#a}%b} 這類），Claude 的檢查看不懂，會停下來問站長、整格卡住（#1120）。同一件事換成 bash 也懂的寫法再跑：一行一個的清單用 printf '%s\\n' \"$x\" | while IFS= read -r f; do …; done；套兩層的分兩次寫 a=${x#*:}; a=${a%:*}。其他部分不要改。這是寫法的問題，不是同意你做：改一次還是被問或被擋，就停下來，不要再換寫法".as_bytes().to_vec())
+    Some("這個指令用了只有 zsh 才懂的寫法（${(f)x}、${${x#a}%b} 這類），Claude 的檢查看不懂，會停下來問站長、整格卡住（#1120）。同一件事換成 bash 也懂的寫法再跑：一行一個的清單用 printf '%s\\n' \"$x\" | while IFS= read -r f; do [ -n \"$f\" ] || continue; …; done；套兩層的分兩次寫 a=${x#*:}; a=${a%:*}。其他部分不要改。這是寫法的問題，不是同意你做：改一次還是被問或被擋，就停下來，不要再換寫法".as_bytes().to_vec())
 }
 
 /// home_8765 CMD ON_HOME (#501): a connection to the 8765 entry from inside home or home-ci (ssh home …, ssh home-ci…, or a

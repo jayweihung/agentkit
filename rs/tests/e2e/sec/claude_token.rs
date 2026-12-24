@@ -45,14 +45,9 @@ printf '%s\n' "$*" >> "$FB/omp.args"
 cat > "$FB/omp.in"
 exit 0
 "##;
-// ps (#601 action 53, only while $FB/rows is there): the process list it says
-const PS: &str = r##"#!/bin/sh
-[ -f "$FB/rows" ] && exec cat "$FB/rows"
-exec /bin/ps "$@"
-"##;
 const HC: &str = r##"#!/bin/sh
 printf '%s\n' "${CLAUDE_CODE_OAUTH_TOKEN-unset}" >> "$FB/hc.env"
-case "$1" in ls) echo '{"terminals": []}';; read) [ -f "$FB/screen" ] && cat "$FB/screen";; get) [ -f "$FB/get" ] && cat "$FB/get";; send|keys) printf '%s\n' "$*" >> "$FB/hc.send"; case "$*" in *"/ e x i t enter") [ -f "$FB/exit-screen" ] && mv "$FB/exit-screen" "$FB/screen";; esac; [ -f "$FB/on-keys" ] && . "$FB/on-keys";; esac
+case "$1" in ls) echo '{"terminals": []}';; read) [ -f "$FB/screen" ] && cat "$FB/screen";; get) [ -f "$FB/get" ] && cat "$FB/get";; send|keys) printf '%s\n' "$*" >> "$FB/hc.send";; esac
 exit 0
 "##;
 
@@ -576,136 +571,66 @@ pub fn run(t: &mut Ctx) {
     t.w(conf.join("relaunch.tsv"), "");
     t.w(conf.join("claude-token/current"), "1\n");
     let _ = std::fs::remove_file(conf.join("claude-token/full-1"));
-    // (#601 action 53) root's cell (the approvers' list's server-root, not a kit tab) at the limit: under a plain sudo claude
-    // no /exit (it would drop to the shell); under root-claude the slot at its limit moved on, then one /exit; in 10 minutes none
+    // (#1009) root's cell (the approvers' list's server-root, root/t9) stopped, where root-claude is: a question for jay saying
+    // which slot and what to do, no key pressed, its screen's words not in it; the slot in use left when it is the one at its limit
     let cf = conf.join("office.conf");
     let oc = t.read(&cf);
-    t.w(d.join("ct-roles"), "hm/t9 server-root setup\n");
+    t.w(d.join("ct-roles"), "root/t9 server-root setup\n");
     t.w(&cf, format!("{oc}approvers={}\n", d.join("ct-roles").display()));
-    t.w(fb.join("ps"), PS);
-    exe(&fb.join("ps"));
-    t.w(fb.join("get"), r#"{"state": "live", "status": "error", "foreground": {"pid": 300, "name": "sudo"}}"#);
-    t.w(fb.join("screen"), "⏺ 好了\n  ⎿  You've hit your weekly limit · resets Dec 23 at 2pm (Asia/Taipei)\n────\n❯ \n");
-    t.w(fb.join("rows"), "  1     0 init\n  200   1 -zsh\n  300 200 sudo claude --continue\n  303 300 claude --continue\n  400   1 /bin/bash /usr/local/sbin/root-claude\n");
-    let q1 = t.kit(&["claude-token", "hit", "--all"]);
-    let s1 = t.read(fb.join("hc.send"));
-    t.w(fb.join("rows"), "  1     0 init\n  200   1 -zsh\n  300 200 sudo root-claude\n  302 300 /bin/bash /usr/local/sbin/root-claude --continue\n  303 302 claude --continue\n");
+    let (rc, rs) = (d.join("root-claude"), d.join("root-state.json"));
+    t.w(&rc, "");
+    t.env("KIT_ROOT_STATE", &rs.display().to_string());
+    t.env("KIT_STUCK_MIN", "0");
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
-    t.w(conf.join("claude-token/full-1"), format!("{now}\n"));
-    t.w(fb.join("on-keys"), "case \"$*\" in *\"/ e x i t enter\") grep -v '^  303 ' \"$FB/rows\" > \"$FB/rows.n\"; mv \"$FB/rows.n\" \"$FB/rows\";; esac\n");
-    let q2 = t.kit(&["claude-token", "hit", "--all"]);
-    let _ = std::fs::remove_file(fb.join("on-keys"));
-    let q3 = t.kit(&["claude-token", "hit", "--all"]);
-    let (s3, c3, lg) = (t.read(fb.join("hc.send")), t.read(conf.join("claude-token/current")), t.read(conf.join("claude-token/hit.log")));
-    t.check(
-        "claude-token hit --all: root's cell at the limit under a plain sudo claude: no /exit; under root-claude: slot 1 (at its limit) left for 2, one /exit typed; again within 10 minutes: none",
-        q1.rc == 0 && !s1.contains("t9") && q2.rc == 0 && q2.has("root-claude 用第 2 份接回") && c3.trim() == "2" && s3.lines().filter(|l| *l == "keys t9 / e x i t enter").count() == 1 && q3.rc == 0 && !q3.has("t9") && lg.contains("\tt9\t"),
-        &[&q1, &s1, &q2, &q3, &s3, &c3, &lg],
-    );
-    // (#932 t10v) its background work: /exit's menu left with one Esc, never the Enter that stops the tasks; the menu open
-    // already: no /exit either (its Enter would be the menu's); an hour of it: a card
-    let up = "  1     0 init\n  200   1 -zsh\n  300 200 sudo root-claude\n  302 300 /bin/bash /usr/local/sbin/root-claude --continue\n  303 302 claude --continue\n";
-    t.w(fb.join("rows"), format!("{up}  310 303 bash /home/me/setup/890-x.sh\n"));
-    let mut held = Vec::new();
-    for since in [None, Some(now - 3700)] {
-        for f in ["claude-token/root-exit-t9", "claude-token/full-2"] {
-            let _ = std::fs::remove_file(conf.join(f));
-        }
-        if let Some(s) = since {
-            t.w(conf.join("claude-token/root-bg-t9"), format!("{s}\n"));
-        }
-        t.w(fb.join("hc.send"), "");
-        let lim = "⏺ 好了\n  ⎿  You've hit your weekly limit · resets Dec 23 at 2pm (Asia/Taipei)\n";
-        let menu = format!("{lim}\n  Background work is running\n\n❯ 1. Exit and stop tasks\n  2. Stay\n  enter to confirm · esc to cancel\n");
-        if since.is_none() {
-            t.w(fb.join("screen"), format!("{lim}────\n❯ \n"));
-            t.w(fb.join("exit-screen"), menu);
-        } else {
-            t.w(fb.join("screen"), menu);
-        }
-        let q = t.kit(&["claude-token", "hit", "--all"]);
-        held.push((q, t.read(fb.join("hc.send")), conf.join("claude-token/root-bg-t9").exists()));
-    }
-    let tl = t.kit(&["task", "list"]);
-    t.check(
-        "claude-token hit --all: root's cell with background work: /exit's menu left with an Esc, no Enter; open already: an Esc and no /exit; an hour of it: said on a card (#932)",
-        held.iter().all(|(q, k, _)| q.has("有背景工作在跑") && k.lines().filter(|l| *l == "keys t9 esc").count() == 1)
-            && held[0].1.lines().filter(|l| l.starts_with("keys t9")).eq(["keys t9 / e x i t enter", "keys t9 esc"])
-            && !held[1].1.contains("enter")
-            && held[0].2 && !held[1].2 && tl.has("停在額度上限一小時了"),
-        &[&held[0].0, &held[0].1, &held[1].0, &held[1].1, &tl],
-    );
-    // (#1009) at the limit with background work Claude takes /exit as one more message: once it has been there 10 minutes
-    // (root-bg-TAB) and all that runs under it is loops that only look, Ctrl+C twice and its menu's "1. Exit and stop tasks";
-    // an install under it, not 10 minutes yet, or a prompt come up in between: no more keys
-    let wrap = |c: &str| format!("/bin/bash -c source /h/.claude/shell-snapshots/snapshot-bash-x.sh 2>/dev/null || true && {{ 'eval' 'case x in esac' || :; }} && eval '{c}' < /dev/null && pwd -P >| /tmp/claude-1-cwd");
-    let watch = format!("{up}  310 303 {}\n  311 310 bash /h/.claude/jobs/1a/tmp/watch-a.sh\n  312 311 sleep 600\n  320 303 python3 -I /h/.claude/jobs/1a/tmp/watch-b.py\n  330 303 bash /h/.claude/jobs/1a/tmp/wait-c.sh\n", wrap("bash /h/.claude/jobs/1a/tmp/watch-a.sh"));
-    let lim = "⏺ 好了\n  ⎿  You've hit your weekly limit · resets Dec 23 at 2pm (Asia/Taipei)\n";
-    let error = r#"{"state": "live", "status": "error", "foreground": {"pid": 300, "name": "sudo"}}"#;
-    t.w(fb.join("s-hint"), format!("{lim}────\n❯ \n────\n  ctrl+c again to exit\n"));
-    t.w(fb.join("s-menu"), format!("{lim}\n  Background work is running\n\n❯ 1. Exit and stop tasks\n  2. Move to background and exit\n  3. Stay\n  enter to confirm · esc to cancel\n"));
-    t.w(fb.join("s-perm"), format!("{lim}  Do you want to proceed?\n❯ 1. Yes\n  2. No\n\n  ctrl+c again to exit\nEsc to cancel\n"));
-    let on = "case \"$*\" in *ctrl+c) if grep -q again \"$FB/screen\"; then cp \"$FB/s-menu\" \"$FB/screen\"; else cp \"$FB/s-hint\" \"$FB/screen\"; fi;; *\" enter\") grep -q 'Exit and stop' \"$FB/screen\" && printf '  1 0 init\\n' > \"$FB/rows\";; esac\n";
-    let perm = "case \"$*\" in *ctrl+c) cp \"$FB/s-perm\" \"$FB/screen\"; sed s/error/blocked/ \"$FB/get\" > \"$FB/get.n\"; mv \"$FB/get.n\" \"$FB/get\";; esac\n";
-    let mut left = Vec::new();
-    for (rows, since, hook) in [
-        (watch.clone(), Some(now - 700), on),
-        (watch.clone(), None, on),
-        (format!("{watch}  340 303 {}\n  341 340 sleep 5\n", wrap("sleep 5; setup-install 890")), Some(now - 700), on),
-        (watch.clone(), Some(now - 700), perm),
+    let at = |st: &str, name: &str| format!(r#"{{"state": "live", "status": {{"app": "claude-code", "state": "{st}", "msg": "dialog open"}}, "status_ms": {}, "foreground": {{"pid": 300, "name": "{name}"}}}}"#, (now - 700) * 1000);
+    let stop = |e: &str| format!(r#"{{"tab": "root/t9", "slot": 1, "error": "{e}", "since": {}, "why": "底下有程式在跑", "at": {now}}}"#, now - 700);
+    let q = |k: &str| conf.join("notes/pending").join(format!("rootcell-root-t9-{k}"));
+    let secret = "⏺ 密碼 hunter2\n  Do you want to proceed?\n❯ 1. Yes\n";
+    t.w(fb.join("get"), at("blocked", "claude"));
+    t.w(fb.join("screen"), secret);
+    t.w(fb.join("hc.send"), "");
+    let n0 = t.kit_capped(240, &["office", "patrol", "--here"]);
+    let none = q("menu").exists();
+    t.env("KIT_ROOT_CLAUDE", &rc.display().to_string());
+    // (each: hc's state, the program in front, root-claude's file, the question's kind, words in it)
+    let mut seen: Vec<(String, bool, bool, String)> = Vec::new();
+    for (st, name, js, k, w) in [
+        ("blocked", "claude", String::new(), "menu", "停在一個要人選的畫面"),
+        ("blocked", "claude", "acct".into(), "acct", "按 Esc：這個 Claude 會關掉"),
+        ("error", "claude", stop("rate_limit"), "limit", "Claude 第 1 份額度滿了，還沒換：底下有程式在跑"),
+        ("error", "claude", stop("authentication_failed"), "login", "Claude 第 1 份登入失效"),
+        ("error", "claude", stop("unknown"), "error", "停在錯誤，沒在做事"),
+        ("working", "claude", stop("slot"), "", ""),
+        ("idle", "bash", String::new(), "shell", "裡的 Claude 結束了"),
     ] {
-        for f in ["claude-token/root-exit-t9", "claude-token/root-bg-t9", "claude-token/full-2"] {
-            let _ = std::fs::remove_file(conf.join(f));
-        }
-        if let Some(s) = since {
-            t.w(conf.join("claude-token/root-bg-t9"), format!("{s}\n"));
-        }
-        t.w(fb.join("hc.send"), "");
-        t.w(fb.join("get"), error);
-        t.w(fb.join("rows"), rows);
-        t.w(fb.join("screen"), format!("{lim}────\n❯ \n────\n  5 background tasks\n"));
-        t.w(fb.join("on-keys"), hook);
-        let q = t.kit(&["claude-token", "hit", "--all"]);
-        let k = t.read(fb.join("hc.send")).lines().filter_map(|l| l.strip_prefix("keys t9 ").map(String::from)).collect::<Vec<_>>().join("|");
-        left.push((q, k, conf.join("claude-token/root-bg-t9").exists()));
+        t.w(fb.join("get"), at(st, name));
+        t.w(fb.join("screen"), if k == "acct" { "  Started as a\n  Logged in as b\n\n  ❯ Exit Claude Code\n    Change login\n" } else { secret });
+        t.w(&rs, if k == "acct" { String::new() } else { js });
+        t.w(conf.join("claude-token/full-1"), if k == "limit" { format!("{now}\n") } else { "0\n".into() });
+        t.w(conf.join("claude-token/current"), "1\n");
+        t.kit_capped(240, &["office", "patrol", "--here"]);
+        let one = std::fs::read_dir(conf.join("notes/pending")).map(|it| it.flatten().filter(|e| e.file_name().to_string_lossy().starts_with("rootcell-")).count()).unwrap_or(0);
+        let x = if k.is_empty() { String::new() } else { t.read(q(k)) };
+        let cur = t.read(conf.join("claude-token/current"));
+        seen.push((k.to_string(), if k.is_empty() { one == 0 } else { one == 1 && x.contains(w) && !x.contains("hunter2") }, (cur.trim() == "2") == (k == "limit"), format!("{one} {cur} {x}")));
     }
-    let _ = std::fs::remove_file(fb.join("on-keys"));
-    let x = "/ e x i t enter";
+    t.w(fb.join("get"), at("working", "claude"));
+    let n9 = t.kit_capped(240, &["office", "patrol", "--here"]);
+    let over = q("shell").exists() || conf.join("notes/stuck/rootcell-root-t9-shell").exists();
+    let keys = t.read(fb.join("hc.send"));
     t.check(
-        "claude-token hit --all: root's cell that takes /exit as a message, 10 minutes at its limit with only watch loops under it: Ctrl+C twice and its menu's exit (#1009)",
-        left[0].0.has("root-claude 用第") && left[0].1 == format!("{x}|ctrl+c|ctrl+c|enter") && !left[0].2,
-        &[&left[0].0, &left[0].1],
+        "office patrol --here: root's cell stopped (a menu, its limit, its login, its Claude ended), where root-claude is: one question each, naming the slot and why it has not moved, never the screen's words; the slot at its limit left for 2; at work: none, the last taken back; no key ever sent there; no root-claude here: not asked (#1009)",
+        !none && seen.iter().all(|x| x.1 && x.2) && !over && !keys.lines().any(|l| l.starts_with("keys")),
+        &[&n0, &format!("{seen:#?}"), &n9, &keys],
     );
-    t.check(
-        "claude-token hit --all: that cell not there 10 minutes yet: /exit alone, noted; an install under it: no key more, why said; a permission prompt after the first Ctrl+C: no second one, no Enter (#1009)",
-        left[1].1 == x && left[1].2 && left[2].1 == x && left[2].2 && left[2].0.has("可能在安裝") && left[3].1 == format!("{x}|ctrl+c") && left[3].2,
-        &[&left[1].0, &left[1].1, &left[2].0, &left[2].1, &left[3].0, &left[3].1],
-    );
-    // (#809 t10v) blocked, root's: the menu's line printed over a permission prompt: no key; with a limit line printed too: one Esc
-    // (no), and still blocked after it: no Enter, no /exit
-    let blocked = r#"{"state": "live", "status": "blocked", "foreground": {"pid": 300, "name": "sudo"}}"#;
-    let mut fake = Vec::new();
-    for (get, lim) in [(blocked, ""), (blocked, "  ⎿  You've hit your weekly limit · resets Dec 23 at 2pm (Asia/Taipei)\n")] {
-        for f in ["claude-token/root-exit-t9", "claude-token/full-2"] {
-            let _ = std::fs::remove_file(conf.join(f));
-        }
-        t.w(fb.join("hc.send"), "");
-        t.w(fb.join("get"), get);
-        t.w(fb.join("screen"), format!("{lim}❯ 1. Stop and wait for limit to reset\n\n  Do you want to proceed?\n❯ 1. Yes\n  2. No\n\nEsc to cancel\n"));
-        let q = t.kit(&["claude-token", "hit", "--all"]);
-        fake.push((q, t.read(fb.join("hc.send"))));
-    }
-    let keys = |i: usize| fake[i].1.lines().filter(|l| l.starts_with("keys t9")).collect::<Vec<_>>().join("|");
-    t.check(
-        "claude-token hit --all: a limit menu's line printed over root's permission prompt: no key; a limit line printed too: one Esc, never an Enter or /exit while it is blocked (#809)",
-        keys(0).is_empty() && keys(1) == "keys t9 esc",
-        &[&fake[0].0, &fake[0].1, &fake[1].0, &fake[1].1],
-    );
+    t.unenv("KIT_ROOT_CLAUDE");
+    t.unenv("KIT_ROOT_STATE");
+    t.unenv("KIT_STUCK_MIN");
     t.w(&cf, oc);
-    for f in ["ps", "rows", "get", "screen", "hc.send", "s-hint", "s-menu", "s-perm"] {
+    for f in ["get", "screen", "hc.send"] {
         let _ = std::fs::remove_file(fb.join(f));
     }
-    for f in ["full-1", "full-2", "root-exit-t9"] {
+    for f in ["full-1", "full-2"] {
         let _ = std::fs::remove_file(conf.join("claude-token").join(f));
     }
     t.w(conf.join("claude-token/current"), "1\n");
