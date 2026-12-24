@@ -857,6 +857,12 @@ fn sig_check(r: &Run, msg: &[u8], sig: &[u8], at: &[u8]) -> R<()> {
     die("bad-sig", "簽章不對（簽的訊息要跟 kit 組的一字不差：herdr-decision-v1、id、卡、問題、回答、時間、主機）".into())
 }
 
+/// what jay signed for a row of decisions.log (its fields F): as answer --sig checks it
+#[cfg_attr(not(unix), allow(dead_code))]
+pub(crate) fn row_msg(f: &[&[u8]]) -> B {
+    let g = |i: usize| f.get(i).copied().unwrap_or(b"");
+    bb!("herdr-decision-v1\n", g(1), "\n", g(7), "\n", g(2), "\n", g(3), "\n", g(0), "\n", g(4))
+}
 /// (#601, t10v ⑦) MSG signed SIG by one of root's pinned keys (the file and its folder root's, neither writable here: as
 /// sig_check), for an answer kept in decisions.log read again before kit acts on it; no key here or nothing to check with: false
 #[cfg(unix)]

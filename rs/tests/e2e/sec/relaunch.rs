@@ -371,7 +371,8 @@ fn run_unix(t: &mut Ctx) {
         &[&l13, &n1_13, &o13, &o13b, &o13c, &sj13, &rl13, &l13b, &l14, &st(t, "n1"), &st(t, "n3")],
     );
     // (#1120) --ask ID: jay's own answer to a question that tab asked, within a day: restarted now with prompts (relaunch/.ask-TAB),
-    // then told the answer until it goes on; a default's answer, another tab's question, one too old: refused, not restarted
+    // then told the answer until it goes on; a default's answer, another tab's question, one too old, one that needs his signature
+    // with none or a bad one: refused, not restarted
     let mut apid = std::collections::HashMap::new();
     for n in ["a1", "a2", "a3", "a4"] {
         let c = sp("exec sleep 120");
@@ -392,9 +393,10 @@ fn run_unix(t: &mut Ctx) {
     t.w(hs.join("exit-tsv-a1"), format!("agent\trolea1\ntool\tclaude\ndir\t/nonexistent/a1\nsession\t{}\npid\t{npid2}\n", sid("r1")));
     let dl = |at: i64, id: &str, tab: &str, by: &str| format!("{at}\t{id}\t要你同意：刪掉舊的\t可以\thm\t{tab}\trole\t\t\t{by}\t\n");
     let t0 = now0 + 7400;
-    t.w(&conf.join("decisions.log"), dl(t0 - 60, "rm-a", "a1", "phone") + &dl(t0 - 60, "rm-b", "a1", "auto") + &dl(t0 - 60, "rm-c", "a2", "desktop") + &dl(t0 - 90000, "rm-d", "a1", "phone"));
+    t.w(&conf.join("decisions.log"), dl(t0 - 60, "rm-a", "a1", "phone") + &dl(t0 - 60, "rm-b", "a1", "auto") + &dl(t0 - 60, "rm-c", "a2", "desktop") + &dl(t0 - 90000, "rm-d", "a1", "phone")
+        + &dl(t0 - 60, "del-e", "a1", "phone") + &dl(t0 - 60, "sec-f", "a1", "phone").replace("\trole\t\t\t", "\trole\t\tMEUCIQDx\t"));
     t.w(&log, "");
-    let bad: Vec<_> = ["rm-b", "rm-c", "rm-d", "rm-none"].iter().map(|i| t.kit(&["tab", "relaunch", "a1", "--now", "--ask", i])).collect();
+    let bad: Vec<_> = ["rm-b", "rm-c", "rm-d", "rm-none", "del-e", "sec-f"].iter().map(|i| t.kit(&["tab", "relaunch", "a1", "--now", "--ask", i])).collect();
     let (lb, mark0) = (t.read(&log), conf.join("relaunch/.ask-a1").exists());
     let oa = t.kit(&["tab", "relaunch", "a1", "--now", "--ask", "rm-a"]);
     let (la, m1) = (t.read(&log), t.read(conf.join("relaunch/.ask-a1")));
@@ -413,10 +415,10 @@ fn run_unix(t: &mut Ctx) {
     t.w(&conv, cw);
     t.check(
         "relaunch: kit tab relaunch TAB --now --ask ID: only jay's own answer (phone, desktop) to that tab's question within a day; restarted now, told the answer once it is back, not again too soon, done when it goes on (#1120)",
-        bad.iter().all(|o| o.rc != 0 && o.text().contains("（要 a1 自己掛的題）")) && exits(&lb, "a1") == 0 && !mark0
+        bad.iter().all(|o| o.rc != 0 && o.text().contains("（要 a1 自己掛的題；")) && exits(&lb, "a1") == 0 && !mark0
             && oa.rc == 0 && exits(&la, "a1") == 1 && m1.ends_with(&format!("\t{}\t0\t0\trm-a\t可以\n", apid["a1"]))
             && told(&l20, "a1", "站長對 rm-a 答：「可以」") == 1 && told(&l21, "a1", "rm-a") == 0 && kept21 && told(&l22, "a1", "rm-a") == 0 && gone22,
-        &[&bad[0], &bad[1], &bad[2], &bad[3], &lb, &oa, &la, &m1, &l20, &l21, &l22],
+        &[&bad[0], &bad[1], &bad[2], &bad[3], &bad[4], &bad[5], &lb, &oa, &la, &m1, &l20, &l21, &l22],
     );
     // claude.prompts=refuse: a Claude stopped after 20 refused in a row: told once what to do; at auto mode's notice, not shown
     // while prompts are refused: listed for a restart with prompts, nothing said to it after; without the line neither is looked at

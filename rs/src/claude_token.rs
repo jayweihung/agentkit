@@ -206,7 +206,7 @@ fn approved_in(log: &[u8], id: &[u8], since: i64, verify: &mut dyn FnMut(&[u8], 
         let g = |i: usize| f.get(i).copied().unwrap_or(b"");
         let at = std::str::from_utf8(g(0)).ok().and_then(|x| x.parse::<i64>().ok());
         g(1) == id && g(3) == SIGN_OK.as_bytes() && !g(8).is_empty() && at.is_some_and(|a| a > since)
-            && verify(&cat(&[b"herdr-decision-v1\n", id, b"\n", g(7), b"\n", g(2), b"\n", g(3), b"\n", g(0), b"\n", g(4)]), g(8))
+            && verify(&crate::pend_ans::row_msg(&f), g(8))
     })
 }
 

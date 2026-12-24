@@ -107,7 +107,7 @@ pub fn tab_main(a: &[B]) -> i32 {
             return die("--ask 只給這台 kit open 開的 Claude 格");
         }
         let Some(said) = answered(&sh, t, id) else {
-            return die(&format!("一天內沒有站長對 {} 的回答（要 {} 自己掛的題）：先 kit pending add 問他", s(id), s(t)));
+            return die(&format!("一天內沒有站長對 {} 的回答（要 {} 自己掛的題；要簽章的題還要驗得過簽章）：先 kit pending add 問他", s(id), s(t)));
         };
         if std::fs::create_dir_all(dir(&sh)).and_then(|_| std::fs::write(ask_path(&sh.conf, t), cat(&[format!("{}\t", sh.now()).as_bytes(), &pid, b"\t0\t0\t", id, b"\t", &said, b"\n"]))).is_err() {
             return die("寫不了 relaunch/ 的記號");
@@ -141,14 +141,25 @@ const ASK: i64 = 3600;
 pub(crate) fn ask_on(conf: &Path, a: &[u8]) -> bool {
     std::fs::read(ask_path(conf, a)).is_ok_and(|d| (0..=ASK).contains(&(crate::Kit::from_env().now as i64 - n10(d.split(|&c| c == b'\t').next().unwrap_or(b"")))))
 }
-/// jay's answer (App or phone, not one a default gave) to question ID that tab A itself asked, within a day
+/// jay's answer (App or phone, not one a default gave) to question ID that tab A itself asked, within a day. One a signature is
+/// needed for (del-, sec-…, pending::needs_sign): only with a good one (t9: ask_go tells the agent he said so, and auto mode
+/// takes that for his word; anyone here can write a row)
 fn answered(sh: &Sh, a: &[u8], id: &[u8]) -> Option<B> {
     let d = std::fs::read(sh.conf.join("decisions.log")).ok()?;
     let r = d.split(|&c| c == b'\n').filter_map(|l| {
         let f: Vec<&[u8]> = l.split(|&c| c == b'\t').collect();
-        (f.len() > 9 && f[1] == id && f[5] == a && matches!(f[9], b"phone" | b"desktop") && (0..=86400).contains(&(sh.now() - n10(f[0])))).then(|| f[3].to_vec())
+        (f.len() > 9 && f[1] == id && f[5] == a && matches!(f[9], b"phone" | b"desktop") && (!crate::pending::needs_sign(id) || signed(&f)) && (0..=86400).contains(&(sh.now() - n10(f[0])))).then(|| f[3].to_vec())
     }).last();
     r
+}
+#[cfg(unix)]
+fn signed(f: &[&[u8]]) -> bool {
+    crate::pend_ans::pinned_good(&crate::pend_ans::row_msg(f), f[8])
+}
+/// (root's pinned keys are not on Windows: nothing to check with, so no answer)
+#[cfg(not(unix))]
+fn signed(_: &[&[u8]]) -> bool {
+    false
 }
 /// each tab restarted for --ask: told his answer and to go on, until it does
 fn ask_go(sh: &Sh) {

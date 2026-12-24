@@ -544,7 +544,7 @@ fn launch_args(tool: &str, out: &[u8], skdir: &[u8], l: &L, conf: &Path, lib: &P
         }
     }
     if let (Some(t), true) = (&l.refuse, l.only.is_empty()) {
-        pr.extend_from_slice(&cat(&["\n## 指令被擋下，說 denyInsteadOfPrompting is on\n那條指令要站長同意：以前會停在畫面上問，現在直接擋掉。不是寫法的問題：不要換寫法、換工具、包成腳本或拆開再試，也不要改允許清單。先做別的；真的非做不可才問：`kit pending add \"要你同意：<做什麼、動到什麼>\" --id <短名字> --task <卡號> --choice 可以 --choice 不要`。他答可以之後跑 `kit tab relaunch ".as_bytes(), t, " --now --ask <短名字>`，你會重開、接回同一段對話，那時再跑那一條，畫面會照舊跳出來讓他按。\n".as_bytes()]));
+        pr.extend_from_slice(&cat(&["\n## 指令被擋下，說 denyInsteadOfPrompting is on\n那條指令要站長同意：以前會停在畫面上問，現在直接擋掉。不是寫法的問題：不要換寫法、換工具、包成腳本或拆開再試，也不要改允許清單。先做別的；真的非做不可才問：`kit pending add \"要你同意：<做什麼、動到什麼>\" --id <短名字> --task <卡號> --choice 可以 --choice 不要`；刪掉找不回的、金鑰、花錢、放寬資安，題名照規則用 del-、key-、money-、sec- 開頭（要他指紋簽）。他答可以之後跑 `kit tab relaunch ".as_bytes(), t, " --now --ask <短名字>`，你會重開、接回同一段對話，那時再跑那一條，畫面會照舊跳出來讓他按。\n".as_bytes()]));
     }
     let prf = cat(&[out, b"/prompt.md"]);
     std::fs::write(p(&prf), &pr).ok()?;
