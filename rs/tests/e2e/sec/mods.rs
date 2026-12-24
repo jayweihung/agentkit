@@ -51,7 +51,7 @@ pub fn run(t: &mut Ctx) {
     let b = commit(t, &app, "2", &format!("feat: two\u{7}, \u{4e8c}\n\nTask: {c1}"));
     let pass = |t: &Ctx, sha: &str| {
         t.git(&app, &["update-ref", "refs/pull/passed", sha]);
-        t.w(app.join(".git/passed-at"), "");
+        t.w(app.join(".git/passed-at"), "1"); // not empty: Windows keeps the old mtime when an empty file is written empty again
     };
     pass(t, &b);
     let (rows, late) = (conf.join("notes/mods.tsv"), conf.join("notes/mods-late.tsv"));
