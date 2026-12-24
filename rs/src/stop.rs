@@ -618,7 +618,7 @@ fn said_nudge(json: bool, kit: &Kit, sh: &Sh, h: &Here, hin: &[u8]) -> bool {
     let mut r = r.as_bytes().to_vec();
     if said_kind(&m, &ids) == Some(false) {
         // (#693: held twice in a night over a word, one of the two over a question he had answered a moment before)
-        if let Some(w) = asks_in(&m) {
+        if let Some(w) = asks_in(&m).or_else(|| last_asks(&m)) {
             r = cat(&["是這句：「".as_bytes(), &crate::sh::office_cut(w.trim().as_bytes(), 150), "」。".as_bytes(), &r]);
         }
         if let Some((q, a)) = just_answered(&std::fs::read(kit.conf.join("decisions.log")).unwrap_or_default(), sh.now() as f64, &h.htab, &said_about(&m)) {
@@ -707,7 +707,7 @@ fn asks_in(m: &[u8]) -> Option<String> {
 /// (#839) its last line asking him to say yes (「…，可以嗎？」「要我先改 A 嗎？」) asks too, unless it says 「在找我的」
 fn said_kind(m: &[u8], ids: &[B]) -> Option<bool> {
     let w = |c: Option<&u8>| c.is_some_and(|c| c.is_ascii_alphanumeric() || *c == b'_');
-    let (ask, mut short) = (last_asks(m) || asks_in(m).is_some(), false);
+    let (ask, mut short) = (last_asks(m).or_else(|| asks_in(m)).is_some(), false);
     let mut seen: Vec<&[u8]> = Vec::new();
     for ln in m.split(|&c| c == b'\n') {
         let mut c: i64 = -1;
@@ -740,12 +740,13 @@ fn said_kind(m: &[u8], ids: &[B]) -> Option<bool> {
     }
 }
 
-/// M's last line with something on it is a question that waits for his yes: ends in ？ or ?, with 可以嗎、要不要、要我 … in it
-fn last_asks(m: &[u8]) -> bool {
+/// M's last line with something on it, when it is a question that waits for his yes: ends in ？ or ?, with 可以嗎、要不要、要我 … in it
+fn last_asks(m: &[u8]) -> Option<String> {
     let m = s(m);
     let l = m.lines().map(|l| l.trim_matches(|c: char| c.is_whitespace() || "*_`」』）)".contains(c))).filter(|l| !l.is_empty()).last().unwrap_or("");
     let l = l.trim_end_matches(['？', '?']).len().lt(&l.len()).then_some(l).unwrap_or("");
-    !l.contains("在找我的") && ["可以嗎", "好嗎", "行嗎", "同意嗎", "要不要", "要我", "我先", "我可以", "讓我"].iter().any(|t| l.contains(t))
+    let asks = !l.contains("在找我的") && ["可以嗎", "好嗎", "行嗎", "同意嗎", "要不要", "要我", "我先", "我可以", "讓我"].iter().any(|t| l.contains(t));
+    asks.then(|| l.to_string())
 }
 
 /// The paragraphs of M that ask him (a line with a cue, the last line), the words said_nudge compares with a question

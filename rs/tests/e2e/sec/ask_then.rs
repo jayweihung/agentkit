@@ -262,7 +262,7 @@ pub fn run(t: &mut Ctx) {
     let a5 = hks(t, "");
     t.check(
         "stopcheck --hook: asks jay (要你決定) with no question of this tab open: blocked once, kit pending add --then; right after a block (stop_hook_active), a question of its own open, no transcript, a cell without Bash (#921): not",
-        a1.is_empty() && block(&a2, ASK) && a3.is_empty() && a4.is_empty() && a5.is_empty() && a6.is_empty(),
+        a1.is_empty() && block(&a2, &format!("是這句：「要你決定要不要上線 A 版，選好跟我說」。{ASK}")) && a3.is_empty() && a4.is_empty() && a5.is_empty() && a6.is_empty(),
         &[&a1, &a2, &a3, &a4, &a5, &a6],
     );
     // ---------- --no-task: not put on the card this tab took (#492 action 458) ----------
@@ -355,7 +355,7 @@ fn win(t: &mut Ctx) {
     let reason = |h: &str| flat(h).and_then(|m| m.get("reason").cloned()).unwrap_or_default();
     t.check(
         "stopcheck --hook: question names listed: blocked once; asks jay with no question of this tab: blocked once; one explained: not",
-        reason(&h1).starts_with("站長看不懂只列題名：") && h2.is_empty() && reason(&h3).starts_with("要站長做的事掛成題目") && h4.is_empty(),
+        reason(&h1).starts_with("站長看不懂只列題名：") && h2.is_empty() && reason(&h3).starts_with("是這句：「要你決定要不要上線 A 版」。要站長做的事掛成題目") && h4.is_empty(),
         &[&h1, &h2, &h3, &h4],
     );
     waits(t);
@@ -385,7 +385,7 @@ fn waits(t: &mut Ctx) {
     let h7 = hook(t);
     t.check(
         "stopcheck --hook: asks jay with only a question about something else open: blocked once; its question is about that: not",
-        reason(&h5).starts_with("要站長做的事掛成題目") && h6.is_empty() && h7.is_empty() && t.read(&pd.join("q40")).contains("t9"),
+        reason(&h5).starts_with("是這句：「我先改編輯器支援新版，可以嗎？」。要站長做的事掛成題目") && h6.is_empty() && h7.is_empty() && t.read(&pd.join("q40")).contains("t9"),
         &[&q40, &h5, &h6, &h7, &t.read(&pd.join("q40"))],
     );
     // (#839) the cards on another machine: each of its questions read (t9's is the second, all on one line)
@@ -408,7 +408,7 @@ fn waits(t: &mut Ctx) {
     }
     t.check(
         "stopcheck --hook, the cards on another machine: its own question is the second there: not blocked; only another tab's about it: blocked once",
-        f1.is_empty() && reason(&f2).starts_with("要站長做的事掛成題目"),
+        f1.is_empty() && reason(&f2).starts_with("是這句：「卡片排法換成兩欄，可以嗎？」。要站長做的事掛成題目"),
         &[&f1, &f2, &t.read(&sl)],
     );
     // (#839) kit status --json's cells: what each cell waits for, jay's question first
