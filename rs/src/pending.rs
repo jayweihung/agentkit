@@ -418,8 +418,17 @@ pub struct Cards {
     /// pend_index's PEND_CARDS: each card's title (its new line, a set title after it) and channel (new, set channel); a card with
     /// neither a new nor a set title line: none (#283)
     pub meta: HashMap<B, (B, B)>,
-    /// (#492 action 55) the cards done
-    pub done: std::collections::HashSet<B>,
+    /// (#492 action 55) the cards done, and since when
+    pub done: HashMap<B, B>,
+}
+
+impl Cards {
+    /// The card of question <id>, when it was done after asking it. One asked once the card was done is jay's to answer still:
+    /// the 驗收 a cell hangs after kit task done was gone within seconds (accept-1063, 12/24).
+    pub fn ask_over(&self, id: &[u8]) -> Option<&B> {
+        let (at, n) = self.asks.get(id)?;
+        self.done.get(n).filter(|t| num(at) < num(t)).map(|_| n)
+    }
 }
 
 /// From the task files (newest card first, as task_ids lists them): their bytes.
@@ -427,9 +436,9 @@ pub fn cards_index(files: &[(B, B)]) -> Cards {
     let mut asks: HashMap<B, (B, B)> = HashMap::new();
     let mut goal = std::collections::HashSet::new();
     let mut meta: HashMap<B, (B, B)> = HashMap::new();
-    let mut done = std::collections::HashSet::new();
+    let mut done = HashMap::new();
     for (n, data) in files {
-        let (mut g, mut d, mut fin) = (false, false, false);
+        let (mut g, mut d, mut fin) = (false, false, None);
         let (mut ti, mut ch, mut has): (B, B, bool) = (B::new(), B::new(), false);
         let mut dd: &[u8] = data;
         if dd.last() == Some(&b'\n') {
@@ -465,17 +474,15 @@ pub fn cards_index(files: &[(B, B)]) -> Cards {
                 d = true;
             }
             // (t1h on a335a190) its last state: a card opened again (a new action sets doing) is not done
-            if fi(1) == b"done" {
-                fin = true;
-            } else if fi(1) == b"set" && fi(5) == b"state" {
-                fin = fi(4) == b"done";
+            if fi(1) == b"done" || (fi(1) == b"set" && fi(5) == b"state") {
+                fin = if fi(1) == b"done" || fi(4) == b"done" { fin.or(Some(fi(0).to_vec())) } else { None };
             }
         }
         if g && !d {
             goal.insert(n.clone());
         }
-        if fin {
-            done.insert(n.clone());
+        if let Some(t) = fin {
+            done.insert(n.clone(), t);
         }
         if has {
             meta.insert(n.clone(), (ti, ch));
@@ -807,10 +814,14 @@ mod tests {
         let f = [(b"7".to_vec(), b"100\tnew\tt1\tdev\tfix it\therdr\n110\task\tt1\tdev\tq?\tq7\n120\tdone\tt1\tdev\n".to_vec()), (b"8".to_vec(), b"100\tnew\tt1\tdev\tother\therdr\n".to_vec())];
         let c = super::cards_index(&f);
         assert_eq!(c.asks.get(&b"q7".to_vec()).map(|x| x.1.clone()), Some(b"7".to_vec()));
-        assert!(c.done.contains(&b"7".to_vec()) && !c.done.contains(&b"8".to_vec()));
+        assert!(c.done.contains_key(&b"7".to_vec()) && !c.done.contains_key(&b"8".to_vec()));
+        assert_eq!(c.ask_over(b"q7"), Some(&b"7".to_vec()));
         // (t1h on a335a190) opened again after done: not done
         let f = [(b"7".to_vec(), b"100\tnew\tt1\tdev\tfix it\therdr\n120\tdone\tt1\tdev\n130\tset\tt1\tdev\tdoing\tstate\n".to_vec())];
-        assert!(!super::cards_index(&f).done.contains(&b"7".to_vec()));
+        assert!(!super::cards_index(&f).done.contains_key(&b"7".to_vec()));
+        // asked after done (its 驗收, #1063), a second word that it is done later on: jay's still
+        let f = [(b"7".to_vec(), b"100\tnew\tt1\tdev\tfix it\therdr\n120\tdone\tt1\tdev\n127\task\tt1\tdev\tok?\taccept-7\n130\tset\tt1\tdev\tdone\tstate\n".to_vec())];
+        assert_eq!(super::cards_index(&f).ask_over(b"accept-7"), None);
     }
     #[test]
     fn sign_list_lines() {
