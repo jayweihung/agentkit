@@ -1516,6 +1516,32 @@ pub fn run(t: &mut Ctx) {
         b3.rc == 0 && b4.rc == 0 && b5.rc == 0 && b6.rc == 0 && ![&b3, &b4, &b5, &b6].iter().any(|o| o.has("不在 #app")) && b7.rc != 0 && b7.has("不在 #app") && b8.rc != 0 && b8.has("你是 #look 的格，不在 #app") && b8.has("t40,t42") && !card(t).contains("順手再做一頁"),
         &[&b3, &b4, &b5, &b6, &b7, &b8],
     );
+    // (#1151) an action whose words name what another role answers for (topics.tsv): refused with whose it is, a review too; with
+    // --why kept, the reason on the card. Not: that role, one whose own word is there too, a role with no words, no such word
+    let ag = |t: &Ctx, tab: &str| t.read(&c9.join(format!("tabs/{tab}/tab.tsv"))).lines().find_map(|l| l.strip_prefix("agent\t").map(str::to_string)).unwrap_or_default();
+    let (r40, r42) = (ag(t, "t40"), ag(t, "t42"));
+    t.w(&c9.join("topics.tsv"), format!("食譜大全\t{r40}\n星圖入門\t{r42}\n"));
+    let d = [
+        kt(t, "t43", &["task", "act", "5", "改《食譜大全》三頁", "--agent", "t42"]),
+        kt(t, "t43", &["task", "act", "5", "審《食譜大全》三頁", "--agent", "t42"]),
+    ];
+    let none = !card(t).contains("食譜大全");
+    let e = [
+        kt(t, "t43", &["task", "act", "5", "改《食譜大全》第一頁", "--agent", "t40"]),
+        kt(t, "t43", &["task", "act", "5", "《食譜大全》引《星圖入門》那段", "--agent", "t42"]),
+        kt(t, "t43", &["task", "act", "5", "《食譜大全》的頁跑得動嗎", "--agent", "t44"]),
+        kt(t, "t43", &["task", "act", "5", "改首頁", "--agent", "t42"]),
+        kt(t, "t43", &["task", "act", "5", "量《食譜大全》的字數", "--agent", "t42", "--why", "它有量字數的工具"]),
+        kt(t, "", &["task", "act", "5", "照名單核《食譜大全》", "--agent", "t42"]),
+    ];
+    t.check(
+        "#1151: an action naming another role's topic: refused with the role to give it to, nothing kept; that role, one with a word of its own there, one with none, other words, a script: as before; --why: kept, the reason on the card",
+        !r40.is_empty() && !r42.is_empty() && r40 != r42
+            && d.iter().all(|o| o.rc != 0 && o.has(&format!("「食譜大全」是 {r40} 管的")) && o.has("--why")) && none
+            && e.iter().all(|o| o.rc == 0) && card(t).contains("給了不是管這個的格 t42，因為：它有量字數的工具"),
+        &[&d[0], &d[1], &e[0], &e[1], &e[2], &e[3], &e[4], &e[5]],
+    );
+    let _ = std::fs::remove_file(c9.join("topics.tsv"));
     kt(t, "t40", &["task", "meet", "5", "--with", "t42", "分工"]);
     let b9 = kt(t, "t40", &["task", "meet", "5", "--close", "電腦版 t42，手機由 t41"]);
     t.check("#1046: a meeting's words give work to another product's cell: said to who closed it, the member not named", b9.rc == 0 && b9.has("結論裡的 t41 是 #look 的格") && !b9.has("結論裡的 t42"), &[&b9]);

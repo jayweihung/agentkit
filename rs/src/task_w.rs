@@ -2323,8 +2323,12 @@ impl<'a> Run<'a> {
         if self.mine_to(to) {
             return self.me_far("還沒記");
         }
-        if as_bash() || to.is_empty() || review_ask(tx) {
+        if as_bash() || to.is_empty() {
             return Ok(B::new());
+        }
+        let topic = self.topic_or_die(to, tx)?;
+        if !topic.is_empty() || review_ask(tx) {
+            return Ok(topic);
         }
         let Some((of, ags)) = self.other_product(to) else { return Ok(B::new()) };
         let ch = self.chan();
@@ -2333,6 +2337,37 @@ impl<'a> Run<'a> {
         }
         let why = if blank(&self.wy) { B::new() } else { bb!("；找你是因為：", self.wy) };
         Ok(bb!("（你不在 #", ch, "，它的格是 ", ags, why, "。覺得不該你做就在卡上說、退回去）"))
+    }
+    /// (#1151, jay 12/25: one book's corrections went to the editors of other books, for "someone who has not read it") the words of
+    /// an action name what another role answers for (<conf>/topics.tsv, WORD<tab>ROLE a line): refused with whose it is, unless --why.
+    /// Only for TO a role that has words of its own there (another role: asked for something else than the book), and not when one of
+    /// the words is TO's
+    fn topic_or_die(&self, to: &[u8], tx: &[u8]) -> R<B> {
+        let d = std::fs::read(self.sh.conf.join("topics.tsv")).unwrap_or_default();
+        if d.is_empty() {
+            return Ok(B::new());
+        }
+        let hit: Vec<(&[u8], &[u8])> = lines(&d)
+            .filter_map(|l| {
+                let l = l.strip_suffix(b"\r").unwrap_or(l);
+                let i = l.iter().position(|&c| c == b'\t')?;
+                (i > 0 && i + 1 < l.len()).then_some((&l[..i], &l[i + 1..]))
+            })
+            .collect();
+        let mut roles: Vec<&[u8]> = hit.iter().map(|r| r.1).collect();
+        roles.sort_unstable();
+        roles.dedup();
+        let hit: Vec<_> = hit.into_iter().filter(|r| tx.windows(r.0.len()).any(|w| w == r.0)).collect();
+        let Some(&(w, of)) = hit.first() else { return Ok(B::new()) };
+        let at = self.sh.addr_here(&self.atab(to).unwrap_or_else(|| to.to_vec()));
+        let Some(role) = roles.into_iter().find(|r| to == *r || self.atab(r).is_some_and(|t| self.sh.addr_here(&t) == at)) else { return Ok(B::new()) };
+        if hit.iter().any(|r| r.1 == role) || (blank(&self.wy) && self.htab.is_empty()) {
+            return Ok(B::new()); // (a script gives what its own list says)
+        }
+        if blank(&self.wy) {
+            return die("usage", bb!("「", w, "」是 ", of, " 管的，不是 ", to, "（", role, "）：改派 --agent ", of, "。要沒看過的人看，由那一格自己開沒看過的子代理，不用換格。真的要 ", to, " 做，加 --why \"為什麼找它\"；還沒記"));
+        }
+        Ok(bb!("（「", w, "」是 ", of, " 管的；找你是因為：", self.wy, "。覺得不該你做就在卡上說、退回去）"))
     }
     /// (#1061: a cell of one product gave itself two actions on another's cards, only reminded) this cell on a card of another
     /// product: refused with whose card it is (NOT: what was not done), unless --why; what far_note keeps then, else empty. Not
@@ -2376,7 +2411,8 @@ impl<'a> Run<'a> {
             return Ok(());
         }
         let w = if blank(&self.wy) { "沒寫為什麼".as_bytes().to_vec() } else { bb!("因為：", self.wy) };
-        self.notice(&bb!(what, " 給了別的頻道的格 ", to, "，", w), b"")
+        // (#1151: topic_or_die's words begin with the word it goes by)
+        self.notice(&bb!(what, if far.starts_with("（「".as_bytes()) { " 給了不是管這個的格 " } else { " 給了別的頻道的格 " }, to, "，", w), b"")
     }
     /// (#1046) a meeting's words name cells of another product: said to who concluded it (「手機由 t8」 on #1032)
     fn far_named(&self, tx: &[u8]) {
