@@ -70,6 +70,8 @@ const PAGE_MAX: u64 = 2097152;
 const DAY_AT: &[u8] = b"09:00";
 /// (#371) the kinds of --page a copy of is kept on the card (by the name's end, any case)
 const PAGE_KINDS: [&[u8]; 11] = [b".html", b".htm", b".md", b".txt", b".pdf", b".svg", b".png", b".jpg", b".jpeg", b".gif", b".webp"];
+/// self.tier: kept for the cell to see as it works, where it can be
+const LATER: &str = "later";
 const PROOF_HOW: &str = "要附查得到的證據：commit（repo@sha 也行）、#號碼（PR、CI 那一輪，owner/repo#PR 也行）、網址、草稿編號（草稿 1680）、或檔案路徑（截圖、CI 日誌；別台的寫 機器:/路徑），例如 --proof \"跑了 X，看到 Y：abc1234 CI 綠\"";
 const DROP_HOW: &str = "寫為什麼不做、別人看得懂能判斷的，例如 --why \"跟 #3 重複，那邊做了\" 或 --why \"需求取消：站長 12/9 在 #herdr 說不要了\"";
 
@@ -611,6 +613,8 @@ pub struct Run<'a> {
     wsay: B,
     wtab: B,
     wok: bool,
+    /// wake1 kept it for the cell to see as it works (later.rs), no turn of its own
+    wlater: bool,
     /// task_wake1's TELL_TIER (#305): "", digest or now
     tier: &'static str,
     /// kit task set N sent|reviewed|live's --from, --file, --read, --how, --machine, --tree
@@ -1915,6 +1919,7 @@ impl<'a> Run<'a> {
             wsay: B::new(),
             wtab: B::new(),
             wok: false,
+            wlater: false,
             tier: "",
             so: ShaOpt::default(),
             sact: None,
@@ -2861,7 +2866,7 @@ impl<'a> Run<'a> {
     /// task_wake1 AGENT TAB NOTICE MESSAGE KEY : a notice line (empty: none), then the message over hc (6 hours at most); wtab, wok
     fn wake1(&mut self, ag: &[u8], t: &[u8], nt: &[u8], msg: &[u8], key: &[u8]) -> R<()> {
         self.wtab = self.sh.now_tab(t);
-        self.wok = false;
+        (self.wok, self.wlater) = (false, false);
         if self.wtab.is_empty() && !ag.is_empty() {
             self.wtab = self.atab(ag).unwrap_or_default();
         }
@@ -2873,8 +2878,10 @@ impl<'a> Run<'a> {
             let j = key.strip_prefix(&bb!("task:", self.tn, ":act:")[..]).map(|r| n10(r.split(|&c| c == b':').next().unwrap_or(b""))).filter(|&j| j > 0);
             let msg = &bb!(msg, j.map(|j| self.claude_marks(ag, &self.wtab, &[j])).unwrap_or_default())[..];
             // (#1149) an action dropped is nothing to do: with what else it is told as it works
-            let drop = key.starts_with(&bb!("task:", self.tn, ":drop:"));
-            if self.hc_here() && (drop && crate::later::add(self.sh, &self.wtab, msg, key) || self.sh.tell_tier(self.tier, &self.wtab, msg, Some(key), Some("21600"))) {
+            let later = self.tier == LATER || key.starts_with(&bb!("task:", self.tn, ":drop:"));
+            let tier = if self.tier == LATER { "digest" } else { self.tier };
+            self.wlater = self.hc_here() && later && crate::later::add(self.sh, &self.wtab, msg, key);
+            if self.wlater || self.hc_here() && self.sh.tell_tier(tier, &self.wtab, msg, Some(key), Some("21600")) {
                 self.wok = true;
             } else {
                 // (#693: read as lost, 240 times in 14 days: a root cell takes no messages, its timer looks at the cards each minute)

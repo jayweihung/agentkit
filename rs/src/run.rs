@@ -523,7 +523,7 @@ pub fn mcp_only_main(listed: &[B]) -> i32 {
             if reply { "。有話要說：用 mcp__kit-task__reply 回在那張卡上".as_bytes().to_vec() } else { B::new() }
         } else { cat(&["。這格有同一支，名字是 ".as_bytes(), &same, "：改叫它".as_bytes()]) };
         put(false, &crate::hook::deny(&cat(&["kit：這個角色的 tools.only 沒有 ".as_bytes(), n, "，不能用。真的需要，請管角色檔的人加進 tools.only".as_bytes(), &more])));
-        if same.is_empty() {
+        if more.is_empty() {
             crate::miss::not_listed(&t);
         }
     }
