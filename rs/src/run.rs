@@ -514,7 +514,13 @@ pub fn mcp_only_main(listed: &[B]) -> i32 {
     let login = t.starts_with(b"mcp__") && (t.ends_with(b"__authenticate") || t.ends_with(b"__complete_authentication"));
     if !login && !listed.iter().any(|l| *l == t || l.strip_suffix(b"*").is_some_and(|p| t.starts_with(p))) {
         let n = if t.is_empty() { "（讀不到工具名字）".as_bytes() } else { &t };
-        put(false, &crate::hook::deny(&cat(&["kit：這個角色的 tools.only 沒有 ".as_bytes(), n, "，不能用。真的需要，請管角色檔的人加進 tools.only".as_bytes()])));
+        // (#1150) the same tool by another server in the role: its name; none: told to the ones who can mend it
+        let sh = crate::sh::Sh::new(crate::Kit::from_env().conf.clone());
+        let (tab, ag) = sh.here_tab();
+        let only = std::env::var_os("KIT_ONLY").map(|v| v.into_encoded_bytes()).unwrap_or_default();
+        let more = crate::miss::not_listed(&sh, &tab, &ag, &t, &only);
+        let more = if more.is_empty() || more.starts_with("。".as_bytes()) { more } else { cat(&["。".as_bytes(), &more]) };
+        put(false, &crate::hook::deny(&cat(&["kit：這個角色的 tools.only 沒有 ".as_bytes(), n, "，不能用。真的需要，請管角色檔的人加進 tools.only".as_bytes(), &more])));
     }
     0
 }

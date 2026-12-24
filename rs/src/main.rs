@@ -266,6 +266,7 @@ fn main() {
         Some(b"handoff-hook") => std::process::exit(kit_rs::hooks::handoff_main()),
         Some(b"codex-guard") => std::process::exit(kit_rs::hooks::codex_guard_main()), // Codex's PreToolUse hook
         Some(b"mcp-only-hook") => std::process::exit(kit_rs::run::mcp_only_main(&raw[1..])), // a role's MCP tools by its tools.only (run.rs)
+        Some(b"source-miss") => std::process::exit(kit_rs::miss::main(&raw[1..])), // (miss.rs starts it, detached)
         Some(b"hold") => std::process::exit(kit_rs::hold::main(&raw[1..])), // state.tsv's held (hold.rs)
         Some(b"context") => std::process::exit(kit_rs::hooks::context_main(&raw[1..])), // the Kit panel's, each agent (ctx_detail.rs)
         Some(b"note") => std::process::exit(kit_rs::note::main(&raw[1..])), // kit note (note.rs); 3: Windows only, the cards elsewhere

@@ -69,6 +69,9 @@ pub fn main(args: &[B]) -> i32 {
             hin = crate::hooks::stdin_all();
         }
         web = crate::webfetch::blocked(&hin).map(|u| crate::webfetch::hint(&u)).unwrap_or_default();
+        if web.is_empty() {
+            web = crate::miss::after(&sh, &h.htab, &h.hagent, &hin); // (#1150) a source this call could not reach
+        }
         // (#829) a subagent is not told its cell's work (it took it, and did it beside the main conversation); midat as it was: the
         // main conversation is told at its own next tool call
         if crate::hook::in_subagent(&hin) {

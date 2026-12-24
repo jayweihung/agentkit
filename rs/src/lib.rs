@@ -69,6 +69,7 @@ pub mod sync_skills;
 pub mod sync_tail;
 pub mod task_w;
 pub mod uninstall;
+pub mod miss;
 pub mod webfetch;
 pub mod winlint;
 pub mod tool;

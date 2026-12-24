@@ -1,4 +1,4 @@
-@@gold same: add --dir mcp 12524
+@@gold same: add --dir mcp 12540
 rc 0
 -- out
   mcp gerrit → @T@\x5Cfproj\x5C.mcp.json
@@ -29,7 +29,7 @@ kit: Codex 不會展開 env 裡的 ${…}：gerrit 的 GERRIT_CONFIG 照字面�
 - f /home/.config/agentkit/state.tsv 13: hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd handoff-hook","timeout":5}]}
 - f /home/.config/agentkit/state.tsv 14: hook	Stop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --hook","timeout":10}]}
 - f /home/.config/agentkit/state.tsv 15: hook	PostToolUse	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
-- f /home/.config/agentkit/state.tsv 16: hook	PostToolUseFailure	{"matcher":"WebFetch|Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
+- f /home/.config/agentkit/state.tsv 16: hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
 - f /home/.config/agentkit/state.tsv 17: hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
 - f /home/.config/agentkit/state.tsv 18: hook	SubagentStop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd subagent-hook","timeout":10}]}
 - f /home/.config/agentkit/state.tsv 19: hook	StopFailure	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd claude-token hit --hook","timeout":10}]}
@@ -93,7 +93,7 @@ kit: Codex 不會展開 env 裡的 ${…}：gerrit 的 GERRIT_CONFIG 照字面�
 + f /home/.config/agentkit/state.tsv 12: hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd handoff-hook","timeout":5}]}
 + f /home/.config/agentkit/state.tsv 13: hook	Stop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --hook","timeout":10}]}
 + f /home/.config/agentkit/state.tsv 14: hook	PostToolUse	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
-+ f /home/.config/agentkit/state.tsv 15: hook	PostToolUseFailure	{"matcher":"WebFetch|Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
++ f /home/.config/agentkit/state.tsv 15: hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
 + f /home/.config/agentkit/state.tsv 16: hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
 + f /home/.config/agentkit/state.tsv 17: hook	SubagentStop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd subagent-hook","timeout":10}]}
 + f /home/.config/agentkit/state.tsv 18: hook	StopFailure	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd claude-token hit --hook","timeout":10}]}
@@ -173,7 +173,7 @@ kit: Codex 不會展開 env 裡的 ${…}：gerrit 的 GERRIT_CONFIG 照字面�
 + f /fproj/.mcp.json 16: 
 
 
-@@gold same: add --dir rule 8686
+@@gold same: add --dir rule 8702
 rc 0
 -- out
 kit：rule:gerrit-flow 加到 @T@\x5Cfproj（只有在這裡和子資料夾開的 agent 讀得到，開新的才會讀到）
@@ -196,7 +196,7 @@ kit：rule:gerrit-flow 加到 @T@\x5Cfproj（只有在這裡和子資料夾開�
 - f /home/.config/agentkit/state.tsv 13: hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd handoff-hook","timeout":5}]}
 - f /home/.config/agentkit/state.tsv 14: hook	Stop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --hook","timeout":10}]}
 - f /home/.config/agentkit/state.tsv 15: hook	PostToolUse	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
-- f /home/.config/agentkit/state.tsv 16: hook	PostToolUseFailure	{"matcher":"WebFetch|Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
+- f /home/.config/agentkit/state.tsv 16: hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
 - f /home/.config/agentkit/state.tsv 17: hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
 - f /home/.config/agentkit/state.tsv 18: hook	SubagentStop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd subagent-hook","timeout":10}]}
 - f /home/.config/agentkit/state.tsv 19: hook	StopFailure	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd claude-token hit --hook","timeout":10}]}
@@ -238,7 +238,7 @@ kit：rule:gerrit-flow 加到 @T@\x5Cfproj（只有在這裡和子資料夾開�
 + f /home/.config/agentkit/state.tsv 12: hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd handoff-hook","timeout":5}]}
 + f /home/.config/agentkit/state.tsv 13: hook	Stop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --hook","timeout":10}]}
 + f /home/.config/agentkit/state.tsv 14: hook	PostToolUse	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
-+ f /home/.config/agentkit/state.tsv 15: hook	PostToolUseFailure	{"matcher":"WebFetch|Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
++ f /home/.config/agentkit/state.tsv 15: hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
 + f /home/.config/agentkit/state.tsv 16: hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
 + f /home/.config/agentkit/state.tsv 17: hook	SubagentStop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd subagent-hook","timeout":10}]}
 + f /home/.config/agentkit/state.tsv 18: hook	StopFailure	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd claude-token hit --hook","timeout":10}]}
@@ -281,7 +281,7 @@ kit：rule:gerrit-flow 加到 @T@\x5Cfproj（只有在這裡和子資料夾開�
 + f /fproj/CLAUDE.md 6: 
 
 
-@@gold same: add --dir skill 9379
+@@gold same: add --dir skill 9395
 rc 0
 -- out
   skill gerrit-review → @T@\x5Cfproj\x5C.claude\x5Cskills
@@ -306,7 +306,7 @@ kit：skill:gerrit-review 加到 @T@\x5Cfproj（只有在這裡和子資料夾�
 - f /home/.config/agentkit/state.tsv 13: hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd handoff-hook","timeout":5}]}
 - f /home/.config/agentkit/state.tsv 14: hook	Stop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --hook","timeout":10}]}
 - f /home/.config/agentkit/state.tsv 15: hook	PostToolUse	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
-- f /home/.config/agentkit/state.tsv 16: hook	PostToolUseFailure	{"matcher":"WebFetch|Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
+- f /home/.config/agentkit/state.tsv 16: hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
 - f /home/.config/agentkit/state.tsv 17: hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
 - f /home/.config/agentkit/state.tsv 18: hook	SubagentStop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd subagent-hook","timeout":10}]}
 - f /home/.config/agentkit/state.tsv 19: hook	StopFailure	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd claude-token hit --hook","timeout":10}]}
@@ -348,7 +348,7 @@ kit：skill:gerrit-review 加到 @T@\x5Cfproj（只有在這裡和子資料夾�
 + f /home/.config/agentkit/state.tsv 12: hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd handoff-hook","timeout":5}]}
 + f /home/.config/agentkit/state.tsv 13: hook	Stop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --hook","timeout":10}]}
 + f /home/.config/agentkit/state.tsv 14: hook	PostToolUse	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
-+ f /home/.config/agentkit/state.tsv 15: hook	PostToolUseFailure	{"matcher":"WebFetch|Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
++ f /home/.config/agentkit/state.tsv 15: hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
 + f /home/.config/agentkit/state.tsv 16: hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
 + f /home/.config/agentkit/state.tsv 17: hook	SubagentStop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd subagent-hook","timeout":10}]}
 + f /home/.config/agentkit/state.tsv 18: hook	StopFailure	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd claude-token hit --hook","timeout":10}]}
@@ -582,7 +582,7 @@ kit: 找不到 skill:nope（打 kit list 看有哪些）
 -- after
 
 
-@@gold same: codex, omp: add mcp 11790
+@@gold same: codex, omp: add mcp 11806
 rc 0
 -- out
   mcp gerrit → @T@\x5Chome\x5C.claude.json
@@ -610,7 +610,7 @@ kit: Codex 不會展開 env 裡的 ${…}：gerrit 的 GERRIT_CONFIG 照字面�
 - f /home/.config/agentkit/state.tsv 13: hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd handoff-hook","timeout":5}]}
 - f /home/.config/agentkit/state.tsv 14: hook	Stop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --hook","timeout":10}]}
 - f /home/.config/agentkit/state.tsv 15: hook	PostToolUse	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
-- f /home/.config/agentkit/state.tsv 16: hook	PostToolUseFailure	{"matcher":"WebFetch|Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
+- f /home/.config/agentkit/state.tsv 16: hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
 - f /home/.config/agentkit/state.tsv 17: hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
 - f /home/.config/agentkit/state.tsv 18: hook	SubagentStop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd subagent-hook","timeout":10}]}
 - f /home/.config/agentkit/state.tsv 19: hook	StopFailure	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd claude-token hit --hook","timeout":10}]}
@@ -688,7 +688,7 @@ kit: Codex 不會展開 env 裡的 ${…}：gerrit 的 GERRIT_CONFIG 照字面�
 + f /home/.config/agentkit/state.tsv 12: hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd handoff-hook","timeout":5}]}
 + f /home/.config/agentkit/state.tsv 13: hook	Stop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --hook","timeout":10}]}
 + f /home/.config/agentkit/state.tsv 14: hook	PostToolUse	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
-+ f /home/.config/agentkit/state.tsv 15: hook	PostToolUseFailure	{"matcher":"WebFetch|Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
++ f /home/.config/agentkit/state.tsv 15: hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
 + f /home/.config/agentkit/state.tsv 16: hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
 + f /home/.config/agentkit/state.tsv 17: hook	SubagentStop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd subagent-hook","timeout":10}]}
 + f /home/.config/agentkit/state.tsv 18: hook	StopFailure	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd claude-token hit --hook","timeout":10}]}
@@ -742,7 +742,7 @@ kit: Codex 不會展開 env 裡的 ${…}：gerrit 的 GERRIT_CONFIG 照字面�
 + f /home/.omp/agent/mcp.json 16: 
 
 
-@@gold same: codex, omp: sync 30677
+@@gold same: codex, omp: sync 30701
 rc 0
 -- out
 
@@ -757,7 +757,7 @@ rc 0
 - f /home/.config/agentkit/state.tsv 13: hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd handoff-hook","timeout":5}]}
 - f /home/.config/agentkit/state.tsv 14: hook	Stop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --hook","timeout":10}]}
 - f /home/.config/agentkit/state.tsv 15: hook	PostToolUse	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
-- f /home/.config/agentkit/state.tsv 16: hook	PostToolUseFailure	{"matcher":"WebFetch|Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
+- f /home/.config/agentkit/state.tsv 16: hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
 - f /home/.config/agentkit/state.tsv 17: hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
 - f /home/.config/agentkit/state.tsv 18: hook	SubagentStop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd subagent-hook","timeout":10}]}
 - f /home/.config/agentkit/state.tsv 19: hook	StopFailure	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd claude-token hit --hook","timeout":10}]}
@@ -856,7 +856,7 @@ rc 0
 = f /home/.claude/settings.json 56:     ],
 = f /home/.claude/settings.json 57:     "PostToolUseFailure": [
 = f /home/.claude/settings.json 58:       {
-= f /home/.claude/settings.json 59:         "matcher": "WebFetch|Bash",
+= f /home/.claude/settings.json 59:         "matcher": "WebFetch|Bash|mcp__.*",
 = f /home/.claude/settings.json 60:         "hooks": [
 = f /home/.claude/settings.json 61:           {
 = f /home/.claude/settings.json 62:             "type": "command",
@@ -1049,7 +1049,7 @@ rc 0
 + f /home/.config/agentkit/state.tsv 12: hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd handoff-hook","timeout":5}]}
 + f /home/.config/agentkit/state.tsv 13: hook	Stop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --hook","timeout":10}]}
 + f /home/.config/agentkit/state.tsv 14: hook	PostToolUse	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
-+ f /home/.config/agentkit/state.tsv 15: hook	PostToolUseFailure	{"matcher":"WebFetch|Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
++ f /home/.config/agentkit/state.tsv 15: hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
 + f /home/.config/agentkit/state.tsv 16: hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
 + f /home/.config/agentkit/state.tsv 17: hook	SubagentStop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd subagent-hook","timeout":10}]}
 + f /home/.config/agentkit/state.tsv 18: hook	StopFailure	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd claude-token hit --hook","timeout":10}]}
@@ -1180,7 +1180,7 @@ rc 0
 = f /fproj/CLAUDE.md 2: 
 
 
-@@gold same: init 13074
+@@gold same: init 13090
 rc 0
 -- out
 kit：設定好 2 個來源
@@ -1266,7 +1266,7 @@ kit：完成。打  kit list  看有哪些
 + f /home/.claude/settings.json 56:     ],
 + f /home/.claude/settings.json 57:     "PostToolUseFailure": [
 + f /home/.claude/settings.json 58:       {
-+ f /home/.claude/settings.json 59:         "matcher": "WebFetch|Bash",
++ f /home/.claude/settings.json 59:         "matcher": "WebFetch|Bash|mcp__.*",
 + f /home/.claude/settings.json 60:         "hooks": [
 + f /home/.claude/settings.json 61:           {
 + f /home/.claude/settings.json 62:             "type": "command",
@@ -1378,7 +1378,7 @@ kit：完成。打  kit list  看有哪些
 + f /home/.config/agentkit/state.tsv 5: hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd handoff-hook","timeout":5}]}
 + f /home/.config/agentkit/state.tsv 6: hook	Stop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --hook","timeout":10}]}
 + f /home/.config/agentkit/state.tsv 7: hook	PostToolUse	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
-+ f /home/.config/agentkit/state.tsv 8: hook	PostToolUseFailure	{"matcher":"WebFetch|Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
++ f /home/.config/agentkit/state.tsv 8: hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
 + f /home/.config/agentkit/state.tsv 9: hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
 + f /home/.config/agentkit/state.tsv 10: hook	SubagentStop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd subagent-hook","timeout":10}]}
 + f /home/.config/agentkit/state.tsv 11: hook	StopFailure	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd claude-token hit --hook","timeout":10}]}
@@ -1455,7 +1455,7 @@ kit: rule:security 是團隊必備，拿不掉
 -- after
 
 
-@@gold same: rm skill 5722
+@@gold same: rm skill 5738
 rc 0
 -- out
   removed skill gerrit-workflow ← @T@\x5Chome\x5C.claude\x5Cskills
@@ -1481,7 +1481,7 @@ rc 0
 - f /home/.config/agentkit/state.tsv 5: hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd handoff-hook","timeout":5}]}
 - f /home/.config/agentkit/state.tsv 6: hook	Stop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --hook","timeout":10}]}
 - f /home/.config/agentkit/state.tsv 7: hook	PostToolUse	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
-- f /home/.config/agentkit/state.tsv 8: hook	PostToolUseFailure	{"matcher":"WebFetch|Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
+- f /home/.config/agentkit/state.tsv 8: hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
 - f /home/.config/agentkit/state.tsv 9: hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
 - f /home/.config/agentkit/state.tsv 10: hook	SubagentStop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd subagent-hook","timeout":10}]}
 - f /home/.config/agentkit/state.tsv 11: hook	StopFailure	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd claude-token hit --hook","timeout":10}]}
@@ -1505,7 +1505,7 @@ rc 0
 + f /home/.config/agentkit/state.tsv 4: hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd handoff-hook","timeout":5}]}
 + f /home/.config/agentkit/state.tsv 5: hook	Stop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --hook","timeout":10}]}
 + f /home/.config/agentkit/state.tsv 6: hook	PostToolUse	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
-+ f /home/.config/agentkit/state.tsv 7: hook	PostToolUseFailure	{"matcher":"WebFetch|Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
++ f /home/.config/agentkit/state.tsv 7: hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
 + f /home/.config/agentkit/state.tsv 8: hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
 + f /home/.config/agentkit/state.tsv 9: hook	SubagentStop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd subagent-hook","timeout":10}]}
 + f /home/.config/agentkit/state.tsv 10: hook	StopFailure	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd claude-token hit --hook","timeout":10}]}
@@ -1522,7 +1522,7 @@ rc 0
 + f /home/.config/agentkit/state.tsv 21: 
 
 
-@@gold same: sync 13060
+@@gold same: sync 13076
 rc 0
 -- out
 
@@ -1606,7 +1606,7 @@ rc 0
 = f /home/.claude/settings.json 56:     ],
 = f /home/.claude/settings.json 57:     "PostToolUseFailure": [
 = f /home/.claude/settings.json 58:       {
-= f /home/.claude/settings.json 59:         "matcher": "WebFetch|Bash",
+= f /home/.claude/settings.json 59:         "matcher": "WebFetch|Bash|mcp__.*",
 = f /home/.claude/settings.json 60:         "hooks": [
 = f /home/.claude/settings.json 61:           {
 = f /home/.claude/settings.json 62:             "type": "command",
@@ -1718,7 +1718,7 @@ rc 0
 = f /home/.config/agentkit/state.tsv 5: hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd handoff-hook","timeout":5}]}
 = f /home/.config/agentkit/state.tsv 6: hook	Stop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --hook","timeout":10}]}
 = f /home/.config/agentkit/state.tsv 7: hook	PostToolUse	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
-= f /home/.config/agentkit/state.tsv 8: hook	PostToolUseFailure	{"matcher":"WebFetch|Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
+= f /home/.config/agentkit/state.tsv 8: hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
 = f /home/.config/agentkit/state.tsv 9: hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
 = f /home/.config/agentkit/state.tsv 10: hook	SubagentStop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd subagent-hook","timeout":10}]}
 = f /home/.config/agentkit/state.tsv 11: hook	StopFailure	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd claude-token hit --hook","timeout":10}]}
@@ -1754,7 +1754,7 @@ kit sync 會這樣改 skill（只看 skill；rule、MCP 等照常更新）：
 -- after
 
 
-@@gold same: sync --force: a hand edit backed up 6105
+@@gold same: sync --force: a hand edit backed up 6121
 rc 0
 -- out
   你改過的 skill gerrit-workflow 備份在 @T@\x5Chome\x5C.config\x5Cagentkit\x5Cbackups\x5Cskills\x5Cgerrit-workflow-<DAY>
@@ -1772,7 +1772,7 @@ rc 0
 - f /home/.config/agentkit/state.tsv 5: hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd handoff-hook","timeout":5}]}
 - f /home/.config/agentkit/state.tsv 6: hook	Stop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --hook","timeout":10}]}
 - f /home/.config/agentkit/state.tsv 7: hook	PostToolUse	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
-- f /home/.config/agentkit/state.tsv 8: hook	PostToolUseFailure	{"matcher":"WebFetch|Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
+- f /home/.config/agentkit/state.tsv 8: hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
 - f /home/.config/agentkit/state.tsv 9: hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
 - f /home/.config/agentkit/state.tsv 10: hook	SubagentStop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd subagent-hook","timeout":10}]}
 - f /home/.config/agentkit/state.tsv 11: hook	StopFailure	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd claude-token hit --hook","timeout":10}]}
@@ -1806,7 +1806,7 @@ rc 0
 + f /home/.config/agentkit/state.tsv 4: hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd handoff-hook","timeout":5}]}
 + f /home/.config/agentkit/state.tsv 5: hook	Stop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --hook","timeout":10}]}
 + f /home/.config/agentkit/state.tsv 6: hook	PostToolUse	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
-+ f /home/.config/agentkit/state.tsv 7: hook	PostToolUseFailure	{"matcher":"WebFetch|Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
++ f /home/.config/agentkit/state.tsv 7: hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
 + f /home/.config/agentkit/state.tsv 8: hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
 + f /home/.config/agentkit/state.tsv 9: hook	SubagentStop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd subagent-hook","timeout":10}]}
 + f /home/.config/agentkit/state.tsv 10: hook	StopFailure	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd claude-token hit --hook","timeout":10}]}

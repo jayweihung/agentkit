@@ -656,7 +656,7 @@ pub(crate) fn due_at(sh: &Sh, at: i64) {
     detached(&mut c);
 }
 /// C started on its own: it outlives this kit, its output nowhere
-fn detached(c: &mut std::process::Command) {
+pub(crate) fn detached(c: &mut std::process::Command) {
     c.stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
     c.env_remove("HC_SCOPE"); // (#589) herdr-core ends what an hc exec started when it ends
     #[cfg(unix)]

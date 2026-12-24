@@ -351,6 +351,46 @@ fn sh(t: &mut Ctx, x: &Tk) {
             && m0.rc == 0 && m0.text().is_empty() && m2.text().is_empty() && m3.text().is_empty(),
         &[&m0, &m1, &m2, &m3],
     );
+    // (#1150) a source it cannot reach: 3 times by one cell, then an action on miss_task='s card, once; the cell told so
+    let of = f.conf.join("office.conf");
+    let of0 = std::fs::read_to_string(&of).unwrap_or_default();
+    let bad = |tool: &str, e: &str| format!(r#"{{"hook_event_name":"PostToolUseFailure","agent_id":"a1b2","tool_name":"mcp__lib__{tool}","tool_input":{{}},"error":"{e}"}}"#);
+    let gone = bad("repo_source", "Error executing tool repo_source: not_found: 只有領了的單能讀來源");
+    let mid = |t: &mut Ctx, j: &str| {
+        t.env("HC_TERMINAL_ID", "t5");
+        let o = t.kit_in(j, &["task", "stopcheck", "--mid"]);
+        t.unenv("HC_TERMINAL_ID");
+        o
+    };
+    let q0 = mid(t, &gone); // (no miss_task=: nothing kept)
+    let none = !f.conf.join("source-miss.tsv").exists();
+    t.w(&of, format!("{of0}\nmiss_task={n}\nmiss_agent=far1/t5\n"));
+    let own = mid(t, &bad("save", "Error executing tool save: bad_args: 要帶 page"));
+    let (q1, q2, q3) = (mid(t, &gone), mid(t, &gone), mid(t, &gone));
+    let told = || file_lines(&f.conf.join("source-miss.tsv")).iter().any(|l| l.contains("\t\t\tlib__repo_source\t找不到"));
+    for _ in 0..100 {
+        if told() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    let q4 = mid(t, &gone);
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    let ls = file_lines(&f.conf.join(format!("notes/tasks/{n}.tsv")));
+    let acts: Vec<&String> = ls.iter().filter(|l| l.contains("拿不到來源：lib__repo_source（找不到）")).collect();
+    t.check(
+        "a source not reached: nothing without miss_task=, nothing for the agent's own mistake; the 3rd time in half an hour an action on that card, one only, and the cell told it is reported (#1150)",
+        none && q0.text().is_empty() && own.text().is_empty() && q1.text().is_empty() && q2.text().is_empty() && q3.has("已經報給負責修的人") && q4.text().is_empty()
+            && told() && acts.len() == 1 && acts[0].contains("半小時內試了 3 次") && acts[0].contains("far1/t5"),
+        &[&q0, &own, &q1, &q2, &q3, &q4],
+    );
+    // the role has the same tool by another server: told its name, not reported
+    t.env("KIT_ONLY", "mcp__lib-read__page,mcp__lib__save");
+    let w1 = t.kit_in(r#"{"tool_name":"mcp__lib__page"}"#, &["mcp-only-hook", "mcp__lib__save"]);
+    t.unenv("KIT_ONLY");
+    t.check("mcp-only-hook: a tool the role has by another server: denied, told its name there (#1150)", w1.has("deny") && w1.has("名字是 mcp__lib-read__page：改叫它"), &[&w1]);
+    t.w(&of, &of0);
+    tk(t, &["act", &n, "6", "drop", "--why", "測完"]);
     tk(t, &["act", &n, "4", "drop", "--why", "測完"]);
     t.check(
         "far task stopcheck: an action whose wait came is there, first, 先做 (#453)",

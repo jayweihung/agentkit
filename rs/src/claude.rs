@@ -245,8 +245,8 @@ fn run() -> R<()> {
         (b"UserPromptSubmit", hook_json(&lib, b"handoff-hook", b"5")),
         (b"Stop", hook_json(&lib, b"task stopcheck --hook", b"10")),
         (b"PostToolUse", hook_json(&lib, b"task stopcheck --mid", b"10")), // (#454: what came in a long turn)
-        // (#831) a page a site kept back, when the tool itself failed (curl -f, no answer in time)
-        (b"PostToolUseFailure", cat(&[b"{\"matcher\":\"WebFetch|Bash\",", &hook_json(&lib, b"task stopcheck --mid", b"10")[1..]])),
+        // (#831) a page a site kept back, when the tool itself failed (curl -f, no answer in time); (#1150) a source an MCP tool did not reach
+        (b"PostToolUseFailure", cat(&[b"{\"matcher\":\"WebFetch|Bash|mcp__.*\",", &hook_json(&lib, b"task stopcheck --mid", b"10")[1..]])),
         (b"PreToolUse", cat(&[b"{\"matcher\":\"Bash\",", &hook_json(&lib, b"task sendcheck --hook", b"10")[1..]])),
         (b"SubagentStop", hook_json(&lib, b"subagent-hook", b"10")),
         (b"StopFailure", hook_json(&lib, b"claude-token hit --hook", b"10")), // (#601: at the usage limit, the switch at once)
