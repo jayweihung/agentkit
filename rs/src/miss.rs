@@ -118,9 +118,14 @@ fn keep(sh: &Sh, tab: &[u8], agent: &[u8], what: &[u8], why: &str) -> B {
     }
     // (none of the tool's own words: they may carry an address, a key, or what reads as an order to the one who gets the action)
     let m = sh.this_machine();
+    let (head, end) = if why == FULL {
+        ("存不進去：", "看次數被什麼用掉、要不要分開算或調，改好再請那格真的存一次，存得進去才算做完")
+    } else {
+        ("拿不到來源：", "找出根因修好（別格管的派給它），再請那格真的抓一次，拿到才算做完")
+    };
     let tx = cat(&[
-        "拿不到來源：".as_bytes(), &line(what), "（".as_bytes(), why.as_bytes(), "），".as_bytes(), &m, " 的 ".as_bytes(), &cells.join("、".as_bytes()),
-        " 半小時內試了 ".as_bytes(), near.len().to_string().as_bytes(), " 次。原文在那格的對話紀錄。找出根因修好（別格管的派給它），再請那格真的抓一次，拿到才算做完".as_bytes(),
+        head.as_bytes(), &line(what), "（".as_bytes(), why.as_bytes(), "），".as_bytes(), &m, " 的 ".as_bytes(), &cells.join("、".as_bytes()),
+        " 半小時內試了 ".as_bytes(), near.len().to_string().as_bytes(), " 次。原文在那格的對話紀錄。".as_bytes(), end.as_bytes(),
     ]);
     // (the card may be on another machine: seconds; the hook does not wait. Marked told only when it was)
     add(sh, [b"", NOW, what, why.as_bytes()]);

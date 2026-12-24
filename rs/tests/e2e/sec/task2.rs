@@ -384,6 +384,22 @@ fn sh(t: &mut Ctx, x: &Tk) {
             && told() && acts.len() == 1 && acts[0].contains("半小時內試了 3 次") && !acts[0].contains("只有領了的單") && !acts[0].contains("abc123") && acts[0].contains("far1/t5"),
         &[&q0, &own, &q1, &q2, &q3, &q4],
     );
+    // the day's writes used up: the server's, whichever tool; said as that, not as a source not reached
+    let full = "Error POSTing to endpoint: {\\\"error\\\":\\\"write_quota: abc123\\\"}";
+    let (u1, u2, u3) = (mid(t, &bad("save", full)), mid(t, &bad("enqueue", full)), mid(t, &bad("save", full)));
+    let find = || file_lines(&f.conf.join(format!("notes/tasks/{n}.tsv"))).into_iter().filter(|l| l.contains("存不進去：lib（今天的次數用完了）")).collect::<Vec<String>>();
+    for _ in 0..100 {
+        if !find().is_empty() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    let acts = find();
+    t.check(
+        "the day's writes used up: 3 times, by two tools of a server, is one action, none of the error's words in it; the cell told to keep what it has (#1150)",
+        u1.text().is_empty() && u2.text().is_empty() && u3.has("要存的先放自己的資料夾") && acts.len() == 1 && acts[0].contains("真的存一次") && !acts[0].contains("abc123"),
+        &[&u1, &u2, &u3],
+    );
     // the role has the same tool by another server: told its name, not reported
     t.env("KIT_ONLY", "mcp__lib-read__page,mcp__lib__save");
     let w1 = t.kit_in(r#"{"tool_name":"mcp__lib__page"}"#, &["mcp-only-hook", "mcp__lib__save"]);
