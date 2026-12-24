@@ -132,6 +132,8 @@ pub fn run(t: &mut Ctx) {
             refused += &format!("refused {wt}\n");
         }
     }
+    // (#693) a day alone: 09:00 that day
+    let od = t.kit(&["task", "act", "2", "x", "--wait", &format!("time:{y}-12-31")]);
     let o1 = t.kit(&["task", "act", "2", "x", "--wait", &format!("time:{y}-02-30 10:00")]);
     let o2 = t.kit(&["task", "act", "2", "x", "--wait", "time:13/1 10:00"]);
     let o3 = t.kit(&["task", "act", "2", "x", "--wait", "time:後天 10:00"]);
@@ -144,14 +146,16 @@ pub fn run(t: &mut Ctx) {
     }
     let e1: i64 = e1.text().trim().parse().unwrap_or(0);
     t.check(
-        "task act --wait time: YYYY-MM-DD HH:MM, M/D H:MM, 明天 HH:MM, 今天 HH:MM kept as Unix seconds here; 2/30, 13/1, 後天: refused",
+        "task act --wait time: YYYY-MM-DD HH:MM, M/D H:MM, 明天 HH:MM, 今天 HH:MM, a day alone (09:00) kept as Unix seconds here; 2/30, 13/1, 後天: refused",
         refused.is_empty()
-            && ks.len() >= 4
+            && ks.len() >= 5
             && ks[0] == e1
             && ks[1] - e1 == -6 * 3600 - 25 * 60
             && ks[2] > n0
             && ks[2] <= n0 + 2 * 86400
             && (ks[2] - ks[3]) % 60 == 0
+            && od.rc == 0
+            && ks[4] == e1 - 6 * 3600 - 30 * 60
             && o1.rc != 0
             && o2.rc != 0
             && o3.rc != 0
@@ -166,7 +170,7 @@ pub fn run(t: &mut Ctx) {
         o1.lines().any(|l| l.starts_with("行動 #1：") && l.ends_with("等 time:12/31 15:30）"))
             && o1.lines().any(|l| l.starts_with("行動 #2：") && l.ends_with("等 time:12/31 09:05）"))
             && !secs
-            && o2.text() == "任務 #2 記下行動 #5：再等（等 time:12/31 08:00，到了就叫醒）",
+            && o2.text() == "任務 #2 記下行動 #6：再等（等 time:12/31 08:00，到了就叫醒）",
         &[&o1, &o2],
     );
     // (#492) a bare HH:MM 15 hours away (12/19: a GitHub log's UTC 20:19 read as Taipei's, an urgent card waiting 15 hours): said;

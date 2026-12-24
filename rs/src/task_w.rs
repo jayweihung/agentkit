@@ -66,9 +66,11 @@ const TASK_MAX: usize = 1500;
 const SHOT_MAX: u64 = 5242880;
 /// (#371) a --page kept on the cards' machine (<N>.pages) up to this; a bigger one: only its path, as before
 const PAGE_MAX: u64 = 2097152;
+/// --wait time:12/26, a day with no hour
+const DAY_AT: &[u8] = b"09:00";
 /// (#371) the kinds of --page a copy of is kept on the card (by the name's end, any case)
 const PAGE_KINDS: [&[u8]; 11] = [b".html", b".htm", b".md", b".txt", b".pdf", b".svg", b".png", b".jpg", b".jpeg", b".gif", b".webp"];
-const PROOF_HOW: &str = "要附查得到的證據：commit（repo@sha 也行）、#號碼（PR、CI 那一輪，owner/repo#PR 也行）、網址、或檔案路徑（截圖、CI 日誌；別台的寫 機器:/路徑），例如 --proof \"跑了 X，看到 Y：abc1234 CI 綠\"";
+const PROOF_HOW: &str = "要附查得到的證據：commit（repo@sha 也行）、#號碼（PR、CI 那一輪，owner/repo#PR 也行）、網址、草稿編號（草稿 1680）、或檔案路徑（截圖、CI 日誌；別台的寫 機器:/路徑），例如 --proof \"跑了 X，看到 Y：abc1234 CI 綠\"";
 const DROP_HOW: &str = "寫為什麼不做、別人看得懂能判斷的，例如 --why \"跟 #3 重複，那邊做了\" 或 --why \"需求取消：站長 12/9 在 #herdr 說不要了\"";
 
 /// kit task's usage for what was typed (#377: the whole 1,600 bytes on one line hid the part asked for): that subcommand's
@@ -2824,7 +2826,12 @@ impl<'a> Run<'a> {
             if self.hc_here() && self.sh.tell_tier(self.tier, &self.wtab, msg, Some(key), Some("21600")) {
                 self.wok = true;
             } else {
-                self.warn(bb!("沒送到 ", self.wtab, "（已經記在任務 #", self.tn, " 了）"));
+                // (#693: read as lost, 240 times in 14 days: a root cell takes no messages, its timer looks at the cards each minute)
+                self.warn(if self.sh.root_cell(&self.wtab) {
+                    bb!(self.wtab, " 不收訊息：記在任務 #", self.tn, " 了", if j.is_some() { "，約一分鐘內它會看到這項" } else { "" })
+                } else {
+                    bb!("沒送到 ", self.wtab, "（已經記在任務 #", self.tn, " 了）")
+                });
                 self.to_boss(&self.wtab.clone(), msg, key)?;
             }
         }
@@ -2876,10 +2883,19 @@ impl<'a> Run<'a> {
         }
         Ok(())
     }
+    /// 「（送給 T）」 or 「（沒送到）」 after what was told; a root cell takes no messages (#693)
+    fn went(&self, t: &[u8], ok: bool) -> B {
+        match ok {
+            true => bb!("（送給 ", t, "）"),
+            _ if self.sh.root_cell(t) => bb!("（", t, " 不收訊息，記在卡上了）"),
+            _ => "（沒送到）".into(),
+        }
+    }
     /// (#297 action 111) TAB is there and hc did not take TX (a root cell): an action for it here, as its stopcheck and timer
-    /// read the card; one of it open here already: that is enough
+    /// read the card; one such open here already: that is enough. (#693) Its own work here is not: nothing would tell it there are
+    /// words (「先不要跑」 to a root cell at work on that card)
     fn owed(&mut self, t: &[u8], tx: &[u8]) {
-        if self.task_open().iter().any(|x| cell_same(&x.1, t)) {
+        if self.task_open().iter().any(|x| cell_same(&x.1, t) && (x.3.starts_with("回 ".as_bytes()) || x.3.starts_with("要 root：看卡上的話".as_bytes()))) {
             return;
         }
         // (root_or_die: an action for root says so)
@@ -3554,6 +3570,13 @@ impl<'a> Run<'a> {
             return true;
         }
         for i in 0..pf.len() {
+            // (草稿|存稿|draft)[ #:]*[0-9]{3,6}: a draft in the wiki's queue, read there by its number (#693: 170 such in 14 days)
+            if let Some(w) = ["草稿", "存稿", "draft"].iter().find(|w| pf[i..].starts_with(w.as_bytes())) {
+                let j = i + w.len() + pf[i + w.len()..].iter().take_while(|c| b" #:".contains(c)).count();
+                if (3..=6).contains(&dg(pf, j)) {
+                    return true;
+                }
+            }
             // [Rr]un[ #:]*[0-9]{8,}
             if pf[i..].starts_with(b"run") || pf[i..].starts_with(b"Run") {
                 let j = i + 3 + pf[i + 3..].iter().take_while(|c| b" #:".contains(c)).count();
@@ -3897,7 +3920,7 @@ impl<'a> Run<'a> {
                     sent.push(t);
                 } else {
                     fail = true;
-                    self.warn(bb!("沒送到 ", t, "（話已經記在任務 #", self.tn, " 了）"));
+                    self.warn(bb!(if self.sh.root_cell(&t) { bb!(t, " 不收訊息") } else { bb!("沒送到 ", t) }, "（話已經記在任務 #", self.tn, " 了）"));
                     if !uq {
                         self.to_boss(&t, &bb!(self.tag(&ch), " ", x), &key)?;
                         if !to.is_empty() && kind == b"reply" && !as_bash() && self.hc_here() && !self.sh.tab_gone(&t) {
@@ -4736,7 +4759,7 @@ impl<'a> Run<'a> {
             if self.json {
                 self.out_json(bb!("{\"id\": ", self.tn, ", \"k\": ", n(k), ", \"agent\": ", json_s(&to), ", \"sent\": ", if self.wok { "true" } else { "false" }, "}"));
             } else {
-                self.say(bb!("任務 #", self.tn, " 的行動 #", n(k), " 改給 ", to, "：", tx, if self.wok { bb!("（送給 ", self.wtab, "）") } else { "（沒送到）".into() }));
+                self.say(bb!("任務 #", self.tn, " 的行動 #", n(k), " 改給 ", to, "：", tx, self.went(&self.wtab, self.wok)));
             }
         } else if !self.ntx.is_empty() {
             if !(np == 2 && !dd && p2d && self.wt.is_empty() && self.to.is_empty() && self.aft.is_empty()) {
@@ -5084,7 +5107,7 @@ impl<'a> Run<'a> {
         if !as_bash() && !to.is_empty() && !self.told && self.wt.is_empty() && !cell_same(&to, &self.htab) && to != self.hagent && k.iter().all(|v| self.act_done(*v)) {
             let ch = self.chan();
             self.wake1(&to, b"", b"", &bb!(self.tag(&ch), " 行動 #", n(nk + 1), " 派給你了：", tx, far), &bb!("task:", self.tn, ":act:", n(nk + 1)))?;
-            tell = if self.wok { bb!("（送給 ", self.wtab, "）") } else { "（沒送到）".into() };
+            tell = self.went(&self.wtab, self.wok);
         }
         if self.json {
             self.out_json(bb!("{\"id\": ", self.tn, ", \"k\": ", n(nk + 1), "}"));
@@ -5255,18 +5278,13 @@ impl<'a> Run<'a> {
                 let x = if ag.is_empty() { t.clone() } else { ag.clone() };
                 self.wake1(&ag, &t, &bb!("告訴 ", x, "：行動 #", n(k), " 收掉了"), &bb!("[#", self.tn, "] ", who, " 把行動 #", n(k), " 收掉不做：", tx, "。原因：", self.wy, "。不同意就在卡上說（kit task say ", self.tn, " …），要做就再開一項"), &bb!("task:", self.tn, ":drop:", n(k)))?;
                 if !self.json {
-                    self.say(bb!("  告訴 ", x, if self.wok { bb!("（送給 ", self.wtab, "）") } else { "（沒送到）".into() }));
+                    self.say(bb!("  告訴 ", x, self.went(&self.wtab, self.wok)));
                 }
             }
         } else if let Some(cl) = cl {
             let now = self.sh.now();
-            if now - cl < 300 {
-                if !self.json {
-                    self.warn(bb!("行動 #", n(k), " 是 ", cw, " 寫的，它 ", n((self.sh.now() - cl) / 60), " 分鐘內才動過這張卡：已經告訴它，不對就再開一項"));
-                }
-                if self.hc_here() {
-                    self.sh.tell_tier("digest", &cw, &bb!("[#", self.tn, "] ", who, " 把你寫的行動 #", n(k), " 標成做完了：", tx, "（不對就說一聲、再開一項）"), Some(&bb!("task:", self.tn, ":closed:", n(k))), None);
-                }
+            if now - cl < 300 && self.hc_here() {
+                self.sh.tell_tier("digest", &cw, &bb!("[#", self.tn, "] ", who, " 把你寫的行動 #", n(k), " 標成做完了：", tx, "（不對就說一聲、再開一項）"), Some(&bb!("task:", self.tn, ":closed:", n(k))), None);
             }
         }
         let (ch, woke) = self.card().wake(&n(k)).unwrap_or_default();
@@ -5304,7 +5322,7 @@ impl<'a> Run<'a> {
             a.extend_from_slice(&bb!("{\"k\": ", n(j), ", \"agent\": ", json_or_null(&ag), ", \"tab\": ", json_or_null(&t), ", \"sent\": ", if ok { "true" } else { "false" }, "}"));
             if !self.json {
                 let who = if !ag.is_empty() { ag.clone() } else if !t.is_empty() { t.clone() } else { "你".into() };
-                self.say(bb!("  輪到行動 #", n(j), "（", who, "）：", x, if got.is_empty() { B::new() } else { bb!("（", &got["；".len()..], "）") }, if ok { bb!("（送給 ", t, "）") } else { "（沒送到）".into() }));
+                self.say(bb!("  輪到行動 #", n(j), "（", who, "）：", x, if got.is_empty() { B::new() } else { bb!("（", &got["；".len()..], "）") }, self.went(&t, ok)));
             }
         }
         if self.open_count() == 0 {
@@ -5321,7 +5339,7 @@ impl<'a> Run<'a> {
                 let x = if ag.is_empty() { t.clone() } else { ag.clone() };
                 self.wake1(&ag, &t, &bb!("行動都做完了，告訴接卡的 ", x, " 收卡"), &bb!(tag, " 行動都做完了（最後一項 #", n(k), "：", tx, "）：照卡上的驗證驗過就 kit task done ", self.tn, " \"下次怎麼改\" --proof \"…\"，還有事就加下一項"), &bb!("task:", self.tn, ":alldone"))?;
                 if !self.json {
-                    self.say(bb!("  行動都做完了：告訴接卡的 ", x, if self.wok { bb!("（送給 ", self.wtab, "）") } else { "（沒送到）".into() }));
+                    self.say(bb!("  行動都做完了：告訴接卡的 ", x, self.went(&self.wtab, self.wok)));
                 }
             }
         }
@@ -6204,7 +6222,7 @@ impl<'a> Run<'a> {
     /// wait_key KIND KEY : wkey, the key as kept
     fn wait_key(&mut self, key: &[u8]) -> R<()> {
         let kind = self.wkind.clone();
-        let bad = || die::<()>("usage", bb!("不對的鍵：", kind, ":", key, "（ci、scratch：7 到 40 位的 sha；review：完整的 sha，commit 40 位或檔案的整串 sha256 64 位（kit event 還收舊的短等待用的前綴）；ci 還沒推：next@<repo>（英文字母、數字、. _ -）；ci 等 GitHub PR 的 checks：pr/<owner>/<repo>/<號碼>@<sha>（這個資料夾的 repo 可寫 pr/<號碼>@<sha>）；pr、deploy：PR 號碼；ask：kit pending 的名字、agent、格子或 <機器>/<格>；on：小寫英文字母、數字、-，最多 40 個字；act：<卡>#<行動>（同一張卡 #<行動>）；time：HH:MM、明天 HH:MM、12/10 15:30、2026-12-10 15:30 或 Unix 秒）"));
+        let bad = || die::<()>("usage", bb!("不對的鍵：", kind, ":", key, "（ci、scratch：7 到 40 位的 sha；review：完整的 sha，commit 40 位或檔案的整串 sha256 64 位（kit event 還收舊的短等待用的前綴）；ci 還沒推：next@<repo>（英文字母、數字、. _ -）；ci 等 GitHub PR 的 checks：pr/<owner>/<repo>/<號碼>@<sha>（這個資料夾的 repo 可寫 pr/<號碼>@<sha>）；pr、deploy：PR 號碼；ask：kit pending 的名字、agent、格子或 <機器>/<格>；on：小寫英文字母、數字、-，最多 40 個字；act：<卡>#<行動>（同一張卡 #<行動>）；time：HH:MM、明天 HH:MM、12/10 15:30、2026-12-10 15:30（只寫日期是那天 09:00）或 Unix 秒）"));
         self.wkey = key.to_vec();
         match kind.as_slice() {
             b"ci" if key.starts_with(b"next@") => {
@@ -6245,8 +6263,8 @@ impl<'a> Run<'a> {
             }
             b"act" => {
                 // <card>#<action>, done or dropped; #<action>: this card (act_cmd adds it)
-                let Some(h) = key.iter().position(|&c| c == b'#') else { return bad() };
-                let (x, nn) = (&key[..h], &key[h + 1..]);
+                // (act:40: this card's too, #693)
+                let (x, nn) = key.iter().position(|&c| c == b'#').map_or((&key[..0], key), |h| (&key[..h], &key[h + 1..]));
                 if x.iter().chain(nn).any(|c| !c.is_ascii_digit()) || nn.is_empty() || x.len() > 9 || nn.len() > 9 || n10(nn) < 1 || (!x.is_empty() && n10(x) < 1) {
                     return bad();
                 }
@@ -6300,7 +6318,7 @@ impl<'a> Run<'a> {
         }
         Ok(())
     }
-    /// re3 YYYY[-/]M[-/]D[ T]+H:MM, re4 M/D +H:MM (year -1: none given, near_year)
+    /// re3 YYYY[-/]M[-/]D[ T]+H:MM, re4 M/D +H:MM (year -1: none given, near_year); a day alone: DAY_AT
     fn ymd(x: &[u8]) -> Option<(i64, i64, i64, i64, i64)> {
         let s = s(x);
         let num = |t: &str, a: usize, b: usize| t.len() >= a && t.len() <= b && t.bytes().all(|c| c.is_ascii_digit());
@@ -6313,13 +6331,11 @@ impl<'a> Run<'a> {
                 if let Some(i) = r.find(['-', '/']) {
                     let _ = sep;
                     let (mo, r) = (&r[..i], &r[i + 1..]);
-                    if let Some(j) = r.find([' ', 'T']) {
-                        let (da, r) = (&r[..j], &r[j..]);
-                        let r = r.trim_start_matches([' ', 'T']);
-                        if num(mo, 1, 2) && num(da, 1, 2) {
-                            if let Some((h, m)) = hhmm(r.as_bytes()) {
-                                return Some((n10(y.as_bytes()), n10(mo.as_bytes()), n10(da.as_bytes()), h, m));
-                            }
+                    let (da, r) = r.split_at(r.find([' ', 'T']).unwrap_or(r.len()));
+                    let r = r.trim_start_matches([' ', 'T']);
+                    if num(mo, 1, 2) && num(da, 1, 2) {
+                        if let Some((h, m)) = hhmm(if r.is_empty() { DAY_AT } else { r.as_bytes() }) {
+                            return Some((n10(y.as_bytes()), n10(mo.as_bytes()), n10(da.as_bytes()), h, m));
                         }
                     }
                 }
@@ -6328,10 +6344,10 @@ impl<'a> Run<'a> {
         // re4
         let i = s.find('/')?;
         let (mo, r) = (&s[..i], &s[i + 1..]);
-        let j = r.find(' ')?;
-        let (da, r) = (&r[..j], r[j..].trim_start_matches(' '));
+        let (da, r) = r.split_at(r.find(' ').unwrap_or(r.len()));
+        let r = r.trim_start_matches(' ');
         if num(mo, 1, 2) && num(da, 1, 2) {
-            let (h, m) = hhmm(r.as_bytes())?;
+            let (h, m) = hhmm(if r.is_empty() { DAY_AT } else { r.as_bytes() })?;
             return Some((-1, n10(mo.as_bytes()), n10(da.as_bytes()), h, m));
         }
         None
@@ -6654,6 +6670,9 @@ mod t {
         assert_eq!(hhmm(b"24:00"), None);
         assert_eq!(Run::ymd(b"2026-12-10 15:30"), Some((2026, 12, 10, 15, 30)));
         assert_eq!(Run::ymd(b"12/10 15:30"), Some((-1, 12, 10, 15, 30)));
+        // (#693) a day alone: 09:00; words after it, half a day: none
+        assert_eq!([&b"12/26"[..], b"2026-12-26", b"2026/1/5"].map(Run::ymd), [Some((-1, 12, 26, 9, 0)), Some((2026, 12, 26, 9, 0)), Some((2026, 1, 5, 9, 0))]);
+        assert_eq!([&b"12/26 x"[..], b"12/", b"2026-12", b"2026-12-", b"12/26 9"].map(Run::ymd), [None; 5]);
         assert_eq!([near_year(2026, 12, 1), near_year(2026, 12, 12), near_year(2026, 12, 11), near_year(2026, 7, 1), near_year(2026, 6, 1)], [2027, 2026, 2026, 2027, 2026]);
         assert_eq!(str_of(b"path", br#"{"ok": true, "path" : "/a/b"}"#), b"/a/b".to_vec());
         assert_eq!(shot_base(b"/x/.a b.png"), b"a_b.png".to_vec());

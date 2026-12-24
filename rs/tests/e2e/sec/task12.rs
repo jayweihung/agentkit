@@ -38,7 +38,7 @@ pub fn run(t: &mut Ctx) {
     t.env("HOME", &oh);
     t.env("KIT_TAB", "t1");
     t.kit(&["task", "new", "證據"]);
-    for i in 1..=9 {
+    for i in 1..=12 {
         t.kit(&["task", "act", "1", &format!("第 {i} 件")]);
     }
     let mut pv = String::new();
@@ -47,10 +47,14 @@ pub fn run(t: &mut Ctx) {
         pv += &format!("{} ", grep_c(t.kit(&["task", "act", "1", &(i + 1).to_string(), "done", "--proof", pf]).text(), "只寫一句話不算驗證"));
     }
     pv += &grep_c(t.kit(&["task", "act", "1", "9", "done", "--proof", "截了圖看過", "--shot", "a.png"]).text(), "只寫一句話不算驗證").to_string();
+    // (#693) a draft's number after 草稿／存稿／draft; no number, another word's (a 單 is an order): words
+    for (k, pf) in [("10", "草稿 1680 退回：第 3 段沒出處"), ("11", "單 1919 看過了"), ("12", "草稿看過了，沒問題")] {
+        pv += &format!(" {}", grep_c(t.kit(&["task", "act", "1", k, "done", "--proof", pf]).text(), "只寫一句話不算驗證"));
+    }
     back(t, &x);
     t.check(
-        "--proof: an answered question's id, a GitHub run id, <machine>:<path>, a version and 出版/released, a page's file name, --shot are evidence; a version alone, an unanswered id, words: refused (#79 action 29)",
-        pv == "0 0 0 0 0 0 1 1 0",
+        "--proof: an answered question's id, a draft's number, a GitHub run id, <machine>:<path>, a version and 出版/released, a page's file name, --shot are evidence; a version alone, an unanswered id, words: refused (#79 action 29)",
+        pv == "0 0 0 0 0 0 1 1 0 0 1 1",
         &[&pv],
     );
 

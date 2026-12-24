@@ -773,8 +773,8 @@ fn sh(t: &mut Ctx, x: &Tk) {
     let oe = kt(t, "t61", &["task", "act", &pd, "2", "done", "--proof", "測過#1"]);
     let l = t.hc_log();
     t.check(
-        "act K done on an action another tab wrote and touched minutes ago: said here, that tab told over hc; on its own: nothing",
-        od.has("行動 #1 是 t61 寫的") && l.iter().any(|x| x.contains(&format!("t61 [#{pd}]"))) && l.iter().any(|x| x.contains("把你寫的行動 #1 標成做完了")) && !oe.has("寫的，它"),
+        "act K done on an action another tab wrote and touched minutes ago: that tab told over hc, not a word of it here (#693); on its own: nothing",
+        od.rc == 0 && !od.has("寫的，它") && l.iter().any(|x| x.contains(&format!("t61 [#{pd}]"))) && l.iter().any(|x| x.contains("把你寫的行動 #1 標成做完了")) && !oe.has("寫的，它"),
         &[&od, &oe, &l.join("\n")],
     );
     // kit 0.32.7: act N K --agent X gives action K to X: the card shows X, X is woken, stopcheck counts it for X not the old one

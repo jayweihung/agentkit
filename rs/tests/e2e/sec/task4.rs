@@ -1019,6 +1019,27 @@ pub fn run(t: &mut Ctx) {
         !w0.text().contains("改記成它的行動") && w1.text().contains("改記成它的行動 #5") && !w2.text().contains("改記成它的行動") && wc.text().contains("幫我看紀錄（home/t2") && n_kind(&x.card(&rn), "act") == 5,
         &[&w0, &w1, &w2, &wc],
     );
+    // (#693) at work on that card already (its own action there): an action with the words all the same, nothing else would tell
+    // it; a cell the approvers' list names server-root: 「不收訊息」, not 「沒送到」, given an action or told
+    let ro = new_id(t, &["它正在做的卡"]);
+    at_hc(t, "t8", &["task", "act", &ro, "裝這支", "--agent", "home/t2"]);
+    let _ = std::fs::write(&no, "");
+    let v1 = at_hc(t, "t8", &["task", "say", &ro, "先不要跑", "--to", "home/t2"]);
+    let (cf, rl) = (x.conf.join("office.conf"), x.conf.join("roles693"));
+    let was = t.read(&cf);
+    t.w(&rl, "home/t2 server-root herdr\n");
+    t.w(&cf, format!("{was}\napprovers={}\n", rl.display()));
+    let v2 = at_hc(t, "t8", &["task", "say", &ro, "再一句", "--to", "home/t2", "--kind", "fyi"]);
+    let v3 = at_hc(t, "t8", &["task", "act", &ro, "要 root：再裝一支", "--agent", "home/t2"]);
+    t.w(&cf, was);
+    let _ = std::fs::remove_file(&no);
+    t.check(
+        "say --to a cell hc does not take it for, at work on that card: still an action with the words; a root cell: 不收訊息, not 沒送到 (#693)",
+        v1.text().contains("改記成它的行動 #2") && v1.text().contains("沒送到 home/t2")
+            && v2.text().contains(&format!("home/t2 不收訊息（話已經記在任務 #{ro} 了）")) && !v2.text().contains("沒送到")
+            && v3.text().contains(&format!("home/t2 不收訊息：記在任務 #{ro} 了，約一分鐘內它會看到這項")) && !v3.text().contains("沒送到"),
+        &[&v1, &v2, &v3],
+    );
     // (#377 action 46) a notice is kept, never sent: --to with it says so
     let nt = at_hc(t, "t8", &["task", "say", &rn, "只是記一下", "--to", "dev", "--kind", "notice"]);
     let nj = at_hc(t, "t8", &["task", "say", &rn, "只是記一下二", "--to", "dev", "--kind", "notice", "--json"]);
