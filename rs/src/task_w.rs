@@ -3903,7 +3903,8 @@ impl<'a> Run<'a> {
             }
         }
         let mut aa: Option<(B, i64)> = None;
-        if matches!(kx, b"reply" | b"fyi") {
+        // (#1127) not one a cell reading pages wrote (mcp-task's reply): its send refuses reviewers and root, its words asked them here
+        if matches!(kx, b"reply" | b"fyi") && !tx.starts_with(crate::mcp_task::MARK.as_bytes()) {
             aa = self.say_act(&tx, &sent);
         }
         if self.json {

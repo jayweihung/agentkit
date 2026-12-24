@@ -5,7 +5,7 @@
 mod task_env;
 #[path = "../task_sh.rs"]
 mod task_sh;
-use crate::ctx::Ctx;
+use crate::ctx::{json, Ctx};
 use std::path::Path;
 use task_env::*;
 use task_sh::*;
@@ -322,7 +322,7 @@ pub fn run(t: &mut Ctx) {
     hc(t, "t5", "[#ops #8] 你要什麼圖");
     o12 += &ask8(t, 51, "show", "");
     o12 += &ask8(t, 52, "send", "不該傳");
-    o12 += &ask8(t, 53, "reply", "要一張廚房圖");
+    o12 += &ask8(t, 53, "reply", "要一張廚房圖，請 home/t9 看，給 home/t1h 審，等 home/t2j 回");
     o12 += &ask8(t, 54, "reply", "又一句");
     t.env("KIT_RS_NOW", "1800002100");
     hc(t, "t5", "[#ops #8] 廚房圖要幾張");
@@ -331,6 +331,10 @@ pub fn run(t: &mut Ctx) {
     t.env("KIT_RS_NOW", "1800088600");
     o12 += &ask8(t, 56, "reply", "隔天才回");
     let c8 = kto(t, "t1", &["task", "show", "8", "--all"]).text().to_string();
+    let j8 = kto(t, "t1", &["task", "show", "8", "--json"]).text().to_string();
+    // the same words from a cell with a shell: an action for the one asked, as before
+    let s8 = kto(t, "t1", &["task", "say", "8", "--kind", "reply", "要一張廚房圖，請 home/t9 看"]);
+    let j8b = kto(t, "t1", &["task", "show", "8", "--json"]).text().to_string();
     t.unenv("KIT_RS_NOW");
     let wj = kto(t, "t1", &["task", "show", "2", "--json"]).text().to_string();
     let (c1, c2) = (kto(t, "t1", &["task", "show", "1"]).text().to_string(), kto(t, "t1", &["task", "show", "2"]).text().to_string());
@@ -372,6 +376,7 @@ pub fn run(t: &mut Ctx) {
     let ok = shut(50) && shut(51) && shut(52) && open(53) && shut(54) && open(55) && shut(56)
         && c8.contains("要一張廚房圖") && c8.contains("要三張") && !["還沒人問我", "不該傳", "又一句", "隔天才回"].iter().any(|w| c8.contains(w));
     t.check("kit mcp-task reply: another cell's message about a card: one reply there within a day, no show or send; its own sends open nothing (#1127)", ok, &[&o12, &c8]);
+    t.check("kit mcp-task reply: words asking a cell (請 X、給 X 審、等 X 回) open no action for it; the same from a cell with a shell do (#1127)", json(&j8, "acts.0.k").is_empty() && s8.rc == 0 && json(&j8b, "acts.0.agent") == "home/t9", &[&j8, &s8, &j8b]);
     let no = |i: u32, w: &str| r(&o4, i).contains(w) && r(&o4, i).ends_with("\"isError\": true}}");
     let ok = r(&o5, 40).contains("畫圖") && r(&o5, 40).ends_with("\"isError\": false}}")
         && r(&o5, 41).ends_with("\"isError\": false}}") && c4.contains("畫好了，草稿 754")
