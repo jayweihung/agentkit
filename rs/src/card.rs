@@ -1912,7 +1912,24 @@ impl Card {
         // (#152 action 74, not KIT_RS_AS_BASH: the same words again within 30 minutes are a resend, counted once; who wrote them
         // most is who gets the action)
         let (mut rt, mut rw): (HashMap<B, f64>, HashMap<B, Vec<B>>) = Default::default();
+        // (#644) the actions a recurring rule opened (everyrun "R|K"): the same words each round because it is a mechanism already;
+        // what its owner writes on the card while the round is open is its report, the same words each time too
+        let er: HashMap<usize, (&[u8], f64, f64)> = self
+            .lines
+            .iter()
+            .filter(|l| l.k == b"everyrun")
+            .filter_map(|l| {
+                let k = std::str::from_utf8(&l.e).ok()?.split_once('|')?.1.parse::<usize>().ok()?;
+                let i = *self.ci.get(k.checked_sub(1)?)?;
+                let a = self.l(i);
+                Some((i, (&a.e[index(&a.e, b"|")..], a.tn(), self.dn.get(&(k as i64)).copied().unwrap_or(f64::INFINITY))))
+            })
+            .collect();
+        let report = |l: &Line| l.k != b"act" && er.values().any(|&(w, t0, t1)| !w.is_empty() && (l.a == w || l.b == w) && l.tn() >= t0 && l.tn() <= t1);
         for (ii, l) in self.lines.iter().enumerate() {
+            if er.contains_key(&(ii + 1)) || report(l) {
+                continue;
+            }
             if l.k == b"act" && starts(&l.x, "做成機制：".as_bytes()) {
                 hv.insert(l.x.clone());
                 continue;

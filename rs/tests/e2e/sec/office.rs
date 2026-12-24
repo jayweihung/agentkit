@@ -1664,6 +1664,23 @@ fn unix(t: &mut Ctx) {
         !r4.has("同一件事做了") && !t.read(&roc.join("notes/tasks/1.tsv")).contains("做成機制"),
         &[&r4],
     );
+    // (#644) a recurring rule opens the same action each round and its owner reports each: a mechanism already; the same by hand on another card still counts
+    let re = tt.join("repeat5");
+    let (rew, rec) = (re.join("w"), re.join("conf"));
+    mkd(&rew);
+    let (mut s1, mut s2) = (format!("{n}\tnew\t\t\t字幕\tkit\n{n}\ttake\tdev\tt7\t\t\n"), format!("{n}\tnew\t\t\t手動\tkit\n{n}\ttake\tdev\tt7\t\t\n"));
+    for (k, i) in [(1, 14400), (2, 7200), (3, 0)] {
+        s1 += &format!("{0}\tact\tdev\tt7\t定期翻譯字幕，存完記一行\t|t56k\n{0}\teveryrun\tdev\tt7\t\t1|{k}\n{0}\treply\tmedia\tt56k\t字幕翻譯存好了 id={k}\t\n{0}\tactdone\tmedia\tt56k\t\t{k}\n", n - i);
+        s2 += &format!("{0}\tact\tdev\tt7\t手動翻譯字幕，存完記一行\t|t56k\n{0}\treply\tmedia\tt56k\t字幕手動存好了 id={k}\t\n", n - i);
+    }
+    t.w(&rec.join("notes/tasks/1.tsv"), &s1);
+    t.w(&rec.join("notes/tasks/2.tsv"), &s2);
+    let r5 = ok(t, At { cwd: &rew, conf: &rec }, &["office", "patrol"]);
+    t.check(
+        "office patrol (#644): the same action opened 3 times by a recurring rule, reported each time: no 做成機制; both by hand 3 times: 做成機制",
+        !t.read(&rec.join("notes/tasks/1.tsv")).contains("做成機制") && t.read(&rec.join("notes/tasks/2.tsv")).contains("\tact\tdev\t") && t.read(&rec.join("notes/tasks/2.tsv")).contains("做成機制：手動翻譯字幕") && t.read(&rec.join("notes/tasks/2.tsv")).contains("做成機制：字幕手動存好了"),
+        &[&r5, &t.read(&rec.join("notes/tasks/1.tsv")), &t.read(&rec.join("notes/tasks/2.tsv"))],
+    );
     // patrol: 3 cards of one channel stuck 4 hours or more (not yours to decide): one card for the supervisor to find the root cause, once (jay 12/8)
     let rca = tt.join("rca");
     let (aw, ac) = (rca.join("w"), rca.join("conf"));
