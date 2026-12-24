@@ -59,6 +59,18 @@ fn hk(t: &mut Ctx, tab: &str, cmd: &str) -> String {
     t.unenv("HC_TERMINAL_ID");
     o.text().to_string()
 }
+/// the same in a Claude conversation SID, whatever tool TOOL (#1120's rule counts by it)
+fn ask(t: &mut Ctx, sid: &str, tool: &str, cmd: &str) -> String {
+    let j = format!("{{\"session_id\":\"{sid}\",\"tool_name\":\"{tool}\",\"tool_input\":{{\"command\":\"{}\"}}}}", cmd.replace('\\', "\\\\").replace('"', "\\\""));
+    raw(t, &j)
+}
+fn raw(t: &mut Ctx, j: &str) -> String {
+    t.env("HC_TERMINAL_ID", "t5");
+    let k = t.kit_rs().display().to_string();
+    let o = t.run("sh", &["-c", "printf '%s' \"$1\" | \"$0\" task sendcheck --hook 2>/dev/null; printf '%s' \"rc=$?\"", &k, j]);
+    t.unenv("HC_TERMINAL_ID");
+    o.text().to_string()
+}
 
 pub fn run(t: &mut Ctx) {
     if t.win() {
@@ -608,4 +620,31 @@ q-f2 true
     let n1 = t.kit_out(&["note", "--pid", "1", "--tab", "t5", "--json", "root 的格寫進度"]);
     back(&mut *t);
     t.check("note --pid of a process kill -0 is refused for (pid 1): written; --tab: its tab", n1.json("tab") == "t5" && n1.json("text") == "root 的格寫進度", &[&n1]);
+
+    // ---------- #1120: a way of writing that stops the cell at "Do you want to proceed?" ----------
+    let z = "for f in ${(f)L}; do wc -l $f; done";
+    let quiet = |x: &str| x == "rc=0";
+    let no = |x: &str| x.contains("\"permissionDecision\": \"deny\"") && x.contains("while IFS= read -r") && x.contains("就停下來，不要再換寫法") && x.ends_with("rc=0");
+    let r: Vec<String> = [z, z, z, "ls", z].iter().map(|c| ask(t, "s-1", "Bash", c)).collect();
+    let l = t.read(conf.join("asks.tsv"));
+    t.check(
+        "sendcheck: ${(f)x}: refused with the plain way to write it; twice in a row, the third let by (its question asked); another command in between: refused again; asks.tsv: when, the tab, the rule, never the command (#1120)",
+        no(&r[0]) && no(&r[1]) && quiet(&r[2]) && quiet(&r[3]) && no(&r[4]) && l.lines().count() == 3 && l.lines().all(|x| x.split('\t').skip(1).eq(["t5", "zsh"])),
+        &[&r.join("\n"), &l],
+    );
+    let mut said = Vec::new();
+    // what a person has to allow, whatever its writing; the other tool; a like shape in bash's own; what can't be read
+    for (tool, c) in [("Bash", "for f in ${(f)L}; do rm -f $f; done"), ("Bash", "chmod 600 ${(f)L}"), ("Bash", "cat ~/.ssh/${(f)L}"), ("Bash", "git push ${(f)L}"), ("PowerShell", z), ("PowerShell", "foreach ($f in $L) { gc ${f} }"), ("Bash", "echo ${x#*:} ${x:-${y}}")] {
+        said.push(ask(t, "s-2", tool, c));
+    }
+    for j in ["", "{", "[]", "{\"tool_name\":\"Bash\"}", "{\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"echo ${(f)L}\"}}", "{\"session_id\":\"../x\",\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"echo ${(f)L}\"}}"] {
+        said.push(raw(t, j));
+    }
+    // (it can't be counted: a file where its folder goes)
+    let _ = std::fs::remove_dir_all(conf.join("asks"));
+    t.w(conf.join("asks"), "");
+    said.push(ask(t, "s-3", "Bash", z));
+    let _ = std::fs::remove_file(conf.join("asks"));
+    t.check("sendcheck: nothing said of a delete, rights, a key, a push, PowerShell, bash's own ${…}, an input it can't read or count (#1120)", said.iter().all(|x| quiet(x)), &[&said.join("\n")]);
+    t.check("sendcheck: none of it ever allows (#1120)", !r.iter().chain(&said).any(|x| x.contains("allow") || x.contains("\"ask\"")), &[]);
 }

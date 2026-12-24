@@ -425,6 +425,52 @@ fn takes_work(cmd: &[u8]) -> Option<B> {
     o
 }
 
+/// zsh_only CMD (#1120): a ${…} only zsh knows: its flags (${(f)x}) or one in another (${${x#a}%b}). Claude Code's own check
+/// can't tell what the shell makes of it and stops the cell at "Do you want to proceed?" (13 of the 20 stops 12/20-24). Only what
+/// stopped them is here: a new shape is added once it is seen to stop one
+fn zsh_only(cmd: &[u8]) -> bool {
+    cmd_walk(cmd, &mut |w| matches!(w, Walk::Exp(r) if r.starts_with(b"${(") || r.starts_with(b"${${")))
+}
+/// needs_yes CMD (#1120, security's rule): it may do what a person has to allow (delete, change rights or settings, stop a
+/// program, reach a key, send out), or is not sure not to: its question is left to be asked. A word anywhere, in quotes too
+fn needs_yes(cmd: &[u8]) -> bool {
+    const DO: [&str; 45] = [
+        "rm", "rmdir", "unlink", "shred", "truncate", "dd", "-delete", "clean", "reset", "restore", "prune", "drop", "mv", "remove", "uninstall", "del", "rd", "remove-item", "chmod", "chown", "chflags", "chgrp", "xattr", "icacls", "sudo", "su",
+        "doas", "defaults", "launchctl", "systemctl", "kill", "pkill", "killall", "eval", "source", "push", "curl", "wget", "scp", "sftp", "rsync", "ssh", "nc", "security", "gh",
+    ];
+    const KEYS: [&str; 10] = [".ssh", ".env", "secret", ".tutor", "keychain", "credential", ".pem", ".age", "id_ed25519", "id_rsa"];
+    let c = cmd.to_ascii_lowercase();
+    KEYS.iter().any(|k| index_of(&c, k.as_bytes()).is_some())
+        || c.split(|x| x.is_ascii_whitespace() || b";&|()`'\"{}<>,[]\\".contains(x)).any(|w| {
+            let w = w.rsplit(|&x| x == b'/').next().unwrap_or(w);
+            DO.iter().any(|d| d.as_bytes() == w)
+        })
+}
+/// ask_rule HIN CMD (#1120): a command whose way of writing alone would stop the cell at a question is refused, with the plain way
+/// to write it. The same session twice in a row at it: the third is let by, its question asked. A line in asks.tsv: when, the
+/// tab, the rule; never the command (it may hold a password). What can't be read, counted or kept: nothing said
+fn ask_rule(sh: &Sh, hin: &[u8], cmd: &[u8]) -> Option<B> {
+    let id: B = json_unq(&json_at(hin, &[b"session_id"]));
+    if id.is_empty() || id.len() > 100 || !id.iter().all(|c| c.is_ascii_alphanumeric() || *c == b'-' || *c == b'_') {
+        return None;
+    }
+    let d = sh.conf.join("asks");
+    let f = d.join(p(&id));
+    if !zsh_only(cmd) || needs_yes(cmd) {
+        let _ = std::fs::remove_file(&f); // (no longer in a row)
+        return None;
+    }
+    let n = std::fs::read(&f).map_or(0, |x| x.len());
+    if n >= 2 {
+        return None;
+    }
+    std::fs::create_dir_all(&d).ok()?;
+    std::fs::write(&f, &b"xx"[..n + 1]).ok()?;
+    let (htab, _) = sh.here_tab();
+    log_line(&sh.conf.join("asks.tsv"), &cat(&[sh.now().to_string().as_bytes(), b"\t", &htab, b"\tzsh\n"]));
+    Some("這個指令用了只有 zsh 才懂的寫法（${(f)x}、${${x#a}%b} 這類），Claude 的檢查看不懂，會停下來問站長、整格卡住（#1120）。同一件事換成 bash 也懂的寫法再跑：一行一個的清單用 printf '%s\\n' \"$x\" | while IFS= read -r f; do …; done；套兩層的分兩次寫 a=${x#*:}; a=${a%:*}。其他部分不要改。這是寫法的問題，不是同意你做：改一次還是被問或被擋，就停下來，不要再換寫法".as_bytes().to_vec())
+}
+
 /// home_8765 CMD ON_HOME (#501): a connection to the 8765 entry from inside home or home-ci (ssh home …, ssh home-ci…, or a
 /// cell on home): setups 171a and 173 let only root and tailscaled reach it there, and every try is a security alarm
 fn home_8765(cmd: &[u8], on_home: bool) -> bool {
@@ -570,6 +616,8 @@ fn cmd_starts(cmd: &[u8], f: &mut dyn FnMut(&[u8]) -> bool) -> bool {
 enum Walk<'a> {
     Start(&'a [u8]),
     Doc(Doc),
+    /// ${…: the rest of its line from there (in "…" too; not in '…', a heredoc or a comment)
+    Exp(&'a [u8]),
 }
 /// a heredoc: its command (from its start to that line's end), its text; QUOTED: its marker in quotes ('E') and its end found
 struct Doc {
@@ -621,6 +669,8 @@ fn cmd_walk(cmd: &[u8], f: &mut dyn FnMut(Walk) -> bool) -> bool {
                     i += 1;
                 } else if c == b'"' {
                     q = 0;
+                } else if s[i..].starts_with(b"${") && f(Walk::Exp(&s[i..])) {
+                    return true;
                 }
                 i += 1;
                 continue;
@@ -672,6 +722,8 @@ fn cmd_walk(cmd: &[u8], f: &mut dyn FnMut(Walk) -> bool) -> bool {
                 }
             } else if b";&|(`".contains(&c) {
                 st = true;
+            } else if s[i..].starts_with(b"${") && f(Walk::Exp(&s[i..])) {
+                return true;
             }
             i += 1;
         }
@@ -911,6 +963,12 @@ pub(crate) fn sendcheck(kit: &Kit, sh: &Sh, claude: bool, hin: &[u8]) -> B {
             return deny("不要重跑 main 的上線批次（main 上 workflow_dispatch 的那一輪）：main 的重跑一天最多 1 次（目標 #441），12/15 兩次重跑都被下一批蓋過、白跑。main 紅了先修根因，或等下一批（會帶上同樣的 commit）；在卡上說一聲。PR 的 CI 照常可以重跑".as_bytes());
         }
     }
+    // (Claude's: only its own check asks so)
+    if claude {
+        if let Some(x) = ask_rule(sh, hin, &cmd) {
+            return deny(&x);
+        }
+    }
     if !runs_hc_send(&cmd) {
         return B::new();
     }
@@ -987,16 +1045,18 @@ fn mine(kit: &Kit, sh: &Sh, htab: &[u8], hagent: &[u8]) -> Option<B> {
 
 /// send_log own|auto|deny : this tab's hc message in office-sends.tsv (kit office metrics), the newest 4000 kept
 fn send_log(sh: &Sh, htab: &[u8], k: &[u8]) {
-    use std::io::Write;
     if htab.is_empty() {
         return;
     }
-    let f = sh.conf.join("office-sends.tsv");
-    let l = cat(&[sh.now().to_string().as_bytes(), b"\t", htab, b"\t", k, b"\n"]);
-    if std::fs::OpenOptions::new().append(true).create(true).open(&f).and_then(|mut o| o.write_all(&l)).is_err() {
+    log_line(&sh.conf.join("office-sends.tsv"), &cat(&[sh.now().to_string().as_bytes(), b"\t", htab, b"\t", k, b"\n"]));
+}
+/// line L added to F, the newest 4000 kept
+fn log_line(f: &std::path::Path, l: &[u8]) {
+    use std::io::Write;
+    if std::fs::OpenOptions::new().append(true).create(true).open(f).and_then(|mut o| o.write_all(l)).is_err() {
         return;
     }
-    let d = std::fs::read(&f).unwrap_or_default();
+    let d = std::fs::read(f).unwrap_or_default();
     let nl = d.iter().filter(|&&c| c == b'\n').count();
     if nl > 5000 {
         // tail -n 4000: the last 4000 lines (one with no new line at the end counted too)
@@ -1004,7 +1064,7 @@ fn send_log(sh: &Sh, htab: &[u8], k: &[u8]) {
         let st = body.iter().enumerate().rev().filter(|x| *x.1 == b'\n').nth(3999).map_or(0, |x| x.0 + 1);
         let t = f.with_extension(format!("tsv.{}", std::process::id()));
         if std::fs::write(&t, &d[st..]).is_ok() {
-            let _ = std::fs::rename(&t, &f);
+            let _ = std::fs::rename(&t, f);
         }
     }
 }
@@ -1266,6 +1326,22 @@ fn act_list(a: &[u8]) -> Option<Vec<u32>> {
 #[cfg(test)]
 mod t {
     use super::*;
+    #[test]
+    fn asks_only_for_the_writing() {
+        let hit = |c: &str| zsh_only(c.as_bytes()) && !needs_yes(c.as_bytes());
+        // what stopped cells 12/20-24
+        assert!(hit("L=$(ls -d ~/a/*/ | head -6); for j in ${(f)L}; do grep -l x $j/args.json; done"));
+        assert!(hit("for x in qt:app:main; do a=${x%%:*}; r=${${x#*:}%:*}; echo $a $r; done"));
+        assert!(hit("echo \"${(f)L}\"\nwc -l a"));
+        // near them, never asked about
+        for c in ["for f in $L; do wc -l ${f%/}; done", "echo ${x#*:} ${#x} ${x:-${y}} ${x[(r)a]}", "grep -n '${(f)x}' a.sh", "echo \\${(f)x}", "# ${(f)x}\nls", "cat > a.txt <<'E'\n${(f)x}\nE", "ls"] {
+            assert!(!zsh_only(c.as_bytes()), "{c}");
+        }
+        // a person's yes: left alone, whatever its writing
+        for c in ["rm -f", "find . -delete; echo", "xargs /bin/rm", "chmod 600", "sudo cat", "git push", "git clean -fd", "curl -T", "cat ~/.ssh/config", "cat ~/x/secret/a", "kill", "echo \"$(rm x)\"", "bash -c 'rm x'", "Remove-Item", "defaults write"] {
+            assert!(zsh_only(format!("{c} ${{(f)x}}").as_bytes()) && !hit(&format!("{c} ${{(f)x}}")), "{c}");
+        }
+    }
     #[test]
     fn env_dumps() {
         for c in ["env", "printenv", "printenv HOME", "cd x && env | grep A", "sudo env -0", "set", "x; set", "export -p", "export", "declare -x", "typeset -p",
