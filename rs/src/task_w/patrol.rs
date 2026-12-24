@@ -2158,32 +2158,36 @@ fn root_down(r: &mut Run) {
         let nth = if digits(&slot) && n10(&slot) > 0 { bb!("第 ", slot, " 份") } else { "這一份".into() };
         let ours = j(b"tab") == a;
         const SU: &str = "打 sudo root-claude 按 Enter（會問密碼），它接回原本的對話";
-        const EXIT: &str = "它會自己換到有額度的那份；過 10 分鐘還沒動，在那一格打 /exit 按 Enter";
+        const EXIT: &str = "它會自己換到有額度的那份；過 10 分鐘還沒動，在那一格打 /exit 按 Enter（跳出 Background work is running 就選 Stay，等它做完）";
+        const WAIT: &str = "不用按：等它做完，它會自己換到有額度的那份";
+        // (what runs under it may be an install: /exit there would stop it halfway. A question of its own, so its words change with it)
+        let busy = index_of(&why, "等它做完".as_bytes()).is_some();
         let (k, what, step, since): (&str, B, &str, i64) = if get(b"state") != b"live" {
             ("gone", "關掉了".into(), SU, 0)
         } else if crate::relaunch::shell(&crate::relaunch::front(&lv)) {
             ("shell", "裡的 Claude 結束了".into(), SU, 0)
         } else if ours && kind == b"rate_limit" {
-            ("limit", bb!("停了：Claude ", nth, "額度滿了"), EXIT, n10(&j(b"since")))
+            (if busy { "limit-busy" } else { "limit" }, bb!("停了：Claude ", nth, "額度滿了"), if busy { WAIT } else { EXIT }, n10(&j(b"since")))
         } else if ours && !matches!(&kind[..], b"" | b"slot" | b"unknown") {
-            ("login", bb!("停了：Claude ", nth, "登入失效或帳號不能用"), EXIT, n10(&j(b"since")))
+            (if busy { "login-busy" } else { "login" }, bb!("停了：Claude ", nth, "登入失效或帳號不能用"), if busy { WAIT } else { EXIT }, n10(&j(b"since")))
         } else if get(b"status\tstate") == b"blocked" {
             let sc = r.sh.hc(&[b"read", &a]).1;
             if acct_screen(&sc) {
                 ("acct", "停在換帳號的選單".into(), "按 Esc：這個 Claude 會關掉，幾秒後自己用有額度的那份接回原本的對話", since)
             } else {
-                ("menu", "停在一個要人選的畫面".into(), "看畫面選一個", since)
+                ("menu", "停在一個要人選的畫面".into(), "看畫面選一個；看不懂就選 No 或按 Esc", since)
             }
         } else if get(b"status\tstate") == b"error" {
             if crate::relaunch::limited(b"error", &s(&r.sh.hc(&[b"read", &a, b"--lines", b"60"]).1)) {
-                ("limit", "停了：Claude 額度滿了".into(), "在那一格打 /exit 按 Enter，它會用有額度的那份接回", since)
+                ("limit", "停了：Claude 額度滿了".into(), "在那一格打 /exit 按 Enter，它會用有額度的那份接回（跳出 Background work is running 就選 Stay，等它做完）", since)
             } else {
                 ("error", "停在錯誤，沒在做事".into(), "在那一格打「繼續」按 Enter", since)
             }
         } else {
             continue;
         };
-        if ours && digits(&slot) && matches!(k, "limit" | "login") {
+        let acct = ours && (k.starts_with("limit") || k.starts_with("login"));
+        if acct && digits(&slot) {
             crate::claude_token::root_held(r.sh, n10(&slot) as u32);
         }
         let id = bb!(pre, k);
@@ -2198,10 +2202,14 @@ fn root_down(r: &mut Run) {
         if now - t < num_env("KIT_STUCK_MIN", 3) * 60 || asked(&raw) || r.pd.join(s(&id)).is_file() {
             continue;
         }
-        let q = bb!("要你按：root 那格（server-root）", what);
-        let why = if matches!(k, "limit" | "login") && ours && !why.is_empty() { bb!("，還沒換：", why) } else { B::new() };
+        let q = bb!(if step == WAIT { "先跟你說：" } else { "要你按：" }, "root 那格（server-root）", what);
+        let why = if acct && !why.is_empty() { bb!("，還沒換：", why) } else { B::new() };
         let Some(q) = fits(vec![bb!(q, why), q.clone()]) else { continue };
-        let args: Vec<&[u8]> = vec![b"pending", b"add", b"--keep", b"--id", &id, &q, b"--no-task", "root 那格停住了，不屬於哪張卡".as_bytes(), b"--by-hand", "root 的格只有站長能按鍵".as_bytes(), b"--step", (if since > 0 { "在手機打開 root 那格（每按一個鍵要按一次指紋）" } else { "在那台主機開一個終端機" }).as_bytes(), b"--step", step.as_bytes(), b"--then", "那格動了這題自己收掉".as_bytes()];
+        let mut args: Vec<&[u8]> = vec![b"pending", b"add", b"--keep", b"--id", &id, &q, b"--no-task", "root 那格停住了，不屬於哪張卡".as_bytes(), b"--by-hand", "root 的格只有站長能按鍵".as_bytes(), b"--then", "那格動了這題自己收掉".as_bytes(), b"--step", step.as_bytes()];
+        if step != WAIT {
+            let open = if since > 0 { "在手機打開 root 那格（每按一個鍵要按一次指紋）" } else { "在那台主機開一個終端機" };
+            args.splice(args.len() - 2..args.len() - 2, [&b"--step"[..], open.as_bytes()]);
+        }
         if r.kit_sub(&args, &[("QUIET", b"1")], false, true) != 0 {
             r.warn(bb!("沒掛成 ", id, " 的題（", a, " 停住了）"));
             continue;

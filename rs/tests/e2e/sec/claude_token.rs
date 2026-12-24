@@ -583,7 +583,8 @@ pub fn run(t: &mut Ctx) {
     t.env("KIT_STUCK_MIN", "0");
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
     let at = |st: &str, name: &str| format!(r#"{{"state": "live", "status": {{"app": "claude-code", "state": "{st}", "msg": "dialog open"}}, "status_ms": {}, "foreground": {{"pid": 300, "name": "{name}"}}}}"#, (now - 700) * 1000);
-    let stop = |e: &str| format!(r#"{{"tab": "root/t9", "slot": 1, "error": "{e}", "since": {}, "why": "底下有程式在跑", "at": {now}}}"#, now - 700);
+    let stop = |e: &str| format!(r#"{{"tab": "root/t9", "slot": 1, "error": "{e}", "since": {}, "why": "kit 還沒說第 2 份滿了，再等幾分鐘", "at": {now}}}"#, now - 700);
+    let inst = |e: &str| stop(e).replace("kit 還沒說第 2 份滿了，再等幾分鐘", "要換到第 2 份，但它底下的 dpkg 可能在安裝，等它做完");
     let q = |k: &str| conf.join("notes/pending").join(format!("rootcell-root-t9-{k}"));
     let secret = "⏺ 密碼 hunter2\n  Do you want to proceed?\n❯ 1. Yes\n";
     t.w(fb.join("get"), at("blocked", "claude"));
@@ -595,9 +596,12 @@ pub fn run(t: &mut Ctx) {
     // (each: hc's state, the program in front, root-claude's file, the question's kind, words in it)
     let mut seen: Vec<(String, bool, bool, String)> = Vec::new();
     for (st, name, js, k, w) in [
-        ("blocked", "claude", String::new(), "menu", "停在一個要人選的畫面"),
+        ("blocked", "claude", String::new(), "menu", "看不懂就選 No 或按 Esc"),
         ("blocked", "claude", "acct".into(), "acct", "按 Esc：這個 Claude 會關掉"),
-        ("error", "claude", stop("rate_limit"), "limit", "Claude 第 1 份額度滿了，還沒換：底下有程式在跑"),
+        ("error", "claude", stop("rate_limit"), "limit", "Claude 第 1 份額度滿了，還沒換：kit 還沒說第 2 份滿了"),
+        ("error", "claude", stop("rate_limit"), "limit", "跳出 Background work is running 就選 Stay"),
+        ("error", "claude", inst("rate_limit"), "limit-busy", "不用按：等它做完"),
+        ("error", "claude", inst("authentication_failed"), "login-busy", "不用按：等它做完"),
         ("error", "claude", stop("authentication_failed"), "login", "Claude 第 1 份登入失效"),
         ("error", "claude", stop("unknown"), "error", "停在錯誤，沒在做事"),
         ("working", "claude", stop("slot"), "", ""),
@@ -606,20 +610,20 @@ pub fn run(t: &mut Ctx) {
         t.w(fb.join("get"), at(st, name));
         t.w(fb.join("screen"), if k == "acct" { "  Started as a\n  Logged in as b\n\n  ❯ Exit Claude Code\n    Change login\n" } else { secret });
         t.w(&rs, if k == "acct" { String::new() } else { js });
-        t.w(conf.join("claude-token/full-1"), if k == "limit" { format!("{now}\n") } else { "0\n".into() });
+        t.w(conf.join("claude-token/full-1"), if k.starts_with("limit") { format!("{now}\n") } else { "0\n".into() });
         t.w(conf.join("claude-token/current"), "1\n");
         t.kit_capped(240, &["office", "patrol", "--here"]);
         let one = std::fs::read_dir(conf.join("notes/pending")).map(|it| it.flatten().filter(|e| e.file_name().to_string_lossy().starts_with("rootcell-")).count()).unwrap_or(0);
         let x = if k.is_empty() { String::new() } else { t.read(q(k)) };
         let cur = t.read(conf.join("claude-token/current"));
-        seen.push((k.to_string(), if k.is_empty() { one == 0 } else { one == 1 && x.contains(w) && !x.contains("hunter2") }, (cur.trim() == "2") == (k == "limit"), format!("{one} {cur} {x}")));
+        seen.push((k.to_string(), if k.is_empty() { one == 0 } else { one == 1 && x.contains(w) && !x.contains("hunter2") && !(k.ends_with("-busy") && x.contains("/exit")) }, (cur.trim() == "2") == k.starts_with("limit"), format!("{one} {cur} {x}")));
     }
     t.w(fb.join("get"), at("working", "claude"));
     let n9 = t.kit_capped(240, &["office", "patrol", "--here"]);
     let over = q("shell").exists() || conf.join("notes/stuck/rootcell-root-t9-shell").exists();
     let keys = t.read(fb.join("hc.send"));
     t.check(
-        "office patrol --here: root's cell stopped (a menu, its limit, its login, its Claude ended), where root-claude is: one question each, naming the slot and why it has not moved, never the screen's words; the slot at its limit left for 2; at work: none, the last taken back; no key ever sent there; no root-claude here: not asked (#1009)",
+        "office patrol --here: root's cell stopped (a menu, its limit, its login, its Claude ended; an install under it: nothing to press, never /exit), where root-claude is: one question each, naming the slot and why it has not moved, never the screen's words; the slot at its limit left for 2; at work: none, the last taken back; no key ever sent there; no root-claude here: not asked (#1009)",
         !none && seen.iter().all(|x| x.1 && x.2) && !over && !keys.lines().any(|l| l.starts_with("keys")),
         &[&n0, &format!("{seen:#?}"), &n9, &keys],
     );

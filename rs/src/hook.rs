@@ -434,15 +434,17 @@ fn zsh_only(cmd: &[u8]) -> bool {
 /// needs_yes CMD (#1120, security's rule): it may do what a person has to allow (delete, change rights or settings, stop a
 /// program, reach a key, send out), or is not sure not to: its question is left to be asked. A word anywhere, in quotes too
 fn needs_yes(cmd: &[u8]) -> bool {
-    const DO: [&str; 46] = [
+    const DO: [&str; 55] = [
         "rm", "rmdir", "unlink", "shred", "truncate", "dd", "delete", "-delete", "clean", "reset", "restore", "prune", "drop", "mv", "remove", "uninstall", "del", "rd", "remove-item", "chmod", "chown", "chflags", "chgrp", "xattr", "icacls", "sudo", "su",
         "doas", "defaults", "launchctl", "systemctl", "kill", "pkill", "killall", "eval", "source", "push", "curl", "wget", "scp", "sftp", "rsync", "ssh", "nc", "security", "gh",
+        "taskkill", "stop-process", "schtasks", "takeown", "reg", "sc", "crontab", "docker", "kubectl",
     ];
     const KEYS: [&str; 10] = [".ssh", ".env", "secret", ".tutor", "keychain", "credential", ".pem", ".age", "id_ed25519", "id_rsa"];
     let c = cmd.to_ascii_lowercase();
     KEYS.iter().any(|k| index_of(&c, k.as_bytes()).is_some())
         || c.split(|x| x.is_ascii_whitespace() || b";&|()`'\"{}<>,[]\\".contains(x)).any(|w| {
             let w = w.rsplit(|&x| x == b'/').next().unwrap_or(w);
+            let w = [&b".exe"[..], b".cmd", b".bat", b".com"].iter().find_map(|x| w.strip_suffix(*x)).unwrap_or(w);
             DO.iter().any(|d| d.as_bytes() == w)
         })
 }
@@ -1338,7 +1340,7 @@ mod t {
             assert!(!zsh_only(c.as_bytes()), "{c}");
         }
         // a person's yes: left alone, whatever its writing
-        for c in ["rm -f", "find . -delete; echo", "xargs /bin/rm", "chmod 600", "sudo cat", "git push", "git clean -fd", "curl -T", "cat ~/.ssh/config", "cat ~/x/secret/a", "kill", "echo \"$(rm x)\"", "bash -c 'rm x'", "Remove-Item", "defaults write"] {
+        for c in ["rm -f", "find . -delete; echo", "xargs /bin/rm", "chmod 600", "sudo cat", "git push", "git clean -fd", "curl -T", "cat ~/.ssh/config", "cat ~/x/secret/a", "kill", "echo \"$(rm x)\"", "bash -c 'rm x'", "Remove-Item", "defaults write", "rm.exe -r x", "C:\\Windows\\RM.EXE x", "taskkill /F", "/c/x/taskkill.exe", "kubectl.cmd get", "Stop-Process"] {
             assert!(zsh_only(format!("{c} ${{(f)x}}").as_bytes()) && !hit(&format!("{c} ${{(f)x}}")), "{c}");
         }
     }
