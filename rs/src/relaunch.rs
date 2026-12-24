@@ -954,9 +954,13 @@ pub(crate) fn exit_keys(sh: &Sh, a: &[u8]) -> bool {
 
 /// hc ARGS not as this terminal (typed as is, not in hc's <hc from=…>: a /exit wrapped is only text to it, #377)
 pub(crate) fn hc_anon(sh: &Sh, a: &[&[u8]]) -> bool {
-    // (every key kit presses goes through here; hc refuses a send there itself, a key it does not)
-    if a.len() > 1 && a[0] == b"keys" && window(&leaves(&sh.hc(&[b"get", a[1], b"--json"]).1)) {
-        return false;
+    // (every key kit presses goes through here; hc refuses a plain send there itself, a key it does not. Not told what runs
+    // there: no key either)
+    if a.len() > 1 && a[0] == b"keys" {
+        let (ok, o, _) = sh.hc(&[b"get", a[1], b"--json"]);
+        if !ok || window(&leaves(&o)) {
+            return false;
+        }
     }
     let Some(h) = sh.hc_path() else { return false };
     let mut c = std::process::Command::new(h);

@@ -412,6 +412,14 @@ pub fn run(t: &mut Ctx) {
     let _ = std::fs::remove_file(hd.join("gone"));
     let o5 = res(t, &["tab", "resume", "t8", "--json"], None);
     let o6 = res(t, &["tab", "resume", "m1/t7"], None);
+    // (#1124) the terminal is now one opened with root-open (a window onto root's agent), only a shell in front of it left
+    t.w(&hd.join("fg"), "{\"argv\":[\"zsh\",\"-lic\",\"x\",\"zsh\",\"/h/.local/bin/root-open\",\"root/t1\"],\"foreground\":{\"name\":\"zsh\"}}\n");
+    let ow = res(t, &["tab", "resume", "t7", "--json"], None);
+    t.check(
+        &format!("{tag}: tab resume: nothing typed into a terminal opened with root-open (#1124)"),
+        jv(ow.text(), "error.code").as_deref() == Some("live") && ow.has("對 root 打字") && t.read(&hd.join("log")).trim_end_matches('\n') == l2,
+        &[&ow, &t.read(&hd.join("log"))],
+    );
     let dir7: Vec<String> = tt(t, "t7").split('\n').filter_map(|l| l.strip_prefix("dir\t")).map(String::from).collect();
     let tail = " && kit open claude --tab-env HC_TERMINAL_ID -- --resume abc-1";
     let typed = jv(o2.text(), "typed").unwrap_or_default();

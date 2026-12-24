@@ -753,6 +753,11 @@ pub fn tab_resume_main(a: &[B]) -> i32 {
     // choice, Exit: back to the shell, typed again, 12/12 eight times), jay asked; 3 times typed and still not running: stopped,
     // the supervisor told (resume-fail: how many typed since it last ran)
     let nb = env("KIT_RS_AS_BASH").is_empty();
+    // (#1124) hc send --force goes in whatever runs there: not into a window onto root's agent, nor where hc cannot say
+    let (known, o, _) = sh0.hc(&[b"get", id, b"--json"]);
+    if crate::relaunch::window(&sh::leaves(&o)) {
+        return die(json, "live", &cat(&["分頁 ".as_bytes(), id, " 現在是直接對 root 打字的分頁：kit 不在那裡打字".as_bytes()]));
+    }
     if nb && crate::task_w::patrol::acct_screen(&sh0.hc(&[b"read", id, b"--lines", b"0"]).1) {
         let asked = crate::task_w::patrol::acct_ask_once(&sh0, id);
         return die(json, "account", &cat(&["分頁 ".as_bytes(), id, " 的 Claude 停在換帳號的提示：不打字（Enter 會選到 Exit 掉回 shell），".as_bytes(), if asked { "掛了題等站長選帳號".as_bytes() } else { "題沒掛成：請站長自己 hc attach 那格選帳號".as_bytes() }]));
@@ -765,6 +770,9 @@ pub fn tab_resume_main(a: &[B]) -> i32 {
     }
     if st.ends_with(b"\tgone\n") {
         return die(json, "not_found", &cat(&["Herdr 沒有分頁 ".as_bytes(), id, "，或它的程式已結束、沒留下 shell：打不了字。要開新的一格接回這個對話：kit open claude -- --resume ".as_bytes(), &sid]));
+    }
+    if !known {
+        return die(json, "unreachable", &cat(&["問不到分頁 ".as_bytes(), id, " 現在在跑什麼（hc get 失敗）：先不打字".as_bytes()]));
     }
     let mut line = cat(&[b"kit open claude --tab-env HC_TERMINAL_ID -- --resume ", &sid]);
     let dir = tget(&d, b"dir");
