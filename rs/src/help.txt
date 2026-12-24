@@ -52,7 +52,7 @@ kit - 管理 AI 寫程式工具的 rule、skill、MCP 和 agent
   kit pending undo <名字> [--json]   回答後 10 秒內收回：題目回到等你，記一筆收回、告訴那個 agent（簽過的不能收回）
   kit pending sign-message <名字> <你的回答> [--at 時間] [--host 主機]
                                     印出這個回答要給 herdr-sign 簽的訊息（Herdr 的 Kit 面板用）
-  kit pending [--json]              列出這個帳號在等你的事：卡住上線的在前，再來不急的，各自新的在前（--json：也列一天內答過的，誰從哪答的）
+  kit pending [--json]              列出這個帳號在等你的事：卡住上線的在前，再來不急的，各自新的在前（--json：也列一天內答過的，誰從哪答的，最新 20 筆；--json --id <名字>：答過的只列那一題，不會被別題擠掉）
   kit decisions verify [--pub 公鑰] [--json]
                                     驗 decisions.log 裡要簽的決定（在伺服器上用 root 釘住的公鑰）；有不對或沒簽的就列出來
   kit task new "一句話" [--channel 頻道 [--from-msg 訊息編號]] [--to agent] [--private] [--by-owner] [--json]

@@ -695,7 +695,7 @@ pub fn far_mine(sh: &Sh) -> Option<B> {
 /// kit pending --json on the cards' machine, its words not said (said_nudge's TFO); none: it failed
 pub fn far_pend_json(sh: &Sh) -> B {
     let mut r = Run::new(sh, true, true);
-    r.task_far(&[b"pending".to_vec(), b"--json".to_vec()], None).unwrap_or_default()
+    r.task_far(&pend_args(None), None).unwrap_or_default()
 }
 
 /// kit task show N --json on the cards' machine, as $0 task show N --json 2>/dev/null takes it: its output; Err: what it printed
@@ -711,13 +711,24 @@ pub fn far_show(sh: &Sh, n: &[u8]) -> Result<B, B> {
     }
 }
 
-/// pend_far for kit pending [--json] (the questions are with the cards): its list there; the text one: this machine's own
+/// the same, its answers only those to question ID (kit pending --json --id; an older kit there: an error, no list)
+pub fn far_pend_one(sh: &Sh, id: &[u8]) -> B {
+    let mut r = Run::new(sh, true, true);
+    r.task_far(&pend_args(Some(id)), None).unwrap_or_default()
+}
+fn pend_args(id: Option<&[u8]>) -> Vec<B> {
+    let mut a = vec![b"pending".to_vec(), b"--json".to_vec()];
+    a.extend(id.into_iter().flat_map(|i| [b"--id".to_vec(), i.to_vec()]));
+    a
+}
+
+/// pend_far for kit pending [--json [--id ID]] (the questions are with the cards): its list there; the text one: this machine's own
 /// after it (【這台（host）的】); Err: the exit code (its words said)
-pub fn far_pending(sh: &Sh, json: bool) -> Result<B, i32> {
+pub fn far_pending(sh: &Sh, json: bool, id: Option<&[u8]>) -> Result<B, i32> {
     let mut r = Run::new(sh, true, false);
     r.json = json;
     crate::sh::json_out(json);
-    let a: Vec<B> = if json { vec![b"pending".to_vec(), b"--json".to_vec()] } else { vec![b"pending".to_vec()] };
+    let a: Vec<B> = if json { pend_args(id) } else { vec![b"pending".to_vec()] };
     match r.task_far(&a, None) {
         Ok(o) => Ok(o),
         Err(Stop::Exit(c)) => Err(c),

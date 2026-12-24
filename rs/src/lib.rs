@@ -366,8 +366,8 @@ impl Kit {
         pending::text(&items, &pending::cards_index(&self.task_files()), self.now, any)
     }
 
-    /// kit pending --json (what waits now; the answers of the last day).
-    pub fn pending_json(&self) -> B {
+    /// kit pending --json [--id ID] (what waits now; the answers of the last day, ID: to that question only).
+    pub fn pending_json(&self, id: Option<&[u8]>) -> B {
         let lines = self.pending_lines();
         let log = std::fs::read(self.conf.join("decisions.log")).unwrap_or_default();
         let mut o = B::new();
@@ -379,7 +379,7 @@ impl Kit {
             o.extend_from_slice(l);
         }
         o.extend_from_slice(b"], \"answered\": [");
-        o.extend_from_slice(&pending::answered(&log, self.now));
+        o.extend_from_slice(&pending::answered(&log, self.now, id));
         o.extend_from_slice(b"]}\n");
         o
     }

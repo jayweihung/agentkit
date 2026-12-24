@@ -16,7 +16,7 @@ case "$*" in *--help) echo "usage: --ttl --queue"; exit 0;; esac
 mvp() { [ -f "$HS/$1-$3" ] && mv "$HS/$1-$3" "$HS/$2-$3"; return 0; }
 case "$1" in
     ls) echo '{"terminals": []}';;
-    exec) case "$*" in *" -- kit pending --json") [ -f "$HS/far.json" ] || { echo "[hc] cards1: unreachable" >&2; exit 125; }; cat "$HS/far.json";; esac;;
+    exec) case "$*" in *" -- kit pending --json --id "rm-*) [ -f "$HS/far.json" ] || { echo "[hc] cards1: unreachable" >&2; exit 125; }; cat "$HS/far.json";; esac;;
     get) [ -f "$HS/dies-$2" ] && ! kill -0 "$(cat "$HS/dies-$2")" 2>/dev/null && { rm -f "$HS/dies-$2"; mvp dget get "$2"; mvp dread read "$2"; }
         [ -f "$HS/get-$2" ] || exit 3; cat "$HS/get-$2";;
     read) [ -f "$HS/read-$2" ] && cat "$HS/read-$2";;

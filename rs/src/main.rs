@@ -292,14 +292,14 @@ fn main() {
     }
     // the cards on another machine (office.conf tasks=, TASK_ON; KIT_TASKS_HERE: asked from there): bash forwards it (unix/kit
     // hands these over before it looks, #291; task list --status, pending --lines: kit status's parts, this machine's own)
-    let read = matches!(a.as_slice(), ["pending"] | ["pending", "--json"]);
+    let read = matches!(a.as_slice(), ["pending"] | ["pending", "--json"] | ["pending", "--json", "--id", _]);
     if read && std::env::var_os("KIT_TASKS_HERE").map_or(true, |v| v.is_empty()) {
         let sh = kit_rs::sh::Sh::new(Kit::from_env().conf);
         if !sh.office_get("tasks").is_empty() {
             // pend_far: the questions are with the cards: their list there; the text one: this machine's own after it
-            let json = a.len() == 2;
+            let json = a.len() > 1;
             kit_rs::sh::json_out(json);
-            let o = kit_rs::task_w::far::far_pending(&sh, json).unwrap_or_else(|c| std::process::exit(c));
+            let o = kit_rs::task_w::far::far_pending(&sh, json, a.get(3).map(|x| x.as_bytes())).unwrap_or_else(|c| std::process::exit(c));
             let mut b = if o.is_empty() { Vec::new() } else { [&o[..], b"\n"].concat() };
             if !json {
                 let k = Kit::from_env().pend_prune();
@@ -343,9 +343,9 @@ fn main() {
         ["task", "list", "--status"] => out(&Kit::from_env().task_status(false)),
         ["task", "list", "--status", "--lite"] => out(&Kit::from_env().task_status(true)),
         ["pending", "--lines"] => out(&Kit::from_env().pending_lines()),
-        ["pending", "--json"] => {
+        ["pending", "--json"] | ["pending", "--json", "--id", _] => {
             kit_rs::sh::json_out(true);
-            out(&Kit::from_env().pend_prune().pending_json())
+            out(&Kit::from_env().pend_prune().pending_json(a.get(3).map(|x| x.as_bytes())))
         }
         ["pending"] | ["pending", "list", ..] => out(&Kit::from_env().pend_prune().pending_text()),
         ["pending", ..] => {

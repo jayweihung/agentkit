@@ -812,14 +812,15 @@ pub fn json(items: &[Item], cards: &Cards) -> B {
     out
 }
 
-/// pend_answered: the newest 20 answers of the last day in decisions.log (its last 200 lines), newest first.
-pub fn answered(data: &[u8], now: f64) -> B {
+/// pend_answered: the newest 20 answers of the last day in decisions.log (its last 200 lines), newest first; ID: of all its
+/// lines, those to that question only (kit pending --json --id; on a busy day 20 others push one out within the hour, #1120).
+pub fn answered(data: &[u8], now: f64, id: Option<&[u8]>) -> B {
     let mut d = data;
     if d.last() == Some(&b'\n') {
         d = &d[..d.len() - 1];
     }
     let lines: Vec<&[u8]> = if data.is_empty() { Vec::new() } else { d.split(|&c| c == b'\n').collect() };
-    let lines = &lines[lines.len().saturating_sub(200)..];
+    let lines = &lines[if id.is_some() { 0 } else { lines.len().saturating_sub(200) }..];
     let q = |o: &mut B, s: &[u8]| {
         o.push(b'"');
         for &c in s {
@@ -837,7 +838,7 @@ pub fn answered(data: &[u8], now: f64) -> B {
     for ln in lines {
         let f: Vec<&[u8]> = ln.split(|&c| c == b'\t').collect();
         let fi = |i: usize| f.get(i - 1).copied().unwrap_or(b"");
-        if !digits(fi(1)) || now - num(fi(1)) >= 86400.0 {
+        if !digits(fi(1)) || now - num(fi(1)) >= 86400.0 || id.is_some_and(|x| x != fi(2)) {
             continue;
         }
         let mut o = B::new();
@@ -908,10 +909,23 @@ mod tests {
     #[test]
     fn answered_task_sig() {
         let d = b"1000\tdbw-1\t\xe5\x95\x8f\t\xe6\x98\xaf\th\tt2\tdev\t282\tSIG=\tphone\tjay\n1001\tq2\tQ\tA\th\t\t\t\t\tdesktop\t\n";
-        let o = String::from_utf8(super::answered(d, 2000.0)).unwrap();
+        let o = String::from_utf8(super::answered(d, 2000.0, None)).unwrap();
         if std::env::var_os("KIT_RS_AS_BASH").is_none_or(|v| v.is_empty()) {
             assert!(o.contains("\"signed\": false, \"task\": null, \"sig\": null, \"from\": \"desktop\""), "{o}");
             assert!(o.contains("\"signed\": true, \"task\": 282, \"sig\": \"SIG=\", \"from\": \"phone\""), "{o}");
         }
+    }
+    // (#1120) one question asked for: found under 250 later answers, a day at most, its whole name only
+    #[test]
+    fn answered_one() {
+        let mut d = b"1000\trm-x\tQ\tyes\th\tt2\n1001\trm-xy\tQ\tno\th\tt2\n".to_vec();
+        for i in 0..250 {
+            d.extend_from_slice(format!("{}\tq{i}\tQ\tA\th\n", 1100 + i).as_bytes());
+        }
+        let o = |now: f64, id: Option<&str>| String::from_utf8(super::answered(&d, now, id.map(str::as_bytes))).unwrap();
+        assert!(!o(2000.0, None).contains("rm-x"));
+        let one = o(2000.0, Some("rm-x"));
+        assert!(one.contains("\"answer\": \"yes\"") && one.matches("\"id\"").count() == 1, "{one}");
+        assert_eq!(o(87400.0, Some("rm-x")), "");
     }
 }

@@ -159,7 +159,7 @@ fn answered(sh: &Sh, a: &[u8], id: &[u8]) -> Result<Option<(B, B)>, ()> {
     let mut r: Vec<Vec<B>> = d.split(|&c| c == b'\n').map(|l| l.split(|&c| c == b'\t').map(<[u8]>::to_vec).collect::<Vec<B>>()).filter(|f| f.get(5).is_some_and(|t| t == a)).collect();
     let (on, me) = (sh.office_get("tasks"), sh.office_get("machine"));
     if !on.is_empty() && on != me {
-        r.extend(far_rows(&crate::task_w::far::far_pend_json(sh), &cat(&[&me, b"/", a])).ok_or(())?);
+        r.extend(far_rows(&crate::task_w::far::far_pend_one(sh, id), &cat(&[&me, b"/", a])).ok_or(())?);
     }
     Ok(said(&r, id, sh.now(), &mut |m, g| pinned(m, g)))
 }

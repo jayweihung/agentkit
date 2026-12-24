@@ -626,7 +626,7 @@ impl St {
         }
         if self.want("answered") {
             let log = std::fs::read(self.kit.conf.join("decisions.log")).unwrap_or_default();
-            o.extend_from_slice(&cat(&[b",\n  \"answered\": [", &crate::pending::answered(&log, self.now as f64), b"]"]));
+            o.extend_from_slice(&cat(&[b",\n  \"answered\": [", &crate::pending::answered(&log, self.now as f64, None), b"]"]));
         }
         if self.want("relaunch") {
             let (h, held) = self.hold();
