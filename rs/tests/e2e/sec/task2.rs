@@ -355,7 +355,7 @@ fn sh(t: &mut Ctx, x: &Tk) {
     let of = f.conf.join("office.conf");
     let of0 = std::fs::read_to_string(&of).unwrap_or_default();
     let bad = |tool: &str, e: &str| format!(r#"{{"hook_event_name":"PostToolUseFailure","agent_id":"a1b2","tool_name":"mcp__lib__{tool}","tool_input":{{}},"error":"{e}"}}"#);
-    let gone = bad("repo_source", "Error executing tool repo_source: not_found: 只有領了的單能讀來源");
+    let gone = bad("repo_source", "Error executing tool repo_source: not_found: 只有領了的單能讀來源 https://lib.example/s?key=abc123");
     let mid = |t: &mut Ctx, j: &str| {
         t.env("HC_TERMINAL_ID", "t5");
         let o = t.kit_in(j, &["task", "stopcheck", "--mid"]);
@@ -379,9 +379,9 @@ fn sh(t: &mut Ctx, x: &Tk) {
     let ls = file_lines(&f.conf.join(format!("notes/tasks/{n}.tsv")));
     let acts: Vec<&String> = ls.iter().filter(|l| l.contains("拿不到來源：lib__repo_source（找不到）")).collect();
     t.check(
-        "a source not reached: nothing without miss_task=, nothing for the agent's own mistake; the 3rd time in half an hour an action on that card, one only, and the cell told it is reported (#1150)",
-        none && q0.text().is_empty() && own.text().is_empty() && q1.text().is_empty() && q2.text().is_empty() && q3.has("已經報給負責修的人") && q4.text().is_empty()
-            && told() && acts.len() == 1 && acts[0].contains("半小時內試了 3 次") && acts[0].contains("far1/t5"),
+        "a source not reached: nothing without miss_task=, nothing for the agent's own mistake; the 3rd time in half an hour an action on that card, one only, with none of the error's words in it, and the cell told it is reported (#1150)",
+        none && q0.text().is_empty() && own.text().is_empty() && q1.text().is_empty() && q2.text().is_empty() && q3.has("會報給負責修的人") && q4.text().is_empty()
+            && told() && acts.len() == 1 && acts[0].contains("半小時內試了 3 次") && !acts[0].contains("只有領了的單") && !acts[0].contains("abc123") && acts[0].contains("far1/t5"),
         &[&q0, &own, &q1, &q2, &q3, &q4],
     );
     // the role has the same tool by another server: told its name, not reported
@@ -389,7 +389,38 @@ fn sh(t: &mut Ctx, x: &Tk) {
     let w1 = t.kit_in(r#"{"tool_name":"mcp__lib__page"}"#, &["mcp-only-hook", "mcp__lib__save"]);
     t.unenv("KIT_ONLY");
     t.check("mcp-only-hook: a tool the role has by another server: denied, told its name there (#1150)", w1.has("deny") && w1.has("名字是 mcp__lib-read__page：改叫它"), &[&w1]);
+    // one the role has nowhere: denied, and reported by itself at the 3rd; a card that does not take it: a line says so, not told
+    let nolist = |t: &mut Ctx| {
+        t.env("HC_TERMINAL_ID", "t5");
+        let o = t.kit_in(r#"{"tool_name":"mcp__lib__drop"}"#, &["mcp-only-hook", "mcp__lib__save"]);
+        t.unenv("HC_TERMINAL_ID");
+        o
+    };
+    let row = |w: &str| {
+        for _ in 0..100 {
+            if file_lines(&f.conf.join("source-miss.tsv")).iter().any(|l| l.ends_with(w)) {
+                return true;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        false
+    };
+    let rows = |w: &str| file_lines(&f.conf.join("source-miss.tsv")).iter().filter(|l| l.ends_with(w)).count();
+    let d = [nolist(t), nolist(t), nolist(t)];
+    let listed = row("\t\t\tlib__drop\t角色沒開這支工具");
+    t.w(&of, format!("{of0}\nmiss_task=99999\n"));
+    let e = bad("page", "MCP server \\\"lib\\\" rejected the credential");
+    for _ in 0..3 {
+        mid(t, &e);
+    }
+    let lost = row("\t\tfailed\tlib\t登入被拒");
+    t.check(
+        "mcp-only-hook: a tool the role has nowhere: denied each time, reported at the 3rd; one the card does not take: a line says so, not one of a report made (#1150)",
+        d.iter().all(|o| o.has("\"deny\"")) && listed && lost && rows("\t\t\tlib\t登入被拒") == 0,
+        &[&d[2]],
+    );
     t.w(&of, &of0);
+    tk(t, &["act", &n, "7", "drop", "--why", "測完"]);
     tk(t, &["act", &n, "6", "drop", "--why", "測完"]);
     tk(t, &["act", &n, "4", "drop", "--why", "測完"]);
     t.check(
