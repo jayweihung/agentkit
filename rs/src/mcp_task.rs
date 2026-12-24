@@ -86,12 +86,7 @@ fn asked(n: &str, me: &[B]) -> Result<bool, String> {
         || (1..=lv.len()).take_while(|i| at(format!("acts\t{i}\tk")).is_some()).any(|i| at(format!("acts\t{i}\tdone")) != Some(b"true") && at(format!("acts\t{i}\tagent")).is_some_and(&is_me))
         // an action not done waiting --wait ask:<this cell>, not met yet: it was asked there, so it may answer there (an editor
         // on #820 12/21: the librarian waited ask:<it>, its answer refused, the wait never met)
-        || (1..=lv.len()).take_while(|i| at(format!("acts\t{i}\tk")).is_some()).any(|i| {
-            at(format!("acts\t{i}\tdone")) != Some(b"true")
-                && at(format!("acts\t{i}\twait\tkind")) == Some(b"\"ask\"")
-                && at(format!("acts\t{i}\twait\tmet")) == Some(b"null")
-                && at(format!("acts\t{i}\twait\tkey")).is_some_and(&is_me)
-        })
+        || (1..=lv.len()).take_while(|i| at(format!("acts\t{i}\tk")).is_some()).any(|i| waits(&lv, i, &is_me))
         // (#829 action 62) its own action marked done less than DONE_SAY ago: it may still say a word there (an editor on #684,
         // #820 12/21 marked its action done, its answer after refused, an hour late through another cell)
         || {
@@ -102,6 +97,18 @@ fn asked(n: &str, me: &[B]) -> Result<bool, String> {
                     && at(format!("acts\t{i}\tnow\tsince")).and_then(|x| std::str::from_utf8(x).ok()?.parse::<i64>().ok()).is_some_and(|t| (-SKEW..=DONE_SAY * 1000).contains(&(now - t)))
             })
         })
+}
+/// action I (its place in the list) of the card LV is not done and waits ask:<this cell>, not met yet
+fn waits(lv: &std::collections::HashMap<String, B>, i: usize, is_me: impl Fn(&[u8]) -> bool) -> bool {
+    let at = |k: &str| lv.get(&format!("acts\t{i}\t{k}")).map(Vec::as_slice);
+    at("done") != Some(b"true") && at("wait\tkind") == Some(b"\"ask\"") && at("wait\tmet") == Some(b"null") && at("wait\tkey").is_some_and(is_me)
+}
+/// action K of card N waits for this cell's answer (reply's answers: kit task say --answers K sends the words to K's cell,
+/// whoever that is, so another action's would reach root or an approver, past send's checks)
+fn waits_me(n: &str, k: &str, me: &[B]) -> Result<bool, String> {
+    let (lv, is_me) = card(n, me)?;
+    let at = |i: usize| lv.get(&format!("acts\t{i}\tk")).map(Vec::as_slice);
+    Ok((1..=lv.len()).take_while(|&i| at(i).is_some()).any(|i| at(i) == Some(k.as_bytes()) && waits(&lv, i, &is_me)))
 }
 /// (#1127) another cell wrote this one about card N less than TOLD ago (「[#ch #N] …」, kept there as hc: ME, extra who sent it)
 /// and it has not answered since: one reply there (12 cells asked by hc what they need on 12/24, every answer refused). Not a
@@ -228,7 +235,11 @@ fn answer(line: &[u8], me: &[B]) -> Option<B> {
                         }
                         let mut a = vec!["task", "say", &n, "--kind", "reply"];
                         if !k.is_empty() {
-                            a.extend(["--answers", &k]); // (only a wait that asks this cell is met by it: ask_met)
+                            match waits_me(&n, &k, me) {
+                                Err(e) => return Some(text(&format!("讀不到 #{n}（kit task show 沒回）：{e}"), true)),
+                                Ok(false) => return Some(text(&format!("#{n} 的行動 #{k} 沒有在等你回（或已經做完、已經等到）：沒送。只是要在卡上說一句，就不要寫 answers"), true)),
+                                Ok(true) => a.extend(["--answers", &k]),
+                            }
                         }
                         a.extend(["--", &t]);
                         let (ok, o) = kit(&a); // -- : a text like "--page /etc/hostname" stays words (t1h)
@@ -323,15 +334,26 @@ fn newer(was: &Option<std::time::SystemTime>) -> Option<std::path::PathBuf> {
     let m = std::fs::metadata(&p).and_then(|m| m.modified()).ok()?;
     (was.is_some_and(|w| w != m)).then_some(p)
 }
-/// (#1146) LINE answered by the new kit P (kit mcp-task, that one line in): its answer; None: it gave none (answered here)
+/// (#1146) LINE answered by the new kit P (kit mcp-task, that one line in): its answer; None: answered here instead, as it
+/// did not start, or gave none to a list or a show. What writes on a card is not done again: it may have written, then failed
 fn by_new(p: &std::path::Path, line: &[u8]) -> Option<B> {
     let mut c = std::process::Command::new(p).arg("mcp-task").stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped()).spawn().ok()?;
-    let _ = c.stdin.take()?.write_all(&[line, b"\n"].concat());
-    let o = c.wait_with_output().ok()?;
-    let r = o.stdout.trim_ascii_end();
-    (o.status.success() && !r.is_empty()).then(|| r.to_vec())
+    if let Some(mut i) = c.stdin.take() {
+        let _ = i.write_all(&[line, b"\n"].concat());
+    }
+    if let Some(o) = c.wait_with_output().ok().filter(|o| o.status.success() && !o.stdout.trim_ascii_end().is_empty()) {
+        return Some(o.stdout.trim_ascii_end().to_vec());
+    }
+    let d = Doc::parse(line).ok()?;
+    let g = |k: &[u8]| raw(&d, k).and_then(|v| unstr(&v)).unwrap_or_default();
+    if g(b"method") == "tools/list" || g(b"params.name") == "show" {
+        return None;
+    }
+    let t = json_s("換上新版 kit 時沒收到結果，不知道有沒有寫進卡：先用 show 看卡，沒有才再做一次".as_bytes());
+    Some([b"{\"jsonrpc\": \"2.0\", \"id\": ", &raw(&d, b"id")?[..], b", \"result\": {\"content\": [{\"type\": \"text\", \"text\": ", &t[..], b"}], \"isError\": true}}"].concat())
 }
 /// (#1146) a request the new kit may answer: a list, or a tool's call; not send: how many it sent lately is counted in this process
+/// (so a change to send reaches cells already open only once they restart: say so in docs/changes.md)
 fn to_new(line: &[u8]) -> bool {
     let Ok(d) = Doc::parse(line) else { return false };
     let g = |k: &[u8]| raw(&d, k).and_then(|v| unstr(&v)).unwrap_or_default();

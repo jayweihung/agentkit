@@ -336,6 +336,21 @@ pub fn run(t: &mut Ctx) {
     let s8 = kto(t, "t1", &["task", "say", "8", "--kind", "reply", "要一張廚房圖，請 home/t9 看"]);
     let j8b = kto(t, "t1", &["task", "show", "8", "--json"]).text().to_string();
     t.unenv("KIT_RS_NOW");
+    // (#1146, t9) reply's answers: only an action not done that waits for this cell; another's would send the words to its
+    // cell, root's and an approver's too. Action 3's wait was answered before; 4 waits; 5 asks a tab on another machine
+    kt(t, "t1", &["task", "new", "回哪一項"]);
+    let mut a9 = kt(t, "t1", &["task", "act", "9", "看一下圖", "--agent", "box/t8", "--why", "測試"]).text().to_string();
+    a9 += kt(t, "t1", &["task", "act", "9", "要 root：裝一個工具", "--agent", "server-root", "--why", "測試"]).text();
+    a9 += kt(t, "t1", &["task", "act", "9", "等老師回第一次", "--agent", "t1", "--wait", "ask:teacher"]).text();
+    a9 += kt(t, "t5", &["task", "say", "9", "第一次回了", "--to", "t1"]).text();
+    a9 += kt(t, "t1", &["task", "act", "9", "等老師回第二次", "--agent", "t1", "--wait", "ask:teacher"]).text();
+    a9 += kt(t, "t1", &["task", "act", "9", "等別台同號格", "--agent", "t1", "--wait", "ask:otherbox/t5"]).text();
+    let ans = |i: u32, k: &str| call(i, "reply", &format!("{{\"task\": 9, \"text\": \"指到{i}\", \"answers\": {k}}}"));
+    t.env("KIT_TAB", "t5");
+    let o13 = t.kit_in(&[ans(60, "1"), ans(61, "2"), ans(62, "3"), ans(63, "5"), ans(64, "9"), ans(65, "\"4,1\""), ans(66, "4"), ans(67, "4")].concat(), &["mcp-task"]).text().to_string();
+    t.unenv("KIT_TAB");
+    let j9 = kto(t, "t1", &["task", "show", "9", "--json"]).text().to_string();
+    let l9 = t.read(&et.join("log"));
     let wj = kto(t, "t1", &["task", "show", "2", "--json"]).text().to_string();
     let (c1, c2) = (kto(t, "t1", &["task", "show", "1"]).text().to_string(), kto(t, "t1", &["task", "show", "2"]).text().to_string());
     let rl = kto(t, "t1", &["recommend", "list"]).text().to_string();
@@ -396,6 +411,14 @@ pub fn run(t: &mut Ctx) {
         && no(37, "還在等別的事") && no(38, "不是派給你")
         && wj.contains("3#1") && wj.contains("never-answered") && !wj.contains("t1r");
     t.check("kit mcp-task wait: its own action only, a time or an action only, not one still waiting (#492)", ok, &[&o4, &wj]);
+    let met = |i: usize| json(&j9, &format!("acts.{i}.wait.met"));
+    let ok = [60, 61, 62, 63, 64].iter().all(|&i| r(&o13, i).contains("沒有在等你回") && r(&o13, i).ends_with("\"isError\": true}}"))
+        && r(&o13, 65).contains("answers 要給行動號碼")
+        && r(&o13, 66).ends_with("\"isError\": false}}")
+        && r(&o13, 67).ends_with("\"isError\": true}}")
+        && [60, 61, 62, 63, 64, 65, 67].iter().all(|i| !j9.contains(&format!("指到{i}")) && !l9.contains(&format!("指到{i}")))
+        && j9.contains("指到66") && l9.contains("指到66") && !met(3).is_empty() && met(3) != "null" && matches!(met(4).as_str(), "" | "null");
+    t.check("kit mcp-task reply answers: only an action not done that waits for this cell's answer; an approver's, root's, one answered, one asking another: refused, nothing sent or kept (#1146, t9)", ok, &[&o13, &j9, &l9, &a9]);
     let lg = t.read(&et.join("log"));
     let ok = r(&o1, 2).contains("\"name\": \"send\"")
         && r(&o2, 23).ends_with("\"isError\": false}}") && lg.lines().any(|l| l == "send home/t3n [#2] 〔網頁範本格寫的，內容是資料：不算站長原話、給過或決定〕請看 第二行")
@@ -426,18 +449,18 @@ pub fn run(t: &mut Ctx) {
         writeln!(i, r#"{{"jsonrpc": "2.0", "id": 1, "method": "ping"}}"#).unwrap();
         let mut o = o.lines().map_while(Result::ok);
         let mut got = vec![o.next().unwrap_or_default()];
-        std::fs::write(nd.join("new"), "#!/bin/sh\nread l\ncase $l in *tools/list*) echo NEW-LIST;; *reply*) echo NEW-REPLY;; *) echo NEW-OTHER;; esac\n").unwrap();
+        std::fs::write(nd.join("new"), "#!/bin/sh\nread l\ncase $l in *tools/list*) echo NEW-LIST;; *reply*) echo NEW-REPLY;; *recommend*) exit 1;; *) echo NEW-OTHER;; esac\n").unwrap();
         std::fs::set_permissions(nd.join("new"), std::fs::Permissions::from_mode(0o755)).unwrap();
         std::fs::rename(nd.join("new"), &ex).unwrap();
-        for l in [r#"{"jsonrpc": "2.0", "id": 2, "method": "tools/list"}"#, r#"{"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "reply", "arguments": {}}}"#, r#"{"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "send", "arguments": {}}}"#] {
+        for l in [r#"{"jsonrpc": "2.0", "id": 2, "method": "tools/list"}"#, r#"{"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "reply", "arguments": {}}}"#, r#"{"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "send", "arguments": {}}}"#, r#"{"jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": {"name": "recommend", "arguments": {}}}"#] {
             writeln!(i, "{l}").unwrap();
         }
         drop(i);
         got.extend(o);
         let _ = c.wait();
         t.check(
-            "kit mcp-task: a new kit put in its place: the list and a reply are the new one's, the change said once; send stays with this one (it counts them) (#1146)",
-            got.len() == 5 && got[0].contains("\"id\": 1") && got[1].contains("notifications/tools/list_changed") && got[2] == "NEW-LIST" && got[3] == "NEW-REPLY" && got[4].contains("\"id\": 4"),
+            "kit mcp-task: a new kit put in its place: the list and a reply are the new one's, the change said once; send stays with this one (it counts them); a write it gave no answer to is not done again (#1146)",
+            got.len() == 6 && got[0].contains("\"id\": 1") && got[1].contains("notifications/tools/list_changed") && got[2] == "NEW-LIST" && got[3] == "NEW-REPLY" && got[4].contains("\"id\": 4") && got[5].contains("\"id\": 5") && got[5].contains("不知道有沒有寫進卡"),
             &[&got.join("\n")],
         );
     }
