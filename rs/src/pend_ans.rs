@@ -512,7 +512,7 @@ fn pure_wait(t: &[u8], w: &[u8], id: &[u8]) -> bool {
                 s.truncate(i);
             }
         }
-        s = s.replace("：通過就收卡", "就收卡").replace("，通過就收卡", "就收卡").replace("通過就收卡", "就收卡");
+        s = s.replace("：通過就收卡", "就收卡").replace("，通過就收卡", "就收卡").replace("通過就收卡", "就收卡").replace("掛一題驗收", "掛驗收");
         // (#492 action 141) the card's own 驗收 (accept-N, kit's name for it): the action waiting for it is that 驗收, done once
         // 通過, whatever else its words say (「驗收（accept-599）過了就收電腦這段，手機等 t56k 行動 3、5」 was moved to a new card
         // the taker then had to close too); one with something to do after 通過 (…後…, or a thing to do: 合 推 部署 …, as `more`
@@ -980,6 +980,8 @@ mod t {
             // (#507, #146 #416 #423) 通過 answered: the 要改 half moot; the one that hung it done; something after either: moved
             ("v1 答了：通過就收卡；要改就派 t6f", "ask:v1", true), ("v1 答了：通過就收卡；要改就派 t6f", "ask:v2", false),
             ("t56k 做完、CI 截圖附卡後：照 verify 看圖，掛驗收給站長（--default 通過）", "ask:v1", true),
+            ("手機那半過了：電腦和手機一起掛一題驗收給站長（身分／在哪／跑了三樣寫清楚）", "ask:v1", true),
+            ("掛一題驗收給站長，過了再發版", "ask:v1", false),
             ("掛驗收給站長，過了再發版", "ask:v1", false), ("v1 答了：通過就推 tag；要改就派 t6f", "ask:v1", false),
         ] {
             assert_eq!(pure_wait(t.as_bytes(), w.as_bytes(), b"v1"), done, "{t} {w}");

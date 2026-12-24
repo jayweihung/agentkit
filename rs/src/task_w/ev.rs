@@ -772,6 +772,35 @@ impl<'a> Run<'a> {
         let et = if kd == b"review" || (kd == b"ask" && rs == b"answered") || (matches!(kd.as_slice(), b"ci" | b"scratch") && rs == b"fail") { "now" } else { "digest" };
         // a PR stuck (and a ci:pr/ wait whose PR's head moved, #274): wake who waits, keep waiting
         let nd = (kd == b"pr" && matches!(rs.as_slice(), b"blocked" | b"stale")) || (kd == b"ci" && wkey.starts_with(b"pr/") && rs == b"stale");
+        // (#1150 action 37) kit event review typed, not from words on a card (KIT_EVENT_CARD: checked there): each card it would count
+        // on asks its channel's list who may; none takes it: nothing written, no one woken
+        let mut bad: Vec<B> = Vec::new();
+        if kd == b"review" && matches!(rs.as_slice(), b"ok" | b"fail") && o.card.is_empty() && !super::as_bash() {
+            let mut ids: Vec<B> = self.ev_list(&kd, &wkey).into_iter().map(|h| h.id).collect();
+            ids.dedup();
+            if ids.is_empty() {
+                ids.extend(self.event_card(&kd, &wkey, &tk, &note, &pn));
+            }
+            let was = (self.tn.clone(), self.tf.clone());
+            let mut whys: Vec<B> = Vec::new();
+            for id in &ids {
+                self.tn = id.clone();
+                self.tf = self.td.join(format!("{}.tsv", s(id)));
+                let why = self.review_no(&rs, &wkey);
+                if !why.is_empty() {
+                    whys.push(bb!("任務 #", id, "：", why));
+                    bad.push(id.clone());
+                }
+            }
+            (self.tn, self.tf) = was;
+            let why = whys.join("；".as_bytes());
+            if !ids.is_empty() && bad.len() == ids.len() {
+                return die("not-approver", bb!("沒記成審查，沒叫醒誰。", why, "。審過的格自己在卡上說：kit task say <卡> \"…\" --pass <完整 sha>"));
+            }
+            if !why.is_empty() {
+                self.warn(bb!("這幾張不算：", why));
+            }
+        }
         let ev = self.td.join("events.tsv");
         if std::fs::create_dir_all(&self.td).is_err() || !self.td.is_dir() {
             return die("no-write", bb!("寫不進 ", pb(&self.td)));
@@ -814,6 +843,7 @@ impl<'a> Run<'a> {
         if !o.card.is_empty() {
             out.retain(|h| h.id == o.card);
         }
+        out.retain(|h| !bad.contains(&h.id));
         if !o.acts.is_empty() {
             let a = bb!(",", o.acts, ",");
             out.retain(|h| has(&a, &bb!(",", n(h.j), ",")));

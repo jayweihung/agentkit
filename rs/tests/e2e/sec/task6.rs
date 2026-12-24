@@ -314,16 +314,16 @@ pub fn run(t: &mut Ctx) {
     as_(t, "KIT_TAB", "t3", &["task", "act", "4", "送審", "--wait", &format!("review:{ws}")]);
     let c4 = rv.join("conf/notes/tasks/4.tsv");
     let g8 = both(t, "t6", &["task", "say", "4", &format!("{} 給過", &ws[..8])]);
-    t.kit(&["event", "review", &ws[..8], "ok"]);
+    both(t, "t6", &["event", "review", &ws[..8], "ok"]);
     let s4 = met(&c4, 4, "").join("\n");
-    t.kit(&["event", "review", &ws, "ok"]);
+    both(t, "t6", &["event", "review", &ws, "ok"]);
     let w4 = met(&c4, 4, "").join("\n");
     as_(t, "KIT_TAB", "t3", &["task", "act", "5", "送審"]);
     let c5 = rv.join("conf/notes/tasks/5.tsv");
     t.w(&c5, std::fs::read_to_string(&c5).unwrap() + &format!("{}\twait\t\tt3\treview:1234567\t1|\n", now()));
-    t.kit(&["event", "review", &format!("1234568{}", "b".repeat(33)), "ok"]);
+    both(t, "t6", &["event", "review", &format!("1234568{}", "b".repeat(33)), "ok"]);
     let o5 = met(&c5, 5, "").join("\n");
-    t.kit(&["event", "review", &format!("1234567{}", "b".repeat(33)), "ok"]);
+    both(t, "t6", &["event", "review", &format!("1234567{}", "b".repeat(33)), "ok"]);
     let m5 = met(&c5, 5, "").join("\n");
     t.check(
         "--wait review:<7, 8 or 39 hex>: usage, the whole sha asked for (#150-31)",
@@ -651,6 +651,22 @@ pub fn run(t: &mut Ctx) {
     let c2 = both(t, "t7", &["task", "say", "3", "給過", "--pass", &sb]);
     let w3 = k3(t, &["task", "act", "4", "合併", "--agent", "t7", "--wait", &format!("review:{sb}")]);
     t.check("approvers= : one's own pass said on another card does not meet its own wait (#1150)", c2.contains("記下審查：bbbbbb12 給過") && w3.contains("不算這張卡的審查") && !w3.contains("不用等，現在就做"), &[&c2, &w3]);
+
+    // (#1150 action 37) kit event review, kit task set reviewed typed: by the author, by another channel's reviewer: no review, no one
+    // woken; by the channel's reviewer: as said on the card
+    let sc = format!("cccccc1234{}", "0".repeat(30));
+    as_(t, "KIT_TAB", "t3", &["task", "act", "4", "推出去", "--agent", "t3", "--wait", &format!("review:{sc}")]);
+    let evs = || std::fs::read_to_string(rv.join("conf/notes/tasks/events.tsv")).unwrap_or_default().matches(&sc[..]).count();
+    let (e1, e2) = (k3(t, &["event", "review", &sc, "ok"]), both(t, "t8", &["event", "review", &sc, "ok"]));
+    let (e3, n3) = (k3(t, &["task", "set", "4", "reviewed", &sc]), evs());
+    let got = card("4").matches("\tmet\t").count() + rec("4");
+    let e4 = both(t, "t6", &["event", "review", &sc, "ok"]);
+    t.check(
+        "approvers= : kit event review and task set reviewed typed by the author or another channel's reviewer: refused with why, nothing kept, no one woken; by the channel's reviewer: counts (#1150)",
+        e1.starts_with("1 ") && e1.contains("沒記成審查，沒叫醒誰。任務 #4：m1/t3 不在核准清單") && e2.contains("任務 #4：m1/t8 在核准清單上只能核准 qt-app，這件是 herdr") && e3.starts_with("1 ") && e3.contains("沒記成審查：m1/t3 不在核准清單")
+            && n3 == 0 && got == 0 && e4.contains("記下事件：review cccccc1 ") && !e4.contains("沒記成審查") && rec("4") == 1 && evs() == 1,
+        &[&e1, &e2, &e3, &e4, &card("4")],
+    );
 
     // (#575, t10v) a sub-channel (channel.X.parent=) is approved as itself: the parent's listed cell does not pass its cards
     fresh(t, &rv);

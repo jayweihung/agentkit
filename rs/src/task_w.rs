@@ -2949,8 +2949,9 @@ impl<'a> Run<'a> {
             _ => "（沒送到）".into(),
         }
     }
-    /// (#1149) the tabs whose last day's words here asked this cell something (to it, or to no one by name) after what it said
-    /// before its last line, the one just written
+    /// (#1149) the tabs whose last day's words here asked this cell something (to it by name; to no one by name: a question, with
+    /// its mark) after what it said before its last line, the one just written
+    /// (12/25, a day's cards: words to no one with 你, 停 or 請 in them were up to 1072 of those, the ones with a ? 33)
     fn asked_me(&self) -> Vec<B> {
         let (d, since) = (self.data(), self.sh.now() - 86400);
         let (mut v, mut was): (Vec<B>, Vec<B>) = (Vec::new(), Vec::new());
@@ -2965,7 +2966,9 @@ impl<'a> Run<'a> {
                 if f[1] != b"hc" {
                     was = std::mem::take(&mut v);
                 }
-            } else if !from.is_empty() && wants(f[4]) && (to.is_empty() || to.split(|&c| c == b',').any(|t| t == self.htab.as_slice() || t == self.hagent.as_slice())) {
+            } else if !from.is_empty()
+                && if to.is_empty() { has(f[4], b"?") || has(f[4], "？".as_bytes()) } else { wants(f[4]) && to.split(|&c| c == b',').any(|t| t == self.htab.as_slice() || t == self.hagent.as_slice()) }
+            {
                 v.push(from.to_vec());
             }
         }
@@ -4622,21 +4625,30 @@ impl<'a> Run<'a> {
         }
         ok.iter().any(|x| same(x))
     }
-    /// (#1150 action 35) why the review RES (ok|fail) of K that TAB said before, on whatever card, is none for this card: the
-    /// checks of review_rec, with this card's channel; "": it counts
-    fn review_not_here(&self, tab: &[u8], res: &[u8], k: &[u8], o: &[(i64, B, B, B)]) -> B {
-        let who = [tab.to_vec()];
+    /// (#1150 action 35) why the review RES (ok|fail) of K that TAB (its agent AG) said before, on whatever card, or with kit event
+    /// review, is none for this card: the checks of review_rec, with this card's channel; "": it counts
+    fn review_not_here(&self, tab: &[u8], ag: &[u8], res: &[u8], k: &[u8], o: &[(i64, B, B, B)]) -> B {
+        let who = [tab.to_vec(), ag.to_vec()];
         let is = self.reviewer_is(&who, k, o);
         let no = if is && res != b"ok" { B::new() } else { self.not_approver(&who, k, o) };
-        if is && no.is_empty() {
+        // (no tab: with a list or a reviewer named, no one's; its agent's name alone could be any cell's)
+        if is && no.is_empty() && (!tab.is_empty() || ag.is_empty()) {
             no
         } else if tab.is_empty() {
-            "沒記是哪一格說的".into()
+            "不知道是哪一格說的".into()
         } else if no.is_empty() {
             bb!(tab, " 不是這張卡的審查格")
         } else {
             no
         }
+    }
+    /// (#1150 action 37) why this cell's own word that K passed or not (kit event review, kit task set reviewed) is no review here
+    fn review_no(&self, res: &[u8], k: &[u8]) -> B {
+        if let Some(p) = std::env::var_os("KIT_PEER_RELAY") {
+            return bb!("經 ", p.as_encoded_bytes(), " 代傳的格說的不算");
+        }
+        let o: Vec<(i64, B, B, B)> = self.task_open().into_iter().filter(|x| x.2.starts_with(b"review:")).collect();
+        self.review_not_here(&self.htab, &self.hagent, res, k, &o)
     }
     /// (#385) why WHO's pass of K does not count by the list of who may approve what, office.conf approvers=[MACHINE:]FILE, each line
     /// 「<machine>/<tab> <role> <what>,<what>」: what = a card's channel, or setup (a file's whole sha256). Not set, or nobody listed
@@ -6040,6 +6052,12 @@ impl<'a> Run<'a> {
                     return usage();
                 }
                 let (s1, t1, f1, ft1, how) = self.task_shas(&p2)?;
+                if p2 == b"reviewed" && !as_bash() {
+                    let why = self.review_no(b"ok", &s1);
+                    if !why.is_empty() {
+                        return die("not-approver", bb!("沒記成審查：", why, "。審過的格自己說：kit task say ", self.tn, " \"…\" --pass <完整 sha>"));
+                    }
+                }
                 let mut tx = s1.clone();
                 if !t1.is_empty() || !f1.is_empty() || !how.is_empty() {
                     tx = bb!(tx, " ", if t1.is_empty() { b"-".to_vec() } else { t1 });
@@ -6588,7 +6606,7 @@ impl<'a> Run<'a> {
                     let why = match seen.iter().find(|x| x.0 == tab && x.1 == rs) {
                         Some(x) => x.2.clone(),
                         None => {
-                            let w = self.review_not_here(tab, rs, &self.wkey, &o);
+                            let w = self.review_not_here(tab, fd(&f, 5), rs, &self.wkey, &o);
                             seen.push((tab.to_vec(), rs.to_vec(), w.clone()));
                             w
                         }
