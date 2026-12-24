@@ -594,7 +594,7 @@ fn unix(t: &mut Ctx) {
     let keep = [
         vec!["要你同意：far9/t2 換一份登入", "--id", "k1", "--no-task", "整台", "--choice", "好"],
         vec!["要你簽：root 的格（far9/t2）換登入", "--id", "k2", "--no-task", "整台", "--choice", "好", "--sign", "--by-hand", "要指紋"],
-        vec!["驗收：far9/t2 自己看卡", "--id", "k3", "--no-task", "整台", "--choice", "通過", "--by-hand", "看那一格", "--how", "身分：t7；在哪：這台；跑了：kit task show"],
+        vec!["驗收：far9/t2 自己看卡", "--id", "k3", "--no-task", "整台", "--choice", "通過", "--by-hand", "看那一格", "--how", "身分：t7；在哪：這台；跑了：kit task show", "--no-shot", "t"],
     ]
     .iter()
     .map(|v| {

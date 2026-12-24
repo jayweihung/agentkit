@@ -75,7 +75,7 @@ pub fn run(t: &mut Ctx) {
     let v0 = v(t);
     t.check("task show --json verified: nothing asked: none", v0.at("state").is_s("none") && v0.at("how").null(), &[]);
     let how = "身分：qa；在哪：box；跑了：全部";
-    at(t, "t7", &["pending", "add", "--keep", "--id", "acc1", "--task", "1", "驗收：做好了", "--how", how, "--choice", "通過", "--choice", "要改"]);
+    at(t, "t7", &["pending", "add", "--keep", "--id", "acc1", "--task", "1", "驗收：做好了", "--how", how, "--no-shot", "t", "--choice", "通過", "--choice", "要改"]);
     let v1 = v(t);
     t.check("task show --json verified: the 驗收 question still out: asking, with its how", v1.at("state").is_s("asking") && v1.at("how").is_s(how), &[]);
     t.kit(&["pending", "answer", "acc1", "要改"]);
@@ -85,7 +85,7 @@ pub fn run(t: &mut Ctx) {
         v2.at("state").is_s("answered") && v2.at("by").is_s("jay") && v2.at("how").is_s(how) && v2.at("result").is_s("要改"),
         &[],
     );
-    at(t, "t7", &["pending", "add", "--keep", "--id", "acc2", "--task", "1", "驗收：改好了", "--how", how, "--choice", "通過", "--choice", "要改"]);
+    at(t, "t7", &["pending", "add", "--keep", "--id", "acc2", "--task", "1", "驗收：改好了", "--how", how, "--no-shot", "t", "--choice", "通過", "--choice", "要改"]);
     t.kit(&["pending", "answer", "acc2", "通過"]);
     let v3 = v(t);
     t.check(&format!("task show --json verified: 通過 closed the card: done ({:?})", v3.at("state")), v3.at("state").is_s("done"), &[]);

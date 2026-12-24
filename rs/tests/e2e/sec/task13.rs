@@ -455,7 +455,7 @@ pub fn run(t: &mut Ctx) {
     let acc = put(t, "驗收過", &format!("{t0}\tevery\tdev\tt7\t巡\t7d|t7\n{t0}\tact\tdev\tt7\t還在做\t|\n"));
     let old = put(t, "早收了", &format!("{t0}\tevery\tdev\tt7\t巡早收的\t1h|t7\n{t0}\tdone\t\t\t內部卡做完自動收\t\n"));
     let gone = put(t, "開不了", &format!("{t0}\tevery\tdev\tt7\t巡\t1h|No_Such\n"));
-    t.kit(&["pending", "add", "--how", "身分：t7；在哪：這台；跑了：kit task show", "--keep", "--id", "v-every", "--task", &acc, "驗收：看一下", "--choice", "通過", "--choice", "要改"]);
+    t.kit(&["pending", "add", "--how", "身分：t7；在哪：這台；跑了：kit task show", "--no-shot", "t", "--keep", "--id", "v-every", "--task", &acc, "驗收：看一下", "--choice", "通過", "--choice", "要改"]);
     let av = t.kit(&["pending", "answer", "v-every", "通過"]);
     let mut seen = Vec::new();
     for s in [3600, 3700, 5399, 7100, 7200, 8000] {

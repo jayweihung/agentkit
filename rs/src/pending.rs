@@ -33,6 +33,9 @@ pub struct Item {
     pub then: B,
     pub how: B,
     pub notask: B,
+    /// (#1097) --shot's, their names in the card's <N>.shots; --no-shot's why
+    pub shots: Vec<B>,
+    pub noshot: B,
 }
 
 /// (#297 H3) the questions only jay's signature answers: their names start with one of these, plus what root lists in
@@ -138,6 +141,10 @@ fn parse_file(id: &[u8], data: &[u8]) -> Item {
                     p.how = v;
                 } else if let Some(v) = rest(b"notask") {
                     p.notask = v;
+                } else if let Some(v) = rest(b"shot") {
+                    p.shots.push(v);
+                } else if let Some(v) = rest(b"noshot") {
+                    p.noshot = v;
                 } else if l.is_empty() || l[0] == b'\t' {
                 } else {
                     p.choices.push(l);
@@ -420,6 +427,16 @@ pub struct Cards {
     pub meta: HashMap<B, (B, B)>,
     /// (#492 action 55) the cards done, and since when
     pub done: HashMap<B, B>,
+    /// (#1097) each card's pictures, as they were attached
+    pub shots: HashMap<B, Vec<Shot>>,
+}
+
+/// a picture on a card (its shot line): when, the tab and agent that attached it, its name in <N>.shots
+pub struct Shot {
+    pub at: B,
+    pub tab: B,
+    pub agent: B,
+    pub name: B,
 }
 
 impl Cards {
@@ -437,6 +454,7 @@ pub fn cards_index(files: &[(B, B)]) -> Cards {
     let mut goal = std::collections::HashSet::new();
     let mut meta: HashMap<B, (B, B)> = HashMap::new();
     let mut done = HashMap::new();
+    let mut shots: HashMap<B, Vec<Shot>> = HashMap::new();
     for (n, data) in files {
         let (mut g, mut d, mut fin) = (false, false, None);
         let (mut ti, mut ch, mut has): (B, B, bool) = (B::new(), B::new(), false);
@@ -456,6 +474,9 @@ pub fn cards_index(files: &[(B, B)]) -> Cards {
                 if better {
                     asks.insert(id, (fi(0).to_vec(), n.clone()));
                 }
+            }
+            if fi(1) == b"shot" && digits(fi(0)) && !fi(4).is_empty() {
+                shots.entry(n.clone()).or_default().push(Shot { at: fi(0).to_vec(), agent: fi(2).to_vec(), tab: fi(3).to_vec(), name: fi(4).to_vec() });
             }
             if fi(1) == b"set" && fi(5) == b"goalcard" {
                 g = true;
@@ -488,7 +509,38 @@ pub fn cards_index(files: &[(B, B)]) -> Cards {
             meta.insert(n.clone(), (ti, ch));
         }
     }
-    Cards { asks, goal, meta, done }
+    Cards { asks, goal, meta, done, shots }
+}
+
+/// (#1097) a question that shows him something done: 驗收 before its first ：, or 看一下…：
+pub fn shows_result(what: &[u8]) -> bool {
+    let find = |x: &str| what.windows(x.len()).position(|w| w == x.as_bytes());
+    let to = find("：");
+    find("驗收").is_some_and(|i| i == 0 || to.is_some_and(|j| i < j)) || (to.is_some() && what.starts_with("看一下".as_bytes()))
+}
+
+/// (#1097) the pictures of question P (on card TK), oldest first, at most 6: its --shot's; none: the last ones the tab that asked
+/// attached to the card (within 15 minutes of the newest: one lot), or, on one that shows something done, anyone's. On another
+/// question only a lot attached with it (from 15 minutes before it on): an old picture says nothing about it
+pub fn shots_of<'a>(p: &Item, tk: &[u8], cards: &'a Cards) -> Vec<&'a Shot> {
+    const LOT: f64 = 900.0;
+    let Some(all) = cards.shots.get(tk) else { return Vec::new() };
+    let mut v: Vec<&Shot> = if !p.shots.is_empty() {
+        all.iter().filter(|s| p.shots.contains(&s.name)).collect()
+    } else {
+        let done = shows_result(&p.what);
+        let mut v: Vec<&Shot> = all.iter().filter(|s| !p.tab.is_empty() && s.tab == p.tab).collect();
+        if v.is_empty() && done {
+            v = all.iter().collect();
+        }
+        let last = v.iter().map(|s| num(&s.at)).fold(0.0, f64::max);
+        if !done && last + LOT < num(&p.at) {
+            return Vec::new();
+        }
+        v.retain(|s| num(&s.at) + LOT >= last);
+        v
+    };
+    v.split_off(v.len().saturating_sub(6))
 }
 
 #[cfg(windows)]
@@ -585,6 +637,12 @@ pub fn text(items: &[Item], cards: &Cards, now: f64, any: bool) -> B {
         }
         if !p.how.is_empty() {
             s(&mut o, &["  怎麼驗的：".as_bytes(), &p.how, b"\n"]);
+        }
+        for x in shots_of(p, &tk, cards) {
+            s(&mut o, &["  圖：kit task shot ".as_bytes(), &tk, b" ", &x.name, b"\n"]);
+        }
+        if !p.noshot.is_empty() {
+            s(&mut o, &["  沒附圖：".as_bytes(), &p.noshot, b"\n"]);
         }
         if !p.def.is_empty() {
             let a = String::from_utf8_lossy(&p.auto).into_owned();
@@ -716,6 +774,24 @@ pub fn json(items: &[Item], cards: &Cards) -> B {
         if !p.how.is_empty() {
             s(o, ", \"how\": ");
             jsvn(o, &p.how);
+        }
+        // (#1097) only on one with pictures, as how
+        let sh = k.map(|k| shots_of(p, k.to_string().as_bytes(), cards)).unwrap_or_default();
+        for (i, x) in sh.iter().enumerate() {
+            s(o, if i == 0 { ", \"shots\": [{\"name\": " } else { ", {\"name\": " });
+            jsv(o, &x.name);
+            s(o, ", \"at\": ");
+            o.extend_from_slice(&x.at);
+            s(o, "000, \"by\": ");
+            jsvn(o, if x.agent.is_empty() { &x.tab } else { &x.agent });
+            s(o, "}");
+        }
+        if !sh.is_empty() {
+            s(o, "]");
+        }
+        if !p.noshot.is_empty() {
+            s(o, ", \"no_shot\": ");
+            jsvn(o, &p.noshot);
         }
         // (#283) its card's title and channel; --no-task's why
         let mt = k.and_then(|k| cards.meta.get(k.to_string().as_bytes()));

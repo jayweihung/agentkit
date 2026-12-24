@@ -362,6 +362,25 @@ impl<'a> Run<'a> {
         die("unreachable", bb!("連不到放任務卡的那台（ssh ", al, " 結束碼 ", n(r), x, "）：這次沒寫到，這台也沒記"))
     }
 
+    /// the --shot pictures here for hc exec's stdin: a file with their bytes (base64, a line each) and MORE after them, their names
+    /// as the words there
+    pub(super) fn shots_in(&self, more: &[u8]) -> R<(Vec<B>, PathBuf)> {
+        use crate::os::OpenOptionsExt as _;
+        let t = crate::os::tmp();
+        let f = (0..100).map(|i| t.join(format!("kit-shot.{}{}", std::process::id(), i))).find(|f| std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(f).is_ok());
+        let Some(f) = f else { return die("no-write", "寫不進暫存檔".into()) };
+        let mut body = B::new();
+        let mut pre: Vec<B> = Vec::new();
+        for sp in &self.shots {
+            pre.extend([b"--shot".to_vec(), shot_base(sp)]);
+            body.extend_from_slice(&meet::b64(&std::fs::read(p(sp)).unwrap_or_default()));
+            body.push(b'\n');
+        }
+        body.extend_from_slice(more);
+        let _ = std::fs::write(&f, &body);
+        Ok((pre, f))
+    }
+
     /// cmd_task's far part: kit task SUB ARGS on the cards' machine (set sent|reviewed|live: the sha, its tree, a file's hash read
     /// here; say --page: a page here as <this machine>:<path>; --shot: its bytes on hc exec's stdin), its output printed; take, done:
     /// this tab's tab.tsv here says its task
@@ -425,19 +444,7 @@ impl<'a> Run<'a> {
                 args.push(x[k].clone());
                 k += 1;
             }
-            use crate::os::OpenOptionsExt as _;
-            let t = crate::os::tmp();
-            let f = (0..100).map(|i| t.join(format!("kit-shot.{}{}", std::process::id(), i))).find(|f| std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(f).is_ok());
-            let Some(f) = f else { return die("no-write", "寫不進暫存檔".into()) };
-            let mut body = B::new();
-            let mut pre: Vec<B> = Vec::new();
-            for sp in &self.shots {
-                pre.extend([b"--shot".to_vec(), shot_base(sp)]);
-                body.extend_from_slice(&meet::b64(&std::fs::read(p(sp)).unwrap_or_default()));
-                body.push(b'\n');
-            }
-            body.extend_from_slice(&pgl);
-            let _ = std::fs::write(&f, &body);
+            let (mut pre, f) = self.shots_in(&pgl)?;
             pre.extend(args);
             args = pre;
             tfi = Some(f);
@@ -529,14 +536,26 @@ pub fn far_asked(sh: &Sh) -> B {
 /// kit ARGS on the cards' machine (kit office mine, kit channel list|show: cmd_office's, cmd_channel's far part), what it printed
 /// here with a new line; the exit code (its words said)
 pub fn far_kit(sh: &Sh, args: &[B], json: bool) -> i32 {
-    far_out(sh, args, json, true)
+    far_out(sh, args.to_vec(), json, true, &[])
 }
-/// far_kit, NL false: what it printed as it is (sign-message's exact message, no new line at the end)
-fn far_out(sh: &Sh, args: &[B], json: bool, nl: bool) -> i32 {
+/// far_kit, NL false: what it printed as it is (sign-message's exact message, no new line at the end); SHOTS: pictures here to send
+/// along (pending add --shot)
+pub(super) fn far_out(sh: &Sh, mut args: Vec<B>, json: bool, nl: bool, shots: &[B]) -> i32 {
     let mut r = Run::new(sh, !env("QUIET").is_empty(), false);
     r.json = json;
     crate::sh::json_out(json);
-    match r.task_far(args, None) {
+    let o = shots.iter().try_for_each(|x| r.shot_arg(x)).and_then(|_| if shots.is_empty() { Ok(None) } else { r.shots_in(b"").map(Some) }).and_then(|x| {
+        let f = x.map(|(pre, f)| {
+            args.splice(2..2, pre);
+            f
+        });
+        let o = r.task_far(&args, f.as_deref());
+        if let Some(f) = f {
+            let _ = std::fs::remove_file(f);
+        }
+        o
+    });
+    match o {
         Ok(o) => {
             if !nl {
                 put(false, &o);
@@ -566,17 +585,22 @@ pub fn pend_far(sh: &Sh, sub: &[u8], args: &[B]) -> Option<i32> {
     }
     let json = args.iter().take_while(|a| a.as_slice() != b"--").any(|a| a == b"--json");
     let mut fw: Vec<B> = vec![b"pending".to_vec(), sub.to_vec()];
+    let mut shots: Vec<B> = Vec::new();
     if sub == b"add" {
         let me = sh.office_get("machine");
         let mut i = 0;
         while i < args.len() {
             let (f, v) = (args[i].as_slice(), args.get(i + 1));
             match f {
-                b"--pid" | b"--in" | b"--page" | b"--open" | b"--id" | b"--task" | b"--no-task" | b"--choice" | b"--say" | b"--default" | b"--after" | b"--step" | b"--copy" | b"--note" | b"--check" | b"--check-what" | b"--by-hand" | b"--then" | b"--why" => {
+                b"--pid" | b"--in" | b"--page" | b"--open" | b"--id" | b"--task" | b"--no-task" | b"--choice" | b"--say" | b"--default" | b"--after" | b"--step" | b"--copy" | b"--note" | b"--check" | b"--check-what" | b"--by-hand" | b"--then" | b"--why" | b"--shot" | b"--no-shot" => {
                     let v = v?.clone();
                     i += 2;
                     let v = match f {
                         b"--pid" => continue,
+                        b"--shot" => {
+                            shots.push(v);
+                            continue;
+                        }
                         b"--in" if v.first() == Some(&b't') && v.get(1).is_some_and(u8::is_ascii_digit) && !v.contains(&b'/') => bb!(me, "/", v),
                         b"--page" | b"--open" if !(v.starts_with(b"http://") || v.starts_with(b"https://")) => bb!(me, ":", if v.starts_with(b"/") { v } else { bb!(pwd(), "/", v) }),
                         _ => v,
@@ -615,7 +639,7 @@ pub fn pend_far(sh: &Sh, sub: &[u8], args: &[B]) -> Option<i32> {
         }
         fw.extend(args.iter().cloned());
     }
-    Some(far_out(sh, &fw, json, sub != b"sign-message" || json))
+    Some(far_out(sh, fw, json, sub != b"sign-message" || json, &shots))
 }
 
 /// kit task say N --kind note -- TEXT on the cards' machine (cmd_note's, its words not said); false: not written there

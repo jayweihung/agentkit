@@ -1466,7 +1466,7 @@ pub fn run(t: &mut Ctx) {
     let f7 = c9.join("notes/tasks/7.tsv");
     let l7 = t.read(&f7) + "1700000000\tact\tqa\tt41\t自己加的\t|t41\n"; // (kept by a kit before this one)
     t.w(&f7, l7);
-    kt(t, "t40", &["pending", "add", "--how", "身分：t40；在哪：這台；跑了：kit task show", "--keep", "--id", "v7", "--task", "7", "驗收：搬的卡", "--choice", "通過", "--choice", "要改"]);
+    kt(t, "t40", &["pending", "add", "--how", "身分：t40；在哪：這台；跑了：kit task show", "--no-shot", "t", "--keep", "--id", "v7", "--task", "7", "驗收：搬的卡", "--choice", "通過", "--choice", "要改"]);
     sends9(t);
     let m1 = kt(t, "", &["pending", "answer", "v7", "通過"]);
     let (c8, s8) = (t.read(&c9.join("notes/tasks/8.tsv")), sends9(t));

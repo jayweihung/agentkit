@@ -863,16 +863,21 @@ fn pend_far_ps(sh: &Sh, sub: &[u8], args: &[B]) -> Option<i32> {
     }
     let json = args.iter().take_while(|a| a.as_slice() != b"--").any(|a| a == b"--json");
     let mut fw: Vec<B> = vec![b"pending".to_vec(), sub.to_vec()];
+    let mut shots: Vec<B> = Vec::new();
     if sub == b"add" {
         let me = sh.office_get("machine");
         let mut i = 0;
         while i < args.len() {
             let a = args[i].as_slice();
-            if matches!(a, b"--pid" | b"--in" | b"--id" | b"--task" | b"--choice" | b"--say" | b"--default" | b"--after" | b"--page" | b"--step" | b"--copy" | b"--note" | b"--open" | b"--check" | b"--check-what" | b"--by-hand" | b"--then" | b"--no-task" | b"--why") {
+            if matches!(a, b"--pid" | b"--in" | b"--id" | b"--task" | b"--choice" | b"--say" | b"--default" | b"--after" | b"--page" | b"--step" | b"--copy" | b"--note" | b"--open" | b"--check" | b"--check-what" | b"--by-hand" | b"--then" | b"--no-task" | b"--why" | b"--shot" | b"--no-shot") {
                 let mut v = args.get(i + 1)?.clone();
                 i += 2;
                 if a == b"--pid" {
                     continue; // (a program here: kept until done there)
+                }
+                if a == b"--shot" {
+                    shots.push(v);
+                    continue;
                 }
                 if matches!(a, b"--page" | b"--open") && !(v.starts_with(b"http://") || v.starts_with(b"https://")) {
                     let pt = p(&v);
@@ -921,7 +926,7 @@ fn pend_far_ps(sh: &Sh, sub: &[u8], args: &[B]) -> Option<i32> {
         }
         fw.extend(args.iter().cloned());
     }
-    Some(far::far_kit(sh, &fw, json))
+    Some(far::far_out(sh, fw, json, true, &shots))
 }
 
 /// tr '\t\r\n' '   ' | sed 's/^ *//; s/ *$//'
@@ -1062,13 +1067,13 @@ impl<'a> Run<'a> {
         Ok(q)
     }
     fn pending_add(&mut self, a: &[B]) -> R<()> {
-        const USE: &str = "用法：kit pending add \"在等你什麼\" [--id 名字] [--pid 程式編號 | --keep] [--choice 選項]... [--task 編號 [--why \"為什麼是你掛\"] | --no-task 為什麼] [--sign | --fyi] [--say \"你要打的那一句\" [--in 格子]] [--blocking] [--by-hand 為什麼] [--then \"按了之後會怎樣\"] [--replaces 舊題名] [--default 選項 [--after 24h]] [--page 說明頁]... | kit pending add --root <腳本> --review <審查紀錄> --machine <hostname -s> [--id 名字] [--task 編號]（Mac：rootd 用 root 跑，站長手機按指紋）";
+        const USE: &str = "用法：kit pending add \"在等你什麼\" [--id 名字] [--pid 程式編號 | --keep] [--choice 選項]... [--task 編號 [--why \"為什麼是你掛\"] | --no-task 為什麼] [--sign | --fyi] [--say \"你要打的那一句\" [--in 格子]] [--blocking] [--by-hand 為什麼] [--then \"按了之後會怎樣\"] [--replaces 舊題名] [--default 選項 [--after 24h]] [--shot 圖]... [--no-shot 為什麼] [--page 說明頁]... | kit pending add --root <腳本> --review <審查紀錄> --machine <hostname -s> [--id 名字] [--task 編號]（Mac：rootd 用 root 跑，站長手機按指紋）";
         let usage = || die::<()>("usage", USE.into());
         let tl = |c: &'static str, m: &str| die::<()>(c, m.as_bytes().to_vec());
         let (mut id, mut pid, mut tk, mut rpl, mut text, mut ch) = (B::new(), B::new(), B::new(), B::new(), B::new(), Vec::<B>::new());
         let (mut keep, mut sign, mut fyi, mut blk) = (false, false, false, false);
         let (mut bh, mut nt, mut th, mut df, mut af, mut sy, mut tin, mut ck, mut ckw) = (B::new(), B::new(), B::new(), B::new(), B::new(), B::new(), B::new(), B::new(), B::new());
-        let mut how = B::new();
+        let (mut how, mut ns) = (B::new(), B::new());
         let (mut root, mut rv, mut mc) = (B::new(), B::new(), B::new());
         let mut stp: Vec<[B; 4]> = Vec::new();
         let mut i = 0;
@@ -1083,7 +1088,7 @@ impl<'a> Run<'a> {
             let v = a.get(i + 1);
             let need = matches!(
                 f,
-                b"--id" | b"--pid" | b"--task" | b"--replaces" | b"--by-hand" | b"--no-task" | b"--page" | b"--then" | b"--default" | b"--after" | b"--say" | b"--in" | b"--step" | b"--copy" | b"--note" | b"--open" | b"--check" | b"--check-what" | b"--choice" | b"--how" | b"--root" | b"--review" | b"--machine" | b"--why"
+                b"--id" | b"--pid" | b"--task" | b"--replaces" | b"--by-hand" | b"--no-task" | b"--page" | b"--then" | b"--default" | b"--after" | b"--say" | b"--in" | b"--step" | b"--copy" | b"--note" | b"--open" | b"--check" | b"--check-what" | b"--choice" | b"--how" | b"--root" | b"--review" | b"--machine" | b"--why" | b"--shot" | b"--no-shot"
             );
             if need && v.is_none() {
                 return usage();
@@ -1137,6 +1142,21 @@ impl<'a> Run<'a> {
                     how = norm(v);
                     if how.len() > 2 * PEND_MAX {
                         return tl("too-long", "--how 太長（最多 600 bytes）：身分、在哪、跑了什麼各一句");
+                    }
+                }
+                b"--shot" => {
+                    self.shot_arg(v)?;
+                    if self.shots.len() > 6 {
+                        return tl("usage", "--shot 最多 6 張");
+                    }
+                }
+                b"--no-shot" => {
+                    ns = norm(v);
+                    if ns.is_empty() {
+                        return usage();
+                    }
+                    if ns.len() > PEND_MAX {
+                        return tl("too-long", "--no-shot 太長（最多 300 bytes）：一句話說為什麼沒有畫面可以附");
                     }
                 }
                 b"--after" => af = v.to_vec(),
@@ -1236,6 +1256,9 @@ impl<'a> Run<'a> {
         }
         if !tk.is_empty() && !nt.is_empty() {
             return tl("usage", "--task 和 --no-task 只能給一個");
+        }
+        if !self.shots.is_empty() && !ns.is_empty() {
+            return tl("usage", "--shot 和 --no-shot 只能給一個");
         }
         if sy.len() > PEND_MAX {
             return tl("too-long", "--say 太長（最多 300 bytes）：只寫要打的那一句");
@@ -1500,6 +1523,13 @@ impl<'a> Run<'a> {
         };
         let files = crate::Kit { conf: self.sh.conf.clone(), now: 0.0 }.task_files();
         let cards = crate::pending::cards_index(&files);
+        if tn.is_empty() && !self.shots.is_empty() {
+            return tl("usage", "--shot 的圖存在卡上：加 --task <卡號>");
+        }
+        // (#1097, jay 12/24「像這種任務都沒附圖我哪知道成果」) one that shows him something done has its pictures on the card
+        if crate::pending::shows_result(&text) && self.shots.is_empty() && ns.is_empty() && !cards.shots.contains_key(&tn) {
+            return tl("usage", "要站長看成果的題（驗收、看一下）要附圖，他才看得到做成什麼樣子：加 --shot <截圖檔>（最多 6 張；或先 kit task say <卡> \"這是什麼\" --shot <圖> 附到卡上）；真的沒有畫面（例如只改背景程式）加 --no-shot \"為什麼\"");
+        }
         // (#492 12/19) the patrol already asks jay to type a line in that cell (held-…, its messages held): that wakes it to its
         // cards; another 「go type in home/t2」 is the same trip for him (t2-wake-cards next to held-home-t2)
         // (only one sending him there to type: --by-hand; never one to sign, a signed prefix, or a 驗收)
@@ -1592,6 +1622,18 @@ impl<'a> Run<'a> {
         if !nt.is_empty() {
             fl(&mut o, "notask", &nt);
         }
+        if !ns.is_empty() {
+            fl(&mut o, "noshot", &ns);
+        }
+        let shs = if self.shots.is_empty() {
+            Vec::new()
+        } else {
+            self.tn = tn.clone();
+            self.shots_copy(b"ask")?
+        };
+        for x in &shs {
+            fl(&mut o, "shot", &x.0);
+        }
         let f = self.pd.join(p(&id));
         let tmp = self.pd.join(p(&bb!(id, ".tmp")));
         if std::fs::write(&tmp, &o).is_err() || std::fs::rename(&tmp, &f).is_err() {
@@ -1606,6 +1648,9 @@ impl<'a> Run<'a> {
             // (#731) its --how kept on the card too (the question goes once answered): show --json's verified.how
             let hw: B = if as_bash() { B::new() } else { how.iter().map(|&c| if c == b'\t' || c == b'\n' || c == b'\r' { b' ' } else { c }).collect() };
             self.add(b"ask", &text, &id, None, &hw)?;
+            for (b, e) in &shs {
+                self.add(b"shot", b, e, None, b"")?;
+            }
             if !why.is_empty() {
                 self.notice(&bb!("題目 ", id, " 是別的頻道的格 ", self.htab, " 掛的，因為：", why), b"")?;
             }
@@ -2584,10 +2629,18 @@ impl<'a> Run<'a> {
         self.shb.push(b);
         Ok(())
     }
-    /// task_shots K|say : each --shot copied to <N>.shots/<time>-<K or say>-<its name>, a shot line for it
+    /// task_shots K|say : each --shot copied to the card (shots_copy), a shot line for it
     fn task_shots(&mut self, k: &[u8]) -> R<()> {
+        for (b, e) in self.shots_copy(k)? {
+            self.add(b"shot", &b, &e, None, b"")?;
+        }
+        Ok(())
+    }
+    /// shots_copy K|say|ask : each --shot copied to <N>.shots/<time>-<K, say or ask>-<its name>: its name there, "<K or none>|<bytes>"
+    fn shots_copy(&mut self, k: &[u8]) -> R<Vec<(B, B)>> {
+        let mut v = Vec::new();
         if self.shots.is_empty() {
-            return Ok(());
+            return Ok(v);
         }
         let d = self.td.join(format!("{}.shots", s(&self.tn)));
         if std::fs::create_dir_all(&d).is_err() {
@@ -2605,13 +2658,13 @@ impl<'a> Run<'a> {
                 return die("no-write", bb!("寫不進 ", pb(&d), "/", b));
             }
             let sz = dst.metadata().map(|m| m.len()).unwrap_or(0);
-            let kk: &[u8] = if k == b"say" { b"" } else { k };
-            self.add(b"shot", &b, &bb!(kk, "|", n(sz)), None, b"")?;
+            let kk: &[u8] = if digits(k) { k } else { b"" };
+            v.push((b, bb!(kk, "|", n(sz))));
         }
         if let Some((d, _)) = self.shin.take() {
             let _ = std::fs::remove_dir_all(d);
         }
-        Ok(())
+        Ok(v)
     }
     /// task_full TEXT WHAT : the whole of a cut text as a notice, said
     fn task_full(&mut self, t: &[u8], what: &str) -> R<()> {

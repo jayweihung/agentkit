@@ -16,6 +16,69 @@ pub fn run(t: &mut Ctx) {
     } else {
         sh(t, &x)
     }
+    ask_shots(t, &x);
+}
+
+/// (#1097) a 驗收／看一下 question has its pictures (kit pending --json's shots)
+fn ask_shots(t: &mut Ctx, x: &Tk) {
+    t.unenv("HC_TERMINAL_ID");
+    t.unenv("KIT_TAB");
+    let img = x.tk.join("shot a.png");
+    t.w(&img, [0x89u8, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x41, 0x42]);
+    let imgs = img.to_string_lossy().into_owned();
+    let acc = |t: &mut Ctx, id: &str, card: &str, what: &str, more: &[&str]| {
+        let mut a = vec!["pending", "add", "--how", "身分：t7；在哪：這台；跑了：全部", "--keep", "--id", id, "--task", card, what, "--choice", "通過", "--choice", "要改"];
+        a.extend(more);
+        t.kit(&a)
+    };
+    let shots = |t: &mut Ctx, id: &str| jp(&t.kit_out(&["pending", "list", "--json"])).at("pending").find_s("id", id).at("shots").clone();
+    let v = new_id(t, &["驗收要有圖"]);
+    let (n0, n1) = (acc(t, "p0", &v, "驗收：沒圖", &[]), acc(t, "p0", &v, "看一下：沒圖", &[]));
+    let n2 = acc(t, "p0", &v, "驗收：兩個都寫", &["--shot", &imgs, "--no-shot", "後端"]);
+    let none = !x.conf.join("notes/pending/p0").exists();
+    let n3 = acc(t, "p1", &v, "驗收：只改後端", &["--no-shot", "只改背景程式"]);
+    let s1 = shots(t, "p1");
+    let l1 = t.kit(&["pending"]);
+    t.kit(&["pending", "done", "p1"]);
+    t.env("KIT_TAB", "t7");
+    let n4 = acc(t, "p2", &v, "驗收：帶圖", &["--shot", &imgs]);
+    t.unenv("KIT_TAB");
+    tk(t, &["say", &v, "後來的別張", "--shot", &imgs]);
+    let s2 = shots(t, "p2");
+    let nm2 = s2.at("0.name").s().to_string();
+    let b2 = t.kit_out(&["task", "shot", &v, &nm2]);
+    t.check(
+        "#1097 pending add: a 驗收 or 看一下： on a card with no picture refused (says --shot, --no-shot); --no-shot why: hung, said in the list; --shot: kept on the card, that question's shots (not one attached later); pending list --json",
+        n0.rc != 0 && n0.has("--shot <截圖檔>") && n0.has("--no-shot") && n1.rc != 0 && n1.has("--shot <截圖檔>") && n2.rc != 0 && none && n3.rc == 0 && s1.arr().is_empty() && l1.has("沒附圖：只改背景程式")
+            && n4.rc == 0 && s2.arr().len() == 1 && nm2.ends_with("-ask-shot_a.png") && s2.at("0.at").n() > 1e12 && s2.at("0.by").is_s("dev") && b64_len(b2.text().trim()) == Some(10),
+        &[&n0, &n1, &n2, &n3, &l1, &n4, &format!("{s2:?}")],
+    );
+    // (none given: the last lot the tab that asked attached; the lot: within 15 minutes of its newest)
+    let w = new_id(t, &["之前附過圖"]);
+    let mut c = t.read(&x.card(&w));
+    let t0: i64 = c.split('\t').next().unwrap().parse().unwrap();
+    for (dt, tab, name) in [(-5000, "t7", "1-say-old.png"), (-800, "t7", "2-say-a.png"), (-10, "t7", "3-say-b.png"), (-5, "t8", "4-say-other.png")] {
+        c += &format!("{}\tshot\tdev\t{tab}\t{name}\t|10\n", t0 + dt);
+    }
+    t.w(&x.card(&w), &c);
+    let names = |j: &J| j.arr().iter().map(|s| s.at("name").s().to_string()).collect::<Vec<_>>().join(",");
+    t.env("KIT_TAB", "t7");
+    let n5 = acc(t, "p3", &w, "驗收：之前附的", &[]);
+    let s3 = names(&shots(t, "p3"));
+    t.kit(&["pending", "done", "p3"]);
+    t.env("KIT_TAB", "t9");
+    acc(t, "p4", &w, "驗收：圖是別格附的", &[]);
+    acc(t, "p5", &w, "選哪個", &[]);
+    let (s4, s5) = (names(&shots(t, "p4")), names(&shots(t, "p5")));
+    t.unenv("KIT_TAB");
+    t.check(
+        "#1097 no --shot: the asking tab's last lot (15 minutes); it has none: anyone's on a 驗收, nothing on another question",
+        n5.rc == 0 && s3 == "2-say-a.png,3-say-b.png" && s4 == "2-say-a.png,3-say-b.png,4-say-other.png" && s5.is_empty(),
+        &[&n5, &s3, &s4, &s5],
+    );
+    for id in ["p2", "p4", "p5"] {
+        t.kit(&["pending", "done", id]);
+    }
 }
 
 /// tk ARGS with HC_TERMINAL_ID=TAB (2>&1)
@@ -927,7 +990,7 @@ fn ps(t: &mut Ctx, x: &Tk) {
     tk(t, &["act", &u, "部署", "--agent", "dev", "--wait", "ci:def5678"]);
     t.hc_off();
     tk(t, &["act", &u, "站長自己看"]);
-    t.kit(&["pending", "add", "--how", "身分：t7；在哪：這台；跑了：kit task show", "--keep", "--id", "va", "--task", &u, "驗收：要驗收的卡", "--choice", "通過", "--choice", "要改"]);
+    t.kit(&["pending", "add", "--how", "身分：t7；在哪：這台；跑了：kit task show", "--no-shot", "t", "--keep", "--id", "va", "--task", &u, "驗收：要驗收的卡", "--choice", "通過", "--choice", "要改"]);
     t.hc_on();
     let o1 = t.kit(&["pending", "answer", "va", "通過"]);
     t.hc_off();

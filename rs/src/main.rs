@@ -270,7 +270,10 @@ fn main() {
         _ => {}
     }
     let a: Vec<String> = std::env::args().skip(1).collect();
-    let a: Vec<&str> = a.iter().map(|s| s.as_str()).collect();
+    let mut a: Vec<&str> = a.iter().map(|s| s.as_str()).collect();
+    if a == ["pending", "list", "--json"] {
+        a.remove(1); // (#1097: it printed the text one)
+    }
     // kit office mine, kit channel list|show: on the cards' machine (cmd_office's, cmd_channel's far part), its words printed here
     // (#961) recommend list|take|drop too: the Kit panel's, on the owner's computer the cards are not on
     if matches!(a.as_slice(), ["office", "mine", ..] | ["channel", "list" | "show", ..] | ["recommend", "list" | "take" | "drop", ..]) && !a.contains(&"--status") && std::env::var_os("KIT_TASKS_HERE").map_or(true, |v| v.is_empty()) {

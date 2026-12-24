@@ -367,8 +367,8 @@ fn sh(t: &mut Ctx, x: &Tk) {
             && d.at("tasks").find("id", 3.0).at("asks").strs_are(&["a2"]),
         &[&asks, &o4, &st],
     );
-    t.kit(&["pending", "add", "--how", "身分：t7；在哪：這台；跑了：kit task show", "--keep", "--id", "v1", "--task", "3", "驗收：一"]);
-    let o6 = t.kit(&["pending", "add", "--how", "身分：t7；在哪：這台；跑了：kit task show", "--keep", "--id", "v2", "--task", "3", "驗收：二"]);
+    t.kit(&["pending", "add", "--how", "身分：t7；在哪：這台；跑了：kit task show", "--no-shot", "t", "--keep", "--id", "v1", "--task", "3", "驗收：一"]);
+    let o6 = t.kit(&["pending", "add", "--how", "身分：t7；在哪：這台；跑了：kit task show", "--no-shot", "t", "--keep", "--id", "v2", "--task", "3", "驗收：二"]);
     t.kit(&["pending", "add", "--keep", "--id", "v3", "--task", "3", "要你按：信任資料夾"]);
     let o7 = t.kit(&["pending", "add", "--keep", "--id", "v4", "--task", "3", "要你按：信任資料夾（另一格）"]);
     t.kit(&["pending", "add", "--keep", "--id", "v5", "--task", "3", "要你同意：別的事"]);
@@ -1071,14 +1071,14 @@ fn ps(t: &mut Ctx, x: &Tk) {
             && pj(j.at("tasks").find("id", 3.0).at("asks")) == "a2",
         &[&format!("{j:?}")],
     );
-    t.kit(&["pending", "add", "--how", "身分：t7；在哪：這台；跑了：kit task show", "--keep", "--id", "v1", "--task", "3", "驗收：一"]);
-    let o6 = t.kit(&["pending", "add", "--how", "身分：t7；在哪：這台；跑了：kit task show", "--keep", "--id", "v2", "--task", "3", "驗收：二"]);
+    t.kit(&["pending", "add", "--how", "身分：t7；在哪：這台；跑了：kit task show", "--no-shot", "t", "--keep", "--id", "v1", "--task", "3", "驗收：一"]);
+    let o6 = t.kit(&["pending", "add", "--how", "身分：t7；在哪：這台；跑了：kit task show", "--no-shot", "t", "--keep", "--id", "v2", "--task", "3", "驗收：二"]);
     t.kit(&["pending", "add", "--keep", "--id", "v3", "--task", "3", "要你按：信任資料夾"]);
     let o7 = t.kit(&["pending", "add", "--keep", "--id", "v4", "--task", "3", "要你按：信任資料夾（另一格）"]);
     t.kit(&["pending", "add", "--keep", "--id", "v5", "--task", "3", "要你同意：別的事"]);
     let pd = x.conf.join("notes/pending");
     let r8 = t.kit(&["pending", "add", "--no-task", "t", "--keep", "--id", "s1", "要你同意：我不能審自己的 PR"]);
-    let r9 = t.kit(&["pending", "add", "--how", "身分：t7；在哪：這台；跑了：kit task show", "--no-task", "t", "--keep", "--id", "s2", "驗收：不能審自己的 PR 不再掛給你"]);
+    let r9 = t.kit(&["pending", "add", "--how", "身分：t7；在哪：這台；跑了：kit task show", "--no-shot", "t", "--no-task", "t", "--keep", "--id", "s2", "驗收：不能審自己的 PR 不再掛給你"]);
     t.check(
         "pending add: asking jay because a cell can't review its own PR: refused; an acceptance ask that only names it: posted (#224)",
         r8.rc != 0 && !pd.join("s1").exists() && r9.rc == 0 && pd.join("s2").exists(),

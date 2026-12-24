@@ -60,9 +60,9 @@ pub fn run(t: &mut Ctx) {
     kt(t, "t1", &["office", "say", "--by-owner", "手機說的"]);
     kt(t, "t1", &["task", "new", "要問"]);
     kt(t, "t1", &["pending", "add", "--keep", "--id", "q5", "--task", "5", "要不要上線", "--choice", "要"]);
-    kt(t, "t1", &["pending", "add", "--how", "身分：t7；在哪：這台；跑了：kit task show", "--keep", "--id", "v5", "--task", "5", "驗收：看第五張", "--choice", "通過"]);
+    kt(t, "t1", &["pending", "add", "--how", "身分：t7；在哪：這台；跑了：kit task show", "--no-shot", "t", "--keep", "--id", "v5", "--task", "5", "驗收：看第五張", "--choice", "通過"]);
     kt(t, "t1", &["task", "new", "做好了"]);
-    kt(t, "t1", &["pending", "add", "--how", "身分：t7；在哪：這台；跑了：kit task show", "--keep", "--id", "v6", "--task", "6", "驗收：看一下", "--choice", "通過", "--choice", "要改"]);
+    kt(t, "t1", &["pending", "add", "--how", "身分：t7；在哪：這台；跑了：kit task show", "--no-shot", "t", "--keep", "--id", "v6", "--task", "6", "驗收：看一下", "--choice", "通過", "--choice", "要改"]);
     kt(t, "t1", &["task", "new", "只通知"]);
     kt(t, "t1", &["pending", "add", "--keep", "--fyi", "--id", "f7", "--task", "7", "知道一下"]);
     t.kit(&["event", "ci", "abc1234", "fail", "--channel", "ops"]);
@@ -287,12 +287,20 @@ kit: 任務 #1 沒有這張截圖：1-say-x.png";
     }
     let pre = "exec --on store --timeout 60 -i --env KIT_TASKS_HERE=1 --env KIT_SHOT_IN=1 --env KIT_TAB=far1/t5 --env KIT_AGENT=dev5 -- kit task act --shot a_b.png 1 2 done --proof";
     b.s(&rd(&fs.join("log")).lines().filter(|l| l.starts_with(pre)).count().to_string());
+    // (#1097) a question's --shot the same way
+    let q1 = t.kit(&["pending", "add", "--id", "fs1", "--task", "1", "驗收：遠端的題", "--how", "身分：t5；在哪：far1；跑了：全部", "--shot", &im("a b.png"), "--choice", "通過", "--choice", "要改"]);
+    let q2 = t.kit(&["pending", "add", "--id", "fs2", "--task", "1", "不是圖", "--shot", &im("d.png"), "--choice", "好"]);
+    let qp = rd(&sc.join("notes/pending/fs1"));
+    let qn = qp.lines().find_map(|l| l.strip_prefix("\tshot\t")).unwrap_or("none").to_string();
+    let qs = std::fs::read(sd.join(&qn)).ok() == std::fs::read(img.join("a b.png")).ok();
+    let qo = !sc.join("notes/pending/fs2").exists();
     if !ss.join("far/notes").is_dir() {
         b.s("nothing here");
     }
     t.unenv("HC_TERMINAL_ID");
     t.unenv("FARK");
     back(t, &x);
+    t.check("#1097 far cards: pending add --shot: the picture kept on the cards' machine byte for byte, named on the question; a non-image refused here", q1.rc == 0 && qn.ends_with("-ask-a_b.png") && qs && q2.rc != 0 && q2.has("--shot 不是圖檔") && qo, &[&q1, &q2, &qp]);
     let f1 = shn(&b.get());
     let want = format!("  這張卡還沒人接：記成 dev5 接（做它的行動）\n任務 #1 的行動 #2 做完了：二\n記在任務 #1 了\nkit: --shot 不是圖檔（內容不是 png、jpg、webp、gif）：{}/img/d.png\nrc=1\nT-2-a_b.png\nT-say-c.GIF\na same there\nc same there\nshot back here\n1\nnothing here", ss.display());
     t.check("#234 far cards (tasks=): the image goes on hc exec -i (KIT_SHOT_IN=1) with its name, kept on the cards machine byte for byte; a non-image refused here; task shot comes back", same(&f1, &want), &[&f1, &want]);

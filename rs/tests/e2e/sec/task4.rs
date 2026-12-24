@@ -260,7 +260,7 @@ pub fn run(t: &mut Ctx) {
     let g2 = t.kit(&["pending"]);
     let g3 = jp(&t.kit_out(&["pending", "--json"]));
     let g4 = t.kit(&["pending", "add", "--keep", "--id", "sr1", "--task", &gq, "要你同意：我不能審自己的 PR，等你放行"]);
-    let r9 = t.kit(&["pending", "add", "--how", "身分：t7；在哪：這台；跑了：kit task show", "--keep", "--id", "sr2", "--task", &gq, "驗收：『不能審自己的 PR』不再掛給你", "--choice", "通過", "--choice", "要改"]).rc;
+    let r9 = t.kit(&["pending", "add", "--how", "身分：t7；在哪：這台；跑了：kit task show", "--no-shot", "t", "--keep", "--id", "sr2", "--task", &gq, "驗收：『不能審自己的 PR』不再掛給你", "--choice", "通過", "--choice", "要改"]).rc;
     let dq = new_id(t, &["做完又加"]);
     tk(t, &["done", &dq, "x", "--proof", "#1"]);
     let d1 = tk(t, &["act", &dq, "還有一件"]);
@@ -364,7 +364,7 @@ pub fn run(t: &mut Ctx) {
     );
     let cq = new_id(t, &["收卡帶走題"]);
     t.kit(&["pending", "add", "--keep", "--id", "c152a", "--task", &cq, "要你同意：舊題"]);
-    t.kit(&["pending", "add", "--how", "身分：t7；在哪：這台；跑了：kit task show", "--keep", "--id", "c152v", "--task", &cq, "驗收：做好了", "--choice", "通過", "--choice", "要改"]);
+    t.kit(&["pending", "add", "--how", "身分：t7；在哪：這台；跑了：kit task show", "--no-shot", "t", "--keep", "--id", "c152v", "--task", &cq, "驗收：做好了", "--choice", "通過", "--choice", "要改"]);
     append(&gtd.join(format!("{cq}.tsv")), format!("{}\treply\t\t\t帳務也要對好\t\n", now()).as_bytes());
     let d1 = tk(t, &["done", &cq, "x", "--proof", "#1"]);
     let e1 = gp.join("c152a").exists();
@@ -549,7 +549,7 @@ pub fn run(t: &mut Ctx) {
 
     // ---------- kit pending add --default C [--after 24h]: no one answers by then, kit answers it (from auto); patrol and stopcheck --hook look (kit 0.32.11, kit api 1.57) ----------
     let pd2 = x.conf.join("notes/pending");
-    let d0 = t.kit(&["pending", "add", "--how", "身分：t7；在哪：這台；跑了：kit task show", "--no-task", "t", "驗收 A", "--id", "dfa", "--keep", "--choice", "通過", "--choice", "要改", "--default", "通過", "--after", "2m"]).rc;
+    let d0 = t.kit(&["pending", "add", "--how", "身分：t7；在哪：這台；跑了：kit task show", "--no-shot", "t", "--no-task", "t", "驗收 A", "--id", "dfa", "--keep", "--choice", "通過", "--choice", "要改", "--default", "通過", "--after", "2m"]).rc;
     let y1 = t.kit(&["pending", "add", "--no-task", "t", "x", "--id", "dfx", "--keep", "--choice", "a", "--default", "b"]).rc;
     let y2 = t.kit(&["pending", "add", "--no-task", "t", "x", "--id", "dfx", "--keep", "--after", "2h"]).rc;
     let y3 = t.kit(&["pending", "add", "--no-task", "t", "x", "--id", "dfx", "--keep", "--choice", "a", "--default", "a", "--sign"]).rc;
