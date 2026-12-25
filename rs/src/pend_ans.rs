@@ -185,8 +185,12 @@ fn undo(r: &mut Run, a: &[B]) -> R<()> {
     }
     let mut sent = false;
     if !pi.tab.is_empty() && r.sh.hc_path().is_some() {
+        // the answer may still be queued there (its asker was busy): dropped, or it would be read after it was taken back
+        if r.sh.hc_has("unqueue", "") {
+            r.sh.hc_code(&[b"unqueue", &pi.tab, b"--key", &bb!("answer:", id)]);
+        }
         // never silent: the agent told the answer does not count
-        let (ok, o) = hc_send(r, &pi.tab, &bb!("[收回回答] ", pi.what, "：剛才回的「", text, "」不算，題目回到等站長"), &id); // (its key: the answer still queued there replaced)
+        let (ok, o) = hc_send(r, &pi.tab, &bb!("[收回回答] ", pi.what, "：剛才回的「", text, "」不算，題目回到等站長"), &id);
         if ok {
             sent = true;
         } else {

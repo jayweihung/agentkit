@@ -238,7 +238,7 @@ pub fn run(t: &mut Ctx) {
     let j = jp(&o);
     let since = j.at("acts.0.now.since").n() as i64;
     let ad1 = format!("{}\n{}", py(j.at("stuck")), since.div_euclid(1000) - n);
-    let want = format!("行動 #1 等 home/t2 回（t1，home/t2 {hmv} 回了：一二三四五六七八九十一二三四五六七八九十一二三四五六七八九十一二三四五六七八九十…）\n-3600");
+    let want = format!("行動 #1 等 home/t2 回話（t1，home/t2 {hmv} 回了：一二三四五六七八九十一二三四五六七八九十一二三四五六七八九十一二三四五六七八九十…）\n-3600");
     t.check("ask:<cell> that said something on the card since: its time and first 40 characters, stuck from then (#257)", j.there() && ad1 == want, &[&ad1, &want]);
 
     // (#633) an event card whose CI went green while an action of its own was open: that action marked done closes the card at

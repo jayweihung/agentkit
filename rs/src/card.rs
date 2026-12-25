@@ -1184,22 +1184,11 @@ impl Card {
                 if !waits {
                     return (to, "todo", mv, 0.0, cat(&["還沒做：".as_bytes(), &tail]));
                 }
-                let n = |t: &str| (t.as_bytes().to_vec(), w.map_or(0.0, |w| num(&w.eta)));
-                let (k, (x, eta)) = match kd {
-                    b"ask" if c.live.contains_key(ky) => return (to, "you", w.map_or(mv, |w| w.since), 0.0, ky.to_vec()),
-                    b"ask" => ("wait", (cat(&["等 ".as_bytes(), ky, " 回話".as_bytes()]), 0.0)),
-                    b"ci" => ("wait", n("等 CI 跑完")),
-                    b"scratch" => ("wait", n("等試跑跑完")),
-                    b"review" => ("wait", n("等審查")),
-                    b"deploy" => ("wait", n("等上線")),
-                    b"pr" => ("wait", (cat(&["等 PR #".as_bytes(), ky.rsplit(|&b| b == b'/' || b == b'#').next().unwrap_or(ky), " 合併".as_bytes()]), 0.0)),
-                    b"time" => ("wait", (cat(&["等到 ".as_bytes(), mdhm(num(ky), c.tzo()).as_bytes()]), 0.0)),
-                    b"act" => ("wait", (cat(&["等 ".as_bytes(), &self.wsh(c, &Here::default(), &w.map(|w| w.key.clone()).unwrap_or_default())]), 0.0)),
-                    b"on" if starts(ky, b"subagent-") => ("wait", n("等背景助手做完")),
-                    b"" => ("wait", n("等前一項做完")),
-                    _ => ("wait", n("等事件")),
-                };
-                (to, k, w.map_or(mv, |w| w.since), eta, cat(&[&x, "：".as_bytes(), &tail]))
+                if kd == b"ask" && c.live.contains_key(ky) {
+                    return (to, "you", w.map_or(mv, |w| w.since), 0.0, ky.to_vec());
+                }
+                let eta = if matches!(kd, b"ask" | b"pr" | b"time" | b"act") { 0.0 } else { w.map_or(0.0, |w| num(&w.eta)) };
+                (to, "wait", w.map_or(mv, |w| w.since), eta, cat(&[&self.wtx(c, w.map_or(b"", |w| &w.key)), "：".as_bytes(), &tail]))
             })
             .collect()
     }
@@ -2380,7 +2369,7 @@ impl Card {
                         sw.extend_from_slice(&nxd[j]);
                         sw.extend_from_slice(" 已取消，要改接".as_bytes());
                     } else {
-                        sw.extend_from_slice(" 等".as_bytes());
+                        sw.push(b' ');
                         sw.extend_from_slice(&self.wtx(c, &nwk[j]));
                     }
                     sw.extend_from_slice("（".as_bytes());
@@ -3097,35 +3086,30 @@ impl Card {
         (i + 1..=self.lines.len()).any(|j| self.l(j).k == b"notice" && ekey(&self.l(j).x) == k)
     }
 
+    /// A wait (KIND:KEY, or after:#1,#2) in words for people: never its key (#253: 「等 act 945#20」 was read by jay)
     fn wtx(&self, c: &Ctx, x: &[u8]) -> B {
-        if starts(x, b"after:") {
-            let y: B = x[6..].iter().flat_map(|&ch| if ch == b',' { "、#".as_bytes().to_vec() } else { vec![ch] }).collect();
-            return cat(&[b" #", &y, " 做完".as_bytes()]);
+        let u = |t: &str| t.as_bytes().to_vec();
+        let (kd, ky) = (wkd(x), wky(x));
+        match kd {
+            b"after" => {
+                let y: B = ky.iter().filter(|&&ch| ch != b'#').flat_map(|&ch| if ch == b',' { u("、") } else { vec![ch] }).collect();
+                cat(&[&u("等行動 "), &y, &u(" 做完")])
+            }
+            b"ask" if c.live.contains_key(ky) => u("等你回答"),
+            // a tab, or an agent this card knows; else it is a question's id
+            b"ask" if is_tab(ky) || self.lines.iter().any(|l| l.a == ky || ax(&l.e) == ky) => cat(&[&u("等 "), ky, &u(" 回話")]),
+            b"ask" => u("等回答"),
+            b"ci" => u("等 CI 跑完"),
+            b"scratch" => u("等試跑跑完"),
+            b"review" => u("等審查"),
+            b"deploy" => u("等上線"),
+            b"pr" => cat(&[&u("等 PR #"), ky.rsplit(|&b| b == b'/' || b == b'#').next().unwrap_or(ky), &u(" 合併")]),
+            b"time" => cat(&[&u("等到 "), mdhm(num(ky), c.tzo()).as_bytes()]),
+            b"act" => cat(&[&u("等 "), &self.wsh(c, &Here::default(), x)]),
+            b"on" if starts(ky, b"subagent-") => u("等背景助手做完"),
+            b"" => u("等前一項做完"),
+            _ => u("等事件"),
         }
-        let p = index(x, b":") as i64;
-        let k = substr(x, 1, Some(p - 1));
-        let mut y = substr(x, p + 1, None);
-        if k == b"ask" {
-            return if c.live.contains_key(y) { "你回答".into() } else { cat(&[b" ", y, " 回".as_bytes()]) };
-        }
-        if k == b"time" {
-            let v = num(y);
-            let m = if v > c.now { format!("還 {} 分", fmt(awk::int((v - c.now + 59.0) / 60.0))) } else { "到了".into() };
-            return format!("到點（{}）", m).into_bytes();
-        }
-        if !y.is_empty() && y.iter().all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(c)) && y.len() > 7 {
-            y = &y[..7];
-        }
-        let l: B = match k {
-            b"ci" => " CI".into(),
-            b"scratch" => "試跑".into(),
-            b"pr" => " PR".into(),
-            b"review" => "審查".into(),
-            b"deploy" => "上線".into(),
-            b"on" => "事件".into(),
-            _ => cat(&[b" ", k]),
-        };
-        cat(&[&l, b" ", y])
     }
 }
 

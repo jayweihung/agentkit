@@ -768,8 +768,14 @@ pub fn run(t: &mut Ctx) {
     let ty = t.kit(&["pending", "answer", "ty1", "可以", "--from", "phone"]);
     let took = t0.elapsed().as_secs();
     let pd = x.conf.join("notes/pending");
+    let answered = !pd.join("ty1").exists();
     let lg = log(t);
     let _ = std::fs::remove_file(fh.join("typing"));
+    // taken back while it is still queued there: dropped from the queue before the word that it does not count
+    let tu = t.kit(&["pending", "undo", "ty1", "--from", "phone"]);
+    let lgu = log(t);
+    let (uq, un) = (lgu.find("unqueue t7 --key answer:ty1"), lgu.find("[收回回答] 要你決定：打字中"));
+    t.check("pending undo: the answer still queued for its asker is dropped first", tu.rc == 0 && uq.is_some() && un.is_some() && uq < un, &[&tu, &lgu]);
     let _ = std::fs::remove_file(fh.join("tiers"));
     x.log_clear();
     let left = pd.join(".tell-ty2");
@@ -785,7 +791,7 @@ pub fn run(t: &mut Ctx) {
     t.env("KIT_NOW_SEC", "");
     t.check(
         "pending answer while he types in the asker's terminal: queued there, not waited for, nothing left half answered; one never sent: the patrol sends it once",
-        ty.rc == 0 && took < 15 && lg.contains("send --queue --key answer:ty1 t7 [你的回答] 要你決定：打字中：可以") && !pd.join(".tell-ty1").exists() && !pd.join(".taking-ty1").exists() && !pd.join("ty1").exists()
+        ty.rc == 0 && took < 15 && lg.contains("send --queue --key answer:ty1 t7 [你的回答] 要你決定：打字中：可以") && !pd.join(".tell-ty1").exists() && !pd.join(".taking-ty1").exists() && answered
             && !early && lg2.matches("[你的回答] 要你決定：斷掉的：可以").count() == 1 && !left.exists(),
         &[&ty, &format!("{took}"), &lg, &lg2],
     );

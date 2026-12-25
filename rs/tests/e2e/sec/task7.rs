@@ -178,5 +178,25 @@ pub fn run(t: &mut Ctx) {
     tk(t, &["act", &z, "1", "done", "--proof", "測過#1"]);
     let st: Vec<String> = [&a, &b, &z].iter().map(|n| show(t, n).at("stuck").s().split('（').next().unwrap_or("").to_string()).collect();
     let st = st.join("\n");
-    t.check("task show --json stuck: the wait in words (等 CI <7>, 等 <tab> 回), not kind:key (#171)", st == "行動 #1 等 CI 9e8d7c6\n行動 #1 等 t82 回\n行動 #2 還沒動", &[&st]);
+    t.check("task show --json stuck: the wait in words (等 CI 跑完, 等 <tab> 回話), not kind:key (#171)", st == "行動 #1 等 CI 跑完\n行動 #1 等 t82 回話\n行動 #2 還沒動", &[&st]);
+    // (#253) every kind in words, never its key: 「等 act 945#20」 was shown to jay as it is
+    let w = new_id(t, &["stk 四"]);
+    tk(t, &["act", &w, "一", "--agent", "t82"]);
+    let rv = format!("review:{}", "5eed".repeat(10));
+    let act = format!("act:{a}#1");
+    let mut got = String::new();
+    for k in [act.as_str(), &rv, "scratch:1234567", "pr:41", "deploy:31", "on:some-key", "on:subagent-abc123", "time:1/2 03:04", "ask:gone-q"] {
+        tk(t, &["act", &w, "1", "--wait", k]);
+        got += show(t, &w).at("stuck").s().split('（').next().unwrap_or("");
+        got += "\n";
+    }
+    let want = format!("行動 #1 等 #{a} 行動 1 做完\n行動 #1 等審查\n行動 #1 等試跑跑完\n行動 #1 等 PR #41 合併\n行動 #1 等上線\n行動 #1 等事件\n行動 #1 等背景助手做完\n行動 #1 等到 1/2 03:04\n行動 #1 等回答\n");
+    t.check("task show --json stuck: every kind of wait in words, no key (#253)", got == want, &[&got, &want]);
+    let v = new_id(t, &["stk 五"]);
+    tk(t, &["act", &v, "收尾", "--agent", "t82"]);
+    tk(t, &["act", &v, "先一", "--agent", "t82"]);
+    tk(t, &["act", &v, "先二", "--agent", "t82"]);
+    let af = tk(t, &["act", &v, "1", "--after", "2", "--after", "3"]);
+    let sv = show(t, &v).at("stuck").s().split('（').next().unwrap_or("").to_string();
+    t.check("task show --json stuck: --after named as actions, not #N alone (a card's number looks the same)", sv == "行動 #1 等行動 2、3 做完", &[&sv, &af]);
 }
