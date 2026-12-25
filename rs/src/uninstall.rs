@@ -392,7 +392,7 @@ fn self_win() {
     let spawned = Command::new(sys.join(r"System32\cmd.exe"))
         .raw_arg(format!("/d /c \"ping -n 3 127.0.0.1 >nul & rmdir /s /q \"{ds}\"\""))
         .stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null())
-        .creation_flags(0x0800_0008) // DETACHED_PROCESS | CREATE_NO_WINDOW
+        .creation_flags(0x0800_0000) // CREATE_NO_WINDOW (with DETACHED_PROCESS it is ignored, and ping opens a window)
         .spawn();
     if spawned.is_err() {
         warn(&cat(&["沒辦法刪掉 kit 的資料夾：請自己刪掉 ".as_bytes(), ds.as_bytes()]));

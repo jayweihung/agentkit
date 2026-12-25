@@ -1125,7 +1125,7 @@ fn patrol_one(sh: &Sh) {
         #[cfg(unix)]
         std::os::unix::process::CommandExt::process_group(&mut c, 0);
         #[cfg(windows)]
-        std::os::windows::process::CommandExt::creation_flags(&mut c, 0x0000_0008 | 0x0000_0200); // DETACHED_PROCESS, CREATE_NEW_PROCESS_GROUP
+        std::os::windows::process::CommandExt::creation_flags(&mut c, 0x0800_0000 | 0x0000_0200); // CREATE_NO_WINDOW (why: task_w/patrol.rs detached), CREATE_NEW_PROCESS_GROUP
         if c.spawn().is_err() {
             let _ = std::fs::remove_dir_all(&lk);
         }

@@ -662,7 +662,7 @@ pub(crate) fn detached(c: &mut std::process::Command) {
     #[cfg(unix)]
     std::os::unix::process::CommandExt::process_group(c, 0);
     #[cfg(windows)]
-    std::os::windows::process::CommandExt::creation_flags(c, 0x0000_0008 | 0x0000_0200); // DETACHED_PROCESS, CREATE_NEW_PROCESS_GROUP
+    std::os::windows::process::CommandExt::creation_flags(c, 0x0800_0000 | 0x0000_0200); // CREATE_NO_WINDOW (not DETACHED_PROCESS: with no console at all, each git and hc it runs opens a window), CREATE_NEW_PROCESS_GROUP
     let _ = c.spawn();
 }
 
