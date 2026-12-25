@@ -5821,7 +5821,10 @@ impl<'a> Run<'a> {
         }
         if !to.is_empty() {
             let t = self.atab(&to).unwrap_or_default();
-            self.add(b"take", b"", b"", Some((&to, &t)), b"")?;
+            // (#492 12/26) a cell here given by its address: its role is who took it, as kit task take there writes; the address as the
+            // role, an action for that role found no cell on the card, and the one cell counted as two (no_design)
+            let ag = if t.is_empty() || far_tab(&t) || self.sh.addr_here(&to) != t { B::new() } else { self.sh.tab_get(&t, b"agent") };
+            self.add(b"take", b"", b"", Some((if ag.is_empty() { &to } else { &ag }, &t)), b"")?;
             if !t.is_empty() {
                 self.take_tab(&t, &self.tn.clone());
                 // (#809 action 48) whom it is for hears of it: the cards the patrol opens for an agent were taken, nobody told

@@ -430,6 +430,7 @@ fn waits(t: &mut Ctx) {
     t.w(&kc.join("tabs/t8/tab.tsv"), "agent\tcore\n");
     let n = t.kit_out(&["task", "new", "換新版", "--to", "t8", "--json"]);
     let c = json(n.text(), "id");
+    t.check("task new --to a cell here by its address: taken by its role in that cell, as its own kit task take (#492)", (json(n.text(), "agents.0"), json(n.text(), "tabs.0")) == ("core".into(), "t8".into()), &[&n]);
     let a1 = t.kit(&["task", "act", &c, "等測試跑完就換上", "--agent", "t8", "--wait", "ci:0123456789abcdef0123456789abcdef01234567"]);
     let a2 = t.kit(&["task", "act", &c, "寫更新說明", "--agent", "t7"]);
     let a3 = t.kit(&["task", "act", &c, "寫備份說明", "--agent", "t9"]);
