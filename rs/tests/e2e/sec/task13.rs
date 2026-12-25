@@ -84,7 +84,7 @@ pub fn run(t: &mut Ctx) {
     let l: Vec<String> = t.read(&d3).split('\n').map(|l| if l.starts_with("\tauto\t") { "\tauto\t1000".into() } else { l.to_string() }).collect();
     t.w(&d3, l.join("\n"));
     t.kit(&["pending", "answer", "d3", "--from", "auto", "a"]);
-    t.kit(&["pending", "add", "--keep", "--id", "d4", "--task", &c, "要你按：信任資料夾"]);
+    t.kit(&["pending", "add", "--keep", "--id", "d4", "--task", &c, "要你按：信任資料夾", "--step", "按一下", "--check", "exit 0"]);
     t.kit(&["pending", "answer", "d4", "--from", "check", "做好了"]);
     let ans: Vec<String> = kind_lines(&x.card(&c), "answer").iter().map(|l| cut(l, &[5, 6, 7])).collect();
     let j = show(t, &c);

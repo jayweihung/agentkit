@@ -178,6 +178,8 @@ pub fn guard(args: &[Vec<u8>]) -> Result<(), String> {
     let bare = BARE.iter().any(|b| b.len() == args.len() && b.iter().enumerate().all(|(i, x)| w(i) == *x)) || (w(0) == "tab" && w(1) == "show")
         // (#659) the Kit mod's status --json --since-hash <its last hash> (kit api 1.67): the same read, unchanged said as {"same": true}
         || (args.len() == 4 && w(0) == "status" && w(1) == "--json" && w(2) == "--since-hash");
+    // (#962) every cell's notices: read, or one ended (a phone's); sent only on the cards' machine
+    let bare = bare || (w(0) == "office" && w(1) == "all" && ((args.len() == 3 && w(2) == "--json") || (w(2) == "--end" && args.len() > 3 && crate::sh::digits(&args[3]) && (args.len() == 4 || (args.len() == 5 && w(4) == "--json")))));
     let as_tab = AS_TAB.iter().any(|(c, subs)| w(0) == *c && subs.contains(&w(1)))
         // (#961) the Kit panel's two pages, read: these three words only (report takes a text, --file)
         || (args.len() == 3 && w(0) == "office" && ["report", "metrics"].contains(&w(1)) && w(2) == "--json")
@@ -189,7 +191,7 @@ pub fn guard(args: &[Vec<u8>]) -> Result<(), String> {
     }
     if !bare && !as_tab && !mods {
         return Err(format!(
-            "{peer} 叫的 kit 這台不做「kit {}」：別台只能叫任務卡、題目（task、pending）、頻道的 list／show／say／reply／order、自己 join／leave、office say、office mine（只看）、office report／metrics --json（只看）、event ci／scratch／pr／deploy／on、tab list --json／show、一格的 list --json／context／note --pid --json（只讀）、mods loaded／open／list --json（只寫自己那台），和 --version、api、status --json、self-update、不帶參數的 sync",
+            "{peer} 叫的 kit 這台不做「kit {}」：別台只能叫任務卡、題目（task、pending）、頻道的 list／show／say／reply／order、自己 join／leave、office say、office mine（只看）、office report／metrics --json（只看）、office all --json／--end、event ci／scratch／pr／deploy／on、tab list --json／show、一格的 list --json／context／note --pid --json（只讀）、mods loaded／open／list --json（只寫自己那台），和 --version、api、status --json、self-update、不帶參數的 sync",
             [w(0), w(1)].join(" ").trim()
         ));
     }

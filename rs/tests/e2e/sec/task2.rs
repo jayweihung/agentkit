@@ -302,6 +302,24 @@ fn sh(t: &mut Ctx, x: &Tk) {
     let h1 = fk(t, &f, &[], |t| t.kit_in("{}", &["task", "stopcheck", "--hook"]));
     let h2 = fk(t, &f, &[], |t| t.kit_in("{}", &["task", "stopcheck", "--hook"]));
     let hj = jp(&h1);
+    // (#962) a 先停 written there: this cell's Stop hook asks nothing of the card, a look still lists it; its words read with --mid
+    let nf = x.conf.join("notes/all.tsv");
+    t.w(&nf, format!("{}\tsend\t1\t{}\t1\t\t\t\t要重開機\n", now() - 60, now() + 3000));
+    let (sf, sc) = (t5.clone(), t.read(&t5));
+    t.w(&sf, sc.lines().filter(|l| !l.starts_with("stopcheck\t")).map(|l| format!("{l}\n")).collect::<String>());
+    let w1 = fk(t, &f, &[], |t| t.kit_in("{}", &["task", "stopcheck", "--hook"]));
+    let w2 = fk(t, &f, &[], |t| t.kit(&["task", "stopcheck"]));
+    let w3 = fk(t, &f, &[("KIT_MID_EVERY", "0")], |t| t.kit_out(&["task", "stopcheck", "--mid"]));
+    let w4 = fk(t, &f, &[], |t| t.kit(&["office", "all", "我也要說"]));
+    let w5 = fk(t, &f, &[], |t| t.kit(&["office", "all"]));
+    let held = t.read(&nf).lines().filter(|l| l.ends_with("\theld\t1\tfar1/t5")).count();
+    let _ = std::fs::remove_file(&nf);
+    t.w(&sf, sc);
+    t.check(
+        "far: a 先停 holds there too: the Stop hook lets it stop, kept to be woken; stopcheck still lists; --mid shows the notice; the notices looked at from here, not sent (#962)",
+        w1.text().is_empty() && w2.has("行動 #2 給這格") && !w2.has("stopped") && w3.has("[全體通知 #1] 要重開機") && !w3.has("行動 #2") && w4.rc == 1 && w4.has("只能在放任務卡那台發") && w5.rc == 0 && w5.has("\"text\": \"要重開機\"") && held == 1,
+        &[&w1, &w2, &w3, &w4, &w5, &held.to_string()],
+    );
     t.check(
         "far task stopcheck: the actions given to its agent or to <machine>/<tab>; --hook blocks once (the key in this tab.tsv here)",
         o2.text() == format!("任務 #{n} 還有：行動 #1 給 dev5\n任務 #{n} 還有：行動 #2 給這格")

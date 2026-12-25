@@ -425,6 +425,15 @@ fn takes_work(cmd: &[u8]) -> Option<B> {
     o
 }
 
+/// sends_all CMD (#962): kit office all in it with more than --json: a notice to every cell, or one ended
+fn sends_all(cmd: &[u8]) -> bool {
+    cmd_starts(cmd, &mut |r| {
+        let e = r.iter().position(|&c| b";&|()`\n".contains(&c)).unwrap_or(r.len());
+        let v: Vec<B> = r[..e].split(|&c| bl(c)).filter(|x| !x.is_empty()).map(|x| x.iter().copied().filter(|c| !b"'\"".contains(c)).collect()).collect();
+        v.len() > 3 && (v[0] == b"kit" || v[0].ends_with(b"/kit")) && v[1] == b"office" && v[2] == b"all" && v[3..].iter().any(|x| x != b"--json" && !x.contains(&b'>'))
+    })
+}
+
 /// zsh_only CMD (#1120): a ${…} only zsh knows: its flags (${(f)x}) or one in another (${${x#a}%b}). Claude Code's own check
 /// can't tell what the shell makes of it and stops the cell at "Do you want to proceed?" (13 of the 20 stops 12/20-24). Only what
 /// stopped them is here: a new shape is added once it is seen to stop one
@@ -940,6 +949,9 @@ pub(crate) fn sendcheck(kit: &Kit, sh: &Sh, claude: bool, hin: &[u8]) -> B {
     if let Some(x) = takes_work(&cmd).filter(|_| in_subagent(hin)) {
         return deny(&cat(&["「".as_bytes(), &x, "」會改掉主對話手上的卡：你是它開的子代理，它不知道你接了或標了，會跟你同時做同一件（#829）。做完就把結果（做了什麼、看到什麼）回報給主對話，由它接、由它標。查卡（kit task show、list）、在卡上說話（kit task say）照常可以".as_bytes()]));
     }
+    if in_subagent(hin) && sends_all(&cmd) {
+        return deny("全體通知（kit office all）會送到每一格：子代理不能發、也不能解除，把要說的回報給主對話（#962）。看現在有哪幾則（kit office all）照常可以".as_bytes());
+    }
     if mac_heavy(&cmd) {
         return deny("Mac 上的編譯和長測試要排鎖、只用省電核心：lockf -k ~/.cache/qt-app/mac-heavy.lock taskpolicy -b <這個指令>（cargo 加 -j 2，gradle 加 --max-workers=2；有 cd 就先 cd 再接 lockf；幾秒的小測試也一樣包，hook 看不出多久，鎖被占著就加 -t 60 最多等一分鐘）。12/10 半夜幾個一起跑，沒風扇的 Mac 過熱、WindowServer 沒回應，整台當機重開（ci-first）；能交給 CI 的就推 ci，Linux 能跑的送編譯機（ssh home 'ssh -o BatchMode=yes home-ci-appbuild …'）".as_bytes());
     }
@@ -1371,6 +1383,16 @@ mod t {
         for (j, x) in [(r#"{"agent_id":"a1b2","agent_type":"general-purpose","tool_name":"Bash"}"#, true), (r#"{"agent_type":"boss","tool_name":"Bash"}"#, false), (r#"{"agent_id":"","tool_name":"Bash"}"#, false),
             (r#"{"agent_id":null,"tool_name":"Bash"}"#, false), (r#"{"tool_name":"Agent","tool_response":{"agent_id":"a1b2"}}"#, false), (r#"{"tool_name":"Bash","tool_input":{"command":"echo '\"agent_id\":\"x\"'"}}"#, false)] {
             assert_eq!(in_subagent(j.as_bytes()), x, "{j}");
+        }
+    }
+    /// (#962) a subagent only looks at the notices
+    #[test]
+    fn subagent_sends_all() {
+        for c in ["kit office all \"大家先停\" --stop", "cd /x && ~/.local/bin/kit office all --end 3", "kit office all --json 停"] {
+            assert!(sends_all(c.as_bytes()), "{c}");
+        }
+        for c in ["kit office all", "kit office all --json 2>&1 | head", "kit office say 'kit office all 停'", "echo kit office all 停"] {
+            assert!(!sends_all(c.as_bytes()), "{c}");
         }
     }
     /// (#829) a heredoc's text only written to a file is let through; one that is run, or may be, is still refused

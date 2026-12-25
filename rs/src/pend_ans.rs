@@ -143,7 +143,10 @@ fn undo(r: &mut Run, a: &[B]) -> R<()> {
     if !name_ok(&id) {
         return usage();
     }
-    let pfrom = pend_from(r, &from)?;
+    let mut pfrom = pend_from(r, &from)?;
+    if pfrom == b"auto" || pfrom == b"check" {
+        pfrom = b"terminal".to_vec(); // (#1012) neither the clock nor a check takes an answer back: whoever ran it did
+    }
     let f = r.pd.join(".answered").join(p(&id));
     r.here_tab()?;
     if !f.is_file() {
@@ -268,6 +271,10 @@ fn answer(r: &mut Run, sm: bool, a: &[B]) -> R<()> {
     if pfrom == b"auto" && (pi.def.is_empty() || !due || text != norm(&pi.def)) {
         pfrom = b"terminal".to_vec();
     }
+    // (the same of check: only 做好了 to a question that has one, and the check run again below)
+    if pfrom == b"check" && (pi.check.is_empty() || text != "做好了".as_bytes()) {
+        pfrom = b"terminal".to_vec();
+    }
     let on = card_of(r, &pi); // asked in a task: the answer goes there too
     let at = if at.is_empty() { n(r.sh.now()) } else { at };
     let host = if host.is_empty() { pending::host() } else { host };
@@ -288,10 +295,12 @@ fn answer(r: &mut Run, sm: bool, a: &[B]) -> R<()> {
     if !sig.is_empty() {
         sig_check(r, &msg, &sig, &at)?; // (refused before anything is kept, #177)
     }
-    if !pi.check.is_empty() && text == "做好了".as_bytes() && pfrom != b"check" {
+    if !pi.check.is_empty() && text == "做好了".as_bytes() {
         // (#198: 做好了 checked first; not passed: the question stays)
         if let Err(why) = pend_check(r, &pi) {
-            recheck_bg(&id);
+            if pfrom != b"check" {
+                recheck_bg(&id);
+            }
             return die("check-failed", bb!("還沒好：", why, "（題目留著，好了再按一次）"));
         }
     }

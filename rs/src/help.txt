@@ -118,6 +118,12 @@ kit - 管理 AI 寫程式工具的 rule、skill、MCP 和 agent
                                     沒人等、找不到卡的 fail 有 --channel：在那個頻道開一張卡給主管接、派一個行動給主管，同一個鍵之後的事件記在那張
   kit office say "一句話" [--channel 頻道] [--tab 格子] [--by-owner] [--json]
                                     丟一句話給主管：開一張任務卡，送給主管的格子（office.conf 的 boss=，預設 boss）；--tab：從哪一格開的
+  kit office all "一句話" [--stop [--except 卡號,卡號]] [--until HH:MM] [--json]
+                                    全體通知（站長和主管）：正在忙的格馬上收到，閒著的不叫醒、下次動手先看到；只是告知，不算站長同意
+                                    --stop 先停：定期任務、派工、停止檢查先不催（資安、緊急和 --except 的卡照常），解除時叫被停住的格接著做
+                                    預設 24 小時（先停 4 小時）；--until：到幾點
+  kit office all [--end 編號] [--json]
+                                    現在有哪幾則、誰看到了；--end 解除一則
   kit office report ["早報" | --file 檔案] [--json]
                                     主管寫早報（辦公室右欄讀）；不給：印最新的一份
   kit office patrol [--nudge] [--idle 分鐘] [--here] [--json]

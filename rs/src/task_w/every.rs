@@ -257,6 +257,7 @@ impl Run<'_> {
             return None;
         }
         let mut sub = Run::new(self.sh, true, true);
+        sub.nohold = true; // (#962: a timed round is held before it opens, an event's never)
         let ok = sub.task(&[b"act".to_vec(), self.tn.clone(), text.to_vec(), b"--agent".to_vec(), owner.to_vec()]).is_ok();
         let k = sub.nact;
         let rec = if ok {
@@ -383,6 +384,9 @@ impl Run<'_> {
     pub(crate) fn every_due(&mut self) {
         let k = crate::Kit::from_env();
         let now = self.sh.now();
+        // (#962) a 先停 holds: the round stays due; over: one round of each, five a patrol
+        let stop = all::stopped(self.sh);
+        let mut room = if all::just_over(self.sh) { 5 } else { usize::MAX };
         for (id, d) in k.task_files() {
             let v = live(&d);
             if v.is_empty() {
@@ -398,6 +402,9 @@ impl Run<'_> {
             }
             for x in v {
                 let Some(at) = next(&x.spec, x.last).filter(|&t| t <= now) else { continue };
+                if room == 0 || stop.as_ref().is_some_and(|s| s.holds(self.sh, &id, &d, &x.owner)) {
+                    continue;
+                }
                 if x.k > 0 && !self.act_done(x.k) && !self.every_end(&x, now) {
                     let _ = self.add(b"everyrun", b"", &bb!(n(x.r), "|0"), None, b"");
                     let _ = self.notice(&bb!("定期 #", n(x.r), " 這輪沒開：上一項（行動 #", n(x.k), "）還沒做完"), b"");
@@ -405,6 +412,7 @@ impl Run<'_> {
                     continue;
                 }
                 if let Some(j) = self.every_open(x.r, &x.text, &x.owner, x.fresh) {
+                    room -= 1;
                     self.say(bb!("任務 #", id, " 定期 #", n(x.r), " 到了：開了行動 #", n(j), " 給 ", x.owner));
                 } else if x.fresh {
                     let _ = self.add(b"everyrun", b"", &bb!(n(x.r), "|0"), None, b""); // (at its next time, not each patrol)

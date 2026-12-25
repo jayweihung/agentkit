@@ -894,7 +894,7 @@ impl Card {
             return l.x.clone();
         }
         let q: &[u8] = if d.q.is_empty() { &l.e } else { &d.q };
-        cat(&["站長答「".as_bytes(), q, "」：".as_bytes(), &l.x, if d.auto { "（時間到照預設）".as_bytes() } else { b"" }])
+        cat(&[if d.auto { "沒人按，時間到照預設答「" } else { "站長答「" }.as_bytes(), q, "」：".as_bytes(), &l.x])
     }
 
     /// wdue(): when action J's wait is overdue: its eta; running (kit event progress): the eta window again from then, if later.

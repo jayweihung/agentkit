@@ -16,6 +16,11 @@ fn env(k: &str) -> B {
     std::env::var_os(k).map(|v| v.into_encoded_bytes()).unwrap_or_default()
 }
 
+/// (#962) a line of what is left that a 先停 may hold: work, not what the owner or a meeting waits an answer to
+fn can_pause(l: &[u8]) -> bool {
+    matches!(l.split(|&c| c == US).nth(1), Some(b"act" | b"split" | b"splitq" | b"goal"))
+}
+
 /// kit task stopcheck [--hook|--mid] [--json] (ARGS: the words after stopcheck): its exit code
 pub fn main(args: &[B]) -> i32 {
     if let [f, at] = args {
@@ -98,11 +103,12 @@ pub fn main(args: &[B]) -> i32 {
     let ask = json && !hook && std::env::var_os("KIT_RS_AS_BASH").is_none_or(|v| v.is_empty());
     let mut asked = B::new();
     let mut jobs: Vec<crate::claude_task::Job> = Vec::new(); // (#927) this tab's open actions, when one has a Claude setting
+    let mut paused: Vec<B> = Vec::new(); // (#962) the cards a 先停 holds for this cell
     let mut rank: Vec<(B, usize)> = Vec::new(); // each card's level (#300, #355): what is left, 緊急 first
     if far {
         // the cards on another machine: its stopcheck lines for this tab, read back (task_far)
         match crate::task_w::far::far_stopcheck(&sh, json, mid) {
-            Ok((o, j, l)) => (out, jobs, kept) = (o, j, l),
+            Ok((o, j, l, s)) => (out, jobs, kept, paused) = (o, j, l, s),
             Err(3) if win => put(true, "kit: 問不到任務卡那台（office.conf 的 tasks=），這次沒檢查這格還有什麼要做\n".as_bytes()), // (no kit.ps1 to give it to)
             Err(c) => return c,
         }
@@ -115,10 +121,15 @@ pub fn main(args: &[B]) -> i32 {
         let c = kit.ctx();
         let m = if ask { sh.this_machine() } else { B::new() };
         let own = crate::claude_task::owner_only(&sh, &[&h.htab, &h.hagent]);
+        let stop = crate::task_w::all::stopped(&sh).filter(|_| !json);
         for (n, d) in kit.task_files() {
             let cd = Card::from_bytes(&n, &d);
             rank.push((n.clone(), crate::card::level_rank(cd.level())));
-            out.extend(cd.left(&c, &h, false));
+            let l = cd.left(&c, &h, false);
+            if l.iter().any(|x| can_pause(x)) && stop.as_ref().is_some_and(|x| x.holds(&sh, &n, &d, &h.htab)) {
+                paused.push(n.clone());
+            }
+            out.extend(l);
             jobs.extend(cd.jobs(&h, own));
             for l in if ask { cd.asked(&h, &m) } else { Vec::new() } {
                 let f: Vec<&[u8]> = l.splitn(4, |&c| c == US).collect();
@@ -129,14 +140,23 @@ pub fn main(args: &[B]) -> i32 {
                 asked.extend_from_slice(&cat(&[b"{\"id\": ", g(0), b", \"k\": ", g(1), b", \"agent\": ", &json_s(g(2)), b", \"text\": ", &json_s(g(3)), b"}"]));
             }
         }
+        if let Some(x) = stop.filter(|_| !paused.is_empty() && (hook || mid || !env("KIT_TASKS_HERE").is_empty())) {
+            x.hold(&sh, &h.htab);
+        }
         if jobs.iter().all(|j| j.want.none()) {
             jobs.clear();
         }
         out.extend(chan_left(&kit, &h));
         crate::task_w::meet::split_close(&sh, &out); // (split work no one answered in ten minutes: closed, not left)
         if mid || later {
-            kept = crate::later::take(&sh, &h.htab);
+            kept = crate::task_w::all::news(&sh, &h.htab);
+            kept.extend(crate::later::take(&sh, &h.htab));
         }
+    }
+    // (#962) nothing asked of it on a card held; woken when the 先停 is over
+    if (hook || mid) && !paused.is_empty() {
+        out.retain(|l| !(can_pause(l) && paused.iter().any(|n| l.split(|&c| c == US).next() == Some(n))));
+        jobs.retain(|j| !paused.contains(&j.id));
     }
     if hook || mid || settle {
         jobs = crate::claude_task::able(&sh, &h.htab, jobs);
@@ -207,8 +227,10 @@ pub fn main(args: &[B]) -> i32 {
             web = if web.is_empty() { m } else { cat(&[&web, b"\n", &m]) };
         }
         if !kept.is_empty() {
-            let m = cat(&[crate::later::HEAD.as_bytes(), b"\n", &kept.join(&b'\n')]);
-            web = if web.is_empty() { m } else { cat(&[&web, b"\n", &m]) };
+            let (all, rest): (Vec<B>, Vec<B>) = kept.into_iter().partition(|x| x.starts_with(crate::task_w::all::MARK)); // (later.rs's begin with their time)
+            for m in all.into_iter().chain((!rest.is_empty()).then(|| cat(&[crate::later::HEAD.as_bytes(), b"\n", &rest.join(&b'\n')]))) {
+                web = if web.is_empty() { m } else { cat(&[&web, b"\n", &m]) };
+            }
         }
         return mid_out(&hin, web);
     }
@@ -224,6 +246,9 @@ pub fn main(args: &[B]) -> i32 {
         // (#927) asked by the cell's machine (task_far): each one's setting too, a line it reads (Job::from_text; an older kit there leaves it out)
         if !jobs.is_empty() && !env("KIT_TASKS_HERE").is_empty() {
             put(false, &jobs.iter().flat_map(|j| [j.text(), b"\n".to_vec()]).collect::<Vec<_>>().concat());
+        }
+        if !env("KIT_TASKS_HERE").is_empty() {
+            put(false, &paused.iter().map(|x| cat(&[crate::task_w::far::HELD, x, b"\n"])).collect::<Vec<_>>().concat());
         }
         if later {
             put(false, &kept.iter().map(|x| cat(&[crate::task_w::far::LATER, x, b"\n"])).collect::<Vec<_>>().concat());

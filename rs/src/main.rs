@@ -80,6 +80,9 @@ fn main() {
     if raw.len() >= 2 && raw[0] == b"office" && raw[1] == b"relaunch-run" {
         std::process::exit(kit_rs::relaunch::run_main(&raw[2..])); // the patrol's own restart of one tab here (relaunch.rs; not on peer.rs's list)
     }
+    if raw.len() >= 2 && raw[0] == b"office" && raw[1] == b"all" {
+        std::process::exit(kit_rs::task_w::all::main(&raw[2..])); // (#962) one sentence to every cell
+    }
     if raw.len() >= 2 && raw[0] == b"office" && matches!(raw[1].as_slice(), b"say" | b"report" | b"metrics") {
         std::process::exit(kit_rs::task_w::office_w::main(&raw[1], &raw[2..])); // writes (and the morning report, the numbers): its words straight out
     }

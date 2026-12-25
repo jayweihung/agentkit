@@ -754,20 +754,43 @@ pub fn run(t: &mut Ctx) {
     );
     // (#1012) no one pressed, or kit's own check did: not said to be 站長's
     x.log_clear();
-    for (id, from) in [("pc2", "auto"), ("pc3", "check")] {
-        at(t, "t7", &["pending", "add", "--keep", "--id", id, "--task", &pc, "要你確認：模擬帳本", "--choice", "可以", "--default", "可以"]);
+    for (id, from, w) in [("pc2", "auto", "可以"), ("pc3", "check", "做好了")] {
+        if from == "auto" {
+            at(t, "t7", &["pending", "add", "--keep", "--id", id, "--task", &pc, "要你確認：模擬帳本", "--choice", "可以", "--default", "可以"]);
+        } else {
+            at(t, "t7", &["pending", "add", "--keep", "--id", id, "--task", &pc, "要你做：開模擬帳本", "--step", "打開它", "--check", "exit 0"]);
+        }
         let f = x.conf.join("notes/pending").join(id);
         let l: Vec<String> = t.read(&f).split('\n').map(|l| if l.starts_with("\tauto\t") { "\tauto\t1000".into() } else { l.to_string() }).collect();
         t.w(&f, l.join("\n"));
         t.hc_on();
-        t.kit(&["pending", "answer", id, "可以", "--from", from]);
+        t.kit(&["pending", "answer", id, w, "--from", from]);
         t.hc_off();
     }
     let lg = log(t);
     t.check(
         "pending answer with --task, from auto or check: the card's others told no one pressed, or kit checked it",
-        lg.contains(&format!(" t8 [#{pch} #{pc}] 沒人按，時間到照預設答 pc2：「可以」（題目：要你確認：模擬帳本）")) && lg.contains(&format!(" t8 [#{pch} #{pc}] kit 檢查過了 pc3：「可以」（題目：要你確認：模擬帳本）")) && !lg.contains("站長答了"),
+        lg.contains(&format!(" t8 [#{pch} #{pc}] 沒人按，時間到照預設答 pc2：「可以」（題目：要你確認：模擬帳本）")) && lg.contains(&format!(" t8 [#{pch} #{pc}] kit 檢查過了 pc3：「做好了」（題目：要你做：開模擬帳本）")) && !lg.contains("站長答了"),
         &[&lg],
+    );
+
+    // (#1012) check said of a question with none: whoever ran it; of one whose check does not pass: refused, it stays; taken back
+    // from auto or check: whoever ran it too
+    at(t, "t7", &["pending", "add", "--keep", "--id", "ck1", "--no-task", "測", "要你決定：甲", "--choice", "可以", "--choice", "不要"]);
+    at(t, "t7", &["pending", "add", "--keep", "--id", "ck2", "--no-task", "測", "要你做：乙", "--step", "開", "--check", "echo 沒開; exit 1"]);
+    let c1 = t.kit_out(&["pending", "answer", "ck1", "可以", "--from", "check", "--json"]);
+    let c2 = t.kit(&["pending", "answer", "ck2", "做好了", "--from", "check"]);
+    let there = x.conf.join("notes/pending/ck2").is_file();
+    let c3 = t.kit_out(&["pending", "undo", "ck1", "--from", "auto", "--json"]);
+    t.kit(&["pending", "answer", "ck1", "可以"]);
+    let c4 = t.kit_out(&["pending", "undo", "ck1", "--from", "check", "--json"]);
+    for id in ["ck1", "ck2"] {
+        t.kit(&["pending", "done", id]);
+    }
+    t.check(
+        "pending answer --from check: a question with no --check: terminal; one whose check does not pass: refused, still asked; undo --from auto or check: terminal (#1012)",
+        jp(&c1).at("from").is_s("terminal") && c2.rc == 1 && c2.has("還沒好：沒開") && there && jp(&c3).at("from").is_s("terminal") && jp(&c4).at("from").is_s("terminal"),
+        &[&c1, &c2, &there.to_string(), &c3, &c4],
     );
 
     // ---------- <this machine>/<tab> is that tab here (#152: an action for <this machine>/<tab> was "unreachable"); a done card's channel post: no one's to answer ----------

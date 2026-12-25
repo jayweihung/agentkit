@@ -18,6 +18,7 @@ pub mod chan;
 pub mod far;
 pub mod meet;
 pub mod office_w;
+pub mod all;
 #[cfg_attr(windows, allow(dead_code))] // (as metrics)
 pub mod patrol;
 pub mod every;
@@ -615,6 +616,9 @@ pub struct Run<'a> {
     wok: bool,
     /// wake1 kept it for the cell to see as it works (later.rs), no turn of its own
     wlater: bool,
+    /// (#962) wake1 did not wake it: a 先停 holds (its number); NOHOLD: a rule's round, an event's, never held
+    wheld: B,
+    nohold: bool,
     /// task_wake1's TELL_TIER (#305): "", digest or now
     tier: &'static str,
     /// kit task set N sent|reviewed|live's --from, --file, --read, --how, --machine, --tree
@@ -1920,6 +1924,8 @@ impl<'a> Run<'a> {
             wtab: B::new(),
             wok: false,
             wlater: false,
+            wheld: B::new(),
+            nohold: false,
             tier: "",
             so: ShaOpt::default(),
             sact: None,
@@ -2866,12 +2872,21 @@ impl<'a> Run<'a> {
     /// task_wake1 AGENT TAB NOTICE MESSAGE KEY : a notice line (empty: none), then the message over hc (6 hours at most); wtab, wok
     fn wake1(&mut self, ag: &[u8], t: &[u8], nt: &[u8], msg: &[u8], key: &[u8]) -> R<()> {
         self.wtab = self.sh.now_tab(t);
-        (self.wok, self.wlater) = (false, false);
+        (self.wok, self.wlater, self.wheld) = (false, false, B::new());
         if self.wtab.is_empty() && !ag.is_empty() {
             self.wtab = self.atab(ag).unwrap_or_default();
         }
         if !nt.is_empty() {
             self.notice(nt, ag)?;
+        }
+        // (#962) an action a cell gives while a 先停 holds: on the card only, its cell woken when it is over
+        let given = key.strip_prefix(&bb!("task:", self.tn, ":")[..]).is_some_and(|r| r == b"new" || r.strip_prefix(b"act:").is_some_and(digits));
+        if given && !self.nohold && !self.wtab.is_empty() && !(self.htab.is_empty() && self.hagent.is_empty()) {
+            if let Some(x) = all::stopped(self.sh).filter(|x| x.holds(self.sh, &self.tn, &self.data(), &self.wtab)) {
+                x.hold(self.sh, &self.wtab);
+                self.wheld = x.no();
+                return Ok(());
+            }
         }
         if !self.wtab.is_empty() {
             // (#927) one that gives an action (its key says which): its Claude setting on it
@@ -2945,6 +2960,7 @@ impl<'a> Run<'a> {
     fn went(&self, t: &[u8], ok: bool) -> B {
         match ok {
             true => bb!("（送給 ", t, "）"),
+            _ if !self.wheld.is_empty() => bb!("（全體通知 #", self.wheld, " 先停中：記在卡上，解除時叫它）"),
             _ if self.sh.root_cell(t) => bb!("（", t, " 不收訊息，記在卡上了）"),
             _ => "（沒送到）".into(),
         }

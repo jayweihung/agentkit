@@ -763,6 +763,7 @@ pub fn patrol_main(args: &[B]) -> i32 {
     if std::env::var_os("KIT_RS_AS_BASH").is_none_or(|v| v.is_empty()) {
         crate::agents::resume_fail_clear(&sh); // (#348 action 2: a resume that worked is not one more in a row)
         crate::later::overdue(&sh);
+        super::all::patrol(&sh);
         crate::relaunch::patrol(&sh); // (#492 §5: this machine's agents a kit change needs restarted, relaunch.rs)
         // (#492 action 41) this machine's cells, so also under --here (home's timer); said to the boss as a card from that cell,
         // like relaunch's failed try: a warning in a timer's output nobody reads
@@ -3188,10 +3189,15 @@ fn nudge(r: &mut Run, idle: i64, out: &[u8]) -> i32 {
         return 0;
     }
     let mut last = 0;
+    let stop = super::all::stopped(r.sh); // (#962)
     for l in lines(out) {
         let f = rd(l, 12);
         let (id, why, x, z, rr, nd, my) = (&f[0], &f[1], &f[3], &f[4], &f[5], &f[6], &f[8]);
         if rr != b"0" || why == b"ask" {
+            last = 0;
+            continue;
+        }
+        if stop.as_ref().is_some_and(|x| x.holds(r.sh, id, &std::fs::read(r.td.join(format!("{}.tsv", s(id)))).unwrap_or_default(), if my.contains(&b',') || my.contains(&b'|') { b"" } else { my })) {
             last = 0;
             continue;
         }

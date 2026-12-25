@@ -493,7 +493,9 @@ fn task_repo() -> B {
 /// (its words said). Then its actions' Claude settings (#927), when one has any, and, LATER (--mid), the words kept there for it
 /// (#1149; a kit there without --later: none)
 pub(crate) const LATER: &[u8] = b"later\t";
-type Left = (Vec<B>, Vec<crate::claude_task::Job>, Vec<B>);
+/// (#962) a card a 先停 holds for the asking cell (stop.rs): the Stop hook and --mid leave it out; last in Left
+pub(crate) const HELD: &[u8] = b"stopped\t";
+type Left = (Vec<B>, Vec<crate::claude_task::Job>, Vec<B>, Vec<B>);
 pub(crate) fn far_stopcheck(sh: &Sh, json: bool, later: bool) -> Result<Left, i32> {
     let mut r = Run::new(sh, !env("QUIET").is_empty(), false);
     r.json = json;
@@ -511,7 +513,7 @@ pub(crate) fn far_stopcheck(sh: &Sh, json: bool, later: bool) -> Result<Left, i3
         _ => ask(&mut r),
     });
     match res {
-        Ok(o) => Ok((lines(&o).filter_map(far_left).collect(), lines(&o).filter_map(crate::claude_task::Job::from_text).collect(), lines(&o).filter_map(|l| l.strip_prefix(LATER)).map(<[u8]>::to_vec).collect())),
+        Ok(o) => Ok((lines(&o).filter_map(far_left).collect(), lines(&o).filter_map(crate::claude_task::Job::from_text).collect(), lines(&o).filter_map(|l| l.strip_prefix(LATER)).map(<[u8]>::to_vec).collect(), lines(&o).filter_map(|l| l.strip_prefix(HELD)).map(<[u8]>::to_vec).collect())),
         Err(Stop::Exit(c)) => Err(c),
         Err(Stop::Die(c, m)) => {
             put(true, &bb!("kit: ", m, "\n"));
