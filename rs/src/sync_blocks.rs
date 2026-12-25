@@ -475,6 +475,17 @@ fn block_dirs(p: &Paths, conf: &[u8]) -> Vec<B> {
     o.into_iter().filter(|d| is_dir(d) && *d != h && *d != p.home && d != b"/").collect()
 }
 
+/// the skills kit itself put in this folder: a tab's own (`<conf>/tabs/<id>`, its tab.tsv's items). A cell opened right in
+/// that folder has it looked at like any other, and its role's skills were turned off as nobody's
+fn tab_skills(conf: &[u8], d: &[u8]) -> Vec<B> {
+    let real = |x: &std::path::Path| std::fs::canonicalize(x).ok();
+    let tabs = real(&bp(&crate::sh::join(conf, b"tabs")));
+    if tabs.is_none() || real(&bp(d)).and_then(|x| x.parent().map(|y| y.to_path_buf())) != tabs {
+        return Vec::new();
+    }
+    crate::run::tab_items(d).into_iter().filter(|i| i.0 == b"skill").map(|i| i.1).collect()
+}
+
 /// block_scan's rows (CLASS TOOL KIND NAME SCOPE DIR PATH TARGET)
 fn scan(p: &Paths, st: &State) -> Vec<[B; 8]> {
     let tc: &[u8] = if p.has_codex() { b"codex" } else { b"" };
@@ -642,10 +653,11 @@ fn scan(p: &Paths, st: &State) -> Vec<[B; 8]> {
             .map(|o| crate::sh::lines(&o.stdout).map(|x| x.to_vec()).collect())
             .unwrap_or_default();
         let tr = |k: &[u8]| tracked.iter().any(|x| x == k);
+        let own = tab_skills(&p.conf, &d);
         for (sub, kk, ts) in [(&b".claude"[..], &b"skill"[..], [&b"claude"[..], to]), (b".agents", b"skill.agents", [tc, to]), (b".codex", b"", [tc, b""]), (b".omp", b"", [to, b""])] {
             for (sd, n) in glob_skills(&crate::sh::join(&crate::sh::join(&d, sub), b"skills")) {
                 let k = cat(&[sub, b"/skills/", &n, b"/SKILL.md"]);
-                let c: &[u8] = if !kk.is_empty() && !st.get(&cat(&[b"dir:", &d, b":", kk]), &n).is_empty() {
+                let c: &[u8] = if !kk.is_empty() && !st.get(&cat(&[b"dir:", &d, b":", kk]), &n).is_empty() || sub == b".claude" && own.contains(&n) {
                     b"kit"
                 } else if tr(&k) {
                     b"company"

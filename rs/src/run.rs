@@ -1893,7 +1893,7 @@ pub(crate) fn follow_roles(conf: &Path) -> Vec<(B, B)> {
     out
 }
 /// tab_items TABDIR : KIND, NAME, FROM of its item lines
-fn tab_items(t: &[u8]) -> Vec<(B, B, B)> {
+pub(crate) fn tab_items(t: &[u8]) -> Vec<(B, B, B)> {
     let d = std::fs::read(p(&cat(&[t, b"/tab.tsv"]))).unwrap_or_default();
     let mut o = Vec::new();
     for l in lines(&d) {

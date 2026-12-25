@@ -168,6 +168,33 @@ pub fn run(t: &mut Ctx) {
     );
     std::fs::rename(d.join("npxed.away"), hb.join(".claude/skills/npxed")).unwrap();
     std::fs::rename(d.join("pbclaude.away"), pb.join(".claude")).unwrap();
+    // a tab's own folder, a cell opened right in it: the skill kit put there for its role stays on, any other is off
+    let tb = hb.join(".config/agentkit/tabs/t9");
+    t.w(&tb.join("tab.tsv"), "agent\tdesigner\nitem\tskill\trole-skill\tagent\n");
+    sk(t, &tb.join(".claude/skills/role-skill"));
+    sk(t, &tb.join(".claude/skills/stray"));
+    t.env("KIT_HOOK_DIR", &tb);
+    let o = t.kit(&["sync"]);
+    t.unenv("KIT_HOOK_DIR");
+    let tj = t.read(&tb.join(".claude/settings.local.json"));
+    t.check(
+        "block: a tab's own folder: its role's skill stays on, one kit did not put there is off",
+        json(&tj, "skillOverrides.role-skill").is_empty() && json(&tj, "skillOverrides.stray") == "off",
+        &[&tj, &o],
+    );
+    // turned off by the kit before this one: on again at the next sync
+    std::fs::remove_file(tb.join("tab.tsv")).unwrap();
+    t.kit(&["sync"]);
+    let was = json(&t.read(&tb.join(".claude/settings.local.json")), "skillOverrides.role-skill");
+    t.w(&tb.join("tab.tsv"), "agent\tdesigner\nitem\tskill\trole-skill\tagent\n");
+    let o = t.kit(&["sync"]);
+    let tj = t.read(&tb.join(".claude/settings.local.json"));
+    t.check(
+        "block: a role's skill an older kit turned off there is on again after a sync",
+        was == "off" && json(&tj, "skillOverrides.role-skill").is_empty() && json(&tj, "skillOverrides.stray") == "off",
+        &[&was, &tj, &o],
+    );
+    std::fs::remove_dir_all(&tb).unwrap();
     let sj: String = t.read(&s).split_inclusive('\n').filter(|l| !l.contains("\"npxed\": \"off\"")).collect();
     t.w(&s, &sj);
     let o = t.kit(&["sync"]);
