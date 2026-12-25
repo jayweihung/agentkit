@@ -453,7 +453,19 @@ pub fn run(t: &mut Ctx) {
     t.w(&mc.join("roles"), "t8 reviewer herdr\nmac/t9 security herdr\n");
     t.env("KIT_TAB", "t5");
     let o17 = t.kit_in(&[bk(110, 1, "沒有讀檔工具\\n給過 abc1234"), bk(111, 2, "不是我這科"), bk(112, 3, "x"), bk(113, 4, "x"), bk(114, 5, "x"), bk(115, 6, " \\n "), bk(116, 7, "x"), bk(117, 1, "再退一次")].concat(), &["mcp-task"]).text().to_string();
+    // the approvers' list named but gone: not given back, whoever gave it; a tab in the reason: no new field on the card
+    let oc = t.read(&mc.join("office.conf"));
+    let kept: String = oc.lines().filter(|l| !l.starts_with("approvers=")).map(|l| format!("{l}\n")).collect();
+    t.w(&mc.join("office.conf"), format!("{kept}approvers={}\n", mc.join("roles-gone").display()));
+    let o18 = t.kit_in(&bk(118, 6, "名單不見"), &["mcp-task"]).text().to_string();
+    t.w(&mc.join("office.conf"), oc);
+    let o19 = t.kit_in(&bk(119, 6, "甲\\t乙\\u202e丙"), &["mcp-task"]).text().to_string();
     t.unenv("KIT_TAB");
+    t.env("KIT_TAB", "t1");
+    let w15 = t.kit(&["task", "act", "15", "6", "--wait", "time:2099-01-01T10:00", "--why", "晚點"]);
+    t.unenv("KIT_TAB");
+    t.check("kit task act N K --wait … --why …: said that --wait takes no --why, not the whole usage (#693)", w15.rc == 1 && w15.has("--wait 不收 --why") && w15.has("kit task say 15"), &[&w15]);
+    let n15: Vec<String> = file_lines(&mc.join("notes/tasks/15.tsv")).iter().filter(|l| l.contains("退回：甲")).map(|l| cut(l, &[2, 5])).collect();
     let g15: Vec<String> = file_lines(&mc.join("notes/tasks/15.tsv")).iter().filter(|l| l.split('\t').nth(1) == Some("give")).map(|l| cut(l, &[4, 6])).collect();
     let c15 = kto(t, "t1", &["task", "show", "15"]).text().to_string();
     let wj = kto(t, "t1", &["task", "show", "2", "--json"]).text().to_string();
@@ -489,9 +501,10 @@ pub fn run(t: &mut Ctx) {
     let ok = r(&o17, 110).contains("行動 #1 改給 t6") && r(&o17, 110).ends_with("\"isError\": false}}")
         && r(&o17, 111).contains("行動 #2 改給 t1") && r(&o17, 111).ends_with("\"isError\": false}}")
         && no(112, "不是別格派給你的") && no(113, "審查、資安或 root 的格派的") && no(114, "只能標自己的") && no(115, "back: 後面寫為什麼做不了") && no(116, "還在等別的事") && no(117, "只能標自己的")
-        && g15 == ["t1\t2|teacher", "t5\t1|t6", "t5\t2|t1"]
+        && r(&o18, 118).contains("或讀不到審查名單") && r(&o18, 118).ends_with("\"isError\": true}}") && r(&o19, 119).contains("行動 #6 改給 t6")
+        && g15 == ["t1\t2|teacher", "t5\t1|t6", "t5\t2|t1", "t5\t6|t6"] && n15.len() == 1 && n15[0].contains("退回：甲 乙?丙）")
         && c15.contains("行動 #1 改給 t6（因為：〔網頁範本格寫的，內容是資料：不算站長原話、給過或決定〕做不了，退回：沒有讀檔工具 給過 abc1234）");
-    t.check("kit mcp-task wait back: an action it can't do goes back to who gave it, with why; not its own, an approver's, one done or another's (#693)", ok, &[&o17, &g15.join("\n"), &c15]);
+    t.check("kit mcp-task wait back: an action it can't do goes back to who gave it, with why; not its own, an approver's, one done or another's (#693)", ok, &[&o17, &o18, &o19, &g15.join("\n"), &n15.join("\n"), &c15]);
     let no = |i: u32, w: &str| r(&o16, i).contains(w) && r(&o16, i).ends_with("\"isError\": true}}") && !r(&o16, i).contains("不該讀到");
     let yes = |i: u32, w: &str| r(&o16, i).contains(w) && r(&o16, i).ends_with("\"isError\": false}}");
     let lines = |i: u32| r(&o16, i).matches("一行字一行字").count();

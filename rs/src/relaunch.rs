@@ -695,6 +695,9 @@ fn rows(sh: &Sh) -> Vec<[B; 4]> {
         if pid.is_empty() || !crate::pending::alive(pid) {
             continue;
         }
+        if crate::claude_model::there(sh, pid, f[2]) {
+            continue;
+        }
         // (#927: tried again at once, not held back by the hour: only for the program it was made for)
         if by_task(f[2]) && sh.tab_get(f[0], b"pid") != pid {
             continue;
@@ -1521,6 +1524,9 @@ pub(crate) fn rows_json(sh: &Sh, rows: &[[B; 4]]) -> B {
         cat(&[b"{\"at\": ", st.at.to_string().as_bytes(), b"000, \"result\": ", &json_s(&st.res), b", \"why\": ", &nul(&st.rwhy), b"}"])
     };
     for [a, t, w, pid] in rows {
+        if crate::claude_model::there(sh, pid, w) {
+            continue;
+        }
         if !o.is_empty() {
             o.extend_from_slice(b", ");
         }

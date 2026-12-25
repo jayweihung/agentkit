@@ -26,6 +26,15 @@ pub(crate) fn family(sh: &Sh, pid: &[u8]) -> Option<&'static str> {
     fam(&live(&sh.conf, pid)).map(|x| x.0)
 }
 
+/// WHAT is follow's own row for a newer model, and the Claude of PID runs on that one (or a newer) already: changed by hand
+/// (/model) since it was queued, nothing to restart for
+pub(crate) fn there(sh: &Sh, pid: &[u8], what: &[u8]) -> bool {
+    let Some(to) = what.strip_prefix(MOVE.as_bytes()).and_then(fam) else { return false };
+    fam(&live(&sh.conf, pid)).is_some_and(|m| m.0 == to.0 && m.1 >= to.1)
+}
+/// how follow's rows of relaunch.tsv start
+const MOVE: &str = "換成 ";
+
 /// the model of the last answer in transcript lines D (not a sub-agent's, nor Claude Code's own <synthetic> ones)
 fn last_model(d: &[u8]) -> Option<B> {
     d.rsplit(|&c| c == b'\n')
@@ -85,7 +94,7 @@ pub(crate) fn follow(sh: &Sh) {
     if v.is_empty() {
         return;
     }
-    let rows: B = v.iter().flat_map(|(t, pid, to)| cat(&[t, b"\tclaude\t", "換成 ".as_bytes(), to, b"\t", pid, b"\n"])).collect();
+    let rows: B = v.iter().flat_map(|(t, pid, to)| cat(&[t, b"\tclaude\t", MOVE.as_bytes(), to, b"\t", pid, b"\n"])).collect();
     crate::claude_token::queue(sh, rows, v.iter().map(|x| x.0.clone()).collect(), "換成新的 Claude 型號");
     for (t, _, to) in &v {
         sh.tab_set(t, b"claude.moved", to);

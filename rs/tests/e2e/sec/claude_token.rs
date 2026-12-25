@@ -386,6 +386,14 @@ pub fn run(t: &mut Ctx) {
     t.kit_capped(240, &["office", "patrol"]);
     let q1 = t.read(&rf);
     let l = t.kit(&["tab", "claude"]);
+    // its model changed by hand while queued: nothing to restart for any more
+    let mj = conf.join(format!("ctx/claude-{}.json", ps[0].id()));
+    let was = t.read(&mj);
+    let j1 = t.kit_out(&["status", "--json"]).text().to_string();
+    t.w(&mj, was.replace("opus-5-5", "opus-5-6"));
+    let j2 = t.kit_out(&["status", "--json"]).text().to_string();
+    t.w(&mj, was);
+    t.check("kit status: a tab queued for a newer model that runs on it already is not listed to restart", j1.contains("換成 claude-opus-5-6") && !j2.contains("換成 claude-opus-5-6"), &[&j1, &j2]);
     let _ = std::fs::remove_file(&rf);
     t.kit_capped(240, &["office", "patrol"]);
     let q2 = t.read(&rf);

@@ -256,13 +256,15 @@ fn giver(n: &str, a: &str, me: &[B]) -> Result<String, String> {
     if by.is_empty() || at(i, "tab").is_some_and(&is_me) {
         return Err(format!("#{n} 的行動 #{a} 不是別格派給你的（自己開的，或 kit 自動開的），沒有人可以退"));
     }
-    let s = crate::sh::Sh::new(crate::Kit::from_env().conf);
-    let by = at_cards(me, &s.office_get("tasks"), by);
     let role = at(i, "agent").and_then(unstr).unwrap_or_default();
-    if s.roles_unread() || [&by, &role].iter().any(|x| !x.is_empty() && (s.no_summon(x.as_bytes(), b"") || s.approver_any(x.as_bytes()))) {
-        return Err(format!("#{n} 的行動 #{a} 是審查、資安或 root 的格派的（或讀不到審查名單），不能直接退"));
-    }
-    Ok(by)
+    take_back(&crate::sh::Sh::new(crate::Kit::from_env().conf), me, by, &role).ok_or_else(|| format!("#{n} 的行動 #{a} 是審查、資安或 root 的格派的（或讀不到審查名單），不能直接退"))
+}
+
+/// tab BY (role ROLE), that gave an action, as an address to give it back to; None: an approver's, root's, or their list can't be read
+fn take_back(s: &crate::sh::Sh, me: &[B], by: String, role: &str) -> Option<String> {
+    let by = at_cards(me, &s.office_get("tasks"), by);
+    let no = s.roles_unread() || [by.as_str(), role].iter().any(|x| !x.is_empty() && (s.no_summon(x.as_bytes(), b"") || s.approver_any(x.as_bytes())));
+    (!no).then_some(by)
 }
 
 /// tab BY as the cards say it, for this cell: a bare one is on the cards' machine ON (t9 here is not t9 there), said so from afar
@@ -660,6 +662,17 @@ mod t {
         assert!(super::mine(&far, b"home/t25") && super::mine(&far, b"BOX/t25") && super::mine(&far, b"tutor"));
         let at = |me: &[super::B], t: &str| super::at_cards(me, b"desk", t.into());
         assert!(at(&far, "t9") == "desk/t9" && at(&far, "box/t9") == "box/t9" && at(&near, "t9") == "t9");
+        // (security on a04343c9) from afar the bare tab is the cards' machine's before the approvers' list is asked; that list unread: none
+        let dir = std::env::temp_dir().join(format!("kit-back-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("roles"), "desk/t9 security herdr\n").unwrap();
+        let back = |list: &str, me: &[super::B], t: &str| {
+            std::fs::write(dir.join("office.conf"), format!("machine=box\ntasks=desk\napprovers={}\n", dir.join(list).display())).unwrap();
+            super::take_back(&crate::sh::Sh::new(dir.clone()), me, t.into(), "")
+        };
+        let got = [back("roles", &far, "t9"), back("roles", &far, "t8"), back("gone", &far, "t8")];
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(got, [None, Some("desk/t8".to_string()), None]);
         assert!(!super::mine(&far, b"laptop/t25") && !super::mine(&near, b"laptop/t25") && !super::mine(&near, b"t2"));
     }
 }

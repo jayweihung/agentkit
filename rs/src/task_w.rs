@@ -3236,11 +3236,11 @@ impl<'a> Run<'a> {
                         continue;
                     }
                     (b"act" | b"done", b"--proof") => {
-                        self.pf = arg(&mut it)?;
+                        self.pf = crate::sh::one_line(&arg(&mut it)?);
                         continue;
                     }
                     (b"act" | b"every" | b"take", b"--why") => {
-                        self.wy = arg(&mut it)?;
+                        self.wy = crate::sh::one_line(&arg(&mut it)?);
                         continue;
                     }
                     (b"say", b"--decision") => {
@@ -3394,6 +3394,9 @@ impl<'a> Run<'a> {
         // (#1046) also with --agent: why it goes to a cell of another channel (far_or_die); (#1061) a new action of its own, take
         let new = !digits(&self.p2) || self.dd;
         if !self.wy.is_empty() && !(np == 3 && (p3 == b"drop" || (su == b"every" && p3 == b"stop"))) && !(su == b"act" && (new || !self.to.is_empty()) && self.ntx.is_empty()) && !(su == b"take" && !self.flag("off")) {
+            if su == b"act" && !self.wt.is_empty() {
+                return die("usage", bb!("--wait 不收 --why（--why 是改派、不做時用的）：拿掉 --why 再下一次；為什麼等，用 kit task say ", self.p1, " \"…\" 寫在卡上").into());
+            }
             return usage();
         }
         if !self.shots.is_empty() && su != b"say" && !(su == b"act" && np == 3 && p3 == b"done") {

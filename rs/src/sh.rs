@@ -38,6 +38,14 @@ pub fn pb(p: &Path) -> B {
 pub(crate) fn unseen(c: char) -> bool {
     c.is_control() || matches!(c, '\u{ad}' | '\u{61c}' | '\u{115f}' | '\u{1160}' | '\u{180e}' | '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{3164}' | '\u{fe00}'..='\u{fe0e}' | '\u{feff}' | '\u{ffa0}' | '\u{fff9}'..='\u{fffb}' | '\u{e0000}'..='\u{e007f}' | '\u{e0100}'..='\u{e01ef}')
 }
+/// words a cell typed that go into a card's line: a tab or new line there a space (a tab cuts the card's fields), what is not seen a ?
+pub(crate) fn one_line(t: &[u8]) -> B {
+    let t: B = t.iter().map(|&c| if matches!(c, b'\t' | b'\r' | b'\n') { b' ' } else { c }).collect();
+    match std::str::from_utf8(&t) {
+        Ok(s) => s.chars().map(|c| if unseen(c) { '?' } else { c }).collect::<String>().into_bytes(),
+        Err(_) => t,
+    }
+}
 pub fn cat(parts: &[&[u8]]) -> B {
     parts.concat()
 }
