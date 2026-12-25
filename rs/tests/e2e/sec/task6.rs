@@ -782,6 +782,35 @@ pub fn run(t: &mut Ctx) {
         &[&said.join("\n"), &wo.join("\n"), &card("1")],
     );
 
+    // (#1149) an action waits for it and the verdict is said to its cell: the words whole with that action's number, one turn; the wake
+    // kept for the cell (it takes them at its --mid), sent when it takes none; said to another cell, or to no one: the wake sent as ever
+    for (tab, who) in [("t3", "t3"), ("t4", "t4")] {
+        t.w(&rv.join(format!("conf/tabs/{tab}/tab.tsv")), format!("agent\t{who}\n"));
+    }
+    let hc = |t: &Ctx| t.hc_log().into_iter().filter(|l| l.starts_with("send ") && l.contains(" t3 ")).collect::<Vec<_>>();
+    let mut got = vec![];
+    for (k, to, mid) in [("a2b2c3d4", Some("t3"), false), ("b2c2d3e4", Some("t3"), true), ("c2d2e3f4", Some("t4"), true), ("d2e2f3a4", None, true)] {
+        let full = k.repeat(5);
+        as_(t, "KIT_TAB", "t3", &["task", "act", "1", &format!("推 {k}"), "--wait", &format!("review:{full}")]);
+        if mid {
+            as_(t, "KIT_TAB", "t3", &["task", "stopcheck", "--mid"]);
+        }
+        t.hc_on();
+        let w = format!("{k} 給過，三處都看過");
+        let mut v = vec!["task", "say", "1", w.as_str(), "--pass", full.as_str()];
+        v.extend(to.iter().flat_map(|x| ["--to", x]));
+        let n0 = hc(t).len();
+        let o = both(t, "t6", &v);
+        let l = hc(t)[n0..].join("\n");
+        t.path_reset();
+        got.push((l.contains(&w) && l.contains("等的就是這個審查"), l.matches("等的事到了").count(), format!("{o}\n{l}")));
+    }
+    t.check(
+        "a verdict said to the cell whose action waits for it: the words with the action's number, no second turn for the wake; to another, to no one, or a cell that takes none as it works: the wake sent (#1149)",
+        got.iter().map(|g| (g.0, g.1)).eq([(true, 1), (true, 0), (false, 1), (false, 1)]),
+        &[&got.iter().map(|g| format!("{} {} {}", g.0, g.1, g.2)).collect::<Vec<_>>().join("\n----\n"), &card("1")],
+    );
+
     // (#575, t10v) a sub-channel (channel.X.parent=) is approved as itself: the parent's listed cell does not pass its cards
     fresh(t, &rv);
     t.w(&list, "m1/t6 reviewer nook\nm1/t8 reviewer classroom\n");

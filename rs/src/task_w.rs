@@ -173,7 +173,7 @@ fn unverified_of(t: &[u8]) -> &[u8] {
 }
 
 /// (#1149) X asks for something, speaks to the one who reads it, or says stop
-fn wants(x: &[u8]) -> bool {
+pub(crate) fn wants(x: &[u8]) -> bool {
     let ask = ["?", "？", "請", "麻煩", "幫", "要不要", "你", "輪到", "沒過", "馬上", "急", "@"];
     let stop = ["停", "不要", "先別", "別再", "別裝", "別跑", "別動", "別推", "別用", "收回", "外流", "作廢"];
     ask.iter().chain(&stop).any(|w| has(x, w.as_bytes()))
@@ -579,6 +579,8 @@ pub struct Run<'a> {
     ans: B,
     // (#150-29) say --pass|--fail <sha>: the review said in so many words, not read from the text
     rvsaid: Option<(B, bool)>,
+    /// (#1149) the tabs kit task say --to names: its words go to them whole, the review's own wake need not start a turn too
+    said_to: Vec<B>,
     // (#150 action 31 ②) say --record <[machine:]file>: the review record whose first line is checked against --pass／--fail
     rec: B,
     // (#703) say --unverified "…" (with --pass／--fail): what the reviewer did not check, an action each for the one who sent it
@@ -1895,6 +1897,7 @@ impl<'a> Run<'a> {
             kind: b"reply".to_vec(),
             ans: B::new(),
             rvsaid: None,
+            said_to: Vec::new(),
             rec: B::new(),
             unv: Vec::new(),
             mine: false,
@@ -3884,6 +3887,9 @@ impl<'a> Run<'a> {
             }
         };
         let o0 = self.task_open();
+        if kx == b"reply" && !as_bash() && !self.htab.is_empty() {
+            self.said_to = to.split(|&c| c == b',').filter(|x| !x.is_empty()).filter_map(|x| self.say_tab(x)).collect();
+        }
         let mut rv = if matches!(kx, b"notice" | b"note") || key.ends_with(b":patrol") {
             B::new()
         } else if kx == b"hc" {
@@ -3908,8 +3914,7 @@ impl<'a> Run<'a> {
             let (ch, took) = self.tabs();
             if !to.is_empty() {
                 for x in to.split(|&c| c == b',').filter(|x| !x.is_empty()) {
-                    let t = took.iter().find(|(t, a)| a == x && !t.is_empty()).map(|(t, _)| t.clone()).or_else(|| self.atab(x));
-                    if let Some(t) = t.filter(|t| !t.is_empty()) {
+                    if let Some(t) = self.say_tab(x) {
                         tabs.push(t);
                     } else if !uq && !as_bash() {
                         fail = true;
@@ -4014,6 +4019,15 @@ impl<'a> Run<'a> {
                 let mut x = bb!(dk.1, tx);
                 if uq {
                     x = if self.dec { bb!("站長決定（決定 #", dk.0, "）：", tx) } else { bb!("站長問：", dk.1, tx, "（回：kit task say ", self.tn, self.task_on(&t), " --kind reply '…'）") };
+                }
+                // (#1149) the action of it that waited for this verdict, its own wake kept for later (ev.rs told)
+                if let Some(p) = rv.strip_prefix("記下審查：".as_bytes()).filter(|_| self.said_to.contains(&t)) {
+                    let rk = bb!("review:", p.split(|&c| c == b' ').next().unwrap_or(b""));
+                    let at = self.sh.addr_here(&t);
+                    let w: Vec<B> = o0.iter().filter(|a| a.2.starts_with(&rk) && self.sh.addr_here(&self.atab(&a.1).unwrap_or_else(|| a.1.clone())) == at).map(|a| bb!("#", n(a.0))).collect();
+                    if !w.is_empty() {
+                        x = bb!(x, "（你的行動 ", w.join("、".as_bytes()), " 等的就是這個審查）");
+                    }
                 }
                 if kx == b"fyi" && !(has(&x, "？".as_bytes()) || has(&x, b"?") || has(&x, "不用回".as_bytes())) {
                     x = bb!(x, "（通知，不用回）");
@@ -4436,6 +4450,10 @@ impl<'a> Run<'a> {
             "。話照樣記在卡上、送出去了；要算審查：卡上要有派給你、寫了這個 sha 的「審 …」行動，或送審的格掛 --wait review:<完整 sha>"
         )
     }
+    /// the tab of X, a name in kit task say --to: that agent's on this card, else its own
+    fn say_tab(&self, x: &[u8]) -> Option<B> {
+        self.tabs().1.into_iter().find(|(t, a)| a == x && !t.is_empty()).map(|(t, _)| t).or_else(|| self.atab(x)).filter(|t| !t.is_empty())
+    }
     /// review_read's recording half: K, a sha an open action waits review: for, read RES (ok|fail): the reviewer and approver checks, kit event review
     #[allow(clippy::too_many_arguments)]
     fn review_rec(&self, k: &[u8], res: &[u8], tx: &[u8], speaker: &[u8], who: &[B], o: &[(i64, B, B, B)], dry: bool) -> (B, bool) {
@@ -4485,7 +4503,7 @@ impl<'a> Run<'a> {
             [x] => self.atab(x).map_or((x.clone(), B::new()), |t| (t, x.clone())),
             [] => Default::default(),
         };
-        let eo = ev::opt(&[("QUIET", b"1"), ("KIT_EVENT_CARD", &self.tn), ("KIT_EVENT_FROM", speaker)]).said_by(by);
+        let eo = ev::opt(&[("QUIET", b"1"), ("KIT_EVENT_CARD", &self.tn), ("KIT_EVENT_FROM", speaker)]).said_by(by).told(self.said_to.clone());
         if dry || !self.event_run(&[b"review", &k, res, b"--note", &office_cut(tx, 200)], &eo) {
             return (B::new(), false);
         }

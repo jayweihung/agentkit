@@ -467,8 +467,18 @@ pub fn run(t: &mut Ctx) {
         std::fs::create_dir_all(&nd).unwrap();
         let ex = nd.join("kit-rs");
         std::fs::copy(t.kit_rs(), &ex).unwrap();
-        let mut c = std::process::Command::new(&ex).arg("mcp-task").env_clear().env("HOME", &nd).env("AGENTKIT_CONFIG", nd.join("conf")).env("PATH", "/usr/bin:/bin")
-            .stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped()).spawn().unwrap();
+        let mut c = std::process::Command::new(&ex);
+        c.arg("mcp-task").env_clear().env("HOME", &nd).env("AGENTKIT_CONFIG", nd.join("conf")).env("PATH", "/usr/bin:/bin").stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped());
+        // (another section's child, forked as the copy was written, holds it open until its exec: "Text file busy")
+        let mut c = (0..50)
+            .find_map(|_| match c.spawn() {
+                Err(e) if e.kind() == std::io::ErrorKind::ExecutableFileBusy => {
+                    std::thread::sleep(std::time::Duration::from_millis(100));
+                    None
+                }
+                r => Some(r.unwrap()),
+            })
+            .expect("kit-rs mcp-task: busy for 5 seconds");
         let mut i = c.stdin.take().unwrap();
         let o = std::io::BufReader::new(c.stdout.take().unwrap());
         writeln!(i, r#"{{"jsonrpc": "2.0", "id": 1, "method": "ping"}}"#).unwrap();

@@ -20,16 +20,21 @@ pub(super) struct Opt {
     typed: bool,
     /// a review: the cell that said it, (tab, agent); a word sent by hc is written on the card by the one it was sent to (#1150)
     who: Option<(B, B)>,
+    /// (#1149) a review said on CARD to these cells (tabs), whole: the wake for the same verdict is told as they work, not a second turn
+    told: Vec<B>,
 }
 /// Opt of ENVS, else of the environment
 pub(super) fn opt(envs: &[(&str, &[u8])]) -> Opt {
     let g = |k: &str| envs.iter().find(|(a, _)| *a == k).map(|(_, v)| v.to_vec()).unwrap_or_else(|| env(k));
-    Opt { prog: !g("KIT_EVENT_PROG").is_empty(), card: g("KIT_EVENT_CARD"), acts: g("KIT_EVENT_ACTS"), from: g("KIT_EVENT_FROM"), sub: !g("KIT_EVENT_SUB").is_empty(), typed: false, who: None }
+    Opt { prog: !g("KIT_EVENT_PROG").is_empty(), card: g("KIT_EVENT_CARD"), acts: g("KIT_EVENT_ACTS"), from: g("KIT_EVENT_FROM"), sub: !g("KIT_EVENT_SUB").is_empty(), typed: false, who: None, told: Vec::new() }
 }
 
 impl Opt {
     pub(super) fn said_by(self, who: (B, B)) -> Opt {
         Opt { who: Some(who), ..self }
+    }
+    pub(super) fn told(self, told: Vec<B>) -> Opt {
+        Opt { told, ..self }
     }
 }
 
@@ -1043,7 +1048,8 @@ impl<'a> Run<'a> {
             let msg = bb!(tag, " 等的事到了：", kd, " ", dk, " ", w, if cw.is_empty() { B::new() } else { bb!("（一起測了 ", cw, "）") }, if note.is_empty() { B::new() } else { bb!("（", note, "）") }, " → 行動 ", x, hn);
             let msg = bb!(msg, self.claude_marks(&ag, &ds[i], &jj)); // (#927)
             let key = bb!("task:", self.tn, ":event:", kd, ":", wkey);
-            self.tier = et;
+            let told = id == o.card && !ds[i].is_empty() && o.told.iter().any(|x| self.sh.addr_here(&self.sh.now_tab(x)) == self.sh.addr_here(&self.sh.now_tab(&ds[i])));
+            self.tier = if told { LATER } else { et };
             let r = self.wake1(&ag, &t, &nt, &msg, &key);
             self.tier = "";
             r?;

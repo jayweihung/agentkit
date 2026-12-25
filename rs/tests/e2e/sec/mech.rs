@@ -532,6 +532,12 @@ q-f2 true
     let d2 = hk(t, "t7", "hc send t8 \"[#my-repo #2] 別的話\"");
     let d3 = hk(t, "t8", "hc send t8 \"[#my-repo #2] 請看 parser 那一段\"");
     let d4 = hk(t, "t7", "hc send home/t2 \"[#my-repo #2] 跨機器\"");
+    let (m1, m2) = (hk(t, "t7", "hc send t8 \"[#my-repo #2] PR 802 併了（標示保留）。\""), hk(t, "t7", "hc send t8 \"[#my-repo #2] PR 802 併了，請接著存下一頁\""));
+    t.check(
+        "sendcheck: only that a PR is merged: refused, kit task say told; with something to do in it: nothing (#1149)",
+        json(&m1, "hookSpecificOutput.permissionDecision") == "deny" && m1.contains("kit task say 2") && m2.is_empty(),
+        &[&m1, &m2],
+    );
     t.check(
         "sendcheck: the same words to the same cell (its agent named in --to) said on the card by this tab: refused 已經用卡片送到了; other words, another tab: nothing; another machine: kit task say told",
         json(&d1, "hookSpecificOutput.permissionDecision") == "deny"

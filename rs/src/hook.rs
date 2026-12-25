@@ -6,7 +6,7 @@
 
 use crate::card::Here;
 use crate::sh::*;
-use crate::task_w::{awk_v, str_of, Run};
+use crate::task_w::{as_bash, awk_v, str_of, wants, Run};
 use crate::Kit;
 
 fn env(k: &str) -> B {
@@ -1083,6 +1083,15 @@ pub(crate) fn log_line(f: &std::path::Path, l: &[u8]) {
     }
 }
 
+/// (#1149) M says only that a PR is merged (「PR 802 併了（標示保留）。」), 60 characters at most, nothing asked: 208 of them in a week
+/// from one cell to one other, each a turn of its own, 9 in 10 of those did nothing
+fn only_merged(m: &[u8]) -> bool {
+    let m = String::from_utf8_lossy(m);
+    let r = m.trim().trim_start_matches("PR").trim_start_matches([' ', '#']);
+    let t = r.trim_start_matches(|c: char| c.is_ascii_digit() || "、, –-#".contains(c)).trim_start_matches('都');
+    m.trim_start().starts_with("PR") && r.starts_with(|c: char| c.is_ascii_digit()) && ["併了", "已併", "合了", "已合", "合併了"].iter().any(|w| t.starts_with(w)) && m.chars().count() <= 60 && !wants(m.as_bytes()) && !m.contains("行動")
+}
+
 /// send_dup COMMAND : its hc send says, to the same cell, what this tab said on card N with kit task say --to it in the last
 /// 10 minutes: refused; to a cell on another machine: told kit task say N --to it gets there when hc can't
 fn send_dup(kit: &Kit, sh: &Sh, cmd: &[u8], htab: &[u8], hagent: &[u8]) -> B {
@@ -1098,6 +1107,9 @@ fn send_dup(kit: &Kit, sh: &Sh, cmd: &[u8], htab: &[u8], hagent: &[u8]) -> B {
     }
     let r = &r[e + 1..];
     let m = &r[run(r, |c| c == b' ')..];
+    if !as_bash() && only_merged(m) {
+        return deny(&cat(&["只說 PR 併了、沒有要對方做事的，不要打進它的格（會叫醒它一次，十次有九次沒事做，#1149）：寫在卡上 kit task say ".as_bytes(), n, " \"…\"（不加 --to），它下次做事時會順便看到；它在等這個 PR 的話用 --wait pr:<號碼>，合了 kit 會叫它。這條指令整個沒跑：別的步驟（例如合併）照常再跑一次。要它接著做什麼，就把那件事寫進訊息再送".as_bytes()]));
+    }
     let nn = n10(n).to_string(); // shortcut: bash's $((10#N)) wraps past 18 digits, this one stops at the top; no card is numbered so
     let f = kit.task_dir().join(format!("{nn}.tsv"));
     if f.is_file() && !(htab.is_empty() && hagent.is_empty()) {
@@ -1519,6 +1531,19 @@ mod t {
         assert_eq!(card_line(b"1\t\tt18 is back"), (&b"1"[..], &b""[..], &b"t18 is back"[..]));
         assert_eq!(card_line(b"492\therdr\tkit and core"), (&b"492"[..], &b"herdr"[..], &b"kit and core"[..]));
         assert_eq!(send_msg(b"hc send --ttl 5 home/t2 '[#c #3] a\tb' x"), Some((b"home/t2".to_vec(), b"[#c #3] a b".to_vec())));
+        for (m, y) in [
+            ("PR 802 併了（標示保留）。", true),
+            ("PR 745、746 已合。", true),
+            ("PR 715 併了（標示保留）。713 還開著，等化境第二位讀者。", true),
+            ("PR 343 合併了，可以 rebase，請接著做", false),
+            ("PR 572 還沒併", false),
+            ("PR 367 已合。別推 368", false),
+            ("PR 543 合了。行動 2370 可以收", false),
+            ("PR 754 併了（部位規模、接受風險拿掉標示）。順手（不擋）：部位規模的 case-chart/Figure 2-1、9-13 那幾句兩位裡至少組24甲核不了（要看圖），下次有看圖額度可核。", false),
+            ("#6018 已合進 main，守門測試是雙向的", false),
+        ] {
+            assert_eq!(only_merged(m.as_bytes()), y, "{m}");
+        }
         assert_eq!(json_unq(b"\"a\\\"b\\n\\u0041\\u4e2D\\\\\""), b"a\"b\nA\\u4e2d\\".to_vec());
         assert_eq!(lead_word(b"X='a b'  hc"), 9);
         assert_eq!(lead_word(b"done x"), 0);
