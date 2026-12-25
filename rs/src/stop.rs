@@ -715,7 +715,7 @@ fn no_quotes(l: &str) -> String {
 
 /// Words that say nothing is asked of him, and words with a cue in them that ask nothing (the page is named 等你)
 const NOT_ASKED: &[&str] = &["沒有在等你", "沒在等你", "沒有等你", "不用等你", "沒有任何事要你", "沒有事要你", "沒有要你", "不需要你", "不要你", "不用你", "沒有行動在等你"];
-const TOLD: &[&str] = &["你要知道", "你要注意", "等你頁", "等你下一個", "等你交代"];
+const TOLD: &[&str] = &["你要知道", "你要注意", "等你頁", "等你下一個", "等你交代", "是你要的"];
 
 /// L without each 請你 that does not start a phrase, to that phrase's end: 「審過後會請你按」 tells of it, 「先看圖，請你按通過」 asks
 fn no_told(l: &str) -> String {
@@ -1082,6 +1082,9 @@ mod t {
         assert_eq!(said_kind("A 不用你處理。\nB 要你決定。".as_bytes(), &ids), Some(false));
         assert_eq!(said_kind("請你按通過，按了之後會上線。".as_bytes(), &ids), Some(false));
         assert_eq!(said_kind("有一個副作用你要知道：分類 #644 做完才恢復。".as_bytes(), &ids), None);
+        // (#693) telling him the card is his asks nothing; asking next to it still does
+        assert_eq!(said_kind("這張卡是你要的，已經做完。".as_bytes(), &ids), None);
+        assert_eq!(said_kind("這張卡是你要的，要你按通過。".as_bytes(), &ids), Some(false));
         assert_eq!(said_kind("它在等你登入，那題已經在「在找我的」裡。".as_bytes(), &ids), None);
     assert_eq!(said_kind("它在等你登入，那題已經在「在找我的」裡。另外請你按通過。".as_bytes(), &ids), Some(false));
         assert_eq!(said_kind("之後會再修。你按一下通過。".as_bytes(), &ids), Some(false));

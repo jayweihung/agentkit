@@ -3507,7 +3507,7 @@ impl<'a> Run<'a> {
                 } else {
                     let k = crate::Kit::from_env();
                     let h = crate::card::Here { mach: self.sh.office_get("machine"), ..Default::default() };
-                    put(false, &self.card().text(&crate::card::Ctx::new(k.now), &h, self.flag("all"), self.sact).unwrap_or_default());
+                    put(false, &self.card().text(&k.ctx(), &h, self.flag("all"), self.sact).unwrap_or_default());
                 }
                 Ok(())
             }
@@ -6903,7 +6903,7 @@ impl<'a> Run<'a> {
             return;
         }
         let k = &self.wkey;
-        self.warn(bb!("提醒：沒有哪項沒做完的行動提到 ", k, "，等於沒人會發 on:", k, "；給會做完那件事的格加一項：kit task act ", self.tn, " \"做完跑 kit event on ", k, " done\" --agent <格>，不然這項會一直等"));
+        self.warn(bb!("提醒：沒有哪項沒做完的行動提到 ", k, "，等於沒人會發 on:", k, "；給會做完那件事的格加一項：kit task act ", self.tn, " \"做完跑 kit event on ", k, " done\" --agent <格>，不然這項會一直等；你自己的背景指令做完會發的，不用理這句"));
     }
     fn askwho(&mut self, k: i64) -> R<()> {
         if self.wkind != b"ask" || self.pd.join(p(&self.wkey)).exists() {

@@ -1540,6 +1540,13 @@ impl Card {
                 pl(&[b"  ", gone.to_string().as_bytes(), u(" 則已取代或收回沒列（kit task show "), &self.id, u(" --all 看全部）")]);
             }
         }
+        // (#693) the questions on it still asked, in their own words: another machine reads the card, not the question's file
+        let mut asked = HashSet::new();
+        for l in self.asks.iter().rev().map(|&i| self.l(i)).filter(|l| c.live.get(&l.e).is_some_and(|q| q.0 <= l.tn())) {
+            if asked.insert(&l.e) {
+                pl(&[u("還沒答的題 "), &l.e, u("："), &l.x]);
+            }
+        }
         let [hs, hts, _] = &self.hs;
         let [hr, htr, _] = &self.hr;
         if !hs.is_empty() || !hr.is_empty() || !self.lo.is_empty() {

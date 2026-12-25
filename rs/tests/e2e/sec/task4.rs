@@ -366,6 +366,7 @@ pub fn run(t: &mut Ctx) {
     t.kit(&["pending", "add", "--keep", "--id", "c152a", "--task", &cq, "要你同意：舊題"]);
     t.kit(&["pending", "add", "--how", "身分：t7；在哪：這台；跑了：kit task show", "--no-shot", "t", "--keep", "--id", "c152v", "--task", &cq, "驗收：做好了", "--choice", "通過", "--choice", "要改"]);
     append(&gtd.join(format!("{cq}.tsv")), format!("{}\treply\t\t\t帳務也要對好\t\n", now()).as_bytes());
+    let s1 = tk(t, &["show", &cq]);
     let d1 = tk(t, &["done", &cq, "x", "--proof", "#1"]);
     let e1 = gp.join("c152a").exists();
     let d2 = tk(t, &["done", &cq, "x", "--proof", "#1 對帳過", "--met", "--keep-ask"]);
@@ -374,6 +375,17 @@ pub fn run(t: &mut Ctx) {
         d1.rc != 0 && d1.has("站長在卡上要求過：「帳務也要對好」") && e1 && d2.rc == 0 && d2.has("跟著收了：c152a") && !gp.join("c152a").exists() && gp.join("c152v").exists(),
         &[&d1, &d2],
     );
+    let s2 = tk(t, &["show", &cq]);
+    t.check(
+        "task show: its questions still asked, in their own words (another machine can't read the question's file); one closed: not (#693)",
+        s1.has("還沒答的題 c152a：要你同意：舊題\n") && s1.has("還沒答的題 c152v：驗收：做好了\n") && !s2.has("還沒答的題 c152a") && s2.has("還沒答的題 c152v：驗收：做好了\n"),
+        &[&s1, &s2],
+    );
+    let pt = new_id(t, &["證據有 tab"]);
+    tk(t, &["act", &pt, "做一做"]);
+    let p1 = tk(t, &["act", &pt, "1", "done", "--proof", "#1 甲\t乙\u{202e}丙"]);
+    let pl = file_lines(&gtd.join(format!("{pt}.tsv"))).into_iter().filter(|l| l.contains("#1 甲")).collect::<Vec<_>>().join("\n");
+    t.check("task act done --proof: a tab or a character not seen in it makes no new field on the card (#693)", p1.rc == 0 && pl.contains("#1 甲 乙?丙"), &[&p1, &pl]);
     let (ca, cb) = (new_id(t, &["收卡留題甲"]), new_id(t, &["收卡留題乙"]));
     t.kit(&["pending", "add", "--keep", "--id", "c377a", "--task", &ca, "要你同意：放行"]);
     t.kit(&["pending", "add", "--keep", "--id", "c377b", "--task", &ca, "要你決定：別的"]);
