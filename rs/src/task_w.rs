@@ -4844,7 +4844,7 @@ impl<'a> Run<'a> {
     /// task_say_act : what was said waits for or asks a cell (等 <它> 審|回、請 <它>、給 <它> 審) with no open action here: an action for it
     fn say_act(&self, tx: &[u8], sent: &[B]) -> Option<(B, i64)> {
         for a in said_names(&no_quoted(tx)) {
-            let a = self.said_cell(a);
+            let Some(a) = self.said_cell(a) else { continue };
             if cell_same(&a, &self.htab) || (!self.hagent.is_empty() && a == self.hagent) {
                 continue;
             }
@@ -4875,17 +4875,28 @@ impl<'a> Run<'a> {
     }
 
     /// (#693, 3 in the week to 12/25: given to a cell here long ended, then to the boss) a tab said without its machine, 「請 t2 看」, that is no
-    /// cell here: the one cell of another machine by that name on this card, if there is just one
-    fn said_cell(&self, a: B) -> B {
+    /// cell here: the one cell of another machine by that name on this card, if there is just one; else (12/26 #1216: the card had
+    /// none, a cell of far meant far's own) the one on the machine it was said from. Neither: None, and who said it is told now
+    fn said_cell(&self, a: B) -> Option<B> {
         if as_bash() || a.first() != Some(&b't') || !a.get(1).is_some_and(u8::is_ascii_digit) || !self.hc_here() || self.sh.now_tab(&a) != a || !self.sh.ended(&a) {
-            return a;
+            return Some(a);
         }
         let d = self.data();
         let end = bb!("/", a);
         let mut o: Vec<&[u8]> = lines(&d).flat_map(|l| { let f = fields(l).0; [fd(&f, 3), after_bar(fd(&f, 5))] }).filter(|x| x.len() > end.len() && x.ends_with(&end) && !x[..x.len() - end.len()].iter().any(|c| b"/,".contains(c))).collect();
         o.sort_unstable();
         o.dedup();
-        if let [x] = o[..] { x.to_vec() } else { a }
+        if let [x] = o[..] {
+            return Some(x.to_vec());
+        }
+        if far_tab(&self.htab) {
+            let x = bb!(self.htab.split(|&c| c == b'/').next().unwrap_or_default(), end);
+            if self.sh.hc(&[b"get", &x, b"--json"]).0 && !self.sh.ended(&x) {
+                return Some(x);
+            }
+        }
+        self.warn(bb!("話裡的 ", a, " 這台沒有（早結束了），沒幫你開行動：要派給別台的格就寫是哪台，kit task act ", self.tn, " \"要做什麼\" --agent <機器>/", a));
+        None
     }
 
     /// Who did it, in a notice to another cell: the cell (home/t1d), not the agent's name (qt-app is a channel and a

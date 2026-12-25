@@ -1762,21 +1762,30 @@ pub fn run(t: &mut Ctx) {
     );
     let g1 = kt(t, "t40", &["task", "act", "8", "3", "--agent", "t41", "--why", "那段它寫到一半"]);
     t.check("#1061: the one that has it given it again with --why: the reason is on the card", g1.rc == 0 && t.read(&c9.join("notes/tasks/8.tsv")).contains("行動 #3 給了別的頻道的格 t41，因為：那段它寫到一半"), &[&g1]);
-    // (#693, 12/25 #1195) 「請 t43 看」 with no machine, t43 here ended: the card's one far/t43 gets the action; two of them, or t43 here at work: as before
-    let said = |t: &mut Ctx, far: &[&str], w: &str| -> String {
+    // (#693, 12/25 #1195) 「請 t43 看」 with no machine, t43 here ended: the card's one far/t43 gets the action; two of them: nobody's, and who said it is told;
+    // none, and said from far (12/26 #1216): far's t43; t42 here at work: it
+    let said = |t: &mut Ctx, by: &str, far: &[&str], w: &str| -> (String, String) {
         kt(t, "t40", &["task", "new", "認格"]);
         let id = (1..).take_while(|i| c9.join(format!("notes/tasks/{i}.tsv")).exists()).last().unwrap().to_string();
         let f = c9.join(format!("notes/tasks/{id}.tsv"));
         for a in far {
             std::fs::write(&f, format!("{}{now}\tsay\tops\t{a}\t看到了\n", rd(&f))).unwrap();
         }
-        kt(t, "t40", &["task", "say", &id, w, "--kind", "fyi"]);
-        rd(&f).lines().filter(|l| l.split('\t').nth(1) == Some("act")).map(|l| l.split('\t').nth(5).unwrap_or("").to_string()).collect::<Vec<_>>().join(" ")
+        if let Some((m, _)) = by.split_once('/') {
+            t.env("HC_PEER", m);
+        }
+        let o = kt(t, by, &["task", "say", &id, w, "--kind", "fyi"]);
+        t.unenv("HC_PEER");
+        let a = rd(&f).lines().filter(|l| l.split('\t').nth(1) == Some("act")).map(|l| l.split('\t').nth(5).unwrap_or("").to_string()).collect::<Vec<_>>().join(" ");
+        (a, o.text().to_string())
     };
     let _ = std::fs::remove_dir_all(c9.join("tabs/t43"));
-    let a1 = said(t, &["far/t43", "far/t43"], "改好了，請 t43 看");
-    let a2 = said(t, &["far/t43", "other/t43"], "改好了，請 t43 看");
-    let a3 = said(t, &["far/t42"], "改好了，請 t42 看");
-    t.check("#693: 「請 t43 看」, no machine, and t43 here ended: for the one far/t43 on the card; not when two go by it, nor when t42 here is at work", a1 == "|far/t43" && a2 != "|far/t43" && a2 != "|other/t43" && a3 == "|t42", &[&a1, &a2, &a3]);
+    let (a1, _) = said(t, "t40", &["far/t43", "far/t43"], "改好了，請 t43 看");
+    let (a2, w2) = said(t, "t40", &["far/t43", "other/t43"], "改好了，請 t43 看");
+    let (a3, w3) = said(t, "t40", &["far/t42"], "改好了，請 t42 看");
+    let (a4, w4) = said(t, "far/t9", &[], "要釘版本得請 t43 改工具");
+    let (a5, _) = said(t, "far/t9", &[], "改好了，請 t42 看");
+    t.check("#693: 「請 t43 看」, no machine, and t43 here ended: for the one far/t43 on the card; when two go by it nobody's, and said so; not when t42 here is at work", a1 == "|far/t43" && a2.is_empty() && w2.contains("話裡的 t43 這台沒有（早結束了），沒幫你開行動") && a3 == "|t42" && !w3.contains("早結束了"), &[&a1, &a2, &w2, &a3, &w3]);
+    t.check("#693: said from far with none on the card: far's own t43; t42 here at work is still t42", a4 == "|far/t43" && !w4.contains("早結束了") && a5 == "|t42", &[&a4, &w4, &a5]);
     back(t, &x);
 }
