@@ -1083,13 +1083,13 @@ pub(crate) fn log_line(f: &std::path::Path, l: &[u8]) {
     }
 }
 
-/// (#1149) M says only that a PR is merged (「PR 802 併了（標示保留）。」), 60 characters at most, nothing asked: 208 of them in a week
+/// (#1149) M says only that a PR is merged (「PR 802 併了（標示保留）。」), 60 characters at most, nothing asked, nothing broken: 208 of them in a week
 /// from one cell to one other, each a turn of its own, 9 in 10 of those did nothing
 fn only_merged(m: &[u8]) -> bool {
     let m = String::from_utf8_lossy(m);
     let r = m.trim().trim_start_matches("PR").trim_start_matches([' ', '#']);
     let t = r.trim_start_matches(|c: char| c.is_ascii_digit() || "、, –-#".contains(c)).trim_start_matches('都');
-    m.trim_start().starts_with("PR") && r.starts_with(|c: char| c.is_ascii_digit()) && ["併了", "已併", "合了", "已合", "合併了"].iter().any(|w| t.starts_with(w)) && m.chars().count() <= 60 && !wants(m.as_bytes()) && !m.contains("行動")
+    m.trim_start().starts_with("PR") && r.starts_with(|c: char| c.is_ascii_digit()) && ["併了", "已併", "合了", "已合", "合併了"].iter().any(|w| t.starts_with(w)) && m.chars().count() <= 60 && !wants(m.as_bytes()) && !["行動", "掛了", "壞", "失敗", "紅", "錯", "退回"].iter().any(|w| m.contains(w))
 }
 
 /// send_dup COMMAND : its hc send says, to the same cell, what this tab said on card N with kit task say --to it in the last
@@ -1538,6 +1538,8 @@ mod t {
             ("PR 343 合併了，可以 rebase，請接著做", false),
             ("PR 572 還沒併", false),
             ("PR 367 已合。別推 368", false),
+            ("PR 802 併了，正式站掛了", false),
+            ("PR 803 併了，CI 紅", false),
             ("PR 543 合了。行動 2370 可以收", false),
             ("PR 754 併了（部位規模、接受風險拿掉標示）。順手（不擋）：部位規模的 case-chart/Figure 2-1、9-13 那幾句兩位裡至少組24甲核不了（要看圖），下次有看圖額度可核。", false),
             ("#6018 已合進 main，守門測試是雙向的", false),
