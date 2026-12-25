@@ -294,12 +294,27 @@ kit: 任務 #1 沒有這張截圖：1-say-x.png";
     let qn = qp.lines().find_map(|l| l.strip_prefix("\tshot\t")).unwrap_or("none").to_string();
     let qs = std::fs::read(sd.join(&qn)).ok() == std::fs::read(img.join("a b.png")).ok();
     let qo = !sc.join("notes/pending/fs2").exists();
+    // (#693) two names in Chinese as long as each other, the same once kept: both there, each its own bytes, the second -2
+    t.w(&img.join("畫面.png"), b"\x89PNG\r\n\x1a\nzh-one");
+    t.w(&img.join("圖片.png"), b"\x89PNG\r\n\x1a\nzh-two");
+    let z1 = t.kit(&["task", "say", "1", "遠端兩張中文", "--shot", &im("畫面.png"), "--shot", &im("圖片.png")]);
     if !ss.join("far/notes").is_dir() {
         b.s("nothing here");
     }
     t.unenv("HC_TERMINAL_ID");
     t.unenv("FARK");
     back(t, &x);
+    sub(t, &x, &sc, &sw, false);
+    t.env("KIT_TAB", "t4");
+    let z2 = t.kit(&["task", "say", "1", "這台兩張中文", "--shot", &im("畫面.png"), "--shot", &im("圖片.png")]);
+    back(t, &x);
+    let zh: Vec<String> = ls(&sd).into_iter().filter(|f| f.contains("-say-______")).collect();
+    let has = |end: &str, want: &[u8]| zh.iter().filter(|f| f.ends_with(end) && std::fs::read(sd.join(f)).is_ok_and(|b| b.ends_with(want))).count();
+    t.check(
+        "--shot: two pictures whose names are the same once kept (Chinese): both kept, the second's name -2, from another machine and here",
+        z1.rc == 0 && z2.rc == 0 && zh.len() == 4 && has("-say-______.png", b"zh-one") == 2 && has("-say-______-2.png", b"zh-two") == 2,
+        &[&z1, &z2, &zh.join(" ")],
+    );
     t.check("#1097 far cards: pending add --shot: the picture kept on the cards' machine byte for byte, named on the question; a non-image refused here", q1.rc == 0 && qn.ends_with("-ask-a_b.png") && qs && q2.rc != 0 && q2.has("--shot 不是圖檔") && qo, &[&q1, &q2, &qp]);
     let f1 = shn(&b.get());
     let want = format!("  這張卡還沒人接：記成 dev5 接（做它的行動）\n任務 #1 的行動 #2 做完了：二\n記在任務 #1 了\nkit: --shot 不是圖檔（內容不是 png、jpg、webp、gif）：{}/img/d.png\nrc=1\nT-2-a_b.png\nT-say-c.GIF\na same there\nc same there\nshot back here\n1\nnothing here", ss.display());

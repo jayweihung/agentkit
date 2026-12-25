@@ -2760,9 +2760,15 @@ impl<'a> Run<'a> {
         if sz < 1 || sz > SHOT_MAX {
             return die("usage", bb!("--shot 的圖最多 5 MB：", v, "（", n(sz), " bytes）"));
         }
-        let b = shot_base(&pth);
-        if self.shb.contains(&b) {
-            return die("usage", bb!("--shot 同一個檔名給了兩次：", b));
+        let (base, mut b, mut i) = (shot_base(&pth), shot_base(&pth), 2);
+        if self.shots.contains(&pth) {
+            return die("usage", bb!("--shot 同一個檔名給了兩次：", base));
+        }
+        // (#693) another picture of that name (words in Chinese are all _ there): -2 before its ending
+        while self.shb.contains(&b) {
+            let e = base.iter().rposition(|&c| c == b'.').unwrap_or(base.len());
+            b = bb!(&base[..e], "-", n(i), &base[e..]);
+            i += 1;
         }
         self.shots.push(pth);
         self.shb.push(b);
@@ -2785,9 +2791,8 @@ impl<'a> Run<'a> {
         if std::fs::create_dir_all(&d).is_err() {
             return die("no-write", bb!("寫不進 ", pb(&d)));
         }
-        for sp in self.shots.clone() {
+        for (sp, base) in std::iter::zip(self.shots.clone(), self.shb.clone()) {
             let mut t = self.sh.now();
-            let base = shot_base(&sp);
             while d.join(s(&bb!(n(t), "-", k, "-", base))).exists() {
                 t += 1;
             }

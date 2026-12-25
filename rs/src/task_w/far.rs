@@ -371,8 +371,8 @@ impl<'a> Run<'a> {
         let Some(f) = f else { return die("no-write", "寫不進暫存檔".into()) };
         let mut body = B::new();
         let mut pre: Vec<B> = Vec::new();
-        for sp in &self.shots {
-            pre.extend([b"--shot".to_vec(), shot_base(sp)]);
+        for (sp, b) in std::iter::zip(&self.shots, &self.shb) {
+            pre.extend([b"--shot".to_vec(), b.clone()]);
             body.extend_from_slice(&meet::b64(&std::fs::read(p(sp)).unwrap_or_default()));
             body.push(b'\n');
         }
