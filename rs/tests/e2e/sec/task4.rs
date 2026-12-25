@@ -755,6 +755,40 @@ pub fn run(t: &mut Ctx) {
         lg.contains(&format!(" t8 [#{pch} #{pc}] 站長答了 pc1：「可以」（在 desktop 答的；題目：要你確認：紙上帳本）")) && lg.contains(&format!("key task:{pc}:answer:pc1 t8")) && lg.contains("t7 [你的回答] 要你確認：紙上帳本：可以"),
         &[&lg],
     );
+    // (#1149) he is typing in the asker's terminal: hc send --now waits longer than his phone does: queued instead, the answer done
+    // with; ended before it was sent: the patrol sends it, once
+    at(t, "t7", &["pending", "add", "--keep", "--id", "ty1", "--no-task", "測", "要你決定：打字中", "--choice", "可以"]);
+    x.log_clear();
+    let fh = t.task_dir().join("fakehc");
+    t.w(&fh.join("tiers"), " --now");
+    t.w(&fh.join("typing"), "");
+    t.env("KIT_NOW_SEC", "1");
+    t.hc_on();
+    let t0 = std::time::Instant::now();
+    let ty = t.kit(&["pending", "answer", "ty1", "可以", "--from", "phone"]);
+    let took = t0.elapsed().as_secs();
+    let pd = x.conf.join("notes/pending");
+    let lg = log(t);
+    let _ = std::fs::remove_file(fh.join("typing"));
+    let _ = std::fs::remove_file(fh.join("tiers"));
+    x.log_clear();
+    let left = pd.join(".tell-ty2");
+    t.w(&left, "t7\n[你的回答] 要你決定：斷掉的：可以\n");
+    t.kit(&["office", "patrol"]);
+    let early = log(t).contains("斷掉的");
+    let ago = std::time::SystemTime::now() - std::time::Duration::from_secs(120);
+    std::fs::File::options().write(true).open(&left).unwrap().set_modified(ago).unwrap();
+    t.kit(&["office", "patrol"]);
+    t.kit(&["office", "patrol"]);
+    let lg2 = log(t);
+    t.hc_off();
+    t.env("KIT_NOW_SEC", "");
+    t.check(
+        "pending answer while he types in the asker's terminal: queued there, not waited for, nothing left half answered; one never sent: the patrol sends it once",
+        ty.rc == 0 && took < 15 && lg.contains("send --queue --key answer:ty1 t7 [你的回答] 要你決定：打字中：可以") && !pd.join(".tell-ty1").exists() && !pd.join(".taking-ty1").exists() && !pd.join("ty1").exists()
+            && !early && lg2.matches("[你的回答] 要你決定：斷掉的：可以").count() == 1 && !left.exists(),
+        &[&ty, &format!("{took}"), &lg, &lg2],
+    );
     // (#1012) no one pressed, or kit's own check did: not said to be 站長's
     x.log_clear();
     for (id, from, w) in [("pc2", "auto", "可以"), ("pc3", "check", "做好了")] {

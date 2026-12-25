@@ -684,6 +684,31 @@ impl Sh {
             Err(_) => (false, B::new(), B::new()),
         }
     }
+    /// hc send ... --now, at most KIT_NOW_SEC (10) seconds: None: it waits behind what he is typing there (the core: up to a
+    /// minute), stopped (the core drops a send whose sender is gone). The phone ends what it runs after 30 s: his answer, and all
+    /// that came after it, was lost so (#1149)
+    fn hc_now(&self, args: &[&[u8]], anon: bool) -> Option<(bool, B, B)> {
+        let Some(h) = self.hc_path() else { return Some((false, B::new(), B::new())) };
+        let mut c = Command::new(h);
+        for a in args {
+            c.arg(std::ffi::OsStr::from_bytes(a));
+        }
+        if anon {
+            c.env_remove("HC_TERMINAL_ID");
+        }
+        let Ok(mut ch) = c.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn() else { return Some((false, B::new(), B::new())) };
+        let sec = std::env::var("KIT_NOW_SEC").ok().and_then(|v| v.parse().ok()).unwrap_or(10);
+        let end = std::time::Instant::now() + std::time::Duration::from_secs(sec);
+        while matches!(ch.try_wait(), Ok(None)) {
+            if std::time::Instant::now() >= end {
+                let _ = ch.kill();
+                let _ = ch.wait();
+                return None;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        Some(ch.wait_with_output().map_or((false, B::new(), B::new()), |o| (o.status.success(), o.stdout, o.stderr)))
+    }
     /// hc ARGS... with its exit code (none: -1).
     pub fn hc_code(&self, args: &[&[u8]]) -> i32 {
         let Some(h) = self.hc_path() else { return -1 };
@@ -716,10 +741,11 @@ impl Sh {
         r
     }
 
-    /// hc send --now ADDRESS TEXT (#305: typed now, even while it works): (ok, stdout, stderr); an hc without tiers, a plain hc send
-    pub fn send_now(&self, to: &[u8], m: &[u8]) -> (bool, B, B) {
+    /// hc send --now ADDRESS TEXT (#305: typed now, even while it works): (ok, stdout, stderr); an hc without tiers, a plain hc
+    /// send; he is typing there (hc_now): queued under KEY
+    pub fn send_now(&self, to: &[u8], m: &[u8], key: &[u8]) -> (bool, B, B) {
         if self.hc_has("send", "--now") {
-            let r = self.hc(&[b"send", b"--now", to, m]);
+            let Some(r) = self.hc_now(&[b"send", b"--now", to, m], false) else { return self.hc(&[b"send", b"--queue", b"--key", key, to, m]) };
             if r.0 || index_of(&r.2, b"unexpected argument").is_none() {
                 return r;
             }
@@ -775,10 +801,12 @@ impl Sh {
                 }
             }
             a.extend([to, &m]);
-            let (ok, _, e) = self.hc_as(&a, raw);
-            if ok || index_of(&e, b"unexpected argument").is_none() {
-                return ok;
-            } // (its help names the tier, its send does not take it: as an hc without tiers)
+            let r = if tier == "now" { self.hc_now(&a, raw) } else { Some(self.hc_as(&a, raw)) };
+            if let Some((ok, _, e)) = r {
+                if ok || index_of(&e, b"unexpected argument").is_none() {
+                    return ok;
+                } // (its help names the tier, its send does not take it: as an hc without tiers)
+            } // (he is typing there: queued, below)
         }
         if !self.tell_old.get() {
             let mut a: Vec<&[u8]> = vec![b"send", b"--json", b"--queue", b"--key", &k];

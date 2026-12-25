@@ -72,6 +72,7 @@ fn pend_expire(sh: &Sh, r: &Run, direct: bool) -> i32 {
     for id in put_back(&pd) {
         r.say(bb!(id, " 上次答到一半就停了：題目放回去"));
     }
+    crate::pend_ans::tell_left(r);
     for p in crate::pending::read_all(&pd) {
         let raw = std::fs::read(pd.join(s(&p.id))).unwrap_or_default();
         if !lines(&raw).any(|l| l.starts_with(b"\tauto\t")) || p.def.is_empty() {

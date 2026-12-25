@@ -93,8 +93,8 @@ fn card_of(r: &mut Run, p: &Item) -> bool {
 }
 
 /// hc send TAB MSG, --now (#305: 站長's answer, even while it works): (sent, what it said on failure: stdout and stderr, the new lines at the end taken off)
-fn hc_send(r: &Run, t: &[u8], m: &[u8]) -> (bool, B) {
-    let (ok, o, e) = r.sh.send_now(t, m);
+fn hc_send(r: &Run, t: &[u8], m: &[u8], id: &[u8]) -> (bool, B) {
+    let (ok, o, e) = r.sh.send_now(t, m, &bb!("answer:", id));
     let mut a = bb!(o, e);
     while a.last() == Some(&b'\n') {
         a.pop();
@@ -172,6 +172,7 @@ fn undo(r: &mut Run, a: &[B]) -> R<()> {
     if std::fs::write(&tmp, rest).and_then(|_| std::fs::rename(&tmp, &item)).and_then(|_| rm_f(&f)).is_err() {
         return die("no-write", bb!("寫不進 ", r.pd.as_os_str().as_encoded_bytes()));
     }
+    let _ = rm_f(&r.pd.join(p(&bb!(".tell-", id)))); // (not told yet: not told later)
     let pi = pending::parse(&id, rest); // (its agent gone: back anyway; kit pending prunes it)
     let host = pending::host();
     let on = card_of(r, &pi);
@@ -185,7 +186,7 @@ fn undo(r: &mut Run, a: &[B]) -> R<()> {
     let mut sent = false;
     if !pi.tab.is_empty() && r.sh.hc_path().is_some() {
         // never silent: the agent told the answer does not count
-        let (ok, o) = hc_send(r, &pi.tab, &bb!("[收回回答] ", pi.what, "：剛才回的「", text, "」不算，題目回到等站長"));
+        let (ok, o) = hc_send(r, &pi.tab, &bb!("[收回回答] ", pi.what, "：剛才回的「", text, "」不算，題目回到等站長"), &id); // (its key: the answer still queued there replaced)
         if ok {
             sent = true;
         } else {
@@ -340,19 +341,16 @@ fn answer(r: &mut Run, sm: bool, a: &[B]) -> R<()> {
         let _ = std::fs::rename(&mine, r.pd.join(p(&id))); // (not answered: the question back)
         return die("no-write", bb!("寫不進 ", decisions(r)));
     }
-    let mut sent = false;
-    if !pi.tab.is_empty() && r.sh.hc_path().is_some() {
-        let tag: &str = match pfrom.as_slice() {
-            b"auto" => "[沒人按，時間到照預設]",
-            b"check" => "[kit 檢查過了]",
-            _ => "[你的回答]",
-        };
-        let (ok, o) = hc_send(r, &r.sh.now_tab(&pi.tab), &bb!(tag, " ", pi.what, "：", text)); // (#693: its cell moved to another tab since)
-        if ok {
-            sent = true;
-        } else {
-            r.warn(bb!("沒送到 ", pi.tab, "（回答已經記下了）：", o));
-        }
+    // the words for the one who asked, kept until sent: this ended half way (#1149: his phone's 30 s): the patrol's tell_left
+    let tag: &str = match pfrom.as_slice() {
+        b"auto" => "[沒人按，時間到照預設]",
+        b"check" => "[kit 檢查過了]",
+        _ => "[你的回答]",
+    };
+    let (told, tell) = (r.pd.join(p(&bb!(".tell-", id))), bb!(tag, " ", pi.what, "：", text));
+    let to_tell = !pi.tab.is_empty() && r.sh.hc_path().is_some();
+    if to_tell {
+        let _ = std::fs::write(&told, bb!(pi.tab, "\n", tell, "\n"));
     }
     let mut undo_at: Option<i64> = None; // kept PEND_UNDO seconds to take back (a signed one: not)
     let ad = r.pd.join(".answered");
@@ -375,6 +373,16 @@ fn answer(r: &mut Run, sm: bool, a: &[B]) -> R<()> {
     }
     // an action waiting on it (--wait ask:ID): woken
     r.event(&[b"ask", &id, b"answered", b"--note", &text], &[("KIT_EVENT_FROM", &pfrom), ("JSON_OUT", b"")]);
+    let mut sent = false;
+    if to_tell {
+        let (ok, o) = hc_send(r, &r.sh.now_tab(&pi.tab), &tell, &id); // (#693: its cell moved to another tab since)
+        let _ = rm_f(&told);
+        if ok {
+            sent = true;
+        } else {
+            r.warn(bb!("沒送到 ", pi.tab, "（回答已經記下了）：", o));
+        }
+    }
     if on {
         tell_card(r, &pi, &id, &text, &pfrom);
     }
@@ -390,6 +398,22 @@ fn answer(r: &mut Run, sm: bool, a: &[B]) -> R<()> {
         ));
     }
     Ok(())
+}
+
+/// the answers whose sender was ended before the one who asked was told (.tell-ID, over a minute old): sent now, once each
+pub(crate) fn tell_left(r: &Run) {
+    for e in std::fs::read_dir(&r.pd).into_iter().flatten().flatten() {
+        let n = e.file_name().into_encoded_bytes();
+        let Some(id) = n.strip_prefix(b".tell-".as_slice()) else { continue };
+        let old = e.metadata().ok().and_then(|m| m.modified().ok()).and_then(|t| t.elapsed().ok()).is_some_and(|d| d.as_secs() > 60);
+        let d = std::fs::read(e.path()).unwrap_or_default();
+        let mut l = lines(&d);
+        let (Some(to), Some(m)) = (l.next(), l.next()) else { continue };
+        if old && std::fs::remove_file(e.path()).is_ok() {
+            let ok = r.sh.tell_send(to, m, Some(&bb!("answer:", id)), None);
+            r.say(bb!(id, " 的回答上次沒送到 ", to, if ok { "：補送了" } else { "：補送也沒送到（回答已經記下了）" }));
+        }
+    }
 }
 
 /// pend_tell_card ID TEXT : the card's takers and the owners of its actions not done hear the answer (not the one who asked, not this tab)

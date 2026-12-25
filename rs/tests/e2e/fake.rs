@@ -64,6 +64,10 @@ pub fn run() -> Option<i32> {
             // ($FH/as there: which terminal it is sent as, hc's <hc from=…> around it, #641)
             let line = if Path::new(arg).join("as").exists() { format!("{line} [as {}]", std::env::var("HC_TERMINAL_ID").unwrap_or_default()) } else { line };
             append(&Path::new(arg).join("log"), &format!("{line}\n"));
+            // ($FH/typing there: he is typing in that terminal, a send --now waits)
+            if args.iter().any(|a| a == "--now") && Path::new(arg).join("typing").exists() {
+                std::thread::sleep(std::time::Duration::from_secs(30));
+            }
             if args.first().map(String::as_str) == Some("send") && Path::new(arg).join("refuse").exists() {
                 let _ = write!(std::io::stderr(), "refused: a root terminal{nl}");
                 return Some(1);
