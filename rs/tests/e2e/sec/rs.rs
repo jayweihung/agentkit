@@ -3950,7 +3950,7 @@ fn part_a(s: &mut S, t: &mut Ctx) {
     let o5 = s.r(&tdir, &[("AGENTKIT_CONFIG", &cs)], &["task", "show", "5", "--json"], How::Out);
     t.check(
         "kit-rs: cut UTF-8 kept, bad bytes U+FFFD in --json (#152: strict UTF-8), the stuck line with the reply's time here",
-        has(&o.o, &format!("等 t9 回（dev，t9 {:02}:{:02} 回了：", hm / 3600, hm / 60 % 60)) && has(&o5.o, "\"text\": \"\u{fffd}\u{fffd} bad bytes \u{fffd}\"") && !o5.o.contains(&0xff),
+        has(&o.o, &format!("等 t9 回話（dev，t9 {:02}:{:02} 回了：", hm / 3600, hm / 60 % 60)) && has(&o5.o, "\"text\": \"\u{fffd}\u{fffd} bad bytes \u{fffd}\"") && !o5.o.contains(&0xff),
         &[&o.s(), &o5.s()],
     );
     let o = s.r(&tdir, &[("AGENTKIT_CONFIG", &cs)], &["task", "show", "99", "--json"], How::Out);
