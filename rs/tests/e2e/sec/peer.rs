@@ -185,10 +185,23 @@ pub fn run(t: &mut Ctx) {
     t.check("HC_PEER: an answer --from desktop / KIT_ANSWER_FROM=phone kept as terminal", json(a1.text(), "from") == "terminal" && json(a2.text(), "from") == "terminal", &[&a1, &a2]);
     // (#1012) its --default come there, answered here by its patrol: auto, not as jay's in the terminal
     t.unenv("KIT_ANSWER_FROM");
-    add(t, "au1", &[]);
+    let past = |t: &Ctx, id: &str| {
+        let f = pc.join("notes/pending").join(id);
+        let l: Vec<String> = t.read(&f).split('\n').map(|l| if l.starts_with("\tauto\t") { "\tauto\t1000".into() } else { l.to_string() }).collect();
+        t.w(&f, l.join("\n"));
+    };
+    let two = ["--choice", "好", "--choice", "不好", "--default", "好"];
+    for (id, more) in [("au1", &two[..]), ("au2", &two[..2]), ("au3", &two[..]), ("au4", &two[..])] {
+        add(t, id, more);
+    }
+    past(t, "au1");
+    past(t, "au4");
     let a3 = t.kit_out(&["pending", "answer", "au1", "好", "--from", "auto", "--json"]);
     let dl = t.read(pc.join("decisions.log"));
     t.check("HC_PEER: an answer --from auto kept as auto", json(a3.text(), "from") == "auto" && dl.lines().any(|l| l.contains("\tau1\t") && l.contains("\tauto\t")), &[&a3, &dl]);
+    // auto said of anything else is whoever ran it: no --default, its time not come, not the default's words
+    let n: Vec<String> = [("au2", "好"), ("au3", "好"), ("au4", "不好")].iter().map(|(id, w)| json(t.kit_out(&["pending", "answer", id, w, "--from", "auto", "--json"]).text(), "from")).collect();
+    t.check("pending answer --from auto: only a question's own --default, its time come; else terminal", n == ["terminal"; 3], &[&n.join(" ")]);
 
     // (#150, t1h) event ci ok --task --action from another machine's tab: kit's own task act done after it (no tab, KIT_AUTODONE)
     // is checked again, so an action of another tab's is not marked done

@@ -237,7 +237,7 @@ fn answer(r: &mut Run, sm: bool, a: &[B]) -> R<()> {
     if !name_ok(&id) {
         return usage();
     }
-    let pfrom = pend_from(r, &from)?;
+    let mut pfrom = pend_from(r, &from)?;
     if !sig.iter().all(|&c| c.is_ascii_alphanumeric() || b"+/=".contains(&c)) || !at.iter().all(u8::is_ascii_digit) {
         return usage();
     }
@@ -261,6 +261,12 @@ fn answer(r: &mut Run, sm: bool, a: &[B]) -> R<()> {
     let Some(pi) = items.into_iter().find(|x| x.id == id) else { return die("not_found", bb!("沒有 ", id, " 這一項（打 kit pending 看有哪些）")) };
     if pi.sign && sig.is_empty() && !sm {
         return die("need-sig", "這題要按指紋簽（手機或 Mac 的 Herdr），不能直接回答".into());
+    }
+    // (#1012) auto is only the question's own --default, once its time came (a minute given: the machine whose patrol answers has its
+    // own clock); said of anything else: whoever ran it answered
+    let due = crate::awk::num(&pi.auto) as i64 <= r.sh.now() + 60;
+    if pfrom == b"auto" && (pi.def.is_empty() || !due || text != norm(&pi.def)) {
+        pfrom = b"terminal".to_vec();
     }
     let on = card_of(r, &pi); // asked in a task: the answer goes there too
     let at = if at.is_empty() { n(r.sh.now()) } else { at };
@@ -380,7 +386,13 @@ fn answer(r: &mut Run, sm: bool, a: &[B]) -> R<()> {
 /// pend_tell_card ID TEXT : the card's takers and the owners of its actions not done hear the answer (not the one who asked, not this tab)
 fn tell_card(r: &Run, pi: &Item, id: &[u8], text: &[u8], pfrom: &[u8]) {
     let (ch, tabs) = r.tabs();
-    let msg = bb!("[#", if ch.is_empty() { B::new() } else { bb!(ch, " #") }, r.tn, "] 站長答了 ", id, "：「", text, "」（在 ", if pfrom.is_empty() { b"terminal".as_slice() } else { pfrom }, " 答的；題目：", pi.what, "）");
+    // (#1012) who answered: not 站長 when no one pressed, or kit's own check did
+    let (who, at): (&str, B) = match pfrom {
+        b"auto" => ("沒人按，時間到照預設答 ", B::new()),
+        b"check" => ("kit 檢查過了 ", B::new()),
+        _ => ("站長答了 ", bb!("在 ", if pfrom.is_empty() { b"terminal".as_slice() } else { pfrom }, " 答的；")),
+    };
+    let msg = bb!("[#", if ch.is_empty() { B::new() } else { bb!(ch, " #") }, r.tn, "] ", who, id, "：「", text, "」（", at, "題目：", pi.what, "）");
     let mut ts: Vec<B> = tabs.into_iter().map(|(t, _)| t).collect();
     // each open action's owner (act: its extra after the first |; give: its new owner), in awk's order of the numbers (gawk: ascending)
     let mut o: std::collections::BTreeMap<i64, B> = Default::default();

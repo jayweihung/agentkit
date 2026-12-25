@@ -8,7 +8,7 @@
 211	kit pending undo: [收回回答] --now
 213	kit pending answer: [你的回答] --now
 214	kit pending answer: [你的回答], 站長答了 to the card's others --now
-217	kit pending answer (a default): [沒人按，時間到照預設], 站長答了 --now
+217	kit pending answer --from auto, its time not come (#1012: the terminal's): [你的回答], 站長答了 --now
 218	kit pending answer, 驗收: [你的回答] --now
 219	kit pending answer, 驗收: [你的回答] --now
 220	kit pending answer: [你的回答] --now

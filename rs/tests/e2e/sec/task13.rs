@@ -79,7 +79,10 @@ pub fn run(t: &mut Ctx) {
     t.kit(&["pending", "answer", "d2", "不要"]);
     let a2 = t.kit(&["pending", "undo", "d2"]);
     t.kit(&["pending", "done", "d2"]);
-    t.kit(&["pending", "add", "--keep", "--id", "d3", "--task", &c, "要你選：卡頂排法"]);
+    t.kit(&["pending", "add", "--keep", "--id", "d3", "--task", &c, "要你選：卡頂排法", "--choice", "a", "--choice", "b", "--default", "a"]);
+    let d3 = x.conf.join("notes/pending/d3");
+    let l: Vec<String> = t.read(&d3).split('\n').map(|l| if l.starts_with("\tauto\t") { "\tauto\t1000".into() } else { l.to_string() }).collect();
+    t.w(&d3, l.join("\n"));
     t.kit(&["pending", "answer", "d3", "--from", "auto", "a"]);
     t.kit(&["pending", "add", "--keep", "--id", "d4", "--task", &c, "要你按：信任資料夾"]);
     t.kit(&["pending", "answer", "d4", "--from", "check", "做好了"]);

@@ -752,6 +752,23 @@ pub fn run(t: &mut Ctx) {
         lg.contains(&format!(" t8 [#{pch} #{pc}] 站長答了 pc1：「可以」（在 desktop 答的；題目：要你確認：紙上帳本）")) && lg.contains(&format!("key task:{pc}:answer:pc1 t8")) && lg.contains("t7 [你的回答] 要你確認：紙上帳本：可以"),
         &[&lg],
     );
+    // (#1012) no one pressed, or kit's own check did: not said to be 站長's
+    x.log_clear();
+    for (id, from) in [("pc2", "auto"), ("pc3", "check")] {
+        at(t, "t7", &["pending", "add", "--keep", "--id", id, "--task", &pc, "要你確認：模擬帳本", "--choice", "可以", "--default", "可以"]);
+        let f = x.conf.join("notes/pending").join(id);
+        let l: Vec<String> = t.read(&f).split('\n').map(|l| if l.starts_with("\tauto\t") { "\tauto\t1000".into() } else { l.to_string() }).collect();
+        t.w(&f, l.join("\n"));
+        t.hc_on();
+        t.kit(&["pending", "answer", id, "可以", "--from", from]);
+        t.hc_off();
+    }
+    let lg = log(t);
+    t.check(
+        "pending answer with --task, from auto or check: the card's others told no one pressed, or kit checked it",
+        lg.contains(&format!(" t8 [#{pch} #{pc}] 沒人按，時間到照預設答 pc2：「可以」（題目：要你確認：模擬帳本）")) && lg.contains(&format!(" t8 [#{pch} #{pc}] kit 檢查過了 pc3：「可以」（題目：要你確認：模擬帳本）")) && !lg.contains("站長答了"),
+        &[&lg],
+    );
 
     // ---------- <this machine>/<tab> is that tab here (#152: an action for <this machine>/<tab> was "unreachable"); a done card's channel post: no one's to answer ----------
     append(&oc, b"machine=store\n"); // (this machine, as hc elsewhere names it)
