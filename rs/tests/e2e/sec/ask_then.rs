@@ -388,6 +388,20 @@ fn waits(t: &mut Ctx) {
         reason(&h5).starts_with("是這句：「我先改編輯器支援新版，可以嗎？」。要站長做的事掛成題目") && h6.is_empty() && h7.is_empty() && t.read(&pd.join("q40")).contains("t9"),
         &[&q40, &h5, &h6, &h7, &t.read(&pd.join("q40"))],
     );
+    // (#492) a question another tab put up counts when the message sends jay to 找我的 for that same matter; not for another one
+    t.env("HC_TERMINAL_ID", "t7");
+    let q41 = t.kit(&["pending", "add", "要你決定：舊相簿要不要搬到新硬碟", "--id", "q41", "--keep", "--no-task", "測試", "--choice", "搬", "--choice", "不搬"]);
+    t.unenv("HC_TERMINAL_ID");
+    said(t, "查完了。\n\n在等你：舊相簿要不要搬到新硬碟，在「找我的」那題按。");
+    let o1 = hook(t);
+    said(t, "查完了。\n\n在等你：鍵盤換成哪一種，在「找我的」那題按。");
+    let o2 = hook(t);
+    t.kit(&["pending", "done", "q41"]);
+    t.check(
+        "stopcheck --hook: sends jay to another tab's question about the same matter: not blocked; to one nobody put up: blocked",
+        o1.is_empty() && reason(&o2).contains("要站長做的事掛成題目"),
+        &[&q41, &o1, &o2],
+    );
     // (#839) the cards on another machine: each of its questions read (t9's is the second, all on one line)
     let oc = kc.join("office.conf");
     let oc0 = std::fs::read(&oc).ok();

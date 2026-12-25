@@ -636,15 +636,17 @@ fn said_nudge(json: bool, kit: &Kit, sh: &Sh, h: &Here, hin: &[u8]) -> bool {
         Some(false) => {
             // a question of its own open about this: the App has it (#839: one about something else lets nothing through: jay
             // could not tell what the tab waited for)
+            // (#492: he is sent to 「找我的」: a question of any tab's there about this will do, he finds it)
             let x = said_about(&m);
-            if crate::pending::read_all(&pd).iter().any(|p| ((!h.htab.is_empty() && p.tab == h.htab) || (!h.hagent.is_empty() && p.agent == h.hagent)) && same_matter(&x, &p.what)) {
+            let named = x.contains("找我的");
+            if crate::pending::read_all(&pd).iter().any(|p| (named || (!h.htab.is_empty() && p.tab == h.htab) || (!h.hagent.is_empty() && p.agent == h.hagent)) && same_matter(&x, &p.what)) {
                 return false;
             }
             // the questions on the cards' machine: asked there; not reached: no block
             if env("KIT_TASKS_HERE").is_empty() && !sh.office_get("tasks").is_empty() {
                 let j = crate::task_w::far::far_pend_json(sh);
                 let tab = if h.htab.is_empty() { B::new() } else { cat(&[&sh.office_get("machine"), b"/", &h.htab]) };
-                if asked_by(&j, &tab, &h.hagent).is_none_or(|q| q.iter().any(|q| same_matter(&x, q))) {
+                if asked_by(&j, (!named).then_some((&tab, &h.hagent))).is_none_or(|q| q.iter().any(|q| same_matter(&x, q))) {
                     return false;
                 }
             }
@@ -678,8 +680,9 @@ fn just_answered(d: &[u8], now: f64, tab: &[u8], x: &str) -> Option<(B, B)> {
     f.filter(|f| f.len() > 5 && !tab.is_empty() && f[5] == tab).find(|f| now - s(f[0]).parse::<f64>().unwrap_or(0.0) < 3600.0 && same_matter(x, f[2])).map(|f| (f[2].to_vec(), f[3].to_vec()))
 }
 
-/// the questions TAB or AGENT asked, of a kit pending --json (all on one line; its "answered" are not waiting); None: not reached
-fn asked_by(j: &[u8], tab: &[u8], agent: &[u8]) -> Option<Vec<B>> {
+/// the questions BY (tab, agent) asked, no BY everyone's, of a kit pending --json (all on one line; its "answered" are not
+/// waiting); None: not reached
+fn asked_by(j: &[u8], by: Option<(&[u8], &[u8])>) -> Option<Vec<B>> {
     if j.is_empty() {
         return None; // (Doc takes nothing as {})
     }
@@ -687,8 +690,8 @@ fn asked_by(j: &[u8], tab: &[u8], agent: &[u8]) -> Option<Vec<B>> {
     // (pending TAB i TAB key TAB value, the value as JSON has it)
     let f: Vec<Vec<&[u8]>> = d.split(|&c| c == b'\n').map(|l| l.splitn(4, |&c| c == b'\t').collect()).filter(|f: &Vec<&[u8]>| f.len() == 4 && f[0] == b"pending").collect();
     let is = |v: &[u8], x: &[u8]| !x.is_empty() && crate::hook::json_unq(v) == x;
-    let mine: Vec<&[u8]> = f.iter().filter(|f| (f[2] == b"tab" && is(f[3], tab)) || (f[2] == b"agent" && is(f[3], agent))).map(|f| f[1]).collect();
-    Some(f.iter().filter(|f| f[2] == b"what" && mine.contains(&f[1])).map(|f| crate::hook::json_unq(f[3])).collect())
+    let mine: Vec<&[u8]> = f.iter().filter(|f| by.is_some_and(|(tab, agent)| (f[2] == b"tab" && is(f[3], tab)) || (f[2] == b"agent" && is(f[3], agent)))).map(|f| f[1]).collect();
+    Some(f.iter().filter(|f| f[2] == b"what" && (by.is_none() || mine.contains(&f[1]))).map(|f| crate::hook::json_unq(f[3])).collect())
 }
 
 /// L without what is between 「 and its 」: words it tells of, not says (#839: 「標題列寫「等你：…」」 was held as a question). A
@@ -711,14 +714,23 @@ fn no_quotes(l: &str) -> String {
 }
 
 /// Words that say nothing is asked of him, and words with a cue in them that ask nothing (the page is named 等你)
-const NOT_ASKED: &[&str] = &["沒有在等你", "沒在等你", "沒有等你", "不用等你", "沒有任何事要你", "沒有事要你", "沒有要你", "不需要你", "不要你"];
+const NOT_ASKED: &[&str] = &["沒有在等你", "沒在等你", "沒有等你", "不用等你", "沒有任何事要你", "沒有事要你", "沒有要你", "不需要你", "不要你", "不用你", "沒有行動在等你"];
 const TOLD: &[&str] = &["你要知道", "你要注意", "等你頁", "等你下一個", "等你交代"];
+
+/// L without each 請你 that does not start a phrase, to that phrase's end: 「審過後會請你按」 tells of it, 「先看圖，請你按通過」 asks
+fn no_told(l: &str) -> String {
+    let phrase = |p: &str| {
+        let at = p.find("請你").filter(|&i| !p[..i].chars().all(|c| c.is_ascii_digit() || " -.#*".contains(c)));
+        at.map_or(p, |i| &p[..i]).to_string()
+    };
+    l.split_inclusive(['，', '。', '；', '：', '、', ',', ';', ':']).map(phrase).collect()
+}
 
 /// M's last line with something on it says nothing waits on him, and asks nothing next to it (「沒有在等你做 A，B 在等你按」 does)
 fn closes(m: &[u8]) -> bool {
     let m = s(m);
     let l = no_quotes(m.lines().filter(|l| !l.trim().is_empty()).last().unwrap_or(""));
-    let rest = NOT_ASKED.iter().chain(TOLD).fold(l.clone(), |x, t| x.replace(t, ""));
+    let rest = no_told(&NOT_ASKED.iter().chain(TOLD).fold(l.clone(), |x, t| x.replace(t, "")));
     NOT_ASKED.iter().any(|t| l.contains(t)) && !["等你", "要你", "請你", "你按", "你決定", "你簽"].iter().any(|t| rest.contains(t))
 }
 
@@ -730,7 +742,10 @@ fn asks_in(m: &[u8]) -> Option<String> {
     let cues = if ["不用你處理", "不用你做", "不需要你"].iter().any(|t| has(m, t).is_some()) { &cues[..3] } else { cues };
     // (#839 action 37: his own last line says nothing waits on him: 「你按了通過」「要你簽的題目沒動」「回到等你」 above it tell of
     // something, only the words that ask outright still do)
-    let cues = if closes(m) { &["請你", "在等你", "你決定"][..] } else { cues };
+    // (#492 12/25: 200 of 394 held in four days had that last line; 9 asked him something, all 「在等你」 or 「你決定」. The others
+    // tell of later or of another tab: 「審過再請你按」「不用請你簽」)
+    let done = closes(m);
+    let cues = if done { &["請你", "在等你", "你決定"][..] } else { cues };
     let later = |x: &[u8]| ["到時", "之後", "以後", "排在最後"].iter().any(|t| has(x, t).is_some());
     m.split(|&c| c == b'\n').find_map(|ln| {
         no_quotes(&s(ln)).split(['。', '！', '？', '；']).find(|st| {
@@ -738,6 +753,7 @@ fn asks_in(m: &[u8]) -> Option<String> {
             // (#492 12/19: 「副作用你要知道」 tells him, asks nothing)
             // (#839: the rule's own last line 「沒有在等你，在等 CI 跑完」 says he is not asked)
             let st = NOT_ASKED.iter().chain(TOLD).fold(st.to_string(), |x, t| x.replace(t, ""));
+            let st = if done { no_told(&st) } else { st };
             let st = st.as_bytes();
             // (#492 12/19) a sentence saying 「在找我的」: that thing is a question already (maybe another tab's), as this hook asks
             has(st, "在找我的").is_none() && cues.iter().filter_map(|c| has(st, c)).min().is_some_and(|i| !later(&st[..i]))
@@ -1032,7 +1048,23 @@ mod t {
         ] {
             assert_eq!(said_kind(x.as_bytes(), &ids), None, "{x}");
         }
-        assert_eq!(said_kind("要結束這格請你自己輸入。\n沒有在等你。".as_bytes(), &ids), Some(false));
+        assert_eq!(said_kind("要結束這格，請你自己輸入。\n沒有在等你。".as_bytes(), &ids), Some(false));
+        assert_eq!(said_kind("沒有在等你做 A；B 好了，請你按通過。".as_bytes(), &ids), Some(false));
+        assert_eq!(said_kind("- **請你按一下**。\n沒有在等你。".as_bytes(), &ids), Some(false));
+        assert_eq!(said_kind("另外在等你：直接說「可以」我才能核。\n沒有在等你，在等審查。".as_bytes(), &ids), Some(false));
+        // (#492 12/25: of the 200 held with that last line)
+        for x in [
+            "審過後，我會掛一題請你按指紋。\n\n沒有在等你，在等審查。",
+            "- **下一步**：換好後走一遍，再附圖請你驗收。\n沒有在等你，在等 CI 跑完。",
+            "它的原話已經記在卡上，不用再請你簽一次。\n沒有在等你。",
+            "這是技術審查，不用你決定。\n沒有在等你。",
+            "沒人接時，畫面會請你再說一次。\n沒有在等你，在等審查。",
+            "沒有在等你，在等 CI 跑完；三個地方都拖過後，我再請你按一次。",
+        ] {
+            assert_eq!(said_kind(x.as_bytes(), &ids), None, "{x}");
+        }
+        // (not without it: he is asked, now or not said when)
+        assert_eq!(said_kind("審過後，我會掛一題請你按指紋。\n在等審查。".as_bytes(), &ids), Some(false));
         assert_eq!(said_kind("A 版要不要上線由你決定。\n沒有在等你。".as_bytes(), &ids), Some(false));
         assert_eq!(said_kind("新版要你按通過才上線。\n沒有在等你做 A，B 要你按。".as_bytes(), &ids), Some(false));
         assert_eq!(said_kind("你按了「通過」就上線。\n在等 CI。".as_bytes(), &ids), Some(false));
@@ -1067,10 +1099,11 @@ mod t {
     #[test]
     fn asked_by_each_question() {
         let j = "{\"pending\": [{\"id\": \"a\", \"what\": \"要你選：卡片排法\", \"tab\": \"mac/t1\", \"agent\": \"ops\"}, {\"id\": \"b\", \"what\": \"要你同意：把 \\\"舊\\\" 檔搬走\", \"tab\": \"mac/t3\", \"agent\": null}], \"answered\": [{\"id\": \"c\", \"what\": \"z\", \"tab\": \"mac/t3\"}]}\n".as_bytes();
-        assert_eq!(asked_by(j, b"mac/t3", b""), Some(vec!["要你同意：把 \"舊\" 檔搬走".as_bytes().to_vec()]));
-        assert_eq!(asked_by(j, b"mac/t9", b"ops"), Some(vec!["要你選：卡片排法".as_bytes().to_vec()]));
-        assert_eq!(asked_by(j, b"mac/t9", b""), Some(vec![]));
-        assert_eq!(asked_by(b"", b"mac/t3", b"ops"), None);
+        assert_eq!(asked_by(j, Some((b"mac/t3", b""))), Some(vec!["要你同意：把 \"舊\" 檔搬走".as_bytes().to_vec()]));
+        assert_eq!(asked_by(j, Some((b"mac/t9", b"ops"))), Some(vec!["要你選：卡片排法".as_bytes().to_vec()]));
+        assert_eq!(asked_by(j, Some((b"mac/t9", b""))), Some(vec![]));
+        assert_eq!(asked_by(j, None), Some(vec!["要你選：卡片排法".as_bytes().to_vec(), "要你同意：把 \"舊\" 檔搬走".as_bytes().to_vec()]));
+        assert_eq!(asked_by(b"", Some((b"mac/t3", b"ops"))), None);
     }
     #[test]
     fn same_matter_not_any_question() {
