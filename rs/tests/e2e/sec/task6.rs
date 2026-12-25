@@ -914,6 +914,31 @@ pub fn run(t: &mut Ctx) {
         &[&got.iter().map(|g| format!("{} {} {}", g.0, g.1, g.2)).collect::<Vec<_>>().join("\n----\n"), &card("1")],
     );
 
+    // (#1149) a cell at work reads what is queued when it stops, 5 to 15 minutes later: a 要改 said to it, and the verdict its action
+    // waits for, are sent now; a 給過 nothing of its waits for is queued, and words that are not an approver's
+    let tiers = t.task_dir().join("fakehc/tiers");
+    let mut got = vec![];
+    for (by, w, k, wait) in [("t6", "K 要改：第二處漏了", "a3b3c3d4", false), ("t6", "K 給過", "b3c3d3e4", true), ("t6", "PR 12 看完，沒問題", "c3d3e3f4", false), ("t4", "K 那版要改", "d3e3f3a4", false)] {
+        let full = k.repeat(5);
+        if wait {
+            as_(t, "KIT_TAB", "t3", &["task", "act", "1", &format!("推 {k}"), "--wait", &format!("review:{full}")]);
+        }
+        t.hc_on();
+        t.w(&tiers, " --now");
+        let n0 = hc(t).len();
+        let w = w.replace('K', &full);
+        both(t, by, &["task", "say", "1", &w, "--to", "t3"]);
+        let l = hc(t)[n0..].iter().filter(|l| l.contains(&w)).cloned().collect::<Vec<_>>().join("\n");
+        let _ = std::fs::remove_file(&tiers);
+        t.path_reset();
+        got.push(format!("{} {} {l}", l.contains("--now"), l.contains("--queue")));
+    }
+    t.check(
+        "a 要改 said to a cell, the verdict its action waits for: sent now; another's 沒問題, words no approver said: queued (#1149)",
+        got.iter().map(|g| g.split(' ').take(2).collect::<Vec<_>>().join(" ")).eq(["true false", "true false", "false true", "false true"]),
+        &[&got.join("\n")],
+    );
+
     // (#575, t10v) a sub-channel (channel.X.parent=) is approved as itself: the parent's listed cell does not pass its cards
     fresh(t, &rv);
     t.w(&list, "m1/t6 reviewer nook\nm1/t8 reviewer classroom\n");

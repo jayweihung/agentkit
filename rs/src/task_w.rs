@@ -182,6 +182,11 @@ pub(crate) fn wants(x: &[u8]) -> bool {
 fn verdict(x: &[u8]) -> bool {
     ["給過", "要改", "退回", "沒問題"].iter().any(|w| has(x, w.as_bytes()))
 }
+/// (#1149) X, an approver's words, says near its start that what was sent is not passed
+fn refuses(x: &[u8]) -> bool {
+    let h: String = s(x).chars().take(80).collect();
+    ["要改", "退回", "收回", "不放行", "沒過"].iter().any(|w| h.contains(w))
+}
 /// TELL_TIER (#305, as bash's tell_send reads it): digest or now, else ""
 fn tell_tier_env() -> &'static str {
     match env("TELL_TIER").as_slice() {
@@ -4038,7 +4043,11 @@ impl<'a> Run<'a> {
             // woke no one (rv says what came of it), nor to one that asked this cell and had no answer yet
             let quiet = to.is_empty() && matches!(kx, b"reply" | b"fyi") && !asked && !took.is_empty() && !self.htab.is_empty() && !key.ends_with(b":patrol") && !wants(&tx) && (has(&rv, " → 叫醒 ".as_bytes()) || self.rvsaid.is_none() && !verdict(&tx));
             let owes = if quiet { self.asked_me() } else { Vec::new() };
+            // (#1149, 12/26: 30 of the 78 要改 said to a cell at work reached it 5 to 15 minutes later, it went on with what was
+            // refused) a review that did not pass, said to the one it is of: now
+            let refused = !self.said_to.is_empty() && self.sh.approver_any(&self.htab) && refuses(&tx);
             for t in tabs.clone() {
+                let mut soon = refused && self.said_to.contains(&t);
                 let mut x = bb!(dk.1, tx);
                 if uq {
                     x = if self.dec { bb!("站長決定（決定 #", dk.0, "）：", tx) } else { bb!("站長問：", dk.1, tx, "（回：kit task say ", self.tn, self.task_on(&t), " --kind reply '…'）") };
@@ -4050,6 +4059,7 @@ impl<'a> Run<'a> {
                     let w: Vec<B> = o0.iter().filter(|a| a.2.starts_with(&rk) && self.sh.addr_here(&self.atab(&a.1).unwrap_or_else(|| a.1.clone())) == at).map(|a| bb!("#", n(a.0))).collect();
                     if !w.is_empty() {
                         x = bb!(x, "（你的行動 ", w.join("、".as_bytes()), " 等的就是這個審查）");
+                        soon = true; // (it is sent in place of that wake, which is one sent now)
                     }
                 }
                 if kx == b"fyi" && !(has(&x, "？".as_bytes()) || has(&x, b"?") || has(&x, "不用回".as_bytes())) {
@@ -4072,7 +4082,7 @@ impl<'a> Run<'a> {
                 if quiet && !owes.contains(&t) && crate::later::add(self.sh, &t, &bb!(self.tag(&ch), " ", self.who_me(), "：", x), &key) {
                     slow.push(t.clone());
                     sent.push(t);
-                } else if self.hc_here() && self.sh.tell_tier(if uq { "now" } else { tell_tier_env() }, &t, &bb!(self.tag(&ch), " ", x), Some(&key), None) {
+                } else if self.hc_here() && self.sh.tell_tier(if uq || soon { "now" } else { tell_tier_env() }, &t, &bb!(self.tag(&ch), " ", x), Some(&key), None) {
                     sent.push(t);
                 } else {
                     fail = true;
