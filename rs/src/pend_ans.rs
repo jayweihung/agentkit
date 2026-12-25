@@ -65,13 +65,17 @@ pub fn main(sub: &[u8], args: &[B]) -> i32 {
 }
 
 /// pend_from FROM : where an answer came from (empty: terminal); sent here from another machine (KIT_TASKS_HERE on the cards'
-/// machine): terminal, whatever it said; run by another machine's core (HC_PEER): terminal, always
+/// machine): terminal, whatever it said; run by another machine's core (HC_PEER): terminal, always. But auto (nobody pressed, its time
+/// came) stays auto (#1012): it says less than terminal, not more
 fn pend_from(r: &Run, from: &[u8]) -> R<B> {
+    if from == b"auto" {
+        return Ok(from.to_vec());
+    }
     if !env("HC_PEER").is_empty() {
         return Ok(b"terminal".to_vec());
     }
     let f: B = if from.is_empty() { b"terminal".to_vec() } else { from.to_vec() };
-    if !matches!(f.as_slice(), b"desktop" | b"phone" | b"terminal" | b"auto" | b"check") {
+    if !matches!(f.as_slice(), b"desktop" | b"phone" | b"terminal" | b"check") {
         return die("usage", bb!("--from 只能是 desktop、phone、terminal、auto、check：", f));
     }
     if !env("KIT_TASKS_HERE").is_empty() && r.sh.office_get("tasks").is_empty() {

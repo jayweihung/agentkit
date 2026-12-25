@@ -183,6 +183,12 @@ pub fn run(t: &mut Ctx) {
     t.env("KIT_ANSWER_FROM", "phone");
     let a2 = t.kit_out(&["pending", "answer", "c5", "好", "--json"]);
     t.check("HC_PEER: an answer --from desktop / KIT_ANSWER_FROM=phone kept as terminal", json(a1.text(), "from") == "terminal" && json(a2.text(), "from") == "terminal", &[&a1, &a2]);
+    // (#1012) its --default come there, answered here by its patrol: auto, not as jay's in the terminal
+    t.unenv("KIT_ANSWER_FROM");
+    add(t, "au1", &[]);
+    let a3 = t.kit_out(&["pending", "answer", "au1", "好", "--from", "auto", "--json"]);
+    let dl = t.read(pc.join("decisions.log"));
+    t.check("HC_PEER: an answer --from auto kept as auto", json(a3.text(), "from") == "auto" && dl.lines().any(|l| l.contains("\tau1\t") && l.contains("\tauto\t")), &[&a3, &dl]);
 
     // (#150, t1h) event ci ok --task --action from another machine's tab: kit's own task act done after it (no tab, KIT_AUTODONE)
     // is checked again, so an action of another tab's is not marked done
