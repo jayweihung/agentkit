@@ -445,6 +445,12 @@ impl<'a> Run<'a> {
         if kd == b"pr" {
             ts.extend(cells_in(note).into_iter().map(|c| (B::new(), c)));
         }
+        // (#1149) a review asked for here: news to the cell that asked, not to those on the card (12/18-25: 31 of 56 such wakes were
+        // another cell's), and none when the reviewer's own words just went to it (the other 25)
+        if let Some(x) = if kd == b"review" { self.review_asker(wkey) } else { None } {
+            let Some(x) = x else { return Ok(()) };
+            ts = vec![x];
+        }
         // (the one that wrote it down, when another said it: it has read it)
         let mut seen = bb!(" ", self.htab, " ", self.sh.here_tab().0, " ");
         for (t, ag) in ts {
@@ -487,6 +493,19 @@ impl<'a> Run<'a> {
             }
         }
         Ok(())
+    }
+
+    /// (#1149) who asked for the review of commit K on this card: the writer of the last action that names K, given to another cell, as
+    /// (tab, agent). None: no one did; Some(None): it was told in words, by another cell, in the last 5 minutes
+    fn review_asker(&self, k: &[u8]) -> Option<Option<(B, B)>> {
+        let k = k.to_ascii_lowercase();
+        let names = |x: &[u8]| x.split(|c| !c.is_ascii_alphanumeric()).any(|w| w.len() >= 7 && w.iter().all(u8::is_ascii_hexdigit) && k.starts_with(&w.to_ascii_lowercase()));
+        let d = self.data();
+        let v: Vec<Vec<&[u8]>> = lines(&d).map(|l| l.split(|&c| c == b'\t').collect()).collect();
+        let (t, a) = v.iter().rev().find(|f| fd(f, 1) == b"act" && names(fd(f, 4)) && !pbar(fd(f, 5), 2).is_empty() && !self.owns(pbar(fd(f, 5), 2), &self.sh.addr_here(fd(f, 3)))).map(|f| (fd(f, 3).to_vec(), fd(f, 2).to_vec())).filter(|x| !x.0.is_empty())?;
+        let since = (self.sh.now() - 300) as f64;
+        let told = v.iter().any(|f| matches!(fd(f, 1), b"reply" | b"fyi") && fd(f, 5) == t && fd(f, 3) != t && names(fd(f, 4)) && crate::awk::num(fd(f, 0)) >= since);
+        Some((!told).then_some((t, a)))
     }
 
     /// (#308) does OWNER (an action's: its agent, else who wrote it) name CELL (an address here, addr_here'd): the same address,

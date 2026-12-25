@@ -750,6 +750,27 @@ pub fn run(t: &mut Ctx) {
         &[&f1, &f2, &card("4")],
     );
 
+    // (#1149) t5's card, t3 asked t6 for both, no action waits: the pass said to no one wakes t3, not t5; the one said to t3 no one more
+    fresh(t, &rv);
+    t.w(&list, "m1/t6 reviewer herdr\n");
+    t.w(&rv.join("conf/office.conf"), &format!("machine=m1\nreviewer=t6\napprovers={}\nchannel.herdr.agents=t5\n", list.display()));
+    as_(t, "KIT_TAB", "t5", &["task", "new", "單 1", "--channel", "herdr"]);
+    let (ka, kb) = ("a1b2c3d4".repeat(5), "b1c2d3e4".repeat(5));
+    let mut said = vec![];
+    for (k, a) in [(&ka, &[][..]), (&kb, &["--to", "t3"])] {
+        as_(t, "KIT_TAB", "t3", &["task", "act", "1", &format!("審 {k}"), "--agent", "t6"]);
+        let w = format!("{} 給過", &k[..8]);
+        let mut v = vec!["task", "say", "1", &w, "--pass", k];
+        v.extend_from_slice(a);
+        said.push(both(t, "t6", &v));
+    }
+    let wo: Vec<String> = card("1").lines().filter_map(|l| l.split('\t').nth(4)).filter(|x| x.starts_with("叫醒 ")).map(|x| x.to_string()).collect();
+    t.check(
+        "a review no action waits for: the cell that asked is woken, not the one whose card it is; told in the reviewer's words already: no one (#1149)",
+        rec("1") == 2 && wo == ["叫醒 t3：review a1b2c3d 綠 沒有行動在等"],
+        &[&said.join("\n"), &wo.join("\n"), &card("1")],
+    );
+
     // (#575, t10v) a sub-channel (channel.X.parent=) is approved as itself: the parent's listed cell does not pass its cards
     fresh(t, &rv);
     t.w(&list, "m1/t6 reviewer nook\nm1/t8 reviewer classroom\n");
