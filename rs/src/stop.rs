@@ -720,7 +720,7 @@ const TOLD: &[&str] = &["你要知道", "你要注意", "等你頁", "等你下�
 /// L without each 請你 that does not start a phrase, to that phrase's end: 「審過後會請你按」 tells of it, 「先看圖，請你按通過」 asks
 fn no_told(l: &str) -> String {
     let phrase = |p: &str| {
-        let at = p.find("請你").filter(|&i| !p[..i].chars().all(|c| c.is_ascii_digit() || " -.#*".contains(c)));
+        let at = p.find("請你").filter(|&i| !p[..i].chars().all(|c| c.is_ascii_digit() || " -.#*（）()麻煩".contains(c)));
         at.map_or(p, |i| &p[..i]).to_string()
     };
     l.split_inclusive(['，', '。', '；', '：', '、', ',', ';', ':']).map(phrase).collect()
@@ -731,7 +731,8 @@ fn closes(m: &[u8]) -> bool {
     let m = s(m);
     let l = no_quotes(m.lines().filter(|l| !l.trim().is_empty()).last().unwrap_or(""));
     let rest = no_told(&NOT_ASKED.iter().chain(TOLD).fold(l.clone(), |x, t| x.replace(t, "")));
-    NOT_ASKED.iter().any(|t| l.contains(t)) && !["等你", "要你", "請你", "你按", "你決定", "你簽"].iter().any(|t| rest.contains(t))
+    // (「裝 B 不用你動手」 tells of B only)
+    NOT_ASKED.iter().any(|t| *t != "不用你" && l.contains(t)) && !["等你", "要你", "請你", "你按", "你決定", "你簽"].iter().any(|t| rest.contains(t))
 }
 
 /// The first sentence of M that asks jay (等你、要你 …), None none
@@ -1062,6 +1063,9 @@ mod t {
             "沒有在等你，在等 CI 跑完；三個地方都拖過後，我再請你按一次。",
         ] {
             assert_eq!(said_kind(x.as_bytes(), &ids), None, "{x}");
+        }
+        for x in ["B 好了，麻煩請你按通過。\n沒有在等你。", "（1）請你按通過。\n沒有在等你。", "A 要你按通過。\n裝 B 不用你動手。"] {
+            assert_eq!(said_kind(x.as_bytes(), &ids), Some(false), "{x}");
         }
         // (not without it: he is asked, now or not said when)
         assert_eq!(said_kind("審過後，我會掛一題請你按指紋。\n在等審查。".as_bytes(), &ids), Some(false));

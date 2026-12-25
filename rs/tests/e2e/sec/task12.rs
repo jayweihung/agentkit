@@ -1578,6 +1578,20 @@ pub fn run(t: &mut Ctx) {
         u[..2].iter().all(|o| o.rc != 0 && o.has(&format!("t42（{r42}）只有後端給它的那幾個工具")) && o.has("--why")) && !card(t).contains("挑四個範例") && u[2..].iter().all(|o| o.rc == 0),
         &[&u[0], &u[1], &u[2], &u[3], &u[4]],
     );
+    // its rule due: the round opened from another cell's patrol; its own action given to it again (a new tab of the role): as it was
+    let nacts = |t: &Ctx| card(t).lines().filter(|l| l.split('\t').nth(1) == Some("act")).count();
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
+    let aged: Vec<String> = card(t).lines().map(|l| if l.contains("\tevery\t") && l.contains("領一件工作") { format!("{}\t{}", now - 8 * 86400, l.split_once('\t').unwrap().1) } else { l.to_string() }).collect();
+    t.w(&c9.join("notes/tasks/5.tsv"), aged.join("\n") + "\n");
+    let n0 = nacts(t);
+    let pt = kt(t, "t40", &["office", "patrol", "--nudge"]);
+    let rounds = card(t).lines().filter(|l| l.split('\t').nth(1) == Some("act") && l.contains("領一件工作")).count();
+    let again = kt(t, "t40", &["task", "act", "5", &(n0 + 1).to_string(), "--agent", "t42"]);
+    t.check(
+        "#492: that role's rule due: its round opened from any cell's patrol; its action given to it again: not refused",
+        nacts(t) == n0 + 1 && rounds == 1 && !card(t).contains("這輪開不了行動") && again.rc == 0,
+        &[&format!("{n0} {rounds}"), &pt, &again, &card(t)],
+    );
     t.w(&c9.join("machine.yaml"), ms);
     kt(t, "t40", &["task", "meet", "5", "--with", "t42", "分工"]);
     let b9 = kt(t, "t40", &["task", "meet", "5", "--close", "電腦版 t42，手機由 t41"]);

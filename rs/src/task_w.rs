@@ -2516,8 +2516,8 @@ impl<'a> Run<'a> {
     /// day why they did not move) an action, not a repeating rule's (those are its job), to a cell whose agent sees no card and
     /// cannot mark one: refused, unless --why. Not a script's
     fn blind_or_die(&self, to: &[u8]) -> R<()> {
-        if as_bash() || to.is_empty() || self.htab.is_empty() || !blank(&self.wy) {
-            return Ok(());
+        if as_bash() || self.nohold || to.is_empty() || self.htab.is_empty() || !blank(&self.wy) {
+            return Ok(()); // (NOHOLD: a rule's round, opened by whichever cell's patrol: the rule was let in when it was made)
         }
         let at = self.sh.addr_here(&self.atab(to).unwrap_or_else(|| to.to_vec()));
         let Some(a) = crate::agents::blind_agents().into_iter().find(|a| to == a.as_slice() || self.atab(a).is_some_and(|t| self.sh.addr_here(&t) == at)) else { return Ok(()) };
@@ -4904,12 +4904,12 @@ impl<'a> Run<'a> {
             Self::who_or_die(&to)?;
             self.reach_or_die(&to, false)?;
             self.shell_or_die(&to)?;
-            self.blind_or_die(&to)?;
             let tx = self.act_text(k);
             // (#492 12/20) the same agent's new tab (its tab ended, the patrol moving its actions on) takes them as they are:
             // home/t2, server-root's, ended; its 8 actions to home/t1r refused every patrol for not saying 要 root
             let moved_on = self.task_open().into_iter().find(|x| x.0 == k).is_some_and(|x| self.sh.addr_here(&self.sh.now_tab(&x.1)) == self.sh.addr_here(&to));
             if !moved_on {
+                self.blind_or_die(&to)?;
                 self.root_or_die(&to, &tx)?;
             }
             self.boss_hop_or_die(&to, &tx)?;
