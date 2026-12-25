@@ -5483,7 +5483,8 @@ impl<'a> Run<'a> {
                 self.say(bb!("  輪到行動 #", n(j), "（", who, "）：", x, if got.is_empty() { B::new() } else { bb!("（", &got["；".len()..], "）") }, self.went(&t, ok)));
             }
         }
-        if self.open_count() == 0 {
+        // (#693) a card with a rule still going is not closed: no one told to close it after each round
+        if self.open_count() == 0 && every::live(&self.data()).is_empty() {
             for (ag, t) in self.takers() {
                 if ag.is_empty() && t.is_empty() {
                     continue;

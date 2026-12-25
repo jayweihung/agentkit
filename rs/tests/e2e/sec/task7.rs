@@ -82,6 +82,25 @@ pub fn run(t: &mut Ctx) {
         &[&st],
     );
 
+    // ---------- #693: a card with a rule still going: a round done tells no one to close it; the rule stopped: told again ----------
+    let c = new_id(t, &["693 定期卡"]);
+    at(t, "t82", &["task", "take", &c]);
+    at(t, "t82", &["task", "act", &c, "每小時看", "--every", "1h", "--agent", "t83"]);
+    tk(t, &["act", &c, "這一輪", "--agent", "t83"]);
+    t.w(&fl, "");
+    let o = at(t, "t83", &["task", "act", &c, "1", "done", "--proof", "測過#1"]);
+    let quiet = !t.read(&fl).contains("行動都做完了");
+    at(t, "t82", &["task", "every", &c, "1", "stop", "--why", "不用看了"]);
+    tk(t, &["act", &c, "最後一件", "--agent", "t83"]);
+    t.w(&fl, "");
+    let o2 = at(t, "t83", &["task", "act", &c, "2", "done", "--proof", "測過#1"]);
+    let told = t.read(&fl).lines().any(|l| l.contains(" t82 [") && l.contains("行動都做完了"));
+    t.check(
+        "the last action done on a card with a rule still going: no one told to close it; its rules stopped: told (#693)",
+        o.has("的行動 #1 做完了") && !o.has("行動都做完了") && quiet && o2.has("行動都做完了：告訴接卡的 t82") && told,
+        &[&o, &o2],
+    );
+
     // ---------- #188: stopcheck: an ask: no one answers listed; what came first; a CI wait still queued not overdue; a wait set again after it came: a notice ----------
     let c = new_id(t, &["188 卡"]);
     t.env("HC_TERMINAL_ID", "t82");
