@@ -194,6 +194,24 @@ fn tell_tier_env() -> &'static str {
 pub(crate) fn as_bash() -> bool {
     std::env::var_os("KIT_RS_AS_BASH").is_some_and(|v| !v.is_empty())
 }
+/// the note of a review event that takes a pass back (#1203)
+pub(crate) const TAKEN_BACK: &str = "收回給過：";
+/// the shas passed on the card D and not taken back since (#1203: a 要改 after it), each with the tab whose word it was
+pub(crate) fn passed(d: &[u8]) -> Vec<(B, B)> {
+    let mut o: Vec<(B, B)> = Vec::new();
+    for l in lines(d) {
+        let (f, ok) = fields(l);
+        if ok && f[1] == b"set" && matches!(fd(&f, 5), b"reviewed" | b"unreviewed") {
+            let k = crate::awk::words(f[4]).first().copied().unwrap_or(b"");
+            if fd(&f, 5) == b"reviewed" {
+                o.push((k.to_vec(), f[3].to_vec()));
+            } else {
+                o.retain(|x| x.0 != k);
+            }
+        }
+    }
+    o
+}
 /// an action's words that ask for a review: 審… or 再審…
 fn review_ask(x: &[u8]) -> bool {
     // (#492: #480 act 45 「要審：…」 was not one, waited for its own verdict, never told, its 要改 not taken)
@@ -4337,6 +4355,17 @@ impl<'a> Run<'a> {
     /// for at all is not refused: the reviewer marking its own 「審 <sha>」 done says it, other reviews waiting on the card)
     fn review_read(&self, tx: &[u8], speaker: &[u8], who: &[B], dry: bool) -> (B, bool) {
         let o: Vec<(i64, B, B, B)> = self.task_open().into_iter().filter(|x| x.2.starts_with(b"review:")).collect();
+        // (#1203) a pass on this card taken back: 「K 要改」, 「K 收回給過」, whether or not an action waits; 7 letters of K do (fewer than
+        // for a pass: one read wrong only asks for the review again), not in a question or the patrol's words
+        let ask = ["嗎", "？", "?"].iter().any(|w| has(tx, w.as_bytes())) || tx.starts_with("巡邏：".as_bytes()) || has(tx, "] 巡邏：".as_bytes());
+        let back: Vec<B> = if ask || as_bash() { Vec::new() } else { passed(&self.data()).into_iter().map(|x| x.0).collect() };
+        let mut back: Vec<&B> = back.iter().filter(|k| ["要改", "收回給過"].iter().any(|v| explicit(tx, &k[..k.len().min(39)], v) || head_is(tx, &k[..k.len().min(39)], v))).collect();
+        back.dedup();
+        if let [k] = back[..] {
+            if self.reviewer_ok(who, k, &o) {
+                return self.review_rec(k, b"fail", tx, speaker, who, &o, dry);
+            }
+        }
         if o.is_empty() {
             return (B::new(), false);
         }
@@ -4418,7 +4447,8 @@ impl<'a> Run<'a> {
     fn review_said(&self, k: &[u8], ok: bool, tx: &[u8], speaker: &[u8], who: &[B]) -> B {
         let o: Vec<(i64, B, B, B)> = self.task_open().into_iter().filter(|x| x.2.starts_with(b"review:")).collect();
         let ws: Vec<&[u8]> = o.iter().flat_map(|x| x.2.get(7..).unwrap_or(b"").split(|&c| is_space(c))).filter(|w| !w.is_empty()).collect();
-        if ws.iter().any(|w| w.eq_ignore_ascii_case(k)) {
+        // (#1203) or a pass on this card taken back
+        if ws.iter().any(|w| w.eq_ignore_ascii_case(k)) || (!ok && passed(&self.data()).iter().any(|x| x.0.eq_ignore_ascii_case(k))) {
             return self.review_rec(k, if ok { b"ok" } else { b"fail" }, tx, speaker, who, &o, false).0;
         }
         // shortcut: a wait on a short sha is matched only by a 給過 in the words; waits taking the whole sha only is the next batch
@@ -4458,15 +4488,9 @@ impl<'a> Run<'a> {
     /// review_read's recording half: K, a sha an open action waits review: for, read RES (ok|fail): the reviewer and approver checks, kit event review
     #[allow(clippy::too_many_arguments)]
     fn review_rec(&self, k: &[u8], res: &[u8], tx: &[u8], speaker: &[u8], who: &[B], o: &[(i64, B, B, B)], dry: bool) -> (B, bool) {
-        let d = self.data();
-        for l in lines(&d) {
-            let (f, ok) = fields(l);
-            if ok && f[1] == b"set" && fd(&f, 5) == b"reviewed" {
-                let s1 = crate::awk::words(f[4]).first().copied().unwrap_or(b"");
-                if crate::awk::index(s1, &k) == 1 || crate::awk::index(&k, s1) == 1 {
-                    return (B::new(), false);
-                }
-            }
+        let back = passed(&self.data()).iter().any(|(s1, _)| crate::awk::index(s1, &k) == 1 || crate::awk::index(&k, s1) == 1);
+        if back && (res == b"ok" || as_bash()) {
+            return (B::new(), false);
         }
         if let Some(p) = std::env::var_os("KIT_PEER_RELAY") {
             return (bb!("沒記成審查：經 ", p.as_encoded_bytes(), " 代傳的格（", who.first().map_or(&b""[..], |w| w.as_slice()), "）說的不算審查（核准者要在自己那台或放卡那台說）"), false);
@@ -4505,7 +4529,7 @@ impl<'a> Run<'a> {
             [] => Default::default(),
         };
         let eo = ev::opt(&[("QUIET", b"1"), ("KIT_EVENT_CARD", &self.tn), ("KIT_EVENT_FROM", speaker)]).said_by(by).told(self.said_to.clone());
-        if dry || !self.event_run(&[b"review", &k, res, b"--note", &office_cut(tx, 200)], &eo) {
+        if dry || !self.event_run(&[b"review", &k, res, b"--note", &bb!(if back { TAKEN_BACK } else { "" }, office_cut(tx, 200))], &eo) {
             return (B::new(), false);
         }
         let rk = bb!("review:", k);
@@ -4516,6 +4540,9 @@ impl<'a> Run<'a> {
         let wake = if w.is_empty() && !still.is_empty() {
             bb!("（在等它的 ", still.join("、".as_bytes()), " 沒算到：說的格不能核准那張卡、或那邊送審的檔改過了）")
         } else if w.is_empty() { bb!("（卡上還沒有行動在等它：送審的格之後掛 --wait review:", k, " 會直接算到）") } else { bb!(" → 叫醒 ", w.join("、".as_bytes())) };
+        if back {
+            return (bb!("記下審查：", &k[..k.len().min(8)], " 收回給過，改成要改：卡上的審查 OK 不算了", if w.is_empty() { B::new() } else { wake }, "（要再給過：送審的格重新 --wait review:", k, "）"), false);
+        }
         let mut m = bb!("記下審查：", &k[..k.len().min(8)], " ", if res == b"ok" { "給過" } else { "要改" }, wake);
         if res != b"ok" {
             // (#305) a 要改 read wrong: what puts it right
@@ -5118,7 +5145,7 @@ impl<'a> Run<'a> {
         let to_tab = self.atab(to).unwrap_or_else(|| to.to_vec());
         let d = self.data();
         let k8 = &k[..k.len().min(8)];
-        if lines(&d).any(|l| matches!(fields(l), (f, true) if f[1] == b"set" && fd(&f, 5) == b"reviewed" && same(f[4]) && cell_same(f[3], &to_tab))) {
+        if passed(&d).iter().any(|(x, t)| same(x) && cell_same(t, &to_tab)) {
             return die("usage", bb!(to, " 已經給過 ", k8, " 了，不用再審（沒有開新的行動）。改過內容就寫新的 sha；要它另外看別的，行動不要用「審」開頭"));
         }
         if let Some(x) = self.task_open().into_iter().find(|x| review_ask(&x.3) && (cell_same(&x.1, &to_tab) || x.1 == to) && sha(&x.3).is_some_and(|y| same(&y))) {
@@ -6741,13 +6768,13 @@ impl<'a> Run<'a> {
             return None;
         }
         let d = self.data();
+        if passed(&d).iter().any(|x| x.0.starts_with(&old[..7])) {
+            return None;
+        }
         let mut acts: Vec<(B, B)> = Vec::new(); // (whose, its words)
         for l in lines(&d) {
             let (f, ok) = fields(l);
             let e = fd(&f, 5);
-            if ok && f[1] == b"set" && e == b"reviewed" && f[4].starts_with(&old[..7]) {
-                return None;
-            }
             if ok && f[1] == b"act" {
                 let x = after_bar(e);
                 acts.push((if x.is_empty() { B::new() } else { x.to_vec() }, f[4].to_vec()));
@@ -7134,7 +7161,11 @@ fn goes_on(a: &[u8]) -> bool {
 }
 /// 「K 要改」「K：要改」: a sha of K right before 要改 (not 「K 要改的都改了」「K 要改嗎」)
 fn explicit_fail(tx: &[u8], k: &[u8]) -> bool {
-    let f = "要改".as_bytes();
+    explicit(tx, k, "要改")
+}
+/// 「K V」: a word of TX that is K's sha (7 letters or more), then V
+fn explicit(tx: &[u8], k: &[u8], v: &str) -> bool {
+    let f = v.as_bytes();
     let mut i = 0;
     while i < tx.len() {
         let s = i;

@@ -133,6 +133,7 @@ pub struct Card {
     fe: bool,
     hs: [B; 3],
     hr: [B; 3],
+    hrs: Vec<[B; 3]>, // (hr: the last of them)
     lo: Vec<B>,
     lv: HashMap<B, Live>,
     gc: B,
@@ -539,6 +540,7 @@ impl Card {
             fe: false,
             hs: Default::default(),
             hr: Default::default(),
+            hrs: Vec::new(),
             lo: Vec::new(),
             lv: HashMap::new(),
             gc: B::new(),
@@ -645,7 +647,16 @@ impl Card {
                 b"private" => self.pv = x == b"1",
                 b"goalcard" => self.gc = x.to_vec(),
                 b"sent" => self.hs = [tk(x, 1), tk(x, 2), tk(x, 5)],
-                b"reviewed" => self.hr = [tk(x, 1), tk(x, 2), tk(x, 5)],
+                b"reviewed" => {
+                    self.hr = [tk(x, 1), tk(x, 2), tk(x, 5)];
+                    self.hrs.push(self.hr.clone());
+                }
+                // (#1203) taken back: the one passed before it, if any
+                b"unreviewed" => {
+                    let k = tk(x, 1);
+                    self.hrs.retain(|h| h[0] != k);
+                    self.hr = self.hrs.last().cloned().unwrap_or_default();
+                }
                 _ if starts(e, b"claude:") || starts(e, b"claude#") => {
                     let w = Want::parse(x);
                     let c = self.cl.entry(e[6..].to_vec()).or_default();

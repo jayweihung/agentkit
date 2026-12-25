@@ -782,6 +782,33 @@ pub fn run(t: &mut Ctx) {
         &[&said.join("\n"), &wo.join("\n"), &card("1")],
     );
 
+    // (#1203, 12/25 #1195) a pass taken back, no action waiting: the card's OK stands no more (the one before it does), who asked is
+    // told; by --fail, or 「K 收回給過」; not by a cell that is no reviewer; then it can be asked for and passed again
+    let shown = |t: &mut Ctx| both(t, "t3", &["task", "show", "1"]).lines().find(|l| l.contains("審查 OK：")).unwrap_or_default().to_string();
+    let (p1, p2) = ("a7b2c3d4".repeat(5), "b7c2d3e4".repeat(5));
+    let ok1 = shown(t);
+    for p in [&p1, &p2] {
+        as_(t, "KIT_TAB", "t3", &["task", "act", "1", &format!("審 {p}"), "--agent", "t6"]);
+        both(t, "t6", &["task", "say", "1", "看過", "--pass", p]);
+    }
+    let ok2 = shown(t);
+    let r0 = both(t, "t4", &["task", "say", "1", "不行", "--fail", &p2]);
+    let ok3 = shown(t);
+    let r1 = both(t, "t6", &["task", "say", "1", "漏看三處", "--fail", &p2]);
+    let ok4 = shown(t);
+    let told = card("1").lines().filter(|l| l.contains("叫醒 t3：review b7c2d3e 紅")).count();
+    let r2 = both(t, "t6", &["task", "say", "1", "a7b2c3d4 收回給過：也漏看"]);
+    let ok5 = shown(t);
+    as_(t, "KIT_TAB", "t3", &["task", "act", "1", &format!("審 {p2}"), "--agent", "t6"]);
+    both(t, "t6", &["task", "say", "1", "看過", "--pass", &p2]);
+    let ok6 = shown(t);
+    t.check(
+        "a pass taken back (--fail, 「K 收回給過」): the card's 審查 OK is the one before it, who asked is told; not by a cell that is no reviewer; passed again: OK again (#1203)",
+        ok2.contains("審查 OK：b7c2d3e") && r0.contains("不在核准清單") && ok3 == ok2 && r1.contains("記下審查：b7c2d3e4 收回給過，改成要改") && ok4.contains("審查 OK：a7b2c3d") && told == 1
+            && r2.contains("記下審查：a7b2c3d4 收回給過，改成要改") && ok5 == ok1 && ok6 == ok2,
+        &[&ok1, &ok2, &r0, &ok3, &r1, &ok4, &told, &r2, &ok5, &ok6],
+    );
+
     // (#1149) an action waits for it and the verdict is said to its cell: the words whole with that action's number, one turn; the wake
     // kept for the cell (it takes them at its --mid), sent when it takes none; said to another cell, or to no one: the wake sent as ever
     for (tab, who) in [("t3", "t3"), ("t4", "t4")] {

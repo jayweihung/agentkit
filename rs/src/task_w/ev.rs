@@ -529,7 +529,7 @@ impl<'a> Run<'a> {
         o.retain(|(t, _)| {
             !v.iter().any(|f| {
                 matches!(fd(f, 1), b"reply" | b"fyi") && fd(f, 5) == t.as_slice() && !me.is_empty() && self.sh.addr_here(fd(f, 3)) == me
-                    && crate::awk::num(fd(f, 0)) >= since && ((!note.is_empty() && super::office_cut(fd(f, 4), 200) == note) || same(fd(f, 4)))
+                    && crate::awk::num(fd(f, 0)) >= since && ((!note.is_empty() && super::office_cut(fd(f, 4), 200) == note.strip_prefix(super::TAKEN_BACK.as_bytes()).unwrap_or(note)) || same(fd(f, 4)))
             })
         });
         Some(o)
@@ -905,6 +905,28 @@ impl<'a> Run<'a> {
             if std::fs::write(&tmp, &e[from..]).is_ok() {
                 let _ = std::fs::rename(&tmp, &ev);
             }
+        }
+        // (#1203) a review that fails what was passed: the pass stands no more, on every card that keeps it (whose list lets this cell
+        // say so); on the others than the one it was said on, told as there
+        if kd == b"review" && rs == b"fail" && !super::as_bash() {
+            let was = (self.tn.clone(), self.tf.clone());
+            let waits: Vec<B> = self.ev_list(&kd, &wkey).into_iter().map(|h| h.id).collect();
+            for (id, d) in self.cards() {
+                if !super::passed(&d).iter().any(|x| x.0 == wkey) {
+                    continue;
+                }
+                self.tn = id.clone();
+                self.tf = self.td.join(format!("{}.tsv", s(&id)));
+                if id != o.card && !self.review_no(&rs, &wkey).is_empty() {
+                    continue;
+                }
+                self.add(b"set", &wkey, b"unreviewed", None, b"")?;
+                if !o.card.is_empty() && id != o.card && !waits.contains(&id) {
+                    self.notice(&bb!("事件：review ", first7(&wkey), " 收回給過（在 #", o.card, " 說的）"), b"")?;
+                    self.event_wake(&note, &kd, &rs, &wkey, first7(&wkey), &event_word(&rs), "now")?;
+                }
+            }
+            (self.tn, self.tf) = was;
         }
         // (#629) the rules waiting for it open their round, whether or not an action waits
         let (ne, no) = if kd == b"on" && !o.sub && env("KIT_RS_AS_BASH").is_empty() { self.every_on(&wkey, &note, json) } else { (0, 0) };
