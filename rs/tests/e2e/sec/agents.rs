@@ -111,6 +111,21 @@ pub fn run(t: &mut Ctx) {
     t.w(&g, "---\nname: gerrit\ndescription: Gerrit helper\nmcp: [nope]\n---\nbody\n");
     let o = t.kit(&["check", &team]);
     t.check("check: an agent's missing MCP is reported", o.has("agents/gerrit.md: 找不到 mcp:nope"), &[&o]);
+    // (#1150) a tool on the MCP's own list and not in tools.only: said; all there, prefix*, or none of the server's: nothing
+    let my = tp.join("mcp/chat.yaml");
+    t.w(&my, "command: true\nenv:\n  CHAT_MCP_ONLY: \"next, answer,partial\"\n  CHAT_READ_ONLY: \"1\"\n");
+    for (only, want) in [
+        ("mcp__chat__next, mcp__chat__answer", "agents/gerrit.md: tools.only 少了 mcp__chat__partial（mcp/chat.yaml 的 CHAT_MCP_ONLY 有開）"),
+        ("mcp__chat__next, mcp__chat__answer, mcp__chat__partial", ""),
+        ("mcp__chat__next, mcp__chat__answer]\n  deny: [mcp__chat__partial", ""),
+        ("mcp__chat__*", ""),
+        ("Read", ""),
+    ] {
+        t.w(&g, format!("---\nname: gerrit\ndescription: Gerrit helper\nmcp: [chat]\ntools:\n  only: [{only}]\n---\nbody\n"));
+        let o = t.kit(&["check", &team]);
+        t.check(&format!("check: tools.only [{only}] against the MCP's own list"), if want.is_empty() { !o.has("tools.only 少了") } else { o.has(want) && !o.has("少了 mcp__chat__next") && !o.has("少了 mcp__chat__answer") && !o.has("少了 mcp__chat__1") }, &[&o]);
+    }
+    let _ = std::fs::remove_file(&my);
     t.w(&g, &g_bak);
     let _ = std::fs::remove_dir_all(tp.join("skills/quote"));
     let o = t.kit(&["check", &team]);

@@ -637,6 +637,33 @@ impl Ck {
                     // (#825, t10v) tools.allow: kit run refuses what allow_bad refuses; said here before it reaches a tab
                     let lines = |k: &[u8]| fv(k).split(|c| *c == b'\n').map(<[u8]>::to_vec).collect::<Vec<_>>();
                     let ms = words(&fv(b"mcp"));
+                    // (#1150) a tool on the MCP's own list (env: …_MCP_ONLY: a,b) and not in tools.only is denied at each call (run.rs
+                    // only_hooks), and a plugin that calls it says nothing: found only when a person asked why. None of the
+                    // server's in tools.only: all run. In tools.deny: left out on purpose
+                    let only = lines(b"tools.only").join(&b',');
+                    let only: Vec<&[u8]> = only.split(|c| *c == b',').map(<[u8]>::trim_ascii).collect();
+                    let deny = lines(b"tools.deny").join(&b',');
+                    let deny: Vec<&[u8]> = deny.split(|c| *c == b',').map(<[u8]>::trim_ascii).collect();
+                    for m in &ms {
+                        let pre = cat(&[b"mcp__", m, b"__"]);
+                        if !only.iter().any(|o| o.starts_with(&pre)) {
+                            continue;
+                        }
+                        let mf = cat(&[d, b"/mcp/", m, b".yaml"]);
+                        let listed = std::fs::read(bp(&mf)).map(|t| yaml(&mf, &t, false).0).unwrap_or_default();
+                        for l in listed.iter().filter(|l| l.starts_with(b"env.")) {
+                            let Some((k, v)) = l.iter().position(|c| *c == b'\t').map(|i| (&l[..i], &l[i + 1..])) else { continue };
+                            if !k.ends_with(b"_MCP_ONLY") {
+                                continue;
+                            }
+                            for t in v.split(|c| *c == b',').map(<[u8]>::trim_ascii).filter(|t| !t.is_empty()) {
+                                let t = cat(&[&pre, t]);
+                                if !only.iter().chain(&deny).any(|o| *o == t || o.strip_suffix(b"*").is_some_and(|p| t.starts_with(p))) {
+                                    self.problem(&cat(&[&rel, ": tools.only 少了 ".as_bytes(), &t, "（mcp/".as_bytes(), m, ".yaml 的 ".as_bytes(), &k[4..], " 有開）：叫了會被擋。要用就加進 tools.only，不用就從那個名單拿掉".as_bytes()]));
+                                }
+                            }
+                        }
+                    }
                     if let Some((t, why)) = crate::run::allow_bad(&lines(b"tools.allow"), &lines(b"tools.deny"), &ms.iter().map(|m| m.as_slice()).collect::<Vec<_>>()) {
                         self.problem(&cat(&[&rel, ": tools.allow 不收 ".as_bytes(), &t, "：".as_bytes(), why.as_bytes()]));
                     } else if let Some((t, why)) = crate::run::allow_unlisted(self, d, &lines(b"tools.allow")) {

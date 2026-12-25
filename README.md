@@ -249,6 +249,8 @@ Python 的做法一樣，只是裝在每個 skill 自己的 venv（`~/.config/ag
     env:
       API_TOKEN: ${API_TOKEN}
 
+只想開 MCP 的其中幾支、名單由那支程式自己認時，用 `env` 裡名字以 `_MCP_ONLY` 結尾的一欄列（逗號分開）。用它的角色有寫 `tools.only` 的，同樣幾支也要列進去（故意不給的列在 `tools.deny`），漏了 `kit check` 會說。
+
 **密碼、token 不放在來源裡**：寫成 `${變數名}`，值放在每台電腦自己的環境變數。`kit check`（所以 `kit push` 也是）看到像密碼或 token 的值直接寫在 mcp 的 yaml 裡就不讓過（只說是哪一欄，不印出值）。
 `${變數名:-預設}` 的預設也算：預設像密碼或 token 也不讓過（貼上時換成 `${變數名}`）。
 
