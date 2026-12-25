@@ -341,7 +341,7 @@ impl<'a> Run<'a> {
             Ok(o) => (o.status.code().unwrap_or(128 + 15), o.stdout, o.stderr),
             Err(_) => (127, B::new(), B::new()),
         };
-        while out.last() == Some(&b'\n') || out.last() == Some(&b'\r') {
+        while !(r == 0 && page_cat(args)) && (out.last() == Some(&b'\n') || out.last() == Some(&b'\r')) {
             out.pop();
         }
         self.tfo = out.clone();

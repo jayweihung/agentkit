@@ -543,6 +543,7 @@ pub fn run(t: &mut Ctx) {
     t.unenv("KIT_TASKS_HERE");
     let s1 = t.kit(&["task", "show", "5"]);
     let s2 = t.kit(&["channel", "reply", "infra", "3", "two words"]);
+    let sd = t.kit2(&["task", "design", "5", "--cat"]);
     t.env("FSRC", "2");
     let s3 = t.kit(&["task", "show", "5"]);
     t.unenv("FSRC");
@@ -560,8 +561,9 @@ pub fn run(t: &mut Ctx) {
             && s3.has("kit-relay: 拒絕：只能跑 kit task show|list|say|act")
             && s4.rc == 1
             && s4.has("office.conf 的 tasks-ssh= 只能是 ssh 的別名：-oProxyCommand=x")
-            && lg.len() == 3
+            && sd.out == "relayed: kit task design 5 --cat\n" // (#1150: a page's last line end as it is)
+            && lg.len() == 4
             && lg[0] == "-o|BatchMode=yes|-o|ConnectTimeout=20|--|kit-home|kit task show 5",
-        &[&s1, &s2, &s3, &s4, &lg.join("\n")],
+        &[&s1, &s2, &s3, &s4, &sd.out, &lg.join("\n")],
     );
 }
