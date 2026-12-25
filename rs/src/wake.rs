@@ -19,7 +19,7 @@ const CLEAR: Duration = Duration::from_secs(5);
 const MOST: usize = 300;
 
 /// an agent file's `wake:` (its front matter lines, yaml.awk's): the words typed into its cell. None: not one of these; Err:
-/// written so that it would not be typed as words (/ a command, ! the shell, # and @ the box's own) or not be seen whole
+/// written so that it would not be typed as words (/ a command, ! the shell, # @ & the box's own) or not be seen whole
 pub(crate) fn said(fm: &[B]) -> Result<Option<B>, &'static str> {
     if fm.iter().any(|l| l.starts_with(b"wake[]\t")) {
         return Err("只能寫一句，不能是清單");
@@ -39,8 +39,8 @@ pub(crate) fn said(fm: &[B]) -> Result<Option<B>, &'static str> {
     if w.contains(crate::sh::unseen) {
         return Err("只收一行，不收控制字元、看不見或會換方向的字");
     }
-    if w.starts_with(['/', '!', '#', '@']) {
-        return Err("第一個字不能是 / ! # @（會變成指令）");
+    if w.starts_with(['/', '!', '#', '@', '&']) {
+        return Err("第一個字不能是 / ! # @ &（會變成指令）");
     }
     Ok(Some(w.as_bytes().to_vec()))
 }
@@ -87,6 +87,10 @@ fn wake(sh: &Sh, t: &[u8], no: &dyn Fn(i32, String) -> i32) -> i32 {
     let closing = || crate::relaunch::fresh(&crate::relaunch::lock(sh, t));
     if closing() {
         return no(NOT_NOW, format!("{} 正在重開，沒叫", s(t)));
+    }
+    // (its box is not on the screen: /clear would be typed at the list)
+    if sh.at_agents_view(t) {
+        return no(NOT_NOW, format!("{} 停在 Claude 的背景工作清單，沒叫", s(t)));
     }
     let st = crate::relaunch::status(sh, t);
     if !matches!(st.as_slice(), b"idle" | b"done") {

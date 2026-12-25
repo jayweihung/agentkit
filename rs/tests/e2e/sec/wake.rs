@@ -77,6 +77,11 @@ pub fn run(t: &mut Ctx) {
     }
     let (o7, l7) = go(t, &["w7"]);
     t.check("wake: one being restarted: exit 5, nothing sent", o7.rc == 5 && l7.is_empty(), &[&o7, &l7]);
+    // w3 at Claude's list of background sessions (the patrol's mark, just now)
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+    t.w(conf.join("relaunch/.view-w3"), now.to_string());
+    let (o8, l8) = go(t, &["w3"]);
+    t.check("wake: one at Claude's list of background sessions: exit 5, nothing sent", o8.rc == 5 && l8.is_empty(), &[&o8, &l8]);
     // a line that would not be typed as words: not woken, and kit check says so
     let lib = d.join("wk/lib");
     t.w(lib.join("kit.yaml"), "name: wk\n");
@@ -86,6 +91,7 @@ pub fn run(t: &mut Ctx) {
         ("wake: \"!ls\"\n", "第一個字不能是"),
         ("wake: \"# 記住\"\n", "第一個字不能是"),
         ("wake: \"@a.md\"\n", "第一個字不能是"),
+        ("wake: \"&領一句\"\n", "第一個字不能是"),
         ("wake: [領一句]\n", "不能是清單"),
         ("wake: 領\u{202e}一句\n", "看不見"),
         (long.as_str(), "最長 300 bytes"),
@@ -109,5 +115,5 @@ pub fn run(t: &mut Ctx) {
     t.check("wake: kit check: a plain line is fine", c.rc == 0, &[&c]);
     let log = t.read(conf.join("wake.tsv"));
     let got: Vec<String> = log.lines().take(8).map(|l| l.split('\t').skip(1).collect::<Vec<_>>().join(" ")).collect();
-    t.check("wake: each call a line in wake.tsv: when, the cell, who, how it went", got == ["w1 - 0", "w2 - 5", "w3 - 5", "w4 - 1", "w5 - 5", "w6 - 5", "w7 - 5", "w1 - 1"] && !log.contains("領一句"), &[&log]);
+    t.check("wake: each call a line in wake.tsv: when, the cell, who, how it went", got == ["w1 - 0", "w2 - 5", "w3 - 5", "w4 - 1", "w5 - 5", "w6 - 5", "w7 - 5", "w3 - 5"] && !log.contains("領一句"), &[&log]);
 }

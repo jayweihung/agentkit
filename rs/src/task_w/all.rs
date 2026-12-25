@@ -277,7 +277,8 @@ fn all(r: &mut Run, args: &[B]) -> R<()> {
             return die("not_found", bb!("沒有還有效的全體通知 #", k, "（kit office all 看現在有哪幾則）"));
         }
         let peer = env("HC_PEER");
-        let by = if boss { r.htab.clone() } else if peer.is_empty() { "桌面".into() } else { bb!("別台：", peer) };
+        // (this machine's window and a phone on it ask the same way: which of the two is not known here)
+        let by = if boss { r.htab.clone() } else if peer.is_empty() { "桌面或手機".into() } else { bb!("別台：", peer) };
         if !write(r.sh, &[b"end", &k, &by]) {
             return die("error", "寫不進 notes/all.tsv，沒有解除".into());
         }
