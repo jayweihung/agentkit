@@ -61,13 +61,16 @@ fn kit(a: &[&str]) -> (bool, String) {
     let (ok, o, e) = kit_raw(a);
     (ok, format!("{}{}", String::from_utf8_lossy(&o), String::from_utf8_lossy(&e)).trim_end().to_string())
 }
-/// (#829) the file NAME hc put beside this cell's terminal TAB: in the core's folder (its socket's), one of the names there
+/// (#829) the file NAME hc put beside this cell's terminal TAB, one of the names in its folder: the core's
+/// state (herdr-core paths.rs), not beside its socket, which Linux keeps in /run/user/<uid>; the session is the socket's name
 fn put_here(tab: &[u8], name: &str) -> Result<B, String> {
-    let sock = std::env::var_os("HC_TERMINAL_SOCKET").map(std::path::PathBuf::from);
-    let (Some(d), true) = (sock.as_ref().and_then(|x| x.parent()), crate::sh::valid_name(tab)) else {
+    let var = |k: &str| std::env::var_os(k).filter(|v| !v.is_empty()).map(std::path::PathBuf::from);
+    let state = var("XDG_STATE_HOME").or_else(|| Some(var("HOME")?.join(".local/state")));
+    let sock = var("HC_TERMINAL_SOCKET");
+    let (Some(d), Some(ses), true) = (state, sock.as_ref().and_then(|x| x.file_stem()), crate::sh::valid_name(tab) && !cfg!(windows)) else {
         return Err("這一格看不到 hc put 寄來的檔（不在 Herdr 裡，或在 Windows）：請對方附在卡上（kit task say N --page <檔>），再帶卡號讀".into());
     };
-    let d = d.join("files").join(String::from_utf8_lossy(tab).as_ref());
+    let d = d.join("herdr-core").join(ses).join("files").join(String::from_utf8_lossy(tab).as_ref());
     let f = std::fs::read_dir(&d).into_iter().flatten().flatten().find(|e| e.file_name() == name && e.file_type().is_ok_and(|t| t.is_file()));
     match f {
         Some(f) if f.metadata().is_ok_and(|m| m.len() > FILE_MAX) => Err(format!("{name} 超過 2 MB，不讀")),

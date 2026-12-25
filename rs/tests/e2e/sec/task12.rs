@@ -402,7 +402,8 @@ pub fn run(t: &mut Ctx) {
     }
     kt(t, "t1", &["task", "new", "沒叫它的卡"]);
     kt(t, "t1", &["task", "say", "13", "附檔", "--page", &pf("清單.md")]);
-    let core = t.dir().join("core829");
+    // (as on Linux: the socket in a folder of its own, the files in the core's state)
+    let core = t.dir().join("state829").join("herdr-core").join("s1");
     t.w(&core.join("files/t5/usb.c"), "int main;\n");
     t.w(&core.join("files/t6/別人的.md"), "不該讀到\n");
     #[cfg(unix)]
@@ -422,8 +423,10 @@ pub fn run(t: &mut Ctx) {
         att(100, "\"task\": 12, \"name\": \"..\""),
     ];
     t.env("KIT_TAB", "t5");
-    t.env("HC_TERMINAL_SOCKET", core.join("default.sock"));
+    t.env("HC_TERMINAL_SOCKET", t.dir().join("run829").join("s1.sock"));
+    t.env("XDG_STATE_HOME", t.dir().join("state829"));
     let o16 = t.kit_in(&q.concat(), &["mcp-task"]).text().to_string();
+    t.unenv("XDG_STATE_HOME");
     t.unenv("HC_TERMINAL_SOCKET");
     t.unenv("KIT_TAB");
     let wj = kto(t, "t1", &["task", "show", "2", "--json"]).text().to_string();
