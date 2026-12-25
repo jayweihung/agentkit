@@ -23,9 +23,10 @@ use std::time::{Duration, Instant};
 const HOUR: i64 = 3600;
 /// (#589) runs at once on a machine
 const AT_ONCE: usize = 2;
-/// a run's lock taken under 5 minutes ago (older: its run gone wrong, taken away)
+/// a run's lock taken under 5 minutes ago (older: its run gone wrong, taken away), its run (LOCK/pid) still there (#492
+/// 12/26: two runs went away, their two locks kept the fifteen after them waiting 8 minutes)
 pub(crate) fn fresh(lk: &std::path::Path) -> bool {
-    lk.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|d| d.as_secs() < 300)
+    std::fs::read(lk.join("pid")).map_or(true, |x| crate::pending::alive(x.trim_ascii())) && lk.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|d| d.as_secs() < 300)
 }
 /// what under it means it must not be closed now: Claude's Bash and Monitor shells (run_in_background left running), and
 /// the long jobs that must not be cut (setup test, install-hold swap, ci-heavy)
@@ -1132,8 +1133,15 @@ fn patrol_one(sh: &Sh) {
         std::os::unix::process::CommandExt::process_group(&mut c, 0);
         #[cfg(windows)]
         std::os::windows::process::CommandExt::creation_flags(&mut c, 0x0800_0000 | 0x0000_0200); // CREATE_NO_WINDOW (why: task_w/patrol.rs detached), CREATE_NEW_PROCESS_GROUP
-        if c.spawn().is_err() {
-            let _ = std::fs::remove_dir_all(&lk);
+        match c.spawn() {
+            Ok(mut ch) => {
+                // (create_new: the run writes its own over it; waited for, a patrol that lives on (keep) leaves no zombie that looks alive)
+                let _ = std::fs::OpenOptions::new().write(true).create_new(true).open(lk.join("pid")).and_then(|mut f| std::io::Write::write_all(&mut f, ch.id().to_string().as_bytes()));
+                std::thread::spawn(move || ch.wait());
+            }
+            Err(_) => {
+                let _ = std::fs::remove_dir_all(&lk);
+            }
         }
     }
 }
@@ -1282,6 +1290,7 @@ pub fn run_main(a: &[B]) -> i32 {
         crate::sh::put(true, "kit: office relaunch-run 只由這台的 kit office patrol 叫\n".as_bytes());
         return 2;
     }
+    let _ = std::fs::write(lk.join("pid"), std::process::id().to_string());
     let t0 = sh.now();
     run(&sh, t);
     let _ = std::fs::remove_dir_all(&lk);

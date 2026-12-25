@@ -264,6 +264,39 @@ fn run_unix(t: &mut Ctx) {
             && exits(&l9, "b1") == 0 && st(t, "b1").contains("同一個角色的另一格正在重開") && exits(&l9, "b2") == 1,
         &[&l8, &l9, &b1_8, &st(t, "b1"), &st(t, "b2")],
     );
+    // (#492) both places taken by runs that went away (their pid gone): not waited for, five minutes or not
+    {
+        let c = sp("exec sleep 120");
+        let p = c.id();
+        more.push(c);
+        t.w(&conf.join("tabs/b3/tab.tsv"), format!("agent\trolev\ntool\tclaude\ndir\t/nonexistent/b3\nsession\t{}\npid\t{p}\n", sid("r1")));
+        t.w(&conf.join(format!("ctx/claude-{p}.json")), format!("{{\"session\": \"{}\", \"cwd\": \"/nonexistent/b3\"}}", sid("r1")));
+        t.w(hs.join("get-b3"), get("idle", p, "claude", "/x"));
+        t.w(hs.join("read-b3"), IDLE);
+        t.w(hs.join("exit-get-b3"), get("idle", p, "zsh", "/x"));
+        t.w(hs.join("exit-read-b3"), format!("Resume this session with:\nclaude --resume {}\njay@hm ~ % \n", sid("r1")));
+        t.w(hs.join("res-get-b3"), get("idle", p + 100000, "claude", "/x"));
+        t.w(&conf.join("relaunch.tsv"), format!("b3\tclaude\trule x\t{p}\n"));
+        let mut gone = std::process::Command::new("true").spawn().unwrap();
+        let dead = gone.id();
+        gone.wait().unwrap();
+        let locks = |t: &mut Ctx, pid: u32| {
+            for x in ["z1", "z2"] {
+                std::fs::create_dir_all(conf.join(format!("relaunch/{x}.lock"))).unwrap();
+                t.w(&conf.join(format!("relaunch/{x}.lock/pid")), pid.to_string());
+            }
+        };
+        locks(t, std::process::id());
+        let (_, la) = patrol(t, 7400);
+        locks(t, dead);
+        let (_, lb) = patrol(t, 7400);
+        t.check(
+            "relaunch: two locks whose runs are gone hold no place; two whose runs are there do (#492)",
+            exits(&la, "b3") == 0 && exits(&lb, "b3") == 1 && st(t, "b3").split('\t').nth(5) == Some("ok"),
+            &[&la, &lb, &st(t, "b3")],
+        );
+        let _ = std::fs::remove_dir_all(conf.join("relaunch/z2.lock"));
+    }
     let _ = std::fs::remove_dir_all(conf.join("relaunch/z1.lock"));
     // (#589) a try left at doing (its run cut off), no lock, the program still there: tried again now, not an hour on
     {
