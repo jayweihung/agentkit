@@ -5961,6 +5961,26 @@ impl<'a> Run<'a> {
         let ns: Vec<&[u8]> = mine.iter().map(|l| l.split(|&c| c == 0x1f).next().unwrap_or_default()).collect();
         self.sh.hc_code(&[b"label", &self.htab, &bb!("task=", ns.join(&b","[..]))]);
     }
+    /// the tabs of this tab's agent that have the card and that hc says are closed (a machine that does not answer: kept)
+    fn closed_takers(&self) -> Vec<B> {
+        let mut on: Vec<B> = Vec::new();
+        if self.hagent.is_empty() || !self.hc_here() {
+            return on;
+        }
+        for l in lines(&self.data()) {
+            let (f, ok) = fields(l);
+            if !ok || f[2] != &self.hagent[..] || f[3].is_empty() || cell_same(f[3], &self.htab) {
+                continue;
+            }
+            match f[1] {
+                b"take" | b"from" if !on.iter().any(|x| x == f[3]) => on.push(f[3].to_vec()),
+                b"off" => on.retain(|x| x != f[3]),
+                _ => {}
+            }
+        }
+        on.retain(|t| self.sh.ended(t));
+        on
+    }
     fn take_cmd(&mut self) -> R<()> {
         if self.np != 1 {
             return usage();
@@ -5981,6 +6001,12 @@ impl<'a> Run<'a> {
         } else {
             // (#1061) as an action it gives itself; not one already on the card, or given work there by someone else
             let far = if self.at_card() { B::new() } else { self.me_far("還沒接")? };
+            // (#492) the same agent's tabs that had it and are closed: off (before the take: takers counts by agent)
+            for t in self.closed_takers() {
+                let ag = self.hagent.clone();
+                self.add(b"off", b"", b"", Some((&ag, &t)), b"")?;
+                self.say(bb!("原本接的 ", t, " 已經關了：一起放下"));
+            }
             self.add(b"take", b"", b"", None, b"")?;
             if !far.is_empty() {
                 self.notice(&bb!("別的頻道的格 ", ht, " 接了這張卡，因為：", self.wy), b"")?;

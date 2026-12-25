@@ -799,7 +799,7 @@ pub fn run(t: &mut Ctx) {
     tab(t, "t20", "dev", "0");
     tab(t, "t21", "qa", "0");
     // hc get: t20 and t21 finished; send: logged, queued (a finished one's too, as the real hc does)
-    fake(t, &fh, &format!("#!/bin/sh\ncase \"$*\" in *--help) echo \"--ttl\"; exit 0;; esac\ncase \"$1 $2\" in \"get t20\"|\"get t21\") echo '{{\"finished_ms\":179}}'; exit 0;; \"get \"*) echo '{{\"finished_ms\":null}}'; exit 0;; esac\nprintf '%s\\n' \"$*\" >> \"{}/log\"\necho '{{\"queued\":true}}'\n", fh.display()));
+    fake(t, &fh, &format!("#!/bin/sh\ncase \"$*\" in *--help) echo \"--ttl\"; exit 0;; esac\ncase \"$1 $2\" in \"get t20\"|\"get t21\") echo '{{\"finished_ms\":179}}'; exit 0;; \"get old/t1\") echo '{{\"error\":{{\"kind\":\"not_found\"}}}}'; exit 1;; \"get away/t1\") echo '{{\"error\":{{\"kind\":\"machine_unknown\"}}}}'; exit 1;; \"get \"*) echo '{{\"finished_ms\":null}}'; exit 0;; esac\nprintf '%s\\n' \"$*\" >> \"{}/log\"\necho '{{\"queued\":true}}'\n", fh.display()));
     sub(t, &x, &c6, &e6.join("w"), false);
     t.path_first(&[&fh]);
     kt(t, "t20", &["task", "new", "換格"]);
@@ -875,6 +875,22 @@ pub fn run(t: &mut Ctx) {
     let o5 = kt(t, "t3", &["task", "say", "1", "給重開中的", "--to", "t40"]);
     let s5 = sends(t);
     t.check("#386: a tab whose tool is starting again, its terminal open, another tab of the same agent: what is sent to it stays its own", to(&s5, "t40", "給重開中的") && !s5.contains(" t41 "), &[&o5, &s5]);
+
+    // (#492) a card its agent took in tabs since closed: one of another machine that hc says is not there
+    kt(t, "t3", &["task", "new", "接手"]);
+    let f2 = c6.join("notes/tasks/2.tsv");
+    let mut c2 = t.read(&f2);
+    for (a, tb) in [("dev", "old/t1"), ("dev", "away/t1"), ("dev", "live/t1"), ("qa", "other/t1")] {
+        c2.push_str(&format!("1796000000\ttake\t{a}\t{tb}\t\t\n"));
+    }
+    t.w(&f2, c2);
+    let o6 = kt(t, "t30", &["task", "take", "2"]);
+    let j6 = kt(t, "t30", &["task", "show", "2", "--json"]);
+    t.check(
+        "#492: kit task take: the same agent's closed tab is off the card (said); a tab still open, one on a machine that does not answer, another agent's: kept",
+        o6.rc == 0 && o6.has("原本接的 old/t1 已經關了：一起放下") && j6.has(r#""tabs": ["away/t1", "live/t1", "other/t1", "t30"]"#),
+        &[&o6, &j6],
+    );
 
     // ---------- #385: the tabs of another machine: an agent's name finds its tab there, and its new one when that tab is gone ----------
     let fl = fh.join("far.json");
