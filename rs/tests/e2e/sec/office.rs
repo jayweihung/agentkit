@@ -1598,11 +1598,11 @@ fn unix(t: &mut Ctx) {
     let o3 = oj(t, At { cwd: &rw, conf: &rc3 }, &["office", "patrol", "--json"]);
     let r1 = rc.join("notes/tasks/1.tsv");
     let l1 = flines(&r1);
-    let tail2 = l1.iter().skip(l1.len().saturating_sub(2)).map(|x| cut(x, &[2, 5, 6])).collect::<Vec<_>>().join("\n");
+    let tail2 = l1.iter().skip(l1.len().saturating_sub(2)).map(|x| cut(x, &[2, 3, 4, 5, 6])).collect::<Vec<_>>().join("\n");
     t.check(
-        "office patrol: the same words 3 times (shas, digits, punctuation, spaces left out; short ones and done cards not): an action 做成機制 for who took it, a notice, said; again: not added twice",
+        "office patrol: the same words 3 times (shas, digits, punctuation, spaces left out; short ones and done cards not): an action 做成機制 for who took it, written by kit (no tab: #492), a notice, said; again: not added twice",
         o1.lines().next() == Some("任務 #1 同一件事做了 3 次：重新 approve PR #12（sha abc1234def）→ 加了行動『做成機制』")
-            && tail2 == "act\t做成機制：重新 approve PR #12（sha abc1234def）\t|dev\nnotice\t巡邏：同一件事做了 3 次：重新 approve PR #12（sha abc1234def） → 加了行動『做成機制』\t"
+            && tail2 == "act\tkit\t\t做成機制：重新 approve PR #12（sha abc1234def）（巡邏加的：這張卡上同樣的話出現 3 次，前面是第一次的原話，可能截短。要做的：改成程式或排程做，下次不用人記得；已經有程式在做、或只是固定用字，就 drop、寫一句為什麼）\t|dev\nnotice\tkit\t\t巡邏：同一件事做了 3 次：重新 approve PR #12（sha abc1234def） → 加了行動『做成機制』\t"
             && jp(o2.text())["repeats"] == jp("[]")
             && jp(o3.text())["repeats"] == jp(r#"[{"id":1,"text":"重新 approve PR #12（sha abc1234def）","count":3}]"#)
             && cnt(&r1, "\t做成機制：") == 1
@@ -1646,7 +1646,7 @@ fn unix(t: &mut Ctx) {
     let acts = flines(&rrc.join("notes/tasks/2.tsv")).iter().filter(|x| x.contains("\tact\t")).map(|x| cut(x, &[5, 6])).collect::<Vec<_>>().join("\n");
     t.check(
         "office patrol (#152 action 74): 3 times in 30 seconds: a resend, no 做成機制; 3 times an hour apart by t56k: 做成機制 for t56k (not the owner dev), cut where a phrase ends",
-        !t.read(&rrc.join("notes/tasks/1.tsv")).contains("做成機制") && acts == "做成機制：setup 588 照新底重出：線上 app-ci 換過了\t|t56k",
+        !t.read(&rrc.join("notes/tasks/1.tsv")).contains("做成機制") && acts == "做成機制：setup 588 照新底重出：線上 app-ci 換過了（巡邏加的：這張卡上同樣的話出現 3 次，前面是第一次的原話，可能截短。要做的：改成程式或排程做，下次不用人記得；已經有程式在做、或只是固定用字，就 drop、寫一句為什麼）\t|t56k",
         &[&r3, &t.read(&rrc.join("notes/tasks/2.tsv"))],
     );
     // (#1046; #1041 got 做成機制 for each) a review of another PR or commit each time is not the same thing done again

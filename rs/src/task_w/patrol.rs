@@ -2827,7 +2827,8 @@ fn timeup(r: &mut Run, out: &[u8]) -> i32 {
     0
 }
 
-/// the same thing done 3 times: an action 做成機制 for who took the card
+/// the same thing done 3 times: an action 做成機制 for who took the card; written by kit, not by the tab whose patrol it was (#492:
+/// that one was asked what it meant, and told when it was done)
 fn repeat(r: &mut Run, rp: &[u8]) -> i32 {
     for l in lines(rp) {
         let f = rd(l, 5);
@@ -2836,7 +2837,9 @@ fn repeat(r: &mut Run, rp: &[u8]) -> i32 {
         }
         let (k, x, ow) = (&f[2], &f[3], &f[4]);
         r.on_card(&f[0]);
-        if r.add(b"act", &bb!("做成機制：", x), &bb!("|", ow), None, b"").is_err() || r.notice(&bb!("巡邏：同一件事做了 ", k, " 次：", x, " → 加了行動『做成機制』"), b"").is_err() {
+        let me = Some((&b"kit"[..], &b""[..]));
+        let tx = bb!("做成機制：", x, "（巡邏加的：這張卡上同樣的話出現 ", k, " 次，前面是第一次的原話，可能截短。要做的：改成程式或排程做，下次不用人記得；已經有程式在做、或只是固定用字，就 drop、寫一句為什麼）");
+        if r.add(b"act", &tx, &bb!("|", ow), me, b"").is_err() || r.add(b"notice", &bb!("巡邏：同一件事做了 ", k, " 次：", x, " → 加了行動『做成機制』"), b"", me, b"").is_err() {
             return 1;
         }
         r.say(bb!("任務 #", f[0], " 同一件事做了 ", k, " 次：", x, "→ 加了行動『做成機制』"));

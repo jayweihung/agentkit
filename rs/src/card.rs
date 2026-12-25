@@ -1911,7 +1911,7 @@ impl Card {
         if p.mine && st.fy == b"none" {
             return o;
         }
-        // repeat: the same words (nz) 3 times, no action 做成機制：<the first, cut> yet
+        // repeat: the same words (nz) 3 times, no action 做成機制：<the first, cut>… yet
         let ow: B = self.ord.iter().find_map(|k| self.on.get(k)).map(|&j| self.l(j)).map(|l| if !l.a.is_empty() { l.a.clone() } else { l.b.clone() }).unwrap_or_default();
         let (mut rc, mut rf, mut ro, mut hv): (HashMap<B, i64>, HashMap<B, usize>, Vec<B>, HashSet<B>) = Default::default();
         // (#152 action 74, not KIT_RS_AS_BASH: the same words again within 30 minutes are a resend, counted once; who wrote them
@@ -1961,7 +1961,7 @@ impl Card {
         }
         for x in &ro {
             let t = if nb { ct_at(&self.l(rf[x]).x) } else { ct(&self.l(rf[x]).x) };
-            if rc[x] >= 3 && !hv.contains(&cat(&["做成機制：".as_bytes(), t])) {
+            if rc[x] >= 3 && !hv.iter().any(|h| h["做成機制：".len()..].starts_with(t)) {
                 let who = rw.get(x).and_then(|v| v.iter().max_by_key(|w| (v.iter().filter(|y| y == w).count(), std::cmp::Reverse(v.iter().position(|y| y == *w))))).cloned();
                 o.push(us(&[id, b"repeat", rc[x].to_string().as_bytes(), t, who.as_ref().unwrap_or(&ow)]));
             }
