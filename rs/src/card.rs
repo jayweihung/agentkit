@@ -1547,6 +1547,19 @@ impl Card {
                 pl(&[u("還沒答的題 "), &l.e, u("："), &l.x]);
             }
         }
+        // (#693) the files kept with it, the newest of a name: the path in the talk is the machine's that has it, no other reads it
+        let mut kept: Vec<(String, &Line)> = Vec::new();
+        for l in self.lines.iter().rev().filter(|l| l.k == b"page" && !l.pf.is_empty()) {
+            let f = crate::sh::s(l.pf.rsplit(|&b| b == b'/').next().unwrap_or(b"")).chars().map(|c| if crate::sh::unseen(c) { '?' } else { c }).collect::<String>();
+            if !f.is_empty() && !kept.iter().any(|k| k.0 == f) {
+                kept.push((f, l));
+            }
+        }
+        if !kept.is_empty() {
+            let v: Vec<String> = kept.iter().take(5).map(|(f, l)| format!("{f}（{}，{}）", crate::sh::s(or(&l.b, u("你"))), ago(now - l.tn()))).collect();
+            let more = if kept.len() > 5 { format!("；還有 {} 個（kit task show {} --json 的 pages）", kept.len() - 5, crate::sh::s(&self.id)) } else { String::new() };
+            pl(&[u("附檔（哪一台都讀得到：kit task design "), &self.id, u(" --cat --page <檔名>）："), v.join("、").as_bytes(), more.as_bytes()]);
+        }
         let [hs, hts, _] = &self.hs;
         let [hr, htr, _] = &self.hr;
         if !hs.is_empty() || !hr.is_empty() || !self.lo.is_empty() {

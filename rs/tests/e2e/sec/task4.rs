@@ -381,6 +381,21 @@ pub fn run(t: &mut Ctx) {
         s1.has("還沒答的題 c152a：要你同意：舊題\n") && s1.has("還沒答的題 c152v：驗收：做好了\n") && !s2.has("還沒答的題 c152a") && s2.has("還沒答的題 c152v：驗收：做好了\n"),
         &[&s1, &s2],
     );
+    // (#693) the files kept with a card, on its text show: the newest of a name, by the name design --page takes
+    let pf = new_id(t, &["附檔列名"]);
+    let s3 = tk(t, &["show", &pf]);
+    for d in ["pa", "pb"] {
+        t.w(gtd.join(d).join("說明.md"), format!("{d}\n"));
+        tk(t, &["say", &pf, "看這份", "--page", &gtd.join(d).join("說明.md").display().to_string()]);
+    }
+    let s4 = tk(t, &["show", &pf]);
+    let c4 = tk(t, &["design", &pf, "--cat", "--page", "說明.md"]);
+    let s4l = s4.text().lines().filter(|l| l.starts_with("附檔（")).collect::<Vec<_>>().join("\n");
+    t.check(
+        "task show: the files kept with the card, a name once, with the command that reads it from any machine; none: no line (#693)",
+        !s3.has("附檔（") && s4l.starts_with(&format!("附檔（哪一台都讀得到：kit task design {pf} --cat --page <檔名>）：說明.md（")) && s4l.matches("說明.md").count() == 1 && c4.has("pb"),
+        &[&s3, &s4, &c4],
+    );
     let pt = new_id(t, &["證據有 tab"]);
     tk(t, &["act", &pt, "做一做"]);
     let p1 = tk(t, &["act", &pt, "1", "done", "--proof", "#1 甲\t乙\u{202e}丙"]);
