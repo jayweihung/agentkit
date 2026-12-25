@@ -641,6 +641,9 @@ impl Ck {
                     // only_hooks), and a plugin that calls it says nothing: found only when a person asked why. None of the
                     // server's in tools.only: all run. In tools.deny: left out on purpose
                     let only = lines(b"tools.only").join(&b',');
+                    if let Some((t, why)) = crate::seen::bad(&lines(b"tools.seen_urls"), &only, &ms.iter().map(|m| m.as_slice()).collect::<Vec<_>>()) {
+                        self.problem(&cat(&[&rel, ": tools.seen_urls 不收 ".as_bytes(), &t, "：".as_bytes(), why.as_bytes()]));
+                    }
                     let only: Vec<&[u8]> = only.split(|c| *c == b',').map(<[u8]>::trim_ascii).collect();
                     let deny = lines(b"tools.deny").join(&b',');
                     let deny: Vec<&[u8]> = deny.split(|c| *c == b',').map(<[u8]>::trim_ascii).collect();

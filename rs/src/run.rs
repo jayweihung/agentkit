@@ -87,6 +87,14 @@ pub(crate) fn src_of_agent(f: &[u8]) -> &[u8] {
 fn allow_die(t: &[u8], why: &str) -> i32 {
     die(&cat(&["tools.allow 不收 ".as_bytes(), t, "：".as_bytes(), why.as_bytes()]))
 }
+/// (#643) tools.seen_urls: refused when it could not hold (seen.rs, bad), or with a tool that asks kit nothing before a call
+fn seen_die(tool: &str, l: &L) -> Option<i32> {
+    if let Some((t, why)) = crate::seen::bad(&l.seen, &l.only, &l.mcp.iter().map(|(n, _)| n.as_slice()).collect::<Vec<_>>()) {
+        return Some(die(&cat(&["tools.seen_urls 不收 ".as_bytes(), &t, "：".as_bytes(), why.as_bytes()])));
+    }
+    let on = tool != "claude" && crate::seen::names(&l.seen).next().is_some();
+    on.then(|| die("tools.seen_urls 只有 Claude 做得到：這個角色用 Claude 開".as_bytes()))
+}
 fn only_die(t: &[u8]) -> i32 {
     die(&cat(&["tools.only 只認 WebFetch(domain:網域) 這一種括號寫法（網域只能有英數字、.、-）：".as_bytes(), t]))
 }
@@ -321,6 +329,7 @@ struct L {
     only: B,
     deny: Vec<B>,
     allow: Vec<B>,
+    seen: Vec<B>, // (#643) tools.seen_urls
     mem: B,
     refuse: Option<B>, // (#1120) this tab: a call that would ask is refused (denyInsteadOfPrompting)
 }
@@ -483,8 +492,9 @@ fn only_env(c: &mut std::process::Command, only: &[u8]) {
 }
 /// (#831) ,"hooks":… for --settings: of each MCP server with a tool in tools.only, only the tools listed there run (Claude asks kit
 /// mcp-only-hook before each call), so a tool the server adds later is denied without a line in tools.deny. A server with none
-/// listed keeps all its tools but tools.deny's, as before. One matcher per server: no | or ^ for the cmd.exe an npm Claude runs in
-fn only_hooks<'a>(only: &[u8], mcp: impl Iterator<Item = &'a [u8]>, lib: &Path) -> B {
+/// listed keeps all its tools but tools.deny's, as before. One matcher per server: no | or ^ for the cmd.exe an npm Claude runs in.
+/// (#643) SEEN, tools.seen_urls: those of the server, each as --seen=TOOL
+fn only_hooks<'a>(only: &[u8], seen: &[B], mcp: impl Iterator<Item = &'a [u8]>, lib: &Path) -> B {
     let only: Vec<&[u8]> = only.split(|c| *c == b',').map(<[u8]>::trim_ascii).collect();
     let mut o: Vec<B> = Vec::new();
     for n in mcp {
@@ -495,7 +505,8 @@ fn only_hooks<'a>(only: &[u8], mcp: impl Iterator<Item = &'a [u8]>, lib: &Path) 
         }
         // (bare words of the hook's command: a name the shell would read otherwise is left out, so that tool is denied)
         let t: Vec<&[u8]> = t.into_iter().filter(|t| t.iter().all(|c| c.is_ascii_alphanumeric() || b"_-.*".contains(c))).collect();
-        let mut cmd = crate::claude::claude_cmd(lib, &cat(&[b"mcp-only-hook ", &t.join(&b' ')]));
+        let s: B = crate::seen::names(seen).filter(|t| t.starts_with(&pre)).flat_map(|t| cat(&[b" --seen=", t])).collect();
+        let mut cmd = crate::claude::claude_cmd(lib, &cat(&[b"mcp-only-hook ", &t.join(&b' '), &s]));
         if !cfg!(windows) {
             cmd.extend_from_slice(b" || exit 2"); // (kit gone: denied; not on Windows, where PowerShell 5 has no ||)
         }
@@ -507,10 +518,12 @@ fn only_hooks<'a>(only: &[u8], mcp: impl Iterator<Item = &'a [u8]>, lib: &Path) 
     cat(&[b",\"hooks\":{\"PreToolUse\":[", &o.join(&b','), b"]}"])
 }
 /// kit mcp-only-hook TOOL… : Claude's PreToolUse on stdin, for a server of only_hooks: denied unless the tool is listed (NAME or
-/// PREFIX*) or is the server's own login; a call it cannot read is denied too
+/// PREFIX*) or is the server's own login; a call it cannot read is denied too. --seen=TOOL (#643): that one also when an address in
+/// it did not come from this conversation's searches (seen.rs)
 pub fn mcp_only_main(listed: &[B]) -> i32 {
     crate::sh::json_out(true);
-    let t = crate::hook::json_unq(&crate::hook::json_at(&chomp(crate::hooks::stdin_all()), &[b"tool_name"]));
+    let hin = chomp(crate::hooks::stdin_all());
+    let t = crate::hook::json_unq(&crate::hook::json_at(&hin, &[b"tool_name"]));
     let login = t.starts_with(b"mcp__") && (t.ends_with(b"__authenticate") || t.ends_with(b"__complete_authentication"));
     if !login && !listed.iter().any(|l| *l == t || l.strip_suffix(b"*").is_some_and(|p| t.starts_with(p))) {
         let n = if t.is_empty() { "（讀不到工具名字）".as_bytes() } else { &t };
@@ -525,6 +538,10 @@ pub fn mcp_only_main(listed: &[B]) -> i32 {
         put(false, &crate::hook::deny(&cat(&["kit：這個角色的 tools.only 沒有 ".as_bytes(), n, "，不能用。真的需要，請管角色檔的人加進 tools.only".as_bytes(), &more])));
         if more.is_empty() {
             crate::miss::not_listed(&t);
+        }
+    } else if listed.iter().any(|l| l.strip_prefix(b"--seen=").is_some_and(|s| s == t)) {
+        if let Some(why) = crate::seen::refuse(&hin) {
+            put(false, &crate::hook::deny(&why));
         }
     }
     0
@@ -624,7 +641,7 @@ fn launch_args(tool: &str, out: &[u8], skdir: &[u8], l: &L, conf: &Path, lib: &P
             // (#585) no grey "next prompt" guess: the patrol reads it as typed words and never relaunches the tab
             let mem = if l.mem.is_empty() { Vec::new() } else { cat(&[b",\"autoMemoryDirectory\":", &crate::claude::json_str(&l.mem)]) };
             // (#601) the login tokens kit keeps: not read by the agent
-            let hk = only_hooks(&l.only, l.mcp.iter().map(|(n, _)| n.as_slice()), lib);
+            let hk = only_hooks(&l.only, &l.seen, l.mcp.iter().map(|(n, _)| n.as_slice()), lib);
             let dp: &[u8] = if l.refuse.is_some() { b"\"denyInsteadOfPrompting\":true," } else { b"" };
             la.extend([b"--settings".to_vec(), cat(&[b"{\"promptSuggestionEnabled\":false", &mem, &hk, b",\"permissions\":{", dp, b"\"deny\":[\"Read(~/.config/agentkit/secret/**)\"]}}"])]);
         }
@@ -1092,9 +1109,14 @@ fn open_temp(k: &crate::Kit, tool: &str, name: &[u8], rest: &[B]) -> i32 {
         l.only = fm_val(&ag.fm, b"tools.only").join(&b',');
         l.deny = fm_val(&ag.fm, b"tools.deny");
         l.allow = fm_val(&ag.fm, b"tools.allow");
+        l.seen = fm_val(&ag.fm, b"tools.seen_urls");
         if let Some(t) = only_bad(&l.only) {
             gone(&tmp);
             return only_die(&t);
+        }
+        if let Some(rc) = seen_die(tool, &l) {
+            gone(&tmp);
+            return rc;
         }
         if let Some((t, why)) = allow_bad(&l.allow, &l.deny, &l.mcp.iter().map(|(n, _)| n.as_slice()).collect::<Vec<_>>()) {
             gone(&tmp);
@@ -1348,8 +1370,12 @@ fn open_tab(k: &crate::Kit, tool: &str, agent: &[u8], id: &[u8], rest: &[B]) -> 
         l.only = fm_val(&fm, b"tools.only").join(&b',');
         l.deny = fm_val(&fm, b"tools.deny");
         l.allow = fm_val(&fm, b"tools.allow");
+        l.seen = fm_val(&fm, b"tools.seen_urls");
         if let Some(t) = only_bad(&l.only) {
             return only_die(&t);
+        }
+        if let Some(rc) = seen_die(tool, &l) {
+            return rc;
         }
         if let Some((t, why)) = allow_bad(&l.allow, &l.deny, &l.mcp.iter().map(|(n, _)| n.as_slice()).collect::<Vec<_>>()) {
             return allow_die(&t, why);

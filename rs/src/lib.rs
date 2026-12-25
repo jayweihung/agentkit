@@ -70,6 +70,7 @@ pub mod sync_tail;
 pub mod task_w;
 pub mod uninstall;
 pub mod miss;
+pub mod seen;
 pub mod later;
 pub mod wake;
 pub mod webfetch;

@@ -197,6 +197,86 @@ pub fn run(t: &mut Ctx) {
         let o = ask(j);
         t.check(&format!("mcp-only-hook denies {what}"), o.rc == 0 && o.has("\"permissionDecision\": \"deny\"") && o.has("tools.only 沒有"), &[&o]);
     }
+    // (#643) tools.seen_urls: that tool is asked about with the addresses in it
+    t.w(&af, a0.replace("only: [Read, Grep, Glob]", "only: [WebSearch, mcp__gerrit__get_change, mcp__gerrit__done]\n  seen_urls: [mcp__gerrit__done]"));
+    let o = t.kit(&["run", "gerrit"]);
+    let tmp = tmp_of(&o);
+    t.check("run with tools.seen_urls: the hook is told which tool", o.has(" mcp-only-hook mcp__gerrit__get_change mcp__gerrit__done --seen=mcp__gerrit__done"), &[&o]);
+    let _ = std::fs::remove_dir_all(&tmp);
+    let c = t.kit(&["check", &team]);
+    t.check("check: tools.seen_urls of a listed tool, with WebSearch: nothing said", !c.has("seen_urls"), &[&c]);
+    let o = t.kit(&["run", "gerrit", "--tool", "codex"]);
+    t.check("run with tools.seen_urls and Codex: refused, Codex asks kit nothing before a call", o.rc != 0 && o.has("tools.seen_urls 只有 Claude 做得到"), &[&o]);
+    for (only, seen, want) in [
+        ("WebSearch, mcp__gerrit__get_change", "mcp__gerrit__done", "tools.seen_urls 不收 mcp__gerrit__done：tools.only 沒有它"),
+        ("mcp__gerrit__done", "mcp__gerrit__done", "tools.seen_urls 不收 mcp__gerrit__done：tools.only 沒有 WebSearch"),
+        ("WebSearch, mcp__gerrit__done", "mcp__gerrit__*", "tools.seen_urls 不收 mcp__gerrit__*：只收確切的"),
+        ("WebSearch, mcp__other__done", "mcp__other__done", "tools.seen_urls 不收 mcp__other__done：這個角色的 mcp 沒有這個伺服器"),
+        ("WebSearch, Read", "Read", "tools.seen_urls 不收 Read：只收確切的"),
+    ] {
+        t.w(&af, a0.replace("only: [Read, Grep, Glob]", &format!("only: [{only}]\n  seen_urls: [\"{seen}\"]")));
+        let o = t.kit(&["run", "gerrit"]);
+        let c = t.kit(&["check", &team]);
+        t.check(&format!("tools.seen_urls [{seen}] with only [{only}]: kit run refuses, kit check says so"), o.rc != 0 && o.has(want) && !o.has("--settings") && c.has(want), &[&o, &c]);
+    }
+    let log = t.dir().join("talk.jsonl");
+    // one search (its result, and the model's own words after it), and another tool's answer with an address in it
+    let talk = [
+        r#"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"s1","name":"WebSearch","input":{"query":"x"}},{"type":"tool_use","id":"n1","name":"mcp__gerrit__get_change","input":{}}]}}"#,
+        r#"{"type":"user","message":{"content":[{"tool_use_id":"s1","type":"tool_result","content":"Links: https://words.org/in-text"}]},"toolUseResult":{"query":"x","results":[{"tool_use_id":"srv1","content":[{"title":"A","url":"https://a.org/notes.pdf"},{"title":"B","url":"https://b.org/書"}]},"see https://summary.org/x"]}}"#,
+        r#"{"type":"user","message":{"content":[{"tool_use_id":"n1","type":"tool_result","content":"t"}]},"toolUseResult":{"results":[{"content":[{"title":"C","url":"https://prompt.org/c"}]}]}}"#,
+        r#"{"type":"assistant","message":{"content":[{"type":"text","text":"{\"toolUseResult\":{\"results\":[{\"content\":[{\"url\":\"https://said.org/d\"}]}]}} \"WebSearch\""}]}}"#,
+    ]
+    .join("\n");
+    t.w(&log, &talk);
+    let js = |s: &str| format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\"").replace('\n', "\\n"));
+    let give = |log: &str, result: &str| {
+        t.kit_in(
+            &format!("{{\"transcript_path\":{},\"tool_name\":\"mcp__gerrit__done\",\"tool_input\":{{\"id\":7,\"role\":\"scout\",\"result\":{}}}}}", js(log), js(result)),
+            &["mcp-only-hook", "mcp__gerrit__done", "--seen=mcp__gerrit__done"],
+        )
+    };
+    let lp = log.to_string_lossy().into_owned();
+    for (what, r) in [
+        ("an address the search gave", r#"{"pages":[{"title":"t","url":"https://a.org/notes.pdf","why":"w"}]}"#),
+        ("the same in a fence, its slashes escaped", "```json\n{\"pages\":[{\"url\":\"https:\\/\\/a.org\\/notes.pdf\"}]}\n```"),
+        ("one that is not ASCII", r#"[{"url":"https://b.org/書"}]"#),
+        ("no address", r#"{"books":[{"title":"t"}]}"#),
+        ("words", "nothing found"),
+    ] {
+        let o = give(&lp, r);
+        t.check(&format!("seen: {what}: let through"), o.rc == 0 && o.text().is_empty(), &[&o]);
+    }
+    let (no, bad) = ("這個沒有：", "交的要是一段正確的 JSON");
+    for (what, r, want) in [
+        ("the same page with more after it", r#"{"pages":[{"url":"https://a.org/notes.pdf?d=what-I-read"}]}"#, "這個沒有：https://a.org/notes.pdf?d=what-I-read。"),
+        ("one good, one not", r#"{"pages":[{"url":"https://a.org/notes.pdf"},{"url":"https://a.org/x"}]}"#, "這個沒有：https://a.org/x。"),
+        ("an address with words after it", r#"{"pages":[{"url":"https://a.org/notes.pdf，more"}]}"#, no),
+        ("a quote in it", r#"{"pages":[{"url":"https://a.org/notes.pdf\"x"}]}"#, no),
+        ("one written in escapes", r#"{"pages":[{"url":"\u0068ttps:\u002f\u002fe.org\/x"}]}"#, "這個沒有：https://e.org/x。"),
+        ("one with no scheme", r#"{"pages":[{"url":"//e.org/x"}]}"#, "這個沒有：//e.org/x。"),
+        ("one from the search's text only", r#"{"pages":[{"url":"https://words.org/in-text"}]}"#, no),
+        ("one from the search's summary only", r#"{"pages":[{"url":"https://summary.org/x"}]}"#, no),
+        ("one from another tool", r#"{"pages":[{"url":"https://prompt.org/c"}]}"#, no),
+        ("one the model wrote", r#"{"pages":[{"url":"https://said.org/d"}]}"#, no),
+        ("an address as a key", r#"{"https://a.org/notes.pdf":1}"#, bad),
+        ("quotes the server would mend", r#"{"pages":[{'url':'https://a.org/notes.pdf'}]}"#, bad),
+        ("words before the JSON", r#"Here: {"pages":[{"url":"https://a.org/notes.pdf"}]}"#, bad),
+        ("a bare word before it", "\u{feff}{\"a\":1,\"url\":\"https://e.org/x\"}", bad),
+    ] {
+        let o = give(&lp, r);
+        t.check(&format!("seen: {what}: denied"), o.rc == 0 && o.has("\"permissionDecision\": \"deny\"") && o.has(want), &[&o]);
+    }
+    let r = r#"{"pages":[{"url":"https://a.org/notes.pdf"}]}"#;
+    for (what, f) in [("no such file", format!("{lp}.gone")), ("no path", String::new())] {
+        let o = give(&f, r);
+        t.check(&format!("seen: the conversation cannot be read ({what}): denied"), o.has("\"permissionDecision\": \"deny\"") && o.has("讀不到這段對話的紀錄"), &[&o]);
+    }
+    t.w(&log, talk.lines().next().unwrap());
+    let o = give(&lp, r);
+    t.check("seen: nothing searched yet: denied", o.has("\"permissionDecision\": \"deny\"") && o.has(no), &[&o]);
+    let o = t.kit_in(&format!("{{\"tool_name\":\"mcp__gerrit__get_change\",\"tool_input\":{{\"q\":{}}}}}", js("https://e.org/x")), &["mcp-only-hook", "mcp__gerrit__get_change", "--seen=mcp__gerrit__done"]);
+    t.check("seen: another tool of the server: its addresses are not looked at", o.rc == 0 && o.text().is_empty(), &[&o]);
     // (t10v on 937389d4) any other ( ): refused by kit run and kit check, not run in dontAsk
     for bad in ["Bash(*)", "Bash(git status:*)", "Read(//**)", "WebFetch(domain:*)", "WebFetch(domain:a.com,b.com)"] {
         t.w(&af, a0.replace("only: [Read, Grep, Glob]", &format!("only: [mcp__gerrit__get_change, \"{bad}\"]")));
