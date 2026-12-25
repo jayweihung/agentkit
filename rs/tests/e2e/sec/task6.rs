@@ -750,24 +750,35 @@ pub fn run(t: &mut Ctx) {
         &[&f1, &f2, &card("4")],
     );
 
-    // (#1149) t5's card, t3 asked t6 for both, no action waits: the pass said to no one wakes t3, not t5; the one said to t3 no one more
+    // (#1149) t5's card, t3 asked t6 for each, no action waits: a verdict said to no one wakes t3, not t5; one said to t3: no one more.
+    // Not told by another cell's words on it, nor by t6's before its verdict; an action on K given to neither (t4: once passed) asks for none
     fresh(t, &rv);
     t.w(&list, "m1/t6 reviewer herdr\n");
     t.w(&rv.join("conf/office.conf"), &format!("machine=m1\nreviewer=t6\napprovers={}\nchannel.herdr.agents=t5\n", list.display()));
     as_(t, "KIT_TAB", "t5", &["task", "new", "單 1", "--channel", "herdr"]);
-    let (ka, kb) = ("a1b2c3d4".repeat(5), "b1c2d3e4".repeat(5));
     let mut said = vec![];
-    for (k, a) in [(&ka, &[][..]), (&kb, &["--to", "t3"])] {
-        as_(t, "KIT_TAB", "t3", &["task", "act", "1", &format!("審 {k}"), "--agent", "t6"]);
-        let w = format!("{} 給過", &k[..8]);
-        let mut v = vec!["task", "say", "1", &w, "--pass", k];
-        v.extend_from_slice(a);
+    for (k, before, res, to) in [
+        ("a1b2c3d4", None, "--pass", false),
+        ("b1c2d3e4", None, "--pass", true),
+        ("c1d2e3f4", Some(("t4", "say", "資安沒問題", "t3")), "--fail", false),
+        ("d1e2f3a4", Some(("t6", "say", "開始看", "t3")), "--fail", false),
+        ("e1f2a3b4", Some(("t5", "act", "審過後裝上", "t4")), "--fail", false),
+        ("f1a2b3c4", None, "--fail", true),
+    ] {
+        let full = k.repeat(5);
+        as_(t, "KIT_TAB", "t3", &["task", "act", "1", &format!("審 {full}"), "--agent", "t6"]);
+        if let Some((by, how, w, x)) = before {
+            as_(t, "KIT_TAB", by, &["task", how, "1", &format!("{k} {w}"), if how == "say" { "--to" } else { "--agent" }, x]);
+        }
+        let w = format!("{k} {}", if res == "--pass" { "給過" } else { "有兩處漏叫" });
+        let mut v = vec!["task", "say", "1", &w, res, &full];
+        v.extend_from_slice(if to { &["--to", "t3"] } else { &[] });
         said.push(both(t, "t6", &v));
     }
-    let wo: Vec<String> = card("1").lines().filter_map(|l| l.split('\t').nth(4)).filter(|x| x.starts_with("叫醒 ")).map(|x| x.to_string()).collect();
+    let wo: Vec<String> = card("1").lines().filter_map(|l| l.split('\t').nth(4)).filter(|x| x.starts_with("叫醒 ") && x.contains("：review ")).map(|x| x.to_string()).collect();
     t.check(
-        "a review no action waits for: the cell that asked is woken, not the one whose card it is; told in the reviewer's words already: no one (#1149)",
-        rec("1") == 2 && wo == ["叫醒 t3：review a1b2c3d 綠 沒有行動在等"],
+        "a review no action waits for: the cell that asked is woken, not the one whose card it is; told the verdict by the reviewer already: no one (#1149)",
+        rec("1") == 2 && wo == ["a1b2c3d 綠", "c1d2e3f 紅", "d1e2f3a 紅", "e1f2a3b 紅"].map(|x| format!("叫醒 t3：review {x} 沒有行動在等")),
         &[&said.join("\n"), &wo.join("\n"), &card("1")],
     );
 
