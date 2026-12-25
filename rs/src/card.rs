@@ -529,6 +529,9 @@ fn ekey(s: &[u8]) -> B {
 /// cell_lines' one: (whom, kind, since, eta, words)
 pub type CellLine = ((B, B), &'static str, f64, f64, B);
 
+/// kit status --json's acts of one card, at most (more when more are not done)
+const ACTS_LISTED: usize = 50;
+
 impl Card {
     pub fn new(id: &[u8]) -> Card {
         Card {
@@ -2431,7 +2434,8 @@ impl Card {
         }
         if c.max != 0 {
             c.cnt.set(c.cnt.get() + 1);
-            if c.cnt.get() > c.max {
+            // (#693) one that is the user's is always there: the older ones past the newest 30 were missing from what waits for them
+            if c.cnt.get() > c.max && fy == b"none" {
                 return None;
             }
         }
@@ -2579,10 +2583,22 @@ impl Card {
         s(&mut o, ", \"asks\": [");
         o.extend_from_slice(&ak);
         s(&mut o, "], \"acts\": [");
+        // (#693) kit status's list: a card's acts not done, then its latest done ones up to ACTS_LISTED in all (the screens
+        // read the first 50: a card of 280 showed its oldest, all done, none of what is left)
+        let mut more = 0;
         if !hide {
             let mut first = true;
+            let done = (1..=nc).filter(|&j| dn(j as i64)).count();
+            if c.max != 0 {
+                more = done.saturating_sub(ACTS_LISTED.saturating_sub(nc - done));
+            }
+            let mut left_out = more;
             for j in 1..=nc {
                 if c.every && dn(j as i64) {
+                    continue;
+                }
+                if left_out > 0 && dn(j as i64) {
+                    left_out -= 1;
                     continue;
                 }
                 let li = self.l(self.ci[j - 1]);
@@ -2679,7 +2695,11 @@ impl Card {
                 s(&mut o, "}}");
             }
         }
-        s(&mut o, "], \"meets\": [");
+        s(&mut o, "]");
+        if more > 0 {
+            s(&mut o, &format!(", \"acts_more\": {more}"));
+        }
+        s(&mut o, ", \"meets\": [");
         if !hide {
             for j in 1..=nm {
                 let mm = self.l(self.mi[j - 1]);

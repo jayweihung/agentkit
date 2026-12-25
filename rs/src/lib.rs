@@ -187,7 +187,7 @@ impl Kit {
         o
     }
 
-    /// kit status --json's tasks: the newest 30 not done, a private one's words hidden (--lite: a done action short); a line each.
+    /// kit status --json's tasks: the newest 30 not done and every one for the user, a private one's words hidden (--lite: a done action short); a line each.
     pub fn task_status(&self, lite: bool) -> B {
         self.task_status_each(lite, |_, _| ())
     }

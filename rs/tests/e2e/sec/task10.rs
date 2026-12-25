@@ -109,7 +109,29 @@ pub fn run(t: &mut Ctx) {
     for l in rd(&fc.join("notes/tasks/11.tsv")).lines().filter(|l| l.contains("\tdone\t")) {
         b.s(&cut(l, &[2, 5, 6]));
     }
+    // (#693) status --json gives the newest 30, and every older one that is the user's
+    for f in 101..=131 {
+        std::fs::write(fc.join(format!("notes/tasks/{f}.tsv")), format!("{n}\tnew\t\tt1\t內部 {f}\t\n")).unwrap();
+    }
+    // (#693) and 131 with 60 acts, all done but 2 and 30: those two and the latest 48 done, how many more were done
+    let a60: String = (1..=60).map(|_| format!("{n}\tact\t\tt1\t一步\t|\n")).chain((1..=60).filter(|k| ![2, 30].contains(k)).map(|k| format!("{n}\tactdone\t\tt1\t一步\t{k}\t#1 過\n"))).collect();
+    app(131, a60);
+    let j = jp(&t.kit_out(&["status", "--json", "--lite"]));
+    let c131 = j.at("tasks").arr().iter().find(|c| c.at("id").n() as i64 == 131).unwrap();
+    let k131: Vec<i64> = c131.at("acts").arr().iter().map(|a| a.at("k").n() as i64).collect();
+    let more = (c131.at("acts_more").n() as i64, jp(&t.kit_out(&["task", "show", "131", "--json"])).at("acts").arr().len());
+    let st30: Vec<i64> = j.at("tasks").arr().iter().map(|c| c.at("id").n() as i64).collect();
     back(t, &x);
+    t.check(
+        "status --json: 30 not done (the urgent #8, then the newest), then the older ones for the user (asked, to accept, opened), no other (#693)",
+        st30.len() == 36 && st30[..2] == [8, 131] && st30[29] == 103 && st30[30..] == [15, 6, 5, 4, 3, 2],
+        &[&format!("{st30:?}")],
+    );
+    t.check(
+        "status --json: a card of 60 acts gives 50, none of the not done left out, acts_more the rest; task show all 60 (#693)",
+        k131.len() == 50 && k131[..3] == [2, 12, 13] && k131.contains(&30) && k131[49] == 60 && more == (10, 60),
+        &[&format!("{k131:?} {more:?}")],
+    );
     let fy1 = b.get();
     let l1 = fy1.lines().next().unwrap_or("");
     t.check(
