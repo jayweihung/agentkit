@@ -18,7 +18,7 @@ struct Pic {
     len: usize,
     mime: String,
     size: (u32, u32),
-    name: String,
+    name: Option<String>,
 }
 
 fn letter(c: u8) -> bool {
@@ -64,6 +64,20 @@ fn size(b: &[u8]) -> Option<(u32, u32)> {
 fn pic_size(data: &[u8]) -> Option<(u32, u32)> {
     size(&crate::task_w::meet::unb64(&data[..data.len().min(128 << 10) / 4 * 4])?)
 }
+/// the file the picture at AT (in the line of X from LINE) was read from; none: not from Read, or not sure
+fn read_of(x: &[u8], line: usize, at: usize) -> Option<String> {
+    const ID: &[u8] = b"\"tool_use_id\":\"";
+    let rfind = |x: &[u8], t: &[u8]| x.windows(t.len()).rposition(|w| w == t);
+    // several read at once are one line, each picture in its own answer: the last id before this one, that answer not closed yet
+    let l = &x[line..at];
+    let (i, id) = after(&l[rfind(l, ID)?..], ID)?;
+    if id.is_empty() || index_of(&l[rfind(l, ID)? + i + id.len()..], b"]}").is_some() {
+        return None;
+    }
+    let near = &x[line.saturating_sub(8 << 20)..line];
+    let call = [b"\"id\":\"", id, b"\",\"name\":\"Read\",\"input\":{\"file_path\":\""].concat();
+    after(&near[rfind(near, &call)?..], &call).map(|y| s(y.1))
+}
 /// the pictures in X, the part of the record that starts at FROM: the newest first, one shown again only once
 fn find(x: &[u8], from: u64) -> Vec<Pic> {
     let mut v: Vec<(usize, &[u8], &[u8], usize)> = vec![];
@@ -93,11 +107,8 @@ fn find(x: &[u8], from: u64) -> Vec<Pic> {
         }
         had.push(data);
         let Some(size) = pic_size(data) else { continue };
-        // the file Read opened: its call is a little above, by the id its answer carries
-        let id = after(&x[line..at], b"\"tool_use_id\":\"").map(|y| y.1).filter(|y| !y.is_empty());
-        let near = &x[line.saturating_sub(1 << 20)..line];
-        let name = id.and_then(|id| after(&near[index_of(near, &[b"\"id\":\"", id, b"\""].concat())?..], b"\"file_path\":\"")).map(|y| s(y.1)).unwrap_or_default();
-        out.push(Pic { at: from + at as u64, len: data.len(), mime: s(mime), size, name: name.rsplit(['/', '\\']).next().unwrap_or("").into() });
+        let name = read_of(x, line, at).map(|f| f.rsplit(['/', '\\']).next().unwrap_or("").to_string()).filter(|f| !f.is_empty());
+        out.push(Pic { at: from + at as u64, len: data.len(), mime: s(mime), size, name });
         if out.len() == MOST {
             break;
         }
@@ -181,9 +192,9 @@ pub fn tab_main(a: &[B]) -> i32 {
         let (w, h) = p.size;
         o += &if json {
             let q = |x: &str| s(&crate::claude::json_str(x.as_bytes()));
-            format!("{}{{\"id\": \"{}.{}\", \"width\": {w}, \"height\": {h}, \"bytes\": {}, \"type\": {}, \"name\": {}}}", if o.is_empty() { "" } else { ", " }, p.at, p.len, p.len / 4 * 3, q(&p.mime), q(&p.name))
+            format!("{}{{\"id\": \"{}.{}\", \"width\": {w}, \"height\": {h}, \"bytes\": {}, \"type\": {}, \"name\": {}}}", if o.is_empty() { "" } else { ", " }, p.at, p.len, p.len / 4 * 3, q(&p.mime), p.name.as_deref().map_or("null".into(), q))
         } else {
-            format!("{}.{}\t{w}×{h}\t{} KB\t{}\n", p.at, p.len, p.len / 4 * 3 / 1024, p.name)
+            format!("{}.{}\t{w}×{h}\t{} KB\t{}\n", p.at, p.len, p.len / 4 * 3 / 1024, p.name.as_deref().unwrap_or(""))
         };
     }
     put(false, if json { format!("{{\"pics\": [{o}]}}\n") } else { o }.as_bytes());
@@ -222,8 +233,8 @@ mod tests {
         ]
         .join("\n");
         let v = find(log.as_bytes(), 0);
-        let show: Vec<_> = v.iter().map(|p| (p.size, p.name.as_str(), p.mime.as_str())).collect();
-        assert_eq!(show, [((320, 240), "", "image/gif"), ((1400, 901), "one.png", "image/png")]);
+        let show: Vec<_> = v.iter().map(|p| (p.size, p.name.as_deref(), p.mime.as_str())).collect();
+        assert_eq!(show, [((320, 240), None, "image/gif"), ((1400, 901), Some("one.png"), "image/png")]);
 
         let f = std::env::temp_dir().join(format!("kit-pics-{}", std::process::id()));
         std::fs::write(&f, &log).unwrap();
@@ -237,5 +248,17 @@ mod tests {
         assert_eq!(not_pics, [None, None]);
         assert_eq!(whole.as_deref(), Some(gif));
         assert_eq!(none, [const { None }; 7]);
+    }
+
+    #[test]
+    fn each_picture_has_its_own_files_name() {
+        let (png, gif, gif2, gif3) = ("iVBORw0KGgoAAAANSUhEUgAABXgAAAOF", "R0lGODlhQAHwAAAA", "R0lGODlhQAHwAAAB", "R0lGODlhQAHwAAAC");
+        let pic = |d: &str| format!(r#"{{"type":"image","source":{{"type":"base64","data":"{d}","media_type":"image/png"}}}}"#);
+        let got = |id: &str, d: &str| format!(r#"{{"tool_use_id":"{id}","type":"tool_result","content":[{}]}}"#, pic(d));
+        // two read at once, a picture another tool made, one pasted: all in one line
+        let calls = r#"{"content":[{"type":"tool_use","id":"a1","name":"Read","input":{"file_path":"/x/one.png"}},{"type":"tool_use","id":"b2","name":"mcp__x__shot","input":{}},{"type":"tool_use","id":"c3","name":"Read","input":{"file_path":"C:\\\\x\\\\three.png"}}]}"#;
+        let log = format!("{calls}\n{{\"content\":[{},{},{},{}]}}\n", got("a1", png), got("b2", gif), got("c3", gif2), pic(gif3));
+        let names: Vec<_> = find(log.as_bytes(), 0).into_iter().map(|p| p.name).collect();
+        assert_eq!(names, [None, Some("three.png".into()), None, Some("one.png".into())]);
     }
 }

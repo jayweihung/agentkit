@@ -41,7 +41,7 @@ pub fn run(t: &mut Ctx) {
     t.unenv("CLAUDE_CONFIG_DIR");
     t.check(
         "a far kit tab pics: the pictures listed, one given whole, nothing else of the record",
-        g1.text() == r#"{"pics": [{"id": "73.16", "width": 320, "height": 240, "bytes": 12, "type": "image/gif", "name": ""}]}"# && g2.text() == "R0lGODlhQAHwAAAA" && g3.rc == 1,
+        g1.text() == r#"{"pics": [{"id": "73.16", "width": 320, "height": 240, "bytes": 12, "type": "image/gif", "name": null}]}"# && g2.text() == "R0lGODlhQAHwAAAA" && g3.rc == 1,
         &[&g1, &g2, &g3],
     );
     let s1 = t.kit(&["status", "--json", "--since-hash", ""]);
