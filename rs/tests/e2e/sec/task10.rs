@@ -456,6 +456,13 @@ kit: 任務 #1 沒有這張截圖：1-say-x.png";
     let f1 = t.kit(&["task", "say", "1", "遠端稿", "--page", &ps(&fp)]);
     let fz = t.kit_out(&["task", "design", "1"]);
     let fc = t.kit_out(&["task", "design", "1", "--cat"]);
+    // (#829) a page read from there keeps its own end: no new line, or two
+    let ends = ["沒換行", "兩個換行\n\n"].map(|w| {
+        let f = ss.join("farpg/尾.md");
+        t.w(&f, w);
+        t.kit(&["task", "say", "1", "尾", "--page", &ps(&f)]);
+        t.kit2(&["task", "design", "1", "--cat", "--page", "尾.md"]).out == w
+    });
     t.unenv("HC_TERMINAL_ID");
     t.unenv("FARK");
     back(t, &x);
@@ -465,14 +472,15 @@ kit: 任務 #1 沒有這張截圖：1-say-x.png";
     let fj = jp(&t.kit_out(&["task", "show", "1", "--json"]));
     t.env("AGENTKIT_CONFIG", &x.conf);
     t.check(
-        "#371 far cards: --page's bytes go on hc exec -i (KIT_SHOT_IN=1), kept on the cards' machine; its line keeps <machine>:<path>; kit task design there",
+        "#371 far cards: --page's bytes go on hc exec -i (KIT_SHOT_IN=1), kept on the cards' machine; its line keeps <machine>:<path>; kit task design there, a page's last line end as it is (#829)",
         f1.rc == 0
+            && ends == [true, true]
             && t.read(&fk) == "<title>遠端稿</title>\n"
             && lg.lines().any(|l| l.starts_with("exec --on store --timeout 60 -i --env KIT_TASKS_HERE=1 --env KIT_SHOT_IN=1 ") && l.contains(" -- kit task say 1 遠端稿 --page far1:"))
             && fz.text() == format!("設計稿：遠端稿\n{}", ps(&fk))
             && fc.text() == "<title>遠端稿</title>"
             && fj.at("pages").arr().iter().any(|p| p.at("machine").is_s("far1") && p.at("path").is_s(&ps(&fp))),
-        &[&f1, &fz, &fc, &lg],
+        &[&f1, &fz, &fc, &format!("{ends:?}"), &lg],
     );
 
     // #261 --wait ci:<sha> on a rerun, ci:<sha>@next

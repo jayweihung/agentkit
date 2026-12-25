@@ -182,7 +182,7 @@ impl<'a> Run<'a> {
 
     /// task_far ARGS : kit ARGS on office.conf's tasks= machine (TASK_ON first) as this tab (KIT_TAB <machine=>/<tab>, KIT_AGENT,
     /// KIT_TAB_TASK its tab.tsv's task; KIT_REPO this folder's git repo; KIT_TASKS_HERE: not forwarded again; TFI: fed to it,
-    /// KIT_SHOT_IN=1): what it printed (its new lines at the end gone), what it said on stderr passed on. Its own error: its output,
+    /// KIT_SHOT_IN=1): what it printed (its new lines at the end gone, but a page's: page_cat), what it said on stderr passed on. Its own error: its output,
     /// exit 1; hc could not run it there: unreachable (nothing written, here either)
     pub(super) fn task_far(&mut self, args: &[B], tfi: Option<&std::path::Path>) -> R<B> {
         use crate::os::OsStrExt;
@@ -281,7 +281,7 @@ impl<'a> Run<'a> {
             }
             return die("cut", bb!("任務卡在 ", m, "，那台印的超過 8 MB，hc 只留前面：不完整，不拿來用"));
         }
-        while out.last() == Some(&b'\n') || (cfg!(windows) && out.last() == Some(&b'\r')) {
+        while !(r == 0 && page_cat(args)) && (out.last() == Some(&b'\n') || (cfg!(windows) && out.last() == Some(&b'\r'))) {
             out.pop();
         }
         self.tfo = out.clone();
@@ -457,7 +457,7 @@ impl<'a> Run<'a> {
         }
         let out = r?;
         if !out.is_empty() {
-            put(false, &bb!(out, "\n"));
+            put(false, &if page_cat(&a) { out } else { bb!(out, "\n") });
         }
         if (su == b"take" || su == b"done") && !self.htab.is_empty() && !self.p1.is_empty() {
             let k = n(n10(&self.p1));
@@ -470,6 +470,11 @@ impl<'a> Run<'a> {
         }
         Ok(())
     }
+}
+
+/// (#829) kit task design --cat: a file's own bytes, its last line's end as it is (kit mcp-task file says the whole one's sha256)
+fn page_cat(args: &[B]) -> bool {
+    args.len() > 1 && args[0] == b"task" && args[1] == b"design" && args[2..].iter().any(|a| a == b"--cat")
 }
 
 /// task_repo : this folder's git repo's name, as a channel name (none: empty)
