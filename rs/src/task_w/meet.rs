@@ -137,6 +137,21 @@ impl<'a> Run<'a> {
         }
         let p1 = self.p1.clone();
         self.task_n(&p1)?;
+        if !self.part.is_empty() {
+            // (#829) --page NAME: that one of the card's pages, only the copy kept with the card: a page line's path is any file's
+            let (n, f) = (self.part.clone(), self.td.join(format!("{}.pages", s(&self.tn))).join(p(&self.part)));
+            let on = lines(&self.data()).any(|l| {
+                let (x, ok) = fields(l);
+                ok && x[1] == b"page" && last_part(fd(&x, 6)) == n.as_slice()
+            });
+            return match std::fs::read(&f) {
+                Ok(b) if on && f.symlink_metadata().is_ok_and(|m| m.is_file()) => {
+                    put(false, if sm == b"cat" { b } else { bb!(pb(&f), "\n") }.as_slice());
+                    Ok(())
+                }
+                _ => die("not_found", bb!("任務 #", self.tn, " 沒有存著叫「", n, "」的附檔（超過 2 MB、不是文件或圖的只記路徑）；只給了路徑、沒附上的，請那格附：kit task say ", self.tn, " \"…\" --page <檔>")),
+            };
+        }
         let Some(d) = crate::card::Card::from_bytes(&self.tn, &self.data()).design() else {
             return die("not_found", bb!("任務 #", self.tn, " 還沒有設計稿（附一份：kit task say ", self.tn, " \"設計稿\" --page <檔>）"));
         };

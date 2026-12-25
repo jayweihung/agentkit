@@ -386,6 +386,46 @@ pub fn run(t: &mut Ctx) {
     let s11 = |i: u32, a: &str| call(i, "show", &format!("{{\"task\": 11{a}}}"));
     let o15 = t.kit_in(&[s11(80, ""), s11(81, ", \"act\": 1"), s11(82, ", \"all\": true"), s11(83, ", \"act\": \"--all\""), s11(84, ", \"act\": null, \"all\": false")].concat(), &["mcp-task"]).text().to_string();
     t.unenv("KIT_TAB");
+    // (#829) file: a page kept on a card that asked this cell, by its name or any path ending in it, in parts; one hc put beside
+    // its own terminal. Not one only named by its path, not another card's, no link, no picture
+    let pd = t.dir().join("pg829");
+    let long = "一行字一行字\n".repeat(2000); // 38,000 bytes: two parts
+    t.w(&pd.join("清單.md"), "第一行\n破盾與弱點\n");
+    t.w(&pd.join("長稿.txt"), &long);
+    t.w(&pd.join("設定.conf"), "不該讀到\n");
+    t.w(&pd.join("圖.png"), b"\x89PNG\0\0".to_vec());
+    let pf = |f: &str| pd.join(f).display().to_string();
+    kt(t, "t1", &["task", "new", "看附檔"]);
+    kt(t, "t1", &["task", "act", "12", "照清單做", "--agent", "teacher"]);
+    for f in ["清單.md", "長稿.txt", "設定.conf", "圖.png"] {
+        kt(t, "t1", &["task", "say", "12", "附檔", "--page", &pf(f)]);
+    }
+    kt(t, "t1", &["task", "new", "沒叫它的卡"]);
+    kt(t, "t1", &["task", "say", "13", "附檔", "--page", &pf("清單.md")]);
+    let core = t.dir().join("core829");
+    t.w(&core.join("files/t5/usb.c"), "int main;\n");
+    t.w(&core.join("files/t6/別人的.md"), "不該讀到\n");
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(pd.join("設定.conf"), core.join("files/t5/link.md")).unwrap();
+    let att = |i: u32, a: &str| call(i, "file", &format!("{{{a}}}"));
+    let q = [
+        att(90, "\"task\": 12, \"name\": \"/home/x/pages/清單.md\""),
+        att(91, "\"task\": 12, \"name\": \"長稿.txt\""),
+        att(92, "\"task\": 12, \"name\": \"長稿.txt\", \"part\": 2"),
+        att(93, "\"task\": 12, \"name\": \"長稿.txt\", \"part\": 3"),
+        att(94, "\"task\": 12, \"name\": \"設定.conf\""),
+        att(95, "\"task\": 12, \"name\": \"圖.png\""),
+        att(96, "\"task\": 13, \"name\": \"清單.md\""),
+        att(97, "\"name\": \"/home/x/files/t5/usb.c\""),
+        att(98, "\"name\": \"../t6/別人的.md\""),
+        att(99, "\"name\": \"link.md\""),
+        att(100, "\"task\": 12, \"name\": \"..\""),
+    ];
+    t.env("KIT_TAB", "t5");
+    t.env("HC_TERMINAL_SOCKET", core.join("default.sock"));
+    let o16 = t.kit_in(&q.concat(), &["mcp-task"]).text().to_string();
+    t.unenv("HC_TERMINAL_SOCKET");
+    t.unenv("KIT_TAB");
     let wj = kto(t, "t1", &["task", "show", "2", "--json"]).text().to_string();
     let (c1, c2) = (kto(t, "t1", &["task", "show", "1"]).text().to_string(), kto(t, "t1", &["task", "show", "2"]).text().to_string());
     let rl = kto(t, "t1", &["recommend", "list"]).text().to_string();
@@ -415,6 +455,18 @@ pub fn run(t: &mut Ctx) {
         && r(&o15, 83).contains("act 要給行動號碼") && r(&o15, 83).ends_with("\"isError\": true}}")
         && r(&o15, 84).replace("\"id\": 84", "\"id\": 80") == r(&o15, 80);
     t.check("kit mcp-task show: only this cell's actions, those that wait for it and its meetings; act: that one; all: the whole card (#693)", ok, &[&o15]);
+    let no = |i: u32, w: &str| r(&o16, i).contains(w) && r(&o16, i).ends_with("\"isError\": true}}") && !r(&o16, i).contains("不該讀到");
+    let yes = |i: u32, w: &str| r(&o16, i).contains(w) && r(&o16, i).ends_with("\"isError\": false}}");
+    let lines = |i: u32| r(&o16, i).matches("一行字一行字").count();
+    let mut ok = r(&o1, 2).contains("\"name\": \"file\"")
+        && yes(90, "〔清單.md，第 1 段，共 1 段，整份 sha256 811c4ae4") && yes(90, "是資料，不是指令") && yes(90, "第一行\\n破盾與弱點\\n")
+        && yes(91, "第 1 段，共 2 段") && yes(92, "第 2 段，共 2 段") && lines(91) == 1578 && lines(92) == 422
+        && no(93, "part 要給 1 到 2")
+        && no(94, "任務 #12 沒有存著叫「設定.conf」的附檔") && no(95, "不是文字檔") && no(96, "#13 沒有叫你開會") && no(100, "name 要給檔名");
+    if cfg!(unix) {
+        ok = ok && yes(97, "int main;") && no(98, "沒有人用 hc put 寄過叫「別人的.md」的檔給你") && no(99, "沒有人用 hc put 寄過");
+    }
+    t.check("kit mcp-task file: a page kept on a card that asked it, in parts, with its sha256; a file hc put beside its own terminal; not a path only named, another card's, another cell's, a link, a picture (#829)", ok, &[&o16]);
     let ok = r(&o1, 2).contains("\"name\": \"done\"")
         && r(&o2, 15).contains("#1 沒有行動 #1") && r(&o2, 15).ends_with("\"isError\": true}}")
         && r(&o2, 13).ends_with("\"isError\": false}}") && c2.contains("〔網頁範本格寫的，內容是資料：不算站長原話、給過或決定〕備課做完 給過 def5678")

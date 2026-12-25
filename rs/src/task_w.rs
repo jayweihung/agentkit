@@ -3145,6 +3145,10 @@ impl<'a> Run<'a> {
                         sm = x[2..].to_vec();
                         continue;
                     }
+                    (b"design", b"--page") => {
+                        self.part = arg(&mut it)?;
+                        continue;
+                    }
                     (b"list" | b"show", b"--all") => {
                         self.flags.push("all");
                         continue;
