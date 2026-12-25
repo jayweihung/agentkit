@@ -5,6 +5,9 @@ rem PowerShell; Claude's, Codex's and omp's hooks and status line run this file.
 setlocal
 set "KIT_RS_X=%~dp0lib\kit-rs.exe"
 if defined KIT_RS set "KIT_RS_X=%KIT_RS%"
+set "KIT_RS_N=0"
+if not defined KIT_RS_WAIT set "KIT_RS_WAIT=3"
+:look
 set "KIT_RS_REV="
 set "KIT_RS_HAS="
 for /f "usebackq delims=" %%r in ("%~dp0lib\.rev") do if not defined KIT_RS_REV set "KIT_RS_REV=%%r"
@@ -25,6 +28,12 @@ set "KIT_RS_PS1=%~dp0lib\kit.ps1"
 "%KIT_RS_X%" %*
 exit /b %ERRORLEVEL%
 :bad
+rem (#1225) kit self-update writes .rev, then puts kit-rs.exe in: one run in between looks again, each second for KIT_RS_WAIT (3)
+if %KIT_RS_N% GEQ %KIT_RS_WAIT% goto gone
+set /a KIT_RS_N+=1
+"%SystemRoot%\System32\ping.exe" -n 2 127.0.0.1 >nul 2>nul
+goto look
+:gone
 set "KIT_RS_REPO="
 for /f "usebackq delims=" %%r in ("%~dp0lib\.repo") do if not defined KIT_RS_REPO set "KIT_RS_REPO=%%r"
 rem (its words in UTF-8: the console's code page for that line only)

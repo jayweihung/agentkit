@@ -143,7 +143,8 @@ Put-Same (Join-Path $dest 'kit.cmd') ([IO.File]::ReadAllBytes((Join-Path $src 'w
 # lib/kit-rs.exe (KIT_RS: that one) while it says the commit installed, else how to put it back (#291: no kit.ps1 any more)
 $shKit = @'
 #!/bin/sh
-d=${0%/*}/lib
+d=${0%/*}/lib; n=0
+while :; do
 x=${KIT_RS:-$d/kit-rs.exe}; r=$(cat "$d/.rev" 2>/dev/null)
 if [ -n "$r" ]; then if [ "$("$x" --commit 2>/dev/null)" = "$r" ]; then   # (if, not and-or lists: tests/ps/code.ps1 keeps PowerShell 7 syntax out of this file)
     # KIT_RS_SH: the Windows pid of the first shell here. One run inside another (`eval '…'; pwd`, as Claude runs a command) has a
@@ -152,6 +153,9 @@ if [ -n "$r" ]; then if [ "$("$x" --commit 2>/dev/null)" = "$r" ]; then   # (if,
     KIT_RS_SH=; read -r KIT_RS_SH 2>/dev/null < "/proc/$p/winpid"; export KIT_RS_SH
     unset KIT_RS_TOP; HOME=$USERPROFILE AGENTKIT_CONFIG=${AGENTKIT_CONFIG:-$USERPROFILE/.config/agentkit} KIT_RS_PS1=$(cygpath -w "$d/kit.ps1") exec "$x" "$@"
 fi; fi
+# (#1225) kit self-update writes .rev, then puts kit-rs.exe in: one run in between looks again, each second for KIT_RS_WAIT (3)
+if [ "$n" -ge "${KIT_RS_WAIT:-3}" ]; then break; fi; n=$((n + 1)); sleep 1
+done
 m="少了這一版的 kit-rs.exe（不見了、壞了，或不是這一版）：跑  powershell -NoProfile -ExecutionPolicy Bypass -File \"$(cygpath -w "$d/install.ps1")\" -Repo \"$(cat "$d/.repo" 2>/dev/null)\" -Rev $r  裝回來；還是不行就找 kit 的負責格"
 c=${AGENTKIT_CONFIG:-$USERPROFILE/.config/agentkit}
 # (as unix/kit: git's commit-msg check lets the commit through, kept for kit task stopcheck; the status line says it; Codex's

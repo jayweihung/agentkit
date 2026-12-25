@@ -238,6 +238,27 @@ mod win {
             t.check("hooks: Claude's run the installed kit.cmd too", st.contains(&format!("\"{kcm} handoff-hook")), &[&st]);
         }
         t.set_home("home");
+        // (#1225) run while kit self-update puts kit-rs.exe in (its .rev there first): waited for, not "gone"
+        let back = |after: u64| {
+            let (ix, exe, tmp) = (ix.clone(), exe.clone(), ix.with_extension("new"));
+            std::fs::remove_file(&ix).unwrap();
+            std::thread::spawn(move || {
+                std::thread::sleep(std::time::Duration::from_millis(after));
+                std::fs::write(&tmp, &exe).unwrap();
+                std::fs::rename(&tmp, &ix).unwrap();
+            })
+        };
+        let h = back(1200);
+        let o = t.run(&s(&kit_cmd), &["ci-template"]);
+        h.join().unwrap();
+        t.check("kit.cmd run while kit-rs.exe is being replaced: waits for it and runs it", o.rc == 0 && o.text() == tmpl, &[&o]);
+        let h = back(1200);
+        let o = bash(t, "export PATH=$(cygpath -u $1):$PATH; kit ci-template");
+        h.join().unwrap();
+        if let Some(o) = o {
+            t.check("Git Bash's kit run while kit-rs.exe is being replaced: the same", o.rc == 0 && o.text() == tmpl, &[&o]);
+        }
+        t.env("KIT_RS_WAIT", "0"); // (gone for good from here on: not waited for each time)
         // none there: kit.cmd and Git Bash's kit say how to put it back, exit 1
         std::fs::remove_file(&ix).unwrap();
         let o3 = t.run(&s(&kit_cmd), &["version"]);
