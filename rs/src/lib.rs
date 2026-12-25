@@ -154,10 +154,13 @@ impl Kit {
         c
     }
 
-    /// kit task list [--json] [--all] [--find X] [--state S] [--since D] [--every]: lsn already worked out (unix seconds).
+    /// kit task list [--json] [--all] [--find X] [--state S] [--since D] [--every]: lsn already worked out (unix seconds). --json: a done action short,
+    /// as status --lite's; with --every none (its rounds are actions too, more each day).
     pub fn task_list(&self, json: bool, all: bool, find: &[u8], lst: &[u8], lsn: &[u8], every: bool) -> B {
         let mut c = self.ctx();
         c.every = every;
+        // (#693) the done actions were 92% of it (16 MB), what a screen reads through hc exec cut at 8
+        c.lite = json;
         c.all = all || !lst.is_empty() || !lsn.is_empty();
         c.find = find.to_vec();
         c.lst = lst.to_vec();

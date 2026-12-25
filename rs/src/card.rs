@@ -2580,11 +2580,15 @@ impl Card {
         o.extend_from_slice(&ak);
         s(&mut o, "], \"acts\": [");
         if !hide {
+            let mut first = true;
             for j in 1..=nc {
+                if c.every && dn(j as i64) {
+                    continue;
+                }
                 let li = self.l(self.ci[j - 1]);
                 let a2: B = af(&li.e).iter().flat_map(|&c| if c == b',' { b", ".to_vec() } else { vec![c] }).collect();
                 let ag = ax(&li.e);
-                if j > 1 {
+                if !std::mem::take(&mut first) {
                     s(&mut o, ", ");
                 }
                 s(&mut o, &format!("{{\"k\": {}, \"text\": ", j));

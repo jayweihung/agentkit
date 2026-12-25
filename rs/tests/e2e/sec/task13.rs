@@ -283,6 +283,28 @@ pub fn run(t: &mut Ctx) {
         &[&format!("{le0:?}"), &format!("{other:?}"), &lt],
     );
 
+    // #693: a card's done actions, more each round, made the list 16 MB; the phone reads 8 at most: a broken 定期 page
+    let el = new_id(t, &["做完的很多"]);
+    at(t, "t7", &["task", "act", &el, &"長".repeat(100)]);
+    at(t, "t7", &["task", "act", &el, "還沒做的"]);
+    at(t, "t7", &["task", "act", &el, "1", "done", "--proof", "看過 #1"]);
+    at(t, "t7", &["task", "act", &el, "再巡", "--every", "1h"]);
+    let eln = el.parse::<i64>().unwrap_or(0) as f64;
+    let (ll, le) = (jp(&tko(t, &["list", "--json"])), jp(&tko(t, &["list", "--every", "--json"])));
+    let (ll, le) = (ll.at("tasks").find("id", eln).at("acts"), le.at("tasks").find("id", eln).at("acts"));
+    at(t, "t7", &["task", "every", &el, "1", "stop", "--why", "這題看完了"]);
+    t.check(
+        "list --json: a done action's text cut at 80 characters, no proof, no now; one not done in full; list --every --json: no done action",
+        ll.ids("k") == vec![1, 2]
+            && ll.at("0.text").is_s(&format!("{}…", "長".repeat(80)))
+            && !ll.at("0.proof").there()
+            && !ll.at("0.now").there()
+            && ll.at("1.now.state").there()
+            && le.ids("k") == vec![2]
+            && le.at("0.text").is_s("還沒做的"),
+        &[&format!("{ll:?}"), &format!("{le:?}")],
+    );
+
     // the patrol at the due time: one action, the owner woken; again before the next: none; the last one still open: none, a notice once
     x.log_clear();
     t.hc_on();
