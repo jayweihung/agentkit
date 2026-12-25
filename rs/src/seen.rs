@@ -48,13 +48,14 @@ pub(crate) fn refuse(hin: &[u8]) -> Option<B> {
     });
     let mut urls: Vec<B> = Vec::new();
     for (p, v) in leaves(hin).iter().filter(|(p, _)| p.first().is_some_and(|k| k == b"tool_input")) {
+        let c = ctl(v);
         let v = json_unq(v);
         if p.iter().any(|k| link(&json_unq(k))) {
             return Some("kit：網址只能放在值裡，不能當欄位名稱".into());
         }
         // (json_unq again: an address written \u0068ttps:\/\/ inside a JSON text)
         if link(&v) || link(&json_unq(&v)) {
-            match inner(&v) {
+            match inner(&v).filter(|_| !c) {
                 Some(u) => urls.extend(u),
                 None => return Some("kit：有網址時，交的要是一段正確的 JSON（雙引號、結尾沒有多的逗號），前後不要有別的字。改好再交一次".into()),
             }
@@ -72,10 +73,26 @@ pub(crate) fn refuse(hin: &[u8]) -> Option<B> {
     Some(cat(&["kit：交的網址要在這段對話的搜尋結果裡出現過，這個沒有：".as_bytes(), u.as_bytes(), "。照 WebSearch 結果裡的網址原樣交（一個字都不改、自己一欄，不跟別的字寫在一起）；沒搜尋到的就拿掉那一筆，再交一次".as_bytes()]))
 }
 
-/// S has an address in it as a browser reads one: // (\ is / there), or https: with one / or none after it
+/// S has an address in it as a browser reads one: // (\ is / there), or https: with one / or none after it ("HTTPS: how it
+/// works" is a title)
 fn link(s: &[u8]) -> bool {
     let l = s.to_ascii_lowercase();
-    s.windows(2).any(|w| w.iter().all(|c| matches!(c, b'/' | b'\\'))) || has(&l, b"http:") || has(&l, b"https:")
+    s.windows(2).any(|w| w.iter().all(|c| matches!(c, b'/' | b'\\'))) || [&b"http:"[..], b"https:"].iter().any(|k| l.windows(k.len() + 1).any(|w| w.starts_with(k) && !w.ends_with(b" ")))
+}
+/// S, a JSON string as written, has \b or \f in it: json_unq reads them as the letters b and f, so an address with one would
+/// pass as one seen, and carry a mark out
+fn ctl(s: &[u8]) -> bool {
+    let mut i = 0;
+    while i + 1 < s.len() {
+        if s[i] == b'\\' {
+            if matches!(s[i + 1], b'b' | b'f') {
+                return true;
+            }
+            i += 1;
+        }
+        i += 1;
+    }
+    false
 }
 
 /// the strings with an address in one argument, V: V itself, or those of the JSON it is (a ``` fence around it as the server takes
@@ -95,11 +112,10 @@ fn inner(v: &[u8]) -> Option<Vec<B>> {
         if p.iter().any(|k| link(&json_unq(k))) {
             return None;
         }
-        // (\b and \f are read as the letters b and f: an address with one would pass as one seen, and carry a mark out)
-        let ctl = has(&x, b"\\b") || has(&x, b"\\f");
+        let c = ctl(&x);
         let x = json_unq(&x);
         if link(&x) {
-            if ctl {
+            if c {
                 return None;
             }
             o.push(x);

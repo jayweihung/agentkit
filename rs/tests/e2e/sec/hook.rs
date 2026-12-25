@@ -243,6 +243,7 @@ pub fn run(t: &mut Ctx) {
         ("one that is not ASCII", r#"[{"url":"https://b.org/書"}]"#),
         ("no address", r#"{"books":[{"title":"t"}]}"#),
         ("words", "nothing found"),
+        ("a title that starts with HTTPS:, a \\ before an f in another field", r#"{"pages":[{"title":"HTTPS: how it works","url":"https://a.org/notes.pdf","why":"in C:\\files"}]}"#),
     ] {
         let o = give(&lp, r);
         t.check(&format!("seen: {what}: let through"), o.rc == 0 && o.text().is_empty(), &[&o]);
@@ -270,6 +271,10 @@ pub fn run(t: &mut Ctx) {
         let o = give(&lp, r);
         t.check(&format!("seen: {what}: denied"), o.rc == 0 && o.has("\"permissionDecision\": \"deny\"") && o.has(want), &[&o]);
     }
+    // an address given as the argument itself, not in a JSON text
+    let own = |u: &str| t.kit_in(&format!("{{\"transcript_path\":{},\"tool_name\":\"mcp__gerrit__done\",\"tool_input\":{{\"url\":\"{u}\"}}}}", js(&lp)), &["mcp-only-hook", "mcp__gerrit__done", "--seen=mcp__gerrit__done"]);
+    let (o1, o2) = (own("https://a.org/notes.pdf"), own("https://a.org/notes.pd\\f"));
+    t.check("seen: an address as the argument itself: let through; with a form feed escaped in it: denied", o1.rc == 0 && o1.text().is_empty() && o2.has("\"permissionDecision\": \"deny\""), &[&o1, &o2]);
     let r = r#"{"pages":[{"url":"https://a.org/notes.pdf"}]}"#;
     for (what, f) in [("no such file", format!("{lp}.gone")), ("no path", String::new())] {
         let o = give(&f, r);
