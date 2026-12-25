@@ -234,6 +234,39 @@ pub fn run(t: &mut Ctx) {
     let o = rk(t, false, &["sync"]);
     let h = t.git(&rsrc, &["rev-parse", "HEAD"]);
     t.check("approved v2 is used after approve", h == v2 && o.has("換到核准的版本"), &[&o, &h]);
+    // (#693) only kit itself from the signed list (self_update_approvals:), the sources as they are: a source whose own remote
+    // stopped before the commit signed for it is said at every kit sync (it pulled nothing and said nothing)
+    let (stale, ap) = (sa.join("stale").join("srcA.git"), sa.join("su-appr"));
+    std::fs::create_dir_all(sa.join("stale")).unwrap();
+    std::fs::create_dir_all(&ap).unwrap();
+    t.git(&sa, &["clone", "-q", "--bare", &s(&srca_git), &s(&stale)]);
+    t.git(&stale, &["update-ref", "HEAD", &v1]);
+    for f in ["approved.txt", "approved.txt.sig"] {
+        std::fs::copy(aw.join(f), ap.join(f)).unwrap();
+    }
+    t.set_home("suhome");
+    let suh = t.home();
+    let (sm, sr) = (suh.join(".config/agentkit/machine.yaml"), suh.join("agentkit").join("srcA"));
+    let o0 = t.kit(&["init", &furl(&stale)]);
+    append(&sm, &format!("self_update_approvals: {}\nself_update_signers: {}\n", s(&ap), s(&signers)));
+    let o = t.kit(&["sync"]);
+    t.check(
+        "self_update_approvals: a source without the signed commit is said, kit sync goes on",
+        o0.rc == 0 && !o0.has("核准的版本") && o.rc == 0 && o.has(&format!("kit: srcA 裡沒有核准的版本（{}），這台用的還是舊的", &v2[..8])),
+        &[&o0, &o],
+    );
+    t.git(&stale, &["update-ref", "HEAD", &v2]);
+    let o = t.kit(&["sync"]);
+    let h = t.git(&sr, &["rev-parse", "HEAD"]);
+    t.check("self_update_approvals: the source at the signed commit: nothing said", o.rc == 0 && h == v2 && !o.has("核准的版本"), &[&o, &h]);
+    t.git(&stale, &["update-ref", "HEAD", &v1]);
+    t.git(&sr, &["reset", "-q", "--hard", &v1]);
+    let o = t.kit(&["sync"]);
+    t.check("self_update_approvals: a source behind the signed commit: by how many", o.rc == 0 && o.has(&format!("kit: srcA 落後核准的版本 1 個 commit（{}）", &v2[..8])), &[&o]);
+    append(&ap.join("approved.txt"), "srcB x\n");
+    let o = t.kit(&["sync"]);
+    t.check("self_update_approvals: a list not signed right says nothing of a source", o.rc == 0 && !o.has("核准的版本"), &[&o]);
+    t.set_home("home");
     // someone with write access to the approvals repo but without the key
     t.w(&aw.join("approved.txt"), format!("# x\nserial: 9\nsrcA {v1}\n"));
     apush(t, &aw, "forged");

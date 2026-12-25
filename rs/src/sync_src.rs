@@ -415,7 +415,7 @@ impl Src {
             if !is_dir(s) {
                 let _ = self.die("error", &cat(&["找不到來源資料夾：".as_bytes(), s]));
             }
-            return;
+            return self.behind(s, s);
         }
         let _ = self.check_host(s);
         let d = self.src_dir(s);
@@ -447,6 +447,30 @@ impl Src {
                 std::process::exit(5);
             }
         }
+        self.behind(s, &d);
+    }
+    /// (#693) kit itself from signed versions only, the sources as they are (self_update_approvals:): a source whose own remote
+    /// stopped (a file:// copy on this machine nothing brings on) pulls nothing and says nothing. Past the commit the signed
+    /// list here names for it (the copy kit self-update keeps; none, or not signed right: nothing said), it is said
+    fn behind(&self, s: &[u8], d: &[u8]) {
+        let Ok([ap, sg]) = self_update_kept(&self.machine) else { return };
+        if ap.is_empty() {
+            return;
+        }
+        let dir = if is_url(&ap) { crate::sh::join(&self.src, b".approvals") } else { ap };
+        let Some(list) = crate::status::sig_ok(&bp(&crate::sh::join(&dir, b"approved.txt")), &sg) else { return };
+        let n = crate::check::src_name(s);
+        let Some(sha) = crate::sh::lines(&list).find_map(|l| { let x = fields(l); (x.len() == 2 && x[0] == n).then(|| x[1].to_vec()) }) else { return };
+        let (ok, head, _) = self.git(&[b"-C", d, b"rev-parse", b"-q", b"--verify", b"HEAD"], Err::Null);
+        if !ok || head == sha {
+            return;
+        }
+        let (ok, c, _) = self.git(&[b"-C", d, b"rev-list", b"--count", &cat(&[b"HEAD..", &sha])], Err::Null);
+        if ok && c == b"0" {
+            return; // (newer than the signed one: not signed yet)
+        }
+        let what = if ok { cat(&["落後核准的版本 ".as_bytes(), &c, " 個 commit".as_bytes()]) } else { "裡沒有核准的版本".as_bytes().to_vec() };
+        self.warn(&cat(&[n, b" ", &what, "（".as_bytes(), &sha[..sha.len().min(8)], "），這台用的還是舊的：它的來源 ".as_bytes(), &url_safe(s), " 沒跟上，先把那邊更新".as_bytes()]));
     }
     /// includes: every source's include: entries (a folder relative to the source that lists it), once each
     fn includes(&self) -> Vec<B> {
