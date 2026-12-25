@@ -31,6 +31,19 @@ pub fn run(t: &mut Ctx) {
     let c1 = t.kit(&["--commit"]); // (#297 399: self-update's check of the new kit-rs, kit.cmd's every run, by CI's hc exec)
     // (#659) the Kit mod's asks of a machine: kit api, status --json --since-hash; with another flag after it refused
     let a1 = t.kit(&["api"]);
+    // (#1215) the pictures of a cell's conversation: whole, by its id; and only a picture
+    let ch = t.dir().join("cl");
+    let log = r#"{"message":{"content":[{"type":"image","source":{"type":"base64","data":"R0lGODlhQAHwAAAA","media_type":"image/gif"}}]}}"#;
+    t.w(&ch.join("projects/x/s-1.jsonl"), log);
+    t.w(&pc.join("tabs/t1/tab.tsv"), "tool\tclaude\nsession\ts-1\n");
+    t.env("CLAUDE_CONFIG_DIR", &ch);
+    let (g1, g2, g3) = (t.kit_out(&["tab", "pics", "t1", "--json"]), t.kit_out(&["tab", "pics", "t1", "73.16"]), t.kit(&["tab", "pics", "t1", "9.4"]));
+    t.unenv("CLAUDE_CONFIG_DIR");
+    t.check(
+        "a far kit tab pics: the pictures listed, one given whole, nothing else of the record",
+        g1.text() == r#"{"pics": [{"id": "73.16", "width": 320, "height": 240, "bytes": 12, "type": "image/gif", "name": ""}]}"# && g2.text() == "R0lGODlhQAHwAAAA" && g3.rc == 1,
+        &[&g1, &g2, &g3],
+    );
     let s1 = t.kit(&["status", "--json", "--since-hash", ""]);
     let s2 = t.kit(&["status", "--json", "--since-hash", "", "--with", "patrol"]);
     t.check(

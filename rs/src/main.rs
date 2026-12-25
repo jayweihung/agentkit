@@ -245,6 +245,7 @@ fn main() {
             b"claude" => kit_rs::claude_token::tab_main(rest), // (#601) the tab's Claude account and model
             b"relaunch" => kit_rs::relaunch::tab_main(rest), // (#492) a tab restarted, --now: not waiting for its subagents or for jay to leave it
             b"wake" => kit_rs::wake::tab_main(rest), // (#1186) a new conversation there, given its role's wake: line
+            b"pics" => kit_rs::pics::tab_main(rest), // (#1215) the pictures of its conversation, whole
             _ => kit_rs::agents::tab_main(sub, rest),
         }); // kit tab show, rm, keep, bind, resume (agents.rs)
     }

@@ -119,6 +119,7 @@ Claude 的 `tools.only` 可以寫限一個網域的 `WebFetch(domain:game8.co)`�
     kit open codex --tab-env HC_TERMINAL_ID -- resume <id>   分頁名稱從這個環境變數拿；-- 後面是工具自己的參數
     kit add --tab t12 skill zh-docs               只有這個分頁有（kit rm --tab 拿掉）
     kit tab show t12 [--json]                     這個分頁、它的資料夾、整個帳號各有什麼
+    kit tab pics t12 [--json]                     它那段對話裡最近 40 張圖；加上 id 就印那張原圖（base64）
     kit tab bind <agent> [--tab t12]              這一格從現在起是這個 agent：進度、要你同意的事、Claude 的記憶跟著 agent
     kit tab resume t12 [--json]                   t12 的 Claude 結束了、只剩 shell：在那一格打字接回它上次的對話
     kit tab rm t12                                分頁關掉了：清掉它那一份；kit tab keep t1 t3：留這些和還在跑的，別的清掉

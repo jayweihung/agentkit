@@ -17,7 +17,7 @@ pub(crate) fn b64(b: &[u8]) -> B {
     o
 }
 /// base64 --decode of S (its letters only, as tr -cd 'A-Za-z0-9+/=' left them); none: not base64
-pub(super) fn unb64(s: &[u8]) -> Option<B> {
+pub(crate) fn unb64(s: &[u8]) -> Option<B> {
     let s: B = s.iter().copied().filter(|c| c.is_ascii_alphanumeric() || b"+/=".contains(c)).collect();
     if s.len() % 4 != 0 {
         return None;

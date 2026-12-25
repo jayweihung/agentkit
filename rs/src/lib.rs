@@ -38,6 +38,7 @@ pub mod recommend;
 pub mod pend_ans;
 pub mod relaunch;
 pub mod peer;
+pub mod pics;
 pub mod rest;
 pub mod export_self;
 pub mod run;
