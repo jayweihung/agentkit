@@ -52,7 +52,8 @@ pub fn run() -> Option<i32> {
         "hc-task" => {
             let j = args.join(" ");
             if if cfg!(windows) { args.iter().any(|a| a == "--help") } else { j.ends_with("--help") } {
-                out(&format!("--ttl{nl}"));
+                // ($FH/tiers there: what else it takes)
+                out(&format!("--ttl{}{nl}", std::fs::read_to_string(Path::new(arg).join("tiers")).unwrap_or_default()));
                 return Some(0);
             }
             if args.first().is_some_and(|a| a == "ls") {

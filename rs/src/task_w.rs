@@ -4990,13 +4990,17 @@ impl<'a> Run<'a> {
         self.add(b"retext", &tx, &n(k), None, b"")?;
         let nt = bb!("行動 #", n(k), " 改了文字，原本是：", old);
         self.wok = false;
-        let ag = self.task_open().into_iter().find(|x| x.0 == k).map(|x| x.1).unwrap_or_default();
+        let (ag, w) = self.task_open().into_iter().find(|x| x.0 == k).map(|x| (x.1, x.2)).unwrap_or_default();
         if ag.is_empty() || ag == self.hagent || ag == self.htab {
             self.notice(&nt, b"")?;
         } else {
             let ch = self.chan();
-            let m = bb!(self.tag(&ch), " 行動 #", n(k), " 改了文字：", tx);
-            self.wake1(&ag, b"", &nt, &m, &bb!("task:", self.tn, ":act:", n(k)))?;
+            let m = bb!(self.tag(&ch), " 行動 #", n(k), " 改了文字，照新的做：", tx);
+            // (#693, 12/25: a review of the old sha went on to its end, the new one queued behind it) one it may be at: now
+            self.tier = if w.is_empty() { "now" } else { "" };
+            let r = self.wake1(&ag, b"", &nt, &m, &bb!("task:", self.tn, ":act:", n(k)));
+            self.tier = "";
+            r?;
         }
         if self.json {
             self.out_json(bb!("{\"id\": ", self.tn, ", \"k\": ", n(k), ", \"sent\": ", if self.wok { "true" } else { "false" }, "}"));

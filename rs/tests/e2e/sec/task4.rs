@@ -996,8 +996,14 @@ pub fn run(t: &mut Ctx) {
     tk(t, &["act", &rt, "審 aaaa1111", "--agent", "dev"]);
     tk(t, &["act", &rt, "第二項"]);
     tk(t, &["act", &rt, "2", "done", "--proof", "測過#1"]);
+    // (an hc with tiers: one it may be at, told now; one that waits for something, queued)
+    let tiers = t.task_dir().join("fakehc/tiers");
+    t.w(&tiers, " --now");
+    tk(t, &["act", &rt, "等的事", "--agent", "dev", "--wait", "time:2030-01-01T10:00"]);
     x.log_clear();
     let r1 = at_hc(t, "t8", &["task", "act", &rt, "1", "--text", "審 bbbb2222"]);
+    let r3 = at_hc(t, "t8", &["task", "act", &rt, "3", "--text", "等的事改了"]);
+    let _ = std::fs::remove_file(&tiers);
     let (rl, rtf) = (log(t), x.card(&rt));
     let sh = tk(t, &["show", &rt, "--act", "1"]);
     let sj = tk(t, &["show", &rt, "--json"]);
@@ -1006,7 +1012,10 @@ pub fn run(t: &mut Ctx) {
     t.check(
         "act K --text: the action reads with its new words (show, --json), whose it is told, the old ones a line of the card; not a done one, one not there, the same words, only digits",
         r1.rc == 0
-            && rl.contains(&format!("#{rt}] 行動 #1 改了文字：審 bbbb2222"))
+            && rl.contains(&format!("#{rt}] 行動 #1 改了文字，照新的做：審 bbbb2222"))
+            && rl.lines().any(|l| l.contains("--now") && l.contains("改了文字，照新的做：審 bbbb2222"))
+            && r3.rc == 0
+            && rl.lines().any(|l| l.contains("--queue") && l.contains("改了文字，照新的做：等的事改了"))
             && sh.text().contains("審 bbbb2222")
             && !sh.text().lines().any(|l| l.starts_with("行動 #1") && l.contains("aaaa1111"))
             && sj.text().contains("\"text\": \"審 bbbb2222\"")
