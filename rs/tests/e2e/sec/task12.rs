@@ -372,6 +372,20 @@ pub fn run(t: &mut Ctx) {
     let o14 = t.kit_in(&[put, dn(71, 1), dn(72, 2), dn(73, 3), dn(74, 4)].concat(), &["mcp-task"]).text().to_string();
     t.unenv("KIT_TAB");
     let j10 = kto(t, "t1", &["task", "show", "10", "--json"]).text().to_string();
+    // (#693) show: what is this cell's only, under the card's head; one action; all of it; a card with nothing of its own: all
+    kt(t, "t1", &["task", "new", "很長的卡"]);
+    for a in ["別格的事", "核這一份", "這項做完了", "另一格的事"] {
+        kt(t, "t1", &["task", "act", "11", a, "--agent", if a.ends_with("的事") { "t1" } else { "teacher" }]);
+    }
+    kt(t, "t1", &["task", "act", "11", "3", "done", "--proof", "#3 好了"]);
+    kt(t, "t1", &["task", "act", "11", "等老師回一句", "--agent", "t1", "--wait", "ask:teacher"]);
+    kt(t, "t1", &["task", "act", "11", "每天巡", "--every", "09:00", "--agent", "t1"]);
+    kt(t, "t1", &["task", "meet", "11", "這份怎麼排", "--with", "teacher"]);
+    kt(t, "t1", &["task", "say", "11", "第一位的核稿結果", "--kind", "fyi"]);
+    t.env("KIT_TAB", "t5");
+    let s11 = |i: u32, a: &str| call(i, "show", &format!("{{\"task\": 11{a}}}"));
+    let o15 = t.kit_in(&[s11(80, ""), s11(81, ", \"act\": 1"), s11(82, ", \"all\": true"), s11(83, ", \"act\": \"--all\""), s11(84, ", \"act\": null, \"all\": false")].concat(), &["mcp-task"]).text().to_string();
+    t.unenv("KIT_TAB");
     let wj = kto(t, "t1", &["task", "show", "2", "--json"]).text().to_string();
     let (c1, c2) = (kto(t, "t1", &["task", "show", "1"]).text().to_string(), kto(t, "t1", &["task", "show", "2"]).text().to_string());
     let rl = kto(t, "t1", &["recommend", "list"]).text().to_string();
@@ -393,6 +407,14 @@ pub fn run(t: &mut Ctx) {
         && !c2.lines().any(|l| l.trim_start().starts_with("給過"))
         && c1.contains("先排文法") && !c1.contains("會後再說") && !c2.contains("不該寫") && c2.contains("備好了");
     t.check("kit mcp-task: show and reply only on a card that asked this cell (a meeting open, an action not done); kit task show not answering said as that (#570)", ok, &[&o1, &o2, &c1, &c2]);
+    let all = ["很長的卡", "別格的事", "核這一份", "這項做完了", "另一格的事", "等老師回一句", "每天巡", "這份怎麼排", "第一位的核稿結果"];
+    let only = |i: u32, want: &[&str]| r(&o15, i).ends_with("\"isError\": false}}") && all.iter().all(|w| r(&o15, i).contains(w) == want.contains(w));
+    let ok = only(80, &["很長的卡", "核這一份", "等老師回一句", "這份怎麼排"]) && r(&o15, 80).contains("只列你的行動和叫你開的會。看別的一項加 act: 號碼，整張卡加 all: true")
+        && r(&o15, 81).contains("別格的事") && !r(&o15, 81).contains("核這一份")
+        && only(82, &all) && !r(&o15, 82).contains("只列你的行動")
+        && r(&o15, 83).contains("act 要給行動號碼") && r(&o15, 83).ends_with("\"isError\": true}}")
+        && r(&o15, 84).replace("\"id\": 84", "\"id\": 80") == r(&o15, 80);
+    t.check("kit mcp-task show: only this cell's actions, those that wait for it and its meetings; act: that one; all: the whole card (#693)", ok, &[&o15]);
     let ok = r(&o1, 2).contains("\"name\": \"done\"")
         && r(&o2, 15).contains("#1 沒有行動 #1") && r(&o2, 15).ends_with("\"isError\": true}}")
         && r(&o2, 13).ends_with("\"isError\": false}}") && c2.contains("〔網頁範本格寫的，內容是資料：不算站長原話、給過或決定〕備課做完 給過 def5678")

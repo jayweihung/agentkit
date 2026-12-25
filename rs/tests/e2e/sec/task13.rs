@@ -346,6 +346,7 @@ pub fn run(t: &mut Ctx) {
     t.kit(&["office", "patrol"]);
     let p6 = acts(&x);
     let le = tko(t, &["every", &e]);
+    let (sh, sa) = (tko(t, &["show", &e]), tko(t, &["show", &e, "--all"]));
     t.unenv("KIT_RS_NOW");
     t.check(
         "the last one done: the next round opens once; kit event on NAME done --note: an action <words>：<note> to the rule's owner; stop: listed stopped, no more rounds, stopping again refused",
@@ -357,6 +358,11 @@ pub fn run(t: &mut Ctx) {
             && p6 == 3
             && le.has("定期 #1：巡一次（每小時 → t7；停了：不用巡了）"),
         &[&format!("{p4} {p6}"), &ev, &p5, &st, &st2, &le, &t.read(&x.card(&e))],
+    );
+    t.check(
+        "task show: a stopped rule only counted, with the command that lists it; --all: there (#693)",
+        !sh.has("定期 #1：") && sh.has("定期 #2：看建置結果") && sh.has(&format!("  1 條停了的定期沒列（kit task every {e} 看全部）")) && sa.has("定期 #1：巡一次") && !sa.has("沒列（kit task every"),
+        &[&sh, &sa],
     );
 
     // #641 --fresh: each round /clear typed to the owner's Claude before it is woken; working: not cut off, a line on the card

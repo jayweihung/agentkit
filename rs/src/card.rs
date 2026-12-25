@@ -1637,8 +1637,17 @@ impl Card {
             pl(&[b"  ", folded.to_string().as_bytes(), u(" 個做完的行動沒列（kit task show "), &self.id, u(" --all 看全部，--act K 看一項）")]);
         }
         if act.is_none() {
+            // (#693: 24 of one card's 32 were stopped ones)
+            let mut off = 0;
             for x in crate::task_w::every::rules(self.lines.iter()) {
-                pl(&[&crate::task_w::every::line(&x)]);
+                if x.stop.is_some() && !all {
+                    off += 1;
+                } else {
+                    pl(&[&crate::task_w::every::line(&x)]);
+                }
+            }
+            if off > 0 {
+                pl(&[b"  ", off.to_string().as_bytes(), u(" 條停了的定期沒列（kit task every "), &self.id, u(" 看全部）")]);
             }
         }
         if let Some(a) = act {

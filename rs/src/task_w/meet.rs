@@ -353,12 +353,14 @@ impl<'a> Run<'a> {
         let lc = self.data().iter().filter(|&&c| c == b'\n').count();
         let k = bb!("task:", self.tn, ":", n(self.tt), ":", n(lc));
         let xe: &[u8] = if ["。", "！", "？"].iter().any(|e| topic.ends_with(e.as_bytes())) { b"" } else { "。".as_bytes() };
+        // (#693: "分工。" alone does not say of what)
+        let card = if topic == "分工".as_bytes() { bb!("這張卡：", self.card().title_done().0, "。") } else { B::new() };
         let (mut ms, mut ml) = (B::new(), B::new());
         for g in agents {
             let mut t = tabs.iter().find(|(t, a)| a == g && !t.is_empty()).map(|x| x.0.clone()).or_else(|| self.sh.agent_tab_in(g, &ch)).unwrap_or_default();
             let mut ok = false;
             let chs = if ch.is_empty() { B::new() } else { bb!(ch, " #") };
-            let ask = |t: &[u8]| bb!("[#", chs, self.tn, "] 開會：", topic, xe, "請用 kit task say ", self.tn, self.task_on(t), " --kind reply 回你的看法（一兩句，有選項就列選項和你建議哪個）。沒有終端機就用 kit-task 的 reply，卡號 ", self.tn, "。");
+            let ask = |t: &[u8]| bb!("[#", chs, self.tn, "] 開會：", topic, xe, card, "請用 kit task say ", self.tn, self.task_on(t), " --kind reply 回你的看法（一兩句，有選項就列選項和你建議哪個）。沒有終端機就用 kit-task 的 reply，卡號 ", self.tn, "。");
             if t.is_empty() && summon {
                 if let Some(x) = self.summon(g, &ch, &ask(b"")) {
                     (t, ok) = (x, true);

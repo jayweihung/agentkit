@@ -115,7 +115,7 @@ pub fn run(t: &mut Ctx) {
         has_line(o1.text(), &format!("這一輪停下來時還沒派人，就在 #split 開分工會議（問 dev61、dev62）；先派好（kit task act {f} \"…\" --agent …）就不開會，只在 #split 說誰做什麼"))
             && count_in(&x.card(&f), "\tsplitdue\t") == 1
             && meet.join("\n") == "t60\t分工\tdev61,dev62"
-            && lg.contains(&format!("t61 [#split #{f}] 開會：分工。"))
+            && lg.contains(&format!("t61 [#split #{f}] 開會：分工。這張卡：分工卡。請用"))
             && lg.contains(&format!(" t62 [#split #{f}] 開會：分工。"))
             && !lg.contains(" t60 ")
             && cut_file(&split, &[2, 5]) == format!("say\t[#split #{f}] 開工：分工卡。請回自己接哪塊：kit task act {f} \"…\" --agent <你>，或 kit task say {f} --kind reply 回意見")
