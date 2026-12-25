@@ -2879,9 +2879,9 @@ impl<'a> Run<'a> {
         if !nt.is_empty() {
             self.notice(nt, ag)?;
         }
-        // (#962) an action a cell gives while a 先停 holds: on the card only, its cell woken when it is over
+        // (#962) an action a cell gives while a 先停 holds (not security's or root's): on the card only, its cell woken when it is over
         let given = key.strip_prefix(&bb!("task:", self.tn, ":")[..]).is_some_and(|r| r == b"new" || r.strip_prefix(b"act:").is_some_and(digits));
-        if given && !self.nohold && !self.wtab.is_empty() && !(self.htab.is_empty() && self.hagent.is_empty()) {
+        if given && !self.nohold && !self.wtab.is_empty() && !(self.htab.is_empty() && self.hagent.is_empty()) && !all::always(self.sh, if self.htab.is_empty() { &self.hagent } else { &self.htab }) {
             if let Some(x) = all::stopped(self.sh).filter(|x| x.holds(self.sh, &self.tn, &self.data(), &self.wtab)) {
                 x.hold(self.sh, &self.wtab);
                 self.wheld = x.no();

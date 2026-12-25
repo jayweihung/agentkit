@@ -384,7 +384,7 @@ impl Run<'_> {
     pub(crate) fn every_due(&mut self) {
         let k = crate::Kit::from_env();
         let now = self.sh.now();
-        // (#962) a 先停 holds: the round stays due; over: one round of each, five a patrol
+        // (#962) a 先停 holds: the round stays due; over: one round of each, five a patrol, those never held besides
         let stop = all::stopped(self.sh);
         let mut room = if all::just_over(self.sh) { 5 } else { usize::MAX };
         for (id, d) in k.task_files() {
@@ -402,7 +402,8 @@ impl Run<'_> {
             }
             for x in v {
                 let Some(at) = next(&x.spec, x.last).filter(|&t| t <= now) else { continue };
-                if room == 0 || stop.as_ref().is_some_and(|s| s.holds(self.sh, &id, &d, &x.owner)) {
+                let free = room == usize::MAX || all::never(self.sh, &id, &d, &x.owner);
+                if (room == 0 && !free) || stop.as_ref().is_some_and(|s| s.holds(self.sh, &id, &d, &x.owner)) {
                     continue;
                 }
                 if x.k > 0 && !self.act_done(x.k) && !self.every_end(&x, now) {
@@ -412,7 +413,7 @@ impl Run<'_> {
                     continue;
                 }
                 if let Some(j) = self.every_open(x.r, &x.text, &x.owner, x.fresh) {
-                    room -= 1;
+                    room -= usize::from(!free);
                     self.say(bb!("任務 #", id, " 定期 #", n(x.r), " 到了：開了行動 #", n(j), " 給 ", x.owner));
                 } else if x.fresh {
                     let _ = self.add(b"everyrun", b"", &bb!(n(x.r), "|0"), None, b""); // (at its next time, not each patrol)

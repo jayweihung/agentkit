@@ -103,9 +103,17 @@ pub(crate) fn just_over(sh: &Sh) -> bool {
 }
 
 /// the cell or agent A is security's or root's: never held
-fn always(sh: &Sh, a: &[u8]) -> bool {
+pub(crate) fn always(sh: &Sh, a: &[u8]) -> bool {
     let a = sh.addr_here(&sh.now_tab(a));
     a == b"security" || sh.root_cell(&a) || (!far_tab(&a) && sh.tab_get(&a, b"agent") == b"security") || sh.approvers_of(b"security").iter().any(|t| *t == a)
+}
+/// #security's or 緊急: never held
+fn urgent(c: &Card) -> bool {
+    c.chan().is_some_and(|x| x.0 == b"security") || c.level() == "緊急".as_bytes()
+}
+/// what the cell or agent TO is to do on card N, its bytes D, no 先停 holds
+pub(crate) fn never(sh: &Sh, id: &[u8], d: &[u8], to: &[u8]) -> bool {
+    urgent(&Card::from_bytes(id, d)) || always(sh, to)
 }
 impl Note {
     /// it holds what the cell or agent TO is to do on card N, its bytes D
@@ -113,7 +121,7 @@ impl Note {
         self.holds_card(&Card::from_bytes(id, d)) && !always(sh, to)
     }
     pub(crate) fn holds_card(&self, c: &Card) -> bool {
-        !self.except.contains(&c.id) && c.chan().is_none_or(|x| x.0 != b"security") && c.level() != "緊急".as_bytes()
+        !self.except.contains(&c.id) && !urgent(c)
     }
     /// CELL has something held: told when it is over
     pub(crate) fn hold(&self, sh: &Sh, cell: &[u8]) {
@@ -320,8 +328,15 @@ fn all(r: &mut Run, args: &[B]) -> R<()> {
     let id = n(read(r.sh).last().map_or(0, |x| x.id) + 1);
     let me = r.sh.addr_here(&r.htab);
     let f: [&[u8]; 9] = [b"send", &id, &n(to), if stop { b"1" } else { b"0" }, &ids.join(&b','), &me, &if boss { ob } else { B::new() }, &tx, b""];
-    if !write(r.sh, &f[..8]) || !me.is_empty() && !write(r.sh, &[b"seen", &id, &me]) {
+    if !write(r.sh, &f[..8]) {
         return die("error", "寫不進 notes/all.tsv，沒有發".into());
+    }
+    // (two sent at once take one number, and only the first line of it counts)
+    if !read(r.sh).iter().any(|x| n(x.id) == id && x.tab == me && x.text == tx) {
+        return die("exists", "同時有人也發了一則，這則沒有發：先看那則（kit office all），還要發就再發一次".into());
+    }
+    if !me.is_empty() {
+        write(r.sh, &[b"seen", &id, &me]);
     }
     let k = tell(r.sh) as i64;
     said(r, bb!("{\"id\": ", id, ", \"until\": ", n(to), "000, \"told\": ", n(k), "}"), bb!("全體通知 #", id, if stop { "（先停）" } else { "" }, " 發了，到 ", when(to), "：正在忙的 ", n(k), " 格收到了，閒著的下次動手先看到（kit office all 看誰看到了）"))
@@ -337,7 +352,7 @@ fn text(w: &[u8]) -> R<B> {
     if t.is_empty() || t.len() > MOST {
         return die("usage", bb!("全體通知要一句話，最長 ", n(MOST as i64), " bytes"));
     }
-    let bad = |c: char| c.is_control() || matches!(c, '\u{ad}' | '\u{61c}' | '\u{180e}' | '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{feff}' | '\u{fff9}'..='\u{fffb}' | '\u{e0000}'..='\u{e007f}');
+    let bad = |c: char| c.is_control() || matches!(c, '\u{ad}' | '\u{61c}' | '\u{115f}' | '\u{1160}' | '\u{180e}' | '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{3164}' | '\u{fe00}'..='\u{fe0e}' | '\u{feff}' | '\u{ffa0}' | '\u{fff9}'..='\u{fffb}' | '\u{e0000}'..='\u{e007f}' | '\u{e0100}'..='\u{e01ef}');
     if t.contains(bad) {
         return die("usage", "全體通知只收一行，不收換行、控制字元、看不見或會換方向的字".into());
     }

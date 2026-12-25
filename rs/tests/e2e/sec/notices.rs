@@ -92,7 +92,7 @@ pub fn run(t: &mut Ctx) {
         &[&a1, &a2, &a3, &a4, &a5, &a6],
     );
     let long = "字".repeat(101);
-    let bad: Vec<Out> = ["一行\n兩行", "看不\u{200b}見", "倒\u{202e}過來", "響\u{7}鈴", "  ", &long].iter().map(|x| k(t, "t1", 0, &["office", "all", x])).collect();
+    let bad: Vec<Out> = ["一行\n兩行", "看不\u{200b}見", "藏\u{e0101}字", "空\u{3164}白", "倒\u{202e}過來", "響\u{7}鈴", "  ", &long].iter().map(|x| k(t, "t1", 0, &["office", "all", x])).collect();
     let b2 = [k(t, "t1", 0, &["office", "all", "停", "--stop", "--except", "99"]), k(t, "t1", 0, &["office", "all", "停", "--except", "1"]), k(t, "t1", 0, &["office", "all", "停", "--until", "25:00"]), k(t, "t1", 0, &["office", "all", "--stop"])];
     let show_all = |v: &[Out]| v.iter().map(|o| format!("{}: {}", o.rc, o.text())).collect::<Vec<_>>().join("\n");
     t.check(
@@ -138,13 +138,14 @@ pub fn run(t: &mut Ctx) {
         k(t, "t2", 3100, &["task", "act", n, w, "--agent", a]);
     }
     k(t, "", 3100, &["task", "act", "1", "站長派的", "--agent", "t3"]);
+    k(t, "t4", 3100, &["task", "act", "1", "資安派的", "--agent", "t3"]);
     let l2 = t.read(&log);
     let kept = acts(t, "1", "普通的事");
     t.check(
-        "office all --stop: an action a cell gives is only on the card, said so; --except's, 緊急, #security's, security's cell's and the owner's wake as ever; one 先停 at a time (#962)",
+        "office all --stop: an action a cell gives is only on the card, said so; --except's, 緊急, #security's, what security's cell is given or gives, and the owner's wake as ever; one 先停 at a time (#962)",
         s2.has("（先停）") && sent(t, "t2", "先停：手上這一步做完、存好就停；#2 照常；") == 1 && s3.rc == 1 && s3.has("已經有一則先停")
             && g1.rc == 0 && g1.has("先停中：記在卡上，解除時叫它") && kept == 1 && sent(t, "t3", "普通的事") == 0
-            && ["照常的事", "緊急的事", "資安的事", "站長派的"].iter().all(|w| sent(t, "t3", w) == 1) && sent(t, "t4", "給資安格") == 1,
+            && ["照常的事", "緊急的事", "資安的事", "站長派的", "資安派的"].iter().all(|w| sent(t, "t3", w) == 1) && sent(t, "t4", "給資安格") == 1,
         &[&s2, &s3, &g1, &l2],
     );
     k(t, "", 4000, &["office", "patrol"]);
@@ -195,6 +196,26 @@ pub fn run(t: &mut Ctx) {
         "office all: 先停 is over by the clock with no patrol; a line to last two days or not whole stops nothing (#962)",
         c1.has("先停中") && !c2.has("先停中") && sent(t, "t3", "到期後的") == 1 && !c3.has("先停中") && sent(t, "t3", "壞掉的") == 1,
         &[&c1, &c2, &c3],
+    );
+    // six rounds come due under it: five the first patrol after, 緊急's besides
+    for (n, a) in [("六條卡", &[][..]), ("緊急二", &["--level", "緊急"])] {
+        let mut v = vec!["task", "new", n];
+        v.extend_from_slice(a);
+        k(t, "", 200_000, &v);
+    }
+    for i in 0..6 {
+        k(t, "", 200_000, &["task", "act", "5", &format!("補第{i}條"), "--every", "4h", "--agent", "t3"]);
+    }
+    k(t, "", 200_000, &["task", "act", "6", "緊急那條", "--every", "4h", "--agent", "t3"]);
+    k(t, "t1", 200_100, &["office", "all", "停到點", "--stop"]);
+    k(t, "", 214_600, &["office", "patrol"]);
+    let r1 = (acts(t, "5", "補第"), acts(t, "6", "緊急那條"));
+    k(t, "", 214_900, &["office", "patrol"]);
+    let r2 = acts(t, "5", "補第");
+    t.check(
+        "office all: after a 先停 the rounds that came due open five a patrol, 緊急's not counted (#962)",
+        r1 == (5, 1) && r2 == 6,
+        &[&format!("{r1:?} {r2}")],
     );
     // one after another: a day in all; the owner's own computer, longer; three at most
     let r: Vec<Out> = (0..6).map(|i| k(t, "t1", 300_000 + i * 14_500, &["office", "all", "又停", "--stop"])).collect();
