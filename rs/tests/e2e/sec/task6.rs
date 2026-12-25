@@ -809,7 +809,7 @@ pub fn run(t: &mut Ctx) {
         &[&ok1, &ok2, &r0, &ok3, &r1, &ok4, &told, &r2, &ok5, &ok6],
     );
     // (t9 on 60e34c3e) as reviewers write it, each known; a pass whose words tell of 收回 stays; named and not known: said so
-    let back: Vec<String> = ["1025（K）收回給過（t6）：多紅一項", "1025 K（和 65dd7033）收回給過", "1025 K 我收回給過", "K 我收回給過了", "收回 K", "K 我要收回，先不要裝", "收回我對 kit K 的給過：漏看", "K 的給過收回", "收回給過 K", "收回 app-ci K，先不要換", "收回：65dd7033 和 K（兩版都漏看，重送）", "收回我對 PR #3 的給過（65dd7033…、K）"]
+    let back: Vec<String> = ["1025（K）收回給過（t6）：多紅一項", "1025 K（和 65dd7033）收回給過", "1025 K 我收回給過", "K 我收回給過了", "收回 K", "K 我要收回，先不要裝", "收回我對 kit K 的給過：漏看", "K 的給過收回", "收回給過 K", "收回 app-ci K，先不要換", "收回：65dd7033 和 K（兩版都漏看，重送）", "收回我對 PR #3 的給過（65dd7033…、K）", "K 給過收回", "K 給過要收回", "撤回給過 K", "撤回 K"]
         .iter()
         .map(|w| {
             as_(t, "KIT_TAB", "t3", &["task", "act", "1", &format!("審 {p2}"), "--agent", "t6"]);
@@ -839,12 +839,30 @@ pub fn run(t: &mut Ctx) {
             format!("{}{} {w}", r.contains("收回給過，改成要改"), shown(t) == ok2)
         })
         .collect();
-    let hint = both(t, "t6", &["task", "say", "1", "b7c2d3e4 改判重看（剛才的給過先收回）"]);
+    // (t9 on c9c2141d) said some other way: told so, not silent
+    let hints: Vec<String> = ["K 改判重看（剛才的給過先收回）", "收回我的給過 K", "收回之前給過 K", "收回「給過 K」"]
+        .iter()
+        .map(|w| format!("{} {w}", both(t, "t6", &["task", "say", "1", &w.replace('K', "b7c2d3e4")]).contains("沒記成收回：b7c2d3e4")))
+        .collect();
     let ok7 = shown(t);
     t.check(
         "a pass taken back in the words reviewers use: known; a pass or a rule telling of it, a question: not; named and not known: says how to write it (#1203)",
-        back.iter().all(|x| x.starts_with("truetrue ")) && keep.iter().all(|x| x.starts_with("falsetrue ")) && hint.contains("沒記成收回：b7c2d3e4") && ok7 == ok2,
-        &[&back.join("\n"), &keep.join("\n"), &hint, &ok7],
+        back.iter().all(|x| x.starts_with("truetrue ")) && keep.iter().all(|x| x.starts_with("falsetrue ")) && hints.iter().all(|x| x.starts_with("true ")) && ok7 == ok2,
+        &[&back.join("\n"), &keep.join("\n"), &hints.join("\n"), &ok7],
+    );
+    // (t9 on c9c2141d) the same words while K only waits for its review, no pass yet: none of them is one; a pass telling of 收回 is
+    let mut one = |i: usize, w: &str| {
+        let k = format!("d7e2f3a{i:x}").repeat(5);
+        both(t, "t3", &["task", "act", "1", "等審", "--wait", &format!("review:{k}")]);
+        let r = both(t, "t6", &["task", "say", "1", &w.replace('K', &k)]);
+        format!("{} {w}", r.contains("記下審查") && r.contains("給過"))
+    };
+    let no: Vec<String> = ["收回我的給過 K", "收回之前給過 K", "撤回給過 K", "K 給過收回", "K 給過要收回", "收回「給過 K」", "收回 給過 K", "收回：K 給過", "給過 K 收回"].iter().enumerate().map(|(i, w)| one(i, w)).collect();
+    let yes: Vec<String> = ["K 給過（收回上一則要改）", "K 給過，收回之前的要改", "K 給過：收回給過的句子都對"].iter().enumerate().map(|(i, w)| one(i + 9, w)).collect();
+    t.check(
+        "收回 or 撤回 in the clause of 「K 給過」: no pass; in the next clause: a pass (#1203)",
+        no.iter().all(|x| x.starts_with("false ")) && yes.iter().all(|x| x.starts_with("true ")),
+        &[&no.join("\n"), &yes.join("\n")],
     );
     // the old one taken back and the new one passed in one word: both; waited for again after it: the next review, not that 要改
     let p3 = "c7d2e3f4".repeat(5);

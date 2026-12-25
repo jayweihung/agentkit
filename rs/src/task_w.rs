@@ -4372,7 +4372,8 @@ impl<'a> Run<'a> {
         if ask || as_bash() {
             return (B::new(), ks);
         }
-        let t = s(&no_quoted(tx));
+        let t = s(&no_quoted(tx)).replace("撤回", "收回");
+        let all = s(tx).replace("撤回", "收回");
         for (k, _) in passed(&self.data()) {
             let k39 = &k[..k.len().min(39)];
             if ks.contains(&k) || explicit_ok(tx, k39) || !self.reviewer_ok(who, &k, o) {
@@ -4381,7 +4382,7 @@ impl<'a> Run<'a> {
             if explicit(tx, k39, "要改") || head_is(tx, k39, "要改") || took_back(&t, &k) {
                 m.push(self.review_rec(&k, b"fail", tx, speaker, who, o, dry).0);
                 ks.push(k);
-            } else if has(tx, "收回".as_bytes()) && has(tx, "給過".as_bytes()) && !not_back(&s(tx)) && !sha_at(&s(tx), &k).is_empty() && !dry {
+            } else if all.contains("收回") && all.contains("給過") && !not_back(&all) && !sha_at(&all, &k).is_empty() && !dry {
                 m.push(bb!("沒記成收回：", &k[..k.len().min(8)], " 在卡上還是審查 OK；要收回就寫「", &k[..k.len().min(8)], " 收回給過」，或加 --fail ", k, "；不是要收回就不用理"));
             }
         }
@@ -7195,7 +7196,7 @@ fn head_is(tx: &[u8], k: &[u8], v: &str) -> bool {
     for w in a[..e].split(|&c| c == b' ') {
         i += w.len();
         if (7..=64).contains(&w.len()) && w.iter().all(u8::is_ascii_hexdigit) && w.iter().any(u8::is_ascii_digit) {
-            return sha_hit(k, &w.to_ascii_lowercase()) && !goes_on(&a[i..]);
+            return sha_hit(k, &w.to_ascii_lowercase()) && !goes_on(&a[i..]) && !(v == "給過" && takes_back(a, i - w.len(), i));
         }
         i += 1;
     }
@@ -7309,6 +7310,25 @@ fn of_other(a: &[u8]) -> bool {
 fn ok_shas(tx: &[u8]) -> Vec<B> {
     pass_shas(tx).into_iter().filter(|x| !x.1).map(|x| x.0).collect()
 }
+/// (#1203, t9 on c9c2141d) the clause of TX its sha at A..Z is in says 收回 or 撤回: no pass, whatever the order (「K 給過要收回」, 「收回我的給過 K」);
+/// ： and （ end it (「K 給過（收回上一則要改）」 is one), but not the ： right after 收回 (「收回：K 給過」)
+fn takes_back(tx: &[u8], a: usize, z: usize) -> bool {
+    let (p, n) = (s(&tx[..a]), s(&tx[z..]));
+    let cut = |c: char| "，。；！;,\n：:（(）)".contains(c);
+    let mut p = &p[..];
+    let mut c = String::new();
+    loop {
+        let (r, l) = p.rfind(cut).map_or(("", p), |i| (&p[..i], &p[i..]));
+        c.insert_str(0, l);
+        if !l.starts_with(['：', ':']) || !["收回", "撤回", "收回給過", "撤回給過"].iter().any(|w| r.ends_with(w)) {
+            break;
+        }
+        p = r;
+    }
+    c.push_str(n.split(cut).next().unwrap_or_default());
+    let c = c.replace("撤回", "收回");
+    c.contains("收回") && !not_back(&c)
+}
 /// ok_shas, and those told of another cell's pass (of_other: true)
 fn pass_shas(tx: &[u8]) -> Vec<(B, bool)> {
     let mut o = Vec::new();
@@ -7335,9 +7355,12 @@ fn pass_shas(tx: &[u8]) -> Vec<(B, bool)> {
         while b > 0 && tx[b - 1] == b' ' {
             b -= 1;
         }
+        if takes_back(tx, s, i) {
+            continue;
+        }
         if tx[a..].starts_with(g) && clean_at(tx, a, g.len()) {
             o.push((w, false));
-        } else if tx[..b].ends_with(g) && !tx[..b].ends_with("收回給過".as_bytes()) && clean_at(tx, b - g.len(), g.len()) && !goes_on(&tx[i..]) {
+        } else if tx[..b].ends_with(g) && clean_at(tx, b - g.len(), g.len()) && !goes_on(&tx[i..]) {
             o.push((w, of_other(&tx[..b - g.len()])));
         }
     }
