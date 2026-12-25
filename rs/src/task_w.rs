@@ -4609,9 +4609,20 @@ impl<'a> Run<'a> {
         let sub = o.iter().find(|x| x.2 == rk && !x.1.is_empty()).map(|x| x.1.clone()).or_else(|| {
             o.iter().filter(|x| review_ask(&x.3) && names(&x.3)).find_map(|x| by.get((x.0 - 1) as usize).map(|(a, t)| if t.is_empty() { a.clone() } else { t.clone() }))
         }).unwrap_or_default();
-        let mut ks: Vec<i64> = Vec::new();
+        // (#693: 40 in 14 days word for word one of the same card's still open, the next sha's review saying it again) that one stands
+        let (mut ks, mut had): (Vec<i64>, Vec<i64>) = Default::default();
         for u in self.unv.clone() {
+            let open = self.task_open().into_iter().find(|x| x.1 == sub && unverified_of(&x.3).len() < x.3.len() && nw(unverified_of(&x.3)) == nw(&u));
+            if let Some(x) = open {
+                had.push(x.0);
+                continue;
+            }
             ks.push(self.add_act(&bb!("沒驗（審 ", &k[..8], " 時說）：", u), &bb!("|", sub))?);
+        }
+        let list = |v: &[i64]| v.iter().map(|k| bb!("#", n(*k))).collect::<Vec<_>>().join("、".as_bytes());
+        let was = if had.is_empty() { B::new() } else { bb!("\n沒驗的 ", n(had.len() as i64), " 項卡上已經有、還沒做完，沒再記：行動 ", list(&had)) };
+        if ks.is_empty() {
+            return Ok(was);
         }
         let (a, z) = (ks.first().copied().unwrap_or(0), ks.last().copied().unwrap_or(0));
         let r = if a == z {
@@ -4620,11 +4631,11 @@ impl<'a> Run<'a> {
             bb!("#", n(a), "–#", n(z))
         } else {
             // (another cell's landed in between: not theirs too)
-            ks.iter().map(|k| bb!("#", n(*k))).collect::<Vec<_>>().join("、".as_bytes())
+            list(&ks)
         };
         // (t1h on f0e03527 ②) no one waits for it and no 審 action names it: said, so they are given to someone
         let to = if sub.is_empty() { bb!("，還沒派給誰（卡上沒有行動在等這個審查）：kit task act ", self.tn, " <行動> --agent <送審的格>") } else { bb!("，派給 ", sub) };
-        Ok(bb!("\n沒驗的 ", n(self.unv.len() as i64), " 項記成行動 ", r, to, "：做完（或說明為什麼不用）才收得了卡"))
+        Ok(bb!("\n沒驗的 ", n(ks.len() as i64), " 項記成行動 ", r, to, "：做完（或說明為什麼不用）才收得了卡", was))
     }
     /// (#275) the file sent for review K (its sent line's <machine>:<path>, this machine's) is not K now: why its 給過 is refused;
     /// none: the same, not kept, another machine's, or gone (nothing to read it by: K itself stands)
@@ -5034,7 +5045,9 @@ impl<'a> Run<'a> {
             self.load_warn(&to);
             let ch = self.chan();
             let tag = self.tag(&ch);
-            self.wake1(&to, b"", &bb!("行動 #", n(k), " 改給 ", to), &bb!(tag, " 行動 #", n(k), " 改給你了：", tx, far), &bb!("task:", self.tn, ":act:", n(k)))?;
+            // (#693) why it is given on, when far_note has not said it: on the card, and to the one it is given to
+            let why = if far.is_empty() && !blank(&self.wy) { bb!("（因為：", self.wy, "）") } else { B::new() };
+            self.wake1(&to, b"", &bb!("行動 #", n(k), " 改給 ", to, why), &bb!(tag, " 行動 #", n(k), " 改給你了：", tx, far, why), &bb!("task:", self.tn, ":act:", n(k)))?;
             if self.json {
                 self.out_json(bb!("{\"id\": ", self.tn, ", \"k\": ", n(k), ", \"agent\": ", json_s(&to), ", \"sent\": ", if self.wok { "true" } else { "false" }, "}"));
             } else {

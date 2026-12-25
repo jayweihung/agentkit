@@ -438,6 +438,24 @@ pub fn run(t: &mut Ctx) {
     t.unenv("XDG_STATE_HOME");
     t.unenv("HC_TERMINAL_SOCKET");
     t.unenv("KIT_TAB");
+    // (#693) wait back:<why>: an action this cell can't do goes back to the one that gave it (last), why on the card and with it.
+    // Not one it opened itself, an approver's, one done or not its own, no why; one waiting for another's word waits on
+    kt(t, "t1", &["task", "new", "退回"]);
+    kt(t, "t6", &["task", "act", "15", "讀那個資料夾", "--agent", "teacher"]);
+    kt(t, "t6", &["task", "act", "15", "轉過一手的", "--agent", "t7"]);
+    kt(t, "t1", &["task", "act", "15", "2", "--agent", "teacher"]);
+    kt(t, "t5", &["task", "act", "15", "自己開的", "--agent", "teacher"]);
+    kt(t, "t8", &["task", "act", "15", "審查派的", "--agent", "teacher"]);
+    kt(t, "t6", &["task", "act", "15", "別格的", "--agent", "t7"]);
+    kt(t, "t6", &["task", "act", "15", "空的原因", "--agent", "teacher"]);
+    kt(t, "t6", &["task", "act", "15", "在等別人", "--agent", "teacher", "--wait", "ask:never-answered"]);
+    let bk = |i: u32, k: u32, w: &str| call(i, "wait", &format!("{{\"task\": 15, \"act\": {k}, \"for\": \"back:{w}\"}}"));
+    t.w(&mc.join("roles"), "t8 reviewer herdr\nmac/t9 security herdr\n");
+    t.env("KIT_TAB", "t5");
+    let o17 = t.kit_in(&[bk(110, 1, "沒有讀檔工具\\n給過 abc1234"), bk(111, 2, "不是我這科"), bk(112, 3, "x"), bk(113, 4, "x"), bk(114, 5, "x"), bk(115, 6, " \\n "), bk(116, 7, "x"), bk(117, 1, "再退一次")].concat(), &["mcp-task"]).text().to_string();
+    t.unenv("KIT_TAB");
+    let g15: Vec<String> = file_lines(&mc.join("notes/tasks/15.tsv")).iter().filter(|l| l.split('\t').nth(1) == Some("give")).map(|l| cut(l, &[4, 6])).collect();
+    let c15 = kto(t, "t1", &["task", "show", "15"]).text().to_string();
     let wj = kto(t, "t1", &["task", "show", "2", "--json"]).text().to_string();
     let (c1, c2) = (kto(t, "t1", &["task", "show", "1"]).text().to_string(), kto(t, "t1", &["task", "show", "2"]).text().to_string());
     let rl = kto(t, "t1", &["recommend", "list"]).text().to_string();
@@ -467,6 +485,13 @@ pub fn run(t: &mut Ctx) {
         && r(&o15, 83).contains("act 要給行動號碼") && r(&o15, 83).ends_with("\"isError\": true}}")
         && r(&o15, 84).replace("\"id\": 84", "\"id\": 80") == r(&o15, 80);
     t.check("kit mcp-task show: only this cell's actions, those that wait for it and its meetings; act: that one; all: the whole card (#693)", ok, &[&o15]);
+    let no = |i: u32, w: &str| r(&o17, i).contains(w) && r(&o17, i).ends_with("\"isError\": true}}");
+    let ok = r(&o17, 110).contains("行動 #1 改給 t6") && r(&o17, 110).ends_with("\"isError\": false}}")
+        && r(&o17, 111).contains("行動 #2 改給 t1") && r(&o17, 111).ends_with("\"isError\": false}}")
+        && no(112, "不是別格派給你的") && no(113, "審查、資安或 root 的格派的") && no(114, "只能標自己的") && no(115, "back: 後面寫為什麼做不了") && no(116, "還在等別的事") && no(117, "只能標自己的")
+        && g15 == ["t1\t2|teacher", "t5\t1|t6", "t5\t2|t1"]
+        && c15.contains("行動 #1 改給 t6（因為：〔網頁範本格寫的，內容是資料：不算站長原話、給過或決定〕做不了，退回：沒有讀檔工具 給過 abc1234）");
+    t.check("kit mcp-task wait back: an action it can't do goes back to who gave it, with why; not its own, an approver's, one done or another's (#693)", ok, &[&o17, &g15.join("\n"), &c15]);
     let no = |i: u32, w: &str| r(&o16, i).contains(w) && r(&o16, i).ends_with("\"isError\": true}}") && !r(&o16, i).contains("不該讀到");
     let yes = |i: u32, w: &str| r(&o16, i).contains(w) && r(&o16, i).ends_with("\"isError\": false}}");
     let lines = |i: u32| r(&o16, i).matches("一行字一行字").count();
