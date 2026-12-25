@@ -1116,13 +1116,14 @@ pub fn run(t: &mut Ctx) {
     let k7 = "0eca8642".repeat(5);
     as_(t, "KIT_TAB", "t3", &["task", "act", "1", "三送審", "--wait", &format!("review:{k7}")]);
     let u3 = both(t, "t6", &["task", "say", "1", "再看一次", "--pass", &k7, "--unverified", "沒看Windows"]);
+    let a3 = both(t, "t3", &["task", "show", "1", "--act", "3"]);
     let ua: Vec<String> = file_lines(&rv.join("conf").join("notes").join("tasks").join("1.tsv")).iter().filter(|l| l.split('\t').nth(1) == Some("act")).skip(4).map(|l| cut(l, &[5, 6])).collect();
     t.check(
         "--unverified again for what an open action of the card already says: not a second one, said which; done, or new: one (#693)",
-        u2.contains("沒驗的 1 項記成行動 #5，派給 t3") && u2.contains("沒驗的 1 項卡上已經有、還沒做完，沒再記：行動 #3")
-            && u3.contains("沒再記：行動 #3") && !u3.contains("記成行動")
+        u2.contains("沒驗的 1 項記成行動 #5，派給 t3") && u2.contains("沒驗的 1 項卡上已經有、還沒做完，不另開，改成驗這一版：行動 #3")
+            && u3.contains("改成驗這一版：行動 #3") && !u3.contains("記成行動") && a3.contains("行動 #3：沒驗（審 0eca8642 時說）：沒看Windows（t3")
             && ua == ["沒驗（審 2468ace0 時說）：沒在 root 實跑\t|t3", "三送審\t|"],
-        &[&u2, &u3, &ua.join("\n")],
+        &[&u2, &u3, &a3, &ua.join("\n")],
     );
 
     // (#954) two files in review on one card: the 給過 of one, recorded, then said in the reviewer's own act done, is not the

@@ -138,4 +138,37 @@ pub fn run(t: &mut Ctx) {
         to(&a0, "t7") && m0 && !to(&a1, "t7") && !m1 && to(&a2, "t7") && to(&a3, "t7") && m3 && to(&a4, "t7"),
         &[&a0.join("\n"), &a1.join("\n"), &a2.join("\n"), &a3.join("\n"), &a4.join("\n"), &format!("{m0} {m1} {m3}")],
     );
+
+    // (#693) t11 took card 5 and spoke on it, its action there dropped by another: no more words that name no one, till it speaks
+    // again; t12, whose action was done, is told still
+    t.env("KIT_RS_NOW", "1800000000");
+    at(t, "t7", &["task", "new", "取消的那項"]);
+    at(t, "t7", &["task", "take", "5"]);
+    for w in ["t11", "t12"] {
+        at(t, "t7", &["task", "act", "5", "寫一段", "--agent", w]);
+        at(t, w, &["task", "take", "5"]);
+        at(t, w, &["task", "say", "5", "接了", "--kind", "reply"]);
+    }
+    let say5 = |t: &mut Ctx, at_s: &str, w: &str| {
+        t.env("KIT_RS_NOW", at_s);
+        x.log_clear();
+        t.hc_on();
+        at(t, "t8", &["task", "say", "5", w, "--kind", "fyi"]);
+        t.hc_off();
+        t.hc_log()
+    };
+    let b0 = say5(t, "1800000060", "進度一");
+    t.env("KIT_RS_NOW", "1800000120");
+    at(t, "t7", &["task", "act", "5", "1", "drop", "--why", "需求取消：那段改由程式寫，跟 #5 的第 2 項同一件"]);
+    at(t, "t12", &["task", "act", "5", "2", "done", "--proof", "測過 #5"]);
+    let b1 = say5(t, "1800000180", "進度二");
+    t.env("KIT_RS_NOW", "1800000240");
+    at(t, "t11", &["task", "say", "5", "我還想看", "--kind", "reply"]);
+    let b2 = say5(t, "1800000300", "進度三");
+    t.unenv("KIT_RS_NOW");
+    t.check(
+        "an action dropped (#693): its cell hears no more words that name no one, till it speaks there again; one done: told still",
+        to(&b0, "t11") && to(&b0, "t12") && !to(&b1, "t11") && to(&b1, "t12") && to(&b2, "t11"),
+        &[&b0.join("\n"), &b1.join("\n"), &b2.join("\n")],
+    );
 }

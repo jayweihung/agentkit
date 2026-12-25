@@ -280,8 +280,10 @@ fn main() {
     }
     let a: Vec<String> = std::env::args().skip(1).collect();
     let mut a: Vec<&str> = a.iter().map(|s| s.as_str()).collect();
-    if a == ["pending", "list", "--json"] {
-        a.remove(1); // (#1097: it printed the text one)
+    if matches!(a.as_slice(), ["pending", "list", ..]) {
+        // (#1097: --json printed the text one; #693: this machine's only, "nothing waits" with the questions on the cards'
+        // machine, and any word after it taken) list is kit pending itself
+        a.remove(1);
     }
     // kit office mine, kit channel list|show: on the cards' machine (cmd_office's, cmd_channel's far part), its words printed here
     // (#961) recommend list|take|drop too: the Kit panel's, on the owner's computer the cards are not on
@@ -353,7 +355,7 @@ fn main() {
             kit_rs::sh::json_out(true);
             out(&Kit::from_env().pend_prune().pending_json(a.get(3).map(|x| x.as_bytes())))
         }
-        ["pending"] | ["pending", "list", ..] => out(&Kit::from_env().pend_prune().pending_text()),
+        ["pending"] => out(&Kit::from_env().pend_prune().pending_text()),
         ["pending", ..] => {
             // a word kit pending does not take: its usage (--json: on stdout too, as JSON)
             let m = include_str!("pending_use.txt");

@@ -387,9 +387,10 @@ q-f2 true
     let o1 = t.kit(&["pending", "list"]);
     let o2 = t.kit(&["pending", "done"]);
     let o3 = t.kit(&["pending", "answer"]);
+    let o4 = t.kit(&["pending", "list", "--task", "1"]);
     t.check(
         "kit pending list: as kit pending; a usage error: that subcommand's usage only",
-        o1.rc == 0 && o2.text() == "kit: 用法：kit pending done <名字>" && o3.text().starts_with("kit: 用法：kit pending answer <名字> <你的回答> ") && !o3.has("pending add"),
+        o1.rc == 0 && o4.rc == 1 && o4.has("用法：kit pending") && o2.text() == "kit: 用法：kit pending done <名字>" && o3.text().starts_with("kit: 用法：kit pending answer <名字> <你的回答> ") && !o3.has("pending add"),
         &[&o1, &o2, &o3],
     );
 

@@ -1577,10 +1577,12 @@ pub fn run(t: &mut Ctx) {
         kt(t, n, &["task", "take", "1"]);
     }
     kt(t, "t41", &["task", "act", "1", "qa 那段", "--agent", "t41"]);
-    kt(t, "t41", &["task", "act", "1", "1", "done", "--proof", "跑了 tests/a.sh，全過：/tmp/a.log"]);
+    kt(t, "t41", &["task", "act", "1", "1", "done", "--proof", "測過 #1"]);
     kt(t, "t40", &["task", "act", "1", "文件那段", "--agent", "doc"]);
-    // t41 and t44 took it two days ago; t43's terminal ended
-    old(&c9.join("notes/tasks/1.tsv"), &["t41", "t44"]);
+    // one given to an address, open: t42 is told for it too, its own lines two days old
+    kt(t, "t40", &["task", "act", "1", "看一眼", "--agent", "t42"]);
+    // t41, t42 and t44 took it two days ago; t43's terminal ended
+    old(&c9.join("notes/tasks/1.tsv"), &["t41", "t42", "t44"]);
     tab9(t, "t43", "ops", "999999999");
     sends9(t);
     let o1 = kt(t, "t40", &["task", "say", "1", "大家看", "--kind", "fyi"]);

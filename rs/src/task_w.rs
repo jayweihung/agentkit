@@ -4609,18 +4609,23 @@ impl<'a> Run<'a> {
         let sub = o.iter().find(|x| x.2 == rk && !x.1.is_empty()).map(|x| x.1.clone()).or_else(|| {
             o.iter().filter(|x| review_ask(&x.3) && names(&x.3)).find_map(|x| by.get((x.0 - 1) as usize).map(|(a, t)| if t.is_empty() { a.clone() } else { t.clone() }))
         }).unwrap_or_default();
-        // (#693: 40 in 14 days word for word one of the same card's still open, the next sha's review saying it again) that one stands
+        // (#693: 40 in 14 days word for word one of the same card's still open, the next sha's review saying it again) that one
+        // stands, of this version now (t1h on a04343c9: done by what was seen of the old one, no one looks at the new)
         let (mut ks, mut had): (Vec<i64>, Vec<i64>) = Default::default();
         for u in self.unv.clone() {
             let open = self.task_open().into_iter().find(|x| x.1 == sub && unverified_of(&x.3).len() < x.3.len() && nw(unverified_of(&x.3)) == nw(&u));
             if let Some(x) = open {
+                let tx = bb!("沒驗（審 ", &k[..8], " 時說）：", u);
+                if x.3 != tx {
+                    self.add(b"retext", &tx, &n(x.0), None, b"")?;
+                }
                 had.push(x.0);
                 continue;
             }
             ks.push(self.add_act(&bb!("沒驗（審 ", &k[..8], " 時說）：", u), &bb!("|", sub))?);
         }
         let list = |v: &[i64]| v.iter().map(|k| bb!("#", n(*k))).collect::<Vec<_>>().join("、".as_bytes());
-        let was = if had.is_empty() { B::new() } else { bb!("\n沒驗的 ", n(had.len() as i64), " 項卡上已經有、還沒做完，沒再記：行動 ", list(&had)) };
+        let was = if had.is_empty() { B::new() } else { bb!("\n沒驗的 ", n(had.len() as i64), " 項卡上已經有、還沒做完，不另開，改成驗這一版：行動 ", list(&had)) };
         if ks.is_empty() {
             return Ok(was);
         }

@@ -975,7 +975,8 @@ impl Card {
 
     /// (#492) whom a word on the card goes to when it names no one: of the tabs that took it, the first (the one it is
     /// with), each an open action is for, and each that said or took something on it since NOW-1 day (kit's notices not
-    /// counted). One that took it once, did its part and left the card is not told again.
+    /// counted). One that took it once, did its part and left the card is not told again; (#693, a cell on #1133: every report
+    /// for a day after its action was dropped, and no way to answer) nor one whose last action was dropped, till it speaks again.
     pub fn say_to(&self, now: i64) -> Vec<(B, B)> {
         let Some((_, took)) = self.tabs() else { return Vec::new() };
         // (#743 12/20: one action to each of 50 cells; each one's report went to the other 49, which each spent a turn
@@ -995,7 +996,12 @@ impl Card {
             .filter(|(i, (t, a))| {
                 // a line or an action is this tab's: its tab, or (one side without a tab) its agent
                 let me = |b: &[u8], x: &[u8]| (!t.is_empty() && b == t.as_slice()) || (!a.is_empty() && (t.is_empty() || b.is_empty()) && x == a.as_slice());
-                *i == 0 || open.iter().any(|(oa, ot)| me(ot, oa)) || self.lines.iter().any(|l| l.k != b"notice" && l.tn() >= since && me(&l.b, &l.a))
+                // (an action given to its address, --agent t9: the address is where wto keeps an agent)
+                let mine = |(oa, ot): &(B, B)| me(ot, oa) || (!t.is_empty() && oa == t);
+                let its = |j: &usize| mine(&self.wto(self.ci[j - 1]));
+                let shut = (1..=self.ci.len()).filter(its).filter_map(|j| self.dn.get(&(j as i64)).map(|d| (*d, self.dr.contains(&(j as i64))))).max_by(|x, y| x.0.total_cmp(&y.0));
+                let from = shut.filter(|x| x.1).map_or(since, |x| since.max(x.0 + 1.0));
+                *i == 0 || open.iter().any(mine) || self.lines.iter().any(|l| l.k != b"notice" && l.tn() >= from && me(&l.b, &l.a))
             })
             .map(|(_, x)| x)
             .collect()
