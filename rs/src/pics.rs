@@ -17,7 +17,7 @@ struct Pic {
     at: u64,
     len: usize,
     mime: String,
-    size: Option<(u32, u32)>,
+    size: (u32, u32),
     name: String,
 }
 
@@ -60,6 +60,10 @@ fn size(b: &[u8]) -> Option<(u32, u32)> {
     }
     None
 }
+/// the size of the picture this base64 is; none: no picture (a pdf, other words made of the same letters)
+fn pic_size(data: &[u8]) -> Option<(u32, u32)> {
+    size(&crate::task_w::meet::unb64(&data[..data.len().min(128 << 10) / 4 * 4])?)
+}
 /// the pictures in X, the part of the record that starts at FROM: the newest first, one shown again only once
 fn find(x: &[u8], from: u64) -> Vec<Pic> {
     let mut v: Vec<(usize, &[u8], &[u8], usize)> = vec![];
@@ -88,12 +92,12 @@ fn find(x: &[u8], from: u64) -> Vec<Pic> {
             continue;
         }
         had.push(data);
-        let head = crate::task_w::meet::unb64(&data[..data.len().min(128 << 10) / 4 * 4]).unwrap_or_default();
+        let Some(size) = pic_size(data) else { continue };
         // the file Read opened: its call is a little above, by the id its answer carries
         let id = after(&x[line..at], b"\"tool_use_id\":\"").map(|y| y.1).filter(|y| !y.is_empty());
         let near = &x[line.saturating_sub(1 << 20)..line];
         let name = id.and_then(|id| after(&near[index_of(near, &[b"\"id\":\"", id, b"\""].concat())?..], b"\"file_path\":\"")).map(|y| s(y.1)).unwrap_or_default();
-        out.push(Pic { at: from + at as u64, len: data.len(), mime: s(mime), size: size(&head), name: name.rsplit(['/', '\\']).next().unwrap_or("").into() });
+        out.push(Pic { at: from + at as u64, len: data.len(), mime: s(mime), size, name: name.rsplit(['/', '\\']).next().unwrap_or("").into() });
         if out.len() == MOST {
             break;
         }
@@ -139,7 +143,7 @@ fn one(f: &Path, id: &[u8]) -> Option<B> {
     const KEY: &[u8] = b"\"data\":\"";
     let b = read(f, at.checked_sub(KEY.len() as u64)?, n.checked_add(KEY.len() as u64 + 1)?).ok()?;
     let d = b.strip_prefix(KEY)?.strip_suffix(b"\"")?;
-    (d.len() as u64 == n && n > 0 && d.iter().all(|&c| letter(c))).then(|| d.to_vec())
+    (d.len() as u64 == n && n > 0 && d.iter().all(|&c| letter(c)) && pic_size(d).is_some()).then(|| d.to_vec())
 }
 
 pub fn tab_main(a: &[B]) -> i32 {
@@ -174,7 +178,7 @@ pub fn tab_main(a: &[B]) -> i32 {
     };
     let mut o = String::new();
     for p in &v {
-        let (w, h) = p.size.unwrap_or_default();
+        let (w, h) = p.size;
         o += &if json {
             let q = |x: &str| s(&crate::claude::json_str(x.as_bytes()));
             format!("{}{{\"id\": \"{}.{}\", \"width\": {w}, \"height\": {h}, \"bytes\": {}, \"type\": {}, \"name\": {}}}", if o.is_empty() { "" } else { ", " }, p.at, p.len, p.len / 4 * 3, q(&p.mime), q(&p.name))
@@ -213,12 +217,13 @@ mod tests {
             got("a1", png, "image/png"),
             format!(r#"{{"message":{{"content":[{{"type":"image","source":{{"media_type":"image/gif","type":"base64","data":"{gif}"}}}}]}}}}"#),
             got("a2", "JVBERi0x", "application/pdf"),
+            r#"{"data":"SECRETtoken12345"}"#.into(),
             format!(r#"{{"message":{{"content":"{{\"type\":\"base64\",\"data\":\"{gif}x\",\"media_type\":\"image/gif\"}}"}}}}"#),
         ]
         .join("\n");
         let v = find(log.as_bytes(), 0);
         let show: Vec<_> = v.iter().map(|p| (p.size, p.name.as_str(), p.mime.as_str())).collect();
-        assert_eq!(show, [(Some((320, 240)), "", "image/gif"), (Some((1400, 901)), "one.png", "image/png")]);
+        assert_eq!(show, [((320, 240), "", "image/gif"), ((1400, 901), "one.png", "image/png")]);
 
         let f = std::env::temp_dir().join(format!("kit-pics-{}", std::process::id()));
         std::fs::write(&f, &log).unwrap();
@@ -226,7 +231,10 @@ mod tests {
         let whole = ask(format!("{}.{}", v[0].at, v[0].len));
         // part of a picture, other words of the record, past its end, not an id
         let none = [format!("{}.{}", v[0].at, v[0].len - 1), format!("{}.{}", v[0].at + 1, v[0].len - 1), "20.5".into(), "0.4".into(), "9999999.4".into(), "1.18446744073709551615".into(), "x".into()].map(ask);
+        // a pdf and other words, asked for by the very place they are at
+        let not_pics = ["JVBERi0x", "SECRETtoken12345"].map(|w| ask(format!("{}.{}", log.find(&format!("\"data\":\"{w}")).unwrap() + 8, w.len())));
         std::fs::remove_file(&f).unwrap();
+        assert_eq!(not_pics, [None, None]);
         assert_eq!(whole.as_deref(), Some(gif));
         assert_eq!(none, [const { None }; 7]);
     }
