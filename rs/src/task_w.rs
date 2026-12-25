@@ -4355,17 +4355,42 @@ impl<'a> Run<'a> {
     /// for at all is not refused: the reviewer marking its own 「審 <sha>」 done says it, other reviews waiting on the card)
     fn review_read(&self, tx: &[u8], speaker: &[u8], who: &[B], dry: bool) -> (B, bool) {
         let o: Vec<(i64, B, B, B)> = self.task_open().into_iter().filter(|x| x.2.starts_with(b"review:")).collect();
-        // (#1203) a pass on this card taken back: 「K 要改」, 「K 收回給過」, whether or not an action waits; 7 letters of K do (fewer than
-        // for a pass: one read wrong only asks for the review again), not in a question or the patrol's words
+        let (back, ks) = self.taken_back(tx, speaker, who, &o, dry);
+        // (t1h on 60e34c3e) 「<old> 收回，<new> 給過」: the new one's review too
+        if !ks.is_empty() && !o.iter().any(|x| x.2.get(7..).is_some_and(|w| !ks.iter().any(|k| k == w) && (explicit_ok(tx, w) || explicit_fail(tx, w)))) {
+            return (back, false);
+        }
+        let (m, bad) = self.review_new(tx, speaker, who, &o, dry);
+        (if back.is_empty() || m.is_empty() { bb!(back, m) } else { bb!(back, "\n", m) }, bad)
+    }
+    /// (#1203) the passes on this card its reviewer's words take back, whether or not an action waits: 「K 要改」, or took_back's; 7
+    /// letters of K do (fewer than for a pass: one read wrong only asks for the review again); not in a question or the patrol's words.
+    /// One named with 收回 and 給過 and not read as taken back: said so, never silent (t9: 4 of the 5 on #1195 were). -> what to say, which
+    fn taken_back(&self, tx: &[u8], speaker: &[u8], who: &[B], o: &[(i64, B, B, B)], dry: bool) -> (B, Vec<B>) {
         let ask = ["嗎", "？", "?"].iter().any(|w| has(tx, w.as_bytes())) || tx.starts_with("巡邏：".as_bytes()) || has(tx, "] 巡邏：".as_bytes());
-        let back: Vec<B> = if ask || as_bash() { Vec::new() } else { passed(&self.data()).into_iter().map(|x| x.0).collect() };
-        let mut back: Vec<&B> = back.iter().filter(|k| ["要改", "收回給過"].iter().any(|v| explicit(tx, &k[..k.len().min(39)], v) || head_is(tx, &k[..k.len().min(39)], v))).collect();
-        back.dedup();
-        if let [k] = back[..] {
-            if self.reviewer_ok(who, k, &o) {
-                return self.review_rec(k, b"fail", tx, speaker, who, &o, dry);
+        let (mut m, mut ks): (Vec<B>, Vec<B>) = (Vec::new(), Vec::new());
+        if ask || as_bash() {
+            return (B::new(), ks);
+        }
+        let t = s(&no_quoted(tx));
+        for (k, _) in passed(&self.data()) {
+            let k39 = &k[..k.len().min(39)];
+            if ks.contains(&k) || explicit_ok(tx, k39) || !self.reviewer_ok(who, &k, o) {
+                continue;
+            }
+            if explicit(tx, k39, "要改") || head_is(tx, k39, "要改") || took_back(&t, &k) {
+                m.push(self.review_rec(&k, b"fail", tx, speaker, who, o, dry).0);
+                ks.push(k);
+            } else if has(tx, "收回".as_bytes()) && has(tx, "給過".as_bytes()) && !not_back(&s(tx)) && !sha_at(&s(tx), &k).is_empty() && !dry {
+                m.push(bb!("沒記成收回：", &k[..k.len().min(8)], " 在卡上還是審查 OK；要收回就寫「", &k[..k.len().min(8)], " 收回給過」，或加 --fail ", k, "；不是要收回就不用理"));
             }
         }
+        m.retain(|x| !x.is_empty());
+        m.dedup();
+        (m.join(&b"\n"[..]), ks)
+    }
+    /// review_read's words on the reviews waited for (O)
+    fn review_new(&self, tx: &[u8], speaker: &[u8], who: &[B], o: &[(i64, B, B, B)], dry: bool) -> (B, bool) {
         if o.is_empty() {
             return (B::new(), false);
         }
@@ -4389,10 +4414,10 @@ impl<'a> Run<'a> {
             let w0 = o[0].2.get(7..).unwrap_or(b"").to_vec();
             // (#275) 「<sha> 給過」 of a sha no action here waits for: refused, which is which said
             let g: Vec<B> = ok_shas(tx).into_iter().filter(|w| w.iter().any(u8::is_ascii_digit)).collect();
-            if kk.is_empty() && !g.is_empty() && !patrol && self.reviewer_ok(who, &w0, &o) {
-                return self.sha_wrong(&g[0], &o);
+            if kk.is_empty() && !g.is_empty() && !patrol && self.reviewer_ok(who, &w0, o) {
+                return self.sha_wrong(&g[0], o);
             }
-            if verdict && self.reviewer_ok(who, &w0, &o) {
+            if verdict && self.reviewer_ok(who, &w0, o) {
                 let all: Vec<&[u8]> = ws.iter().map(|w| &w[..w.len().min(8)]).collect();
                 return (bb!("沒記成審查：", if kk.is_empty() { "話裡沒有卡上在等審的 sha" } else { "話裡的 sha 對到不只一個" }, "（在等的：", all.join("、".as_bytes()), "）；寫成「<sha> 給過」或「<sha> 要改：…」"), false);
             }
@@ -4433,15 +4458,15 @@ impl<'a> Run<'a> {
             if !not && !q && pass_shas(tx).iter().any(|x| x.1 && sha_hit(&k, &x.0)) {
                 return (bb!("沒記成審查：這是轉述別格的給過，要審的那格自己在這張卡說「", say_cut(&k), " 給過」才算"), false);
             }
-            if (verdict || near.iter().any(|f| has(tx, f.as_bytes()))) && self.reviewer_ok(who, &k, &o) {
+            if (verdict || near.iter().any(|f| has(tx, f.as_bytes()))) && self.reviewer_ok(who, &k, o) {
                 if let Some(g) = g.first().filter(|_| !not) {
-                    return self.sha_wrong(g, &o);
+                    return self.sha_wrong(g, o);
                 }
                 return (bb!("沒記成審查：認出 ", &k[..k.len().min(8)], "，但", if not { "話裡說了不算核准" } else if q { "是問句（有「嗎」或問號）" } else if other { "話裡還有別的 sha，認不出給過是誰的" } else { "認不出是給過還是要改" }, "；寫成「", say_cut(&k), " 給過」或「", say_cut(&k), " 要改：…」，或加 --pass／--fail <完整 sha>；只是說明就不用理"), false);
             }
             return (B::new(), false);
         };
-        self.review_rec(&k, res, tx, speaker, who, &o, dry)
+        self.review_rec(&k, res, tx, speaker, who, o, dry)
     }
     /// (#150-29) say --pass|--fail K (a whole sha): the review of an open action's review:<K>, the same whole sha, recorded as said
     fn review_said(&self, k: &[u8], ok: bool, tx: &[u8], speaker: &[u8], who: &[B]) -> B {
@@ -4541,7 +4566,7 @@ impl<'a> Run<'a> {
             bb!("（在等它的 ", still.join("、".as_bytes()), " 沒算到：說的格不能核准那張卡、或那邊送審的檔改過了）")
         } else if w.is_empty() { bb!("（卡上還沒有行動在等它：送審的格之後掛 --wait review:", k, " 會直接算到）") } else { bb!(" → 叫醒 ", w.join("、".as_bytes())) };
         if back {
-            return (bb!("記下審查：", &k[..k.len().min(8)], " 收回給過，改成要改：卡上的審查 OK 不算了", if w.is_empty() { B::new() } else { wake }, "（要再給過：送審的格重新 --wait review:", k, "）"), false);
+            return (bb!("記下審查：", &k[..k.len().min(8)], " 收回給過，改成要改：卡上的審查 OK 不算了", if w.is_empty() { B::new() } else { wake }, "（要再審：開一項「審 ", &k[..k.len().min(8)], "」給審查的格，自己那項重新 --wait review:", k, "，等的是下一次結果）"), false);
         }
         let mut m = bb!("記下審查：", &k[..k.len().min(8)], " ", if res == b"ok" { "給過" } else { "要改" }, wake);
         if res != b"ok" {
@@ -6733,7 +6758,7 @@ impl<'a> Run<'a> {
             return Ok(());
         }
         let e = std::fs::read(&ev).unwrap_or_default();
-        let (mut r, mut t) = (B::new(), B::new());
+        let (mut r, mut t, mut old) = (B::new(), B::new(), false);
         // (#1150 action 35) a review said on another card was checked for that card's channel: checked for this one's too
         let o: Vec<(i64, B, B, B)> = if self.wkind == b"review" { self.task_open().into_iter().filter(|x| x.2.starts_with(b"review:")).collect() } else { Vec::new() };
         let (mut seen, mut no): (Vec<(B, B, B)>, B) = (Vec::new(), B::new());
@@ -6757,7 +6782,13 @@ impl<'a> Run<'a> {
                 }
                 r = fd(&f, 3).to_vec();
                 t = fd(&f, 0).to_vec();
+                old = self.wkind == b"review" && r == b"fail" && (om == wk || fd(&f, 4).starts_with(TAKEN_BACK.as_bytes()));
             }
+        }
+        // (#1203, t9 on 60e34c3e) waited for again after its pass was taken back, or after the 要改 this action was woken for: the next one
+        if old {
+            self.wsay = bb!(self.wsay, "，等下一次結果（", wait_hm(&t), " 那次要改不算）");
+            return Ok(());
         }
         if r != b"ok" && r != b"fail" {
             self.wsay.extend_from_slice(&no);
@@ -7178,6 +7209,66 @@ fn goes_on(a: &[u8]) -> bool {
 fn explicit_fail(tx: &[u8], k: &[u8]) -> bool {
     explicit(tx, k, "要改")
 }
+/// where in T the sha K is written (7 letters of it or more): from, to
+fn sha_at(t: &str, k: &[u8]) -> Vec<(usize, usize)> {
+    let mut o = Vec::new();
+    let mut i = 0;
+    for w in t.split(|c: char| !c.is_ascii_alphanumeric()) {
+        let l = w.to_ascii_lowercase();
+        if (7..=64).contains(&w.len()) && w.bytes().all(|c| c.is_ascii_hexdigit()) && (k.starts_with(l.as_bytes()) || l.as_bytes().starts_with(k)) {
+            o.push((i, i + w.len()));
+        }
+        i += w.len() + t[i + w.len()..].chars().next().map_or(0, char::len_utf8);
+    }
+    o
+}
+/// 「不收回」「還沒收回」
+fn not_back(t: &str) -> bool {
+    ["不收回", "不用收回", "不要收回", "不會收回", "沒收回", "沒有收回", "未收回"].iter().any(|w| t.contains(w))
+}
+/// T without the shas and what joins them at its start: 「K1、K2（PR #3）…」
+fn past_shas(mut t: &str) -> &str {
+    loop {
+        let n = [" ", "、", "和", "跟", "…", "~", "）", ")"].iter().find_map(|w| t.strip_prefix(w));
+        // (（… not closed: the clause ended in it)
+        let n = n.or_else(|| t.strip_prefix(['（', '(']).map(|x| x.split_once(['）', ')']).map_or("", |x| x.1)));
+        let w = t.find(|c: char| !c.is_ascii_alphanumeric()).unwrap_or(t.len());
+        let Some(n) = n.or_else(|| (w >= 4 && t[..w].bytes().all(|c| c.is_ascii_hexdigit())).then(|| &t[w..])) else { return t };
+        t = n;
+    }
+}
+/// (#1203) T takes the pass of K back, as reviewers wrote it (12/10-12/25), in one clause: 「收回 app-ci K」, 「收回給過：K」, 「收回我對 app-ci K
+/// 的給過」, 「收回我對 PR #3 的給過（K1、K）」; or K, then 收回 with only 我 要 也 的給過 or （…） between. Else 收回 is told of (t1h on
+/// 0c8c64e7: 「這版補收回路徑（父 K）」, 「收回功能已隨 K 上線」)
+fn took_back(t: &str, k: &[u8]) -> bool {
+    // what follows 收回 or 收回給過 when it is done, not told of (「收回給過的缺口」, 「收回給過那段沒問題」, 「收回截圖」)
+    let ends = |x: &str| x.trim_start().chars().next().is_none_or(|c| "了（(：:、改".contains(c));
+    t.split(['，', '。', '；', '！', ';', ',', '\n']).filter(|c| c.contains("收回") && !not_back(c)).any(|c| {
+        sha_at(c, k).into_iter().any(|(a, z)| {
+            let mut r = &c[z..];
+            if let Some((_, m)) = c[..a].split_once("收回") {
+                let r = past_shas(r);
+                // 收回, then at most what K is of: 「收回 app-ci K」, 「收回：K1 和 K」
+                let bare = m.strip_prefix("給過").unwrap_or(m).chars().all(|c| c.is_ascii() || "：（）、和跟…".contains(c));
+                let of = m.rfind("的給過（").is_some_and(|i| past_shas(&m[i + "的給過（".len()..]).is_empty());
+                if !m.starts_with('的') && (r.starts_with("的給過") || r.starts_with("的「給過」") || of || bare && (r.is_empty() || ["給過", "也要改", "都要改"].iter().any(|w| r.starts_with(w)))) {
+                    return true;
+                }
+            }
+            // 「K 給過：收回給過的…都對」 is a pass
+            if ["給過：", "給過:"].iter().any(|w| r.trim_start().starts_with(w)) {
+                return false;
+            }
+            loop {
+                let n = [" ", "）", ")", "：", ":", "我", "要", "也", "已經", "已", "先", "的", "「給過」", "給過"].iter().find_map(|w| r.strip_prefix(w));
+                let n = n.or_else(|| r.strip_prefix('（').and_then(|x| x.split_once('）')).map(|x| x.1)).or_else(|| r.strip_prefix('(').and_then(|x| x.split_once(')')).map(|x| x.1));
+                let Some(n) = n else { break };
+                r = n;
+            }
+            r.strip_prefix("收回").is_some_and(|x| ends(x.strip_prefix("給過").unwrap_or(x)))
+        })
+    })
+}
 /// 「K V」: a word of TX that is K's sha (7 letters or more), then V
 fn explicit(tx: &[u8], k: &[u8], v: &str) -> bool {
     let f = v.as_bytes();
@@ -7246,7 +7337,7 @@ fn pass_shas(tx: &[u8]) -> Vec<(B, bool)> {
         }
         if tx[a..].starts_with(g) && clean_at(tx, a, g.len()) {
             o.push((w, false));
-        } else if tx[..b].ends_with(g) && clean_at(tx, b - g.len(), g.len()) && !goes_on(&tx[i..]) {
+        } else if tx[..b].ends_with(g) && !tx[..b].ends_with("收回給過".as_bytes()) && clean_at(tx, b - g.len(), g.len()) && !goes_on(&tx[i..]) {
             o.push((w, of_other(&tx[..b - g.len()])));
         }
     }
