@@ -352,8 +352,7 @@ fn text(w: &[u8]) -> R<B> {
     if t.is_empty() || t.len() > MOST {
         return die("usage", bb!("全體通知要一句話，最長 ", n(MOST as i64), " bytes"));
     }
-    let bad = |c: char| c.is_control() || matches!(c, '\u{ad}' | '\u{61c}' | '\u{115f}' | '\u{1160}' | '\u{180e}' | '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{3164}' | '\u{fe00}'..='\u{fe0e}' | '\u{feff}' | '\u{ffa0}' | '\u{fff9}'..='\u{fffb}' | '\u{e0000}'..='\u{e007f}' | '\u{e0100}'..='\u{e01ef}');
-    if t.contains(bad) {
+    if t.contains(crate::sh::unseen) {
         return die("usage", "全體通知只收一行，不收換行、控制字元、看不見或會換方向的字".into());
     }
     Ok(t.replace("<hc", "＜hc").replace("</hc", "＜/hc").into_bytes())

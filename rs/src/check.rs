@@ -620,6 +620,9 @@ impl Ck {
                     self.problem(&cat(&[&rel, ": 少了 description".as_bytes()]));
                 }
                 if has(&f, b"/agents/") {
+                    if let Err(why) = crate::wake::said(&fm) {
+                        self.problem(&cat(&[&rel, ": wake: ".as_bytes(), why.as_bytes()]));
+                    }
                     for (k, v) in [("rule", "rules"), ("skill", "skills"), ("mcp", "mcp"), ("plugin", "plugins")] {
                         for r in words(&fv(v.as_bytes())) {
                             if !has_name(k, &r) {

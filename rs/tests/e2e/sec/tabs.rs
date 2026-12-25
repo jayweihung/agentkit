@@ -661,7 +661,7 @@ pub fn run(t: &mut Ctx) {
     t.check(
         &format!("{tag}: kit sync: only an agent's title: changed: copied, not queued to start again; its words changed: queued (#589)"),
         z4.rc == 0
-            && z4.has("agent（只改顯示欄位）")
+            && z4.has("agent（不用重開）")
             && am4.contains("title: 角色")
             && rl4.is_none()
             && z5.rc == 0

@@ -1065,7 +1065,7 @@ fn send_log(sh: &Sh, htab: &[u8], k: &[u8]) {
     log_line(&sh.conf.join("office-sends.tsv"), &cat(&[sh.now().to_string().as_bytes(), b"\t", htab, b"\t", k, b"\n"]));
 }
 /// line L added to F, the newest 4000 kept
-fn log_line(f: &std::path::Path, l: &[u8]) {
+pub(crate) fn log_line(f: &std::path::Path, l: &[u8]) {
     use std::io::Write;
     if std::fs::OpenOptions::new().append(true).create(true).open(f).and_then(|mut o| o.write_all(l)).is_err() {
         return;

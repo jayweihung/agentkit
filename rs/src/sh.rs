@@ -34,6 +34,10 @@ pub fn p(b: &[u8]) -> PathBuf {
 pub fn pb(p: &Path) -> B {
     p.as_os_str().as_encoded_bytes().to_vec()
 }
+/// a character that is not seen or turns the line around: none in words kit gives a cell (kit office all, a role's wake:)
+pub(crate) fn unseen(c: char) -> bool {
+    c.is_control() || matches!(c, '\u{ad}' | '\u{61c}' | '\u{115f}' | '\u{1160}' | '\u{180e}' | '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{3164}' | '\u{fe00}'..='\u{fe0e}' | '\u{feff}' | '\u{ffa0}' | '\u{fff9}'..='\u{fffb}' | '\u{e0000}'..='\u{e007f}' | '\u{e0100}'..='\u{e01ef}')
+}
 pub fn cat(parts: &[&[u8]]) -> B {
     parts.concat()
 }

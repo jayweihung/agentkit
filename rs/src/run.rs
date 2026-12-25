@@ -1784,8 +1784,8 @@ fn tab_follow(ck: &mut Ck, conf: &Path, t: &[u8], ag: &Agent) -> Option<Vec<B>> 
     let mut changed: Vec<B> = Vec::new();
     let (was, now) = (std::fs::read(p(&am)).ok(), std::fs::read(p(&ag.f)).ok());
     if was != now {
-        // (#589) only what Herdr and kit show changed (title:, bot:, icon:, machine:): copied, the tab not started again
-        changed.push(if was.zip(now).is_some_and(|(a, b)| work_part(&a) == work_part(&b)) { "agent（只改顯示欄位）".as_bytes().to_vec() } else { b"agent".to_vec() });
+        // (#589) only what Herdr and kit show changed (title:, bot:, icon:, machine:, wake:): copied, the tab not started again
+        changed.push(if was.zip(now).is_some_and(|(a, b)| work_part(&a) == work_part(&b)) { "agent（不用重開）".as_bytes().to_vec() } else { b"agent".to_vec() });
     }
     cp(&ag.f, &am, false);
     let want: Vec<(&[u8], &B)> = ag.kinds.iter().flat_map(|(kd, ns)| ns.iter().filter(|n| !bad_name(n)).map(move |n| (*kd, n))).collect();
@@ -1839,7 +1839,7 @@ fn work_part(x: &[u8]) -> Vec<&[u8]> {
             if *l == b"---" {
                 fm += 1;
             }
-            !(fm == 1 && [&b"title:"[..], b"bot:", b"icon:", b"machine:"].iter().any(|k| l.starts_with(k)))
+            !(fm == 1 && [&b"title:"[..], b"bot:", b"icon:", b"machine:", b"wake:"].iter().any(|k| l.starts_with(k)))
         })
         .collect()
 }

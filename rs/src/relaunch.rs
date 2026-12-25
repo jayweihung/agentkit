@@ -24,7 +24,7 @@ const HOUR: i64 = 3600;
 /// (#589) runs at once on a machine
 const AT_ONCE: usize = 2;
 /// a run's lock taken under 5 minutes ago (older: its run gone wrong, taken away)
-fn fresh(lk: &std::path::Path) -> bool {
+pub(crate) fn fresh(lk: &std::path::Path) -> bool {
     lk.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|d| d.as_secs() < 300)
 }
 /// what under it means it must not be closed now: Claude's Bash and Monitor shells (run_in_background left running), and
@@ -65,7 +65,7 @@ fn save(sh: &Sh, a: &[u8], st: &St) {
         let _ = std::fs::remove_file(&t);
     }
 }
-fn lock(sh: &Sh, a: &[u8]) -> PathBuf {
+pub(crate) fn lock(sh: &Sh, a: &[u8]) -> PathBuf {
     dir(sh).join(format!("{}.lock", s(a)))
 }
 /// (#492 actions 144, 145) relaunch/.now-TAB: its program's pid, a restart asked for now (kit tab relaunch TAB --now: jay, or
@@ -745,6 +745,10 @@ fn get(sh: &Sh, a: &[u8]) -> Option<G> {
     }
     Some(g)
 }
+/// TAB's status (idle, working…); empty: hc does not say, or a window onto root's
+pub(crate) fn status(sh: &Sh, a: &[u8]) -> B {
+    get(sh, a).map(|g| g.status).unwrap_or_default()
+}
 /// (#1124) hc get --json's leaves are of a terminal opened with root-open: a window onto root's own agent in another core. Its
 /// screen and status are that agent's, and what is typed there goes to root: only its person types there, kit takes it for no agent
 pub(crate) fn window(lv: &[(Vec<B>, B)]) -> bool {
@@ -1051,6 +1055,8 @@ fn patrol_one(sh: &Sh) {
         let n = all.len();
         rs.sort_by_key(|r| all.iter().position(|a| *a == r[0]).map_or(n, |j| (j + n - i - 1) % n));
     }
+    // (#1186) a person waits for one with a wake: line (a chat): before the others
+    rs.sort_by_key(|r| !matches!(crate::wake::line(sh, &r[0]), Ok(Some(_))));
     let now = sh.now();
     let at = listed_at(sh, now);
     // (#589) a few at a time, one tab of a role at a time (12/18 02:28: all five reviewers closed at once): the runs going now
