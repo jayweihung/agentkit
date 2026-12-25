@@ -1841,6 +1841,9 @@ impl Card {
         let (mut pt, mut pc, mut lt): (HashMap<B, f64>, HashMap<B, i64>, f64) = (HashMap::new(), HashMap::new(), 0.0);
         // (#492) the words already handed to the supervisor since the last other line: again only after a day, not every round
         let mut ek: std::collections::HashSet<B> = std::collections::HashSet::new();
+        // (#492 12/25: #1147's #9 asked 25 times in a day, never handed on: others' lines on the card kept starting the count over)
+        // every time each was asked (true: handed to the supervisor), for an action: counted since it last moved
+        let mut pa: HashMap<B, Vec<(f64, bool)>> = HashMap::new();
         let nm_ = "次都沒動（".as_bytes();
         for l in &self.lines {
             if (l.k == b"reply" || l.k == b"notice") && patrol(&l.x) {
@@ -1848,6 +1851,7 @@ impl Card {
                 let ask = "，現在卡在哪？".as_bytes();
                 let x = match index(&l.x, ask) { k if k > 0 => l.x[..k - 1 + ask.len()].to_vec(), _ => l.x.clone() };
                 pt.insert(x.clone(), l.tn());
+                pa.entry(x.clone()).or_default().push((l.tn(), false));
                 *pc.entry(x).or_insert(0) += 1;
                 let k = index(&l.x, nm_);
                 if k > 0 && l.x.ends_with("，請改派或決定".as_bytes()) {
@@ -1855,6 +1859,7 @@ impl Card {
                     let q = index(r, "：".as_bytes());
                     let w = cat(&[PATROL, if q > 0 { &r[..q - 1] } else { b"" }, "，現在卡在哪？".as_bytes()]);
                     pt.insert(w.clone(), l.tn());
+                    pa.entry(w.clone()).or_default().push((l.tn(), true));
                     ek.insert(w);
                 }
             } else {
@@ -1873,9 +1878,12 @@ impl Card {
         let jw = |j: i64| nb && self.wk.get(&j).is_some_and(|w| w.met.is_none() && wkd(&w.key) == b"ask" && c.live.contains_key(wky(&w.key)));
         let pz = |o: &mut Vec<B>, w: &[u8], s: &[u8], sv: f64, x: &[u8], z: &[u8], y: &[u8], iw: f64| {
             let k = cat(&[PATROL, z, "，現在卡在哪？".as_bytes()]);
-            let win = if nb && ek.contains(&k) { 86400.0_f64.max(idle) } else if iw != 0.0 { iw } else { idle };
+            // (an action given and not moved: since sv, when it last did, whatever else was said on the card)
+            let since: Option<Vec<bool>> = (nb && starts(z, "行動 #".as_bytes())).then(|| pa.get(&k).into_iter().flatten().filter(|x| x.0 >= sv).map(|x| x.1).collect());
+            let up = since.as_ref().map_or_else(|| ek.contains(&k), |v| v.contains(&true));
+            let win = if nb && up { 86400.0_f64.max(idle) } else if iw != 0.0 { iw } else { idle };
             let within = pt.get(&k).is_some_and(|&t| now - t < win);
-            let nd = pc.get(&k).copied().unwrap_or(0).to_string();
+            let nd = since.map_or_else(|| pc.get(&k).copied().unwrap_or(0), |v| v.iter().filter(|x| !**x).count() as i64).to_string();
             o.push(us(&[id, w, s, x, z, if within { b"1" } else { b"0" }, nd.as_bytes(), ago(now - sv).as_bytes(), y]));
         };
         for j in 1..=nc {

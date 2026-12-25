@@ -834,7 +834,7 @@ fn block(r: &[u8]) -> B {
 }
 
 /// ONLY (KIT_ONLY, tools.only by commas; empty: every tool) can mark an action done or say what it waits for
-fn can_mark(only: &[u8]) -> bool {
+pub(crate) fn can_mark(only: &[u8]) -> bool {
     let has = |t: &[u8]| matches!(t, b"Bash" | b"PowerShell" | b"mcp__kit-task__done" | b"mcp__kit-task__wait" | b"mcp__kit-task" | b"mcp__kit-task__*");
     only.trim_ascii().is_empty() || only.split(|&c| c == b',').any(|t| has(t.trim_ascii()))
 }

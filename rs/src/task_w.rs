@@ -2512,6 +2512,17 @@ impl<'a> Run<'a> {
         }
         die("usage", bb!(to, " 是 root 格，只接要 root 的事（裝 setup、放 ok/、approved/ 的放行檔）：這件不用 root 就給頻道裡管它的格；真的要 root，文字裡寫「要 root：為什麼」"))
     }
+    /// (#492 12/25: a cell with only the backend's two job tools, given two actions it could not even read, and asked 25 times in a
+    /// day why they did not move) an action, not a repeating rule's (those are its job), to a cell whose agent sees no card and
+    /// cannot mark one: refused, unless --why. Not a script's
+    fn blind_or_die(&self, to: &[u8]) -> R<()> {
+        if as_bash() || to.is_empty() || self.htab.is_empty() || !blank(&self.wy) {
+            return Ok(());
+        }
+        let at = self.sh.addr_here(&self.atab(to).unwrap_or_else(|| to.to_vec()));
+        let Some(a) = crate::agents::blind_agents().into_iter().find(|a| to == a.as_slice() || self.atab(a).is_some_and(|t| self.sh.addr_here(&t) == at)) else { return Ok(()) };
+        die("usage", bb!(to, "（", a, "）只有後端給它的那幾個工具：看不到卡、不能回、也不能標做完。這件改派給做得到的格；真的要它（例如只看它的畫面），加 --why \"為什麼找它\"；還沒記"))
+    }
     fn shell_or_die(&self, x: &[u8]) -> R<()> {
         if self.task_shell(x) {
             return die("usage", bb!(x, " 那格沒有 agent 在跑（只有 shell），派了沒人做：改派別格，或先在那格開 agent"));
@@ -4893,6 +4904,7 @@ impl<'a> Run<'a> {
             Self::who_or_die(&to)?;
             self.reach_or_die(&to, false)?;
             self.shell_or_die(&to)?;
+            self.blind_or_die(&to)?;
             let tx = self.act_text(k);
             // (#492 12/20) the same agent's new tab (its tab ended, the patrol moving its actions on) takes them as they are:
             // home/t2, server-root's, ended; its 8 actions to home/t1r refused every patrol for not saying 要 root
@@ -5125,6 +5137,7 @@ impl<'a> Run<'a> {
             Self::who_or_die(&to)?;
             self.reach_or_die(&to, false)?;
             self.shell_or_die(&to)?;
+            self.blind_or_die(&to)?;
             self.root_or_die(&to, &tx)?;
             far = self.far_or_die(&to, &tx)?;
         } else {

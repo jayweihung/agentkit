@@ -1558,6 +1558,27 @@ pub fn run(t: &mut Ctx) {
         &[&d[0], &d[1], &e[0], &e[1], &e[2], &e[3], &e[4], &e[5]],
     );
     let _ = std::fs::remove_file(c9.join("topics.tsv"));
+    // (#492) a role whose tools.only cannot touch a card (r42): no action given or moved to it but with --why, or a repeating rule's
+    let (ms, src) = (t.read(&c9.join("machine.yaml")), e9.join("src9"));
+    t.w(&c9.join("machine.yaml"), format!("name: here\nsources:\n  - {}\n", src.to_string_lossy().replace('\\', "/")));
+    t.w(&src.join("kit.yaml"), "name: src9\n");
+    t.w(&src.join(format!("agents/{r42}.md")), format!("---\nname: {r42}\ntools:\n  only: [mcp__jobs__next, mcp__jobs__finish]\n---\nx\n"));
+    t.w(&src.join(format!("agents/{r40}.md")), format!("---\nname: {r40}\ntools:\n  only: [mcp__jobs__next, mcp__kit-task__done]\n---\nx\n"));
+    kt(t, "t42", &["task", "act", "5", "挑三個範例", "--agent", "t40"]);
+    let k = card(t).lines().filter(|l| l.split('\t').nth(1) == Some("act")).count().to_string();
+    let u = [
+        kt(t, "t40", &["task", "act", "5", "挑四個範例", "--agent", "t42"]),
+        kt(t, "t40", &["task", "act", "5", &k, "--agent", "t42"]),
+        kt(t, "t40", &["task", "act", "5", "列出你看得到的工具", "--agent", "t42", "--why", "只看它的畫面"]),
+        kt(t, "t40", &["task", "act", "5", "領一件工作", "--every", "7d", "--agent", "t42"]),
+        kt(t, "t42", &["task", "act", "5", "再挑一個", "--agent", "t40"]),
+    ];
+    t.check(
+        "#492: an action to a role with no way to see or mark a card: refused, moved to it too, nothing kept; with --why, a repeating rule, a role with kit-task's done: as before",
+        u[..2].iter().all(|o| o.rc != 0 && o.has(&format!("t42（{r42}）只有後端給它的那幾個工具")) && o.has("--why")) && !card(t).contains("挑四個範例") && u[2..].iter().all(|o| o.rc == 0),
+        &[&u[0], &u[1], &u[2], &u[3], &u[4]],
+    );
+    t.w(&c9.join("machine.yaml"), ms);
     kt(t, "t40", &["task", "meet", "5", "--with", "t42", "分工"]);
     let b9 = kt(t, "t40", &["task", "meet", "5", "--close", "電腦版 t42，手機由 t41"]);
     t.check("#1046: a meeting's words give work to another product's cell: said to who closed it, the member not named", b9.rc == 0 && b9.has("結論裡的 t41 是 #look 的格") && !b9.has("結論裡的 t42"), &[&b9]);

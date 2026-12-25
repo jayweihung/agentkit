@@ -885,6 +885,15 @@ fn fm_body(f: &[u8]) -> B {
     o
 }
 
+/// (#492) the agents whose tools.only lets them do nothing to a card (stop::can_mark): they see none, answer on none
+pub(crate) fn blind_agents() -> Vec<B> {
+    let mut ck = Ck::from_env();
+    let all = ck.available().unwrap_or_default();
+    let mut names = all.iter().filter_map(|x| x.strip_prefix(b"agent:")).map(<[u8]>::to_vec).collect::<Vec<_>>();
+    names.retain(|n| ck.find_item(b"agent", n).ok().flatten().is_some_and(|f| !crate::stop::can_mark(&fm_val(&fm_of(&f).0, b"tools.only").join(&b','))));
+    names
+}
+
 /// kit agents --json | --open --json : 0, 1 (its error said)
 pub fn agents_main(a: &[B]) -> i32 {
     let json = a.iter().any(|x| x == b"--json");

@@ -846,6 +846,28 @@ fn unix(t: &mut Ctx) {
     let o4 = cat(t, &lg);
     t.check("office patrol --nudge: handed to the supervisor 3 hours ago: not again within a day", !o4.contains("task:24:"), &[&o4]);
     drop(std::fs::remove_file(f("24")));
+    // (#492) an action given and not moved, asked twice with others' lines on the card between: the third to the supervisor; handed
+    // over 3 hours ago: not again within a day; its owner spoke after the two: asked itself again
+    let (pq, other) = (format!("{o}\treply\t\t\t巡邏：行動 #1 派了還沒動，現在卡在哪？\tdev"), format!("{o}\tnote\tqa\tt9\t別的事做到一半\t"));
+    let head = format!("{o}\tnew\t\t\t挑範例\toffice\n{o}\tact\tboss\tt3\t挑三個\t|dev\n{pq}\n{other}\n{pq}\n{other}\n");
+    let mut asks = Vec::new();
+    for x in ["", "巡邏：#26 提醒 dev 2 次都沒動（行動 #1 派了還沒動：挑三個），請改派或決定", "在挑了"] {
+        let l = match x {
+            "" => String::new(),
+            "在挑了" => format!("{l}\treply\tdev\tt7\t{x}\t\n{l}\twait\tdev\tt7\ton:x26\t1|\n{m}\tmet\t\t\ton:x26\t1|done|\n", l = o + 60, m = o + 120),
+            _ => format!("{o}\treply\tboss\t\t{x}\t\n{other}\n"),
+        };
+        t.w(&f("26"), format!("{head}{l}"));
+        t.w(&lg, "");
+        okh(t, at, &fhc, &["office", "patrol", "--nudge"]);
+        asks.push(cat(t, &lg).lines().filter(|l| l.contains("task:26:")).map(str::to_string).collect::<Vec<_>>().join("\n"));
+    }
+    t.check(
+        "office patrol --nudge: an action not moved, asked twice, others' lines on the card between: to the supervisor, once in a day; moved since: its owner asked, counted anew",
+        asks[0].contains(" t3 [#office #26] 巡邏：#26 提醒 dev 2 次都沒動（行動 #1 派了還沒動：挑三個），請改派或決定") && asks[1].is_empty() && asks[2].contains(" t7 [#office #26] 巡邏：行動 #1 派了還沒動，現在卡在哪？"),
+        &[&asks[0], &asks[1], &asks[2]],
+    );
+    drop(std::fs::remove_file(f("26")));
     // (#150) office.conf patrol_nudge=M: the patrol without --nudge (the Kit mod's) nudges too, once in M minutes
     let (ocf, stamp) = (conf.join("office.conf"), td.join(".patrol-nudge"));
     let oc0 = std::fs::read(&ocf).ok();
