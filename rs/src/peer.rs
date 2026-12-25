@@ -246,6 +246,8 @@ pub fn guard(args: &[Vec<u8>]) -> Result<(), String> {
             b"--record" => "--record 在你那台核過紀錄、轉成 --page 送來；別台叫的 kit 不收（不讀這台的檔）",
             b"--file" | b"--read" => "--file、--read 會讀這台的檔或 repo；別台叫的 kit 只收它自己送來的內容（在你那台算好再送）",
             // (https only: a link on jay's question from another machine, not a plain http one)
+            // (#829) kit task design --page NAME: one of that card's kept pages, by its plain name; design_cmd reads only <N>.pages/NAME
+            b"--page" if w(0) == "task" && w(1) == "design" && !v.is_empty() && !v.starts_with(b".") && !v.starts_with(b"-") && !v.iter().any(|c| b"/\\:".contains(c) || c.is_ascii_control()) => continue,
             b"--page" | b"--open" if !(v.starts_with(b"https://") || (peer_paths && v.starts_with(path_pre.as_bytes()) && v.len() > path_pre.len())) => {
                 return Err(format!("{} 只收 https 網址或 {path_pre}<路徑>（你那台的檔，內容跟著送來）：這台的檔和 http 網址不讓別台叫的 kit 指定（{}）", String::from_utf8_lossy(f), String::from_utf8_lossy(v)));
             }

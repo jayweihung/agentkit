@@ -128,6 +128,15 @@ pub fn run(t: &mut Ctx) {
     );
     let c5 = add(t, "c5", &["--page", "far1:/x.html", "--page", "https://example.com/a"]);
     t.check("HC_PEER: --page far1:<path> and a URL taken", c5.rc == 0 && t.read(pd.join("c5")).contains("far1:/x.html") && t.read(pd.join("c5")).contains("https://example.com/a"), &[&c5]);
+    // (#829) a card's kept page by its plain name (design); a path, or say's --page, still refused
+    let dp = |f: &str| t.kit(&["task", "design", "1", "--cat", "--page", f]);
+    let (d1, d2) = (dp("清單.md"), ["../1.tsv", &sp, "..", "C:x.md", "a\\b.md"].map(dp));
+    let d3 = t.kit(&["task", "say", "1", "附檔", "--page", "清單.md"]);
+    t.check(
+        "HC_PEER: task design --page <plain name> let through, a path or say --page <name> refused (#829)",
+        !d1.has("只收 https 網址") && !d1.has("別台叫的") && d2.iter().chain([&d3]).all(|o| o.rc == 1 && o.has("只收 https 網址或 far1:<路徑>")),
+        &[&d1, &d2[0], &d2[1], &d2[2], &d2[3], &d2[4], &d3],
+    );
     let c6 = add(t, "c6", &["--pid", "1"]);
     let c7 = add(t, "c7", &["--in", "cards1/t2"]);
     t.check("HC_PEER: --pid refused, --in another machine's tab refused", c6.rc == 1 && c6.has("--pid") && c7.rc == 1 && c7.has("只能是 far1/<格>"), &[&c6, &c7]);
