@@ -163,7 +163,7 @@ kit - 管理 AI 寫程式工具的 rule、skill、MCP 和 agent
   kit tab list|show <分頁> [--json]   有哪些分頁、一個分頁三層各有什麼
   kit tab bind <agent> [--tab <分頁>]  這格從現在起是這個 agent：進度、要你同意的事、Claude 的記憶跟著 agent，換格子還在
   kit tab resume <分頁> [--json]       那一格的 agent 結束了、只剩 shell：在那格打字接回它上次的 Claude 對話
-  kit tab wake <分頁>                  那格開新對話、收到它角色檔 wake: 寫的那一句；不開行動、不通知。沒叫成（在忙）回 5
+  kit tab wake <分頁>                  那格開新對話、收到它角色檔 wake: 寫的那一句；不開行動、不通知。沒叫成（在忙、沒開始做）回 5
   kit tab rm <分頁>... | kit tab keep [<分頁>...]   分頁關掉了：清掉它那一份（keep：留這些和還在跑的，別的清掉）
   kit claude-token setup [--slot 1|2|3]   存一份 Claude 長期 token（瀏覽器按同意），送到會開 Claude 格的別台
                                     存、送之前要站長在 App 按指紋簽 key-claude-token-N（kit 自己掛題；簽了再跑一次）

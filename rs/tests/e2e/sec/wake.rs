@@ -10,7 +10,7 @@ case "$1" in
     get) cat "$HS/get-$2";;
     send|keys|unqueue) printf '%s\n' "$*" >> "$HS/log"
         case "$*" in *"/clear") for t; do [ -f "$HS/new-$t" ] && { f="$AGENTKIT_CONFIG/tabs/$t/tab.tsv"; sed "s/^session.*/session	$(cat "$HS/new-$t")/" "$f" > "$f.n"; [ -f "$HS/fork-$t" ] && cat "$HS/fork-$t" >> "$f.n"; mv "$f.n" "$f"; }; done;; esac
-        echo '{"queued":true}';;
+        case "$*" in "send --json --now $4 "*) if [ -f "$HS/still-$4" ]; then echo '{"status":"idle","turn":3,"started":false}'; else echo '{"status":"idle","turn":3,"started":true}'; fi;; *) echo '{"queued":true}';; esac;;
 esac
 exit 0
 "##;
@@ -54,11 +54,20 @@ pub fn run(t: &mut Ctx) {
         (o, t.read(hs.join("log")))
     };
     let (o1, l1) = go(t, &["w1"]);
-    t.check(
-        "wake: kit tab wake: /clear first, then the role's own line as it is, no more",
-        o1.rc == 0 && l1 == "send --queue --key kit-wake --ttl 5 w1 /clear\nsend --json --now w1 領一句，交回，然後停\n",
-        &[&o1, &l1],
-    );
+    // the words of a send, and when it was woken: 15:45:38.120
+    let at = |l: &str| -> Option<String> {
+        let x = l.strip_prefix("send --queue --key kit-wake --ttl 5 w1 /clear\nsend --json --now w1 領一句，交回，然後停（")?.strip_suffix(" 叫醒）\n")?;
+        let shape: String = x.chars().map(|c| if c.is_ascii_digit() { '0' } else { c }).collect();
+        (shape == "00:00:00.000").then(|| x.to_string())
+    };
+    t.check("wake: kit tab wake: /clear first, then the role's own line as it is and when, no more", o1.rc == 0 && at(&l1).is_some(), &[&o1, &l1]);
+    t.w(&conf.join("tabs/w1/tab.tsv"), "tool\tclaude\nagent\tchat\npid\t7\nsession\told-w1\n");
+    let (o1b, l1b) = go(t, &["w1"]);
+    t.check("wake: a second one at once: not the same words again (Claude drops those)", o1b.rc == 0 && at(&l1b).is_some() && at(&l1b) != at(&l1), &[&o1b, &l1, &l1b]);
+    t.w(&conf.join("tabs/w1/tab.tsv"), "tool\tclaude\nagent\tchat\npid\t7\nsession\told-w1\n");
+    t.w(hs.join("still-w1"), "");
+    let (o1c, l1c) = go(t, &["w1"]);
+    t.check("wake: the words started no turn: exit 5, said", o1c.rc == 5 && at(&l1c).is_some() && o1c.text().contains("沒開始做"), &[&o1c, &l1c]);
     let (o2, l2) = go(t, &["w2"]);
     t.check("wake: one at work: exit 5, nothing sent", o2.rc == 5 && l2.is_empty(), &[&o2, &l2]);
     let (o3, l3) = go(t, &["w3"]);
@@ -114,6 +123,6 @@ pub fn run(t: &mut Ctx) {
     let c = t.kit(&["check", &lib.to_string_lossy()]);
     t.check("wake: kit check: a plain line is fine", c.rc == 0, &[&c]);
     let log = t.read(conf.join("wake.tsv"));
-    let got: Vec<String> = log.lines().take(8).map(|l| l.split('\t').skip(1).collect::<Vec<_>>().join(" ")).collect();
-    t.check("wake: each call a line in wake.tsv: when, the cell, who, how it went", got == ["w1 - 0", "w2 - 5", "w3 - 5", "w4 - 1", "w5 - 5", "w6 - 5", "w7 - 5", "w3 - 5"] && !log.contains("領一句"), &[&log]);
+    let got: Vec<String> = log.lines().take(10).map(|l| l.split('\t').skip(1).collect::<Vec<_>>().join(" ")).collect();
+    t.check("wake: each call a line in wake.tsv: when, the cell, who, how it went", got == ["w1 - 0", "w1 - 0", "w1 - 5", "w2 - 5", "w3 - 5", "w4 - 1", "w5 - 5", "w6 - 5", "w7 - 5", "w3 - 5"] && !log.contains("領一句"), &[&log]);
 }

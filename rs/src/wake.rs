@@ -10,7 +10,8 @@ use crate::sh::{cat, put, s, Sh};
 use std::time::{Duration, Instant};
 
 const USE: &str = "用法：kit tab wake <分頁>";
-/// not cleared (at work, at a prompt, another wake at it): ask again later, as kit event on says of a --fresh rule
+/// not cleared (at work, at a prompt, another wake at it), or no turn started on the words: ask again later, as kit event on
+/// says of a --fresh rule
 const NOT_NOW: i32 = 5;
 /// /clear to the new conversation's SessionStart
 const CLEAR: Duration = Duration::from_secs(5);
@@ -50,7 +51,7 @@ pub(crate) fn line(sh: &Sh, t: &[u8]) -> Result<Option<B>, &'static str> {
     said(&crate::agents::fm_of(f.as_os_str().as_encoded_bytes()).0)
 }
 
-/// kit tab wake TAB: 0 woken; 5 not now (nothing sent); 1 it never will be, or the words did not go in
+/// kit tab wake TAB: 0 woken (its turn started); 5 not now, call again; 1 it never will be, or the words did not go in
 pub fn tab_main(a: &[B]) -> i32 {
     let no = |c: i32, m: String| {
         put(true, format!("kit: {m}\n").as_bytes());
@@ -115,8 +116,18 @@ fn wake(sh: &Sh, t: &[u8], no: &dyn Fn(i32, String) -> i32) -> i32 {
     if closing() || sh.tab_get(t, b"pid") != pid || !sh.tab_get(t, b"parent").is_empty() {
         return no(NOT_NOW, format!("{} 剛好重開，接的是舊對話，沒叫", s(t)));
     }
-    if !sh.tell_tier("now", t, &words, None, None) {
+    // when it was woken, after the words: Claude drops a message that is the same as the last one from its sender, a new
+    // conversation in between or not (2.1.358: two calls 5 seconds apart, the second's cell stayed empty)
+    let ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64);
+    let at = crate::sh::date_at(ms / 1000, "+%H:%M:%S").unwrap_or_default();
+    let words = cat(&[&words, format!("（{at}.{:03} 叫醒）", ms % 1000).as_bytes()]);
+    let (ok, o, _) = sh.hc(&[b"send", b"--json", b"--now", t, &words]);
+    if !ok {
         return no(1, format!("{} 清好了，但那一句沒送進去", s(t)));
+    }
+    // hc looks for a turn to start, 5 seconds at most; "started": null, it never says
+    if crate::sh::leaves(&o).iter().any(|(k, v)| matches!(k.as_slice(), [x] if x == b"started") && v == b"false") {
+        return no(NOT_NOW, format!("{} 清好了，但那一句送進去後它沒開始做，再叫一次", s(t)));
     }
     put(false, &cat(&[b"kit\xef\xbc\x9a", "叫醒 ".as_bytes(), t, b"\n"]));
     0
