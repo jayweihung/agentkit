@@ -586,6 +586,9 @@ pub fn run(t: &mut Ctx) {
     let s1 = t.kit(&["pending", "add", "--no-task", "t", "換真券商", "--id", "real-broker", "--keep"]);
     let z2 = t.kit(&["pending", "add", "--no-task", "t", "換真券商", "--id", "real-broker2", "--keep", "--sign", "--choice", "同意"]).rc;
     let z3 = t.kit(&["pending", "add", "--no-task", "t", "一般的", "--id", "realistic", "--keep"]).rc;
+    // (#945: refused on a Mac with rootd for the word sudo, as if he were to type his password)
+    let z4 = t.kit(&["pending", "add", "--no-task", "t", "放寬權限：多一條免密碼 sudo", "--id", "root-home-x1", "--keep", "--sign", "--choice", "執行", "--choice", "不要"]);
+    t.check("pending add --sign: a question whose words say sudo is kept, on a Mac with rootd too", z4.rc == 0 && pd2.join("root-home-x1").exists(), &[&z4]);
     t.check(
         "pending add: a real-/key-/…- id without --sign: usage (what the prefixes are); with --sign: kept; realistic (no dash): kept",
         s1.rc != 0 && s1.has("real- 開頭的題目要站長本人答：加 --sign") && !pd2.join("real-broker").exists() && z2 == 0 && pd2.join("real-broker2").exists() && z3 == 0,

@@ -1390,8 +1390,9 @@ impl<'a> Run<'a> {
             return tl("usage", "要貼的指令不用站長貼：派給那台的格在背景跑（kit task act <卡> \"跑：…\" --agent <那台的格>；Mac 是 mac-main），要他同意就掛 --choice 或 --sign 的題；只有要他密碼（sudo）或接到一格（hc attach）才給他貼");
         }
         // (#781, jay 12/20「那跟手機按指紋不一樣啊 下次別這樣」) a Mac with rootd: sudo is his fingerprint on the phone, not his
-        // password at the Mac; --by-hand only when rootd itself is broken (said so)
-        if cfg!(target_os = "macos") && !by_root && std::path::Path::new(crate::rootd::PLIST).exists() && !fyi && index_of(&bh, b"rootd").is_none() && (has_("sudo") || stp.iter().any(|t| index_of(&t[1], b"sudo").is_some())) {
+        // password at the Mac; --by-hand only when rootd itself is broken (said so).
+        // A question he signs is that fingerprint already: what it is about may say sudo (#945), a line to paste may not
+        if cfg!(target_os = "macos") && !by_root && std::path::Path::new(crate::rootd::PLIST).exists() && !fyi && index_of(&bh, b"rootd").is_none() && (has_("sudo") && !sign || stp.iter().any(|t| index_of(&t[1], b"sudo").is_some())) {
             return tl("usage", "這台 Mac 有 rootd：要 root 的事用 kit pending add --root <腳本> --review <審查紀錄> --machine <hostname -s> --task N，站長在手機按指紋就好，不用到 Mac 打密碼；rootd 壞了才用 --by-hand，理由寫 rootd 怎麼了");
         }
         let paste = ["貼一行", "貼上這", "貼這行", "貼到終端"].iter().any(|w| has_(w));
