@@ -414,7 +414,7 @@ fn sh(t: &mut Ctx, x: &Tk) {
     };
     let (s1, s2) = (send(t, "mcp__kit-task__show, mcp__kit-task__reply"), send(t, "mcp__kit-task__show"));
     t.check("mcp-only-hook: kit-task's send in a role with reply only: denied, told to reply on the card (#1150)", s1.has("deny") && s1.has("mcp__kit-task__reply 回在那張卡上") && s2.has("deny") && !s2.has("reply"), &[&s1, &s2]);
-    // one the role has nowhere: denied, and reported by itself at the 3rd; a card that does not take it: a line says so, not told
+    // one the role has nowhere: denied, and reported by itself at the 2nd; a card that does not take it: a line says so, not told
     let nolist = |t: &mut Ctx| {
         t.env("HC_TERMINAL_ID", "t5");
         let o = t.kit_in(r#"{"tool_name":"mcp__lib__drop"}"#, &["mcp-only-hook", "mcp__lib__save"]);
@@ -431,8 +431,13 @@ fn sh(t: &mut Ctx, x: &Tk) {
         false
     };
     let rows = |w: &str| file_lines(&f.conf.join("source-miss.tsv")).iter().filter(|l| l.ends_with(w)).count();
-    let d = [nolist(t), nolist(t), nolist(t)];
+    let d1 = nolist(t);
+    let once = row("\tlib__drop\t角色沒開這支工具") && rows("\t\tnow\tlib__drop\t角色沒開這支工具") == 0;
+    let d = [d1, nolist(t)];
     let listed = row("\t\t\tlib__drop\t角色沒開這支工具");
+    // a file that does not open: trying again is no use, told on at the first
+    let b1 = mid(t, &bad("book_source", "Error executing tool book_source: 抽書的程序失敗（1）：FileDataError: Failed to open file"));
+    let broken = row("\t\t\tlib__book_source\t檔案壞了打不開");
     t.w(&of, format!("{of0}\nmiss_task=99999\n"));
     let e = bad("page", "MCP server \\\"lib\\\" rejected the credential");
     for _ in 0..3 {
@@ -440,9 +445,9 @@ fn sh(t: &mut Ctx, x: &Tk) {
     }
     let lost = row("\t\tfailed\tlib\t登入被拒");
     t.check(
-        "mcp-only-hook: a tool the role has nowhere: denied each time, reported at the 3rd; one the card does not take: a line says so, not one of a report made (#1150)",
-        d.iter().all(|o| o.has("\"deny\"")) && listed && lost && rows("\t\t\tlib\t登入被拒") == 0,
-        &[&d[2]],
+        "mcp-only-hook: a tool the role has nowhere: denied each time, reported at the 2nd; a file that does not open: at the first; one the card does not take: a line says so, not one of a report made (#1150)",
+        d.iter().all(|o| o.has("\"deny\"")) && once && listed && b1.has("正在報給負責修的人") && broken && lost && rows("\t\t\tlib\t登入被拒") == 0,
+        &[&d[1], &b1],
     );
     t.w(&of, &of0);
     tk(t, &["act", &n, "7", "drop", "--why", "測完"]);

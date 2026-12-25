@@ -1,7 +1,7 @@
 //! (#1150) a source an agent cannot reach (a tool its role lacks, a server that does not answer, a sign-in refused, a *_source
 //! that finds nothing, a server whose writes are used up for the day), told to the ones who can mend it at once: seldom does the cell itself say so. Claude's PostToolUse,
-//! PostToolUseFailure (kit task stopcheck --mid) and PreToolUse (kit mcp-only-hook) see each; 3 times by one cell, or by 2 cells,
-//! in 30 minutes: an action on office.conf's miss_task= for miss_agent=, once a day for the same thing on one machine.
+//! PostToolUseFailure (kit task stopcheck --mid) and PreToolUse (kit mcp-only-hook) see each; 3 times by one cell (need()), or by
+//! 2 cells, in 30 minutes: an action on office.conf's miss_task= for miss_agent=, once a day for the same thing on one machine.
 //! miss_skip=TOOL,…: tools a role is meant not to have. No miss_task=: nothing is kept.
 
 use crate::card::B;
@@ -32,6 +32,16 @@ const NOT_FOUND: &str = "找不到";
 const NO_ANSWER: &str = "服務沒回";
 const NO_SIGN_IN: &str = "登入被拒";
 const FULL: &str = "今天的次數用完了";
+const BROKEN: &str = "檔案壞了打不開";
+const NOT_LISTED: &str = "角色沒開這支工具";
+/// how often one cell must meet it in WITHIN: what trying again cannot mend, an agent tries once or twice and leaves
+fn need(why: &str) -> usize {
+    match why {
+        BROKEN => 1,
+        NOT_LISTED => 2,
+        _ => 3,
+    }
+}
 fn why(n: &[u8], e: &[u8]) -> Option<&'static str> {
     let e = String::from_utf8_lossy(e).to_ascii_lowercase();
     let e: String = e.chars().take(400).collect();
@@ -42,6 +52,8 @@ fn why(n: &[u8], e: &[u8]) -> Option<&'static str> {
         Some(NO_SIGN_IN)
     } else if has(&["timed out", "did not connect", "unreachable", "econnrefused", "econnreset", "fetch failed", "error posting to endpoint: <html>", "bad gateway", "service unavailable"]) {
         Some(NO_ANSWER)
+    } else if n.ends_with(b"_source") && has(&["抽書的程序失敗", "filedataerror"]) {
+        Some(BROKEN)
     } else if n.ends_with(b"_source") && has(&["not_found"]) && !has(&["目次沒有", "有的是："]) {
         // (a chapter not in the book, a file not among the page's sources: the answer names the ones that are)
         Some(NOT_FOUND)
@@ -106,7 +118,7 @@ fn keep(sh: &Sh, tab: &[u8], agent: &[u8], what: &[u8], why: &str) -> B {
         return B::new();
     }
     let near: Vec<&&Vec<B>> = same.iter().filter(|f| !f[1].is_empty() && now - at(f) < WITHIN).collect();
-    if near.iter().filter(|f| f[1] == tab).count() < 3 && near.iter().all(|f| f[1] == tab) {
+    if near.iter().filter(|f| f[1] == tab).count() < need(why) && near.iter().all(|f| f[1] == tab) {
         return B::new();
     }
     let mut cells: Vec<B> = Vec::new();
@@ -148,7 +160,7 @@ pub fn main(a: &[B]) -> i32 {
         let what = t.strip_prefix(b"mcp__").unwrap_or(t);
         if !sh.office_get("miss_task").is_empty() && !sh.office_get("miss_skip").split(|&c| c == b',').any(|x| x.trim_ascii() == what) {
             let (tab, ag) = sh.here_tab();
-            keep(&sh, &tab, &ag, what, "角色沒開這支工具");
+            keep(&sh, &tab, &ag, what, NOT_LISTED);
         }
         return 0;
     }
@@ -184,6 +196,8 @@ mod t {
         assert_eq!(w("lib__book_source", "Error executing tool book_source: not_found: 目次沒有「43」"), None);
         assert_eq!(w("lib__wiki_source", "Error executing tool wiki_source: not_found: 這頁登記的來源沒有「a.h」；有的是：a.c、b.c"), None);
         assert_eq!(w("lib__wiki_source", "Error executing tool wiki_source: not_found: 沒有這頁，或這頁不能在這裡看"), Some("找不到"));
+        assert_eq!(w("lib__book_source", "Error executing tool book_source: 抽書的程序失敗（1）：FileDataError: Failed to open file"), Some("檔案壞了打不開"));
+        assert_eq!(w("lib__repo_source", "Error executing tool repo_source: source_error: 這個來源只收 /net 底下的檔"), None);
         assert_eq!(w("lib__page", "Error executing tool page: not_found"), None);
         assert_eq!(w("lib__page", "MCP server \"lib\" rejected the credential from its headersHelper"), Some("登入被拒"));
         assert_eq!(w("lib__page", "Error POSTing to endpoint: <html> <head><title>405 Not Allowed</title>"), Some("服務沒回"));
