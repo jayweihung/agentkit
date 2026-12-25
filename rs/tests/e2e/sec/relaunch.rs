@@ -280,20 +280,22 @@ fn run_unix(t: &mut Ctx) {
         let mut gone = std::process::Command::new("true").spawn().unwrap();
         let dead = gone.id();
         gone.wait().unwrap();
-        let locks = |t: &mut Ctx, pid: u32| {
+        let locks = |t: &mut Ctx, pid: &str| {
             for x in ["z1", "z2"] {
                 std::fs::create_dir_all(conf.join(format!("relaunch/{x}.lock"))).unwrap();
-                t.w(&conf.join(format!("relaunch/{x}.lock/pid")), pid.to_string());
+                t.w(&conf.join(format!("relaunch/{x}.lock/pid")), pid);
             }
         };
-        locks(t, std::process::id());
+        locks(t, "");
+        let (_, l0) = patrol(t, 7400);
+        locks(t, &std::process::id().to_string());
         let (_, la) = patrol(t, 7400);
-        locks(t, dead);
+        locks(t, &dead.to_string());
         let (_, lb) = patrol(t, 7400);
         t.check(
-            "relaunch: two locks whose runs are gone hold no place; two whose runs are there do (#492)",
-            exits(&la, "b3") == 0 && exits(&lb, "b3") == 1 && st(t, "b3").split('\t').nth(5) == Some("ok"),
-            &[&la, &lb, &st(t, "b3")],
+            "relaunch: two locks whose runs are gone hold no place; two whose runs are there, or whose pid is being written, do (#492)",
+            exits(&l0, "b3") == 0 && exits(&la, "b3") == 0 && exits(&lb, "b3") == 1 && st(t, "b3").split('\t').nth(5) == Some("ok"),
+            &[&l0, &la, &lb, &st(t, "b3")],
         );
         let _ = std::fs::remove_dir_all(conf.join("relaunch/z2.lock"));
     }

@@ -23,10 +23,11 @@ use std::time::{Duration, Instant};
 const HOUR: i64 = 3600;
 /// (#589) runs at once on a machine
 const AT_ONCE: usize = 2;
-/// a run's lock taken under 5 minutes ago (older: its run gone wrong, taken away), its run (LOCK/pid) still there (#492
+/// a run's lock taken under 5 minutes ago (older: its run gone wrong, taken away), its run (LOCK/pid; no number
+/// in it: being written, taken as there) still there (#492
 /// 12/26: two runs went away, their two locks kept the fifteen after them waiting 8 minutes)
 pub(crate) fn fresh(lk: &std::path::Path) -> bool {
-    std::fs::read(lk.join("pid")).map_or(true, |x| crate::pending::alive(x.trim_ascii())) && lk.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|d| d.as_secs() < 300)
+    std::fs::read(lk.join("pid")).map_or(true, |x| self::s(&x).trim().parse::<u32>().is_err() || crate::pending::alive(x.trim_ascii())) && lk.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|d| d.as_secs() < 300)
 }
 /// what under it means it must not be closed now: Claude's Bash and Monitor shells (run_in_background left running), and
 /// the long jobs that must not be cut (setup test, install-hold swap, ci-heavy)
