@@ -611,6 +611,17 @@ fn accept(r: &mut Run, id: &[u8]) -> R<()> {
             }
             w.push((ow.clone(), bb!("#", k, "→#", n(c))));
         }
+        // (#1034) the Claude model and account set on them, and on whom the card has (「claude#K」: its new number), by whom it was
+        for f in card_lines(&d).filter(|f| f[1] == b"set") {
+            let e = fld(&f, 5);
+            let to = match e.strip_prefix(b"claude#") {
+                Some(k) => x.iter().position(|y| y[0] == k).map(|i| bb!("claude#", n(i + 1))),
+                None => e.starts_with(b"claude:").then(|| e.to_vec()),
+            };
+            if let Some(to) = to {
+                r.add(b"set", f[4], &to, Some((f[2], f[3])), b"")?;
+            }
+        }
         r.notice(&bb!("從 #", o, " 搬過來：站長驗收通過 ", id, "，那張收了"), b"")?;
         // (#1061) one another product's cell has: its reason comes along (far_note's words on the old card); one with none stays
         // its own, and a cell of this channel gets an action to give it to theirs

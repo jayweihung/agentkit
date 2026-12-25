@@ -174,6 +174,10 @@ howto-h6";
     }
     kt(t, "t1", &["task", "act", "1", "站長驗收後上線說明"]);
     kt(t, "t1", &["task", "act", "1", "站長驗收 w1 通過後：收回權限", "--wait", "ask:w1"]);
+    // (#1034) the model and account set on an action and on a member go along; #3 of #1 is #2 of its 後續
+    kt(t, "t1", &["task", "set", "1", "claude", "#3", "--model", "sonnet"]);
+    kt(t, "t1", &["task", "set", "1", "claude", "#3", "--model", "haiku"]);
+    kt(t, "t1", &["task", "set", "1", "claude", "t1", "--account", "2"]);
     t.kit(&["pending", "answer", "w1", "通過"]);
     t.kit(&["pending", "answer", "w2", "通過"]);
     let mut b = Buf::default();
@@ -185,6 +189,7 @@ howto-h6";
     kt(t, "t1", &["pending", "add", "--how", "身分：t7；在哪：這台；跑了：kit task show", "--no-shot", "t", "--keep", "--id", "w3", "--task", "3", "驗收：第 3 張", "--choice", "通過", "--choice", "要改"]);
     t.kit(&["pending", "answer", "w3", "通過"]);
     let t4 = py(jp(&t.kit_out(&["task", "show", "4", "--json"])).at("title"));
+    let cl: Vec<String> = rd(&ac8.join("notes/tasks/3.tsv")).lines().filter(|l| l.contains("\tset\t")).map(|l| cut(l, &[4, 5, 6])).filter(|l| l.contains("claude")).collect();
     back(t, &x);
     let a8o = b.get();
     t.check(
@@ -192,6 +197,7 @@ howto-h6";
         a8o == "#1 有別的事 done | 1:寫說明:False 2:等站長按:True 3:站長驗收後上線說明:False 4:站長驗收 w1 通過後：收回權限:False\n#2 只等驗收 done | 1:等站長按:True\n#3 #1 的後續：有別的事 doing | 1:寫說明:False 2:站長驗收後上線說明:False 3:站長驗收 w1 通過後：收回權限:False",
         &[&a8o],
     );
+    t.check("#1034 驗收 通過: the Claude model and account set on an action moved, and on a member, are on the 後續 card (the action's new number), set by the same", cl == ["t1\tsonnet -\tclaude#2", "t1\thaiku -\tclaude#2", "t1\t- 2\tclaude:t1"], &[&cl.join("\n")]);
     t.check("驗收 通過 on a 後續 card: its 後續 is 「#3 的後續：<the first title>」, not 「#3 的後續：#1 的後續：…」", t4 == "#3 的後續：有別的事", &[&t4]);
 
     // ---------- ask:<cell> met only by its reply that answers the action (--answers K) or is to the one waiting (--to) ----------
