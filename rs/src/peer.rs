@@ -177,7 +177,9 @@ pub fn guard(args: &[Vec<u8>]) -> Result<(), String> {
     let w = |i: usize| args.get(i).map_or("", |a| std::str::from_utf8(a).unwrap_or("\u{fffd}"));
     let bare = BARE.iter().any(|b| b.len() == args.len() && b.iter().enumerate().all(|(i, x)| w(i) == *x)) || (w(0) == "tab" && ["show", "pics"].contains(&w(1)))
         // (#659) the Kit mod's status --json --since-hash <its last hash> (kit api 1.67): the same read, unchanged said as {"same": true}
-        || (args.len() == 4 && w(0) == "status" && w(1) == "--json" && w(2) == "--since-hash");
+        || (args.len() == 4 && w(0) == "status" && w(1) == "--json" && w(2) == "--since-hash")
+        // (#693) and its --lite, the same with less of each done act
+        || (args.len() == 5 && w(0) == "status" && w(1) == "--json" && w(2) == "--lite" && w(3) == "--since-hash");
     // (#962) every cell's notices: read, or one ended (a phone's); sent only on the cards' machine
     let bare = bare || (w(0) == "office" && w(1) == "all" && ((args.len() == 3 && w(2) == "--json") || (w(2) == "--end" && args.len() > 3 && crate::sh::digits(&args[3]) && (args.len() == 4 || (args.len() == 5 && w(4) == "--json")))));
     let as_tab = AS_TAB.iter().any(|(c, subs)| w(0) == *c && subs.contains(&w(1)))

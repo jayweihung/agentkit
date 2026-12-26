@@ -46,10 +46,14 @@ pub fn run(t: &mut Ctx) {
     );
     let s1 = t.kit(&["status", "--json", "--since-hash", ""]);
     let s2 = t.kit(&["status", "--json", "--since-hash", "", "--with", "patrol"]);
+    // (#693) and --lite before it: that form only
+    let s3 = t.kit(&["status", "--json", "--lite", "--since-hash", ""]);
+    let s4 = t.kit(&["status", "--json", "--lite", "--with", "patrol"]);
+    let s5 = t.kit(&["status", "--json", "--lite", "--since-hash", "", "--with", "patrol"]);
     t.check(
-        "HC_PEER: kit api and status --json --since-hash taken without a tab; one more flag after it refused",
-        a1.rc == 0 && a1.text().starts_with("1.") && s1.rc == 0 && !s1.has("這台不做") && s2.rc == 1 && s2.has("這台不做"),
-        &[&a1, &s1, &s2],
+        "HC_PEER: kit api and status --json [--lite] --since-hash taken without a tab; one more flag after it, or another in its place, refused",
+        a1.rc == 0 && a1.text().starts_with("1.") && [&s1, &s3].iter().all(|o| o.rc == 0 && !o.has("這台不做")) && [&s2, &s4, &s5].iter().all(|o| o.rc == 1 && o.has("這台不做")),
+        &[&a1, &s1, &s2, &s3, &s4, &s5],
     );
     // (#492) the Kit mod's reads of one agent here (its pane's chips): list --json --dir/--pid/--tool, context --pid (#796:
     // --detail last too, from the transcript only), note --pid --json; a flag twice, a relative --dir or a write is still refused
