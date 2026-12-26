@@ -477,9 +477,10 @@ fn tasks(sh: &Sh) -> Vec<B> {
     v.sort();
     v
 }
-/// a cell to be restarted for a card's setting, or not at work there yet (one told that it is held goes on as it is: the patrol's)
+/// a cell to be restarted for a card's setting, or not at work there yet; one told that it is held too (#1034: a machine with no
+/// patrol timer, Windows, has nobody else to try again when it stops)
 pub(crate) fn task_left(sh: &Sh) -> bool {
-    tasks(sh).iter().any(|a| task_waits(sh, a)) || rows(sh).iter().any(|r| by_task(&r[2]) && task_get(sh, &r[0]).is_none())
+    !tasks(sh).is_empty() || rows(sh).iter().any(|r| by_task(&r[2]) && task_get(sh, &r[0]).is_none())
 }
 /// held this long: the cell told, so it does not sit there
 const TASK_HELD: i64 = 300;
@@ -487,8 +488,12 @@ const TASK_HELD: i64 = 300;
 fn task_go(sh: &Sh) {
     let now = sh.now();
     for a in tasks(sh) {
-        let Some(mut t) = task_get(sh, &a) else { continue };
-        let Some(pid) = live_pid(sh, &a).filter(|_| sh.tab_dir(&a).join("tab.tsv").is_file()) else {
+        let tab = sh.tab_dir(&a).join("tab.tsv").is_file();
+        let Some(mut t) = task_get(sh, &a).filter(|_| tab) else {
+            let _ = std::fs::remove_file(task_path(sh, &a)); // (its tab closed; or nothing kit can read)
+            continue;
+        };
+        let Some(pid) = live_pid(sh, &a) else {
             if now - t.at > 3600 {
                 let _ = std::fs::remove_file(task_path(sh, &a));
             }
@@ -499,7 +504,7 @@ fn task_go(sh: &Sh) {
             let _ = std::fs::remove_file(task_path(sh, &a));
             continue;
         }
-        if fresh(&lock(sh, &a)) || (if queued { t.held || now - t.at < TASK_HELD } else { now - t.told < TELL_AGAIN }) || !get(sh, &a).is_some_and(|g| matches!(g.status.as_slice(), b"idle" | b"done")) {
+        if fresh(&lock(sh, &a)) || (if queued { t.held || now - t.at < TASK_HELD } else { !t.held && now - t.told < TELL_AGAIN }) || !get(sh, &a).is_some_and(|g| matches!(g.status.as_slice(), b"idle" | b"done")) {
             continue;
         }
         let job = cat(&["任務 #".as_bytes(), &t.id, " 行動 #".as_bytes(), &t.k]);
@@ -511,6 +516,7 @@ fn task_go(sh: &Sh) {
             note = cat(&["行動 #".as_bytes(), &t.k, " 指定的 model 或帳號，".as_bytes(), &a, " 還換不過去：".as_bytes(), why, "。它停下來時會再換".as_bytes()]);
             cat(&["（kit 自動通知）".as_bytes(), &job, " 指定的 model 或帳號還換不過去：".as_bytes(), why, "。有不需要的背景工作就停掉，結束這一輪後 kit 會再換；背景工作還要的話，先用現在的做".as_bytes()])
         } else {
+            t.held = false; // (what it was told a moment ago is the wait, not this)
             t.n += 1;
             if t.n > TELLS {
                 office_say(&a, &cat(&[&a, " 換好 ".as_bytes(), &job, " 指定的 model 或帳號了，叫它接著做 3 次都沒動。要到那一格看它停在哪".as_bytes()]));

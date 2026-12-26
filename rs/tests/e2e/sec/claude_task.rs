@@ -183,6 +183,27 @@ pub fn run(t: &mut Ctx) {
     hook(t, "t1", "task stopcheck --hook", stop);
     hook(t, "t1", "task stopcheck --hook", stop);
     t.check("claude-task: on its own again: nothing kept of it", tsv(t, "claude.back").is_empty(), &[&t.read(conf.join("tabs/t1/tab.tsv"))]);
+    // ---------- told that its restart is held (#1034, a machine with no patrol timer): keep stays for it, and tells it at once ----------
+    let mark = |x: &str| conf.join(format!("relaunch/.task-{x}"));
+    t.w(mark("t1"), format!("1\t3\t{now0}\t{now0}\t0\t1\n"));
+    t.w(mark("t9"), format!("1\t3\t{now0}\t0\t0\t0\n")); // (its tab closed)
+    t.w(conf.join("relaunch.tsv"), format!("t1\tclaude\t任務指定用 sonnet（任務 #1 行動 #3）\t{p2}\n"));
+    t.w(hs.join("get-t1"), get(p2, "claude").replace("\"idle\"", "\"working\""));
+    t.w(&log, "");
+    let kp = t.kit_capped(8, &["claude-token", "keep"]);
+    let (l0, m0) = (t.read(&log), (mark("t1").exists(), mark("t9").exists()));
+    let _ = std::fs::remove_dir_all(conf.join("relaunch/.keep-on"));
+    // (restarted by then: another program, no row of its)
+    t.w(conf.join("relaunch.tsv"), "");
+    t.w(hs.join("get-t1"), get(p2, "claude"));
+    let (o1, l1) = patrol(t, 20);
+    let (o2, l2) = patrol(t, 40);
+    t.check(
+        "claude-task: told that it is held: kit claude-token keep goes on for it, a closed tab's mark goes; restarted: told at once to go on, once (#1034)",
+        kp.rc != 0 && m0 == (true, false) && !l0.contains("換好") && l1.contains("換好 任務 #1 行動 #3 指定的 model 或帳號了") && !l2.contains("換好"),
+        &[&kp, &format!("{m0:?}"), &l0, &o1, &l1, &o2, &l2],
+    );
+    let _ = std::fs::remove_file(mark("t1"));
     // ---------- idle on sonnet when another cell marks its action done: the patrol takes it back ----------
     t.kit(&["task", "act", "1", "己", "--agent", "t1", "--model", "sonnet"]);
     let was = t.read(conf.join("tabs/t1/tab.tsv"));
