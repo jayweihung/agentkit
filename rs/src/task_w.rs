@@ -2873,6 +2873,43 @@ impl<'a> Run<'a> {
                 }
             }
         }
+        self.unqueue_in(ts, keys);
+    }
+    /// unqueue, of KEYS only those of action K (its own, its event's) can be waiting under: in the tabs it was given to, or the one
+    /// that wrote it for itself (or the tab that took over from it). (#1150 action 162) in every tab of the
+    /// card, one hc after another: 38 of them on a big card, most on other machines, 40 seconds after the action was already done
+    fn unqueue_act(&self, k: i64, keys: &[B]) {
+        if !self.hc_here() || !self.sh.hc_has("unqueue", "") {
+            return;
+        }
+        let (mut c, mut ts) = (0, Vec::<B>::new());
+        let d = self.data();
+        for l in lines(&d) {
+            let (f, ok) = fields(l);
+            if !ok || (f[1] != b"act" && f[1] != b"give") {
+                continue;
+            }
+            let ex = fd(&f, 5);
+            let its = if f[1] == b"act" {
+                c += 1;
+                c == k
+            } else {
+                crate::awk::num(&ex[..ex.iter().position(|&c| c == b'|').unwrap_or(ex.len())]) as i64 == k
+            };
+            if !its {
+                continue;
+            }
+            let x = after_bar(ex);
+            let who = if x.is_empty() { f[2] } else { x };
+            if x.is_empty() && !f[3].is_empty() {
+                ts.push(self.sh.now_tab(f[3]));
+            } else {
+                ts.extend(self.atab(who));
+            }
+        }
+        self.unqueue_in(ts, keys);
+    }
+    fn unqueue_in(&self, ts: Vec<B>, keys: &[B]) {
         let mut seen = std::collections::HashSet::new();
         for t in ts.into_iter().filter(|t| t.iter().any(|&c| !is_space(c))) {
             if !seen.insert(t.clone()) {
@@ -4442,13 +4479,20 @@ impl<'a> Run<'a> {
         let all = s(tx).replace("撤回", "收回");
         for (k, _) in passed(&self.data()) {
             let k39 = &k[..k.len().min(39)];
-            if ks.contains(&k) || explicit_ok(tx, k39) || !self.reviewer_ok(who, &k, o) {
+            if ks.contains(&k) || explicit_ok(tx, k39) {
                 continue;
             }
-            if explicit(tx, k39, "要改") || head_is(tx, k39, "要改") || took_back(&t, &k) {
+            // (#1150 action 162) the words first: reviewer_ok reads the whole card, and a pass is one of dozens on a big one
+            // (8 MB, 2800 actions: 6 to 12 seconds of each kit task say and act K done)
+            let back = explicit(tx, k39, "要改") || head_is(tx, k39, "要改") || took_back(&t, &k);
+            let unsure = !back && all.contains("收回") && all.contains("給過") && !not_back(&all) && !sha_at(&all, &k).is_empty() && !dry;
+            if !(back || unsure) || !self.reviewer_ok(who, &k, o) {
+                continue;
+            }
+            if back {
                 m.push(self.review_rec(&k, b"fail", tx, speaker, who, o, dry).0);
                 ks.push(k);
-            } else if all.contains("收回") && all.contains("給過") && !not_back(&all) && !sha_at(&all, &k).is_empty() && !dry {
+            } else {
                 m.push(bb!("沒記成收回：", &k[..k.len().min(8)], " 在卡上還是審查 OK；要收回就寫「", &k[..k.len().min(8)], " 收回給過」，或加 --fail ", k, "；不是要收回就不用理"));
             }
         }
@@ -5096,7 +5140,7 @@ impl<'a> Run<'a> {
             self.boss_hop_or_die(&to, &tx)?;
             let far = if moved_on && blank(&self.wy) { B::new() } else { self.far_or_die(&to, &tx)? }; // (#1061: --why for the one that has it: kept)
             self.claude_or_die(&to)?;
-            self.unqueue(&[bb!("task:", self.tn, ":act:", n(k))]);
+            self.unqueue_act(k, &[bb!("task:", self.tn, ":act:", n(k))]);
             self.add(b"give", &tx, &bb!(n(k), "|", to), None, b"")?;
             self.far_note(&bb!("行動 #", n(k)), &to, &far)?;
             self.claude_set(&bb!("#", n(k)), &to)?;
@@ -5398,7 +5442,7 @@ impl<'a> Run<'a> {
         let dup = if to.is_empty() { None } else { self.said_dup(&to, nk + 1) };
         if let Some(j) = dup {
             self.add(b"actdone", &self.act_text(j), &n(j), None, &bb!("不做：跟行動 #", n(nk + 1), " 重複（kit 從說的話自動補的）"))?;
-            self.unqueue(&[bb!("task:", self.tn, ":act:", n(j))]);
+            self.unqueue_act(j, &[bb!("task:", self.tn, ":act:", n(j))]);
         }
         let d = self.data();
         let mut dn = false;
@@ -5590,7 +5634,7 @@ impl<'a> Run<'a> {
         self.autotake(k)?;
         let mut keys = vec![bb!("task:", self.tn, ":act:", n(k))];
         keys.extend(self.evkeys(&[k], false));
-        self.unqueue(&keys);
+        self.unqueue_act(k, &keys);
         // an action on a card waiting act:<this>: met (kit event act, not by a reply)
         let x = bb!(self.tn, "#", n(k));
         if crate::Kit::from_env().task_files().iter().any(|(id, d)| Card::from_bytes(id, d).waits_on(b"act", &x)) {
@@ -6795,7 +6839,7 @@ impl<'a> Run<'a> {
         };
         let mut keys = vec![bb!("task:", self.tn, ":act:", n(k))];
         keys.extend(self.evkeys(&[k], false));
-        self.unqueue(&keys);
+        self.unqueue_act(k, &keys);
         // om: the wait it had, met (awk: P from the last line it took, the kinds of every line)
         let d = self.data();
         let (mut pp, mut w, mut m) = (B::new(), B::new(), false);

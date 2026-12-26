@@ -301,6 +301,11 @@ impl<'a> Run<'a> {
         let e: B = if cfg!(windows) { e.iter().enumerate().filter(|&(i, &c)| !(c == b'\r' && e.get(i + 1) == Some(&b'\n'))).map(|(_, &c)| c).collect() } else { e };
         let x: B = e.iter().take(300).map(|&c| if c == b'\n' { b' ' } else { c }).collect();
         let x = if x.is_empty() { B::new() } else { bb!("：", x) };
+        // (#1150 action 162) hc stopped waiting: kit there may have written it, and often had (three done on a busy card, each
+        // told it was not)
+        if r == 124 {
+            return die("unreachable", bb!("放任務卡的 ", m, " 60 秒內沒回完（", x.strip_prefix("：".as_bytes()).unwrap_or(&x), "）：可能已經寫進去了，先看那張任務上有沒有，沒有才再做一次"));
+        }
         die("unreachable", bb!("連不到放任務卡的 ", m, "（hc exec 結束碼 ", n(r), x, "）：這次沒寫到，這台也沒記"))
     }
 

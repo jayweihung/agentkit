@@ -474,7 +474,7 @@ fn sh(t: &mut Ctx, x: &Tk) {
     let ll = cut(&last_line(&c1), &[2, 5, 6]);
     t.check(
         "task act K done: an actdone line; one that also waits for another not done is not woken; what is still queued for it dropped (hc unqueue)",
-        jp(&out).is(r#"{"id":1,"k":1,"woken":[]}"#) && !l.iter().any(|x| x.starts_with("send ")) && l.iter().any(|x| x == "unqueue t7 --key task:1:act:1") && ll == "actdone\t寫測試\t1",
+        jp(&out).is(r#"{"id":1,"k":1,"woken":[]}"#) && !l.iter().any(|x| x.starts_with("send ")) && l.iter().any(|x| x == "unqueue t8 --key task:1:act:1") && ll == "actdone\t寫測試\t1",
         &[&out, &l.join("\n"), &ll],
     );
     t.hc_on();

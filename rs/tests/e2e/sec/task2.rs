@@ -184,6 +184,17 @@ fn sh(t: &mut Ctx, x: &Tk) {
         o.rc == 0 && o.text().contains("（卡在 store，巡邏由那台跑；這裡只做了這台的維護）") && j.rc == 0 && j.text().trim() == r#"{"stuck": [], "unwired": [], "repeats": []}"#,
         &[&o.text(), &j.text()],
     );
+    // (#1150) hc stopped waiting (124): the kit there may have written it: never said it was not
+    let slow = x.tk.join("fhc124/hc");
+    t.w(&slow, "#!/bin/sh\necho \"[hc] timed out after 60066 ms: ended\" >&2\nexit 124\n");
+    chmod_x(&slow);
+    let fs = Far { far: f.far.clone(), f2: x.tk.join("fhc124"), conf: f.conf.clone() };
+    let o = fk(t, &fs, &[], |t| t.kit(&["task", "say", "1", "寫到了沒"]));
+    t.check(
+        "far task: hc timed out: may be written, look before doing it again; not 這次沒寫到 (#1150)",
+        o.rc == 1 && o.has("放任務卡的 store 60 秒內沒回完") && o.has("可能已經寫進去了，先看那張任務上有沒有") && !o.has("沒寫到"),
+        &[&o],
+    );
     t.w(&f2log, "");
     let f2l = |t: &Ctx| t.read(&f2log).lines().map(String::from).collect::<Vec<_>>();
     let out = fk(t, &f, &[], |t| t.kit_out(&["task", "new", "遠端開的", "--json"]));

@@ -546,10 +546,10 @@ fn sh(t: &mut Ctx, x: &Tk) {
     pk(t, &rh, true, &["task", "done", &m, "好", "--proof", "測過#1", "--all"]);
     let o2 = t.read(&rlog);
     t.check(
-        "act done: its key dropped from the queue of each tab of the card (hc unqueue); card done: its patrol, actions, events",
+        "act done: its key dropped from the queue of the tab it was given to, no other of the card (#1150: 38 tabs, 40 s); card done: its patrol, actions, events in each",
         !o1.contains(":event:")
             && line(&o1, &format!("unqueue t7 --key task:{m}:act:1"))
-            && line(&o1, &format!("unqueue t8 --key task:{m}:act:1"))
+            && !o1.contains("unqueue t8 ")
             && line(&o2, &format!("unqueue t7 --key task:{m}:patrol"))
             && line(&o2, &format!("unqueue t8 --key task:{m}:act:3"))
             && line(&o2, &format!("unqueue t7 --key task:{m}:event:ci:aaaa1110")),
