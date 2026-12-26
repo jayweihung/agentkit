@@ -1,5 +1,5 @@
 //! (#1150) a source an agent cannot reach (a tool its role lacks, a server that does not answer, a sign-in refused, a *_source
-//! that finds nothing, a server whose writes are used up for the day), told to the ones who can mend it at once: seldom does the cell itself say so. Claude's PostToolUse,
+//! that finds nothing, a server whose writes or pages are used up for the day), told to the ones who can mend it at once: seldom does the cell itself say so. Claude's PostToolUse,
 //! PostToolUseFailure (kit task stopcheck --mid) and PreToolUse (kit mcp-only-hook) see each; 3 times by one cell (need()), or by
 //! 2 cells, in 30 minutes: an action on office.conf's miss_task= for miss_agent=, once a day for the same thing on one machine.
 //! miss_skip=TOOL,…: tools a role is meant not to have. No miss_task=: nothing is kept.
@@ -22,7 +22,7 @@ fn failed(hin: &[u8]) -> Option<(B, &'static str)> {
     let n = n.strip_prefix(b"mcp__")?.to_vec();
     let why = why(&n, &e)?;
     // (a server that is away or full: the server, whichever of its tools was asked)
-    let what = if [NO_ANSWER, NO_SIGN_IN, FULL].contains(&why) { n[..index_of(&n, b"__").unwrap_or(n.len())].to_vec() } else { n };
+    let what = if [NO_ANSWER, NO_SIGN_IN, FULL, NO_PAGES].contains(&why) { n[..index_of(&n, b"__").unwrap_or(n.len())].to_vec() } else { n };
     Some((what, why))
 }
 /// AGENT's place in a line of what is being told on now, of what could not be
@@ -32,6 +32,7 @@ const NOT_FOUND: &str = "找不到";
 const NO_ANSWER: &str = "服務沒回";
 const NO_SIGN_IN: &str = "登入被拒";
 const FULL: &str = "今天的次數用完了";
+const NO_PAGES: &str = "今天能讀的頁數用完了";
 const BROKEN: &str = "檔案壞了打不開";
 const NOT_LISTED: &str = "角色沒開這支工具";
 /// how often one cell must meet it in WITHIN: what trying again cannot mend, an agent tries once or twice and leaves
@@ -48,6 +49,9 @@ fn why(n: &[u8], e: &[u8]) -> Option<&'static str> {
     let has = |w: &[&str]| w.iter().any(|w| e.contains(w));
     if has(&["write_quota: "]) {
         Some(FULL)
+    } else if has(&["rate_limited: "]) && has(&["今天"]) {
+        // (one that is only too fast goes by waiting: not told)
+        Some(NO_PAGES)
     } else if has(&["rejected the credential", "unauthorized", "requires re-auth", "http 401"]) {
         Some(NO_SIGN_IN)
     } else if has(&["timed out", "did not connect", "unreachable", "econnrefused", "econnreset", "fetch failed", "error posting to endpoint: <html>", "bad gateway", "service unavailable"]) {
@@ -132,6 +136,8 @@ fn keep(sh: &Sh, tab: &[u8], agent: &[u8], what: &[u8], why: &str) -> B {
     let m = sh.this_machine();
     let (head, end) = if why == FULL {
         ("存不進去：", "看次數被什麼用掉、要不要分開算或調，改好再請那格真的存一次，存得進去才算做完")
+    } else if why == NO_PAGES {
+        ("拿不到來源：", "看次數被誰用掉、有沒有重複扣、要不要分開算，改好再請那格真的抓一次，拿到才算做完")
     } else {
         ("拿不到來源：", "找出根因修好（別格管的派給它），再請那格真的抓一次，拿到才算做完")
     };
@@ -146,6 +152,9 @@ fn keep(sh: &Sh, tab: &[u8], agent: &[u8], what: &[u8], why: &str) -> B {
     crate::task_w::patrol::detached(&mut c);
     if why == FULL {
         return "今天的次數用完了，kit 正在報給負責修的人。要存的先放自己的資料夾，等次數重算再存；先做不用存的事，不要一直試".as_bytes().to_vec();
+    }
+    if why == NO_PAGES {
+        return "今天能讀的頁數用完了，kit 正在報給負責修的人。今天不要再試；做不用讀外站的事，沒讀到的照實寫沒讀到".as_bytes().to_vec();
     }
     "這個來源拿不到，kit 正在報給負責修的人（萬一送不到，下次抓不到時會再報），修好會請你再抓一次。先做別的：不要猜編號一直試，也不要沒看到來源就自己寫".as_bytes().to_vec()
 }
@@ -202,6 +211,8 @@ mod t {
         assert_eq!(w("lib__page", "MCP server \"lib\" rejected the credential from its headersHelper"), Some("登入被拒"));
         assert_eq!(w("lib__page", "Error POSTing to endpoint: <html> <head><title>405 Not Allowed</title>"), Some("服務沒回"));
         assert_eq!(w("lib__save", "Error POSTing to endpoint: {\"error\":\"write_quota: 今天一般的寫入已滿 540 次\"}"), Some("今天的次數用完了"));
+        assert_eq!(w("lib__site_source", "Error executing tool site_source: rate_limited: 今天抓外站的次數用完了（每天 200 頁）"), Some("今天能讀的頁數用完了"));
+        assert_eq!(w("lib__page", "Error executing tool page: rate_limited: 太快了，等 5 秒"), None);
         assert_eq!(w("lib__save", "Error executing tool save: bad_args: 要帶 page"), None);
     }
     /// two cells stopped by it in two different tools: the same thing, the server

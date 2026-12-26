@@ -418,6 +418,22 @@ fn sh(t: &mut Ctx, x: &Tk) {
         u1.text().is_empty() && u2.text().is_empty() && u3.has("要存的先放自己的資料夾") && acts.len() == 1 && acts[0].contains("真的存一次") && !acts[0].contains("abc123"),
         &[&u1, &u2, &u3],
     );
+    // the day's pages used up: by two tools of a server too, and not to be tried again today
+    let out = "Error executing tool page: rate_limited: 今天抓外站的次數用完了 abc123";
+    let (v1, v2, v3) = (mid(t, &bad("page", out)), mid(t, &bad("site_source", out)), mid(t, &bad("page", out)));
+    let find = || file_lines(&f.conf.join(format!("notes/tasks/{n}.tsv"))).into_iter().filter(|l| l.contains("拿不到來源：lib（今天能讀的頁數用完了）")).collect::<Vec<String>>();
+    for _ in 0..100 {
+        if !find().is_empty() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    let acts = find();
+    t.check(
+        "the day's pages used up: 3 times, by two tools of a server, is one action, none of the error's words in it; the cell told not to try again today (#1150)",
+        v1.text().is_empty() && v2.text().is_empty() && v3.has("今天不要再試") && acts.len() == 1 && acts[0].contains("有沒有重複扣") && !acts[0].contains("abc123"),
+        &[&v1, &v2, &v3],
+    );
     // the role has the same tool by another server: told its name, not reported
     t.env("KIT_ONLY", "mcp__lib-read__page,mcp__lib__save");
     let w1 = t.kit_in(r#"{"tool_name":"mcp__lib__page"}"#, &["mcp-only-hook", "mcp__lib__save"]);
