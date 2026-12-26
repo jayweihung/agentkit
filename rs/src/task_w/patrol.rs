@@ -1484,10 +1484,18 @@ fn said_blocked(sh: &Sh, tab: &[u8]) -> bool {
 /// after said_blocked: true, the question still stands there after FOR (None: never); gone, working said again, as before it.
 /// Allowed or refused with Esc: no hook of Claude's runs then, and a cell left at blocked gets no message at all (t1h)
 fn still_asks(sh: &Sh, tab: &[u8], for_: Option<std::time::Duration>) -> bool {
-    let (t0, mut gone) = (std::time::Instant::now(), 0);
+    let (t0, mut gone, mut lost) = (std::time::Instant::now(), 0, 0);
     while for_.is_none_or(|d| t0.elapsed() < d) {
         std::thread::sleep(std::time::Duration::from_secs(2));
-        let Some(st) = crate::relaunch::state_of(sh, tab) else { return false };
+        let Some(st) = crate::relaunch::state_of(sh, tab) else {
+            // (the terminal ended; or hc gave nothing while Herdr's core restarts: given up at once, the cell stays at blocked)
+            lost += 1;
+            if lost == 5 {
+                return false;
+            }
+            continue;
+        };
+        lost = 0;
         if st != b"blocked" {
             return false; // (said since: the next prompt, the turn's end)
         }

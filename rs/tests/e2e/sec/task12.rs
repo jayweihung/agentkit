@@ -340,6 +340,11 @@ pub fn run(t: &mut Ctx) {
     kt(t, "t1", &["task", "say", "8", "你缺哪支工具", "--to", "t5"]);
     o12 += &ask8(t, 58, "reply", "缺搜尋");
     o12 += &ask8(t, 59, "reply", "再補一句");
+    // said to several at once; by itself to itself
+    kt(t, "t1", &["task", "say", "8", "你們各缺什麼", "--to", "t6,t5"]);
+    o12 += &ask8(t, 61, "reply", "兩格都問了，缺圖");
+    kt(t, "t5", &["task", "say", "8", "自己問自己", "--to", "t5"]);
+    o12 += &ask8(t, 62, "reply", "自己開的門");
     let c8 = kto(t, "t1", &["task", "show", "8", "--all"]).text().to_string();
     let j8 = kto(t, "t1", &["task", "show", "8", "--json"]).text().to_string();
     // the same words from a cell with a shell: an action for the one asked, as before
@@ -553,6 +558,8 @@ pub fn run(t: &mut Ctx) {
     t.check("kit mcp-task reply: another cell's message about a card: one reply there within a day, no show or send; its own sends open nothing (#1127)", ok, &[&o12, &c8]);
     let ok = shut(57) && open(58) && shut(59) && c8.contains("缺搜尋") && !c8.contains("問的是別格") && !c8.contains("再補一句");
     t.check("kit mcp-task reply: asked on the card itself (kit task say --to), not by hc send: one reply there too, only by the one asked (#1150)", ok, &[&o12, &c8]);
+    let ok = open(61) && shut(62) && c8.contains("兩格都問了，缺圖") && !c8.contains("自己開的門");
+    t.check("kit mcp-task reply: asked together with others (--to a,b) it may answer too; what it says to itself opens nothing (#1150)", ok, &[&o12, &c8]);
     t.check("kit mcp-task reply: words asking a cell (請 X、給 X 審、等 X 回) open no action for it; the same from a cell with a shell do (#1127)", json(&j8, "acts.0.k").is_empty() && s8.rc == 0 && json(&j8b, "acts.0.agent") == "home/t9", &[&j8, &s8, &j8b]);
     let no = |i: u32, w: &str| r(&o4, i).contains(w) && r(&o4, i).ends_with("\"isError\": true}}");
     let ok = r(&o5, 40).contains("畫圖") && r(&o5, 40).ends_with("\"isError\": false}}")

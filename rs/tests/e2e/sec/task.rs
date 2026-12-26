@@ -787,7 +787,13 @@ fn sh(t: &mut Ctx, x: &Tk) {
     let mut seen = Vec::new();
     t.hc_on();
     t.env("HC_TERMINAL_ID", "t9");
-    for (st, screens, min) in [("working", "Do you want to proceed?\nDo you want to proceed?\n❯ \n", "1"), ("working", "❯ \n", "0"), ("blocked", "Do you want to proceed?\n", "0")] {
+    for (st, screens, min, miss) in [
+        ("working", "Do you want to proceed?\nDo you want to proceed?\n❯ \n", "1", ""),
+        ("working", "❯ \n", "0", ""),
+        ("blocked", "Do you want to proceed?\n", "0", ""),
+        ("working", "Do you want to proceed?\n❯ \n", "1", "011"), // (Herdr's core restarts meanwhile: hc gives nothing twice)
+    ] {
+        t.w(&fh.join("miss"), miss);
         t.w(&fh.join("state"), st);
         t.w(&fh.join("screens"), screens);
         t.env("KIT_PROMPT_MIN", min);
@@ -799,12 +805,12 @@ fn sh(t: &mut Ctx, x: &Tk) {
         t.unenv(k);
     }
     t.hc_off();
-    for f in ["state", "screens"] {
+    for f in ["state", "screens", "miss"] {
         let _ = std::fs::remove_file(fh.join(f));
     }
     t.check(
         "office patrol --stuck-at: Claude at a permission prompt Herdr has at working: blocked said, working again once the prompt is gone from the screen (Esc runs no hook); no prompt there, or Claude said so itself: nothing (#955)",
-        seen == ["report blocked --app claude-code｜report working --app claude-code", "", ""],
+        seen == ["report blocked --app claude-code｜report working --app claude-code", "", "", "report blocked --app claude-code｜report working --app claude-code"],
         &[&seen.join("\n")],
     );
     let g = new_id(t, &["給格子的"]);

@@ -204,7 +204,8 @@ fn told_once(n: &str, me: &[B]) -> Result<bool, String> {
     let all = || (1..=lv.len()).take_while(|&i| at(i, "kind").is_some());
     let to_me = |i: usize| match at(i, "kind") {
         Some(b"\"hc\"") => of_me(i),
-        Some(b"\"reply\"") => !of_me(i) && at(i, "extra").is_some_and(&is_me),
+        // (--to a,b: said to several, one of them this one)
+        Some(b"\"reply\"") => !of_me(i) && at(i, "extra").and_then(unstr).is_some_and(|x| x.split(',').any(|c| mine(me, c.as_bytes()))),
         _ => false,
     };
     let Some(last) = all().filter(|&i| to_me(i) && !at(i, "text").and_then(unstr).is_some_and(|t| t.contains(MARK))).last() else { return Ok(false) };

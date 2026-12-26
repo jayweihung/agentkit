@@ -64,7 +64,8 @@ pub fn run() -> Option<i32> {
             // ($FH/as there: which terminal it is sent as, hc's <hc from=…> around it, #641)
             let line = if Path::new(arg).join("as").exists() { format!("{line} [as {}]", std::env::var("HC_TERMINAL_ID").unwrap_or_default()) } else { line };
             append(&Path::new(arg).join("log"), &format!("{line}\n"));
-            // ($FH/state there: a terminal at that state, report sets it; read: $FH/screens, a line a call, the last one kept)
+            // ($FH/state there: a terminal at that state, report sets it; read: $FH/screens, a line a call, the last one kept;
+            // $FH/miss: a digit a get, 1 gives nothing)
             let state = Path::new(arg).join("state");
             if state.exists() {
                 match args.first().map(String::as_str) {
@@ -72,6 +73,14 @@ pub fn run() -> Option<i32> {
                         let _ = std::fs::write(&state, args.get(1).map_or("", String::as_str));
                     }
                     Some("get") => {
+                        let f = Path::new(arg).join("miss");
+                        let m = std::fs::read_to_string(&f).unwrap_or_default();
+                        if !m.is_empty() {
+                            let _ = std::fs::write(&f, &m[1..]);
+                        }
+                        if m.starts_with('1') {
+                            return Some(1);
+                        }
                         out(&format!("{{\"state\":\"live\",\"status\":{{\"state\":\"{}\"}}}}{nl}", std::fs::read_to_string(&state).unwrap_or_default()));
                         return Some(0);
                     }
