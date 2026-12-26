@@ -15,15 +15,17 @@ NOT=" rs-win claude-task context list-json mcp mech note open plugins push relau
 case ${USER:-} in qtrel | qtci) ;; *) say "CI 的 Mac 連不上，這次不在別台跑" 10 ;; esac
 t0=$(date +%s)
 # each step starts with an empty CI_OUT: kit-rs.sh first, so the release still finds its kit-rs there (built already: a copy)
-/bin/bash .ci/mac/kit-rs.sh || exit 1
-[ -n "$b" ] && [ "$b" != "$CI_SHA" ] && git merge-base --is-ancestor "$b" HEAD 2>/dev/null || say "找不到上次出版的 commit 可以比，這次沒跑" 10
+krs() { /bin/bash .ci/mac/kit-rs.sh; }
+[ -n "$b" ] && [ "$b" != "$CI_SHA" ] && git merge-base --is-ancestor "$b" HEAD 2>/dev/null || { krs || exit 1; say "找不到上次出版的 commit 可以比，這次沒跑" 10; }
 L=$(mktemp -d) || exit 1; trap 'rm -rf "$L"' EXIT
 # the system's tools, bash (Homebrew's, if it is there), python3 and the cargo rust.sh names: not the Mac's real claude, codex or omp
 mkdir "$L/bin"; for x in bash python3 cargo rustc; do p=$(PATH="${CI_TOOLS:-/usr/local/lib/ci-tools}/rust-1.99.1/bin:/opt/homebrew/bin:$PATH" command -v $x) && ln -s "$p" "$L/bin/$x"; done
 E=("HOME=$HOME" "USER=$USER" LANG=en_US.UTF-8 "TMPDIR=$L" "PATH=$L/bin:/usr/bin:/bin:/usr/sbin:/sbin" "KIT_RS=$K" "KIT_COMMIT=$CI_SHA" KIT_TEST_ITEMS=1
   "CARGO_TARGET_DIR=$HOME/.cache/kit-e2e" CARGO_INCREMENTAL=1 CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 CARGO_PROFILE_RELEASE_OPT_LEVEL=0)
-runner() { env -i "${E[@]}" nice -n 10 cargo test --manifest-path rs/Cargo.toml --release --locked --offline --test e2e --no-run -q -j 4 "$@"; }
-runner || say "測試的 runner 在 Mac 編不成" 1
+runner() { env -i "${E[@]}" nice -n 10 cargo test --manifest-path rs/Cargo.toml --release --locked --offline --test e2e --no-run -q -j 8 "$@"; }
+# both at once (their target folders are apart), and both waited for before anything leaves this script
+krs & p=$!; runner; r=$?; wait $p || exit 1
+[ $r = 0 ] || say "測試的 runner 在 Mac 編不成" 1
 R=$(runner --message-format=json | sed -n '/"name":"e2e"/s/.*"executable":"\([^"]*\)".*/\1/p' | tail -n 1)
 [ -x "$R" ] || say "找不到測試的 runner" 1
 s=$(env -i "${E[@]}" "$R" --changed "$b" --list 2> "$L/why") || { cat "$L/why"; say "挑不出要跑的段：$(tail -n 1 "$L/why")" 1; }

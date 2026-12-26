@@ -5,7 +5,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 fail() { echo "NOTE: $*"; exit 1; }
 . .ci/mac/rust.sh
-(cd rs && KIT_COMMIT=$CI_SHA nice -n 10 cargo build --release --locked --offline -q -j 4) || { echo "NOTE: kit-rs did not build"; exit 1; }
+(cd rs && KIT_COMMIT=$CI_SHA nice -n 10 cargo build --release --locked --offline -q -j 10) || { echo "NOTE: kit-rs did not build"; exit 1; }
 f=rs/target/release/kit-rs n=kit-rs-darwin-aarch64
 [ "$(uname -m)" = arm64 ] && [ "$("$f" --commit)" = "$CI_SHA" ] || { echo "NOTE: what was built is not $CI_SHA for arm64"; exit 1; }
 cp "$f" "$CI_OUT/$n" && (cd "$CI_OUT" && shasum -a 256 "$n" > sha256.txt)
