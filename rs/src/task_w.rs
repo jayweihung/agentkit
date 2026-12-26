@@ -172,12 +172,14 @@ fn unverified_of(t: &[u8]) -> &[u8] {
     r.and_then(|r| r.strip_prefix(z)).unwrap_or(t)
 }
 
-/// (#1149) X asks for something, speaks to the one who reads it, or says stop
+/// (#1149) X asks for something, speaks to the one who reads it, says stop, or that something is wrong
 pub(crate) fn wants(x: &[u8]) -> bool {
     let ask = ["?", "？", "請", "麻煩", "幫", "要不要", "你", "輪到", "沒過", "馬上", "急", "@"];
     // (12/26: 停 alone was in 56 a day, each a report: 停在等放行, 先停、12/27 接; none said stop)
-    let stop = ["停：", "停！", "停手", "停下來", "停一下", "都停", "不要", "先別", "別再", "別裝", "別跑", "別動", "別推", "別用", "收回", "外流", "作廢"];
-    ask.iter().chain(&stop).any(|w| has(x, w.as_bytes()))
+    let stop = ["停：", "停！", "停:", "停!", "停手", "停下來", "停一下", "都停", "不要", "先別", "別再", "別裝", "別跑", "別動", "別推", "別用", "收回", "外流", "作廢"];
+    // what a cell that reads the web finds wrong there, or what is down (security, 12/26); not 失敗: 9 a day, each about code
+    let bad = ["可疑", "金鑰", "密碼", "叫我", "壞了", "掛了"];
+    ask.iter().chain(&stop).chain(&bad).any(|w| has(x, w.as_bytes()))
 }
 /// X is how a review came out
 fn verdict(x: &[u8]) -> bool {
