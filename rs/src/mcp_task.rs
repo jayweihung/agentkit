@@ -192,8 +192,10 @@ fn waits_me(n: &str, k: &str, me: &[B]) -> Result<bool, String> {
 /// (#1127) another cell wrote this one about card N less than TOLD ago (「[#ch #N] …」, kept there as hc: ME, extra who sent it; or said
 /// there to it: kit task say N --to ME, extra ME)
 /// and it has not answered since: one reply there (12 cells asked by hc what they need on 12/24, every answer refused). Not a
-/// line with MARK: what a cell like this one sends is kept the same way, as its own, and would open the card by itself
-fn told_once(n: &str, me: &[B]) -> Result<bool, String> {
+/// line with MARK: what a cell like this one sends is kept the same way, as its own, and would open the card by itself.
+/// None: it may not. Else who asked, for the answer's --to: said to no one by name it went to whoever spoke last on the card, on a
+/// crowded one to the first there only (#1150); "" when that can't be named (an approver's, root's: take_back)
+fn told_once(n: &str, me: &[B]) -> Result<Option<String>, String> {
     let (lv, is_me) = card(n, me)?;
     let at = |i: usize, k: &str| lv.get(&format!("thread\t{i}\t{k}")).map(Vec::as_slice);
     // its tab; its role's name only where no tab is kept (two cells of one role answer each for itself)
@@ -208,10 +210,17 @@ fn told_once(n: &str, me: &[B]) -> Result<bool, String> {
         Some(b"\"reply\"") => !of_me(i) && at(i, "extra").and_then(unstr).is_some_and(|x| x.split(',').any(|c| mine(me, c.as_bytes()))),
         _ => false,
     };
-    let Some(last) = all().filter(|&i| to_me(i) && !at(i, "text").and_then(unstr).is_some_and(|t| t.contains(MARK))).last() else { return Ok(false) };
+    let Some(last) = all().filter(|&i| to_me(i) && !at(i, "text").and_then(unstr).is_some_and(|t| t.contains(MARK))).last() else { return Ok(None) };
     let now = (crate::Kit::from_env().now * 1000.0) as i64;
     let when = at(last, "at").and_then(|x| std::str::from_utf8(x).ok()?.trim_matches('"').parse::<i64>().ok());
-    Ok(when.is_some_and(|t| (-SKEW..=TOLD * 1000).contains(&(now - t))) && !all().any(|i| i > last && at(i, "kind") == Some(b"\"reply\"") && of_me(i)))
+    if !when.is_some_and(|t| (-SKEW..=TOLD * 1000).contains(&(now - t))) || all().any(|i| i > last && at(i, "kind") == Some(b"\"reply\"") && of_me(i)) {
+        return Ok(None);
+    }
+    // (hc's: the tab is this one, who sent it is in extra)
+    let hc = at(last, "kind") == Some(b"\"hc\"");
+    let by = at(last, if hc { "extra" } else { "tab" }).and_then(unstr).unwrap_or_default();
+    let role = if hc { String::new() } else { at(last, "agent").and_then(unstr).unwrap_or_default() };
+    Ok(Some(if by.is_empty() { by } else { take_back(&crate::sh::Sh::new(crate::Kit::from_env().conf), me, by, &role).unwrap_or_default() }))
 }
 /// how long after a cell's message about a card the one it was sent to may answer there (seconds)
 const TOLD: i64 = 24 * 3600;
@@ -379,11 +388,14 @@ fn answer(line: &[u8], me: &[B]) -> Option<B> {
                 return Some(text("task 要給卡號（數字）", true));
             }
             // the cell may read pages it does not trust: no card but one that asked it, either way (t7bb, #570)
+            let mut asker = String::new();
             if tool == "file" && !mail || tool == "show" || tool == "reply" || tool == "recommend" || tool == "send" {
                 match asked(&n, me) {
                     Err(e) => return Some(text(&format!("讀不到 #{n}（kit task show 沒回）：{e}"), true)),
-                    Ok(false) if tool == "reply" && told_once(&n, me) == Ok(true) => {}
-                    Ok(false) => return Some(text(&format!("#{n} 沒有叫你開會、沒有派給你的行動、也沒有行動在等你回（自己的行動做完 30 分鐘內也可以）：只能看、回這幾種卡。別格傳訊息跟你說這張卡的，一天內可以回一次（只能 reply）"), true)),
+                    Ok(false) => match if tool == "reply" { told_once(&n, me) } else { Ok(None) } {
+                        Ok(Some(by)) => asker = by,
+                        _ => return Some(text(&format!("#{n} 沒有叫你開會、沒有派給你的行動、也沒有行動在等你回（自己的行動做完 30 分鐘內也可以）：只能看、回這幾種卡。別格傳訊息跟你說這張卡的，一天內可以回一次（只能 reply）"), true)),
+                    },
                     Ok(true) => {}
                 }
             }
@@ -466,6 +478,9 @@ fn answer(line: &[u8], me: &[B]) -> Option<B> {
                                 Ok(false) => return Some(text(&format!("#{n} 的行動 #{k} 沒有在等你回（或已經做完、已經等到）：沒送。只是要在卡上說一句，就不要寫 answers"), true)),
                                 Ok(true) => a.extend(["--answers", &k]),
                             }
+                        }
+                        if !asker.is_empty() {
+                            a.extend(["--to", &asker]);
                         }
                         a.extend(["--", &t]);
                         let (ok, o) = kit(&a); // -- : a text like "--page /etc/hostname" stays words (t1h)
