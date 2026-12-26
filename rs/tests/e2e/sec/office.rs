@@ -1277,6 +1277,29 @@ fn unix(t: &mut Ctx) {
             && e1.has("--from-msg"),
         &[&o, &e1, &p],
     );
+    // (#693) a question that names its card: answered by another cell's words on that card; not by the asker's own, nor when a person asked
+    let nf = chc.join(format!("notes/tasks/{n}.tsv"));
+    let (qa0, nf0) = (t.read(&qa), t.read(&nf));
+    app(t, &qa, &format!("{co}\tsay\tqa\tt8\t[#qt-app #{n}] 請各格回一句\t\n{co}\tsay\t\t\t[#qt-app #{n}] 請回我\t\n"));
+    let left = |t: &mut Ctx, who: &str| {
+        t.w(&nf, nf0.lines().filter(|l| !l.contains("\treply\t")).map(|l| format!("{l}\n")).collect::<String>() + who);
+        let p = oj(t, kc, &["office", "patrol", "--json"]);
+        sel(&jp(p.text())["stuck"], |x| x["text"].s().starts_with(&format!("[#qt-app #{n}]"))).to_string()
+    };
+    let later = co + 60;
+    let own = left(t, &format!("{later}\treply\tqa\tt8\t補一句\t\n"));
+    let other = left(t, &format!("{later}\treply\tdev\tt9\t沒有\t\n"));
+    let sent = left(t, &format!("{later}\thc\tqa\tt8\t沒有\tt9\n"));
+    let before = left(t, &format!("{}\treply\tdev\tt9\t早就說的\t\n", co - 60));
+    let two = |x: &str| x.contains("請各格回一句") && x.contains("請回我");
+    let one = |x: &str| !x.contains("請各格回一句") && x.contains("請回我");
+    t.check(
+        "office patrol: a cell's channel question naming its card is answered by another cell's words on the card since (#693)",
+        two(&own) && two(&before) && one(&other) && one(&sent),
+        &[&own, &before, &other, &sent],
+    );
+    t.w(&qa, &qa0);
+    t.w(&nf, &nf0);
     let fhp = of.join("fakehcp");
     fake(t, &fhp, FHP);
     let lp = fhp.join("log");

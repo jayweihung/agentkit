@@ -3224,7 +3224,7 @@ fn chan_scan(r: &Run, idle: i64) -> B {
             let by: &[u8] = if !fd(x, 2).is_empty() { fd(x, 2) } else { fd(x, 3) };
             let w = if by.is_empty() { 600.0 } else { idle as f64 };
             let t = awk::num(fd(x, 0));
-            if fd(x, 1) != b"say" || an.contains(&is) || now - t < w || (!by.is_empty() && env("KIT_RS_AS_BASH").is_empty() && told_only(fd(x, 4))) || index_of(&dc, &bb!(" ", card_no(fd(x, 4)), " ")).is_some() {
+            if fd(x, 1) != b"say" || an.contains(&is) || now - t < w || (!by.is_empty() && env("KIT_RS_AS_BASH").is_empty() && (told_only(fd(x, 4)) || said_on_card(r, x))) || index_of(&dc, &bb!(" ", card_no(fd(x, 4)), " ")).is_some() {
                 continue;
             }
             let r1 = nl.get(&is).is_some_and(|&v| now - v < w);
@@ -3238,6 +3238,25 @@ fn chan_scan(r: &Run, idle: i64) -> B {
 /// (#365 action 4) an agent's words in a channel that ask no one anything: told, not a question left unanswered
 fn told_only(x: &[u8]) -> bool {
     x.starts_with("（通知".as_bytes()) || !["？", "?", "嗎", "請", "誰", "幫", "麻煩", "要不要", "想問"].iter().any(|w| crate::sh::index_of(x, w.as_bytes()).is_some())
+}
+/// (#693) an agent's question that names its card ("[#ch #N] ..."), another cell's words on that card since: answered there, not left
+/// (the card is patrolled itself). Nudged five times with eight cells' answers on the card
+fn said_on_card(r: &Run, x: &[&[u8]]) -> bool {
+    let no = card_no(fd(x, 4));
+    if no == b"-" || fd(x, 3).is_empty() {
+        return false;
+    }
+    let d = std::fs::read(r.td.join(format!("{}.tsv", s(&no)))).unwrap_or_default();
+    let on = lines(&d).into_iter().any(|l| {
+        let y: Vec<&[u8]> = l.split(|&c| c == b'\t').collect();
+        let who = match fd(&y, 1) {
+            b"reply" => fd(&y, 3),
+            b"hc" => fd(&y, 5), // its cell column is who it was sent to
+            _ => return false,
+        };
+        !who.is_empty() && who != fd(x, 3) && awk::num(fd(&y, 0)) >= awk::num(fd(x, 0))
+    });
+    on
 }
 /// CHAN_AWK's cn: "[#ch #N] ..." its N, else -
 fn card_no(x: &[u8]) -> B {
