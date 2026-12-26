@@ -225,6 +225,19 @@ pub fn run(t: &mut Ctx) {
     let n: Vec<String> = [("au2", "好"), ("au3", "好"), ("au4", "不好")].iter().map(|(id, w)| json(t.kit_out(&["pending", "answer", id, w, "--from", "auto", "--json"]).text(), "from")).collect();
     t.check("pending answer --from auto: only a question's own --default, its time come; else terminal", n == ["terminal"; 3], &[&n.join(" ")]);
 
+    // (#1012) kit office mine read from another machine answers what came due: auto there too (its env is dropped), and the card of a
+    // 驗收 closed as no one's press, not as 站長's
+    let mc = json(t.kit_out(&["task", "new", "沒人按的驗收", "--json"]).text(), "id");
+    let q1 = t.kit(&["pending", "add", "驗收：看一下", "--id", "au5", "--task", &mc, "--no-shot", "t", "--how", "身分：我；在哪：這台；跑了：全部", "--choice", "通過", "--choice", "要改", "--default", "通過"]);
+    past(t, "au5");
+    let q2 = t.kit_out(&["office", "mine", "--json"]);
+    let (dl, cd) = (t.read(pc.join("decisions.log")), t.read(pc.join(format!("notes/tasks/{mc}.tsv"))));
+    t.check(
+        "HC_PEER: a --default come due, answered by a far kit office mine: kept as auto; its card done as 沒人按，照預設通過",
+        dl.lines().any(|l| l.contains("\tau5\t") && l.contains("\tauto\t")) && cd.contains("\tdone\t") && cd.contains("沒人按，照預設通過：au5") && !cd.contains("站長驗收通過"),
+        &[&q1, &q2, &dl, &cd],
+    );
+
     // (#150, t1h) event ci ok --task --action from another machine's tab: kit's own task act done after it (no tab, KIT_AUTODONE)
     // is checked again, so an action of another tab's is not marked done
     t.unenv("HC_PEER");

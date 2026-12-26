@@ -82,7 +82,9 @@ fn pend_expire(sh: &Sh, r: &Run, direct: bool) -> i32 {
         if !at.is_some_and(|a| a <= now) {
             continue;
         }
-        if r.kit_sub(&[b"pending", b"answer", &p.id, b"--", &p.def], &[("KIT_ANSWER_FROM", b"auto"), ("-KIT_TASKS_HERE", b"")], false, direct) == 0 {
+        // (#1012) --from too: read from another machine (HC_PEER, kit office mine there), peer.rs drops KIT_ANSWER_FROM and it was
+        // kept as jay's in the terminal (the env: what kit pending done says of the card's other questions, gone with it)
+        if r.kit_sub(&[b"pending", b"answer", &p.id, b"--from", b"auto", b"--", &p.def], &[("KIT_ANSWER_FROM", b"auto"), ("-KIT_TASKS_HERE", b"")], false, direct) == 0 {
             r.say(bb!(p.id, " 沒人按，時間到照預設答「", p.def, "」"));
         }
     }

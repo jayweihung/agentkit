@@ -391,7 +391,7 @@ fn answer(r: &mut Run, sm: bool, a: &[B]) -> R<()> {
         tell_card(r, &pi, &id, &text, &pfrom);
     }
     if acc {
-        accept(r, &id)?;
+        accept(r, &id, &pfrom)?;
     }
     r.say(bb!("記下了你的回答：", id, if sent { bb!("（已告訴 ", pi.tab, "）") } else { B::new() }));
     if r.json {
@@ -613,7 +613,9 @@ fn pure_wait(t: &[u8], w: &[u8], id: &[u8]) -> bool {
 
 /// pend_accept : (#259) jay answered 通過 to card N's 驗收 question ID: its open actions not his move to a new card 「#N 的後續：
 /// <its title, 30 characters>」 (same channel, takers, owner, text, wait), their owners told the new numbers; the card done now
-fn accept(r: &mut Run, id: &[u8]) -> R<()> {
+fn accept(r: &mut Run, id: &[u8], pfrom: &[u8]) -> R<()> {
+    // (#1012) no one pressed: not said to be his
+    let by = if pfrom == b"auto" { "沒人按，照預設通過" } else { "站長驗收通過" };
     let (o, of) = (r.tn.clone(), r.tf.clone());
     let d = std::fs::read(&of).unwrap_or_default();
     let (mut x, acc) = moves(&d, id);
@@ -675,7 +677,7 @@ fn accept(r: &mut Run, id: &[u8]) -> R<()> {
                 r.add(b"set", f[4], &to, Some((f[2], f[3])), b"")?;
             }
         }
-        r.notice(&bb!("從 #", o, " 搬過來：站長驗收通過 ", id, "，那張收了"), b"")?;
+        r.notice(&bb!("從 #", o, " 搬過來：", by, " ", id, "，那張收了"), b"")?;
         // (#1061) one another product's cell has: its reason comes along (far_note's words on the old card); one with none stays
         // its own, and a cell of this channel gets an action to give it to theirs
         let (mut out, mut to) = (Vec::<B>::new(), B::new());
@@ -700,25 +702,25 @@ fn accept(r: &mut Run, id: &[u8]) -> R<()> {
     }
     r.tn = o.clone();
     r.tf = of;
-    let pf = bb!("站長驗收通過：", id, "（#", o, " 的驗收題）");
+    let pf = bb!(by, "：", id, "（#", o, " 的驗收題）");
     for k in &acc {
         // (#152 action 58: the action that waited for this 驗收 is done now, not moved)
         if !r.kit(&[b"task", b"act", &o, &n(k), b"done", b"--proof", &pf], &[("JSON_OUT", b""), ("QUIET", b"1"), ("KIT_TASKS_HERE", b"1"), ("KIT_AUTODONE", b"1")]) {
-            r.warn(bb!("#", o, " 的行動 #", n(k), " 沒標成做完（站長驗收通過 ", id, "）"));
+            r.warn(bb!("#", o, " 的行動 #", n(k), " 沒標成做完（", by, " ", id, "）"));
         }
     }
     if stay {
-        r.notice("站長驗收通過；卡上還有定期在跑，卡留著".as_bytes(), b"")?;
-        r.say(bb!("#", o, " 站長驗收通過；卡上還有定期在跑，卡留著"));
+        r.notice(&bb!(by, "；卡上還有定期在跑，卡留著"), b"")?;
+        r.say(bb!("#", o, " ", by, "；卡上還有定期在跑，卡留著"));
         return Ok(());
     }
     let mv = if m.is_empty() { B::new() } else { bb!("；還沒做完的 ", n(c), " 項搬到 #", m) };
-    r.notice(&bb!("站長驗收通過，這張收了", mv), b"")?;
-    if !r.kit(&[b"task", b"done", &o, "站長驗收通過".as_bytes(), b"--proof", &pf, b"--all"], &[("JSON_OUT", b""), ("QUIET", b"1"), ("KIT_TASKS_HERE", b"1"), ("KIT_AUTODONE", b"1")]) {
-        r.warn(bb!("#", o, " 沒收成（站長驗收通過 ", id, "）"));
+    r.notice(&bb!(by, "，這張收了", mv), b"")?;
+    if !r.kit(&[b"task", b"done", &o, by.as_bytes(), b"--proof", &pf, b"--all"], &[("JSON_OUT", b""), ("QUIET", b"1"), ("KIT_TASKS_HERE", b"1"), ("KIT_AUTODONE", b"1")]) {
+        r.warn(bb!("#", o, " 沒收成（", by, " ", id, "）"));
         return Ok(());
     }
-    r.say(bb!("#", o, " 站長驗收通過，收卡了", mv));
+    r.say(bb!("#", o, " ", by, "，收卡了", mv));
     if m.is_empty() {
         return Ok(());
     }
@@ -741,7 +743,7 @@ fn accept(r: &mut Run, id: &[u8]) -> R<()> {
         let pl: Vec<B> = w.iter().filter(|x| &x.0 == ow).map(|x| x.1.clone()).collect();
         let chs = if ch.is_empty() { B::new() } else { bb!(ch, " #") };
         if r.sh.hc_path().is_some() {
-            r.sh.tell_tier("now", &t, &bb!("[#", chs, m, "] 站長驗收通過 #", o, "，那張收了；你還沒做完的行動搬到 #", m, "（", pl.join("、".as_bytes()), "），之後用 kit task act ", m, " <新編號> …"), Some(&bb!("task:", m, ":moved")), None);
+            r.sh.tell_tier("now", &t, &bb!("[#", chs, m, "] ", by, " #", o, "，那張收了；你還沒做完的行動搬到 #", m, "（", pl.join("、".as_bytes()), "），之後用 kit task act ", m, " <新編號> …"), Some(&bb!("task:", m, ":moved")), None);
         }
     }
     if let Some((to, tx)) = fix {
