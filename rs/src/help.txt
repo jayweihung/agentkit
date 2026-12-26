@@ -55,7 +55,7 @@ kit - 管理 AI 寫程式工具的 rule、skill、MCP 和 agent
   kit pending [--json]              列出這個帳號在等你的事：卡住上線的在前，再來不急的，各自新的在前（--json：也列一天內答過的，誰從哪答的，最新 20 筆；--json --id <名字>：答過的只列那一題，不會被別題擠掉）
   kit decisions verify [--pub 公鑰] [--json]
                                     驗 decisions.log 裡要簽的決定（在伺服器上用 root 釘住的公鑰）；有不對或沒簽的就列出來
-  kit task new "一句話" [--channel 頻道 [--from-msg 訊息編號]] [--to agent] [--private] [--by-owner] [--json]
+  kit task new "一句話" [--goal "要做到什麼" --bounds "不做什麼" --verify "怎麼驗"] [--channel 頻道 [--from-msg 訊息編號]] [--to agent] [--private] [--by-owner] [--json]
                                     開一張任務卡（頻道預設：repos= 有這個資料夾的 git repo 的頻道，不然是 repo 名；--to：交給那個 agent）
   kit task list [--all] [--find 字] [--state new|doing|review|verify|done] [--since 2h] [--every] [--json] | kit task show <編號> [--all] [--act K] [--json]
                                     還沒做完的任務（--all：做完的也列）、看一張和它的討論

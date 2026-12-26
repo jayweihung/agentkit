@@ -145,6 +145,10 @@ impl Sh {
         })
     }
 
+    /// (#1262) office.conf brief=must: a card says its goal, bounds and verify, or is not opened by a cell, nor closed
+    pub fn brief_must(&self) -> bool {
+        self.office_get("brief") == b"must"
+    }
     /// office_get KEY : office.conf's KEY= value (the first; a CR at its end taken off).
     pub fn office_get(&self, k: &str) -> B {
         let d = self.office.get_or_init(|| std::fs::read(self.conf.join("office.conf")).unwrap_or_default());

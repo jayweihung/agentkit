@@ -151,6 +151,7 @@ impl Kit {
     pub fn ctx(&self) -> Ctx {
         let mut c = Ctx::new(self.now);
         c.live = pending::live(&pending::read_all(&self.pend_dir()));
+        c.brief = sh::Sh::new(self.conf.clone()).brief_must();
         c
     }
 

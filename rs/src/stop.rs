@@ -18,7 +18,7 @@ fn env(k: &str) -> B {
 
 /// (#962) a line of what is left that a 先停 may hold: work, not what the owner or a meeting waits an answer to
 fn can_pause(l: &[u8]) -> bool {
-    matches!(l.split(|&c| c == US).nth(1), Some(b"act" | b"split" | b"splitq" | b"goal"))
+    matches!(l.split(|&c| c == US).nth(1), Some(b"act" | b"split" | b"splitq" | b"goal" | b"brief"))
 }
 
 /// kit task stopcheck [--hook|--mid] [--json] (ARGS: the words after stopcheck): its exit code
@@ -122,10 +122,14 @@ pub fn main(args: &[B]) -> i32 {
         let m = if ask { sh.this_machine() } else { B::new() };
         let own = crate::claude_task::owner_only(&sh, &[&h.htab, &h.hagent]);
         let stop = crate::task_w::all::stopped(&sh).filter(|_| !json);
+        let mute = std::cell::OnceCell::new(); // (#1262: read only when a card of this tab does not say what it is for)
         for (n, d) in kit.task_files() {
             let cd = Card::from_bytes(&n, &d);
             rank.push((n.clone(), crate::card::level_rank(cd.level())));
-            let l = cd.left(&c, &h, false);
+            let mut l = cd.left(&c, &h, false);
+            if c.brief {
+                l.extend(cd.brief_left(&h, || mute.get_or_init(crate::agents::shell_less).clone()));
+            }
             if l.iter().any(|x| can_pause(x)) && stop.as_ref().is_some_and(|x| x.holds(&sh, &n, &d, &h.htab)) {
                 paused.push(n.clone());
             }
@@ -190,6 +194,10 @@ pub fn main(args: &[B]) -> i32 {
             b"user" => (
                 cat(&["任務 #".as_bytes(), j, " 站長問的話還沒回：".as_bytes(), w, "（回：kit task say ".as_bytes(), j, " --kind reply '…'）".as_bytes()]),
                 cat(&[b"{\"id\": ", j, b", \"kind\": \"user\", \"text\": ", &json_s(w), b"}"]),
+            ),
+            b"brief" => (
+                cat(&["任務 #".as_bytes(), j, " 還沒寫：".as_bytes(), w, "（寫：kit task set ".as_bytes(), j, " goal|bounds|verify \"…\"；要做到什麼、哪些不能動、怎麼算做好，照這張實際的內容寫）".as_bytes()]),
+                cat(&[b"{\"id\": ", j, b", \"kind\": \"brief\", \"text\": ", &json_s(w), b"}"]),
             ),
             b"goal" => (cat(&["目標卡 #".as_bytes(), j, " 還沒達成：".as_bytes(), w, "（期限 ".as_bytes(), sfx, "）".as_bytes()]), cat(&[b"{\"id\": ", j, b", \"kind\": \"goal\", \"text\": ", &json_s(w), b"}"])),
             b"chan" => (

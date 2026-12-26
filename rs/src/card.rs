@@ -52,6 +52,19 @@ pub fn ask_me(x: &[u8], hagent: &[u8], htab: &[u8], mach: &[u8]) -> bool {
     let u = &htab[htab.iter().rposition(|&c| c == b'/').map_or(0, |p| p + 1)..];
     !x.is_empty() && (x == hagent || x == htab || x == u || x == cat(&[mach, b"/", u]).as_slice())
 }
+/// (#1262) goal, bounds, verify as the owner reads them
+pub fn brief_names(x: &[&str]) -> String {
+    x.iter().map(|k| match *k { "goal" => "目標", "bounds" => "邊界條件", _ => "驗收方式" }).collect::<Vec<_>>().join("、")
+}
+/// (#1262) why V does not do as a card's goal, bounds or verify (its title TI): a word put there to get by
+pub fn brief_bad(ti: &[u8], v: &[u8]) -> Option<&'static str> {
+    let v = v.trim_ascii();
+    if String::from_utf8_lossy(v).chars().count() < 6 {
+        return Some("太短，看不出要做到什麼（沒有邊界也寫一句為什麼，例如「沒有：只改說明文字」）");
+    }
+    (v == ti.trim_ascii()).then_some("跟標題一樣，等於沒寫")
+}
+
 /// `B ~ /(^|\/)t[0-9][0-9a-z]*$/`: a tab's own name (t2, home/t1d).
 pub fn is_tab(b: &[u8]) -> bool {
     let s = match b.iter().rposition(|&c| c == b'/') {
@@ -283,6 +296,8 @@ pub struct Ctx {
     pub lsn: B,
     /// kit task list --every (#656): only the cards with a recurring rule
     pub every: bool,
+    /// office.conf brief=must (#1262): a card says its goal, bounds and verify
+    pub brief: bool,
     pub max: i64,
     pub cnt: std::cell::Cell<i64>,
     /// this machine's name (kit task show: members' "<it>/tN" said as "tN", as this machine's own tabs are)
@@ -306,6 +321,7 @@ impl Ctx {
             lst: B::new(),
             lsn: B::new(),
             every: false,
+            brief: false,
             mach: B::new(),
             tab_agent: HashMap::new(),
             agent_def: HashMap::new(),
@@ -1786,6 +1802,32 @@ impl Card {
         o
     }
 
+    /// (#1262) which of goal, bounds, verify the card does not say yet (the owner, 12/27「為什麼都沒寫」「這個不是必須的嗎」: 152 of 164
+    /// open cards said none); none for a card a program opened (CI red, an event, a limit) and a goal card
+    pub fn no_brief(&self) -> Vec<&'static str> {
+        // (a program's: no cell and no agent opened it, <machine>/<user> at most)
+        let auto = self.ev || self.lines.iter().find(|l| l.k == b"new").is_some_and(|l| l.a.is_empty() && !is_tab(&l.b));
+        if self.lines.is_empty() || self.since.is_empty() || !self.gc.is_empty() || (auto && !self.fo) {
+            return Vec::new();
+        }
+        [("goal", &self.go), ("bounds", &self.bd), ("verify", &self.ve)].iter().filter(|x| x.1.is_empty()).map(|x| x.0).collect()
+    }
+    /// (#1262) whom kit task stopcheck asks for them: the first on the card that can write them (MUTE: agents with no shell to
+    /// run kit in), else the cell that opened it; none: nobody can
+    pub fn brief_who(&self, mute: &[B]) -> Option<(B, B)> {
+        let on = self.ord.iter().filter_map(|k| self.on.get(k)).map(|&j| self.l(j));
+        on.chain(self.lines.first()).filter(|l| !(l.a.is_empty() && l.b.is_empty()) && !mute.contains(&l.a)).map(|l| (l.a.clone(), l.b.clone())).next()
+    }
+    /// kit task stopcheck's line of it for this tab, while the card is open: "id US brief US 0 US 目標、…"
+    pub fn brief_left(&self, h: &Here, mute: impl Fn() -> Vec<B>) -> Option<B> {
+        let x = if self.st == b"done" { Vec::new() } else { self.no_brief() };
+        if x.is_empty() || !(self.took(h) || self.lines.first().is_some_and(|l| l.b == h.htab)) {
+            return None;
+        }
+        let (a, t) = self.brief_who(&mute())?;
+        (if t.is_empty() { a == h.hagent } else { t == h.htab }).then(|| cat(&[&self.id, b"\x1fbrief\x1f0\x1f", brief_names(&x).as_bytes()]))
+    }
+
     /// TASK_AWK's autodone (#259): a card not for you, doing, no question, no 驗證, every action done 2 hours: "id US proof".
     pub fn autodone(&self, c: &Ctx) -> Option<B> {
         if self.lines.is_empty() || self.since.is_empty() || (!c.all && self.st == b"done") {
@@ -1793,7 +1835,7 @@ impl Card {
         }
         let s = self.state(c);
         let nc = self.ci.len();
-        if s.fy != b"none" || self.st != b"doing" || s.nk > 0 || !self.ve.is_empty() || nc == 0 || self.recurs() {
+        if s.fy != b"none" || self.st != b"doing" || s.nk > 0 || !self.ve.is_empty() || nc == 0 || self.recurs() || (c.brief && !self.no_brief().is_empty()) {
             return None;
         }
         let (mut b, mut x) = (0f64, B::new());

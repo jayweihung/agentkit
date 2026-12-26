@@ -43,6 +43,11 @@ pub fn far_left(l: &[u8]) -> Option<B> {
                 return Some(us(&[n, b"split", b"0", c]));
             }
         }
+        if let Some(r) = r.strip_prefix(u(" 還沒寫：")) {
+            if let Some(i) = rfind(r, u("（寫：kit task set ")) {
+                return Some(us(&[n, b"brief", b"0", &r[..i]]));
+            }
+        }
         if let Some(r) = r.strip_prefix(u(" 站長問的話還沒回：")) {
             if let Some(i) = rfind(r, u("（回：kit task say ")) {
                 return Some(us(&[n, b"user", b"0", &r[..i]]));
@@ -778,6 +783,7 @@ mod t {
         assert_eq!(far_left("任務 #12 會議 #2 等你回覆：題目".as_bytes()), Some(us("12|meet|2|題目")));
         assert_eq!(far_left("任務 #12 先在 #ch-1 講好分工：kit task meet 12 --close \"誰做什麼\"".as_bytes()), Some(us("12|split|0|ch-1")));
         assert_eq!(far_left("#ch #4 在問分工，回一句：…".as_bytes()), Some(us("4|splitq|0|ch")));
+        assert_eq!(far_left("任務 #12 還沒寫：目標、驗收方式（寫：kit task set 12 goal|bounds|verify \"…\"；要做到什麼）".as_bytes()), Some(us("12|brief|0|目標、驗收方式")));
         assert_eq!(far_left("任務 #5 站長問的話還沒回：a（回：kit task say x）b（回：kit task say 5 --kind reply '…'）".as_bytes()), Some(us("5|user|0|a（回：kit task say x）b")));
         assert_eq!(far_left("頻道 #c 站長問的還沒回（訊息 #7）：問（回：kit channel reply c 7 '…'）".as_bytes()), Some(us("c|chan|7|問")));
         assert_eq!(far_left("目標卡 #9 還沒達成：做到（期限 2026-12-10 18:00）".as_bytes()), Some(us("9|goal|0|做到|2026-12-10 18:00")));

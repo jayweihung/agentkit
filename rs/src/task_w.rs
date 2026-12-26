@@ -626,6 +626,7 @@ pub struct Run<'a> {
     ch: B,
     fm: B,
     lvl: B, // kit task new --level
+    brief: Vec<(&'static str, B)>, // its --goal, --bounds, --verify (#1262)
     w2: B,
     flags: Vec<&'static str>,
     split: B,
@@ -1605,6 +1606,15 @@ impl<'a> Run<'a> {
         if crate::pending::shows_result(&text) && self.shots.is_empty() && ns.is_empty() && !cards.shots.contains_key(&tn) {
             return tl("usage", "要站長看成果的題（驗收、看一下）要附圖，他才看得到做成什麼樣子：加 --shot <截圖檔>（最多 6 張；或先 kit task say <卡> \"這是什麼\" --shot <圖> 附到卡上）；真的沒有畫面（例如只改背景程式）加 --no-shot \"為什麼\"");
         }
+        // (#1262) nor of a card that does not say what done looks like: he has nothing to check it against
+        if starts("驗收") {
+            if let Some((_, d)) = files.iter().find(|x| x.0 == tn) {
+                let l = self.brief_lacks(&tn, &Card::from_bytes(&tn, d));
+                if !l.is_empty() {
+                    return die("usage", bb!(l, "。寫好再請站長驗收，他才知道要對什麼"));
+                }
+            }
+        }
         // (#1094, jay 12/24「以為都好了」) nor while a computer's open window has not loaded what this card changed in a Herdr mod
         if crate::pending::shows_result(&text) && !tn.is_empty() && !as_bash() {
             let (l, stale) = mods::lacks(self.sh, &tn);
@@ -1940,6 +1950,7 @@ impl<'a> Run<'a> {
             ch: B::new(),
             fm: B::new(),
             lvl: B::new(),
+            brief: Vec::new(),
             w2: B::new(),
             flags: Vec::new(),
             split: B::new(),
@@ -3274,6 +3285,13 @@ impl<'a> Run<'a> {
                             _ if v.is_empty() || v.iter().any(|&c| !(c.is_ascii_digit() || (b'a'..=b'f').contains(&c))) => return die("usage", bb!("tree 只能是十六進位：", v)),
                             _ => self.so.tre = v,
                         }
+                        continue;
+                    }
+                    (b"new", b"--goal" | b"--bounds" | b"--verify") => {
+                        let k = match x.as_slice() { b"--goal" => "goal", b"--bounds" => "bounds", _ => "verify" };
+                        let v = arg(&mut it)?;
+                        self.brief.retain(|b| b.0 != k);
+                        self.brief.push((k, v));
                         continue;
                     }
                     (b"new", b"--channel" | b"--from-msg" | b"--to" | b"--level") => {
@@ -5905,6 +5923,24 @@ impl<'a> Run<'a> {
     fn flag(&self, f: &str) -> bool {
         self.flags.contains(&f)
     }
+    /// (#1262) this office wants a card's goal, bounds and verify, and a cell runs this (not the owner, not kit itself)
+    fn brief_on(&self) -> bool {
+        self.sh.brief_must() && crate::card::is_tab(&self.htab) && env("KIT_AUTODONE").is_empty()
+    }
+    fn brief_ok(&self, k: &str, ti: &[u8], v: &[u8]) -> R<()> {
+        match crate::card::brief_bad(ti, v) {
+            Some(m) => die("usage", bb!(crate::card::brief_names(&[k]), m, "：", v)),
+            None => Ok(()),
+        }
+    }
+    /// what card C (N) does not say yet, and how to write it; empty: it says all, or this office does not ask
+    fn brief_lacks(&self, tn: &[u8], c: &Card) -> B {
+        let x = if self.brief_on() { c.no_brief() } else { Vec::new() };
+        if x.is_empty() {
+            return B::new();
+        }
+        bb!("任務 #", tn, " 還沒寫", crate::card::brief_names(&x), "：", x.iter().map(|k| bb!("kit task set ", tn, " ", *k, " \"…\"")).collect::<Vec<_>>().join("；".as_bytes()))
+    }
     fn new_cmd(&mut self, w0: &[u8]) -> R<()> {
         let (tx, _) = self.task_text(w0, PEND_MAX, false)?;
         let (mut ch, to, fm) = (self.ch.clone(), self.to.clone(), self.fm.clone());
@@ -5938,8 +5974,24 @@ impl<'a> Run<'a> {
             }
             self.claude_or_die(&cw)?;
         }
+        for i in 0..self.brief.len() {
+            let v = self.task_text(&self.brief[i].1.clone(), TASK_MAX, false)?.0;
+            self.brief[i].1 = v;
+        }
+        if self.brief_on() {
+            let no: Vec<&str> = ["goal", "bounds", "verify"].into_iter().filter(|k| !self.brief.iter().any(|b| b.0 == *k)).collect();
+            if !no.is_empty() {
+                return die("usage", bb!("開任務要寫清楚要做到什麼，還少", crate::card::brief_names(&no), "：kit task new \"…\" --goal \"要做到什麼、站長看得到什麼\" --bounds \"不做什麼、哪些不能動\" --verify \"怎麼驗才算做好\"（沒有開）"));
+            }
+            for (k, v) in self.brief.clone() {
+                self.brief_ok(k, &tx, &v)?;
+            }
+        }
         let tc = if !ch.is_empty() { ch.clone() } else { self.task_chan() };
         self.task_make(&tx, &tc)?;
+        for (k, v) in std::mem::take(&mut self.brief) {
+            self.add(b"set", &v, k.as_bytes(), None, b"")?;
+        }
         if !(self.cmo.is_empty() && self.cac.is_empty()) {
             self.claude_set(&bb!(":", cw), &cw)?;
         }
@@ -6360,6 +6412,10 @@ impl<'a> Run<'a> {
                 if w2 == b"done" && !ev.is_empty() {
                     return die("usage", self.recurs(&ev));
                 }
+                let l = if w2 == b"done" { self.brief_lacks(&self.tn, &self.card()) } else { B::new() };
+                if !l.is_empty() {
+                    return die("usage", bb!(l, "。寫好、照驗收方式驗過再收"));
+                }
                 w2
             }
             b"channel" => {
@@ -6371,7 +6427,14 @@ impl<'a> Run<'a> {
             b"claude" => return self.claude_cmd(),
             b"claude-cant" => return self.claude_cant(),
             b"title" => self.task_text(&w2, PEND_MAX, false)?.0,
-            b"goal" | b"verify" | b"why" | b"bounds" => self.task_text(&w2, TASK_MAX, false)?.0,
+            b"why" => self.task_text(&w2, TASK_MAX, false)?.0,
+            b"goal" | b"verify" | b"bounds" => {
+                let v = self.task_text(&w2, TASK_MAX, false)?.0;
+                if self.brief_on() {
+                    self.brief_ok(std::str::from_utf8(&p2).unwrap_or_default(), self.card().title_done().0, &v)?;
+                }
+                v
+            }
             b"level" => {
                 let tn = self.tn.clone();
                 self.level_ok(&w2, Some(&tn))?;
@@ -6524,6 +6587,11 @@ impl<'a> Run<'a> {
         let ev = every::live(&d);
         if !ev.is_empty() && !all {
             return die("usage", self.recurs(&ev));
+        }
+        // (#1262) nothing says what it was to do, or how to tell it is done; given up with work left (--all): not asked
+        let l = if all && !(x.is_empty() && ev.is_empty()) { B::new() } else { self.brief_lacks(&self.tn, &self.card()) };
+        if !l.is_empty() {
+            return die("usage", bb!(l, "。寫好、照驗收方式驗過再收"));
         }
         let mut y = B::new();
         for l in lines(&d) {
