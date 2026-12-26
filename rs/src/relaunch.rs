@@ -815,6 +815,14 @@ fn lines(sc: &str) -> Vec<String> {
 fn asks(r: &[String]) -> bool {
     r[r.len().saturating_sub(12)..].iter().any(|l| ["Enter to confirm", "Esc to cancel", "Do you trust", "Do you want to"].iter().any(|w| l.contains(w)))
 }
+/// (#955) such a question stands on tab A's screen now
+pub(crate) fn asks_now(sh: &Sh, a: &[u8]) -> bool {
+    asks(&lines(&screen(sh, a)))
+}
+/// what hc says tab A's program is at (working, blocked…); None: no such terminal, or ended
+pub(crate) fn state_of(sh: &Sh, a: &[u8]) -> Option<B> {
+    get(sh, a).filter(|g| g.live).map(|g| g.status)
+}
 /// (#601 12/18 17:5x: t56k, t7bb, home/t2, home/t2j sat at the limit with a switch queued) a Claude at its usage limit
 /// (hc says error; the screen's last lines name a limit and when it resets): it does nothing more on this login, so neither
 /// its error state nor its background shells keep it from the restart onto another token

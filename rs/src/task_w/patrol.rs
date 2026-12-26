@@ -1456,23 +1456,66 @@ pub(crate) fn stuck_main(sh: &Sh, at: Option<&[u8]>) -> i32 {
         return 1;
     }
     let min = num_env("KIT_PROMPT_MIN", 10);
-    if at.is_some() {
-        std::thread::sleep(std::time::Duration::from_secs(min as u64 * 60));
+    let after = std::time::Duration::from_secs(min as u64 * 60);
+    let said = at.is_some() && said_blocked(sh, &tab);
+    if said {
+        if !still_asks(sh, &tab, Some(after)) {
+            return 0;
+        }
+    } else if at.is_some() {
+        std::thread::sleep(after);
     }
+    ask_at(sh, &tab, min);
+    if said {
+        still_asks(sh, &tab, None);
+    }
+    if at.is_none() {
+        put(false, b"{}\n");
+    }
+    0
+}
+
+/// (#955) Windows' own ConPTY keeps Claude's question to the terminal (OSC 7501) from Herdr, so Claude never says it waits:
+/// the terminal stays at working and nobody is told. A question on its screen while Herdr has it working: blocked said for it
+fn said_blocked(sh: &Sh, tab: &[u8]) -> bool {
+    crate::relaunch::state_of(sh, tab).is_some_and(|s| s == b"working") && crate::relaunch::asks_now(sh, tab) && sh.hc(&[b"report", b"blocked", b"--app", b"claude-code"]).0
+}
+
+/// after said_blocked: true, the question still stands there after FOR (None: never); gone, working said again, as before it.
+/// Allowed or refused with Esc: no hook of Claude's runs then, and a cell left at blocked gets no message at all (t1h)
+fn still_asks(sh: &Sh, tab: &[u8], for_: Option<std::time::Duration>) -> bool {
+    let (t0, mut gone) = (std::time::Instant::now(), 0);
+    while for_.is_none_or(|d| t0.elapsed() < d) {
+        std::thread::sleep(std::time::Duration::from_secs(2));
+        let Some(st) = crate::relaunch::state_of(sh, tab) else { return false };
+        if st != b"blocked" {
+            return false; // (said since: the next prompt, the turn's end)
+        }
+        gone = if crate::relaunch::asks_now(sh, tab) { 0 } else { gone + 1 };
+        if gone == 2 {
+            sh.hc(&[b"report", b"working", b"--app", b"claude-code"]);
+            return false;
+        }
+    }
+    true
+}
+
+/// stuck_main's look: tab TAB still at its prompt MIN minutes on, the question about it
+fn ask_at(sh: &Sh, tab: &[u8], min: i64) {
     let mut r = Run::new(sh, true, false);
     let _ = r.here_tab();
     if !r.hc_here() {
-        return 0;
+        return;
     }
     let ls = crate::office::hc_ls();
-    let Some(f) = lines(&ls).map(|l| l.split(|&c| c == US).collect::<Vec<&[u8]>>()).find(|f| fd(f, 0) == tab.as_slice()) else { return 0 };
-    if fd(&f, 2) != b"live" || fd(&f, 3) != b"blocked" || crate::relaunch::menu_up(r.sh, &tab) {
-        return 0;
+    let Some(f) = lines(&ls).map(|l| l.split(|&c| c == US).collect::<Vec<&[u8]>>()).find(|f| fd(f, 0) == tab) else { return };
+    if fd(&f, 2) != b"live" || fd(&f, 3) != b"blocked" || crate::relaunch::menu_up(r.sh, tab) {
+        return;
     }
     // named as start_stuck names it, <this machine>/<tab> on every machine, the cards' one too (#492 action 142, t1h): one
     // question whichever asks first, closed once it moves on
     let m = sh.this_machine();
-    let a = if m.is_empty() { tab.clone() } else { bb!(m, "/", tab) };
+    let a = if m.is_empty() { tab.to_vec() } else { bb!(m, "/", tab) };
     let id = stuck_id(&a, true);
     // (t1h) already asked (the patrol's or an earlier hook's): not again, no second notice
     if !r.pd.join(s(&id)).is_file() && ask_stuck(&mut r, &id, &a, fd(&f, 1), fd(&f, 6), true, min) {
@@ -1482,10 +1525,6 @@ pub(crate) fn stuck_main(sh: &Sh, at: Option<&[u8]>) -> i32 {
             let _ = std::fs::write(d.join(s(&id)), bb!(n(r.sh.now() - min * 60), "\nasked\n"));
         }
     }
-    if at.is_none() {
-        put(false, b"{}\n");
-    }
-    0
 }
 
 /// start_stuck: an agent stopped at its first prompt STUCK_MIN minutes: a question for jay saying where; gone when it moves on

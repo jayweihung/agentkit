@@ -64,6 +64,30 @@ pub fn run() -> Option<i32> {
             // ($FH/as there: which terminal it is sent as, hc's <hc from=…> around it, #641)
             let line = if Path::new(arg).join("as").exists() { format!("{line} [as {}]", std::env::var("HC_TERMINAL_ID").unwrap_or_default()) } else { line };
             append(&Path::new(arg).join("log"), &format!("{line}\n"));
+            // ($FH/state there: a terminal at that state, report sets it; read: $FH/screens, a line a call, the last one kept)
+            let state = Path::new(arg).join("state");
+            if state.exists() {
+                match args.first().map(String::as_str) {
+                    Some("report") => {
+                        let _ = std::fs::write(&state, args.get(1).map_or("", String::as_str));
+                    }
+                    Some("get") => {
+                        out(&format!("{{\"state\":\"live\",\"status\":{{\"state\":\"{}\"}}}}{nl}", std::fs::read_to_string(&state).unwrap_or_default()));
+                        return Some(0);
+                    }
+                    Some("read") => {
+                        let f = Path::new(arg).join("screens");
+                        let s = std::fs::read_to_string(&f).unwrap_or_default();
+                        let (one, rest) = s.split_once('\n').unwrap_or((&s, ""));
+                        out(&format!("{one}{nl}"));
+                        if !rest.is_empty() {
+                            let _ = std::fs::write(&f, rest);
+                        }
+                        return Some(0);
+                    }
+                    _ => {}
+                }
+            }
             // ($FH/typing there: he is typing in that terminal, a send --now waits)
             if args.iter().any(|a| a == "--now") && Path::new(arg).join("typing").exists() {
                 std::thread::sleep(std::time::Duration::from_secs(30));
