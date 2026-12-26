@@ -97,6 +97,50 @@ pub fn run(t: &mut Ctx) {
         o.rc == 7 && a.contains("--resume x") && names(&kc.join("run"), "").is_empty(),
         &[&o, &a],
     );
+    // (#1034) a terminal that runs kit open itself: the patrol's resume note opens the conversation again in it, once; one with
+    // a shell under it, or a note of no conversation id: Claude's exit is its end
+    let (note, hcd) = (kc.join("tabs/t5/resume"), t.dir().join("hc-itself"));
+    let sid = "0123abcd-0000-4000-8000-000000000000";
+    let claude = |t: &Ctx, id: &str| {
+        let _ = std::fs::remove_file(&args);
+        t.w(&bin.join("claude.cmd"), &format!("@if not exist \"{0}\" echo {id}> \"{1}\"\r\n@echo %* [%KIT_WAITED%]>> \"{0}\"\r\n@exit /b 7\r\n", args.display(), note.display()));
+    };
+    let hc = |t: &Ctx, a0: &str| t.w(&hcd.join("hc.cmd"), &format!("@echo {{\"state\":\"live\",\"argv\":[\"{a0}\",\"open\"]}}\r\n"));
+    t.path_first(&[&hcd, &bin]);
+    t.env("HC_TERMINAL_ID", "t5");
+    for (a0, id, want) in [("kit", sid, true), ("powershell.exe", sid, false), ("kit", "--continue", false)] {
+        hc(t, a0);
+        claude(t, id);
+        let _ = std::fs::remove_file(&note);
+        let o = t.kit_capped(60, &["open", "claude", "--tab", "t5"]);
+        let a = t.read(&args);
+        let l: Vec<&str> = a.lines().collect();
+        let tt = t.read(&kc.join("tabs/t5/tab.tsv"));
+        let back = l.len() == 2 && l[1].contains(&format!("--resume {sid}"));
+        t.check(
+            &format!("own: open in a terminal running {a0}, a resume note of {id}: opened again {want}; KIT_WAITED not Claude's"),
+            o.rc == 7 && if want { back } else { l.len() == 1 } && l.iter().all(|x| x.ends_with("[]")) && has_line(&tt, "waits\t1") == (a0 == "kit"),
+            &[&o, &a, &tt],
+        );
+    }
+    let _ = std::fs::remove_file(&note);
+    t.unenv("HC_TERMINAL_ID");
+    // (#1034) what kit leaves running behind (here a patrol's round: an hc of 8 s) does not hold the pipe its caller reads
+    t.w(&hcd.join("hc.cmd"), &format!("@if not exist \"{0}\" (echo 1> \"{0}\" & ping -n 9 127.0.0.1 >nul)\r\n@exit /b 1\r\n", hcd.join("slow").display()));
+    let (kf, said) = (kc.join("patrol.json"), "{\"stuck\": []}\n");
+    t.w(&kf, said);
+    let _ = std::fs::File::options().write(true).open(&kf).and_then(|h| h.set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(90)));
+    t.env("KIT_PATROL_KEEP", "60");
+    let t0 = std::time::Instant::now();
+    let o = t.kit(&["office", "patrol", "--json"]);
+    let took = t0.elapsed().as_secs_f32();
+    let done = (0..300).any(|_| {
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        t.read(&kf) != said
+    });
+    t.check("own: a round left running behind: its caller's pipe closed at once", o.text() == said.trim_end() && took < 6.0 && done && hcd.join("slow").exists(), &[&o, &took.to_string(), &done.to_string()]);
+    t.env("KIT_PATROL_KEEP", "0");
+    t.path_reset();
     // (PATH: the folder of the fake hc only)
     let o = t.kit_path(&[], &["open", "omp"]);
     t.check("own: open a tool not on PATH: said, exit 1", o.rc == 1 && o.has("找不到 omp"), &[&o]);

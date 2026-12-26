@@ -1564,7 +1564,11 @@ pub(crate) fn codex_ctx(dir: &[u8], pid: &[u8]) -> B {
 /// kit.ps1's Claude-Record: the file the status line keeps for that Claude (none: no such file); on Windows also one of a
 /// process up to 3 levels under it (the pane's process may be a shell or cmd.exe that started Claude)
 pub(crate) fn claude_record(pid: &[u8]) -> Option<PathBuf> {
-    let ctx = Kit::from_env().conf.join("ctx");
+    claude_record_in(&Kit::from_env().conf, pid)
+}
+/// the same, kit's folder CONF
+pub(crate) fn claude_record_in(conf: &Path, pid: &[u8]) -> Option<PathBuf> {
+    let ctx = conf.join("ctx");
     let f = ctx.join(format!("claude-{}.json", s(pid)));
     if f.is_file() || pid.is_empty() {
         return Some(f).filter(|f| f.is_file());

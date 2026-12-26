@@ -750,6 +750,16 @@ fn get(sh: &Sh, a: &[u8]) -> Option<G> {
     }
     Some(g)
 }
+/// a tab that runs its program itself (the Agents panel's kit open), no shell under it
+fn itself(g: &G) -> bool {
+    let a0 = g.argv0.rsplit(|&c| c == b'/' || c == b'\\').next().unwrap_or(b"");
+    !a0.is_empty() && !shell(a0)
+}
+/// ID is the terminal this kit runs in, and it runs kit open itself (Windows: the parent is kit.cmd's cmd.exe either way)
+#[cfg(windows)]
+pub(crate) fn kit_itself(sh: &Sh, id: &[u8]) -> bool {
+    crate::hooks::env("HC_TERMINAL_ID") == id && get(sh, id).is_some_and(|g| itself(&g))
+}
 /// TAB's status (idle, working…); empty: hc does not say, or a window onto root's
 pub(crate) fn status(sh: &Sh, a: &[u8]) -> B {
     get(sh, a).map(|g| g.status).unwrap_or_default()
@@ -1355,8 +1365,7 @@ fn run(sh: &Sh, a: &[u8]) {
     // (#509) a tab running kit open itself (the Agents panel's way), not a shell: no shell to type the resume in; kit open
     // (0.32.54 on) waits for claude there (waits 1) and opens the conversation again after a resume note; an older one execs
     // claude and /exit ends the whole tab (home/t21 12/15): not restarted
-    let a0 = g.argv0.rsplit(|&c| c == b'/' || c == b'\\').next().unwrap_or(b"");
-    let waits = !a0.is_empty() && !shell(a0);
+    let waits = itself(g);
     if waits && sh.tab_get(a, b"waits") != b"1" {
         return skip(&mut st, "這格直接跑 kit open（Agents 面板開的），是舊版 kit 開的：/exit 會把整格關掉。下次開這格後就能自動重開");
     }
@@ -1400,8 +1409,7 @@ fn run(sh: &Sh, a: &[u8]) {
     if let Some(w) = not_waiting(&sc0).filter(|w| !(*w == SHELLS && lim)) {
         return skip(&mut st, w);
     }
-    // (#809 12/20) on Windows the tab's pid is kit's own (Claude runs under it, no exec there), so nothing is kept by that pid:
-    // the id the SessionStart hook noted in this tab
+    // (#809 12/20) nothing kept by that pid: the id the SessionStart hook noted in this tab
     let own = || Some(sh.tab_get(a, b"session")).filter(|x| !x.is_empty() && x.iter().all(|c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-')));
     let Some(sid) = crate::agents::claude_sid(&sh.conf, n10(&pid), &sh.tab_get(a, b"dir")).or_else(own) else { return skip(&mut st, "找不到它的對話 id") };
     if lim {

@@ -1425,17 +1425,21 @@ fn open_tab(k: &crate::Kit, tool: &str, agent: &[u8], id: &[u8], rest: &[B]) -> 
     if tool == "codex" {
         c.env("KIT_CODEX_ONLY", os(&l.only)).env("KIT_CODEX_DENY", os(&chomp(l.deny.join(&b'\n'))));
     }
+    // (#509) a tab whose program is kit open itself (the Agents panel's), no shell under it: kit stays and waits for
+    // claude, so the patrol's restart (/exit after it left TAB/resume) comes back in the same tab; from a shell: exec
+    #[cfg(unix)]
+    let itself = !crate::relaunch::shell(&crate::sync::comm(crate::os::parent_id() as i64));
+    #[cfg(windows)]
+    let itself = !env(WAITED).is_empty() || crate::relaunch::kit_itself(&sh, id);
+    if tool == "claude" && itself {
+        return wait_claude(&sh, id, &t, c, mk);
+    }
+    if !sh.tab_get(id, b"waits").is_empty() {
+        sh.tab_set(id, b"waits", b"");
+    }
     #[cfg(unix)]
     {
         use std::os::unix::process::CommandExt;
-        // (#509) a tab whose program is kit open itself (the Agents panel's), no shell under it: kit stays and waits for
-        // claude, so the patrol's restart (/exit after it left TAB/resume) comes back in the same tab; from a shell: exec
-        if tool == "claude" && !crate::relaunch::shell(&crate::sync::comm(crate::os::parent_id() as i64)) {
-            return wait_claude(&sh, id, &t, c, mk);
-        }
-        if !sh.tab_get(id, b"waits").is_empty() {
-            sh.tab_set(id, b"waits", b"");
-        }
         let _ = mk;
         traps(0); // (SIG_DFL: the tool's own)
         let e = c.exec();
@@ -1460,12 +1464,18 @@ fn open_tab(k: &crate::Kit, tool: &str, agent: &[u8], id: &[u8], rest: &[B]) -> 
         rc
     }
 }
+/// (Windows, no exec) set for the kit open a waiting one starts: that one looks at the resume note after it, not this
+#[cfg(windows)]
+const WAITED: &str = "KIT_WAITED";
 /// (#509) kit open claude as a tab's own program: claude run and waited for (the tab's pid its, as with exec); after it, a
 /// resume note the patrol left (TAB/resume: the conversation id, 2 minutes at most) opens the same conversation again
-/// through a new kit open (the kit on PATH: an updated one's), else claude's exit is the tab's
-#[cfg(unix)]
+/// through a new kit open (the kit there now: an updated one's), else claude's exit is the tab's
 fn wait_claude(sh: &crate::sh::Sh, id: &[u8], t: &[u8], mut c: Command, mk: Option<PathBuf>) -> i32 {
-    use std::os::unix::process::CommandExt;
+    #[cfg(windows)]
+    let under = {
+        c.env_remove(WAITED); // (not Claude's: a kit open it runs in another tab is no such one)
+        !env(WAITED).is_empty()
+    };
     traps(on_later as *const () as usize);
     let mut ch = match c.spawn() {
         Ok(ch) => ch,
@@ -1478,27 +1488,55 @@ fn wait_claude(sh: &crate::sh::Sh, id: &[u8], t: &[u8], mut c: Command, mk: Opti
     sh.tab_set(id, b"pid", ch.id().to_string().as_bytes());
     sh.tab_set(id, b"waits", b"1");
     let rc = match ch.wait() {
+        #[cfg(unix)]
         Ok(s) => s.code().unwrap_or_else(|| 128 + crate::os::ExitStatusExt::signal(&s).unwrap_or(0)),
+        #[cfg(windows)]
+        Ok(s) => s.code().unwrap_or(1),
         Err(_) => 1,
     };
-    traps(0);
     if let Some(m) = mk {
         let _ = std::fs::remove_file(m);
     }
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        traps(0);
+        let sid = resume_note(t);
+        if STOP.load(std::sync::atomic::Ordering::SeqCst) != 0 {
+            return 130;
+        }
+        let Some(sid) = sid else { return rc };
+        let e = Command::new("kit").args(["open", "claude", "--tab"]).arg(os(id)).args(["--", "--resume"]).arg(os(&sid)).exec();
+        warn(&cat(&[b"exec: kit: ", e.to_string().as_bytes()]));
+        127
+    }
+    #[cfg(windows)]
+    {
+        // (Ctrl-C kept from this kit all along: the console's is each Claude's)
+        let mut rc = rc;
+        while !under {
+            let Some(sid) = resume_note(t) else { break };
+            let mut k = crate::hooks::kit_self();
+            k.args(["open", "claude", "--tab"]).arg(os(id)).args(["--", "--resume"]).arg(os(&sid)).env(WAITED, "1").env_remove("KIT_RS_PID");
+            rc = match k.status() {
+                Ok(s) => s.code().unwrap_or(1),
+                Err(e) => {
+                    warn(&cat(&[b"kit: ", e.to_string().as_bytes()]));
+                    127
+                }
+            };
+        }
+        rc
+    }
+}
+/// the conversation id of tab T's resume note, taken away: 2 minutes old at most, (t10v on a335a190) a uuid's shape only: hex
+/// and - and not starting with - (claude would take -d, -c as its options)
+fn resume_note(t: &[u8]) -> Option<B> {
     let rf = p(&cat(&[t, b"/resume"]));
     let fresh = std::fs::metadata(&rf).and_then(|m| m.modified()).is_ok_and(|m| m.elapsed().is_ok_and(|e| e.as_secs() < 120));
     let sid = chomp(std::fs::read(&rf).unwrap_or_default());
     let _ = std::fs::remove_file(&rf);
-    if STOP.load(std::sync::atomic::Ordering::SeqCst) != 0 {
-        return 130;
-    }
-    // (t10v on a335a190) a uuid's shape only: hex and - and not starting with - (claude would take -d, -c as its options)
-    if !fresh || sid.len() < 8 || !sid[0].is_ascii_hexdigit() || !sid.iter().all(|&x| x.is_ascii_hexdigit() || x == b'-') {
-        return rc;
-    }
-    let e = Command::new("kit").args(["open", "claude", "--tab"]).arg(os(id)).args(["--", "--resume"]).arg(os(&sid)).exec();
-    warn(&cat(&[b"exec: kit: ", e.to_string().as_bytes()]));
-    127
+    (fresh && sid.len() >= 8 && sid[0].is_ascii_hexdigit() && sid.iter().all(|&x| x.is_ascii_hexdigit() || x == b'-')).then_some(sid)
 }
 /// the home folder
 pub(crate) fn home() -> B {

@@ -270,7 +270,7 @@ fn givens(prompt: &str) -> Vec<(&str, Vec<Want>)> {
         b = r.split("\n\nThis came from another Claude session").next().unwrap_or("").trim();
     }
     let hc = |m: &str| m.strip_prefix("<hc ").and_then(|r| r.split_once('>')).is_some_and(|x| x.1.contains("</hc>"));
-    let begins = |m: &str| { let m = headed(m).0; hc(m) || crate::hooks::card_tag(no_time(m).as_bytes()).is_some() };
+    let begins = |m: &str| { let m = headed(m).0; hc(m) || tagged(no_time(m)) };
     let (mut l, mut block) = (Vec::new(), false);
     while !b.is_empty() {
         let (m, d) = headed(b);
@@ -302,11 +302,18 @@ fn headed(m: &str) -> (&str, bool) {
 fn no_time(m: &str) -> &str {
     m.split_once(' ').filter(|(h, _)| h.len() == 5 && h.bytes().enumerate().all(|(i, c)| if i == 2 { c == b':' } else { c.is_ascii_digit() })).map_or(m, |x| x.1)
 }
-/// a message as kit writes one that gives an action ("[#channel #N] …", the time before it or not): its words and the settings
+/// M begins as a card's message: [#channel #N], or [#N] (a card on no channel)
+fn tagged(m: &str) -> bool {
+    crate::hooks::card_tag(m.as_bytes()).is_some()
+        || m.strip_prefix("[#").and_then(|r| r.split_once(']')).is_some_and(|(n, _)| !n.is_empty() && n.bytes().all(|c| c.is_ascii_digit()))
+}
+/// a message as kit writes one that gives an action ("[#channel #N] …" or "[#N] …", the time before it or not): its words and the settings
 /// marked at its very end. The mark inside a message is only talked about there
 fn given(m: &str) -> Option<(&str, Vec<Want>)> {
     let mut b = no_time(m.trim());
-    crate::hooks::card_tag(b.as_bytes())?;
+    if !tagged(b) {
+        return None;
+    }
     let mut w = Vec::new();
     while let Some((r, x)) = b.strip_suffix('〕').and_then(|x| x.rsplit_once("〔指定用 ")).filter(|(_, x)| !x.contains('〕')) {
         w.push(Want::parse(x.as_bytes()));
@@ -380,6 +387,9 @@ mod tests {
         let m = "（這段時間收到 4 則，最舊 12 分鐘前）\n（整理 2 則通知）\n（12 分鐘前送的）<hc from=\"t2\">09:41 [#x #1] 輪到你了：甲〔指定用 opus -〕</hc>\n<hc from=\"t2\">[#x #2] 看到了</hc>\n\n（任務上已回）（3 分鐘前送的）09:50 [#x #3] 輪到你了：乙〔指定用 opus -〕\n\n<hc from=\"t3\">[#x #4] 好</hc>";
         assert_eq!(g(&format!("{a}{m}{z}")), vec![o(), vec![], o(), vec![]]);
         assert_eq!(g("（整理 2 則通知）\n[#x #1] 輪到你了：甲〔指定用 opus -〕\n[#x #2] 看到了\n\n[#x #3] 列表：\n[#x #4] 乙〔指定用 opus -〕"), vec![o(), vec![], o()]);
+        // a card on no channel
+        assert_eq!(g("09:41 [#1] 輪到你了：丙〔指定用 opus -〕\n\n[#2] 知道了"), vec![o(), vec![]]);
+        assert_eq!(g("[#x] 輪到你了：丙〔指定用 opus -〕"), Vec::<Vec<Want>>::new());
         // talked about in a message, or not one of a card's
         assert_eq!(g("[#x #1] 看到〔指定用 opus -〕就會停下來"), vec![vec![]]);
         assert_eq!(g("主機要重開了，現在存檔〔指定用 opus -〕"), Vec::<Vec<Want>>::new());

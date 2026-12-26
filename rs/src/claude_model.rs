@@ -3,7 +3,7 @@
 //! resume_args: kit open --resume gives that conversation's family (--model opus: the newest Claude Code knows);
 //! follow: once one tab of this machine runs a newer one of a family, the tabs on an older one are queued to restart, once each;
 //! list: kit tab claude (no tab): each tab's model, and why one has not moved
-use crate::sh::{cat, index_of, p, put, Sh, B};
+use crate::sh::{cat, index_of, put, Sh, B};
 use std::path::Path;
 
 /// claude-FAMILY-VERSION: the family (--model's name for its newest) and the version's numbers; None: not one of these
@@ -18,7 +18,7 @@ fn fam(m: &[u8]) -> Option<(&'static str, Vec<u32>)> {
 
 /// the model the Claude of PID runs on, as its status line last said; empty: not said yet
 fn live(conf: &Path, pid: &[u8]) -> B {
-    crate::hooks::str_of(b"model", &std::fs::read(conf.join("ctx").join(p(&cat(&[b"claude-", pid, b".json"])))).unwrap_or_default())
+    crate::hooks::str_of(b"model", &crate::hooks::claude_record_in(conf, pid).and_then(|f| std::fs::read(f).ok()).unwrap_or_default())
 }
 
 /// the family the Claude of PID runs on; None: not said yet
@@ -136,6 +136,21 @@ mod tests {
     use super::*;
     fn t(t: &str, m: &str) -> (B, B, B) {
         (t.into(), b"1".to_vec(), m.into())
+    }
+    /// (#1034) Windows: a tab's pid may be the kit (or cmd.exe) its Claude runs under
+    #[cfg(windows)]
+    #[test]
+    fn under_the_tabs_pid() {
+        let d = crate::os::mktemp_d("kit-livetest").unwrap();
+        std::fs::create_dir_all(d.join("ctx")).unwrap();
+        let mut ch = std::process::Command::new("ping").args(["-n", "30", "127.0.0.1"]).stdout(std::process::Stdio::null()).spawn().unwrap();
+        std::fs::write(d.join(format!("ctx/claude-{}.json", ch.id())), r#"{"session": "0123abcd-1", "model": "claude-opus-5-6"}"#).unwrap();
+        let me = std::process::id();
+        let got = (live(&d, me.to_string().as_bytes()), crate::agents::claude_sid(&d, me as i64, b""));
+        let _ = ch.kill();
+        let _ = ch.wait();
+        let _ = std::fs::remove_dir_all(&d);
+        assert_eq!(got, (b"claude-opus-5-6".to_vec(), Some(b"0123abcd-1".to_vec())));
     }
     #[test]
     fn families() {

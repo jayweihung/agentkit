@@ -1166,13 +1166,32 @@ pub fn cmd_out(c: &str, a: &[&str]) -> Option<B> {
 pub fn date(a: &[&str]) -> Option<String> {
     cmd_out("date", a).map(|v| s(&v))
 }
-/// date [-d @T | -r T] +FORMAT, Windows: no date there, the formats kit-rs asks for, local time (os::strftime)
+/// (Windows) "YYYY-MM-DD HH:MM" here in seconds; a day no month has comes out as another one, as its callers look for
+#[cfg(windows)]
+fn local_time(x: &str) -> Option<i64> {
+    let v = x.split(['-', ' ', ':']).map(|n| n.parse().ok()).collect::<Option<Vec<i32>>>()?;
+    let [y, mo, d, h, mi] = v[..] else { return None };
+    crate::os::local_time([y, mo, d, h, mi])
+}
+#[cfg(all(test, windows))]
+mod date_t {
+    /// (#1034) kit task act --wait "time:2026-12-28 09:30" was refused there
+    #[test]
+    fn a_day_and_a_time() {
+        let back = |x: &str| super::date(&["-d", x, "+%s"]).and_then(|t| super::date(&["-r", &t, "+%F %H:%M"]));
+        assert_eq!(back("2026-12-28 09:30").as_deref(), Some("2026-12-28 09:30"));
+        assert_eq!(back("2026-07-01 00:05").as_deref(), Some("2026-07-01 00:05"));
+        assert_ne!(back("2026-02-31 09:30").as_deref(), Some("2026-02-31 09:30"));
+        assert_eq!(back("tomorrow"), None);
+    }
+}
+/// date [-d @T | -d "YYYY-MM-DD HH:MM" | -r T] +FORMAT, Windows: no date there, the formats kit-rs asks for, local time (os::strftime)
 #[cfg(windows)]
 pub fn date(a: &[&str]) -> Option<String> {
     let now = || std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64);
     let (t, f) = match a {
         [f] => (now(), *f),
-        ["-d", at, f] => (at.strip_prefix('@')?.parse().ok()?, *f),
+        ["-d", at, f] => (if let Some(t) = at.strip_prefix('@') { t.parse().ok()? } else { local_time(at)? }, *f),
         ["-r", t, f] => (t.parse().ok()?, *f),
         _ => return None,
     };

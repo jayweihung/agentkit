@@ -377,7 +377,7 @@ pub fn tab_main(sub: &[u8], a: &[B]) -> i32 {
 pub(crate) fn claude_sid(conf: &Path, pid: i64, dir: &[u8]) -> Option<B> {
     let cd = crate::hooks::claude_dir();
     let (mut sid, mut cwd) = (B::new(), B::new());
-    if let Ok(j) = std::fs::read(conf.join(format!("ctx/claude-{pid}.json"))) {
+    if let Some(j) = crate::hooks::claude_record_in(conf, pid.to_string().as_bytes()).and_then(|f| std::fs::read(f).ok()) {
         sid = crate::hooks::str_of(b"session", &j);
         cwd = crate::hooks::unjs(&crate::hooks::str_of(b"cwd", &j));
     }

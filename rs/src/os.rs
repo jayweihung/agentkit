@@ -470,6 +470,12 @@ mod win {
         fn _time64(t: *mut i64) -> i64;
         fn _localtime64_s(tm: *mut Tm, t: *const i64) -> i32;
         fn _mkgmtime64(tm: *mut Tm) -> i64;
+        fn _mktime64(tm: *mut Tm) -> i64;
+    }
+    /// the seconds of a local time [year, month, day, hour, minute]
+    pub fn local_time([y, mo, d, h, mi]: [i32; 5]) -> Option<i64> {
+        let mut tm = Tm([0, mi, h, d, mo.checked_sub(1)?, y.checked_sub(1900)?, 0, 0, -1]); // (-1: summer time or not, as that day is)
+        Some(unsafe { _mktime64(&mut tm) }).filter(|&t| t >= 0)
     }
     /// date +%z in seconds: local time now minus UTC
     pub fn utc_offset() -> i64 {
@@ -611,6 +617,16 @@ const STD_ERR: u32 = -12i32 as u32;
 extern "system" {
     fn GetStdHandle(n: u32) -> isize;
     fn SetStdHandle(n: u32, h: isize) -> i32;
+    fn SetHandleInformation(h: isize, mask: u32, flags: u32) -> i32;
+}
+/// (#1034) this kit's own stdin, stdout and stderr not handed on by themselves: Windows gives a program started every handle
+/// that can be, whatever its three are said to be, and a caller reading kit's output through a pipe waited until the kit left
+/// running behind (a wait for a time: hours) ended. What a program is given as its own (Stdio::inherit) is a copy: as before
+#[cfg(windows)]
+pub fn keep_std() {
+    for n in [-10i32 as u32, STD_OUT, STD_ERR] {
+        unsafe { SetHandleInformation(GetStdHandle(n), 1, 0) }; // (HANDLE_FLAG_INHERIT; none, or a console's: nothing done)
+    }
 }
 
 #[cfg(test)]
