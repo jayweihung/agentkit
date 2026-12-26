@@ -103,7 +103,9 @@ pub fn run(t: &mut Ctx) {
     let sid = "0123abcd-0000-4000-8000-000000000000";
     let claude = |t: &Ctx, id: &str| {
         let _ = std::fs::remove_file(&args);
-        t.w(&bin.join("claude.cmd"), &format!("@if not exist \"{0}\" echo {id}> \"{1}\"\r\n@echo %* [%KIT_WAITED%]>> \"{0}\"\r\n@exit /b 7\r\n", args.display(), note.display()));
+        // (the note as kit writes it, the id alone: an echo here would end it with \r\n)
+        t.w(&bin.join("note.txt"), id);
+        t.w(&bin.join("claude.cmd"), &format!("@if not exist \"{0}\" type \"%~dp0note.txt\"> \"{1}\"\r\n@echo %* [%KIT_WAITED%]>> \"{0}\"\r\n@exit /b 7\r\n", args.display(), note.display()));
     };
     let hc = |t: &Ctx, a0: &str| t.w(&hcd.join("hc.cmd"), &format!("@echo {{\"state\":\"live\",\"argv\":[\"{a0}\",\"open\"]}}\r\n"));
     t.path_first(&[&hcd, &bin]);
