@@ -443,7 +443,9 @@ fn task_get(sh: &Sh, a: &[u8]) -> Option<Task> {
     (f.len() == 6).then(|| Task { id: f[0].to_vec(), k: f[1].to_vec(), at: n10(f[2]), told: n10(f[3]), n: n10(f[4]), held: f[5] == b"1" })
 }
 fn task_put(sh: &Sh, a: &[u8], t: &Task) {
-    let _ = std::fs::create_dir_all(dir(sh)).and_then(|_| std::fs::write(task_path(sh, a), cat(&[&t.id, b"\t", &t.k, format!("\t{}\t{}\t{}\t{}\n", t.at, t.told, t.n, t.held as u8).as_bytes()])));
+    // (put in place whole: task_go takes away one it cannot read)
+    let (f, tmp) = (task_path(sh, a), dir(sh).join(format!(".put-{}-{}", s(a), std::process::id())));
+    let _ = std::fs::create_dir_all(dir(sh)).and_then(|_| std::fs::write(&tmp, cat(&[&t.id, b"\t", &t.k, format!("\t{}\t{}\t{}\t{}\n", t.at, t.told, t.n, t.held as u8).as_bytes()]))).and_then(|_| std::fs::rename(&tmp, &f));
 }
 /// A's program PID is to be restarted, WHAT the row's words; JOB: what it goes on with there (none: its own setting back, nothing to do)
 pub(crate) fn task_queue(sh: &Sh, a: &[u8], pid: &[u8], what: &[u8], job: Option<&crate::claude_task::Job>) {

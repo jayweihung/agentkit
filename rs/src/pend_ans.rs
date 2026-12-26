@@ -565,7 +565,11 @@ fn pure_wait(t: &[u8], w: &[u8], id: &[u8]) -> bool {
         let now = format!("改等 {}", String::from_utf8_lossy(w));
         if let Some(i) = s.find(&now) {
             let front = &s[..i];
-            let hung = front.rfind('掛').is_some_and(|k| !DO.iter().any(|x| front[k..].contains(x)));
+            // (the question hung, not 「修掛掉的服務」)
+            let hung = front.rfind('掛').is_some_and(|k| {
+                let (b, a) = (&front[..k], &front[k + '掛'.len_utf8()..]);
+                (b.ends_with('題') || b.ends_with("驗收") || ["驗收", "一題", "題"].iter().any(|x| a.starts_with(x))) && !DO.iter().any(|x| a.contains(x))
+            });
             if hung && !["通過", "過了", "答了"].iter().any(|x| front.contains(x)) {
                 s.drain(..i + now.len());
             }
@@ -1073,6 +1077,7 @@ mod t {
             // (t1h's review of 86ba2e9) what comes before is a thing to do after 通過, or after hanging it: moved
             ("驗收通過後合 main，改等 ask:accept-599", "ask:accept-599", false), ("掛驗收，過了就部署，改等 ask:accept-599", "ask:accept-599", false),
             ("驗收題掛出來後合 main，改等 ask:accept-599：通過就收卡", "ask:accept-599", false),
+            ("修掛掉的服務，改等 ask:accept-599：通過就收卡", "ask:accept-599", false), ("掛一題驗收後改等 ask:accept-599：通過就收卡", "ask:accept-599", true),
         ] {
             assert_eq!(pure_wait(t.as_bytes(), w.as_bytes(), b"accept-599"), done, "{t} {w}");
         }
