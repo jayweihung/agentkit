@@ -2889,14 +2889,19 @@ fn timeup(r: &mut Run, out: &[u8]) -> i32 {
         r.on_card(id);
         // (#693) a timer per wait set and the patrol, all at that second with the same list: the first to write it wakes, the
         // others see it met (465 wakes too many in 7 days, 4 at once of one action)
-        let one = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(r.td.join(".timeup")).ok().filter(|f| f.lock().is_ok());
-        if !r.card().time_due(n10(j), r.sh.now()) {
-            continue;
+        let one = r.td.join(format!(".timeup-{}-{}", s(id), s(j)));
+        if !super::metrics::lock(&one) {
+            continue; // (another has it now; left by a kit that died: 10 minutes, then the patrol)
         }
-        if r.add(b"met", b"", &bb!(j, "|time"), None, b"").is_err() {
+        let due = r.card().time_due(n10(j), r.sh.now());
+        let bad = due && r.add(b"met", b"", &bb!(j, "|time"), None, b"").is_err();
+        super::metrics::unlock(&one);
+        if bad {
             return 1;
         }
-        drop(one);
+        if !due {
+            continue;
+        }
         if f[8] == b"0" {
             continue; // (#585) its --after ones not done: the last of them wakes it
         }
