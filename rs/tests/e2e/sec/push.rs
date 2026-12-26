@@ -117,7 +117,11 @@ pub fn run(t: &mut Ctx) {
     t.cd(&w);
 
     let o = t.kit(&["push"]);
-    t.check("push: nothing to send", o.rc == 0 && o.has("沒有要送的"), &[&o]);
+    t.check("push: nothing to send", o.rc == 0 && o.has("沒有要送的") && !o.has("還沒推到 origin"), &[&o]);
+    t.git(&w, &["commit", "-q", "--allow-empty", "-m", "by hand"]);
+    let o = t.kit(&["push"]);
+    t.git(&w, &["reset", "-q", "--hard", "HEAD~1"]);
+    t.check("push: nothing to send, but one committed here and not pushed: said (#693)", o.rc == 0 && o.has("沒有要送的") && o.has("另外有 1 個 commit 還沒推到 origin"), &[&o]);
     t.w(&w.join("notes.txt"), "not an item\n");
     let o = t.kit_out(&["push", "--dry-run", "--json"]);
     let want = format!("{{\"source\": \"work\", \"dir\": \"{wj}\", \"push\": \"pr\", \"dry_run\": true, \"files\": [], \"skipped\": [\"notes.txt\"], \"commit\": null, \"branch\": null, \"into\": null, \"remotes\": [], \"sent\": false, \"pr_url\": null, \"compare_url\": null}}");

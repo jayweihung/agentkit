@@ -473,10 +473,13 @@ fn answer(line: &[u8], me: &[B]) -> Option<B> {
                             return Some(text("answers 要給行動號碼（數字）", true));
                         }
                         let mut a = vec!["task", "say", &n, "--kind", "reply"];
+                        // (#693) a K that does not wait for it: the words still go on the card, as with no answers (3 cells lost theirs
+                        // in a day, their own action's number given), never with --answers (t9 on #1146)
+                        let mut not = String::new();
                         if !k.is_empty() {
                             match waits_me(&n, &k, me) {
                                 Err(e) => return Some(text(&format!("讀不到 #{n}（kit task show 沒回）：{e}"), true)),
-                                Ok(false) => return Some(text(&format!("#{n} 的行動 #{k} 沒有在等你回（或已經做完、已經等到）：沒送。只是要在卡上說一句，就不要寫 answers"), true)),
+                                Ok(false) => not = format!("\n（#{n} 的行動 #{k} 沒有在等你回：當一般的回覆貼在卡上了，不用重送。你自己的行動做完了用 done 標）"),
                                 Ok(true) => a.extend(["--answers", &k]),
                             }
                         }
@@ -489,6 +492,9 @@ fn answer(line: &[u8], me: &[B]) -> Option<B> {
                         // (the one that asked is gone since: refused before a word is kept; the answer still goes on the card)
                         if !ok && !asker.is_empty() && o.contains("叫不到 ") {
                             (ok, o) = kit(&[base, vec!["--", &t]].concat());
+                        }
+                        if ok {
+                            o.push_str(&not);
                         }
                         text(&o, !ok)
                     }

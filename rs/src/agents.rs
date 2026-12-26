@@ -887,10 +887,18 @@ fn fm_body(f: &[u8]) -> B {
 
 /// (#492) the agents whose tools.only lets them do nothing to a card (stop::can_mark): they see none, answer on none
 pub(crate) fn blind_agents() -> Vec<B> {
+    agents_with(|only| !crate::stop::can_mark(only))
+}
+/// (#693) the agents whose tools.only names no shell: no gh, no git, and of files only those kept on a card
+pub(crate) fn shell_less() -> Vec<B> {
+    agents_with(|only| !only.trim_ascii().is_empty() && !only.split(|&c| c == b',').any(|t| matches!(t.trim_ascii(), b"Bash" | b"PowerShell")))
+}
+/// the agents of this machine's sources whose tools.only (a,b,…; none: empty) is so
+fn agents_with(so: impl Fn(&[u8]) -> bool) -> Vec<B> {
     let mut ck = Ck::from_env();
     let all = ck.available().unwrap_or_default();
     let mut names = all.iter().filter_map(|x| x.strip_prefix(b"agent:")).map(<[u8]>::to_vec).collect::<Vec<_>>();
-    names.retain(|n| ck.find_item(b"agent", n).ok().flatten().is_some_and(|f| !crate::stop::can_mark(&fm_val(&fm_of(&f).0, b"tools.only").join(&b','))));
+    names.retain(|n| ck.find_item(b"agent", n).ok().flatten().is_some_and(|f| so(&fm_val(&fm_of(&f).0, b"tools.only").join(&b','))));
     names
 }
 

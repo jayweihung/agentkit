@@ -895,7 +895,7 @@ fn run_unix(t: &mut Ctx) {
     t.check(
         "relaunch: a cell whose account was nearly used up, with room again: told once which actions it put off to a time meanwhile, not the one that waits for something else; one that put nothing off: nothing sent (#932)",
         low == [true, true] && of(&l29, "p1").len() + of(&l30, "p1").len() + of(&l32, "p1").len() == 0
-            && of(&l31, "p1").len() == 1 && of(&l31, "p1")[0].contains(&format!("#{id}/2 write the pages。")) && !l31.contains("wait for a sha")
+            && of(&l31, "p1").len() == 1 && of(&l31, "p1")[0].contains(&format!("#{id}/2 write the pages（等到 12/31 23:59）。")) && !l31.contains("wait for a sha")
             && of(&l31, "p2").is_empty() && !["p1", "p2"].iter().any(|n| conf.join(format!("relaunch/.low-{n}")).exists()),
         &[&l29, &l30, &l31, &l32, &on, &ow],
     );

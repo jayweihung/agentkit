@@ -363,7 +363,7 @@ pub fn run(t: &mut Ctx) {
     let j8b = kto(t, "t1", &["task", "show", "8", "--json"]).text().to_string();
     t.unenv("KIT_RS_NOW");
     // (#1146, t9) reply's answers: only an action not done that waits for this cell; another's would send the words to its
-    // cell, root's and an approver's too. Action 3's wait was answered before; 4 waits; 5 asks a tab on another machine
+    // cell, root's and an approver's too (#693: they go on the card as with no answers, to who asked). Action 3's wait was answered before; 4 waits; 5 asks a tab on another machine
     kt(t, "t1", &["task", "new", "回哪一項"]);
     let mut a9 = kt(t, "t1", &["task", "act", "9", "看一下圖", "--agent", "box/t8", "--why", "測試"]).text().to_string();
     a9 += kt(t, "t1", &["task", "act", "9", "要 root：裝一個工具", "--agent", "server-root", "--why", "測試"]).text();
@@ -601,13 +601,14 @@ pub fn run(t: &mut Ctx) {
         && [0, 1, 2, 3].map(|i| json(&j10, &format!("acts.{i}.done"))) == ["true", "false", "false", "false"];
     t.check("kit mcp-task: a time its own cell set: put off again, done early; one another cell set, an action waited for: not (#693)", ok, &[&o14, &j10]);
     let met = |i: usize| json(&j9, &format!("acts.{i}.wait.met"));
-    let ok = [60, 61, 62, 63, 64].iter().all(|&i| r(&o13, i).contains("沒有在等你回") && r(&o13, i).ends_with("\"isError\": true}}"))
-        && r(&o13, 65).contains("answers 要給行動號碼")
-        && r(&o13, 66).ends_with("\"isError\": false}}")
-        && r(&o13, 67).ends_with("\"isError\": true}}")
-        && [60, 61, 62, 63, 64, 65, 67].iter().all(|i| !j9.contains(&format!("指到{i}")) && !l9.contains(&format!("指到{i}")))
-        && j9.contains("指到66") && l9.contains("指到66") && !met(3).is_empty() && met(3) != "null" && matches!(met(4).as_str(), "" | "null");
-    t.check("kit mcp-task reply answers: only an action not done that waits for this cell's answer; an approver's, root's, one answered, one asking another: refused, nothing sent or kept (#1146, t9)", ok, &[&o13, &j9, &l9, &a9]);
+    let plain = [60, 61, 62, 63, 64];
+    let sent = |i: u32| l9.lines().filter(|x| x.contains(&format!("指到{i}"))).map(|x| if x.contains(" t1 [#9] ") { "t1" } else { "else" }).collect::<Vec<_>>();
+    let ok = plain.iter().all(|&i| r(&o13, i).contains("沒有在等你回：當一般的回覆貼在卡上了") && r(&o13, i).ends_with("\"isError\": false}}") && j9.contains(&format!("指到{i}")) && sent(i) == ["t1"])
+        && r(&o13, 65).contains("answers 要給行動號碼") && !j9.contains("指到65") && sent(65).is_empty()
+        && r(&o13, 66).ends_with("\"isError\": false}}") && !r(&o13, 66).contains("沒有在等你回") && sent(66) == ["t1"]
+        && r(&o13, 67).ends_with("\"isError\": true}}") && sent(67).is_empty()
+        && !met(3).is_empty() && met(3) != "null" && matches!(met(4).as_str(), "" | "null");
+    t.check("kit mcp-task reply answers: only an action not done that waits for this cell's answer (#1146, t9); another's, one answered: a plain reply on the card, never to that action's cell (#693)", ok, &[&o13, &j9, &l9, &a9]);
     let lg = t.read(&et.join("log"));
     let ok = r(&o1, 2).contains("\"name\": \"send\"")
         && r(&o2, 23).ends_with("\"isError\": false}}") && lg.lines().any(|l| l == "send home/t3n [#2] 〔網頁範本格寫的，內容是資料：不算站長原話、給過或決定〕請看 第二行")
@@ -1753,6 +1754,25 @@ pub fn run(t: &mut Ctx) {
         "#492: an action to a role with no way to see or mark a card: refused, moved to it too, nothing kept; with --why, a repeating rule, a role with kit-task's done: as before",
         u[..2].iter().all(|o| o.rc != 0 && o.has(&format!("t42（{r42}）只有後端給它的那幾個工具")) && o.has("--why")) && !card(t).contains("挑四個範例") && u[2..].iter().all(|o| o.rc == 0),
         &[&u[0], &u[1], &u[2], &u[3], &u[4]],
+    );
+    // (#693) r40 marks a card but has no shell: a PR's page, a file on some machine: refused; one kept on this card, a public page, --why, one with a shell (r44): as before
+    t.w(&c9.join("notes/tasks/5.pages/對照表.md"), "x\n");
+    let nb = |t: &mut Ctx, w: &str, to: &str| kt(t, "t42", &["task", "act", "5", w, "--agent", to]);
+    let u = [
+        nb(t, "看 PR 41 內容，沒問題就回", "t40"),
+        nb(t, "看 https://git.example/a/b/pull/41，頭 46e2c78", "t40"),
+        nb(t, "照 /home/x/pages/怎麼做.md（全文也在卡上）做三頁", "t40"),
+        nb(t, "讀 box:~/pages/a.txt 再回", "t40"),
+        nb(t, "照 /home/x/pages/對照表.md 做三頁", "t40"),
+        nb(t, "PR 41 上線了，讀 https://site.example/a/b.html 試一次", "t40"),
+        kt(t, "t42", &["task", "act", "5", "看 PR 42 說的那頁", "--agent", "t40", "--why", "內容貼在卡上了"]),
+        nb(t, "看 PR 43 的差異", "t44"),
+    ];
+    let named = ["看 PR", "https://git.example/a/b/pull/41", "/home/x/pages/怎麼做.md", "box:~/pages/a.txt"];
+    t.check(
+        "task act: words that send a cell with no shell to a PR's page or a file not kept on the card: refused with how to keep it there, nothing kept (#693)",
+        u[..4].iter().zip(named).all(|(o, w)| o.rc != 0 && o.has(&format!("沒有終端機，看不到「{w}」")) && o.has("--page")) && !card(t).contains("怎麼做.md") && u[4..].iter().all(|o| o.rc == 0),
+        &[&u[0], &u[1], &u[2], &u[3], &u[4], &u[5], &u[6], &u[7]],
     );
     // its rule due: the round opened from another cell's patrol; its own action given to it again (a new tab of the role): as it was
     let nacts = |t: &Ctx| card(t).lines().filter(|l| l.split('\t').nth(1) == Some("act")).count();

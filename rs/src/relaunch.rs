@@ -583,7 +583,7 @@ fn put_off(sh: &Sh) {
         if !l.is_empty() {
             let n = crate::claude_token::on_slot(sh, &a).map_or(String::new(), |n| format!("，現在用第 {n} 份帳號"));
             let more = if l.len() > 8 { format!("…等 {} 件", l.len()) } else { String::new() };
-            let m = cat(&["（kit 自動通知）Claude 額度有了".as_bytes(), n.as_bytes(), "，對話還是原本的。帳號由 kit 自己換，額度滿了不用停、不用等重置。額度快滿那段時間你延後了這些行動：".as_bytes(), &l[..l.len().min(8)].join("、".as_bytes()), more.as_bytes(), "。因為額度才延的現在就接著做，那時停掉的子 agent、背景工作重派；有別的原因才延的照舊等，不用回".as_bytes()]);
+            let m = cat(&["（kit 自動通知）Claude 額度有了".as_bytes(), n.as_bytes(), "，對話還是原本的。帳號由 kit 自己換，額度滿了不用停、不用等重置。額度快滿那段時間你延後了這些行動：".as_bytes(), &l[..l.len().min(8)].join("、".as_bytes()), more.as_bytes(), "。因為額度才延的現在就接著做，那時停掉的子 agent、背景工作重派；等別的額度（網站次數、寫 Wiki 的張數）或別的原因才延的照舊等，不用回".as_bytes()]);
             if !sh.tell_send(&a, &m, Some(b"put-off"), None) {
                 continue;
             }

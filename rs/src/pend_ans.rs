@@ -461,8 +461,10 @@ fn tell_card(r: &Run, pi: &Item, id: &[u8], text: &[u8], pfrom: &[u8]) {
             ts.push(t);
         }
     }
+    // (#693: an answer about one PR to 15 teachers with nothing to do with it) a crowded card: its first tab only, as say_to
+    let crowd = ts.iter().collect::<std::collections::HashSet<_>>().len() > crate::card::CROWD;
     let mut seen: Vec<B> = Vec::new();
-    for t in ts {
+    for t in ts.into_iter().take(if crowd { 1 } else { usize::MAX }) {
         if !t.iter().any(|&c| c != b' ' && c != b'\t') || seen.contains(&t) {
             continue;
         }

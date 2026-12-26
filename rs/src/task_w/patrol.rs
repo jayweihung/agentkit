@@ -2020,8 +2020,8 @@ fn tz_off(z: Option<&[u8]>) -> i64 {
     #[cfg(unix)]
     {
         use crate::os::OsStrExt;
-        let mut c = Command::new("date");
-        c.arg("+%z").stdin(Stdio::null()).stderr(Stdio::null());
+        let mut c = crate::sh::date_cmd();
+        c.arg("+%z");
         if let Some(z) = z {
             c.env("TZ", std::ffi::OsStr::from_bytes(z));
         }
@@ -3322,6 +3322,8 @@ fn nudge(r: &mut Run, idle: i64, out: &[u8]) -> i32 {
             r.say_sub(&key, &[id, b"--to", &ob, &q], true)
         } else if matches!(why.as_slice(), b"act" | b"overdue") && !my.is_empty() && !crate::office::tab_states(&[&s(my)]).ends_with(b"\tlive\n") && bok {
             r.say_sub(&key, &[id, b"--to", &ob, &q], true)
+        } else if n10(nd) >= 2 && bok && matches!(why.as_slice(), b"act" | b"overdue") && crate::relaunch::state_of(r.sh, my).is_some_and(|s| s == b"working") {
+            0 // (#693: a chat cell at work on its line handed over as not moving, twice in two days) at work now: looked at again next patrol
         } else if n10(nd) >= 2 && bok {
             let who: &[u8] = if my.is_empty() || why == b"idle" { "接的人".as_bytes() } else { my };
             r.say_sub(&key, &[id, b"--to", &ob, &bb!("巡邏：#", id, " 提醒 ", who, " ", nd, " 次都沒動（", z, "：", x, "），請改派或決定")], true)

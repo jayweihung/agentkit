@@ -2545,13 +2545,33 @@ impl<'a> Run<'a> {
     /// (#492 12/25: a cell with only the backend's two job tools, given two actions it could not even read, and asked 25 times in a
     /// day why they did not move) an action, not a repeating rule's (those are its job), to a cell whose agent sees no card and
     /// cannot mark one: refused, unless --why. Not a script's
-    fn blind_or_die(&self, to: &[u8]) -> R<()> {
+    /// (#693 12/26: 77 of 1072 in a week, three cells of six asked named it first) nor one to a cell with no shell whose words send
+    /// it to a PR's page or a file not kept on this card: it asks who gave it for the text, a day later at times
+    fn blind_or_die(&self, to: &[u8], tx: &[u8]) -> R<()> {
         if as_bash() || self.nohold || to.is_empty() || self.htab.is_empty() || !blank(&self.wy) {
             return Ok(()); // (NOHOLD: a rule's round, opened by whichever cell's patrol: the rule was let in when it was made)
         }
         let at = self.sh.addr_here(&self.atab(to).unwrap_or_else(|| to.to_vec()));
-        let Some(a) = crate::agents::blind_agents().into_iter().find(|a| to == a.as_slice() || self.atab(a).is_some_and(|t| self.sh.addr_here(&t) == at)) else { return Ok(()) };
+        let its = |l: Vec<B>| l.into_iter().find(|a| to == a.as_slice() || self.atab(a).is_some_and(|t| self.sh.addr_here(&t) == at));
+        let Some(a) = its(crate::agents::blind_agents()) else {
+            let Some(what) = self.out_of_reach(tx) else { return Ok(()) };
+            let Some(a) = its(crate::agents::shell_less()) else { return Ok(()) };
+            return die("usage", bb!(to, "（", a, "）沒有終端機，看不到「", what, "」（開不了 PR 頁，也讀不到各台的檔）：先把要它看的內容附到卡上：kit task say ", self.tn, " \"…\" --page <檔>（PR 就附差異檔，存成 .txt），行動寫附檔的檔名，它用 kit-task 的 file 讀得到；或改派給有終端機的格。它不用打開也做得了，加 --why \"為什麼\"；還沒記"));
+        };
         die("usage", bb!(to, "（", a, "）只有後端給它的那幾個工具：看不到卡、不能回、也不能標做完。這件改派給做得到的格；真的要它（例如只看它的畫面），加 --why \"為什麼找它\"；還沒記"))
+    }
+    /// the first thing in an action's words that takes a shell to open: a PR's page (a link to one, 「看 PR」), a file by its whole
+    /// path (~/…, /home/…, /Users/…, its name with an ending) not kept on this card under that name
+    fn out_of_reach(&self, tx: &[u8]) -> Option<B> {
+        let t = String::from_utf8_lossy(tx);
+        let kept = self.td.join(format!("{}.pages", s(&self.tn)));
+        t.split(|c: char| !(c.is_ascii_graphic() || c.is_alphanumeric()) || "（）「」『』〈〉《》，。；：、()<>\"'`,;".contains(c)).find_map(|w| {
+            let (dir, name) = w.rsplit_once('/')?;
+            let dir = dir.split_once(':').filter(|(m, d)| !m.contains('/') && !d.starts_with("//")).map_or(dir, |x| x.1); // (box:/home/…)
+            let dot = |n: &str| n.rsplit_once('.').is_some_and(|(a, e)| !a.is_empty() && !e.is_empty() && e.len() <= 5 && e.bytes().all(|c| c.is_ascii_alphanumeric()));
+            let file = (dir.starts_with('~') || dir.starts_with("/home/") || dir.starts_with("/Users/")) && dot(name) && !kept.join(name).is_file();
+            (file || w.contains("://") && dir.ends_with("/pull")).then(|| w.as_bytes().to_vec())
+        }).or_else(|| ["看 PR", "審 PR"].iter().find(|w| t.contains(**w)).map(|w| w.as_bytes().to_vec()))
     }
     fn shell_or_die(&self, x: &[u8]) -> R<()> {
         if self.task_shell(x) {
@@ -3369,6 +3389,13 @@ impl<'a> Run<'a> {
                         self.dd = true;
                         continue;
                     }
+                    // (#693) act N K --done, as said in words: act N K done
+                    (b"act", b"--done") if self.np == 2 && digits(&self.p2) => {
+                        self.p3 = b"done".to_vec();
+                        self.w2 = b"done".to_vec();
+                        self.np = 3;
+                        continue;
+                    }
                     (_, x) if x.starts_with(b"-") => return usage(),
                     _ => {}
                 }
@@ -3589,6 +3616,18 @@ impl<'a> Run<'a> {
         }
         die("usage", m)
     }
+    /// proof_said : 「回覆」「討論串」 in the proof, and its own words are on the card since the action was given: what an action that
+    /// asked for an answer only has to show (#693: 3 cells were refused, one got by with the card's own #N)
+    fn proof_said(&self) -> bool {
+        if !["回覆", "討論串", "回在卡", "回卡"].iter().any(|w| index_of(&self.pf, w.as_bytes()).is_some()) || !digits(&self.p2) {
+            return false;
+        }
+        let me = self.sh.here_tab().0;
+        let d = std::fs::read(self.td.join(format!("{}.tsv", n10(&self.p1)))).unwrap_or_default();
+        let ls: Vec<Vec<&[u8]>> = lines(&d).map(|l| l.split(|&c| c == b'\t').collect()).collect();
+        let Some(i) = ls.iter().enumerate().filter(|(_, f)| fd(f, 1) == b"act").nth((n10(&self.p2) - 1).max(0) as usize).map(|x| x.0) else { return false };
+        !me.is_empty() && ls[i..].iter().any(|f| fd(f, 1) == b"reply" && fd(f, 3) == me.as_slice())
+    }
     /// far_machine W : W is another machine kit knows (tabs/.far's, hc machine ls): a path after it is that machine's file (#79)
     fn far_machine(&self, w: &[u8]) -> bool {
         !w.is_empty() && w != self.sh.this_machine() && (self.sh.far().iter().any(|f| f.0.split(|&c| c == b'/').next() == Some(w)) || self.machines().iter().any(|m| m.0 == w))
@@ -3604,7 +3643,7 @@ impl<'a> Run<'a> {
         self.proof_blank()?;
         if far_tab(&env("KIT_TAB")) {
             // the cards here, the proof checked on its machine: nothing found there, then the card's attachments (#79)
-            if env("KIT_PROOF_WEAK") == b"1" && !self.proof_att(&self.pf) {
+            if env("KIT_PROOF_WEAK") == b"1" && !self.proof_att(&self.pf) && !self.proof_said() {
                 return self.proof_no(bb!("只寫一句話不算驗證：", PROOF_HOW));
             }
             return Ok(());
@@ -3691,7 +3730,7 @@ impl<'a> Run<'a> {
             // the cards on another machine: its attachments looked at there (KIT_PROOF_WEAK, task_far)
             if env("KIT_TASKS_HERE").is_empty() && (!self.ton.is_empty() || !self.sh.office_get("tasks").is_empty()) {
                 self.pweak = true;
-            } else if !self.proof_att(&t) {
+            } else if !self.proof_att(&t) && !self.proof_said() {
                 return self.proof_no(bb!("只寫一句話不算驗證：", PROOF_HOW));
             }
         }
@@ -5048,9 +5087,10 @@ impl<'a> Run<'a> {
             let tx = self.act_text(k);
             // (#492 12/20) the same agent's new tab (its tab ended, the patrol moving its actions on) takes them as they are:
             // home/t2, server-root's, ended; its 8 actions to home/t1r refused every patrol for not saying 要 root
-            let moved_on = self.task_open().into_iter().find(|x| x.0 == k).is_some_and(|x| self.sh.addr_here(&self.sh.now_tab(&x.1)) == self.sh.addr_here(&to));
+            let had = self.task_open().into_iter().find(|x| x.0 == k).map(|x| x.1).unwrap_or_default();
+            let moved_on = !had.is_empty() && self.sh.addr_here(&self.sh.now_tab(&had)) == self.sh.addr_here(&to);
             if !moved_on {
-                self.blind_or_die(&to)?;
+                self.blind_or_die(&to, &tx)?;
                 self.root_or_die(&to, &tx)?;
             }
             self.boss_hop_or_die(&to, &tx)?;
@@ -5066,6 +5106,11 @@ impl<'a> Run<'a> {
             // (#693) why it is given on, when far_note has not said it: on the card, and to the one it is given to
             let why = if far.is_empty() && !blank(&self.wy) { bb!("（因為：", self.wy, "）") } else { B::new() };
             self.wake1(&to, b"", &bb!("行動 #", n(k), " 改給 ", to, why), &bb!(tag, " 行動 #", n(k), " 改給你了：", tx, far, why), &bb!("task:", self.tn, ":act:", n(k)))?;
+            // (#693) the one that had it: not to go on with it (two cells did the same work), when it looks next
+            let ht = if had.is_empty() || moved_on { B::new() } else { self.sh.agent_tab_in(&had, &ch).unwrap_or_else(|| self.sh.now_tab(&had)) };
+            if !ht.is_empty() && !cell_same(&ht, &self.htab) && ht != self.wtab && !self.sh.root_cell(&ht) {
+                self.sh.tell_tier("digest", &ht, &bb!(tag, " 行動 #", n(k), " 改給 ", to, " 了，你不用再做：", tx, why), Some(&bb!("task:", self.tn, ":gone:", n(k))), None);
+            }
             if self.json {
                 self.out_json(bb!("{\"id\": ", self.tn, ", \"k\": ", n(k), ", \"agent\": ", json_s(&to), ", \"sent\": ", if self.wok { "true" } else { "false" }, "}"));
             } else {
@@ -5284,7 +5329,7 @@ impl<'a> Run<'a> {
             Self::who_or_die(&to)?;
             self.reach_or_die(&to, false)?;
             self.shell_or_die(&to)?;
-            self.blind_or_die(&to)?;
+            self.blind_or_die(&to, &tx)?;
             self.root_or_die(&to, &tx)?;
             far = self.far_or_die(&to, &tx)?;
         } else {
@@ -6576,7 +6621,7 @@ impl<'a> Run<'a> {
     /// wait_key KIND KEY : wkey, the key as kept
     fn wait_key(&mut self, key: &[u8]) -> R<()> {
         let kind = self.wkind.clone();
-        let bad = || die::<()>("usage", bb!("不對的鍵：", kind, ":", key, "（ci、scratch：7 到 40 位的 sha；review：完整的 sha，commit 40 位或檔案的整串 sha256 64 位（kit event 還收舊的短等待用的前綴）；ci 還沒推：next@<repo>（英文字母、數字、. _ -）；ci 等 GitHub PR 的 checks：pr/<owner>/<repo>/<號碼>@<sha>（這個資料夾的 repo 可寫 pr/<號碼>@<sha>）；pr、deploy：PR 號碼；ask：kit pending 的名字、agent、格子或 <機器>/<格>；on：小寫英文字母、數字、-，最多 40 個字；act：<卡>#<行動>（同一張卡 #<行動>）；time：HH:MM、明天 HH:MM、12/10 15:30、2026-12-10 15:30（只寫日期是那天 09:00）或 Unix 秒）"));
+        let bad = || die::<()>("usage", bb!("不對的鍵：", kind, ":", key, "（ci、scratch：7 到 40 位的 sha；review：完整的 sha，commit 40 位或檔案的整串 sha256 64 位（kit event 還收舊的短等待用的前綴）；ci 還沒推：next@<repo>（英文字母、數字、. _ -）；ci 等 GitHub PR 的 checks：pr/<owner>/<repo>/<號碼>@<sha>（這個資料夾的 repo 可寫 pr/<號碼>@<sha>）；pr、deploy：PR 號碼；ask：kit pending 的名字、agent、格子或 <機器>/<格>；on：小寫英文字母、數字、-，最多 40 個字；act：<卡>#<行動>（同一張卡 #<行動>）；time：HH:MM、+20m、+3h（從現在起）、明天 HH:MM、12/10 15:30、2026-12-10 15:30（只寫日期是那天 09:00）或 Unix 秒）"));
         self.wkey = key.to_vec();
         match kind.as_slice() {
             b"ci" if key.starts_with(b"next@") => {
@@ -6633,7 +6678,11 @@ impl<'a> Run<'a> {
                     x = x.strip_prefix(jt).unwrap_or(x);
                     x = x.strip_prefix(b" ").unwrap_or(x);
                 }
-                if d.is_none() && x.len() >= 9 && x.len() <= 11 && digits(x) {
+                // (#693) +20m, +3h: from now (made with date on a machine in UTC, HH:MM was put off to the next day)
+                let after = x.strip_prefix(b"+").and_then(|r| r.split_last()).filter(|(u, r)| matches!(u, b'm' | b'h') && digits(r) && r.len() <= 4);
+                if let (None, Some((u, r))) = (d, after) {
+                    self.wkey = n(self.sh.now() + n10(r) * if *u == b'h' { 3600 } else { 60 });
+                } else if d.is_none() && x.len() >= 9 && x.len() <= 11 && digits(x) {
                     self.wkey = n(n10(x));
                 } else if let Some((h, m)) = hhmm(x) {
                     let v = date(&["+%s %H %M %S"]).unwrap_or_default();

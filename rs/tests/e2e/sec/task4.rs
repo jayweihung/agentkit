@@ -782,6 +782,20 @@ pub fn run(t: &mut Ctx) {
         lg.contains(&format!(" t8 [#{pch} #{pc}] 站長答了 pc1：「可以」（在 desktop 答的；題目：要你確認：紙上帳本）")) && lg.contains(&format!("key task:{pc}:answer:pc1 t8")) && lg.contains("t7 [你的回答] 要你確認：紙上帳本：可以"),
         &[&lg],
     );
+    // (#693) a crowded card (more than 8 with something on it): its first tab only
+    let pm = new_id(t, &["很多格"]);
+    at(t, "t7", &["task", "take", &pm]);
+    let f = td.join(format!("{pm}.tsv"));
+    let many: String = (20..29).map(|i| format!("1700000000\tact\tdev\tt7\t第 {i} 件\t|far/t{i}\n")).collect();
+    t.w(&f, format!("{}{many}1700000000\tact\tdev\tt7\t給八\t|t8\n", t.read(&f)));
+    at(t, "t3", &["pending", "add", "--keep", "--id", "pc9", "--task", &pm, "要你確認：很多格的卡", "--choice", "可以"]);
+    x.log_clear();
+    t.hc_on();
+    t.kit(&["pending", "answer", "pc9", "可以", "--from", "desktop"]);
+    t.hc_off();
+    let lm = log(t);
+    let to: Vec<&str> = lm.lines().filter(|l| l.contains("站長答了 pc9")).map(|l| l.split(" [#").next().unwrap_or("").rsplit(' ').next().unwrap_or("")).collect();
+    t.check("pending answer: a crowded card: only its first tab hears the answer besides who asked (#693)", to == ["t7"], &[&lm, &t.read(&f)]);
     // (#1149) he is typing in the asker's terminal: hc send --now waits longer than his phone does: queued instead, the answer done
     // with; ended before it was sent: the patrol sends it, once
     at(t, "t7", &["pending", "add", "--keep", "--id", "ty1", "--no-task", "測", "要你決定：打字中", "--choice", "可以"]);

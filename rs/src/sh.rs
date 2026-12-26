@@ -1161,10 +1161,27 @@ pub fn cmd_out(c: &str, a: &[&str]) -> Option<B> {
     Some(v)
 }
 
+/// (#693) date in office.conf's tz= (a zone's name, Asia/Taipei): a server kept in UTC, its times read by people and written by
+/// agents elsewhere (08:59 was said of 16:59). TZ given, or no such line: the time zone here
+#[cfg(unix)]
+pub fn date_cmd() -> Command {
+    static TZ: std::sync::OnceLock<B> = std::sync::OnceLock::new();
+    let z = TZ.get_or_init(|| {
+        let z = if std::env::var_os("TZ").is_some() { B::new() } else { Sh::new(crate::Kit::from_env().conf).office_get("tz") };
+        if z.iter().all(|&c| c.is_ascii_alphanumeric() || b"_/+-".contains(&c)) { z } else { B::new() }
+    });
+    let mut c = Command::new("date");
+    if !z.is_empty() {
+        c.env("TZ", s(z));
+    }
+    c.stdin(Stdio::null()).stderr(Stdio::null());
+    c
+}
 /// date ARGS (as bash runs it: the date on PATH, the time zone here).
 #[cfg(unix)]
 pub fn date(a: &[&str]) -> Option<String> {
-    cmd_out("date", a).map(|v| s(&v))
+    let o = date_cmd().args(a).output().ok().filter(|o| o.status.success())?;
+    Some(s(&o.stdout).trim_end_matches('\n').to_string())
 }
 /// (Windows) "YYYY-MM-DD HH:MM" here in seconds; a day no month has comes out as another one, as its callers look for
 #[cfg(windows)]

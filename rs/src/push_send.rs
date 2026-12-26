@@ -917,6 +917,11 @@ pub fn send(to: &[u8], dry: bool, json: bool) -> i32 {
     let mut other: Vec<B> = all.iter().filter(|l| !files.contains(l) && nf(l)).cloned().collect();
     if files.is_empty() {
         p.say(&cat(&["沒有要送的（".as_bytes(), &basename(&dir), " 裡沒有改過的 rule、skill、mcp、agent）".as_bytes()]));
+        // (#693) committed already and not on origin: kit push sends only what is not committed; left so, it is in the next one's way
+        let (ok, n, _) = p.git(&[b"rev-list", b"--count", b"HEAD", b"--not", b"--remotes=origin"], Err::Null);
+        if ok && !n.is_empty() && n != b"0" && !p.git(&[b"for-each-ref", b"--count=1", b"refs/remotes/origin"], Err::Null).1.is_empty() {
+            p.say(&cat(&["另外有 ".as_bytes(), &n, " 個 commit 還沒推到 origin，kit push 不送已經 commit 的：在 ".as_bytes(), &dir, " 自己 git push（照那個庫的審查規矩）".as_bytes()]));
+        }
         p.pj_skipped = other;
         p.push_json(false);
         p.end(0);

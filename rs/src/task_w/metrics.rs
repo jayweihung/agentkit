@@ -59,7 +59,7 @@ pub(crate) fn yesterday(mb: i64) -> B {
     if cfg!(windows) {
         return date(&["-d", &format!("@{}", mb - 1), "+%Y-%m-%d"]).unwrap_or_default().into_bytes();
     }
-    cmd_out("date", &["-v-1d", "+%Y-%m-%d"]).or_else(|| cmd_out("date", &["-d", "yesterday", "+%Y-%m-%d"])).unwrap_or_default()
+    date(&["-v-1d", "+%Y-%m-%d"]).or_else(|| date(&["-d", "yesterday", "+%Y-%m-%d"])).unwrap_or_default().into_bytes()
 }
 
 /// task_ids : the cards' numbers, newest first

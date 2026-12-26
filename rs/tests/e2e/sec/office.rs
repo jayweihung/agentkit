@@ -876,6 +876,18 @@ fn unix(t: &mut Ctx) {
         okh(t, at, &fhc, &["office", "patrol", "--nudge"]);
         asks.push(cat(t, &lg).lines().filter(|l| l.contains("task:26:")).map(str::to_string).collect::<Vec<_>>().join("\n"));
     }
+    // (#693) its cell at work now: not handed over; at rest again: handed over, as above
+    let gj = fhc.join("get.json");
+    t.w(&f("26"), format!("{o}\tnew\t\t\t挑範例\toffice\n{o}\tact\tboss\tt3\t挑三個\t|t7\n{0}\n{0}\n", pq.replace("\tdev", "\tt7")));
+    let mut busy = Vec::new();
+    for st in ["working", "idle"] {
+        t.w(&gj, format!(r#"{{"state": "live", "status": {{"state": "{st}"}}}}"#));
+        t.w(&lg, "");
+        okh(t, at, &fhc, &["office", "patrol", "--nudge"]);
+        busy.push(cat(t, &lg).lines().filter(|l| l.contains("task:26:")).map(str::to_string).collect::<Vec<_>>().join("\n"));
+    }
+    drop(std::fs::remove_file(&gj));
+    t.check("office patrol --nudge: asked twice, its cell at work: not said to be not moving to the supervisor till it rests (#693)", busy[0].is_empty() && busy[1].contains("#26 提醒 t7 2 次都沒動"), &[&busy[0], &busy[1]]);
     t.check(
         "office patrol --nudge: an action not moved, asked twice, others' lines on the card between: to the supervisor, once in a day; moved since: its owner asked, counted anew",
         asks[0].contains(" t3 [#office #26] 巡邏：#26 提醒 dev 2 次都沒動（行動 #1 派了還沒動：挑三個），請改派或決定") && asks[1].is_empty() && asks[2].contains(" t7 [#office #26] 巡邏：行動 #1 派了還沒動，現在卡在哪？"),

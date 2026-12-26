@@ -8,6 +8,11 @@ use crate::ctx::{Ctx, Out};
 use std::path::{Path, PathBuf};
 use task_env::*;
 
+/// the lines of a card whose kind is K
+fn lines_of(card: &str, k: &str) -> Vec<String> {
+    card.lines().filter(|l| l.split('\t').nth(1) == Some(k)).map(String::from).collect()
+}
+
 pub fn run(t: &mut Ctx) {
     let x = task_setup(t);
     if t.win() {
@@ -208,7 +213,7 @@ fn sh(t: &mut Ctx, x: &Tk) {
     let p1 = fk(t, &f, &[], |t| t.kit_out(&["task", "stopcheck", "--put-off", &(at + 9000).to_string()]));
     t.check(
         "far task stopcheck --put-off: the cards' machine says what this cell put off since then, nothing for a later time; act --wait time: with its account nearly used up: the hint, said on its own machine (#932)",
-        p0.rc == 0 && p0.text().trim_end() == format!("#{pn}/1 write the pages\n#{pn}/2 check them") && p1.rc == 0 && p1.text().is_empty()
+        p0.rc == 0 && p0.text().trim_end() == format!("#{pn}/1 write the pages（等到 12/31 23:59）\n#{pn}/2 check them（等到 12/31 23:58）") && p1.rc == 0 && p1.text().is_empty()
             && w0.rc == 0 && !w0.has("快用完了") && w1.rc == 0 && w1.text().matches("快用完了").count() == 1,
         &[&p0, &p1, &w0, &w1],
     );
@@ -927,6 +932,41 @@ fn sh(t: &mut Ctx, x: &Tk) {
         met == "1|time\n2|time\n3|time" && t.read(&cz).matches("叫醒").count() == 3 && l.iter().filter(|x| x.contains(&format!("[#web #{zn}] 等的時間到了"))).count() == 3,
         &[&met, &t.read(&cz), &l.join("\n")],
     );
+    // (#693) an action that asked for an answer only: its own words on the card since it was given are the proof; none, or another's: not
+    let vn = (last_card(td) + 1).to_string();
+    let cv = x.card(last_card(td) + 1);
+    t.w(&cv, format!("{p}\tnew\t\t\t只要回話\tweb\n{p}\ttake\tci6\tt6\t\t\n{p}\treply\tci6\tt6\t更早說的\t\n{p}\tact\tci6\tt6\t回一句\t|t6\n{p}\treply\tqa\tt8\t別格回的\t\n"));
+    let was = t.getenv("KIT_TAB").map(|v| v.to_os_string());
+    t.env("KIT_TAB", "t6");
+    let said = |t: &Ctx, w: &str| t.kit(&["task", "act", &vn, "1", "done", "--proof", w]);
+    let v0 = said(t, "回覆在這張卡的討論串");
+    let v1 = t.kit(&["task", "say", &vn, "--kind", "reply", "好了，三張都看過"]);
+    let v2 = said(t, "看過了");
+    let v3 = t.kit(&["task", "act", &vn, "1", "--done", "--proof", "回覆在這張卡的討論串"]);
+    t.check(
+        "task act done: its own words on the card since the action was given are the proof of one that asked for an answer (#693)",
+        v0.has("只寫一句話不算驗證") && v1.rc == 0 && v2.has("只寫一句話不算驗證") && v3.has("行動 #1 做完了"),
+        &[&v0, &v1, &v2, &v3, &t.read(&cv)],
+    );
+    // (#693) --wait time:+20m, from now; office.conf's tz=: the times said and read are that zone's
+    let q0 = t.kit(&["task", "act", &vn, "等一下", "--wait", "time:+20m"]);
+    let by: i64 = lines_of(&t.read(&cv), "wait").last().and_then(|l| l.split('\t').nth(4)?.strip_prefix("time:")?.parse().ok()).unwrap_or(0);
+    let q1 = t.kit(&["task", "act", &vn, "等很久", "--wait", "time:+20d"]);
+    t.check("task act --wait time:+20m: 20 minutes from now; +20d refused (#693)", q0.rc == 0 && (now() + 1140..=now() + 1200).contains(&by) && q1.rc == 1, &[&q0, &q1, &by.to_string()]);
+    if !t.win() {
+        let oc = x.card(1).with_file_name("../../office.conf");
+        let old = t.read(&oc);
+        t.w(&oc, format!("{old}\ntz=Asia/Tokyo\n"));
+        let z0 = t.kit(&["task", "act", &vn, "那天", "--wait", "time:1900000000"]);
+        let z1 = t.kit(&["task", "act", &vn, "同一刻", "--wait", "time:2030-03-18T02:46"]);
+        t.w(&oc, old);
+        let k: Vec<String> = lines_of(&t.read(&cv), "wait").iter().rev().take(2).filter_map(|l| l.split('\t').nth(4).map(String::from)).collect();
+        t.check("office.conf tz=: a time said and read in that zone, whatever this machine's is (#693)", z0.has("time:3/18 02:46") && k == ["time:1899999960", "time:1900000000"], &[&z0, &z1, &k.join(" ")]);
+    }
+    match was {
+        Some(v) => t.env("KIT_TAB", v),
+        None => t.unenv("KIT_TAB"),
+    }
     // idle (kit 0.31.4): not when every action not done waits for its event (not met, not past its eta; ask:/on: with no eta too)
     let y = last_card(td) + 1;
     let p = now() - 10800;
@@ -1058,6 +1098,20 @@ fn sh(t: &mut Ctx, x: &Tk) {
             && rn.rc != 0
             && rd.rc != 0,
         &[&ro, &r7, &r8, &l.join("\n")],
+    );
+    // (#693) the one that had it is told it is another's now
+    let rb = new_id(t, &["改派二"]);
+    tk(t, &["act", &rb, "量一次", "--agent", "dev"]);
+    x.log_clear();
+    t.hc_on();
+    let rg = tt(t, "t6", &["act", &rb, "1", "--agent", "qa", "--why", "它比較閒"]);
+    let own = tt(t, "t8", &["act", &rb, "1", "--agent", "dev"]);
+    t.hc_off();
+    let l = t.hc_log();
+    t.check(
+        "act N K --agent X: the cell that had it is told, once; one giving its own on: no word to itself (#693)",
+        rg.rc == 0 && own.rc == 0 && l.iter().filter(|x| x.contains("你不用再做")).count() == 1 && l.iter().any(|x| x.contains(" t7 [#") && x.contains("行動 #1 改給 qa 了，你不用再做：量一次（因為：它比較閒）")),
+        &[&rg, &own, &l.join("\n")],
     );
     let out = tko(t, &["show", &e, "--json"]);
     let o1 = tt(t, "t6", &["stopcheck"]);
