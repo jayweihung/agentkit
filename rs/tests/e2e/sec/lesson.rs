@@ -66,4 +66,15 @@ pub fn run(t: &mut Ctx) {
         made.rc == 0 && card.text().contains(&format!("改之前先看當時怎麼修、為什麼又發生：{want}")) && take.rc == 0 && take.text().contains(want),
         &[&made, &card, &take],
     );
+
+    // a done private card is never listed for others (t1h on f2d9ca2)
+    tk(t, &["new", "體檢報告的紅字要看哪一科", "--private"]);
+    tk(t, &["done", "17", "先掛家醫科再說", "--proof", "測過#1", "--all"]);
+    let hid = tk(t, &["new", "體檢報告的紅字又要看哪一科"]);
+    let hid_card = tk(t, &["show", "18"]);
+    t.check(
+        "a done private card like it: not listed, nor on the new card",
+        hid.rc == 0 && hid.text().contains("#18") && !hid.text().contains("以前類似的卡") && hid_card.rc == 0 && !hid_card.text().contains("家醫科"),
+        &[&hid, &hid_card],
+    );
 }
