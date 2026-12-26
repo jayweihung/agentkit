@@ -215,8 +215,16 @@ fn env_dump(cmd: &[u8]) -> Option<B> {
     let n = crate::claude_token::ENV.as_bytes();
     // (t10v on 4cd0f5d) the variable named at all (declare -p / typeset -p / printenv NAME, $NAME), a name looked up through
     // another (bash ${!x}, zsh ${(P)x}): refused too
-    if let Some(x) = [n, b"${!", b"${(P", b"agentkit/secret"].into_iter().find(|x| index_of(&c, x).is_some()) {
+    if let Some(x) = [n, b"${(P", b"agentkit/secret"].into_iter().find(|x| index_of(&c, x).is_some()) {
         return Some(x.to_vec());
+    }
+    // (#829 action 702: not ${!list[@]}, an array's indexes and no value)
+    let indexes = |r: &[u8]| {
+        let k = run(r, |x| x == b'_' || x.is_ascii_alphanumeric());
+        k > 0 && (r[k..].starts_with(b"[@]}") || r[k..].starts_with(b"[*]}"))
+    };
+    if (0..c.len()).any(|i| c[i..].starts_with(b"${!") && !indexes(&c[i + 3..])) {
+        return Some(b"${!".to_vec());
     }
     // (#829: "environment" beside a /proc/ path is prose, not /proc/…/environ)
     if index_of(&c, b"/proc/").is_some() && c.windows(7).enumerate().any(|(i, x)| x == b"environ" && !c[i + 7..].starts_with(b"ment")) {
@@ -1374,11 +1382,13 @@ mod t {
             "ps auxe", "ps -E", "cat /proc/1/environ", "echo $CLAUDE_CODE_OAUTH_TOKEN", "echo \"${CLAUDE_CODE_OAUTH_TOKEN:0:5}\"",
             "python3 -c 'import os; print(os.environ)' /proc/self", "cat ~/.config/agentkit/secret/claude-oauth-1", "bash -c 'env'", "(env)", "FOO=1 env",
             "declare -p CLAUDE_CODE_OAUTH_TOKEN", "typeset -p CLAUDE_CODE_OAUTH_TOKEN", "v=CLAUDE_CODE_OAUTH_TOKEN; echo ${!v}", "echo ${!CLAUDE*}", "echo ${(P)v}",
+            "echo ${!a[@]} ${!v}", "echo ${!a[0]}", "echo ${!a[@]:0}", "echo ${!v@}", "echo ${![@]}",
             "printenv CLAUDE_CODE_OAUTH_TOKEN", "python3 -c 'import os; print(os.environ[\"CLAUDE_CODE_OAUTH_TOKEN\"])'"] {
             assert!(env_dump(c.as_bytes()).is_some(), "{c}");
         }
         for c in ["env FOO=1 cargo test", "env -i PATH=/bin sh x", "set -euo pipefail", "export FOO=1", "declare -A m", "ps aux", "ps -ef", "echo env",
-            "grep -n printenv x.rs", "git commit -m 'set'", "echo \"$HOME\"", "kit claude-token status", "cat <<EOF\nenv\nEOF"] {
+            "grep -n printenv x.rs", "git commit -m 'set'", "echo \"$HOME\"", "kit claude-token status", "cat <<EOF\nenv\nEOF",
+            "a=(x.md y.md); for i in \"${!a[@]}\"; do sed -n 1p \"${a[$i]}\"; done", "echo ${!a_1[*]}"] {
             assert!(env_dump(c.as_bytes()).is_none(), "{c}");
         }
     }
