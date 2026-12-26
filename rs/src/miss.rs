@@ -58,8 +58,9 @@ fn why(n: &[u8], e: &[u8]) -> Option<&'static str> {
         Some(NO_ANSWER)
     } else if n.ends_with(b"_source") && has(&["抽書的程序失敗", "filedataerror"]) {
         Some(BROKEN)
-    } else if n.ends_with(b"_source") && has(&["not_found"]) && !has(&["目次沒有", "有的是："]) {
-        // (a chapter not in the book, a file not among the page's sources: the answer names the ones that are)
+    } else if n.ends_with(b"_source") && has(&["not_found"]) && !has(&["目次沒有", "有的是：", "登記的來源不是"]) {
+        // (a chapter not in the book, a file not among the page's sources, a draft whose source another *_source reads: the
+        // answer names the ones that are)
         Some(NOT_FOUND)
     } else {
         None
@@ -204,6 +205,7 @@ mod t {
         assert_eq!(w("lib__repo_source", "Error executing tool repo_source: not_found: 只有領了的單能讀來源"), Some("找不到"));
         assert_eq!(w("lib__book_source", "Error executing tool book_source: not_found: 目次沒有「43」"), None);
         assert_eq!(w("lib__wiki_source", "Error executing tool wiki_source: not_found: 這頁登記的來源沒有「a.h」；有的是：a.c、b.c"), None);
+        assert_eq!(w("lib__site_source", "Error executing tool site_source: not_found: 稿 12 登記的來源不是 site，是 book：用 book_source(book_id=34)。稿裡引用的外部網址可帶 url 讀：https://a.example/b"), None);
         assert_eq!(w("lib__wiki_source", "Error executing tool wiki_source: not_found: 沒有這頁，或這頁不能在這裡看"), Some("找不到"));
         assert_eq!(w("lib__book_source", "Error executing tool book_source: 抽書的程序失敗（1）：FileDataError: Failed to open file"), Some("檔案壞了打不開"));
         assert_eq!(w("lib__repo_source", "Error executing tool repo_source: source_error: 這個來源只收 /net 底下的檔"), None);
