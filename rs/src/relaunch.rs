@@ -1222,13 +1222,21 @@ fn rescue(sh: &Sh) {
             save(sh, &a, &st);
             continue;
         }
+        let stuck = (st.res == b"doing" && ago >= 60) || (st.res == b"fail" && CLOSED.contains(&rw.as_str()));
+        // (#1239) the tab's program is a newer one, running: it did come back. The try's own pid says nothing by then (Windows
+        // gives a gone program's number to another: said as not closed, 5 hours on)
+        let up = sh.tab_get(&a, b"pid");
+        if stuck && !up.is_empty() && !st.tpid.is_empty() && up != st.tpid && crate::pending::alive(&up) {
+            (st.res, st.rwhy) = (b"ok".to_vec(), B::new());
+            save(sh, &a, &st);
+            continue;
+        }
         if st.res == b"fail" && rw == CLOSED[1] && ago >= 180 && !st.tpid.is_empty() && crate::pending::alive(&st.tpid) {
             st.rwhy = LATE.as_bytes().to_vec();
             save(sh, &a, &st);
             office_say(&a, &cat(&[&a, " 自動重開沒接回：打了 /exit，3 分鐘還沒關掉。它還在原本的程式上，要到那一格看停在哪".as_bytes()]));
             continue;
         }
-        let stuck = (st.res == b"doing" && ago >= 60) || (st.res == b"fail" && CLOSED.contains(&rw.as_str()));
         if !stuck || st.tpid.is_empty() || crate::pending::alive(&st.tpid) {
             continue;
         }

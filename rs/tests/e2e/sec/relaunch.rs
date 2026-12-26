@@ -227,6 +227,20 @@ fn run_unix(t: &mut Ctx) {
             && tl6.has("q2 自動重開關掉後沒接回"),
         &[&l5, &l6, &st(t, "q1"), &st(t, "q2"), &tl6],
     );
+    // (#1239) a try given up at 30 s, its program's number since another program's, the tab's own a newer one, running: ok,
+    // nobody told; the tab still on the try's program: told, as before
+    for (n, p) in [("q3", pid(0)), ("q4", other.id())] {
+        t.w(&conf.join(format!("tabs/{n}/tab.tsv")), format!("tool\tclaude\ndir\t/nonexistent/{n}\nsession\t{}\npid\t{p}\n", sid("r9")));
+        t.w(&conf.join(format!("relaunch/{n}")), format!("{0}\t1\tagent x 的規則\t{1}\t{0}\tfail\t打了 /exit，30 秒還沒關掉\t\n", other.id(), now0 + 3800 - 600));
+        t.w(hs.join(format!("get-{n}")), get("idle", p, "claude", "/x"));
+    }
+    let _ = patrol(t, 3800);
+    let tl7 = t.kit(&["task", "list"]);
+    t.check(
+        "relaunch: given up at 30 s but the tab on a newer program, the old number another's by now (q3): ok, no card; still on the old one (q4): a card (#1239)",
+        st(t, "q3").split('\t').nth(5) == Some("ok") && !tl7.has("q3 自動重開沒接回") && st(t, "q4").split('\t').nth(5) == Some("fail") && tl7.has("q4 自動重開沒接回"),
+        &[&st(t, "q3"), &st(t, "q4"), &tl7],
+    );
     // (#589) hc send /exit says it failed but the program went: resumed all the same; two runs going (fresh locks): no
     // third; a run going for a tab of the same role: not this one
     let mut more: Vec<Child> = Vec::new();
