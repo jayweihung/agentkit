@@ -1054,6 +1054,10 @@ impl Card {
         Some((self.ch.clone(), v))
     }
 
+    /// (#693) action J not done waits for a time that came by NOW, not met yet
+    pub fn time_due(&self, j: i64, now: i64) -> bool {
+        !self.dn.contains_key(&j) && self.wk.get(&j).is_some_and(|w| w.met.is_none() && wkd(&w.key) == b"time" && now as f64 >= num(&w.eta))
+    }
     /// action J's --after ones all done (none: true; an after on a dropped one: not done)
     fn afters_done(&self, j: usize) -> bool {
         let a = af(&self.l(self.ci[j - 1]).e);

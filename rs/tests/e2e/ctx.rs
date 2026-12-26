@@ -637,7 +637,7 @@ impl Ctx {
         c.args(args);
         run(c, None, true)
     }
-    fn cmd(&self, prog: &Path) -> Command {
+    pub fn cmd(&self, prog: &Path) -> Command {
         let mut c = Command::new(prog);
         c.env_clear().envs(&self.env).current_dir(&self.cwd);
         c

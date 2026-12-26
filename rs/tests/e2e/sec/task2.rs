@@ -904,6 +904,29 @@ fn sh(t: &mut Ctx, x: &Tk) {
             && !l.iter().any(|x| x.contains("還沒到")),
         &[&d1, &d2, &met, &t.read(&cy), &l.join("\n")],
     );
+    // (#693) a timer per wait and the patrol, all at that second: one wakes, said once
+    let zn = last_card(td) + 1;
+    let cz = x.card(zn);
+    let mut c = format!("{p}\tnew\t\t\t同時\tweb\n{p}\ttake\tci6\tt6\t\t\n");
+    for i in 1..=3 {
+        c.push_str(&format!("{p}\tact\tci6\tt6\t同時{i}\t|\n{p}\twait\tci6\tt6\ttime:{}\t{i}|{}\n", p + 600, p + 600));
+    }
+    t.w(&cz, c);
+    x.log_clear();
+    t.hc_on();
+    let at = (now() + 1).to_string();
+    let ks: Vec<_> = (0..4).map(|_| t.cmd(t.kit_exe()).args(["office", "due", "--at", &at]).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn().expect("kit")).collect();
+    for mut k in ks {
+        let _ = k.wait();
+    }
+    t.hc_off();
+    let l = t.hc_log();
+    let met = grep_cut(&cz, "met", &[6]);
+    t.check(
+        "office due (#693): four at the same second: each time come met, noted and told once",
+        met == "1|time\n2|time\n3|time" && t.read(&cz).matches("叫醒").count() == 3 && l.iter().filter(|x| x.contains(&format!("[#web #{zn}] 等的時間到了"))).count() == 3,
+        &[&met, &t.read(&cz), &l.join("\n")],
+    );
     // idle (kit 0.31.4): not when every action not done waits for its event (not met, not past its eta; ask:/on: with no eta too)
     let y = last_card(td) + 1;
     let p = now() - 10800;
