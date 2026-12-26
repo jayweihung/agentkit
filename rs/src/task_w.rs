@@ -4049,7 +4049,9 @@ impl<'a> Run<'a> {
             let tx = tx.strip_prefix(&tg[..]).map(|s| s.to_vec()).unwrap_or_else(|| tx.to_vec());
             // (#1149) said by a cell to no one by name, asking nothing: 7 in 10 of the turns it started did nothing. Not a verdict that
             // woke no one (rv says what came of it), nor to one that asked this cell and had no answer yet
-            let quiet = to.is_empty() && matches!(kx, b"reply" | b"fyi") && !asked && !took.is_empty() && !self.htab.is_empty() && !key.ends_with(b":patrol") && !wants(&tx) && (has(&rv, " → 叫醒 ".as_bytes()) || self.rvsaid.is_none() && !verdict(&tx));
+            // (12/26: mcp_task's MARK has 給過 in it, so each word a cell with no terminal said was taken for a verdict; 87 a day)
+            let own = tx.strip_prefix(crate::mcp_task::MARK.as_bytes()).unwrap_or(&tx);
+            let quiet = to.is_empty() && matches!(kx, b"reply" | b"fyi") && !asked && !took.is_empty() && !self.htab.is_empty() && !key.ends_with(b":patrol") && !wants(own) && (has(&rv, " → 叫醒 ".as_bytes()) || self.rvsaid.is_none() && !verdict(own));
             let owes = if quiet { self.asked_me() } else { Vec::new() };
             // (#1149, 12/26: 30 of the 78 要改 said to a cell at work reached it 5 to 15 minutes later, it went on with what was
             // refused) a review that did not pass, said to the one it is of: now
