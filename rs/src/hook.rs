@@ -235,6 +235,9 @@ fn env_dump(cmd: &[u8]) -> Option<B> {
     if index_of(&c, b"/proc/").is_some() && c.windows(7).enumerate().any(|(i, x)| x == b"environ" && !one(i)) {
         return Some("environ 和 /proc/".into());
     }
+    if let Some(x) = prints_env(&c) {
+        return Some(x);
+    }
     // (N: how deep still, one shell's text in another's)
     fn at(c: &[u8], n: usize) -> Option<B> {
         if n == 0 {
@@ -259,6 +262,53 @@ fn env_dump(cmd: &[u8]) -> Option<B> {
         why
     }
     at(&c, 50)
+}
+/// (#492 action 722) C runs python, node, ruby or perl and has it print its whole environment: print(os.environ), json.dumps(dict(os.environ)),
+/// console.log(process.env), node -p process.env, p ENV, print %ENV. Not one variable, the names only, nor what is handed to a
+/// program (env=dict(os.environ, X="1")). The words that say so
+/// shortcut: only what is printed as it stands; put in a variable or looped over first, it is not seen
+fn prints_env(c: &[u8]) -> Option<B> {
+    let v: Vec<&[u8]> = c.split(|&x| bl(x) || b"\n\"'`;&|(){}<>,".contains(&x)).filter(|x| !x.is_empty()).collect();
+    let runs = |p: &[u8]| v.iter().any(|w| w.rsplit(|&x| x == b'/').next().and_then(|w| w.strip_prefix(p)).is_some_and(|r| r.iter().all(|x| x.is_ascii_digit() || *x == b'.')));
+    let starts = |r: &[u8], l: &[&str]| l.iter().any(|x| r.starts_with(x.as_bytes()));
+    // B without the one of L it ends in
+    fn cut<'a>(b: &'a [u8], l: &[&str]) -> Option<&'a [u8]> {
+        l.iter().find_map(|x| b.trim_ascii_end().strip_suffix(x.as_bytes()))
+    }
+    let name = |x: &u8| *x == b'_' || x.is_ascii_alphanumeric();
+    let langs = [
+        (&b"python"[..], &b"environ"[..], &["pprint(", "print(", "pp(", "dumps("][..], &["dict(", "str(", "repr(", "**", "{"][..]),
+        (b"node", b"process.env", &["console.log(", "console.error(", "console.info(", "console.dir(", "console.table(", "JSON.stringify("], &["...", "{", "Object.entries("]),
+    ];
+    for (prog, var, print, wrap) in langs {
+        if !runs(prog) {
+            continue;
+        }
+        for i in (0..c.len()).filter(|&i| c[i..].starts_with(var)) {
+            let r = c[i + var.len()..].trim_ascii_start();
+            let mut b = c[..i].strip_suffix(b"os.").unwrap_or(&c[..i]);
+            if prog == b"node" && !r.first().is_some_and(|x| b".[?".contains(x) || name(x)) && cut(cut(b, &["\"", "'"]).unwrap_or(b), &[" -p", " -pe", " --print"]).is_some() {
+                return Some(b"node -p process.env".to_vec());
+            }
+            let pairs = starts(r, &[".items()", ".values()"]);
+            if b.last().is_some_and(|x| name(x) || *x == b'.' && prog == b"node" && !b.ends_with(b"...")) || !pairs && !starts(r, &[")", ",", "}", ".copy()"]) {
+                continue;
+            }
+            while let Some(x) = cut(b, wrap).or_else(|| cut(b, &["sorted(", "list(", "*"]).filter(|_| pairs)) {
+                b = x;
+            }
+            // (after other words: print("env", os.environ))
+            if b.trim_ascii_end().ends_with(b",") {
+                b = b.iter().rposition(|&x| x == b'(').filter(|&k| !b[k..].contains(&b')')).map_or(b, |k| &b[..=k]);
+            }
+            if let Some(x) = cut(b, print).filter(|x| !x.last().is_some_and(name)) {
+                return Some(c[x.len()..i + var.len()].to_vec());
+            }
+        }
+    }
+    let hash = |w: &[u8]| w.strip_prefix(b"ENV").is_some_and(|r| r.is_empty() || r[0] == b'.' && r[1..].split(|&x| x == b'.').all(|x| matches!(x, b"to_h" | b"to_hash" | b"to_a" | b"to_json" | b"inspect")));
+    let (ruby, perl) = (runs(b"ruby"), runs(b"perl"));
+    v.windows(2).find(|w| ruby && matches!(w[0], b"p" | b"pp" | b"puts" | b"print") && hash(w[1]) || perl && matches!(w[0], b"print" | b"say" | b"Dumper") && matches!(w[1], b"%ENV" | b"\\%ENV" | b"\\\\%ENV")).map(|w| w.join(&b' '))
 }
 /// (#829) the last line of C, a heredoc's command, names a shell (bash <<'E', cat <<'E' | sh): the text is run
 fn shell_reads(c: &[u8]) -> bool {
@@ -1399,6 +1449,25 @@ mod t {
             "echo \"set: ${CLAUDE_CODE_OAUTH_TOKEN:+yes}\"", "node -e 'console.log(`${x.slot}${!x.has ? \"\" : 1}`)'",
             "python3 -c 'import os; print(open(os.environ[\"SRC\"]), os.environ.get(\"A\"), \"/proc/cpuinfo\")'"] {
             assert!(env_dump(c.as_bytes()).is_none(), "{c}");
+        }
+    }
+    /// (#492) a program that prints its whole environment; one variable, the names, what is handed to a child: let through
+    #[test]
+    fn env_prints() {
+        for c in ["python3 -c 'import os; print(os.environ)'", "python3 -c 'import os; print(dict(os.environ))'", "python3 - <<'E'\nimport os\nprint( os.environ )\nE", "/usr/bin/python3.11 -c 'import os,json; print(json.dumps(dict(os.environ), indent=1))'",
+            "python -c 'import json,os\njson.dumps({**os.environ})'", "python3 -c 'from os import environ; print(environ)'", "python3 -c 'print(\"env\", os.environ)'", "python3 -c 'print(sorted(os.environ.items()))'", "python3 -c 'pprint.pprint(os.environ.copy())'",
+            "ssh h \"python3 -c 'print(os.environ)'\"", "cat > a.py <<'E'\nprint(os.environ)\nE\npython3 a.py",
+            "node -e 'console.log(process.env)'", "node -e 'console.log(JSON.stringify(process.env, null, 2))'", "node -p process.env", "node -p 'process.env'", "node -e 'console.log({...process.env})'", "node -e 'console.log(\"x\", process.env)'",
+            "ruby -e 'p ENV'", "ruby -e 'puts ENV.to_h'", "ruby -e 'puts(ENV.inspect)'", "perl -e 'print %ENV'", "perl -MData::Dumper -e 'print Dumper(\\%ENV)'",
+            // (/proc/…/environ read, an index after it: not Python's os.environ["X"])
+            "python3 -c 'print(open(\"/proc/1/environ\")[0])'", "x=/proc/1/environ[0]"] {
+            assert!(env_dump(c.as_bytes()).is_some(), "{c}");
+        }
+        for c in ["python3 -c 'import os; print(os.environ[\"HOME\"], os.environ.get(\"A\"))'", "python3 -c 'subprocess.run(a, env=dict(os.environ, X=\"1\"))'", "python3 -c 'print(subprocess.run(a, env={**os.environ, \"X\": \"1\"}).stdout)'",
+            "python3 -c 'print(run([\"x\"], env=os.environ))'", "python3 -c 'print(\"A\" in os.environ, len(os.environ))'", "python3 -c 'print(sorted(os.environ))'", "python3 -c 'e = dict(os.environ); e[\"X\"] = \"1\"'", "python3 -c 'app(environ, start)'",
+            "python3 -c 'my_environ = 1; print(my_environ)'", "grep -rn 'print(os.environ)' rs", "node -p process.env.HOME", "node -p 'process.env[\"A\"]'", "node -e 'console.log(process.env.HOME)'", "node -e 'console.log(Object.keys(process.env))'",
+            "node -e 'console.log(spawnSync(\"x\", { env: { ...process.env, A: 1 } }))'", "ruby -e 'p ENV[\"HOME\"]'", "ruby -e 'puts ENV.fetch(\"A\")'", "ruby -e 'p ENV.keys'", "perl -e 'print $ENV{HOME}'", "perl -e 'print keys %ENV'"] {
+            assert_eq!(env_dump(c.as_bytes()), None, "{c}");
         }
     }
     /// (#829) a subagent does not take, close or mark its cell's work
