@@ -130,7 +130,7 @@ pub(crate) fn give(c: &mut std::process::Command, conf: &Path, tab: Option<(&Sh,
     }
     if let Some((sh, id)) = tab {
         if let Some(n) = fixed(sh, id).filter(|&n| read(conf, n).is_some() && spent(conf, n, sh.now())) {
-            put(true, format!("kit：這格指定用第 {n} 份 Claude 登入，那份用量滿了，這次照全辦公室在用的那份；那份重置後巡邏換回\n").as_bytes());
+            put(true, format!("kit：這格指定用第 {n} 份 Claude 登入，那份用量滿了或不能用，這次照全辦公室在用的那份；那份能用後巡邏換回\n").as_bytes());
         }
     }
     let got = pick(conf, tab);
@@ -614,6 +614,8 @@ pub(crate) struct Probe {
     /// allowed, allowed_warning, rejected (at its limit), and when the limit it names resets
     pub status: String,
     pub reset: Option<i64>,
+    /// the account is refused as a whole (its subscription over, unpaid, the token revoked), not at a limit: Anthropic's words
+    pub no: Option<String>,
 }
 /// curl with token T and the rest of its config REST (url, what to send) on its stdin, never argv: its output with headers (-i)
 fn curl(t: &[u8], rest: &[u8]) -> Result<String, String> {
@@ -658,7 +660,13 @@ fn probe(t: &[u8]) -> Result<Probe, String> {
         Some((k, u, h(&format!("anthropic-ratelimit-unified-{k}-reset")).and_then(|v| v.parse::<i64>().ok())))
     }).collect();
     let reset = h("anthropic-ratelimit-unified-reset").and_then(|v| v.parse::<i64>().ok());
-    Ok(Probe { org, win, status: h("anthropic-ratelimit-unified-status").unwrap_or_default(), reset })
+    let no = refused(&code, rest);
+    Ok(Probe { org, win, status: h("anthropic-ratelimit-unified-status").unwrap_or_default(), reset, no })
+}
+/// an answer CODE BODY that says no to the account itself: 401, 402, 403 (429 is a limit, 5xx Anthropic's own trouble): its words
+fn refused(code: &str, body: &str) -> Option<String> {
+    let m = crate::hooks::str_of(b"message", body.as_bytes());
+    ["401", "402", "403"].contains(&code).then(|| format!("HTTP {code} {}", String::from_utf8_lossy(&m).chars().filter(|c| !c.is_control()).take(160).collect::<String>()))
 }
 /// (jay 12/18「codex/omp都要考慮好」) omp keeps Claude logins of its own and uses them before any variable (tried 12/18), and
 /// at a usage limit moves to the next one it keeps by itself: each slot here given to omp's store too (omp auth import, the
@@ -747,13 +755,20 @@ fn put_private(conf: &Path, name: &str, text: &str) {
 }
 /// (#601) slot N's use as last asked, claude-token/usage-N: "<at>\t<status>\t<reset>\t<5h %>\t<5h reset>\t<7d %>\t<7d reset>"
 /// ("-": none; a request that failed: the last answer kept, its time now, so it is tried again after USAGE_EVERY and one
-/// failure moves no tab (review 9268e3a))
+/// failure moves no tab (review 9268e3a)). An account refused as a whole: "refusing" with the last answer's use, "refused" when it
+/// is so again (one 403 moves no tab either) or it was at its limit already
 fn usage_put(conf: &Path, n: u32, now: i64, p: Option<&Probe>) {
     if p.is_none() {
         if let Some(mut f) = usage_get(conf, n) {
             f[0] = now.to_string();
             return put_private(conf, &format!("usage-{n}"), &(f.join("\t") + "\n"));
         }
+    }
+    if p.is_some_and(|p| p.no.is_some()) {
+        let mut f = usage_get(conf, n).unwrap_or_else(|| vec!["-".into(); 7]);
+        f[1] = if f[1] == "refusing" || spent(conf, n, now) { "refused" } else { "refusing" }.into();
+        f[0] = now.to_string();
+        return put_private(conf, &format!("usage-{n}"), &(f.join("\t") + "\n"));
     }
     let o = |x: Option<String>| x.unwrap_or_else(|| "-".into());
     let w = |k: &str| p.and_then(|p| p.win.iter().find(|x| x.0 == k)).map(|x| (format!("{:.1}", x.1), o(x.2.map(|r| r.to_string()))));
@@ -770,9 +785,9 @@ fn usage_get(conf: &Path, n: u32) -> Option<Vec<String>> {
 /// slot N at its limit at NOW: a Claude stopped at it in the last FULL_FOR (marked), or as last asked: Anthropic said
 /// rejected, or a window NEAR_FULL, until that resets. (#809, 12/20: Claude stopped at 99% of the week, a patrol that counted
 /// only 100% put the slot back a second after the hook had left it, and its cells restarted onto it) stopped at it in this
-/// 7-day window, that window REFUSED_AT or more: until it resets too
+/// 7-day window, that window REFUSED_AT or more: until it resets too. An account refused as a whole: until it answers again
 fn spent(conf: &Path, n: u32, now: i64) -> bool {
-    if marked(conf, n, now) {
+    if marked(conf, n, now) || refused_now(conf, n) {
         return true;
     }
     let Some(f) = usage_get(conf, n) else { return false };
@@ -781,6 +796,11 @@ fn spent(conf: &Path, n: u32, now: i64) -> bool {
     let week = later(6) && num(5).is_some_and(|u| u >= REFUSED_AT) && num(6).zip(st_get(conf, &format!("full-{n}"))).is_some_and(|(r, t)| t > r as i64 - 7 * 86400);
     week || (f[1] == "rejected" && later(2)) || [(3, 4), (5, 6)].iter().any(|&(u, r)| num(u).is_some_and(|u| u >= NEAR_FULL) && later(r))
 }
+/// slot N's account was refused as a whole when last asked, twice in a row (usage_put)
+fn refused_now(conf: &Path, n: u32) -> bool {
+    usage_get(conf, n).is_some_and(|f| f[1] == "refused")
+}
+const REFUSED: &str = "Anthropic 不收這個帳號（訂閱到期、付款沒過，或登入被撤銷）";
 /// slot N's 7-day window's reset as last asked, still ahead of NOW; none: i64::MAX (the last to use up)
 fn reset7(conf: &Path, n: u32, now: i64) -> i64 {
     usage_get(conf, n).and_then(|f| f[6].parse::<i64>().ok()).filter(|&r| r > now).unwrap_or(i64::MAX)
@@ -794,16 +814,28 @@ pub(crate) fn watch(sh: &Sh) -> Option<String> {
     let due: Vec<(u32, B)> = have.iter().filter(|&&n| usage_get(&sh.conf, n).and_then(|f| f[0].parse::<i64>().ok()).is_none_or(|at| now - at >= USAGE_EVERY))
         .filter_map(|&n| Some((n, read(&sh.conf, n)?))).collect();
     let conf: &Path = &sh.conf;
+    let was: Vec<u32> = have.iter().copied().filter(|&n| refused_now(conf, n)).collect();
     std::thread::scope(|s| {
         for (n, t) in &due {
             s.spawn(move || usage_put(conf, *n, now, probe(t).ok().as_ref()));
         }
     });
+    // (12/26: a slot whose subscription was over looked like one never used, the next to move to)
+    let no: Vec<String> = have.iter().filter(|&&n| refused_now(conf, n) && !was.contains(&n)).map(|n| format!("Claude 第 {n} 份不能用了：{REFUSED}，不會換過去")).collect();
+    let mv = watch_move(sh, &have, now);
+    let said: Vec<String> = no.into_iter().chain(mv).collect();
+    (!said.is_empty()).then(|| said.join("；"))
+}
+/// watch's move off the slot in use, by the use just asked
+fn watch_move(sh: &Sh, have: &[u32], now: i64) -> Option<String> {
+    let conf: &Path = &sh.conf;
     let cur = current(&sh.conf)?;
     pace_put(conf, cur, now);
     let key = |n| reset7(&sh.conf, n, now);
-    let n = pick_next(&have, Some(cur), |n| spent(&sh.conf, n, now), key)?;
-    let why = if spent(&sh.conf, cur, now) {
+    let n = pick_next(have, Some(cur), |n| spent(&sh.conf, n, now), key)?;
+    let why = if refused_now(conf, cur) {
+        format!("Claude 第 {cur} 份不能用")
+    } else if spent(&sh.conf, cur, now) {
         format!("Claude 第 {cur} 份用量滿了")
     } else if key(n).saturating_add(3600) < key(cur) && st_get(&sh.conf, "held") != Some(cur as i64) {
         format!("Claude 第 {n} 份比在用的第 {cur} 份先重置，先把它用完")
@@ -861,14 +893,16 @@ fn free_at(conf: &Path, n: u32, now: i64) -> Option<i64> {
     v.sort_unstable();
     v.into_iter().find(|&t| t > now && !spent(conf, n, t))
 }
-/// status --json's use of slot N: "five_h", "seven_d" ({"pct", "resets"} or null), "limited", "seen" (when asked, or null)
+/// status --json's use of slot N: "five_h", "seven_d" ({"pct", "resets"} or null), "limited", "seen" (when asked, or null), "refused" (true: the account
+/// is refused as a whole, not at a limit; else left out)
 fn usage_json(conf: &Path, n: u32, now: i64) -> String {
     let Some(f) = usage_get(conf, n) else { return "\"five_h\": null, \"seven_d\": null, \"limited\": false, \"seen\": null".into() };
     let w = |u: usize, r: usize| match f[u].parse::<f64>() {
         Ok(p) => format!("{{\"pct\": {}, \"resets\": {}}}", p.round() as i64, f[r].parse::<i64>().map_or("null".into(), |r| r.to_string())),
         Err(_) => "null".into(),
     };
-    format!("\"five_h\": {}, \"seven_d\": {}, \"limited\": {}, \"seen\": {}", w(3, 4), w(5, 6), spent(conf, n, now), f[0].parse::<i64>().map_or("null".into(), |a| a.to_string()))
+    let no = if f[1] == "refused" { ", \"refused\": true" } else { "" };
+    format!("\"five_h\": {}, \"seven_d\": {}, \"limited\": {}, \"seen\": {}{no}", w(3, 4), w(5, 6), spent(conf, n, now), f[0].parse::<i64>().map_or("null".into(), |a| a.to_string()))
 }
 
 /// slot N's account as jay knows it (claude-token/name-N: its email, read from Anthropic or given by kit claude-token name; this
@@ -887,7 +921,9 @@ fn usage_words(conf: &Path, n: u32, now: i64) -> String {
         let r = f[r].parse::<i64>().ok().and_then(|r| crate::sh::date_at(r, "+%m/%d %H:%M")).map_or(String::new(), |r| format!("（{r} 重置）"));
         Some(format!("{k} {u:.0}%{r}"))
     }).collect();
-    if spent(conf, n, now) {
+    if f[1] == "refused" {
+        w.push(format!("不能用：{REFUSED}"));
+    } else if spent(conf, n, now) {
         w.push("已滿".into());
     }
     // (asked every USAGE_EVERY: older, no one asks here, or Anthropic does not answer)
@@ -920,7 +956,7 @@ fn check(sh: &Sh) -> i32 {
                     let r = r.and_then(|r| crate::sh::date_at(r, "+%m/%d %H:%M")).map_or(String::new(), |r| format!("（{r} 重置）"));
                     format!("{name} {u:.0}%{r}")
                 }).collect();
-                let full = if p.status == "rejected" { "　已滿" } else { "" };
+                let full = p.no.as_ref().map_or(if p.status == "rejected" { "　已滿".to_string() } else { String::new() }, |m| format!("不能用：{m}"));
                 say(&format!("第 {n} 份（{who}sha256 前 8 碼 {}）：帳號 org {}　{}{full}", sha8(&t), p.org.chars().take(8).collect::<String>(), w.join("　")));
                 orgs.push((n, p.org));
             }
@@ -1917,7 +1953,7 @@ mod t {
     fn spent_by_use() {
         let d = std::env::temp_dir().join(format!("kit-ct-use-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
-        let p = |st: &str, w7: f64, r7: i64| Probe { org: "o".into(), win: vec![("7d", w7, Some(r7))], status: st.into(), reset: Some(r7) };
+        let p = |st: &str, w7: f64, r7: i64| Probe { org: "o".into(), win: vec![("7d", w7, Some(r7))], status: st.into(), reset: Some(r7), no: None };
         usage_put(&d, 1, 100, Some(&p("allowed_warning", 96.0, 5000)));
         usage_put(&d, 2, 100, Some(&p("allowed", 100.0, 5000)));
         usage_put(&d, 3, 100, Some(&p("rejected", 100.0, 5000)));
@@ -1930,10 +1966,36 @@ mod t {
         let _ = std::fs::remove_dir_all(&d);
     }
     #[test]
+    fn refused_account() {
+        let d = std::env::temp_dir().join(format!("kit-ct-refused-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let body = r#"{"type":"error","error":{"type":"permission_error","message":"OAuth authentication is currently not allowed for this organization."}}"#;
+        assert_eq!(refused("403", body).as_deref(), Some("HTTP 403 OAuth authentication is currently not allowed for this organization."));
+        assert_eq!(["200", "429", "500", "529"].map(|c| refused(c, body)), [None, None, None, None]);
+        let no = |c: &str| Probe { org: "o".into(), win: vec![], status: String::new(), reset: None, no: refused(c, body) };
+        let ok = |w7: f64| Probe { org: "o".into(), win: vec![("7d", w7, Some(900_000))], status: "allowed".into(), reset: Some(900_000), no: None };
+        usage_put(&d, 1, 100, Some(&ok(87.0)));
+        usage_put(&d, 2, 100, Some(&no("403")));
+        assert!(!spent(&d, 2, 100)); // (once: not yet)
+        usage_put(&d, 2, 400, None); // (no answer between: still once)
+        assert!(!spent(&d, 2, 400));
+        usage_put(&d, 2, 700, Some(&no("403")));
+        assert!(spent(&d, 2, 700) && spent(&d, 2, 99_000_000)); // (no time at which it is back by itself)
+        assert_eq!(pick_next(&[1, 2], Some(1), |n| spent(&d, n, 700), |_| 0), None);
+        assert_eq!((free_at(&d, 2, 700), usage_json(&d, 2, 700).ends_with("\"limited\": true, \"seen\": 700, \"refused\": true")), (None, true));
+        assert!(usage_words(&d, 2, 700).starts_with("不能用：") && !usage_words(&d, 2, 700).contains("已滿"));
+        usage_put(&d, 2, 1000, Some(&ok(3.0))); // (paid: used again at the next answer)
+        assert_eq!((spent(&d, 2, 1000), pick_next(&[1, 2], Some(1), |n| spent(&d, n, 1000), |_| 0)), (false, Some(2)));
+        usage_put(&d, 1, 1000, Some(&ok(100.0)));
+        usage_put(&d, 1, 1300, Some(&no("401"))); // (at its limit already: at once)
+        assert_eq!(usage_get(&d, 1).unwrap()[1], "refused");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+    #[test]
     fn dry_before_a_reset() {
         let d = std::env::temp_dir().join(format!("kit-ct-pace-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
-        let p = |w7: f64, r7: i64| Probe { org: "o".into(), win: vec![("7d", w7, Some(r7))], status: "allowed".into(), reset: Some(r7) };
+        let p = |w7: f64, r7: i64| Probe { org: "o".into(), win: vec![("7d", w7, Some(r7))], status: "allowed".into(), reset: Some(r7), no: None };
         let (full, h) = (300_000, 3600);
         usage_put(&d, 1, 0, Some(&p(100.0, full)));
         let at = |t: i64, u: f64| {
@@ -1952,7 +2014,7 @@ mod t {
         let now = 1000 + 16 * h;
         assert_eq!(runs_dry(&d, &[1, 2], 2, now + 10 * h), Some((now + 10 * h, full))); // (not asked since: never a time gone by)
         // (slot 1 full for its 5 hours only: back with those, not with its week)
-        let five = |r5: i64| Probe { org: "o".into(), win: vec![("5h", 100.0, Some(r5)), ("7d", 50.0, Some(full))], status: "rejected".into(), reset: Some(r5) };
+        let five = |r5: i64| Probe { org: "o".into(), win: vec![("5h", 100.0, Some(r5)), ("7d", 50.0, Some(full))], status: "rejected".into(), reset: Some(r5), no: None };
         usage_put(&d, 1, 0, Some(&five(now + 2 * h)));
         assert_eq!((free_at(&d, 1, now), runs_dry(&d, &[1, 2], 2, now)), (Some(now + 2 * h), None));
         usage_put(&d, 1, 0, Some(&five(now + 6 * h)));
