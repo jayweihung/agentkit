@@ -560,10 +560,15 @@ fn pure_wait(t: &[u8], w: &[u8], id: &[u8]) -> bool {
     // (#507) accept() runs on 通過 only: for this question 「…答了：通過就收卡；要改就派 X」's 要改 half is the other answer's
     let mut s = String::from_utf8_lossy(t).into_owned();
     if ask {
-        // (#1235) 「驗收題掛出來後改等 ask:ID：通過就收卡」: it waits for ID now, so what its words say before is behind it
+        // (#1235) 「驗收題掛出來後改等 ask:ID：通過就收卡」: what hanging it took is behind it. Only that: 「驗收通過後合 main，改等 …」
+        // still has a thing to do
         let now = format!("改等 {}", String::from_utf8_lossy(w));
         if let Some(i) = s.find(&now) {
-            s.drain(..i + now.len());
+            let front = &s[..i];
+            let hung = front.rfind('掛').is_some_and(|k| !DO.iter().any(|x| front[k..].contains(x)));
+            if hung && !["通過", "過了", "答了"].iter().any(|x| front.contains(x)) {
+                s.drain(..i + now.len());
+            }
         }
         for x in ["；要改", "，要改", "；不通過", "，不通過"] {
             if let Some(i) = s.find(x) {
@@ -1065,6 +1070,9 @@ mod t {
             ("驗收 accept-599 有答（或 24h 預設通過）後收卡", "ask:accept-599", true), ("驗收通過後收卡並合 main", "ask:accept-599", false),
             ("驗收題掛出來後改等 ask:accept-599：通過就收卡，要改就照他說的改", "ask:accept-599", true),
             ("驗收題掛出來後改等 ask:accept-599：通過就收卡並合 main", "ask:accept-599", false),
+            // (t1h's review of 86ba2e9) what comes before is a thing to do after 通過, or after hanging it: moved
+            ("驗收通過後合 main，改等 ask:accept-599", "ask:accept-599", false), ("掛驗收，過了就部署，改等 ask:accept-599", "ask:accept-599", false),
+            ("驗收題掛出來後合 main，改等 ask:accept-599：通過就收卡", "ask:accept-599", false),
         ] {
             assert_eq!(pure_wait(t.as_bytes(), w.as_bytes(), b"accept-599"), done, "{t} {w}");
         }
