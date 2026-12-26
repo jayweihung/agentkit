@@ -383,6 +383,12 @@ fn run_unix(t: &mut Ctx) {
             && at(&l12, "w2") < at(&l12, "w1") && at(&l12, "w1") != usize::MAX && last12 == "w3" && st(t, "w1").contains("輸入框有字"),
         &[&l11, &last11, &l12, &last12, &st(t, "w1"), &st(t, "w3")],
     );
+    // (#1248) the same round again (after w3, so w2 is next), w1 stopped by its usage limit (.cut-w1, told just now: not told
+    // again here): w1 is looked at first
+    t.w(&conf.join("relaunch/.cut-w1"), format!("1\t{0}\t{0}\t1\n", now0 + 7400));
+    let (_, l12b) = patrol(t, 7400);
+    let _ = std::fs::remove_file(conf.join("relaunch/.cut-w1"));
+    t.check("relaunch: a tab its usage limit stopped goes before the ones that only wait their turn (#1248)", at(&l12b, "w1") < at(&l12b, "w2") && at(&l12b, "w2") != usize::MAX, &[&l12b]);
     // (#492 actions 144, 145) kit tab relaunch TAB --now: n1's subagent at work held it, asked for now it goes; n3 (not
     // listed yet: its row added) has words in its box: held all the same, its asking kept for the next round
     let _ = std::fs::remove_file(conf.join("relaunch").join(".last"));

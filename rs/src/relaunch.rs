@@ -1093,6 +1093,9 @@ fn patrol_one(sh: &Sh) {
     }
     // (#1186) a person waits for one with a wake: line (a chat): before the others
     rs.sort_by_key(|r| !matches!(crate::wake::line(sh, &r[0]), Ok(Some(_))));
+    // (#1248) and before those, one its usage limit stopped: 45 tabs moved to the next slot, two at a time, and the one that
+    // could do nothing until then was the 33rd
+    rs.sort_by_key(|r| cut_get(sh, &r[0]).is_none());
     let now = sh.now();
     let at = listed_at(sh, now);
     // (#589) a few at a time, one tab of a role at a time (12/18 02:28: all five reviewers closed at once): the runs going now
