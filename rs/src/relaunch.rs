@@ -1226,7 +1226,7 @@ fn rescue(sh: &Sh) {
         // (#1239) the tab's program is a newer one, running: it did come back. The try's own pid says nothing by then (Windows
         // gives a gone program's number to another: said as not closed, 5 hours on)
         let up = sh.tab_get(&a, b"pid");
-        if stuck && !up.is_empty() && !st.tpid.is_empty() && up != st.tpid && crate::pending::alive(&up) {
+        if stuck && !up.is_empty() && !st.tpid.is_empty() && up != st.tpid && crate::agents::tab_alive(&std::fs::read(sh.tab_dir(&a).join("tab.tsv")).unwrap_or_default()) {
             (st.res, st.rwhy) = (b"ok".to_vec(), B::new());
             save(sh, &a, &st);
             continue;
@@ -1454,6 +1454,7 @@ fn run(sh: &Sh, a: &[u8]) {
     };
     // (#589) hc send may say it failed when the program quit as it was typed (home/t1d 12/18: failed 02:28:07, gone 02:28:09):
     // what counts is whether it went, watched below; not sent and still there: failed
+    let had = sh.tab_get(a, b"pid"); // (#1245: the row's may be kit open's, the old Claude then no new one)
     let sent = exit_keys(sh, a);
     let mut t0 = Instant::now();
     let (mut entered, mut ended) = (false, false);
@@ -1463,7 +1464,7 @@ fn run(sh: &Sh, a: &[u8]) {
         // (#509) kit open waited: a new claude in the same tab is the conversation back. The one kit open notes (tab.tsv pid),
         // not hc's program in front: that is kit open itself, the same pid throughout (#801: t819 back in 2 s, said not back)
         let np = sh.tab_get(a, b"pid");
-        if waits && np != pid && !np.is_empty() && crate::pending::alive(&np) && g.as_ref().is_some_and(|x| x.live) {
+        if waits && np != pid && np != had && !np.is_empty() && crate::pending::alive(&np) && g.as_ref().is_some_and(|x| x.live) {
             return end(&mut st, "ok", "");
         }
         if !waits && g.as_ref().is_some_and(|g| shell(&g.fname)) {
@@ -1499,7 +1500,7 @@ fn run(sh: &Sh, a: &[u8]) {
             // (#601) at its limit with background work, Claude 2.1.352 takes /exit as one more message and keeps the full
             // login (12/18: eight /exit typed, still there): once, its process is ended, the same wait then for kit open
             if sent && lim && !ended && g.as_ref().is_some_and(|x| x.fpid == g0.fpid) {
-                end_proc(&pid); // (Claude's, not the one in front: a tab kit open runs in itself would close with it, #801)
+                end_proc(if waits && crate::pending::alive(&had) { &had } else { &pid }); // (Claude's, not the one in front: a tab kit open runs in itself would close with it, #801)
                 (ended, t0) = (true, Instant::now());
                 continue;
             }

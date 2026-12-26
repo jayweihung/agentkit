@@ -918,7 +918,9 @@ pub(crate) fn tell_after(json: bool, tell: bool, verb: &[u8], conf: &[u8], befor
             if !p.is_empty() && !crate::hooks::other_user(&p).is_empty() {
                 continue; // run as another account (sudo -i): its own kit
             }
-            fps.push((a.clone(), fp));
+            // (#1245) its own program as kit open noted it, not hc's in front: that one is kit open in a tab it runs in itself
+            let own = crate::relaunch::live_pid(&sh, &a).unwrap_or(fp);
+            fps.push((a.clone(), own));
             ags.push((a, tool, cwd));
         }
     }

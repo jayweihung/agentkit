@@ -489,4 +489,23 @@ esac
         rd("c.r") == "1\n" && rd("e.r").contains("self_update_signers 讀不出值") && rd("s.r/conf/machine.yaml") == quoted,
         &[&rd("e.r"), &rd("s.r/conf/machine.yaml")],
     );
+    // (#1245) a tab kit open runs in itself (the Agents panel's): hc's program in front is kit open, there all along: with
+    // that one's pid the restart took the old Claude for the new one, and /exit closed the whole tab
+    #[cfg(unix)]
+    {
+        c.w(&m, "sources:\n  - ".to_string() + &format!("{ps}/src/team\n"));
+        u.runk("-", &v(&["sync"])); // (what the steps before added, m2 too, out: adding it is news again)
+        rm_rf(sr);
+        let _ = std::fs::rename(t.join("s.r"), sr);
+        let _ = std::fs::remove_file(sr.join("conf/relaunch.tsv"));
+        let own = std::os::unix::process::parent_id();
+        c.w(&sr.join("conf/tabs/t1/tab.tsv"), format!("tool\tclaude\nwaits\t1\npid\t{own}\n"));
+        u.runk("HC=1", &v(&["add", "mcp", "m2"]));
+        let rl = rd("s.r/conf/relaunch.tsv");
+        c.check(
+            "kit add: a Claude in a tab kit open runs in itself is listed to restart by its own pid, not kit open's (#1245)",
+            rl.lines().any(|l| l == format!("t1\tclaude\tMCP\t{own}")),
+            &[&rl, &rd("o.r"), &rd("e.r")],
+        );
+    }
 }

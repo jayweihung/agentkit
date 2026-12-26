@@ -641,7 +641,7 @@ fn run_unix(t: &mut Ctx) {
     // (#801) a tab kit open runs in itself: /exit, and kit open (the same program in front all along) starts Claude again and
     // notes its pid: back, the try ok, nothing typed
     let (c, back) = (sp("exec sleep 120"), sp("exec sleep 120"));
-    let (p, np) = (c.id(), back.id());
+    let (p, np, fp) = (c.id(), back.id(), front.id());
     let tsv = |p: u32| format!("tool\tclaude\ndir\t/nonexistent/k1\nsession\t{}\nwaits\t1\npid\t{p}\n", sid("r1"));
     t.w(&conf.join("tabs/k1/tab.tsv"), tsv(p));
     t.w(hs.join("exit-tsv-k1"), tsv(np));
@@ -655,6 +655,26 @@ fn run_unix(t: &mut Ctx) {
         "relaunch: a tab kit open runs in itself (the program in front stays kit open): its new Claude noted in tab.tsv is it back, the try ok, nothing typed (#801); a rule's row, with relaunch.patrol=token: such a tab is kit's on a Mac too (the Kit mod waits for a shell)",
         exits(&l18k, "k1") == 1 && typed(&l18k, "k1") == 0 && st(t, "k1").split('\t').nth(5) == Some("ok"),
         &[&l18k, &st(t, "k1")],
+    );
+    // (#1245) the row with kit open's pid (kit add's, before): the old Claude, a while in quitting, is not the new one back
+    t.w(&conf.join("tabs/k2/tab.tsv"), tsv(p).replace("/k1", "/k2"));
+    t.w(&conf.join(format!("ctx/claude-{p}.json")), format!("{{\"session\": \"{}\", \"cwd\": \"/nonexistent/k2\"}}", sid("r1")));
+    t.w(hs.join("get-k2"), get("idle", fp, "kit-rs", "/x").replace("\"keep\"", "\"argv\": [\"kit\", \"open\"], \"keep\""));
+    t.w(hs.join("read-k2"), IDLE);
+    t.w(&conf.join("relaunch.tsv"), format!("k2\tclaude\t規則\t{fp}\n"));
+    let late = (conf.join("tabs/k2/tab.tsv"), tsv(np).replace("/k1", "/k2"), conf.join("tabs/k2/resume"));
+    let seen = std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_secs(6));
+        let kept = late.2.exists();
+        std::fs::write(&late.0, &late.1).unwrap();
+        kept
+    });
+    let (_, l18l) = patrol(t, 7755);
+    let kept = seen.join().unwrap();
+    t.check(
+        "relaunch: a tab kit open runs in itself, its row with kit open's pid: the old Claude still quitting is not taken for the new one, the resume note stays until that is there (#1245)",
+        kept && exits(&l18l, "k2") == 1 && st(t, "k2").split('\t').nth(5) == Some("ok"),
+        &[&kept.to_string(), &l18l, &st(t, "k2")],
     );
     // (#878) one that came back: its own run goes on to the next in the queue, no patrol between; one that did not (q3): no
     let two = |t: &mut Ctx, a: &str, b: &str, more: &mut Vec<Child>, at: i64, shell: &str| {
