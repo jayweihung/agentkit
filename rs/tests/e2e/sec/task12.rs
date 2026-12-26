@@ -349,6 +349,12 @@ pub fn run(t: &mut Ctx) {
     kt(t, "t6", &["task", "say", "8", "你那邊缺什麼", "--to", "t5"]);
     kt(t, "t1", &["task", "say", "8", "我先整理", "--to", "t1"]);
     o12 += &ask8(t, 63, "reply", "缺樂譜");
+    // asked by an approver (the list says so), by two written as one, by one hc can't reach: answered, to no one by name
+    for (i, by, w) in [(68, "mac/t9", "答資安的"), (69, "t6,mac/t9", "答兩格黏一起的"), (70, "t9/t7", "答叫不到的")] {
+        let f = mc.join("notes/tasks/8.tsv");
+        t.w(&f, format!("{}1800088600\thc\tteacher\tt5\t[#ops #8] 缺什麼\t{by}\n", t.read(&f)));
+        o12 += &ask8(t, i, "reply", w);
+    }
     let f8 = file_lines(&mc.join("notes/tasks/8.tsv")).join("\n");
     let c8 = kto(t, "t1", &["task", "show", "8", "--all"]).text().to_string();
     let j8 = kto(t, "t1", &["task", "show", "8", "--json"]).text().to_string();
@@ -567,6 +573,9 @@ pub fn run(t: &mut Ctx) {
     t.check("kit mcp-task reply: asked together with others (--to a,b) it may answer too; what it says to itself opens nothing (#1150)", ok, &[&o12, &c8]);
     let ans = f8.lines().find(|l| l.contains("缺樂譜")).unwrap_or_default().to_string();
     t.check("kit mcp-task reply: its one answer goes to the cell that asked, not to whoever spoke last (#1150)", open(63) && ans.ends_with("\tt6"), &[&o12, &ans]);
+    let to = |w: &str| f8.lines().find(|l| l.contains(w)).and_then(|l| l.split('\t').nth(5)).map(String::from);
+    let ok = [(68, "答資安的"), (69, "答兩格黏一起的"), (70, "答叫不到的")].iter().all(|&(i, w)| open(i) && to(w).is_none_or(|x| x.is_empty()) && f8.contains(w));
+    t.check("kit mcp-task reply: asked by an approver, two cells in one, or one hc can't reach: kept on the card, named to no one (#1150)", ok, &[&o12, &f8]);
     t.check("kit mcp-task reply: words asking a cell (請 X、給 X 審、等 X 回) open no action for it; the same from a cell with a shell do (#1127)", json(&j8, "acts.0.k").is_empty() && s8.rc == 0 && json(&j8b, "acts.0.agent") == "home/t9", &[&j8, &s8, &j8b]);
     let no = |i: u32, w: &str| r(&o4, i).contains(w) && r(&o4, i).ends_with("\"isError\": true}}");
     let ok = r(&o5, 40).contains("畫圖") && r(&o5, 40).ends_with("\"isError\": false}}")

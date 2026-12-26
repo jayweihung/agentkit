@@ -220,7 +220,8 @@ fn told_once(n: &str, me: &[B]) -> Result<Option<String>, String> {
     let hc = at(last, "kind") == Some(b"\"hc\"");
     let by = at(last, if hc { "extra" } else { "tab" }).and_then(unstr).unwrap_or_default();
     let role = if hc { String::new() } else { at(last, "agent").and_then(unstr).unwrap_or_default() };
-    Ok(Some(if by.is_empty() { by } else { take_back(&crate::sh::Sh::new(crate::Kit::from_env().conf), me, by, &role).unwrap_or_default() }))
+    // (a line kept by hand may name two in one, 「t6,far/t7」: no one address, no one named)
+    Ok(Some(if !addr_ok(&by) { String::new() } else { take_back(&crate::sh::Sh::new(crate::Kit::from_env().conf), me, by, &role).unwrap_or_default() }))
 }
 /// how long after a cell's message about a card the one it was sent to may answer there (seconds)
 const TOLD: i64 = 24 * 3600;
@@ -479,11 +480,16 @@ fn answer(line: &[u8], me: &[B]) -> Option<B> {
                                 Ok(true) => a.extend(["--answers", &k]),
                             }
                         }
+                        let base = a.clone();
                         if !asker.is_empty() {
                             a.extend(["--to", &asker]);
                         }
                         a.extend(["--", &t]);
-                        let (ok, o) = kit(&a); // -- : a text like "--page /etc/hostname" stays words (t1h)
+                        let (mut ok, mut o) = kit(&a); // -- : a text like "--page /etc/hostname" stays words (t1h)
+                        // (the one that asked is gone since: refused before a word is kept; the answer still goes on the card)
+                        if !ok && !asker.is_empty() && o.contains("叫不到 ") {
+                            (ok, o) = kit(&[base, vec!["--", &t]].concat());
+                        }
                         text(&o, !ok)
                     }
                 }
