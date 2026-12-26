@@ -215,19 +215,24 @@ fn env_dump(cmd: &[u8]) -> Option<B> {
     let n = crate::claude_token::ENV.as_bytes();
     // (t10v on 4cd0f5d) the variable named at all (declare -p / typeset -p / printenv NAME, $NAME), a name looked up through
     // another (bash ${!x}, zsh ${(P)x}): refused too
-    if let Some(x) = [n, b"${(P", b"agentkit/secret"].into_iter().find(|x| index_of(&c, x).is_some()) {
+    // (#492: not ${NAME:+set}, which tells that it is set and never its value)
+    if (0..c.len()).any(|i| c[i..].starts_with(n) && !(c[..i].ends_with(b"${") && c[i + n.len()..].starts_with(b":+"))) {
+        return Some(n.to_vec());
+    }
+    if let Some(x) = [&b"${(P"[..], b"agentkit/secret"].into_iter().find(|x| index_of(&c, x).is_some()) {
         return Some(x.to_vec());
     }
-    // (#829 action 702: not ${!list[@]}, an array's indexes and no value)
+    // (#829 action 702: not ${!list[@]}, an array's indexes and no value; #492: nor JavaScript's ${!x.y}, in no shell a name)
     let indexes = |r: &[u8]| {
         let k = run(r, |x| x == b'_' || x.is_ascii_alphanumeric());
-        k > 0 && (r[k..].starts_with(b"[@]}") || r[k..].starts_with(b"[*]}"))
+        k > 0 && [&b"[@]}"[..], b"[*]}", b"."].iter().any(|x| r[k..].starts_with(x))
     };
     if (0..c.len()).any(|i| c[i..].starts_with(b"${!") && !indexes(&c[i + 3..])) {
         return Some(b"${!".to_vec());
     }
-    // (#829: "environment" beside a /proc/ path is prose, not /proc/…/environ)
-    if index_of(&c, b"/proc/").is_some() && c.windows(7).enumerate().any(|(i, x)| x == b"environ" && !c[i + 7..].starts_with(b"ment")) {
+    // (#829: "environment" beside a /proc/ path is prose, not /proc/…/environ; #492: Python's os.environ["X"] is one variable)
+    let one = |i: usize| c[i + 7..].starts_with(b"ment") || c[..i].ends_with(b"os.") && (c[i + 7..].starts_with(b"[") || c[i + 7..].starts_with(b".get("));
+    if index_of(&c, b"/proc/").is_some() && c.windows(7).enumerate().any(|(i, x)| x == b"environ" && !one(i)) {
         return Some("environ 和 /proc/".into());
     }
     // (N: how deep still, one shell's text in another's)
@@ -1382,13 +1387,17 @@ mod t {
             "ps auxe", "ps -E", "cat /proc/1/environ", "echo $CLAUDE_CODE_OAUTH_TOKEN", "echo \"${CLAUDE_CODE_OAUTH_TOKEN:0:5}\"",
             "python3 -c 'import os; print(os.environ)' /proc/self", "cat ~/.config/agentkit/secret/claude-oauth-1", "bash -c 'env'", "(env)", "FOO=1 env",
             "declare -p CLAUDE_CODE_OAUTH_TOKEN", "typeset -p CLAUDE_CODE_OAUTH_TOKEN", "v=CLAUDE_CODE_OAUTH_TOKEN; echo ${!v}", "echo ${!CLAUDE*}", "echo ${(P)v}",
+            "echo ${CLAUDE_CODE_OAUTH_TOKEN:+$CLAUDE_CODE_OAUTH_TOKEN}", "echo ${CLAUDE_CODE_OAUTH_TOKEN:-x}", "x='CLAUDE_CODE_OAUTH_TOKEN:+'", "echo ${!v:+a.b}",
+            "python3 -c 'import os; print(os.environ[\"A\"], dict(os.environ))' /proc/1", "python3 -c 'print(open(\"/proc/1/environ\").read()[0])'",
             "echo ${!a[@]} ${!v}", "echo ${!a[0]}", "echo ${!a[@]:0}", "echo ${!v@}", "echo ${![@]}",
             "printenv CLAUDE_CODE_OAUTH_TOKEN", "python3 -c 'import os; print(os.environ[\"CLAUDE_CODE_OAUTH_TOKEN\"])'"] {
             assert!(env_dump(c.as_bytes()).is_some(), "{c}");
         }
         for c in ["env FOO=1 cargo test", "env -i PATH=/bin sh x", "set -euo pipefail", "export FOO=1", "declare -A m", "ps aux", "ps -ef", "echo env",
             "grep -n printenv x.rs", "git commit -m 'set'", "echo \"$HOME\"", "kit claude-token status", "cat <<EOF\nenv\nEOF",
-            "a=(x.md y.md); for i in \"${!a[@]}\"; do sed -n 1p \"${a[$i]}\"; done", "echo ${!a_1[*]}"] {
+            "a=(x.md y.md); for i in \"${!a[@]}\"; do sed -n 1p \"${a[$i]}\"; done", "echo ${!a_1[*]}",
+            "echo \"set: ${CLAUDE_CODE_OAUTH_TOKEN:+yes}\"", "node -e 'console.log(`${x.slot}${!x.has ? \"\" : 1}`)'",
+            "python3 -c 'import os; print(open(os.environ[\"SRC\"]), os.environ.get(\"A\"), \"/proc/cpuinfo\")'"] {
             assert!(env_dump(c.as_bytes()).is_none(), "{c}");
         }
     }

@@ -517,6 +517,22 @@ fn only_hooks<'a>(only: &[u8], seen: &[B], mcp: impl Iterator<Item = &'a [u8]>, 
     }
     cat(&[b",\"hooks\":{\"PreToolUse\":[", &o.join(&b','), b"]}"])
 }
+/// (#492) in the servers only_hooks holds, the tools with a listed tool's name that are not listed themselves: each call is denied
+/// already, so Claude does not see them either (one role called another server's wiki_search 34 times in a day)
+fn twins<'a>(only: &[u8], mcp: impl Iterator<Item = &'a [u8]>) -> Vec<B> {
+    let only: Vec<&[u8]> = only.split(|c| *c == b',').map(<[u8]>::trim_ascii).collect();
+    let mut o: Vec<B> = Vec::new();
+    for pre in mcp.map(|n| cat(&[b"mcp__", n, b"__"])).filter(|p| only.iter().any(|t| t.starts_with(p))) {
+        for name in only.iter().filter_map(|t| t.strip_prefix(b"mcp__")).filter_map(|r| r.windows(2).position(|x| x == b"__").map(|i| &r[i + 2..])) {
+            let t = cat(&[&pre, name]);
+            let listed = only.iter().any(|l| *l == t || l.strip_suffix(b"*").is_some_and(|p| t.starts_with(p)));
+            if !listed && !t.ends_with(b"*") && !o.contains(&t) {
+                o.push(t);
+            }
+        }
+    }
+    o
+}
 /// kit mcp-only-hook TOOL… : Claude's PreToolUse on stdin, for a server of only_hooks: denied unless the tool is listed (NAME or
 /// PREFIX*) or is the server's own login; a call it cannot read is denied too. --seen=TOOL (#643): that one also when an address in
 /// it did not come from this conversation's searches (seen.rs)
@@ -630,6 +646,11 @@ fn launch_args(tool: &str, out: &[u8], skdir: &[u8], l: &L, conf: &Path, lib: &P
             // (#570, t7bb) one argument: --disallowedTools takes several, so "--disallowedTools x" would eat kit run's prompt after it
             for d in l.deny.iter().filter(|d| !d.is_empty()) {
                 la.push(cat(&[b"--disallowedTools=", d]));
+            }
+            let tw = twins(&l.only, l.mcp.iter().map(|(n, _)| n.as_slice()));
+            // (not on Windows: an npm Claude runs in cmd.exe, a line of 8191 at most, and these took 5000 of one role: refused when called)
+            if !tw.is_empty() && !cfg!(windows) {
+                la.push(cat(&[b"--disallowedTools=", &tw.join(&b',')]));
             }
             // (#825, t10v) tools.allow, checked by allow_bad: named MCP tools auto mode does not judge
             for a in l.allow.iter().map(|a| a.trim_ascii()).filter(|a| !a.is_empty()) {
@@ -1991,6 +2012,15 @@ mod t {
 "#;
     fn b(v: &[&str]) -> Vec<B> {
         v.iter().map(|x| x.as_bytes().to_vec()).collect()
+    }
+    /// (#492) a tool of the same name in another held server; a server with none listed keeps all its tools, a prefix* covers its own
+    #[test]
+    fn same_names() {
+        let t = |only: &str, mcp: &[&str]| twins(only.as_bytes(), mcp.iter().map(|x| x.as_bytes())).iter().map(|x| String::from_utf8(x.clone()).unwrap()).collect::<Vec<_>>();
+        assert_eq!(t("mcp__a__list, mcp__a-read__search,mcp__a-read__page", &["a", "a-read"]), ["mcp__a__search", "mcp__a__page", "mcp__a-read__list"]);
+        assert_eq!(t("Read,mcp__a__list,mcp__b__*", &["a", "b", "c"]), Vec::<String>::new());
+        assert_eq!(t("mcp__a__list,mcp__a__page,mcp__b__page", &["a", "b"]), ["mcp__b__list"]);
+        assert_eq!(t("Read,Bash", &["a"]), Vec::<String>::new());
     }
     #[test]
     fn beyond() {
