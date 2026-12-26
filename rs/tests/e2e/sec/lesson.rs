@@ -1,5 +1,5 @@
 //! kit task new: done cards like the new one's title, and what they said to do next time (#492 action 314); a sign-off said
-//! on 3 cards or more is no lesson; a private card is told none
+//! on 3 cards or more is no lesson; a private card is told none. Also on the card, and when taken (#1257)
 use crate::ctx::{Ctx, Out};
 
 /// kit task ARGS as the owner, 2>&1
@@ -34,10 +34,11 @@ pub fn run(t: &mut Ctx) {
     tk(t, &["done", "8", "先清 /dev/shm 的暫存", "--proof", "測過#1", "--all"]);
     let lead = tk(t, &["new", "home-ci 編譯機磁碟又滿了"]);
     t.check(
-        "task new: a done card like it told with its lesson (once); a sign-off on 3 cards not; an unlike title and a private card told none",
+        "task new: at most 3 done cards like it told with their lesson; a sign-off on 3 cards is none; an unlike title and a private card told none",
         like.rc == 0
-            && like.text().matches("以前類似的卡").count() == 1
+            && like.text().matches("以前類似的卡").count() == 3
             && like.text().contains("以前類似的卡 #1（Mac 截圖右下角縮圖拖不進格子）下次怎麼改：先重開 screencaptureui 再試")
+            && like.text().contains("以前類似的卡 #4（截圖縮圖拖不進格子）沒寫下次怎麼改")
             && !like.text().contains("站長驗收通過")
             && other.rc == 0
             && !other.text().contains("以前類似的卡")
@@ -46,5 +47,23 @@ pub fn run(t: &mut Ctx) {
             && lead.rc == 0
             && lead.text().contains("以前類似的卡 #8（home-ci 編譯機磁碟滿了）下次怎麼改：先清 /dev/shm 的暫存"),
         &[&like, &other, &quiet, &lead],
+    );
+
+    // (#1257) the same thing said in other words, its name in 「」; opened with --json: on the card, and told to who takes it
+    tk(t, &["new", "左欄：新角色的格不該掉到「沒在頻道的格」（12/25 看到）"]);
+    tk(t, &["done", "10", "先看角色清單讀到沒", "--proof", "測過#1", "--all"]);
+    for x in ["改報表的欄位寬度", "夜間備份太慢", "手機鍵盤蓋住輸入框", "圖表顏色看不清楚", "匯出檔名有空白"] {
+        tk(t, &["new", x]);
+    }
+    let made = tk(t, &["new", "重開後有些格掉出原本的頻道，跑到「沒在頻道的格」", "--json"]);
+    let card = tk(t, &["show", "16"]);
+    t.env("KIT_TAB", "t7");
+    let take = tk(t, &["take", "16"]);
+    t.unenv("KIT_TAB");
+    let want = "以前類似的卡 #10（左欄：新角色的格不該掉到「沒在頻道的格」）下次怎麼改：先看角色清單讀到沒";
+    t.check(
+        "a card opened with --json: the done card like it (its name in 「」, few of the words) on the card, and told when taken",
+        made.rc == 0 && card.text().contains(&format!("改之前先看當時怎麼修、為什麼又發生：{want}")) && take.rc == 0 && take.text().contains(want),
+        &[&made, &card, &take],
     );
 }

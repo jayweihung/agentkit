@@ -109,7 +109,7 @@ pub fn run(t: &mut Ctx) {
     // a card opened by hand under a goal card's title: not taken for it (not closed by kit)
     gk(t, g0 + 17400, &["task", "new", "目標超標：合併到上線中位數（分） 手開的", "--channel", "ops"], true);
     gk(t, g0 + 17700, &["office", "patrol"], true);
-    let r5 = cut(&last_line(&gt.join("3.tsv")), &[2]);
+    let r5 = if t.read(&gt.join("3.tsv")).contains("\tdone\t") { "done" } else { "new" }.to_string();
     let n3 = std::fs::read_dir(&gt).map(|d| d.flatten().filter(|e| e.file_name().to_string_lossy().ends_with(".tsv")).count()).unwrap_or(0);
     t.cd(&x.w);
     t.env("AGENTKIT_CONFIG", &x.conf);

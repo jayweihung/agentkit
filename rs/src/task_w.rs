@@ -5977,6 +5977,11 @@ impl<'a> Run<'a> {
         } else if cm.is_none() {
             self.task_split()?;
         }
+        // (#1257) on the card too: who works on it is often not the cell that opened it, and the cards CI opens are --json
+        let like = if self.flag("priv") { Vec::new() } else { self.like_lessons(&tx) };
+        if !like.is_empty() {
+            self.notice(&bb!("改之前先看當時怎麼修、為什麼又發生：", like.join("；".as_bytes())), b"")?;
+        }
         if self.json {
             let k = crate::Kit::from_env();
             put(false, &k.task_show(&self.tn).unwrap_or_default());
@@ -5985,41 +5990,48 @@ impl<'a> Run<'a> {
             if !self.split.is_empty() {
                 self.say(self.split.clone());
             }
-            if !self.flag("priv") {
-                for l in self.like_lessons(&tx) {
-                    self.say(l);
-                }
+            for l in like {
+                self.say(bb!("  ", l));
             }
         }
         Ok(())
     }
     /// Done cards whose title is like TITLE, and what they said to do next time (#492 action 314: #720 was "it happened
-    /// before" and looked for from scratch): at most 2 lines. Alike: half of TITLE's words (CJK pairs, latin words; not in
-    /// brackets) in theirs, 3 at least. A sign-off said on 3 cards or more (站長驗收通過, 內部卡做完自動收) is no lesson.
+    /// before" and looked for from scratch): at most 3. Alike: 3 of TITLE's words (CJK pairs, latin words; not in round
+    /// brackets) in theirs, and 22% of their weight, a word on few cards weighing more (#1257: with half of the words, none
+    /// was found for a bug fixed four times). A sign-off said on 3 cards or more (站長驗收通過, 內部卡做完自動收) is no lesson.
     fn like_lessons(&self, tx: &[u8]) -> Vec<B> {
         let g = title_words(tx);
         if g.len() < 3 {
             return Vec::new();
         }
-        let cards: Vec<Card> = crate::Kit::from_env().task_files().iter().map(|(id, d)| Card::from_bytes(id, d)).collect();
+        let cards: Vec<Card> = crate::Kit::from_env().task_files().iter().map(|(id, d)| Card::from_bytes(id, d)).filter(|c| !c.private()).collect();
+        let words: Vec<_> = cards.iter().map(|c| title_words(c.title_done().0)).collect();
         let mut said: std::collections::HashMap<&[u8], usize> = std::collections::HashMap::new();
         for c in &cards {
             *said.entry(c.lesson()).or_default() += 1;
         }
-        let mut v: Vec<(usize, i64, B)> = Vec::new();
-        for c in &cards {
-            let (ti, _) = c.title_done();
-            let ls = c.lesson();
-            if c.private() || c.id == self.tn || String::from_utf8_lossy(ls).chars().count() < 6 || said[ls] >= 3 {
+        let weight: std::collections::HashMap<&String, f64> =
+            g.iter().map(|w| (w, 1.0 + ((cards.len() + 1) as f64 / (words.iter().filter(|x| x.contains(w)).count() as f64 + 0.5)).ln())).collect();
+        let all: f64 = weight.values().sum();
+        let mut v: Vec<(i64, i64, B)> = Vec::new();
+        for (c, ws) in cards.iter().zip(&words) {
+            let (ti, done) = c.title_done();
+            if !done || c.id == self.tn {
                 continue;
             }
-            let s = title_words(ti).intersection(&g).count();
-            if s >= 3 && s * 2 >= g.len() {
-                v.push((s, n10(&c.id), bb!("  以前類似的卡 #", c.id, "（", like_title(ti), "）下次怎麼改：", ls)));
+            let both: Vec<f64> = weight.iter().filter(|(w, _)| ws.contains(**w)).map(|(_, x)| *x).collect();
+            let s = (both.iter().sum::<f64>() / all * 1000.0).round() as i64;
+            if both.len() >= 3 && s >= 220 {
+                let ls = c.lesson();
+                let has = String::from_utf8_lossy(ls).chars().count() >= 6 && said[ls] < 3;
+                let l = if has { bb!("下次怎麼改：", ls) } else { "沒寫下次怎麼改".into() };
+                // (one that says what to do next time before a closer one that does not)
+                v.push((if has { s } else { s * 7 / 10 }, n10(&c.id), bb!("以前類似的卡 #", c.id, "（", like_title(ti), "）", l)));
             }
         }
-        v.sort_by(|a, b| b.0.cmp(&a.0).then(b.1.cmp(&a.1)));
-        v.into_iter().take(2).map(|x| x.2).collect()
+        v.sort_by_key(|x| std::cmp::Reverse((x.0, x.1)));
+        v.into_iter().take(3).map(|x| x.2).collect()
     }
     /// task_make TITLE CHANNEL : TN TF, a new card and its new line (the next number, taken with O_EXCL as set -C does, the next
     /// one when another took it)
@@ -6269,6 +6281,12 @@ impl<'a> Run<'a> {
             self.say(bb!("接下任務 #", tn, "（這格的 task 是 ", tn, "）"));
             if !self.split.is_empty() {
                 self.say(self.split.clone());
+            }
+            let c = self.card();
+            if !c.private() {
+                for l in self.like_lessons(c.title_done().0) {
+                    self.say(bb!("  ", l));
+                }
             }
         }
         Ok(())
@@ -7254,7 +7272,7 @@ fn like_title(ti: &[u8]) -> B {
     if c.len() < head.len() { bb!(c, "…") } else { c }
 }
 /// like_lessons' words of a title: each pair of CJK characters side by side, and each latin word (2 letters or more,
-/// lowercase); nothing in brackets (dates, quotes)
+/// lowercase); nothing in round brackets (dates, who said it); what is in 「」 counts, it is the name of the thing (#1257)
 fn title_words(t: &[u8]) -> std::collections::HashSet<String> {
     words_of(t, true)
 }
@@ -7264,8 +7282,8 @@ fn words_of(t: &[u8], skip: bool) -> std::collections::HashSet<String> {
     let (mut run, mut word, mut deep) = (Vec::<char>::new(), String::new(), 0u32);
     for c in String::from_utf8_lossy(t).chars().chain([' ']) {
         match c {
-            '（' | '(' | '「' | '『' => deep += 1,
-            '）' | ')' | '」' | '』' => deep = deep.saturating_sub(1),
+            '（' | '(' => deep += 1,
+            '）' | ')' => deep = deep.saturating_sub(1),
             _ => {}
         }
         let han = (deep == 0 || !skip) && ('\u{4e00}'..='\u{9fff}').contains(&c);
