@@ -316,6 +316,15 @@ pub(crate) fn open_trust(d: &[u8]) {
         let _ = trust(&p, &State::from_conf(&bp(&p.conf)), d, b"cell", true, b"");
     }
 }
+/// (#693 12/26) Claude's own "LSP plugin recommendation" menu off (its "Disable all LSP recommendations"): it stood unseen under
+/// words in a cell's box, Herdr held 40 messages for it over 2 hours; and plugins here come from kit only
+pub(crate) fn no_lsp_menu() {
+    let cj = Paths::from_env().claude_json;
+    let k = b"lspRecommendationDisabled";
+    if doc(&cj).is_some() && jget(&cj, k, b"\x1c") != b"true" {
+        let _ = edit(&cj, &cat(&[b"set\t", k, b"\ttrue\n"]), b"\x1c");
+    }
+}
 /// (#425) kit tab rm's: the trust open_trust gave DIR taken back (what was there before put back); while kit has MCP allowed
 /// there claude_trust keeps it, and puts that back when the MCP goes
 pub(crate) fn close_trust(d: &[u8]) {

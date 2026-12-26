@@ -576,6 +576,20 @@ fn unix(t: &mut Ctx) {
     let hl = t.read(&pd.join("held-far9-t2"));
     let _ = std::fs::remove_file(pd.join("held-far9-t2"));
     let _ = std::fs::remove_file(conf.join("notes/stuck/held-far9-t2"));
+    // (#693 blocked at a menu that is no permission: said to the channel, once; a permission: jay's question only)
+    t.w(&ls, r#"{"terminals":[{"address":"far9/t2","agent":"claude-code","state":"live","status":"blocked","turn":4453,"where":"主機 / 1"}]}"#);
+    t.w(&gj, r#"{"held": {"count": 40, "oldest_s": 8300}, "status": {"msg": "dialog open", "state": "blocked"}}"#);
+    let said = |t: &mut Ctx| okh(t, at, &fhc, &["task", "list", "--all"]).text().matches("far9/t2 停在畫面上的選單").count();
+    t.w(&scr, " Do you want to proceed?\n ❯ 1. Yes\n   2. No\n");
+    okh(t, at, &fhc, &["office", "patrol"]);
+    let mp = said(t);
+    t.w(&scr, "❯ claude --resume x\n  Claude has a suggestion for you.\n");
+    for _ in 0..2 {
+        okh(t, at, &fhc, &["office", "patrol"]);
+    }
+    let mm = said(t);
+    let _ = std::fs::remove_file(&scr);
+    t.check("office patrol: a Claude stopped at a menu (no permission) with messages held over an hour is said once (#693)", mp == 0 && mm == 1, &[&mp.to_string(), &mm.to_string()]);
     // (done at its prompt, held anyway: hc cannot type there (a root program): asked, no 2 hours to wait)
     t.w(&ls, r#"{"terminals":[{"address":"far9/t2","agent":"claude-code","state":"live","status":"done","turn":4453,"where":"主機 / 1"}]}"#);
     t.w(&gj, r#"{"held": {"count": 35, "oldest_s": 30000}, "status": {"state": "done"}}"#);

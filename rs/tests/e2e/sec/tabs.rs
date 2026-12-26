@@ -745,6 +745,11 @@ fn home_dir(t: &mut Ctx, tb: &Path, src: &Path, p: &str) {
         trusted(t, &a1) && !trusted(t, &h) && !trusted(t, &ag) && trusted(t, &tb.join("hm1")),
         &[&o1, &t.read(&cj)],
     );
+    t.check(
+        &format!("{p}kit open claude: Claude's LSP plugin menu is off in ~/.claude.json (#693)"),
+        t.read(&cj).contains("\"lspRecommendationDisabled\": true"),
+        &[&t.read(&cj)],
+    );
     // a folder of the user's own there before: kit opens in it, never trusts it
     let a6 = ag.join("hm6");
     let _ = std::fs::create_dir_all(&a6);

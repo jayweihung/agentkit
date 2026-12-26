@@ -1393,6 +1393,7 @@ fn open_tab(k: &crate::Kit, tool: &str, agent: &[u8], id: &[u8], rest: &[B]) -> 
         // (#601) the tab's folder kit made (--add-dir, the memory): a session taken on with --fork-session (another login)
         // stops at "Adding a new directory" for it (win-build 12/18) unless Claude trusts it
         crate::sync_dirs::open_trust(&t);
+        crate::sync_dirs::no_lsp_menu();
     }
     // (#1120) a prompt nobody is there to answer stops the cell: refused instead, the agent goes on and asks with kit pending.
     // office.conf claude.prompts=refuse only: in Manual mode (kit cannot see the account's default) it would refuse every command.

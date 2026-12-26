@@ -1647,6 +1647,10 @@ fn held_stuck(r: &mut Run, ls: &[u8]) -> i32 {
             shell_held(r, t, min);
             continue;
         }
+        if !t.is_empty() && fd(&f, 2) == b"live" && fd(&f, 3) == b"blocked" && matches!(fd(&f, 1), b"claude-code" | b"claude") {
+            keep.extend(menu_held(r, t, min));
+            continue;
+        }
         if t.is_empty() || fd(&f, 2) != b"live" || !working && !matches!(fd(&f, 3), b"done" | b"idle") {
             continue;
         }
@@ -1718,14 +1722,41 @@ fn held_stuck(r: &mut Run, ls: &[u8]) -> i32 {
         let _ = std::fs::write(&fp, bb!(n(r.sh.now()), "\nasked\n"));
     }
     // (gone: the messages went in, or the cell moved on)
-    let names: Vec<B> = std::fs::read_dir(&d).map(|it| it.flatten().map(|e| e.file_name().into_encoded_bytes()).filter(|x| x.starts_with(b"held-")).collect()).unwrap_or_default();
+    let names: Vec<B> = std::fs::read_dir(&d).map(|it| it.flatten().map(|e| e.file_name().into_encoded_bytes()).filter(|x| x.starts_with(b"held-") || x.starts_with(b"menu-")).collect()).unwrap_or_default();
     for id in names {
         if !keep.contains(&id) {
             let _ = std::fs::remove_file(d.join(s(&id)));
+            if id.starts_with(b"menu-") {
+                continue; // (said on the channel, no question of jay's)
+            }
             r.kit_sub(&[b"pending", b"done", &id], &[("QUIET", b"1")], false, true);
         }
     }
     0
+}
+
+/// (#693 12/26: 40 messages held over 2 hours by Claude's plugin menu, unseen under words in the box; jay asked to allow what was
+/// no permission) tab T blocked, its messages held over MIN minutes, no permission or trust question on its screen (jay's, asked
+/// already): said once to the channel, an agent can look. -> its mark while it is so
+fn menu_held(r: &mut Run, t: &[u8], min: i64) -> Option<B> {
+    let lv = crate::sh::leaves(&r.sh.hc(&[b"get", t, b"--json"]).1);
+    let old = lv.iter().find(|(p, _)| p.join(&b'\t') == b"held\toldest_s").map(|(_, v)| crate::office::unq(v)).unwrap_or_default();
+    if !digits(&old) || n10(&old) < min * 60 || crate::relaunch::menu_up(r.sh, t) || crate::relaunch::asks_leave(r.sh, t) {
+        return None;
+    }
+    let m = r.sh.this_machine();
+    let a = if m.is_empty() || t.contains(&b'/') { t.to_vec() } else { bb!(m, "/", t) };
+    let id = bb!("menu-", a.iter().map(|&c| if c.is_ascii_alphanumeric() || b"._-".contains(&c) { c } else { b'-' }).collect::<B>());
+    let mk = r.sh.conf.join("notes/stuck").join(s(&id));
+    if !mk.is_file() {
+        let since = crate::sh::date_at(r.sh.now() - n10(&old), "+%H:%M").map(|v| v.into_bytes()).unwrap_or_default();
+        let w = bb!(a, " 停在畫面上的選單（不是權限詢問），別格的訊息從 ", since, " 起送不進去。用 hc read ", a, " 看停在哪；輸入框有字的話，選單可能被那些字蓋住");
+        if r.kit_sub(&[b"office", b"say", &w, b"--tab", &a], &[("QUIET", b"1")], false, true) != 0 {
+            return None;
+        }
+        let _ = std::fs::write(&mk, bb!(n(r.sh.now()), "\n"));
+    }
+    Some(id)
 }
 
 /// (#492 12/20: home/t2's agent went on in another tab, 11 messages for it sat a day in front of a bash, nobody knew) tab T is a

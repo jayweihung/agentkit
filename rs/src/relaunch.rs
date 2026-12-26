@@ -819,6 +819,11 @@ fn asks(r: &[String]) -> bool {
 pub(crate) fn asks_now(sh: &Sh, a: &[u8]) -> bool {
     asks(&lines(&screen(sh, a)))
 }
+/// (#693) tab A's screen ends at a question only jay answers (a permission, trusting a folder)
+pub(crate) fn asks_leave(sh: &Sh, a: &[u8]) -> bool {
+    let r = lines(&screen(sh, a));
+    r[r.len().saturating_sub(20)..].iter().any(|l| ["Do you want to", "Do you trust", "trust this folder"].iter().any(|w| l.contains(w)))
+}
 /// what hc says tab A's program is at (working, blocked…); None: no such terminal, or ended
 pub(crate) fn state_of(sh: &Sh, a: &[u8]) -> Option<B> {
     get(sh, a).filter(|g| g.live).map(|g| g.status)
