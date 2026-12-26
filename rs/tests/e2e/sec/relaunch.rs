@@ -55,10 +55,12 @@ fn run_unix(t: &mut Ctx) {
     t.w(&conf.join("machine.yaml"), "name: hm\n");
     t.w(&conf.join("office.conf"), "machine=hm\nrelaunch.patrol=on\n");
     t.w(fb.join("hc"), HC);
+    // (no network: the made-up tokens below must not be asked of the real Anthropic, whose 401 marks both accounts refused)
+    t.w(fb.join("curl"), "#!/bin/sh\necho 'curl: (7) Failed to connect' >&2\nexit 7\n");
     #[cfg(unix)]
-    {
+    for f in ["hc", "curl"] {
         use std::os::unix::fs::PermissionsExt;
-        let _ = std::fs::set_permissions(fb.join("hc"), std::fs::Permissions::from_mode(0o755));
+        let _ = std::fs::set_permissions(fb.join(f), std::fs::Permissions::from_mode(0o755));
     }
     std::fs::create_dir_all(&hs).unwrap();
     t.w(&log, "");

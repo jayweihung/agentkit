@@ -645,12 +645,17 @@ fn email_of(org: &str) -> Option<String> {
 /// the request: one token of Haiku asked
 fn probe(t: &[u8]) -> Result<Probe, String> {
     let body = r#"{"model":"claude-haiku-4-5","max_tokens":1,"system":"You are Claude Code, Anthropic's official CLI for Claude.","messages":[{"role":"user","content":"hi"}]}"#;
-    let out = curl(t, &cat(&[b"url = \"https://api.anthropic.com/v1/messages\"\nheader = \"content-type: application/json\"\ndata = \"", body.replace('"', "\\\"").as_bytes(), b"\"\n"]))?;
-    let (head, rest) = out.split_once("\r\n\r\n").or_else(|| out.split_once("\n\n")).unwrap_or((&out, ""));
+    said(&curl(t, &cat(&[b"url = \"https://api.anthropic.com/v1/messages\"\nheader = \"content-type: application/json\"\ndata = \"", body.replace('"', "\\\"").as_bytes(), b"\"\n"]))?)
+}
+/// what Anthropic's answer OUT (its headers and body) says of the token's account
+fn said(out: &str) -> Result<Probe, String> {
+    let (head, rest) = out.split_once("\r\n\r\n").or_else(|| out.split_once("\n\n")).unwrap_or((out, ""));
     let h = |k: &str| head.lines().find_map(|l| { let (n, v) = l.split_once(':')?; n.trim().eq_ignore_ascii_case(k).then(|| v.trim().to_string()) });
     let code = head.lines().next().unwrap_or("").split(' ').nth(1).unwrap_or("").to_string();
     let org = h("anthropic-organization-id").unwrap_or_default();
-    if org.is_empty() {
+    // (a token that is no good, revoked: 401 with no organization named)
+    let no = refused(&code, rest);
+    if org.is_empty() && no.is_none() {
         let why: String = rest.chars().filter(|c| !c.is_control()).take(160).collect();
         return Err(format!("HTTP {code}，回應沒有帳號資訊：{why}"));
     }
@@ -660,7 +665,10 @@ fn probe(t: &[u8]) -> Result<Probe, String> {
         Some((k, u, h(&format!("anthropic-ratelimit-unified-{k}-reset")).and_then(|v| v.parse::<i64>().ok())))
     }).collect();
     let reset = h("anthropic-ratelimit-unified-reset").and_then(|v| v.parse::<i64>().ok());
-    let no = refused(&code, rest);
+    // (429 of another kind, 5xx: no use in it, so it says nothing of the account)
+    if no.is_none() && code != "200" && h("anthropic-ratelimit-unified-status").is_none() {
+        return Err(format!("HTTP {code}，回應沒有用量"));
+    }
     Ok(Probe { org, win, status: h("anthropic-ratelimit-unified-status").unwrap_or_default(), reset, no })
 }
 /// an answer CODE BODY that says no to the account itself: 401, 402, 403 (429 is a limit, 5xx Anthropic's own trouble): its words
@@ -756,7 +764,7 @@ fn put_private(conf: &Path, name: &str, text: &str) {
 /// (#601) slot N's use as last asked, claude-token/usage-N: "<at>\t<status>\t<reset>\t<5h %>\t<5h reset>\t<7d %>\t<7d reset>"
 /// ("-": none; a request that failed: the last answer kept, its time now, so it is tried again after USAGE_EVERY and one
 /// failure moves no tab (review 9268e3a)). An account refused as a whole: "refusing" with the last answer's use, "refused" when it
-/// is so again (one 403 moves no tab either) or it was at its limit already
+/// is so again a minute or more later (one 403 moves no tab either) or it was at its limit already
 fn usage_put(conf: &Path, n: u32, now: i64, p: Option<&Probe>) {
     if p.is_none() {
         if let Some(mut f) = usage_get(conf, n) {
@@ -766,6 +774,9 @@ fn usage_put(conf: &Path, n: u32, now: i64, p: Option<&Probe>) {
     }
     if p.is_some_and(|p| p.no.is_some()) {
         let mut f = usage_get(conf, n).unwrap_or_else(|| vec!["-".into(); 7]);
+        if f[1] == "refusing" && f[0].parse::<i64>().is_ok_and(|at| now - at < 60) {
+            return; // (kit claude-token check right after the patrol's: the same trouble seen twice)
+        }
         f[1] = if f[1] == "refusing" || spent(conf, n, now) { "refused" } else { "refusing" }.into();
         f[0] = now.to_string();
         return put_private(conf, &format!("usage-{n}"), &(f.join("\t") + "\n"));
@@ -958,7 +969,9 @@ fn check(sh: &Sh) -> i32 {
                 }).collect();
                 let full = p.no.as_ref().map_or(if p.status == "rejected" { "　已滿".to_string() } else { String::new() }, |m| format!("不能用：{m}"));
                 say(&format!("第 {n} 份（{who}sha256 前 8 碼 {}）：帳號 org {}　{}{full}", sha8(&t), p.org.chars().take(8).collect::<String>(), w.join("　")));
-                orgs.push((n, p.org));
+                if !p.org.is_empty() {
+                    orgs.push((n, p.org));
+                }
             }
         }
     }
@@ -1972,11 +1985,17 @@ mod t {
         let body = r#"{"type":"error","error":{"type":"permission_error","message":"OAuth authentication is currently not allowed for this organization."}}"#;
         assert_eq!(refused("403", body).as_deref(), Some("HTTP 403 OAuth authentication is currently not allowed for this organization."));
         assert_eq!(["200", "429", "500", "529"].map(|c| refused(c, body)), [None, None, None, None]);
+        // (what it really says: a dead subscription names the organization, a bad token does not; neither has use in it)
+        let ans = |code: &str, h: &str| said(&format!("HTTP/2 {code} \r\ncontent-type: application/json\r\n{h}\r\n{body}"));
+        assert!(ans("403", "anthropic-organization-id: o\r\n").unwrap().no.is_some() && ans("401", "").unwrap().no.is_some());
+        assert!(["429", "500", "529"].iter().all(|c| ans(c, "anthropic-organization-id: o\r\n").is_err()) && ans("200", "").is_err());
+        assert!(ans("429", "anthropic-organization-id: o\r\nanthropic-ratelimit-unified-status: rejected\r\n").is_ok_and(|p| p.status == "rejected" && p.no.is_none()));
         let no = |c: &str| Probe { org: "o".into(), win: vec![], status: String::new(), reset: None, no: refused(c, body) };
         let ok = |w7: f64| Probe { org: "o".into(), win: vec![("7d", w7, Some(900_000))], status: "allowed".into(), reset: Some(900_000), no: None };
         usage_put(&d, 1, 100, Some(&ok(87.0)));
         usage_put(&d, 2, 100, Some(&no("403")));
-        assert!(!spent(&d, 2, 100)); // (once: not yet)
+        usage_put(&d, 2, 130, Some(&no("403"))); // (asked again at once: still once)
+        assert!(!spent(&d, 2, 130));
         usage_put(&d, 2, 400, None); // (no answer between: still once)
         assert!(!spent(&d, 2, 400));
         usage_put(&d, 2, 700, Some(&no("403")));
