@@ -189,7 +189,8 @@ fn waits_me(n: &str, k: &str, me: &[B]) -> Result<bool, String> {
     let at = |i: usize| lv.get(&format!("acts\t{i}\tk")).map(Vec::as_slice);
     Ok((1..=lv.len()).take_while(|&i| at(i).is_some()).any(|i| at(i) == Some(k.as_bytes()) && waits(&lv, i, &is_me)))
 }
-/// (#1127) another cell wrote this one about card N less than TOLD ago (「[#ch #N] …」, kept there as hc: ME, extra who sent it)
+/// (#1127) another cell wrote this one about card N less than TOLD ago (「[#ch #N] …」, kept there as hc: ME, extra who sent it; or said
+/// there to it: kit task say N --to ME, extra ME)
 /// and it has not answered since: one reply there (12 cells asked by hc what they need on 12/24, every answer refused). Not a
 /// line with MARK: what a cell like this one sends is kept the same way, as its own, and would open the card by itself
 fn told_once(n: &str, me: &[B]) -> Result<bool, String> {
@@ -201,7 +202,12 @@ fn told_once(n: &str, me: &[B]) -> Result<bool, String> {
         _ => at(i, "agent").is_some_and(&is_me),
     };
     let all = || (1..=lv.len()).take_while(|&i| at(i, "kind").is_some());
-    let Some(last) = all().filter(|&i| at(i, "kind") == Some(b"\"hc\"") && of_me(i) && !at(i, "text").and_then(unstr).is_some_and(|t| t.contains(MARK))).last() else { return Ok(false) };
+    let to_me = |i: usize| match at(i, "kind") {
+        Some(b"\"hc\"") => of_me(i),
+        Some(b"\"reply\"") => !of_me(i) && at(i, "extra").is_some_and(&is_me),
+        _ => false,
+    };
+    let Some(last) = all().filter(|&i| to_me(i) && !at(i, "text").and_then(unstr).is_some_and(|t| t.contains(MARK))).last() else { return Ok(false) };
     let now = (crate::Kit::from_env().now * 1000.0) as i64;
     let when = at(last, "at").and_then(|x| std::str::from_utf8(x).ok()?.trim_matches('"').parse::<i64>().ok());
     Ok(when.is_some_and(|t| (-SKEW..=TOLD * 1000).contains(&(now - t))) && !all().any(|i| i > last && at(i, "kind") == Some(b"\"reply\"") && of_me(i)))
