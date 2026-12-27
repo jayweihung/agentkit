@@ -124,25 +124,31 @@ pub fn run(t: &mut Ctx) {
 
     // ---------- --wait time: people's times (t1cy, t6f); shown as 12/10 15:30, not Unix seconds ----------
     t.kit(&["task", "new", "時間"]);
-    let y = t.run("date", &["+%Y"]).text().to_string();
     let n0 = now_s();
+    // (the day after tomorrow: a day already gone is refused)
+    let two = (n0 + 2 * 86400).to_string();
+    let mut day = t.run("date", &["-d", &format!("@{two}"), "+%Y %m %d"]);
+    if day.rc != 0 {
+        day = t.run("date", &["-r", &two, "+%Y %m %d"]);
+    }
+    let [y, mo, da] = [0, 1, 2].map(|i| day.text().split_whitespace().nth(i).unwrap_or("").to_string());
     let mut refused = String::new();
-    for wt in [format!("time:{y}-12-31 15:30"), "time:12/31 9:05".into(), "time:明天 09:00".into(), "time:今天 23:59".into()] {
+    for wt in [format!("time:{y}-{mo}-{da} 15:30"), format!("time:{mo}/{da} 9:05"), "time:明天 09:00".into(), "time:今天 23:59".into()] {
         if t.kit(&["task", "act", "2", &format!("等 {wt}"), "--wait", &wt]).rc != 0 {
             refused += &format!("refused {wt}\n");
         }
     }
     // (#693) a day alone: 09:00 that day
-    let od = t.kit(&["task", "act", "2", "x", "--wait", &format!("time:{y}-12-31")]);
+    let od = t.kit(&["task", "act", "2", "x", "--wait", &format!("time:{y}-{mo}-{da}")]);
     let o1 = t.kit(&["task", "act", "2", "x", "--wait", &format!("time:{y}-02-30 10:00")]);
     let o2 = t.kit(&["task", "act", "2", "x", "--wait", "time:13/1 10:00"]);
     let o3 = t.kit(&["task", "act", "2", "x", "--wait", "time:後天 10:00"]);
     let c2 = t.read(&td.join("2.tsv"));
     let ks: Vec<i64> = c2.lines().filter(|l| l.contains("\twait\t")).map(|l| f(l, 5).strip_prefix("time:").unwrap_or(f(l, 5)).parse().unwrap_or(0)).collect();
     // (the local time's seconds: GNU date -d, else BSD date -j)
-    let mut e1 = t.run("date", &["-d", &format!("{y}-12-31 15:30"), "+%s"]);
+    let mut e1 = t.run("date", &["-d", &format!("{y}-{mo}-{da} 15:30"), "+%s"]);
     if e1.rc != 0 {
-        e1 = t.run("date", &["-j", "-f", "%Y-%m-%d %H:%M:%S", &format!("{y}-12-31 15:30:00"), "+%s"]);
+        e1 = t.run("date", &["-j", "-f", "%Y-%m-%d %H:%M:%S", &format!("{y}-{mo}-{da} 15:30:00"), "+%s"]);
     }
     let e1: i64 = e1.text().trim().parse().unwrap_or(0);
     t.check(
@@ -163,14 +169,24 @@ pub fn run(t: &mut Ctx) {
         &[&refused, &c2, &o1],
     );
     let o1 = t.kit(&["task", "show", "2"]);
-    let o2 = t.kit(&["task", "act", "2", "再等", "--wait", "time:12/31 08:00"]);
+    let o2 = t.kit(&["task", "act", "2", "再等", "--wait", &format!("time:{mo}/{da} 08:00")]);
+    // (#1150) a time gone by: refused, nothing kept (41 of one card's 938 woke their cell at once); 1 minute ago: still taken
+    let before = t.read(&td.join("2.tsv"));
+    let gone: Vec<_> = ["time:2020-01-01 10:00", "time:2020-01-01T10:00", "time:2020-01-01"].iter().map(|w| t.kit(&["task", "act", "2", "過去的", "--wait", w])).collect();
+    let kept = t.read(&td.join("2.tsv")) == before;
+    let secs_ago = t.kit(&["task", "act", "2", "剛過", "--wait", &format!("time:{}", now_s() - 600)]);
+    t.check(
+        "task act --wait time: a day and time already gone is refused, saying what time it is now, nothing kept; Unix seconds as before (#1150)",
+        kept && gone.iter().all(|o| o.rc != 0 && o.has(" 已經過了，現在是 ") && o.has("time:+30m")) && secs_ago.rc == 0,
+        &[&gone[0], &gone[2], &secs_ago],
+    );
     let secs = o1.text().match_indices("time:").any(|(i, _)| o1.text()[i + 5..].bytes().take(9).filter(u8::is_ascii_digit).count() == 9);
     t.check(
         "task show and act: the time waited for as 12/31 15:30 (no Unix seconds)",
-        o1.lines().any(|l| l.starts_with("行動 #1：") && l.ends_with("等 time:12/31 15:30）"))
-            && o1.lines().any(|l| l.starts_with("行動 #2：") && l.ends_with("等 time:12/31 09:05）"))
+        o1.lines().any(|l| l.starts_with("行動 #1：") && l.ends_with(&format!("等 time:{mo}/{da} 15:30）")))
+            && o1.lines().any(|l| l.starts_with("行動 #2：") && l.ends_with(&format!("等 time:{mo}/{da} 09:05）")))
             && !secs
-            && o2.text() == "任務 #2 記下行動 #6：再等（等 time:12/31 08:00，到了就叫醒）",
+            && o2.text() == format!("任務 #2 記下行動 #6：再等（等 time:{mo}/{da} 08:00，到了就叫醒）"),
         &[&o1, &o2],
     );
     // (#492) a bare HH:MM 15 hours away (12/19: a GitHub log's UTC 20:19 read as Taipei's, an urgent card waiting 15 hours): said;

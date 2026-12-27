@@ -7031,6 +7031,9 @@ impl<'a> Run<'a> {
                     if d.is_none() && k - s0 > 12 * 3600 {
                         self.wfar = (k - s0) / 3600;
                     }
+                    if d.is_some() {
+                        self.still_to_come(k)?;
+                    }
                     self.wkey = n(k);
                 } else if let (None, Some((y, mo, da, h, mi))) = (d, Self::ymd(x)) {
                     let y = if y < 0 {
@@ -7046,6 +7049,7 @@ impl<'a> Run<'a> {
                     if w.is_empty() || back.as_deref() != Some(xs.as_str()) {
                         return bad();
                     }
+                    self.still_to_come(n10(w.as_bytes()))?;
                     self.wkey = w.into_bytes();
                 } else {
                     return bad();
@@ -7054,6 +7058,15 @@ impl<'a> Run<'a> {
             _ => return die("usage", bb!("等的種類只能是 ci、scratch、pr、deploy、review、ask、on、act、time：", kind)),
         }
         Ok(())
+    }
+    /// (#1150) a day and time someone wrote (AT), over a minute gone: it was taken for tonight's and its cell woken at once, for
+    /// nothing (41 of one card's 938). Seconds and what programs give are not asked
+    fn still_to_come(&self, at: i64) -> R<()> {
+        if at + 60 > self.sh.now() {
+            return Ok(());
+        }
+        let now = n(self.sh.now());
+        die("usage", bb!(self.wait_show(&bb!("time:", n(at))).strip_prefix(b"time:").unwrap_or_default(), " 已經過了，現在是 ", self.wait_show(&bb!("time:", now)).strip_prefix(b"time:").unwrap_or_default(), "：要等的是明天就寫明天的日期，或從現在算起 time:+30m、time:+3h"))
     }
     /// re3 YYYY[-/]M[-/]D[ T]+H:MM, re4 M/D +H:MM (year -1: none given, near_year); a day alone: DAY_AT
     fn ymd(x: &[u8]) -> Option<(i64, i64, i64, i64, i64)> {

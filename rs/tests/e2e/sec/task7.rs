@@ -185,7 +185,7 @@ pub fn run(t: &mut Ctx) {
     let rv = format!("review:{}", "5eed".repeat(10));
     let act = format!("act:{a}#1");
     let mut got = String::new();
-    for k in [act.as_str(), &rv, "scratch:1234567", "pr:41", "deploy:31", "on:some-key", "on:subagent-abc123", "time:1/2 03:04", "ask:gone-q"] {
+    for k in [act.as_str(), &rv, "scratch:1234567", "pr:41", "deploy:31", "on:some-key", "on:subagent-abc123", "time:2099-01-02 03:04", "ask:gone-q"] {
         tk(t, &["act", &w, "1", "--wait", k]);
         got += show(t, &w).at("stuck").s().split('（').next().unwrap_or("");
         got += "\n";

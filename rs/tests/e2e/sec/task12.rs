@@ -261,6 +261,17 @@ pub fn run(t: &mut Ctx) {
     let kept: String = oc.lines().filter(|l| !l.starts_with("approvers=")).map(|l| format!("{l}\n")).collect();
     t.w(&mc.join("office.conf"), format!("{kept}approvers={}\n", mc.join("roles-gone").display()));
     let o3 = t.kit_in(&call(32, "send", "{\"task\": 2, \"to\": \"home/t3m\", \"text\": \"名單不見\"}"), &["mcp-task"]).text().to_string();
+    // (#1150) a role's name: its cell's address; a name no cell has: said, nothing sent or kept; an approver's cell by the name
+    // it runs under: refused as by its address (box/t8 is on the list)
+    t.w(&mc.join("office.conf"), format!("{kept}approvers={}\n", mc.join("roles").display()));
+    t.w(&mc.join("tabs/t6/tab.tsv"), "agent\tlibrarian\n");
+    t.w(&mc.join("tabs/t8/tab.tsv"), "agent\tcritic\n");
+    t.w(&mc.join("roles"), "box/t8 reviewer herdr\nmac/t9 security herdr\nt8 reviewer herdr\n");
+    let by_name = t.kit_in(&[call(70, "send", "{\"task\": 2, \"to\": \"librarian\", \"text\": \"寫名字\"}"), call(71, "send", "{\"task\": 2, \"to\": \"nobody\", \"text\": \"沒這格\"}"), call(72, "send", "{\"task\": 2, \"to\": \"critic\", \"text\": \"換名字給審查\"}")].concat(), &["mcp-task"]).text().to_string();
+    for x in ["t6", "t8"] {
+        std::fs::remove_dir_all(mc.join("tabs").join(x)).unwrap();
+    }
+    t.w(&mc.join("roles"), "box/t8 reviewer herdr\nmac/t9 security herdr\n");
     t.w(&mc.join("office.conf"), oc);
     // (#492 action 422) wait: what its own action waits for, so a cell with no shell does not look idle with work left
     t.unenv("KIT_TAB");
@@ -628,6 +639,11 @@ pub fn run(t: &mut Ctx) {
         && c2.contains("請看 第二行")
         && r(&o3, 32).contains("讀不到審查名單") && r(&o3, 32).ends_with("\"isError\": true}}") && !lg.contains("名單不見");
     t.check("kit mcp-task send: hc send to an address only, on a card that asked it, the card and the mark first, one line, kept on the card; not to root's nor an approver's address, nothing while the approvers' list named can't be read, at most 2000 bytes, 2 to one cell in 10 minutes (#641, t10v)", ok, &[&o2, &lg, &c2]);
+
+    let ok = r(&by_name, 70).ends_with("\"isError\": false}}") && lg.lines().any(|l| l.starts_with("send t6 [#2] ") && l.ends_with("寫名字"))
+        && r(&by_name, 71).contains("找不到 nobody 的格") && r(&by_name, 71).ends_with("\"isError\": true}}") && !lg.contains("沒這格")
+        && r(&by_name, 72).contains("不能傳給 root") && !lg.contains("換名字給審查");
+    t.check("kit mcp-task send: a role's name goes to its cell; a name no cell has is said, nothing sent; an approver's cell is refused by that name too (#1150)", ok, &[&by_name, &lg]);
 
     // (#1146) kit updated while a cell's mcp-task runs: the tools and what they do are the new kit's from the next call on, said
     // once that they changed (8 cells were refused for hours after the fix was out)
