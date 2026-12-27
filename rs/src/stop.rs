@@ -752,14 +752,16 @@ fn phrases(l: &str, cut: impl Fn(&str) -> Option<usize>) -> String {
 }
 
 /// no_told, under a last line saying nothing waits on him: 請你 only for what he alone does (#693: 「請你圈出句中的動作」 is a
-/// teacher's word to a pupil, told again), 在等你 only where a phrase starts (「已經有 5 本在等你處理」 tells of others')
+/// teacher's word to a pupil, told again), 在等你 only where a phrase starts or for that too (「已經有 5 本在等你處理」 tells of
+/// others', 「有一題在等你按指紋」 asks)
 fn no_told_done(l: &str) -> String {
-    const HIS: &[&str] = &["按", "簽", "同意", "決定", "輸入", "登入", "點", "打開", "自己"];
-    let ask = |p: &str| p.find("請你").filter(|&i| !HIS.iter().any(|w| p[i..].contains(w)));
+    const HIS: &[&str] = &["按", "簽", "同意", "決定", "輸入", "登入", "點", "打開", "自己", "選", "回", "確認"];
+    let his = |p: &str| HIS.iter().any(|w| p.contains(w));
+    let ask = |p: &str| p.find("請你").filter(|&i| !his(&p[i..]));
     let wait = |p: &str| {
         p.find("在等你").filter(|&i| {
             let b = ["另外", "目前", "現在", "還有", "還", "也", "都", "我"].iter().fold(p[..i].to_string(), |b, w| b.replace(w, ""));
-            b.chars().any(char::is_alphabetic)
+            b.chars().any(char::is_alphabetic) && !his(&p[i..])
         })
     };
     phrases(&no_told(l), |p| ask(p).into_iter().chain(wait(p)).min())
@@ -1128,7 +1130,13 @@ mod t {
         ] {
             assert_eq!(said_kind(x.as_bytes(), &ids), None, "{x}");
         }
-        for x in ["目前還在等你：說可以。\n沒有在等你做別的。", "請你打開那頁看一次。\n沒有在等你。"] {
+        for x in [
+            "目前還在等你：說可以。\n沒有在等你做別的。",
+            "請你打開那頁看一次。\n沒有在等你。",
+            "有一題在等你按指紋。\n沒有在等你做別的。",
+            "兩件事在等你按，在「等你」那頁。\n其他沒有在等你。",
+            "請你選 A 或 B。\n沒有在等你。",
+        ] {
             assert_eq!(said_kind(x.as_bytes(), &ids), Some(false), "{x}");
         }
         // (not without it: he is asked, now or not said when)
