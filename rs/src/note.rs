@@ -337,7 +337,7 @@ fn bg() -> bool {
     false
 }
 
-const NUSE: &str = "用法：kit note [\"做了什麼；下一步\"] [--task 編號] [--page] [--tab 格子] | kit note --page [--json] | kit note --page-head | kit note --clear | kit note --pid <pid> [--json] | kit note --history [--dir 資料夾 | --agent 名字] [--json]";
+const NUSE: &str = "用法：kit note [\"做了什麼；下一步\"] [--task 編號] [--page] [--tab 格子] | kit note --page [--json] | kit note --page-head | kit note --clear | kit note --pid <pid> [--json] | kit note --history [--dir 資料夾 | --agent 名字 | --tab 格子] [--json]";
 /// die_c CODE MSG : kit: MSG on stderr, and (JSON: json_mode on, after the words were read) the error as JSON on stdout; 1
 fn die(json: bool, code: &str, m: &[u8]) -> i32 {
     put(true, &cat(&[b"kit: ", m, b"\n"]));
@@ -479,7 +479,9 @@ pub fn main(args: &[B]) -> i32 {
             .filter(|l| {
                 let f: Vec<&[u8]> = l.split(|&c| c == b'\t').collect();
                 let g = |i: usize| f.get(i).copied().unwrap_or(b"");
-                if ag.is_empty() {
+                if let Some(t) = &ntab {
+                    g(5) == t.as_slice() // (--tab: what that cell wrote, in any folder)
+                } else if ag.is_empty() {
                     g(3) == d.as_slice()
                 } else {
                     g(6) == ag.as_slice()

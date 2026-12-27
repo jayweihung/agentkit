@@ -188,7 +188,12 @@ fn verdict(x: &[u8]) -> bool {
 }
 /// X names a draft by its number (草稿 3697, 稿 #3697), and no commit, PR or setup: its verdict is that draft's
 fn of_draft(x: &[u8]) -> bool {
-    let code = x.split(|c| !c.is_ascii_hexdigit()).any(|w| w.len() >= 7) || ["PR", "setup", "commit"].iter().any(|w| has(x, w.as_bytes()));
+    let code = x.split(|c| !c.is_ascii_hexdigit()).any(|w| w.len() >= 7)
+        // (pr 975, PR975, commits, Setup: a word of its own, whatever its case)
+        || x.split(|c| !c.is_ascii_alphanumeric()).any(|w| {
+            let w = w.to_ascii_lowercase();
+            [&b"pr"[..], b"setup", b"commit"].iter().any(|k| w.strip_prefix(*k).is_some_and(|r| r == b"s" || r.iter().all(u8::is_ascii_digit)))
+        });
     !code && numbered(x, &["稿"], 2..=6)
 }
 /// one of WORDS in X and right after it (a blank, # or : between) a number of LEN digits
@@ -5897,10 +5902,11 @@ impl<'a> Run<'a> {
         }
         ord.into_iter().filter_map(|w| on.get(&w).cloned()).collect()
     }
-    /// task_autotake K : the card no one has taken and K given to this tab, now done or waiting: a take line
+    /// task_autotake K : the card no one has taken and K given to this tab, now done or waiting: a take line. (#693) The cell that
+    /// opened it, with an action of its own there, has it: not the one it asked for a review
     fn autotake(&mut self, k: i64) -> R<()> {
         let d = self.data();
-        let (mut c, mut o) = (0, B::new());
+        let (mut os, mut by) = (Vec::<B>::new(), (B::new(), B::new())); // (whose each action is; who opened the card)
         let mut on: std::collections::HashSet<B> = Default::default();
         for l in lines(&d) {
             let (f, ok) = fields(l);
@@ -5909,19 +5915,15 @@ impl<'a> Run<'a> {
             }
             let e = fd(&f, 5);
             match f[1] {
+                b"new" => by = (f[2].to_vec(), f[3].to_vec()),
                 b"act" => {
-                    c += 1;
-                    if c == k {
-                        o = after_bar(e).to_vec();
-                        if o.is_empty() {
-                            o = f[3].to_vec();
-                        }
-                    }
+                    let o = after_bar(e);
+                    os.push(if o.is_empty() { f[3] } else { o }.to_vec());
                 }
                 b"give" => {
                     if let Some(pz) = e.iter().position(|&c| c == b'|') {
-                        if crate::awk::num(&e[..pz]) == k as f64 {
-                            o = e[pz + 1..].to_vec();
+                        if let Some(o) = os.get_mut((crate::awk::num(&e[..pz]) as usize).wrapping_sub(1)) {
+                            *o = e[pz + 1..].to_vec();
                         }
                     }
                 }
@@ -5937,7 +5939,15 @@ impl<'a> Run<'a> {
         if !on.is_empty() {
             return Ok(());
         }
-        if o.is_empty() || !(o == self.htab || o == last_part(&self.htab) || (!self.hagent.is_empty() && o == self.hagent)) {
+        let is = |o: &[u8], ag: &[u8], t: &[u8]| !o.is_empty() && (o == t || o == last_part(t) || o == ag);
+        if !os.get((k - 1) as usize).is_some_and(|o| is(o, &self.hagent, &self.htab)) {
+            return Ok(());
+        }
+        if !by.1.is_empty() && by.1 != self.htab && os.iter().any(|o| is(o, &by.0, &by.1)) {
+            self.add(b"take", b"", b"", Some((&by.0, &by.1)), b"")?;
+            if !self.json {
+                self.say(bb!("  這張卡還沒人接：記成開卡的 ", if by.0.is_empty() { &by.1 } else { &by.0 }, " 接"));
+            }
             return Ok(());
         }
         self.add(b"take", b"", b"", None, b"")?;
@@ -6735,6 +6745,14 @@ impl<'a> Run<'a> {
     fn done_cmd(&mut self) -> R<()> {
         let p1 = self.p1.clone();
         self.task_n(&p1)?;
+        // (#693) another number typed by mistake: a card closed already, by a cell that is not this one, keeps what it says
+        if !self.htab.is_empty() && self.card().title_done().1 && !self.takers().iter().any(|(a, t)| *t == self.htab || (!a.is_empty() && *a == self.hagent)) {
+            let d = self.data();
+            let who = lines(&d).filter_map(|l| Some(fields(l)).filter(|(f, ok)| *ok && f[1] == b"done").map(|(f, _)| (f[2].to_vec(), f[3].to_vec()))).last().unwrap_or_default();
+            if who.1 != self.htab {
+                return die("usage", bb!("任務 #", self.tn, " 早就收了，也不是這一格接的（", self.card().title_done().0, "）：沒有改。號碼打錯了就換對的；真的要改它的「下次怎麼改」，請收它的", if who.0.is_empty() { B::new() } else { bb!(" ", who.0, " ") }, "改"));
+            }
+        }
         let (tpf, tpfull) = self.task_proof()?;
         let (tx, _) = self.task_text(&self.w1, TASK_MAX, false)?;
         let all = self.flag("all");
@@ -7376,10 +7394,10 @@ mod t {
         assert_eq!(said_names(&no_quoted("回話裡寫「請 t3 看」會被當派工，等 home/t2 審".as_bytes())), vec![b"home/t2".to_vec()]);
         assert_eq!(no_quoted("只有「開頭".as_bytes()), "只有「開頭".as_bytes());
         // (#1149) a draft's verdict wakes no one it does not name; code's, and one that says no draft's number, do
-        for x in ["稿 3532 退回，錯一處", "草稿 #3697 核過：給過", "稿：41 要改兩句"] {
+        for x in ["稿 3532 退回，錯一處", "稿 3532 退回，prompt 那段引錯", "草稿 #3697 核過：給過", "稿：41 要改兩句"] {
             assert!(!verdict(x.as_bytes()), "{x}");
         }
-        for x in ["稿八退回，錯一處", "稿 3532 退回，commit 1a2b3c4d", "稿 3532 的 PR 975 要改", "1a2b3c4d 給過（稿 3532 用的）", "setup 1041 退回，稿 3532 先放", "稿 1234567 退回", "要改"] {
+        for x in ["稿八退回，錯一處", "稿 3532 退回，commit 1a2b3c4d", "稿 3532 的 PR 975 要改", "1a2b3c4d 給過（稿 3532 用的）", "setup 1041 退回，稿 3532 先放", "commit 還沒推，要改（稿 3532）", "Setup 1041 退回，稿 3532 先放", "稿 3532 的 pr975 要改", "稿 1234567 退回", "要改"] {
             assert!(verdict(x.as_bytes()), "{x}");
         }
         // (#693) a number that can be looked up, not a size or a count

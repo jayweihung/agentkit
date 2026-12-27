@@ -739,7 +739,7 @@ fn no_quotes(l: &str) -> String {
 
 /// Words that say nothing is asked of him, and words with a cue in them that ask nothing (the page is named 等你)
 const NOT_ASKED: &[&str] = &["沒有在等你", "沒在等你", "沒有等你", "不用等你", "沒有任何事要你", "沒有事要你", "沒有要你", "不需要你", "不要你", "不用你", "沒有行動在等你", "沒有新的事要你"];
-const TOLD: &[&str] = &["你要知道", "你要注意", "等你頁", "等你下一個", "等你交代", "是你要的"];
+const TOLD: &[&str] = &["你要知道", "你要注意", "等你頁", "等你下一個", "等你交代", "是你要的", "接近你要的"];
 
 /// L without each 請你 that does not start a phrase, to that phrase's end: 「審過後會請你按」 tells of it, 「先看圖，請你按通過」 asks
 fn no_told(l: &str) -> String {
@@ -764,7 +764,9 @@ fn no_told_done(l: &str) -> String {
             b.chars().any(char::is_alphabetic) && !his(&p[i..])
         })
     };
-    phrases(&no_told(l), |p| ask(p).into_iter().chain(wait(p)).min())
+    // (「有一題在等你，按指紋就好」: what he does comes after the comma)
+    let l = ["按指紋", "按一下", "按可以", "按通過", "簽", "點一下", "打開", "登入", "輸入", "選"].iter().fold(l.to_string(), |l, w| l.replace(&format!("在等你，{w}"), &format!("在等你{w}")));
+    phrases(&no_told(&l), |p| ask(p).into_iter().chain(wait(p)).min())
 }
 
 /// M's last line with something on it says nothing waits on him, and asks nothing next to it (「沒有在等你做 A，B 在等你按」 does)
@@ -1134,6 +1136,7 @@ mod t {
             "目前還在等你：說可以。\n沒有在等你做別的。",
             "請你打開那頁看一次。\n沒有在等你。",
             "有一題在等你按指紋。\n沒有在等你做別的。",
+            "有一題在等你，按指紋就好。\n沒有在等你做別的。",
             "兩件事在等你按，在「等你」那頁。\n其他沒有在等你。",
             "請你選 A 或 B。\n沒有在等你。",
         ] {
@@ -1156,6 +1159,7 @@ mod t {
         assert_eq!(said_kind("有一個副作用你要知道：分類 #644 做完才恢復。".as_bytes(), &ids), None);
         // (#693) telling him the card is his asks nothing; asking next to it still does
         assert_eq!(said_kind("這張卡是你要的，已經做完。".as_bytes(), &ids), None);
+        assert_eq!(said_kind("老師邊講邊寫，最接近你要的。".as_bytes(), &ids), None);
         assert_eq!(said_kind("這張卡是你要的，要你按通過。".as_bytes(), &ids), Some(false));
         assert_eq!(said_kind("它在等你登入，那題已經在「在找我的」裡。".as_bytes(), &ids), None);
     assert_eq!(said_kind("它在等你登入，那題已經在「在找我的」裡。另外請你按通過。".as_bytes(), &ids), Some(false));

@@ -298,4 +298,26 @@ pub fn run(t: &mut Ctx) {
         st == "0\n  這張卡還沒人接：記成 t84 接（做它的行動）\n0\ndoing ['t84']",
         &[&st],
     );
+
+    // (#693) the reviewer of a card no one took, done with its part: the card is its opener's, who has an action there too
+    t.env("HC_TERMINAL_ID", "t83");
+    let c = new_id(t, &["開卡的自己也做"]);
+    t.kit(&["task", "act", &c, "審", "--agent", "t84"]);
+    t.kit(&["task", "act", &c, "推", "--agent", "t83"]);
+    t.env("HC_TERMINAL_ID", "t84");
+    let o = t.kit_out(&["task", "act", &c, "1", "done", "--proof", "看了 https://example.com/1"]);
+    let tabs = repr(show(t, &c).at("tabs"));
+    t.check("a card no one took whose opener has an action on it: another's done gives it to the opener", o.has("這張卡還沒人接：記成開卡的 t83 接") && tabs == "['t83']", &[&o, &tabs]);
+
+    // (#693) a wrong number: a closed card keeps what its own cell wrote; that cell can still change it
+    t.env("HC_TERMINAL_ID", "t83");
+    t.kit(&["task", "act", &c, "2", "done", "--proof", "看了 https://example.com/2"]);
+    let d0 = t.kit_out(&["task", "done", &c, "先看紀錄", "--proof", "看了 https://example.com/2"]);
+    t.env("HC_TERMINAL_ID", "t84");
+    let no = t.kit_in("", &["task", "done", &c, "別張卡的話", "--proof", "看了 https://example.com/3"]);
+    let kept = !t.kit_out(&["task", "show", &c]).has("別張卡的話");
+    t.env("HC_TERMINAL_ID", "t83");
+    let own = t.kit_out(&["task", "done", &c, "先看紀錄和 log", "--proof", "看了 https://example.com/2"]);
+    t.unenv("HC_TERMINAL_ID");
+    t.check("task done on a card closed already: refused to a cell that is not on it, its own cell can", d0.rc == 0 && no.rc == 1 && no.has("早就收了，也不是這一格接的（開卡的自己也做）") && kept && own.rc == 0, &[&d0, &no, &own]);
 }

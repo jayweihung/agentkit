@@ -343,6 +343,11 @@ pub fn run(t: &mut Ctx) {
         d["agent"].s() == "qa" && n.iter().map(|x| x["text"].s()).collect::<Vec<_>>() == ["角色的進度"] && n[0]["tab"].s() == "t7" && o2.has("格子 t7，qa"),
         &[&o, &o2],
     );
+    // (#693: after a compact a cell got the notes of others that work in the same folder)
+    let o = ko(t, &["note", "--history", "--tab", "t7", "--json"]);
+    let o2 = ko(t, &["note", "--history", "--json"]);
+    let of = |o: &Out| jp(&so(o))["notes"].arr().iter().map(|x| x["text"].s().to_string()).collect::<Vec<_>>();
+    t.check("note --history --tab: what that cell wrote, not another in the same folder", of(&o) == ["角色的進度"] && of(&o2).contains(&"x".to_string()), &[&o, &o2]);
     ag(t, &["HC_TERMINAL_ID=t7"], &["pending", "add", "--no-task", "t", "要你同意：上線", "--id", "r1", "--choice", "可以"]);
     ag(t, &["HC_TERMINAL_ID=t9"], &["pending", "add", "--no-task", "t", "要你同意：別的", "--id", "r2", "--choice", "可以"]);
     let o = k(t, &["pending"]);

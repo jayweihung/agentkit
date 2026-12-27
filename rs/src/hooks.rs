@@ -994,8 +994,8 @@ fn card_nudge(inp: &[u8], sh: &Sh) -> B {
         return B::new();
     }
     let pr = str_of(b"prompt", inp);
-    let pr = no_hhmm(&pr).to_vec(); // (#377 痛點 7: kit's wakes start "HH:MM [#ch #N]": not the user typing)
-    if pr.is_empty() || pr.starts_with(b"<") || pr.starts_with("（".as_bytes()) || pr.starts_with(b"[") || pr.starts_with(b"/") {
+    // (#377 痛點 7: kit's wakes; #693: another cell's message is not the user typing either)
+    if !typed(&pr) {
         return B::new();
     }
     if !sh.tab_dir(&id).join("tab.tsv").is_file() {

@@ -165,6 +165,9 @@ pub fn run(t: &mut Ctx) {
     krs(&*t, &rh, None); // (CI put its kit-rs there)
     let up = t.git(&u, &["rev-parse", "--abbrev-ref", "@{u}"]);
     let rev = |t: &Ctx| t.read(&kl.join(".rev")).trim_end_matches('\n').to_string();
+    let was = ver(&*t);
+    let (o, o2) = (t.run(&ks, &["self-update", "--help"]), t.run(&ks, &["self-update", "x"]));
+    t.check("self-update --help, an unknown word: how to use it, nothing updated (#693)", o.rc == 0 && o.has("用法：kit self-update") && o2.rc == 1 && o2.has("用法") && ver(&*t).text() == was.text(), &[&o, &o2]);
     let o = t.run(&ks, &["self-update"]);
     let v = ver(&*t);
     t.check("self-update pulls new version", v.has("kit 0.1.1"), &[&v]);

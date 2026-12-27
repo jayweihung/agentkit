@@ -136,10 +136,10 @@ fn herdr_idle() {
 }
 
 /// (#308) what a summary loses, given back after Claude's compact (SessionStart's stdout goes into its context): this tab's
-/// actions due, its last 3 notes, the commits here that are on no remote
-fn after_compact() -> B {
+/// actions due, its last 3 notes (#693: its own, not those of another cell in the same folder), the commits here that are on no remote
+fn after_compact(tab: &[u8]) -> B {
     let kit = |a: &[&[u8]]| crate::hooks::kit_cmd(a).stdout(std::process::Stdio::piped()).output().map(|o| o.stdout).unwrap_or_default();
-    let notes = kit(&[b"note", b"--history"]);
+    let notes = kit(&[b"note", b"--history", b"--tab", tab]);
     // (a note: "<when>（who）", then its lines two spaces in)
     let end = notes.split_inclusive(|&c| c == b'\n').scan(0, |n, l| {
         *n += !l.starts_with(b"  ") as usize;
@@ -197,7 +197,7 @@ fn tab_session(sh: &Sh) {
         herdr_idle();
     } else {
         use std::io::Write;
-        let _ = std::io::stdout().lock().write_all(&after_compact());
+        let _ = std::io::stdout().lock().write_all(&after_compact(&id));
     }
     let s = crate::task_w::str_of(b"session_id", &j);
     if s.is_empty() || s.iter().any(|&c| !(c.is_ascii_alphanumeric() || c == b'_' || c == b'-')) {

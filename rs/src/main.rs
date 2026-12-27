@@ -204,6 +204,12 @@ fn main() {
         std::process::exit(kit_rs::uninstall::main(&raw[1..])); // uninstall.rs
     }
     if !raw.is_empty() && raw[0] == b"self-update" {
+        // (#693: --help was not read, and it updated)
+        if raw.len() > 1 {
+            let help = matches!(raw[1].as_slice(), b"--help" | b"-h");
+            kit_rs::sh::put(!help, "用法：kit self-update（把 kit 更新到核准過的最新版；沒有別的選項）\n".as_bytes());
+            std::process::exit(!help as i32);
+        }
         std::process::exit(kit_rs::self_up::main()); // self_up.rs
     }
     if !raw.is_empty() && raw[0] == b"install-tool" {

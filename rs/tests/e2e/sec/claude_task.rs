@@ -162,7 +162,9 @@ pub fn run(t: &mut Ctx) {
     t.check("claude-task: … in herdr-core's <hc from=\"…\"> too", h4.contains("這件行動指定用 opus"), &[&h4]);
     // (#1272) when he last typed there: not a message of another cell's or kit's
     let k1 = tsv(t, "typed");
-    hook(t, "t1", "handoff-hook", "{\"prompt\":\"沒看到啊\"}");
+    let n1 = hook(t, "t1", "handoff-hook", "{\"prompt\":\"Another Claude session sent a message:\\n好\"}");
+    let n2 = hook(t, "t1", "handoff-hook", "{\"prompt\":\"沒看到啊\"}");
+    t.check("handoff-hook: \"the user just typed this\" only for his own words (#693)", !n1.contains("just typed") && n2.contains("just typed"), &[&n1, &n2]);
     let (k2, st) = (tsv(t, "typed"), t.kit(&["status", "--json"]));
     // a claude -p in that cell: its conversation is not the tab's
     t.env("KIT_RS_NOW", "4000000000");

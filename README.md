@@ -426,6 +426,7 @@ Claude 撞到方案的用量上限停下來（「You've hit your 5-hour limit ·
     kit note "…" --task <編號>                 也記進那張任務卡（這一格接了任務時不用給）
     kit note                                   印出現在寫的（寫之前先看，還有用的留下）
     kit note --history [--dir 資料夾]          這個資料夾最近的進度，新的在前，最多 20 則（包括已經關掉的 agent）
+    kit note --history --tab <格>              那一格寫過的，不管在哪個資料夾
     kit note --clear                           清掉自己的
     kit note --pid <pid> [--json]              某個 agent 現在寫的（畫面程式用）
     kit note --page [--json]                   照 kit 的紀錄重寫這一格說明頁的 status.json（0.32.0 起）

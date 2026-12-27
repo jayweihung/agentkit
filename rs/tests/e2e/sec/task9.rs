@@ -192,7 +192,7 @@ pub fn run(t: &mut Ctx) {
     let hcs = e71.split_once("\nhc:\n").map_or(String::new(), |x| x.1.to_string());
     t.check(
         "event no action waits for: who took the card and the cell in a pr event note woken, once in 2 hours (#257)",
-        e71.lines().filter(|l| l.starts_with("  叫醒 ")).count() == 2 && has_line(&e71, "  叫醒 rev（送給 t2）") && grep_c(&hcs, "卡上沒有行動在等它") == 2 && e71.contains(" home/t5 [#1] 事件：pr 7 stale（12 小時沒動；審查 home/t5），卡上沒有行動在等它。"),
+        e71.lines().filter(|l| l.starts_with("  叫醒 ")).count() == 3 && has_line(&e71, "  叫醒 rev（送給 t2）") && has_line(&e71, "  叫醒 t1（送給 t1）") && grep_c(&hcs, "卡上沒有行動在等它") == 3 && e71.contains(" home/t5 [#1] 事件：pr 7 stale（12 小時沒動；審查 home/t5），卡上沒有行動在等它。"),
         &[&e71],
     );
     let s3 = between(&e71, "#3", "#4");
