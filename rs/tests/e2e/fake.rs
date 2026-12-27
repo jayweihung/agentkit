@@ -60,6 +60,13 @@ pub fn run() -> Option<i32> {
                 out(&std::fs::read_to_string(Path::new(arg).join("ls.json")).unwrap_or_else(|_| format!("{{}}{nl}")));
                 return Some(0);
             }
+            // ($FH/get/<address, its / as _>.json: that terminal, #1278)
+            if let ("get", Some(t)) = (args[0].as_str(), args.get(1)) {
+                if let Ok(x) = std::fs::read_to_string(Path::new(arg).join("get").join(format!("{}.json", t.replace('/', "_")))) {
+                    out(&x);
+                    return Some(0);
+                }
+            }
             let line = if cfg!(windows) { no_time(&j) } else { j.split('\n').map(no_time).collect::<Vec<_>>().join("\n") };
             // ($FH/as there: which terminal it is sent as, hc's <hc from=…> around it, #641)
             let line = if Path::new(arg).join("as").exists() { format!("{line} [as {}]", std::env::var("HC_TERMINAL_ID").unwrap_or_default()) } else { line };

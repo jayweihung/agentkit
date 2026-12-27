@@ -136,6 +136,9 @@ kit - 管理 AI 寫程式工具的 rule、skill、MCP 和 agent
   kit mods loaded <面板> --ver 版本 [--app 版本] | kit mods open <面板>
                                     面板自己叫的：這台的 Herdr 載入了哪一版的面板（commit 由 kit 讀資料夾）／視窗還開著（約每 10 分鐘）
   kit mods list --json              各台的視窗載入了哪一版，跟 CI 測過的比：new、behind、unknown（不認得這版）、stale（比不出來）、none（沒回報）
+  kit talk see [--task 編號] [--cell 機器/格] [--selection]
+                                    面板自己叫的：跟助理討論時給它看的，一行 JSON（你在看的任務、那一格的一行、從 stdin 來的選取的字、可以派給誰）；像金鑰、密碼、內網位址的字遮掉，root 的格、私人的任務不給
+  kit talk open                     面板自己叫的：你在畫面上按了「要做」，把草稿（stdin 一行 JSON）開成任務；同一張草稿只開一次。格子裡叫不動
   kit channel list [--agent agent] [--json]
                                     頻道（專案）：各管哪些 repo、有哪些成員、各狀態幾張任務（只在任務上出現的也列；--agent：它在的頻道）
   kit channel set <頻道> [--repo repo]... [--agent agent]... [--lead agent] [--json]

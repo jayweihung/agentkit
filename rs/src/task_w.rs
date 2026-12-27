@@ -24,6 +24,7 @@ pub mod patrol;
 pub mod every;
 pub mod metrics;
 pub mod mods;
+pub mod talk;
 pub use ev::event_main;
 
 pub enum Stop {
@@ -627,6 +628,8 @@ pub struct Run<'a> {
     fm: B,
     lvl: B, // kit task new --level
     brief: Vec<(&'static str, B)>, // its --goal, --bounds, --verify (#1262)
+    once: B, // kit task new --once, --via (#1278)
+    via: B,
     w2: B,
     flags: Vec<&'static str>,
     split: B,
@@ -1951,6 +1954,8 @@ impl<'a> Run<'a> {
             fm: B::new(),
             lvl: B::new(),
             brief: Vec::new(),
+            once: B::new(),
+            via: B::new(),
             w2: B::new(),
             flags: Vec::new(),
             split: B::new(),
@@ -3246,6 +3251,21 @@ impl<'a> Run<'a> {
                         self.part = arg(&mut it)?;
                         continue;
                     }
+                    (b"show", b"--seen") => {
+                        self.flags.push("seen");
+                        continue;
+                    }
+                    (b"new", b"--once" | b"--via") => {
+                        let v = arg(&mut it)?;
+                        match x.as_slice() {
+                            b"--once" if v.is_empty() || v.len() > 40 || !v.iter().all(|&c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-') => {
+                                return die("usage", bb!("--once 只能是小寫英文字母、數字、-，40 個字以內：", v));
+                            }
+                            b"--once" => self.once = v,
+                            _ => self.via = self.task_text(&v, 60, false)?.0,
+                        }
+                        continue;
+                    }
                     (b"show", b"--act") => {
                         let v = arg(&mut it)?;
                         match std::str::from_utf8(&v).ok().and_then(|x| x.trim_start_matches('#').parse::<usize>().ok()) {
@@ -3475,6 +3495,15 @@ impl<'a> Run<'a> {
             self.np += 1;
         }
         let (np, p3) = (self.np, self.p3.clone());
+        // (#1278, security: the card says the owner pressed) asked on both ends: a cell where it runs, here one another machine sends.
+        // What has no cell comes from there with its user's name (home/bob), or with none (desk=)
+        if !(self.once.is_empty() && self.via.is_empty()) {
+            let (t, a) = self.sh.here_tab();
+            let far = !env("HC_PEER").is_empty() && far_tab(&t) && !crate::card::is_tab(&t);
+            if !a.is_empty() || !(t.is_empty() || far) {
+                return die("not_allowed", "--once、--via 只有站長在畫面上按「要做」時才用：格子開任務不用帶".into());
+            }
+        }
         if !self.pf.is_empty() && su != b"done" && !(np == 3 && p3 == b"done") {
             return usage();
         }
@@ -3596,6 +3625,11 @@ impl<'a> Run<'a> {
                 }
                 let p1 = self.p1.clone();
                 self.task_n(&p1)?;
+                if self.flag("seen") {
+                    let c = self.card();
+                    put(false, &c.seen(talk::said_by(self.sh)));
+                    return Ok(());
+                }
                 if self.json {
                     return self.put_part(|r| crate::Kit::from_env().task_show(&r.tn).unwrap_or_default());
                 } else {
@@ -5958,12 +5992,22 @@ impl<'a> Run<'a> {
     }
     fn new_cmd(&mut self, w0: &[u8]) -> R<()> {
         let (tx, _) = self.task_text(w0, PEND_MAX, false)?;
-        let (mut ch, to, fm) = (self.ch.clone(), self.to.clone(), self.fm.clone());
+        let (mut ch, mut to, fm) = (self.ch.clone(), self.to.clone(), self.fm.clone());
         if !ch.is_empty() && !valid_name(&ch) {
             return die("usage", bb!("頻道名稱只能有小寫英文字母、數字、-：", ch));
         }
         // (--from-msg: the number of a message in the old one's log)
         let log = ch.clone();
+        // (#1278) one thought over with the assistant, given to nobody: the supervisor's; the channel: whose it is
+        if !self.via.is_empty() && to.is_empty() {
+            let (b, ok) = self.sh.boss();
+            if ok && self.atab(&b).is_some() {
+                to = b;
+            }
+        }
+        if !self.via.is_empty() && ch.is_empty() {
+            ch = talk::chan_for(self.sh, &to);
+        }
         ch = self.chan_now(ch);
         if !to.is_empty() {
             Self::who_or_die(&to)?;
@@ -6004,7 +6048,23 @@ impl<'a> Run<'a> {
             }
         }
         let tc = if !ch.is_empty() { ch.clone() } else { self.task_chan() };
+        let _one = if self.once.is_empty() {
+            None
+        } else {
+            let l = self.once_lock()?;
+            if let Some(c) = self.once_card() {
+                return self.once_again(&c, &tx, &to);
+            }
+            Some(l) // (held until the card is all there: the next one with this id reads a whole one)
+        };
         self.task_make(&tx, &tc)?;
+        if !self.once.is_empty() {
+            self.add(b"set", &self.once.clone(), b"once", None, b"")?;
+        }
+        if !self.via.is_empty() {
+            // (security on #1278: what its presser did, and what that is not)
+            self.notice(&bb!(self.via, " 整理，站長在畫面上按了「要做」。這不算站長的原話，也不算他同意放寬資安、花錢、刪資料或動金鑰：那些照舊另外問他"), b"")?;
+        }
         for (k, v) in std::mem::take(&mut self.brief) {
             self.add(b"set", &v, k.as_bytes(), None, b"")?;
         }
@@ -6065,6 +6125,48 @@ impl<'a> Run<'a> {
             for l in like {
                 self.say(bb!("  ", l));
             }
+        }
+        Ok(())
+    }
+    /// (#1278) kit task new --once ID: one card an ID, whoever asks and however often (a press said again after its answer was
+    /// lost). The lock is a file made at its first use; the system lets it go when this kit ends
+    fn once_lock(&self) -> R<std::fs::File> {
+        let nd = || die("no-write", bb!("寫不進 ", pb(&self.td)));
+        if std::fs::create_dir_all(&self.td).is_err() {
+            return nd();
+        }
+        // (write, not append: Windows locks no file opened only to add to)
+        let Ok(f) = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(self.td.join(".once.lock")) else { return nd() };
+        for _ in 0..100 {
+            match f.try_lock() {
+                Ok(()) => return Ok(f),
+                Err(std::fs::TryLockError::WouldBlock) => std::thread::sleep(std::time::Duration::from_millis(100)),
+                Err(_) => break,
+            }
+        }
+        die("busy", "另一個 kit 正在開任務，等了 10 秒還沒好：再試一次（沒有開）".into())
+    }
+    /// the card opened with this --once before
+    fn once_card(&self) -> Option<Card> {
+        let w = bb!("\t", self.once, "\tonce");
+        let ks = crate::Kit::from_env().task_files();
+        ks.iter().filter(|(_, d)| index_of(d, &w).is_some()).map(|(id, d)| Card::from_bytes(id, d)).find(|c| c.lines.iter().any(|l| l.k == b"set" && l.e == b"once" && l.x == self.once))
+    }
+    /// C is this --once's: said as if just opened, unless it was opened with other words (the draft was changed after a press
+    /// whose answer was lost: what is on the screen now is not what was opened), or went to another than TO
+    fn once_again(&mut self, c: &Card, tx: &[u8], to: &[u8]) -> R<()> {
+        let first = |k: &[u8]| c.lines.iter().find(|l| l.k == b"set" && l.e == k).map(|l| l.x.clone()).unwrap_or_default();
+        let same = c.lines.iter().find(|l| l.k == b"new").is_some_and(|l| l.x == tx) && self.brief.iter().all(|(k, v)| first(k.as_bytes()) == *v);
+        let t = self.atab(to).unwrap_or_default();
+        let same = same && c.lines.iter().find(|l| l.k == b"take").map_or(to.is_empty(), |l| if t.is_empty() { l.a == to } else { l.b == t });
+        if !same {
+            return die("opened", bb!("這張草稿改之前已經開成任務 #", c.id, " 了：要照新的做，改那張任務"));
+        }
+        self.tn = c.id.clone();
+        if self.json {
+            put(false, &crate::Kit::from_env().task_show(&self.tn).unwrap_or_default());
+        } else {
+            self.say(bb!("已經開過了：任務 #", self.tn, "：", tx));
         }
         Ok(())
     }

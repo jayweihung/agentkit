@@ -20,7 +20,7 @@ fn raw(d: &Doc, path: &[u8]) -> Option<B> {
     })
 }
 /// a JSON string's text (escapes undone, \uXXXX and its surrogate pairs too); None: not a string
-fn unstr(r: &[u8]) -> Option<String> {
+pub(crate) fn unstr(r: &[u8]) -> Option<String> {
     let s = std::str::from_utf8(r.strip_prefix(b"\"")?.strip_suffix(b"\"")?).ok()?;
     let (mut o, mut it) = (String::new(), s.chars());
     while let Some(c) = it.next() {

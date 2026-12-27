@@ -1108,7 +1108,7 @@ pub fn show_main(a: &[&str]) -> i32 {
 }
 
 /// hc get TAB --json of each tab at once: (exit code, stdout); no hc: none
-fn hc_gets(sh: &sh::Sh, ts: &[B]) -> Option<Vec<(Option<i32>, B)>> {
+pub(crate) fn hc_gets(sh: &sh::Sh, ts: &[B]) -> Option<Vec<(Option<i32>, B)>> {
     hc_each(sh, "get", ts, &["--json"])
 }
 

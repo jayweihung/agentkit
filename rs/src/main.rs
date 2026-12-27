@@ -97,6 +97,9 @@ fn main() {
     if !raw.is_empty() && raw[0] == b"mods" {
         std::process::exit(kit_rs::task_w::mods::main(&raw[1..])); // which mods each computer's Herdr window loaded (#1094)
     }
+    if !raw.is_empty() && raw[0] == b"talk" {
+        std::process::exit(kit_rs::task_w::talk::main(&raw[1..])); // what the assistant in Herdr is shown, the task its owner pressed for (#1278)
+    }
     if !raw.is_empty() && raw[0] == b"event" {
         std::process::exit(kit_rs::task_w::event_main(&raw[1..]));
     }

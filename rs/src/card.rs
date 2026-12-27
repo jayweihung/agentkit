@@ -75,6 +75,11 @@ pub fn brief_bad(ti: &[u8], rest: &[&[u8]], v: &[u8]) -> Option<&'static str> {
     rest.contains(&v).then_some("跟另一欄一樣，三欄各寫各的")
 }
 
+/// 「WHO：WORDS」 as seen() gives it, 400 characters
+fn redact_line(who: &str, x: &[u8]) -> String {
+    crate::redact::redact_cut(&format!("{who}：{}", String::from_utf8_lossy(x)), 400)
+}
+
 /// `B ~ /(^|\/)t[0-9][0-9a-z]*$/`: a tab's own name (t2, home/t1d).
 pub fn is_tab(b: &[u8]) -> bool {
     let s = match b.iter().rposition(|&c| c == b'/') {
@@ -1826,6 +1831,48 @@ impl Card {
     pub fn brief(&self) -> [(&'static str, &[u8]); 3] {
         [("goal", &self.go), ("bounds", &self.bd), ("verify", &self.ve)]
     }
+    /// (#1278) kit task show N --seen: this card for the assistant that helps its owner think it over (kit talk see), one line of
+    /// JSON: what it is, how far, the last 5 things said, who by NAME(agent, tab). Nothing of a private card; what looks like a
+    /// secret out (redact.rs), each cut to what the assistant's side takes, all of it 2700 characters at most, the oldest words
+    /// left out first
+    pub fn seen(&self, name: impl Fn(&[u8], &[u8]) -> String) -> B {
+        if self.pv || self.lines.is_empty() || self.since.is_empty() {
+            return b"{}\n".to_vec();
+        }
+        let t = |x: &[u8], n: usize| crate::redact::redact_cut(&String::from_utf8_lossy(x), n);
+        let st = match self.st.as_slice() {
+            b"new" => "還沒人接",
+            b"doing" => "進行中",
+            b"review" => "審查中",
+            b"verify" => "等驗收",
+            _ => "做完了",
+        };
+        let f = [("title", t(&self.ti, 300)), ("goal", t(&self.go, 500)), ("bounds", t(&self.bd, 500)), ("check", t(&self.ve, 500)), ("state", st.into())];
+        // (hc: from whom in the sixth field)
+        let said: Vec<&Line> = self.lines.iter().rev().filter(|l| matches!(l.k.as_slice(), b"reply" | b"fyi" | b"hc" | b"answer") && !patrol(&l.x)).take(5).collect();
+        let mut left = 2700 - f.iter().map(|x| x.1.chars().count()).sum::<usize>();
+        let mut re: Vec<B> = Vec::new();
+        for l in said {
+            let who = match l.k.as_slice() {
+                b"answer" => name(b"", b""),
+                b"hc" => name(b"", &l.e),
+                _ => name(&l.a, &l.b),
+            };
+            let x = redact_line(&who, &l.x);
+            let n = x.chars().count();
+            if n > left {
+                break;
+            }
+            left -= n;
+            re.push(crate::sh::json_s(x.as_bytes()));
+        }
+        re.reverse();
+        let mut o = cat(&[b"{\"no\": ", &self.id]);
+        for (k, v) in f {
+            o.extend(cat(&[b", \"", k.as_bytes(), b"\": ", &crate::sh::json_s(v.as_bytes())]));
+        }
+        cat(&[&o, b", \"recent\": [", &re.join(&b", "[..]), b"]}\n"])
+    }
     /// (#1262) whom kit task stopcheck asks for them: the first on the card that can write them (MUTE: agents with no shell to
     /// run kit in), else the cell that opened it; none: nobody can
     pub fn brief_who(&self, mute: &[B]) -> Option<(B, B)> {
@@ -3337,6 +3384,21 @@ mod t {
         }
         assert!(Card::from_bytes(b"1", m.as_bytes()).no_design().is_some());
         assert_eq!(Card::from_bytes(b"1", format!("{m}3\tdone\tdev\tt2\t好\t\n").as_bytes()).no_design(), None);
+    }
+
+    // (#1278) what the assistant's side takes of a card at most: over it, the whole question would be refused
+    #[test]
+    fn seen_fits() {
+        let w = |n: usize| "字".repeat(n);
+        let mut m = format!("1\tnew\tdev\tt2\t{}\tweb\n", w(400));
+        for k in ["goal", "bounds", "verify"] {
+            m += &format!("1\tset\tdev\tt2\t{}\t{k}\n", w(900));
+        }
+        for i in 0..7 {
+            m += &format!("2\treply\tdev\tt2\t第{i}句{}\t\n", w(900));
+        }
+        let o = String::from_utf8(Card::from_bytes(b"1", m.as_bytes()).seen(|_, _| "甲".into())).unwrap();
+        assert!(o.chars().filter(|&c| c == '字').count() < 2700 && o.contains("第6句") && !o.contains("第1句"), "{o}");
     }
 }
 
