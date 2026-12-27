@@ -43,7 +43,7 @@ pub fn run(t: &mut Ctx) {
 
     // the owner's own card (#3): opened as it is; its taker is asked for the three, one written: the two left, all: nothing
     let own = kt(t, "", &["task", "new", "手機看不到今天的報表", "--by-owner"]);
-    kt(t, "t8", &["task", "take", "3"]);
+    let took = kt(t, "t8", &["task", "take", "3"]);
     let l0 = kt(t, "t8", &["task", "stopcheck"]);
     let j0 = kt(t, "t8", &["task", "stopcheck", "--json"]);
     let other = kt(t, "t7", &["task", "stopcheck"]);
@@ -57,13 +57,14 @@ pub fn run(t: &mut Ctx) {
     t.check(
         "the owner's card: opened with a title alone; its taker (no other cell) asked at stopcheck for what is missing, --json kind brief; a 驗收, task done (--all with nothing left open too) and set state done refused until written",
         own.rc == 0
+            && took.has("  目標：還沒寫") && took.has("  邊界條件：還沒寫") && took.has("  驗收方式：還沒寫")
             && l0.has("任務 #3 還沒寫：目標、邊界條件、驗收方式（寫：kit task set 3 goal|bounds|verify")
             && j0.has("{\"id\": 3, \"kind\": \"brief\", \"text\": \"目標、邊界條件、驗收方式\"}")
             && other.rc == 0 && !other.has("任務 #3")
             && short.rc != 0 && short.has("目標太短")
             && l1.has("任務 #3 還沒寫：邊界條件、驗收方式（")
             && [&acc0, &done0, &all0, &st0].iter().all(|o| o.rc != 0 && o.has("任務 #3 還沒寫邊界條件、驗收方式：kit task set 3 bounds")),
-        &[&own, &l0, &j0, &other, &short, &l1, &acc0, &done0, &all0, &st0],
+        &[&own, &took, &l0, &j0, &other, &short, &l1, &acc0, &done0, &all0, &st0],
     );
     kt(t, "t8", &["task", "set", "3", "bounds", b]);
     kt(t, "t8", &["task", "set", "3", "verify", v]);

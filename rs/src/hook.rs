@@ -674,12 +674,13 @@ fn marker(r: &[u8]) -> usize {
     n
 }
 
-/// HC_SEND_AT over the command's lines (awk's: the last one with no new line too)
+/// HC_SEND_AT over the command's lines (awk's: the last one with no new line too). `hc send -h`, `--help` only prints how
 fn runs_hc_send(cmd: &[u8]) -> bool {
     cmd_starts(cmd, &mut |r| {
         w(r, "hc").is_some_and(|x| {
             let n = run(x, bl);
-            n > 0 && x[n..].starts_with(b"send") && x.get(n + 4).is_some_and(|&c| bl(c))
+            let how = || ["-h", "--help"].iter().filter_map(|h| w(&x[n + 4 + run(&x[n + 4..], bl)..], h)).any(|r| r.first().map_or(true, |c| b" \t;&|)".contains(c)));
+            n > 0 && x[n..].starts_with(b"send") && x.get(n + 4).is_some_and(|&c| bl(c)) && !how()
         })
     })
 }
@@ -1619,6 +1620,8 @@ mod t {
         }
         assert!(runs_hc_send(b"cd x && hc send t2 hi") && runs_hc_send(b"FOO=\"a b\" sudo hc send t2 x") && runs_hc_send(b"cat <<'EOF'\nhc send x\nEOF\nhc send t2 y"));
         assert!(!runs_hc_send(b"echo 'hc send t2'") && !runs_hc_send(b"cat <<EOF\nhc send t2 x\nEOF") && !runs_hc_send(b"x # hc send t2 y") && !runs_hc_send(b"hc send"));
+        assert!(!runs_hc_send(b"hc send --help") && !runs_hc_send(b"hc send  -h 2>&1 | head -40") && !runs_hc_send(b"hc --version; hc send -h;"));
+        assert!(runs_hc_send(b"hc send -h; hc send t2 hi") && runs_hc_send(b"hc send --helper t2 hi") && runs_hc_send(b"hc send t2 --help"));
         assert_eq!(tag_sends(b"cd x && hc send --key k t2 \"hi\"", b"[#c #5] "), Some(b"cd x && hc send --key k t2 \"[#c #5] hi\"".to_vec()));
         assert_eq!(tag_sends(b"hc send t2 hi", b"T "), Some(b"hc send t2 'T ' hi".to_vec()));
         assert_eq!(tag_sends(b"hc send --now", b"T "), None);

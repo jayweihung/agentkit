@@ -6515,7 +6515,7 @@ impl<'a> Run<'a> {
                 self.say(self.split.clone());
             }
             let c = self.card();
-            if self.brief_on() && c.brief().iter().any(|x| !x.1.is_empty()) {
+            if self.brief_on() {
                 for (k, v) in c.brief() {
                     self.say(bb!("  ", crate::card::brief_names(&[k]), "：", if v.is_empty() { "還沒寫".as_bytes() } else { v }));
                 }
