@@ -3096,8 +3096,12 @@ impl<'a> Run<'a> {
     }
     /// (#297 action 111) TAB is there and hc did not take TX (a root cell): an action for it here, as its stopcheck and timer
     /// read the card; one such open here already: that is enough. (#693) Its own work here is not: nothing would tell it there are
-    /// words (「先不要跑」 to a root cell at work on that card)
+    /// words (「先不要跑」 to a root cell at work on that card). Not the patrol's own question: it asks again (#1265: its 「現在卡在哪？」
+    /// was the cell's action #9, then itself asked about)
     fn owed(&mut self, t: &[u8], tx: &[u8]) {
+        if tx.starts_with("巡邏：".as_bytes()) && has(tx, "，現在卡在哪？".as_bytes()) && !self.sh.root_cell(t) {
+            return;
+        }
         if self.task_open().iter().any(|x| cell_same(&x.1, t) && (x.3.starts_with("回 ".as_bytes()) || x.3.starts_with("要 root：看卡上的話".as_bytes()))) {
             return;
         }

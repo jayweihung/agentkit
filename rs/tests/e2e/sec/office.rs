@@ -177,6 +177,7 @@ fn chmodx(p: &Path) {
 const FHC: &str = r#"#!/bin/sh
 case "$*" in *--help) echo "--ttl"; exit 0;; esac
 case $1 in ls) cat "$(dirname "$0")/ls.json" 2>/dev/null || echo {}; exit;; esac
+case "$1 $2" in "get off/"*) exit 5;; esac
 case $1 in get) cat "$(dirname "$0")/get.json" 2>/dev/null || echo "{\"pid\": 1, \"status\": \"idle\"}"; exit;; esac
 case $1 in read) cat "$(dirname "$0")/screen.txt" 2>/dev/null; exit;; esac
 printf "%s\n" "$*" | sed -E "s/ [0-2][0-9]:[0-5][0-9] / /" >> "@D@/log"
@@ -894,6 +895,27 @@ fn unix(t: &mut Ctx) {
         &[&asks[0], &asks[1], &asks[2]],
     );
     drop(std::fs::remove_file(f("26")));
+    // (#693, #1265) the action's cell on a machine hc can't reach: never asked, said on the card once a day; off over a day: the
+    // supervisor, once a day; asked twice before: the same
+    let head = format!("{o}\tnew\t\t\t在那台看\toffice\n{o}\tact\tboss\tt3\t跑一次\t|off/t9\n");
+    let off = "巡邏：行動 #1 派了還沒動，off/t9 那台（off）連不上，連上了再問";
+    let mut away = Vec::new();
+    for l in [String::new(), format!("{0}\n{0}\n", pq.replace("\tdev", "\toff/t9")), format!("{}\tnotice\t\t\t{off}\t\n", o - 86400)] {
+        t.w(&f("26"), format!("{head}{l}"));
+        for _ in 0..2 {
+            t.w(&lg, "");
+            okh(t, at, &fhc, &["office", "patrol", "--nudge"]);
+            away.push(format!("{}|{}", cnt(&f("26"), off), cat(t, &lg).lines().filter(|l| l.contains("task:26:")).collect::<Vec<_>>().join("\n")));
+        }
+    }
+    drop(std::fs::remove_file(f("26")));
+    t.check(
+        "office patrol --nudge: an action of a cell whose machine can't be reached: not asked, a line on the card once a day; off over a day: the supervisor, once",
+        away[..4].iter().all(|x| x == "1|")
+            && away[4].starts_with("2|") && away[4].contains(" t3 [#office #26] 巡邏：行動 #1 派了還沒動，off/t9 那台（off）連不上超過一天，請改派或決定")
+            && away[5] == "2|",
+        &[&away.join("\n")],
+    );
     // (#150) office.conf patrol_nudge=M: the patrol without --nudge (the Kit mod's) nudges too, once in M minutes
     let (ocf, stamp) = (conf.join("office.conf"), td.join(".patrol-nudge"));
     let oc0 = std::fs::read(&ocf).ok();

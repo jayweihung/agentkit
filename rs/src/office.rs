@@ -1172,6 +1172,13 @@ pub fn tab_states(names: &[&str]) -> B {
     o
 }
 
+/// The machine NAME's tab is on, when hc can't reach it now (its exit 5: asleep, off)
+pub fn machine_off(sh: &sh::Sh, name: &[u8]) -> Option<B> {
+    let t = sh.agent_tab(name).unwrap_or_else(|| sh.addr_here(name));
+    let m = t[..t.iter().position(|&c| c == b'/')?].to_vec();
+    (hc_gets(sh, &[t])?.first()?.0 == Some(5)).then_some(m)
+}
+
 /// held_nudge's hc get of each owner's tab at once: "OWNER US TAB US status US status_ms" of the ones hc answered
 pub fn hc_status(names: &[&str]) -> B {
     let sh = sh::Sh::new(Kit::from_env().conf);

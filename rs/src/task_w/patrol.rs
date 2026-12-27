@@ -3342,6 +3342,17 @@ fn nudge(r: &mut Run, idle: i64, out: &[u8]) -> i32 {
                 }
                 Err(_) => 1,
             }
+        } else if let Some(m) = matches!(why.as_slice(), b"act" | b"overdue").then(|| crate::office::machine_off(r.sh, my)).flatten() {
+            // (#693, #1265: a laptop asleep, its cell asked twice, then the supervisor told it does not move) no one there to answer:
+            // on the card, once a day; off over a day: the supervisor, once a day
+            let w = bb!("巡邏：", z, "，", my, " 那台（", m, "）連不上，連上了再問");
+            let ago = r.task_n(id).ok().and_then(|_| lines(&r.data()).filter_map(|l| { let (f, ok) = fields(l); (ok && f[1] == b"notice" && f[4] == w.as_slice()).then(|| r.sh.now() - n10(f[0])) }).last());
+            if ago.is_some_and(|t| t < 86400) {
+                last = 0;
+                continue;
+            }
+            let c = if ago.is_some_and(|t| t < 2 * 86400) && bok { r.say_sub(&key, &[id, b"--to", &ob, &bb!("巡邏：", z, "，", my, " 那台（", m, "）連不上超過一天，請改派或決定")], true) } else { 0 };
+            if r.notice(&w, b"").is_ok() { c } else { 1 }
         } else if matches!(why.as_slice(), b"unreachable" | b"no_agent" | b"goal_overdue") && bok {
             r.say_sub(&key, &[id, b"--to", &ob, &q], true)
         } else if matches!(why.as_slice(), b"act" | b"overdue") && !my.is_empty() && !crate::office::tab_states(&[&s(my)]).ends_with(b"\tlive\n") && bok {

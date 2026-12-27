@@ -1157,6 +1157,13 @@ pub fn run(t: &mut Ctx) {
     let ro = new_id(t, &["它正在做的卡"]);
     at_hc(t, "t8", &["task", "act", &ro, "裝這支", "--agent", "home/t2"]);
     let _ = std::fs::write(&no, "");
+    let pq = new_id(t, &["巡邏問的卡"]);
+    let v0 = at_hc(t, "t8", &["task", "say", &pq, "巡邏：行動 #1 派了還沒動，現在卡在哪？", "--to", "home/t2"]);
+    t.check(
+        "say --to a cell hc does not take it for: the patrol's question is not an action of that cell (#1265)",
+        v0.text().contains("沒送到 home/t2") && !v0.text().contains("改記成它的行動") && n_kind(&x.card(&pq), "act") == 0,
+        &[&v0],
+    );
     let v1 = at_hc(t, "t8", &["task", "say", &ro, "先不要跑", "--to", "home/t2"]);
     let (cf, rl) = (x.conf.join("office.conf"), x.conf.join("roles693"));
     let was = t.read(&cf);
