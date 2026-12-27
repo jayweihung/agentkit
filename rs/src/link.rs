@@ -594,6 +594,11 @@ pub fn main(a: &[B]) -> i32 {
     let ok = |n: &str| !n.is_empty() && n.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-' || c == b'_');
     match a.iter().map(String::as_str).collect::<Vec<_>>()[..] {
         ["status"] => status(),
+        // (a disk that takes HANDOFF.json for handoff.json: by another spelling it would be a link like any other, and be printed)
+        [n] | [n, "--asking"] | ["header", n] if n != HAND && n.eq_ignore_ascii_case(HAND) => {
+            put(true, format!("{USE}\n").as_bytes());
+            2
+        }
         ["header", n] if ok(n) => header(n),
         [n] | [n, "--asking"] if ok(n) && n != "header" => {
             // (--asking: started by header; held so a second cell does not ask again while this one waits)

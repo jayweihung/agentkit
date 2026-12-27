@@ -150,8 +150,9 @@ pub fn run(t: &mut Ctx) {
         &[&x0, &x1, &x2, &x3, &x4, &l.join("\n")],
     );
     pair(t);
-    let h = t.kit(&["link", "header", "handoff"]);
-    t.check("link header handoff: refused, its token not printed", h.rc != 0 && !h.has("a1") && !h.has("Bearer"), &[&h]);
+    let h = [t.kit(&["link", "header", "handoff"]), t.kit(&["link", "header", "HANDOFF"]), t.kit(&["link", "Handoff"])];
+    // (by another spelling no such link at all, on a disk that tells them apart too)
+    t.check("link header handoff, however it is spelled: refused, its token not printed", h.iter().all(|h| h.rc != 0 && !h.has("a1") && !h.has("Bearer")) && h[1].rc == 2 && h[2].rc == 2, &[&h[0], &h[1], &h[2]]);
 
     // ---------- a press made a task, once ----------
     let doc = "{\"id\":\"doc\",\"kind\":\"doc\",\"size\":4,\"text\":\"第三欄先做\",\"title\":\"談好的\"}";

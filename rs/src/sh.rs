@@ -256,6 +256,10 @@ impl Sh {
         let a = self.addr_here(a);
         a == b"server-root" || self.roles().iter().flatten().any(|r| r.role == b"server-root" && r.tab == a)
     }
+    /// (#1303) A is root's, or may be: the list that would say so can't be read
+    pub(crate) fn maybe_root(&self, a: &[u8]) -> bool {
+        self.roles_unread() || self.root_cell(a)
+    }
     /// (#1009) the cells the approvers' list names server-root, as hc here calls them (root/t13: a core of root's own)
     pub(crate) fn root_tabs(&self) -> Vec<B> {
         self.roles().iter().flatten().filter(|r| r.role == b"server-root").map(|r| r.tab.clone()).collect()

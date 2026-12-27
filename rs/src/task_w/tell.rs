@@ -301,6 +301,9 @@ fn look(sh: &Sh, w: &[u8], ag: &str) -> Result<(B, bool), No> {
     if w.starts_with(b"root/") || sh.root_cell(&a) {
         return root("那是 root 的格：不傳");
     }
+    if sh.roles_unread() {
+        return no("unreachable", "讀不到審查名單（office.conf 的 approvers），看不出那一格是不是 root 的：沒有傳");
+    }
     let (ok, j, _) = sh.hc(&[b"get", &a, b"--json"]);
     let Some(c) = cell(&j).filter(|_| ok) else { return no("gone", "讀不到那一格（關了，或那台連不上）：沒有傳") };
     if c.root {

@@ -23,7 +23,7 @@ pub fn run(t: &mut Ctx) {
     t.w(&src.join("kit.yaml"), "name: src\n");
     t.w(&src.join("agents/dev.md"), "---\nname: dev\ntitle: 報表工程\nchannels: [reports]\n---\nx\n");
     t.w(&src.join("agents/qa.md"), "---\nname: qa\ntitle: 測試\nchannels: [quality]\n---\nx\n");
-    t.w(&c.join("office.conf"), format!("machine=here\nboss=dev\ntalk.nobook=12,34\napprovers={}\n", c.join("roles").display()));
+    t.w(&c.join("office.conf"), format!("machine=here\nboss=dev\ntalk.nobook=12,34\napprovers=here:{}\n", c.join("roles").display())); // (here: — a path with a drive's colon would be another machine's)
     t.w(&c.join("roles"), "here/t14 server-root *\n");
     // role, program, live or ended, its status, more labels
     let get = |t: &Ctx, a: &str, role: &str, prog: &str, state: &str, st: &str, more: &str| {
@@ -89,6 +89,12 @@ pub fn run(t: &mut Ctx) {
         bad.iter().all(|(c, o)| o.rc == 1 && o.has(&format!("\"code\": \"{c}\""))) && sent(t) == base && !c.join("notes/talk/a2.tsv").exists(),
         &bad.iter().map(|x| &x.1).map(|o| o as &dyn Val).collect::<Vec<_>>(),
     );
+    // the approvers' list named but gone: any cell may be root's
+    let list = t.read(&c.join("roles"));
+    let _ = std::fs::remove_file(c.join("roles"));
+    let (u, us) = (talk(t, &["tell"], &good("a2")), talk(t, &["see", "--cell", "t7", "--agent"], ""));
+    t.w(&c.join("roles"), list);
+    t.check("talk while the approvers' list can't be read: no cell is told anything, none is shown or offered", u.rc == 1 && u.has("\"code\": \"unreachable\"") && sent(t) == base && !c.join("notes/talk/a2.tsv").exists() && !us.has("\"cell\"") && !us.has("here/t7"), &[&u, &us]);
     let long = "字".repeat(451);
     let odd: Vec<Out> = [msg("a3", "here/t7", &ag, &long, ""), msg("a3", "here/t7", &ag, "好\u{202e}嗎", ""), msg("a3", "here/t7", &ag, "", ""), msg("a3", "here/t7", &ag, "好", ",\"force\":true"), msg("A;3", "here/t7", &ag, "好", ""), msg("a3", "here/t7", "", "好", "")].iter().map(|x| talk(t, &["tell"], x)).collect();
     t.check("talk tell: over 450 characters, a character that turns the line around, no words, a field there is none of, an id that is none, no agent: not sent", odd.iter().all(|o| o.rc == 1) && sent(t) == base, &odd.iter().map(|o| o as &dyn Val).collect::<Vec<_>>());

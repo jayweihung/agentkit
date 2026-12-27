@@ -119,7 +119,7 @@ pub(super) fn cells(sh: &Sh) -> Vec<(B, String)> {
             }
         }
     }
-    let ad: Vec<B> = t.into_values().filter(|x| x.1 && !x.0.is_empty() && !sh.root_cell(&x.0)).map(|x| x.0).collect();
+    let ad: Vec<B> = t.into_values().filter(|x| x.1 && !x.0.is_empty() && !sh.maybe_root(&x.0)).map(|x| x.0).collect();
     let got = crate::office::hc_gets(sh, &ad).unwrap_or_default();
     let (blind, r) = (crate::agents::blind_agents(), Roles::new());
     let v: Vec<(B, B)> = ad
@@ -161,7 +161,7 @@ fn see(sh: &Sh, task: &[u8], at: &[u8], id: bool, sel: Option<String>) -> B {
     let mut o: Vec<B> = Vec::new();
     // the cell first: with one of root's in front, nothing of it goes, nor of the card beside it
     let a = sh.addr_here(at);
-    let (mut root, mut c) = (at.starts_with(b"root/") || sh.root_cell(&a), None);
+    let (mut root, mut c) = (at.starts_with(b"root/") || sh.maybe_root(&a), None);
     if !at.is_empty() && !root {
         let (ok, j, _) = sh.hc(&[b"get", &a, b"--json"]);
         if let Some(x) = cell(&j).filter(|_| ok) {
