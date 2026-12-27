@@ -473,7 +473,7 @@ agent 停下來等你點頭（例如要你同意才能裝、才能上線）時�
 - 舊的「要你做」沒寫怎麼做（0.32.39 起，#259）：`kit office patrol` 看到題目「要你做」開頭、掛了超過 24 小時、沒有 `--step`／`--open`／`--page`／`--say`、題目裡也沒有網址的，用 `hc send --queue` 叫出題的那格（題目記的格子；沒有就是它的 agent 綁的格子）：「題目 <題名>『<前 40 字>』站長不知道怎麼做：補一個按了就打開的連結或步驟（kit pending add --id <題名> … --step/--open），不用他做了就 kit pending done <題名>」。同一題 24 小時內只叫一次（記在 `notes/stuck/howto-<題名>`，題目收了就刪），印「題目 <題名> 沒寫怎麼做：提醒了 <格>」。
 - 按了之後會怎樣（1.63 起，#256，站長：只列題名看不懂）：`kit pending add … --then "按了之後會怎樣"`，一句白話，跟題目存在一起（`<tab>then<tab>…` 一行）。`kit pending` 多一行「按了之後：…」，`kit pending --json`／`kit status --json` 的 `pending` 每筆最後多 `then`（沒有是 `null`），`kit office mine` 的題目也有 `then`；有 `tasks=` 時跟其他選項一起轉到放卡片那台。kit 自己掛的題（格停在信任提示、Claude 用完額度）也帶 `--then`。
 - 有一件要你做的通知（1.63 起，#256）：`kit pending add` 存下要站長答的題（不是 `--fyi`）時，在存題目的那台（有 `tasks=` 時是放卡片那台，只寫一次）用 `hc doc set notice.kit-ask -`（JSON 走 stdin）寫一則 Herdr 通知：`{"id": "<題名>@<第一次記的毫秒>", "title": "有一件要你做", "body": <題目，最多 80 字>, "task": <卡號或 null>, "ask": <題名>}`，手機和 Herdr 從同一個地方提醒。沒有 `hc`、`hc` 不認得 `doc`：不寫，不影響記題。
-- 停下前看最後一段話（1.63 起，#256，`kit task stopcheck --hook`）：Claude 最後一段話列了這台 `kit pending` 裡兩個以上的題名，或只列一個、那一行除了題名不到 15 個中文字，就擋一次：「站長看不懂只列題名：一次帶他做一件——這是什麼（白話）、在哪裡按什麼、按了之後會怎樣；其他的在『找我的』排好就好。」沒列題名、但話裡要站長做事或決定（等你、要你、請你、你要、你按、你決定、你簽），這一格又沒有還沒答的題（照題目記的格子或 agent；有 `tasks=` 時問放卡片那台），就擋一次：「要站長做的事掛成題目，App 才能帶他一題一題做：kit pending add "<白話一句是什麼>" --then "<按了之後會怎樣>" --choice …（只能他手做的加 --by-hand）；回覆裡不要列題名，說『在找我的』就好。」同一段話只擋一次（格子的 `tab.tsv` 記 `saidnudge`），剛被擋過又停（`stop_hook_active`）不擋，讀不到對話紀錄不擋。
+- 停下前看最後一段話（1.63 起，#256，`kit task stopcheck --hook`）：Claude 最後一段話列了這台 `kit pending` 裡兩個以上的題名，或只列一個、那一行除了題名不到 15 個中文字，就擋一次：「站長看不懂只列題名：一次帶他做一件——這是什麼（白話）、在哪裡按什麼、按了之後會怎樣；其他的在 Kit『等你』那頁排好就好。」沒列題名、但話裡要站長做事或決定（等你、要你、請你、你要、你按、你決定、你簽），這一格又沒有還沒答的題（照題目記的格子或 agent；有 `tasks=` 時問放卡片那台），就擋一次：「要站長做的事掛成題目，App 才能帶他一題一題做：kit pending add "<白話一句是什麼>" --then "<按了之後會怎樣>" --choice …（只能他手做的加 --by-hand）；回覆裡不要列題名，說『在等你那頁』就好。」同一段話只擋一次（格子的 `tab.tsv` 記 `saidnudge`），剛被擋過又停（`stop_hook_active`）不擋，讀不到對話紀錄不擋。
 - 要按指紋簽的題目（0.28.0 起）：錢、金鑰、下單這種，agent 記的時候加 `--sign`（由 agent 判斷，只用在這幾種）。存在那一筆的檔案裡選項後面一行 `<tab>sign`；`kit pending` 多一行「要按指紋簽（手機或 Mac）」，`kit status --json` 的 `sign` 是 `true`。這種題目沒給 `--sig` 就不收：錯誤代碼 `need-sig`（「這題要按指紋簽（手機或 Mac）」），手機和別的畫面程式不能直接回答。
   - 簽的是這段訊息（UTF-8，七行用 `\n` 隔開，最後沒有換行）：`herdr-decision-v1`、名字、任務編號（`kit status --json` 的 `task`，沒有寫 `-`）、問題、回答、時間（Unix 秒）、主機名稱（`hostname -s`）。問題和回答是 kit 存的樣子（一行、前後沒有空白）。Mac 上用 `printf %s "$msg" | herdr-sign sign`（要按指紋）簽，得到 DER 簽章的 base64，再 `kit pending answer <名字> <回答> --sig <簽章> --at <簽的時間> --host <簽的主機>`（沒給 `--at`、`--host` 就用現在、這台；沒有 `--sig` 時不能給）。`kit pending sign-message <名字> <回答> --at <時間> --host <主機>`（0.28.1 起）印出這段訊息（最後沒有換行），不記任何東西；`--json` 印 `{"message": "…", "at": 1765000000, "host": "…"}`（沒給 `--at`、`--host` 就用現在、這台）。畫面程式在問的那台跑它，拿到的訊息在 Mac 簽，再用同樣的 `--at`、`--host` 回答。
   - 這台有 `~/.config/herdr-app/sign/pub.txt`（簽的那台 Mac）時，kit 先驗一次，不對就不收：錯誤代碼 `bad-sig`，什麼都沒記。
@@ -600,7 +600,7 @@ agent 停下來等你點頭（例如要你同意才能裝、才能上線）時�
     kit office report ["早報" | --file 檔案] [--json]          主管寫早報；不給就讀最新的（0.32.0 起）
     kit office patrol [--nudge] [--idle 分鐘] [--here] [--json]       巡邏：列出看起來卡住的任務、頻道裡沒人回的問題
     kit office metrics [--days 天數] [--json]               有沒有照卡的規矩做：昨天的百分比、目標、誰沒做到、走勢（0.32.3 起）
-    kit office mine [--clear 編號 | --cleared] [--json]      找我的：等你答的題、要你自己做的事、CI 紅、卡住的卡，一份清單（0.32.14 起）
+    kit office mine [--clear 編號 | --cleared] [--json]      「等你」那頁：等你答的題、要你自己做的事、CI 紅、卡住的卡，一份清單（0.32.14 起）
 
 你丟一句話，主管（一個 agent）把它變成任務、問清楚、派給別的 agent；巡邏找出卡住的任務。卡放在別台時（`office.conf` 有 `tasks=`），這台的 `kit office patrol` 只做這台自己的維護，跟 `--here` 一樣；卡的巡邏由放卡那台跑。
 
@@ -608,7 +608,7 @@ agent 停下來等你點頭（例如要你同意才能裝、才能上線）時�
 
 巡邏找根因（0.32.14 起）：同一個頻道有 3 張以上的卡卡住超過 4 小時（等站長答的不算），`kit office patrol` 開一張「根因：…」的卡，派一個行動給主管、叫醒它，要找共同原因、改成機制，不是一張張催。一個頻道一張，卡沒做完不再開，做完 12 小時內也不再開（`notes/tasks/rca.tsv`）。沒人接的卡（0.32.14 起）：還沒做完、沒有任何格接著（沒人 take，或接了又放）、開了 4 小時以上（`KIT_TAKE_AGE` 秒），巡邏記成主管接，用 hc 告訴它派給該做的格或收掉。 停著的格（0.32.14 起，#185）：某格停著（hc 狀態 done／idle）超過 30 分鐘（`KIT_HELD_IDLE` 秒，預設 1800），卡上還有派給它、沒在等東西的行動，巡邏用 hc 叫它（最多列 5 項：做完標 done、不做用 drop 收、要等掛 --wait），一小時最多一次；叫兩次還沒動就告訴主管改派或收卡（`notes/tasks/held.tsv`；巡邏 JSON 的種類 `held`）。
 
-`kit office mine`（0.32.14 起，api 1.60）：「找我的」，要你（站長）看的事一份清單，Kit 面板和手機用同一支。放卡片那台算；別台（`office.conf` 有 `tasks=`）轉過去跑。`--json` 印 `{"items": [...], "counts": {...}, "channels": [...]}`：
+`kit office mine`（0.32.14 起，api 1.60）：Kit「等你」那頁（以前叫「找我的」），要你（站長）看的事一份清單，Kit 面板和手機用同一支。放卡片那台算；別台（`office.conf` 有 `tasks=`）轉過去跑。`--json` 印 `{"items": [...], "counts": {...}, "channels": [...]}`：
 
 - `items` 依序：`ask`（等你答：`kit pending` 有選項的題）、`turn`（要你做：沒有選項、要你在某格說一句 `say`／`in`、或要簽章 `sign`）、`reply`（回你：你在 App 或手機答了某張卡的題之後，別格在那張卡上的回話，一張卡留最新的；一天內）、`ci`（某個 repo 最新跑完的是紅的，一天內；`step` 是紅在哪一步，從 CI 的說明取）、`stuck`（巡邏卡住的卡，同一張卡只一則，`n` 是幾條、`at` 是最久那條）。每則有 `id`、`kind`、`card`、`title`（卡名）、`channel`、`text`（人話）、`who`、`at`（Unix 毫秒）；題目多了 `say`、`in`、`sign`、`default`、`due`（時間到照預設答，沒有是 `null`）、`choices`；`ci` 多 `repo`。
 - `counts`：`ask` 的 `n`、`oldest`；`turn` 的 `n`、`overdue`（掛超過一天）、`oldest`；`stuck` 的 `n`、`oldest`、`card`（最久那張）；`red` 的 `n`、`step`（最新那個紅的哪一步）；`reply` 的 `n`。

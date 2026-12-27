@@ -625,14 +625,14 @@ pub(crate) fn kit_behind(kit: &Kit) -> B {
 /// once a message (tab.tsv's saidnudge); true: blocked (the caller checked: not after a block, a tab.tsv, a transcript)
 fn said_nudge(json: bool, kit: &Kit, sh: &Sh, h: &Here, hin: &[u8]) -> bool {
     let Some(tp) = transcript_file(hin) else { return false };
-    let m = crate::open::said(&[tp], true);
+    let m = page_name(&crate::open::said(&[tp], true));
     if m.is_empty() {
         return false;
     }
     let pd = kit.conf.join("notes/pending");
     let ids = crate::pending::ids(&pd);
     let r: &str = match said_kind(&m, &ids) {
-        Some(true) => "站長看不懂只列題名：一次帶他做一件——這是什麼（白話）、在哪裡按什麼、按了之後會怎樣；其他的在『找我的』排好就好。",
+        Some(true) => "站長看不懂只列題名：一次帶他做一件——這是什麼（白話）、在哪裡按什麼、按了之後會怎樣；其他的在 Kit『等你』那頁排好就好。",
         Some(false) => {
             // a question of its own open about this: the App has it (#839: one about something else lets nothing through: jay
             // could not tell what the tab waited for)
@@ -650,7 +650,7 @@ fn said_nudge(json: bool, kit: &Kit, sh: &Sh, h: &Here, hin: &[u8]) -> bool {
                     return false;
                 }
             }
-            "要站長做的事掛成題目，App 才能帶他一題一題做：kit pending add \"<白話一句是什麼>\" --task <卡號> --then \"<按了之後會怎樣>\" --choice …（只能他手做的加 --by-hand）；回覆裡不要列題名，說『在找我的』就好。這一格別的題不算；同一件事已經掛了就把話說成跟那題一樣。"
+            "要站長做的事掛成題目，App 才能帶他一題一題做：kit pending add \"<白話一句是什麼>\" --task <卡號> --then \"<按了之後會怎樣>\" --choice …（只能他手做的加 --by-hand）；回覆裡不要列題名，說『在等你那頁』就好。這一格別的題不算；同一件事已經掛了就把話說成跟那題一樣。"
         }
         None => return false,
     };
@@ -672,6 +672,13 @@ fn said_nudge(json: bool, kit: &Kit, sh: &Sh, h: &Here, hin: &[u8]) -> bool {
     }
     put(json, &block(&r));
     true
+}
+
+/// M with the page of what waits for him, 等你 since Kit mod 1.119, under its name before that, 找我的: one name to look for
+/// below, and no 等你 in it that reads as a question (#1272: every cell sent him to 找我的, a page he could not find)
+fn page_name(m: &[u8]) -> B {
+    let m = ["「等你」", "『等你』", "“等你”"].iter().fold(s(m).to_string(), |m, q| ["那頁", "那一頁", "頁", "那題", " 那頁", " 頁"].iter().fold(m, |m, w| m.replace(&format!("{q}{w}"), &format!("「找我的」{w}"))));
+    ["等你那頁", "等你那一頁", "等你頁"].iter().fold(m, |m, w| m.replace(w, "找我的")).into_bytes()
 }
 
 /// what TAB asked about X that he answered in the hour before NOW, in decisions.log's lines D: (question, answer), the newest
@@ -1092,6 +1099,23 @@ mod t {
         assert_eq!(said_kind("原因找到了。\n\n我先改 nvim-jay，再請 Windows 那格試，可以嗎？".as_bytes(), &ids), Some(false));
         assert_eq!(said_kind("這個字是什麼意思？".as_bytes(), &ids), None);
         assert_eq!(said_kind("我先改 A，可以嗎？\n\n後來查到不用改，已經好了。".as_bytes(), &ids), None);
+    }
+    #[test]
+    fn the_page_by_either_name() {
+        let kind = |x: &str| said_kind(&page_name(x.as_bytes()), &[]);
+        for (new, old, want) in [
+            ("要你決定要不要上線 B 版，在等你那頁。", "要你決定要不要上線 B 版，在找我的。", None),
+            ("新版要不要上線，在等你頁，可以嗎？", "新版要不要上線，在找我的，可以嗎？", None),
+            ("A 版的題在「等你」那頁最上面。", "A 版的題在「找我的」最上面。", None),
+            ("在等你：新版要不要上線，在「等你」那頁按。", "在等你：新版要不要上線，在「找我的」那題按。", Some(false)),
+            ("在等你：新版要不要上線，在『等你』那題按。", "在等你：新版要不要上線，在「找我的」那題按。", Some(false)),
+        ] {
+            assert_eq!(kind(new), want, "{new}");
+            assert_eq!(kind(old), want, "{old}");
+        }
+        // (the page named: another tab's question there will do)
+        assert!(s(&page_name("在等你：B 版，在「等你」那頁按。".as_bytes())).contains("找我的"));
+        assert!(!s(&page_name("在等你：B 版要不要上線。".as_bytes())).contains("找我的"));
     }
     #[test]
     fn what_was_asked_and_answered() {

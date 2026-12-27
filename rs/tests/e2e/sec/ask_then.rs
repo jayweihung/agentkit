@@ -87,8 +87,8 @@ fn strs(m: &BTreeMap<String, String>, key: &str) -> Vec<String> {
     (1..).map_while(|i| m.get(&format!("{key}.{i}")).cloned()).collect()
 }
 
-const IDS: &str = "站長看不懂只列題名：一次帶他做一件——這是什麼（白話）、在哪裡按什麼、按了之後會怎樣；其他的在『找我的』排好就好。";
-const ASK: &str = "要站長做的事掛成題目，App 才能帶他一題一題做：kit pending add \"<白話一句是什麼>\" --task <卡號> --then \"<按了之後會怎樣>\" --choice …（只能他手做的加 --by-hand）；回覆裡不要列題名，說『在找我的』就好。這一格別的題不算；同一件事已經掛了就把話說成跟那題一樣。";
+const IDS: &str = "站長看不懂只列題名：一次帶他做一件——這是什麼（白話）、在哪裡按什麼、按了之後會怎樣；其他的在 Kit『等你』那頁排好就好。";
+const ASK: &str = "要站長做的事掛成題目，App 才能帶他一題一題做：kit pending add \"<白話一句是什麼>\" --task <卡號> --then \"<按了之後會怎樣>\" --choice …（只能他手做的加 --by-hand）；回覆裡不要列題名，說『在等你那頁』就好。這一格別的題不算；同一件事已經掛了就把話說成跟那題一樣。";
 
 pub fn run(t: &mut Ctx) {
     t.unenv("HC_TERMINAL_ID");
@@ -396,11 +396,16 @@ fn waits(t: &mut Ctx) {
     let o1 = hook(t);
     said(t, "查完了。\n\n在等你：鍵盤換成哪一種，在「找我的」那題按。");
     let o2 = hook(t);
+    // (#1272) the page's name since Kit mod 1.119
+    said(t, "查完了。\n\n在等你：舊相簿要不要搬到新硬碟，在「等你」那頁按。");
+    let o3 = hook(t);
+    said(t, "查完了。\n\n在等你：鍵盤要換成哪一種，在「等你」那頁按。");
+    let o4 = hook(t);
     t.kit(&["pending", "done", "q41"]);
     t.check(
         "stopcheck --hook: sends jay to another tab's question about the same matter: not blocked; to one nobody put up: blocked",
-        o1.is_empty() && reason(&o2).contains("要站長做的事掛成題目"),
-        &[&q41, &o1, &o2],
+        o1.is_empty() && reason(&o2).contains("要站長做的事掛成題目") && o3.is_empty() && reason(&o4).starts_with("是這句：「在等你：鍵盤要換成哪一種"),
+        &[&q41, &o1, &o2, &o3, &o4],
     );
     // (#839) the cards on another machine: each of its questions read (t9's is the second, all on one line)
     let oc = kc.join("office.conf");
