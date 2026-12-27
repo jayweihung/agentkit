@@ -175,7 +175,7 @@ agent	dev
 stopat	T
 
 
-@@gold same (stdin): stopcheck --hook: question names (Said-Nudge) 286
+@@gold same (stdin): stopcheck --hook: question names (Said-Nudge) 293
 rc 0
 -- out
 {"decision": "block", "reason": "站長看不懂只列題名：一次帶他做一件——這是什麼（白話）、在哪裡按什麼、按了之後會怎樣；其他的在 Kit『等你』那頁排好就好。"}

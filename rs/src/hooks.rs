@@ -975,11 +975,15 @@ fn no_hhmm(p: &[u8]) -> &[u8] {
     }
 }
 
-/// (#1272) PROMPT is his own words: not another cell's, kit's, a background task's, nor a slash command (kit sends /clear). A
-/// phone's picture comes as its path, /Users/…/phone-….jpg: his
+/// (#1272) PROMPT is his own words: not another cell's, kit's, a background task's, nor a slash command (kit sends /clear). Kit's
+/// come as typed when no cell sends them (the patrol): all but a few start "HH:MM " (sh.rs stamped), so any that does is taken
+/// as kit's; kit tab wake's end "（… 叫醒）". A phone's picture comes as its path, /Users/…/phone-….jpg: his
 fn typed(p: &[u8]) -> bool {
-    let p = no_hhmm(p.trim_ascii());
-    let not = ["<", "（", "[#", "[無卡]", "[你的回答]", "[Request interrupted", "kit:", "kit：", "Another Claude session sent", "This session is being continued", "Caveat:"];
+    let p = p.trim_ascii();
+    if no_hhmm(p).len() != p.len() || p.ends_with(" 叫醒）".as_bytes()) {
+        return false;
+    }
+    let not = ["<", "（", "[#", "[無卡]", "[你的回答]", "[Request interrupted", "kit:", "kit：", "kit 剛從", "Another Claude session sent", "This session is being continued", "Caveat:"];
     let slash = p.first() == Some(&b'/') && !p[1..].iter().take_while(|c| !c.is_ascii_whitespace()).any(|&c| c == b'/' || c == b'\\');
     !p.is_empty() && !slash && (p.starts_with(b"<pasted_content") || !not.iter().any(|x| p.starts_with(x.as_bytes())))
 }
@@ -1157,7 +1161,9 @@ pub fn handoff_main() -> i32 {
     let (id, pr) = (env("HC_TERMINAL_ID"), crate::hook::json_unq(&crate::hook::json_at(&inp, &[b"prompt"])));
     let m = crate::claude_task::at_prompt(&sh, &id, no_hhmm(&pr));
     // (#1272) when he last typed here: its questions go on top of 等你 (kit status --json's claude_tabs, talked)
-    if crate::agents::tab_bad(&id).is_none() && typed(&pr) {
+    // (a claude -p run in the cell has its HC_TERMINAL_ID, another conversation: not him)
+    let (own, now) = (sh.tab_get(&id, b"session"), str_of(b"session_id", &inp));
+    if crate::agents::tab_bad(&id).is_none() && (own.is_empty() || now.is_empty() || own == now) && typed(&pr) {
         sh.tab_set(&id, b"typed", sh.now().to_string().as_bytes());
     }
     if !t.is_empty() && !m.is_empty() {
@@ -2083,13 +2089,20 @@ mod t {
     use super::*;
     #[test]
     fn typed_by_him() {
-        for x in ["沒看到啊", "繼續", "[Image #38]", "/Users/me/files/t1/phone-20261227-1.jpg 捲不上去", "<pasted_content id=\"1\">\n目標\n</pasted_content>", "13:30 開會嗎"] {
+        for x in ["沒看到啊", "繼續", "[Image #38]", "/Users/me/files/t1/phone-20261227-1.jpg 捲不上去", "<pasted_content id=\"1\">\n目標\n</pasted_content>", "幫我看 13:30 的"] {
             assert!(typed(x.as_bytes()), "{x}");
         }
         for x in [
             "", "/clear", "/model opus", "<hc from=\"t2\" channel=\"x\">好了</hc>", "13:34 [#herdr #1272] 等的事到了", "[#herdr #1] 好", "[無卡] 好", "[你的回答] 要你同意：可以",
             "（5 分鐘前送的）13:28 [#herdr #1] 等的時間到了", "<task-notification>\n<task-id>1</task-id>", "Another Claude session sent a message:\n13:34 [#x #1] 好", "This session is being continued from a previous conversation",
         ] {
+            assert!(!typed(x.as_bytes()), "{x}");
+        }
+        // as kit's sends to a cell make them (tell_tier), with no cell's name on them
+        for x in ["巡邏：行動 #3 停了", "[全體通知 #3] 先停", "辦公室停擺 20 分鐘，恢復了", "審查格 t8 回來了", "題目 x 站長不知道怎麼做", "你停住的時候，kit 把話留著", "[接回] 分頁 t1"] {
+            assert!(!typed(&crate::sh::stamped(x.as_bytes())), "{x}");
+        }
+        for x in ["叫 next 領工作（13:28:01.123 叫醒）", "kit 剛從這格拿掉了 x"] {
             assert!(!typed(x.as_bytes()), "{x}");
         }
     }

@@ -164,6 +164,14 @@ pub fn run(t: &mut Ctx) {
     let k1 = tsv(t, "typed");
     hook(t, "t1", "handoff-hook", "{\"prompt\":\"沒看到啊\"}");
     let (k2, st) = (tsv(t, "typed"), t.kit(&["status", "--json"]));
+    // a claude -p in that cell: its conversation is not the tab's
+    t.env("KIT_RS_NOW", "4000000000");
+    hook(t, "t1", "handoff-hook", "{\"session_id\":\"other-1\",\"prompt\":\"查一下\"}");
+    let k3 = tsv(t, "typed");
+    hook(t, "t1", "handoff-hook", &format!("{{\"session_id\":\"{SID}\",\"prompt\":\"查一下\"}}"));
+    let k4 = tsv(t, "typed");
+    t.unenv("KIT_RS_NOW");
+    t.check("handoff-hook: a claude -p in the cell is not him, its own conversation is", k3 == k2 && k4 == "4000000000", &[&k2, &k3, &k4]);
     t.check(
         "handoff-hook: he types: when is kept, kit status --json's claude_tabs says it (talked, ms); others' messages: not",
         k1.is_empty() && !k2.is_empty() && st.has(&format!(", \"talked\": {k2}000}}")),

@@ -107,6 +107,11 @@ pub fn chan_moves(conf: &Path) -> std::collections::BTreeMap<B, B> {
     m
 }
 
+/// "HH:MM TEXT": what kit types in a cell says when it was sent; hooks.rs typed() takes a message that starts so as kit's, not his
+pub fn stamped(text: &[u8]) -> B {
+    cat(&[date(&["+%H:%M"]).unwrap_or_default().as_bytes(), b" ", text])
+}
+
 impl Sh {
     pub fn new(conf: PathBuf) -> Sh {
         Sh {
@@ -788,7 +793,7 @@ impl Sh {
         let raw = text == b"/reload-plugins";
         let k: B = if raw { b"reload".to_vec() } else { key.map(|k| k.to_vec()).filter(|k| !k.is_empty()).unwrap_or_else(|| cat(&[b"reload:", text])) };
         let m: B = match key.filter(|k| !k.is_empty()) {
-            Some(_) => cat(&[date(&["+%H:%M"]).unwrap_or_default().as_bytes(), b" ", text]),
+            Some(_) => stamped(text),
             None => text.to_vec(),
         };
         let mut t: Option<String> = ttl.map(|s| s.to_string()).or_else(|| std::env::var("TELL_TTL").ok());
