@@ -200,6 +200,52 @@ howto-h6";
     t.check("#1034 驗收 通過: the Claude model and account set on an action moved, and on a member, are on the 後續 card (the action's new number), set by the same", cl == ["t1\tsonnet -\tclaude#2", "t1\thaiku -\tclaude#2", "t1\t- 2\tclaude:t1"], &[&cl.join("\n")]);
     t.check("驗收 通過 on a 後續 card: its 後續 is 「#3 的後續：<the first title>」, not 「#3 的後續：#1 的後續：…」", t4 == "#3 的後續：有別的事", &[&t4]);
 
+    // ---------- #1322: all that is left says it closes the card: no 後續 card; with a thing to do left too: moved as before ----------
+    let ao = t.dir().join("ac1322");
+    let (ac9, aw9) = (ao.join("conf"), ao.join("w"));
+    fresh(&ao);
+    std::fs::create_dir_all(ac9.join("notes/pending")).unwrap();
+    x.log_clear();
+    sub(t, &x, &ac9, &aw9, true);
+    for (i, more) in [(1, None), (2, Some("寫說明")), (3, None)] {
+        let (n, id) = (i.to_string(), format!("accept-{i}"));
+        kt(t, "t7", &["task", "new", "--channel", "ops", &format!("捲不動 {i}")]);
+        kt(t, "t7", &["task", "take", &n]);
+        kt(t, "t7", &["pending", "add", "--how", "身分：使用者；在哪：這台；跑了：滑到頂", "--no-shot", "t", "--keep", "--id", &id, "--task", &n, &format!("驗收：第 {i} 張"), "--choice", "通過", "--choice", "要改"]);
+        // (#1268's own words: 寫 in the brackets read as a thing to do); 3: the plain ones, closed by kit as before
+        let tx = if i == 3 { "驗收過了就收卡" } else { "驗收過了就收卡（第一句寫真的原因：認對話結尾只靠輸入框兩條線；離開時沒帶回最新）" };
+        kt(t, "t7", &["task", "act", &n, tx, "--wait", &format!("ask:{id}")]);
+        if let Some(m) = more {
+            kt(t, "t7", &["task", "act", &n, m]);
+        }
+    }
+    x.log_clear();
+    for i in 1..=3 {
+        t.kit(&["pending", "answer", &format!("accept-{i}"), "通過"]);
+    }
+    let one = |t: &mut Ctx, i: u32| {
+        let d = jp(&t.kit_out(&["task", "show", &i.to_string(), "--json"]));
+        format!("{} {} {}", py(d.at("title")), py(d.at("state")), d.at("acts").arr().iter().filter(|a| !truthy(a.at("done"))).count())
+    };
+    let left: Vec<String> = (1..=4).map(|i| one(t, i)).collect();
+    let note = rd(&ac9.join("notes/tasks/1.tsv"));
+    let five = ac9.join("notes/tasks/5.tsv").exists();
+    let log = hc_text(t);
+    let done = kt(t, "t7", &["task", "done", "1", "線被亂碼蓋掉；下次先查畫面最後幾列", "--proof", "看了 #1", "--all"]);
+    let last = one(t, 1);
+    back(t, &x);
+    t.check(
+        "驗收 通過: what is left only closes the card (「驗收過了就收卡（第一句寫真的原因…）」): the card stays for its cell to close with the reason, no 後續 card; with other work left: moved, and closed by kit as before, its taker asked for the reason (#1322)",
+        left == ["捲不動 1 doing 1", "捲不動 2 done 2", "捲不動 3 done 0", "#2 的後續：捲不動 2 doing 2"]
+            && !five
+            && note.contains("行動 #1 做完由那一格收卡，卡留著")
+            && [2, 3].iter().all(|i| log.lines().any(|l| l.contains(&format!("--key task:{i}:alldone t7 ")) && l.contains("真的原因；下次先查哪裡")))
+            && !log.contains("[#ops #1] 站長驗收通過，kit 收了")
+            && done.rc == 0
+            && last.starts_with("捲不動 1 done "),
+        &[&left.join("\n"), &note, &log, &done],
+    );
+
     // ---------- ask:<cell> met only by its reply that answers the action (--answers K) or is to the one waiting (--to) ----------
     let eo = t.dir().join("ev270");
     let (ec, ew) = (eo.join("conf"), eo.join("w"));

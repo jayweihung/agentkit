@@ -652,7 +652,11 @@ fn accept(r: &mut Run, id: &[u8], pfrom: &[u8]) -> R<()> {
     let d = std::fs::read(&of).unwrap_or_default();
     let (mut x, acc) = moves(&d, id);
     // (#956) a rule of the card's still on: it stays open, its actions on it
-    let stay = !crate::task_w::every::live(&d).is_empty();
+    let every = !crate::task_w::every::live(&d).is_empty();
+    // (#1322; #458, #847, #1274: each a new way to say it, moved to a new card with only 「收卡」 on it) all that is left says it
+    // closes the card: it stays, and that cell (woken by what it waits for) closes it, with the reason in its own words
+    let own: Vec<B> = if !every && x.iter().all(|y| crate::sh::index_of(&y[8], "收卡".as_bytes()).is_some()) { x.iter().map(|y| bb!("#", y[0])).collect() } else { Vec::new() };
+    let stay = every || !own.is_empty();
     if stay {
         x.clear();
     }
@@ -742,8 +746,13 @@ fn accept(r: &mut Run, id: &[u8], pfrom: &[u8]) -> R<()> {
         }
     }
     if stay {
-        r.notice(&bb!(by, "；卡上還有定期在跑，卡留著"), b"")?;
-        r.say(bb!("#", o, " ", by, "；卡上還有定期在跑，卡留著"));
+        let why = if every {
+            "卡上還有定期在跑，卡留著".as_bytes().to_vec()
+        } else {
+            bb!("行動 ", own.join("、".as_bytes()), " 做完由那一格收卡，卡留著：kit task done ", o, " \"<真的原因；下次先查哪裡>\" --proof \"<證據>\"")
+        };
+        r.notice(&bb!(by, "；", why), b"")?;
+        r.say(bb!("#", o, " ", by, "；", why));
         return Ok(());
     }
     let mv = if m.is_empty() { B::new() } else { bb!("；還沒做完的 ", n(c), " 項搬到 #", m) };
@@ -753,6 +762,12 @@ fn accept(r: &mut Run, id: &[u8], pfrom: &[u8]) -> R<()> {
         return Ok(());
     }
     r.say(bb!("#", o, " ", by, "，收卡了", mv));
+    // (#1322) closed by kit: its 下次怎麼改 says only who passed it. Its taker, at its turn's end, may say the real one
+    // (alldone's key: in place of 「行動都做完了…就 kit task done」 of the action just marked, the card closed since)
+    if let Some(t) = tk.iter().map(|(t, _)| t).find(|t| !t.is_empty()).filter(|t| **t != r.htab && r.sh.hc_path().is_some()) {
+        let chs = if ch.is_empty() { B::new() } else { bb!(ch, " #") };
+        r.sh.tell_tier("digest", t, &bb!("[#", chs, o, "] ", by, "，kit 收了。修過問題的補一句給下一個人（沒有就不用）：kit task done ", o, " \"<真的原因；下次先查哪裡>\" --proof \"<證據>\""), Some(&bb!("task:", o, ":alldone")), None);
+    }
     if m.is_empty() {
         return Ok(());
     }
