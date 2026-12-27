@@ -941,9 +941,11 @@ fn sh(t: &mut Ctx, x: &Tk) {
     t.hc_off();
     let l = t.hc_log();
     let met = grep_cut(&cz, "met", &[6]);
+    let mut once: Vec<&str> = met.lines().collect();
+    once.sort_unstable(); // (which of the four writes first is anyone's)
     t.check(
         "office due (#693): four at the same second: each time come met, noted and told once",
-        met == "1|time\n2|time\n3|time" && t.read(&cz).matches("叫醒").count() == 3 && l.iter().filter(|x| x.contains(&format!("[#web #{zn}] 等的時間到了"))).count() == 3,
+        once == ["1|time", "2|time", "3|time"] && t.read(&cz).matches("叫醒").count() == 3 && l.iter().filter(|x| x.contains(&format!("[#web #{zn}] 等的時間到了"))).count() == 3,
         &[&met, &t.read(&cz), &l.join("\n")],
     );
     // (#693) an action that asked for an answer only: its own words on the card since it was given are the proof; none, or another's: not
