@@ -144,9 +144,65 @@ pub fn run(t: &mut Ctx) {
     let o = t.kit(&["push"]);
     let st = g(t, &["status", "--porcelain", "rules"]);
     t.check("push direct: new commits on a remote stop it (pull first)", o.rc != 0 && o.has("git pull one main") && st == " M rules/mine.md", &[&o, &st]);
-    g(t, &["pull", "-q", "--no-rebase", "one", "main"]);
-    g(t, &["push", "-q", "two", "main"]);
-    g(t, &["fetch", "-q", "two"]);
+    // (#1274) only behind, every remote at the same commit: brought on to it, then sent; --dry-run only says it
+    t.git(&other, &["push", "-q", &s(&r2), "HEAD:main"]);
+    let (h0, th) = (g(t, &["rev-parse", "HEAD"]), t.git(&other, &["rev-parse", "HEAD"]));
+    let o = t.kit(&["push", "--dry-run"]);
+    let h = g(t, &["rev-parse", "HEAD"]);
+    t.check("push direct --dry-run (#1274): behind: says it would be brought on, nothing moved", o.rc == 0 && o.has("會先接上 one 的 1 個新 commit") && h == h0, &[&o, &h]);
+    t.w(&other.join("rules/mine.md"), "Theirs.\n");
+    t.git(&other, &["add", "-A"]);
+    t.git(&other, &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "theirs too"]);
+    t.git(&other, &["push", "-q", "origin", "HEAD:main"]);
+    t.git(&other, &["push", "-q", &s(&r2), "HEAD:main"]);
+    let o = t.kit(&["push"]);
+    let (h, now, m1) = (g(t, &["rev-parse", "HEAD"]), std::fs::read_to_string(&mine).unwrap_or_default(), t.git(&r1, &["rev-parse", "main"]));
+    t.check(
+        "push direct (#1274): the new commits changed the same file: stops and names it, the change here kept",
+        o.rc != 0 && o.has("也改了你改過的 rules/mine.md") && h == h0 && now == "Mine, again.\n" && m1 == t.git(&other, &["rev-parse", "HEAD"]),
+        &[&o, &h, &now],
+    );
+    // theirs(files): the other clone at th plus one commit of these, on both remotes
+    let theirs = |t: &Ctx, fs: &[(&str, &str)]| {
+        t.git(&other, &["reset", "-q", "--hard", &th]);
+        for (f, x) in fs {
+            t.w(&other.join(f), x);
+        }
+        if !fs.is_empty() {
+            t.git(&other, &["add", "-A", "-f"]);
+            t.git(&other, &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "theirs too"]);
+        }
+        t.git(&other, &["push", "-q", "-f", "origin", "HEAD:main"]);
+        t.git(&other, &["push", "-q", "-f", &s(&r2), "HEAD:main"]);
+    };
+    // a file git ignores here, in the new commits: kept (git merge writes over those unless told not to)
+    t.w(&dw.join(".git/info/exclude"), "local.txt\n");
+    t.w(&dw.join("local.txt"), "MINE\n");
+    theirs(t, &[("local.txt", "theirs\n")]);
+    let o = t.kit(&["push"]);
+    let (h, now) = (g(t, &["rev-parse", "HEAD"]), t.read(&dw.join("local.txt")));
+    t.check("push direct (#1274): a new commit has a file ignored here: stops, that file kept", o.rc != 0 && o.has("local.txt") && h == h0 && now.trim() == "MINE", &[&o, &h, &now]);
+    let _ = std::fs::remove_file(dw.join("local.txt"));
+    // the new commits change how this source is sent: not sent the old way
+    theirs(t, &[("kit.yaml", "name: mine\npush: pr\n")]);
+    let o = t.kit(&["push"]);
+    let (now, m1) = (t.read(&mine), t.git(&r1, &["rev-parse", "main"]));
+    t.check(
+        "push direct (#1274): the new commits say push: pr: not pushed straight, the change here kept",
+        o.rc != 0 && o.has("不再直接推") && now == "Mine, again.\n" && m1 == t.git(&other, &["rev-parse", "HEAD"]),
+        &[&o, &now, &m1],
+    );
+    g(t, &["reset", "-q", "--soft", &h0]);
+    g(t, &["checkout", "-q", &h0, "--", "kit.yaml"]);
+    theirs(t, &[]);
+    let o = t.kit(&["push"]);
+    let (h, up, m1, m2, n) = (g(t, &["rev-parse", "HEAD"]), g(t, &["rev-parse", "HEAD~1"]), t.git(&r1, &["rev-parse", "main"]), t.git(&r2, &["rev-parse", "main"]), g(t, &["show", "--name-only", "--format=", "HEAD"]));
+    t.check(
+        "push direct (#1274): only behind: brought on and sent, no git pull by hand",
+        o.rc == 0 && o.has("先接上了 one 的 1 個新 commit") && up == th && m1 == h && m2 == h && n == "rules/mine.md",
+        &[&o, &h, &up, &m1, &m2, &n],
+    );
+    t.w(&mine, "Mine, a third time.\n");
     // kit.yaml goes along only when all that changed in it is collect_sources (kit collect --allow)
     let ky = dw.join("kit.yaml");
     append(&ky, "collect_sources: [example.com/a/b]\n");

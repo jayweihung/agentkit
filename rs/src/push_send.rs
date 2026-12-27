@@ -310,6 +310,16 @@ impl Push {
         }
         self.end(1)
     }
+    /// kit check over the source: any problem stops, nothing sent
+    fn checked(&mut self) {
+        let mut ck = Ck::from_env();
+        let r = ck.check_dirs(&[self.push_dir.clone()]);
+        let e = std::mem::take(&mut ck.err);
+        self.err(&e);
+        if ck.probs > 0 || r.is_err() {
+            self.die("check_failed", "kit check 有問題，什麼都沒送（改好再 kit push）".as_bytes());
+        }
+    }
     /// on_exit: the progress says it ended, the temp folder (the token in it) and the lock go
     fn end(&mut self, rc: i32) -> ! {
         if self.ps_file.is_some() {
@@ -952,13 +962,7 @@ pub fn send(to: &[u8], dry: bool, json: bool) -> i32 {
 
     // checks: any problem stops everything
     p.st(b"2", "跑 kit check".as_bytes());
-    let mut ck = Ck::from_env();
-    let r = ck.check_dirs(&[p.push_dir.clone()]);
-    let e = std::mem::take(&mut ck.err);
-    p.err(&e);
-    if ck.probs > 0 || r.is_err() {
-        p.die("check_failed", "kit check 有問題，什麼都沒送（改好再 kit push）".as_bytes());
-    }
+    p.checked();
     p.author_check();
     let mut msg = B::new();
     for v in ["add", "update", "remove"] {
@@ -1230,6 +1234,47 @@ fn token_text(d: &[u8]) -> B {
     t.chars().filter(|c| !c.is_whitespace()).collect::<String>().into_bytes()
 }
 
+/// (#1274) this branch only behind, every remote at the same commit: brought on to it (a fast-forward, so nothing here is
+/// lost: git itself refuses when a file changed here, or one it ignores, is in the new commits too). What was looked at
+/// before is looked at again: the new commits may have changed kit.yaml. true: --dry-run, it would be brought on. Remotes
+/// that differ, or a commit here not pushed: left to the checks after this.
+fn catch_up(p: &mut Push, remotes: &[B], tips: &[B], files: &[B], dry: bool) -> bool {
+    let tip = &tips[0];
+    if tips.iter().any(|t| t != tip) || !p.git(&[b"merge-base", b"--is-ancestor", b"HEAD", tip], Err::Null).0 {
+        return false;
+    }
+    let (ok, n, _) = p.git(&[b"rev-list", b"--count", &cat(&[b"HEAD..", tip])], Err::Null);
+    if !ok || n == b"0" {
+        return false;
+    }
+    let r = &remotes[0];
+    if dry {
+        p.say(&cat(&["送之前會先接上 ".as_bytes(), r, " 的 ".as_bytes(), &n, " 個新 commit".as_bytes()]));
+        return true;
+    }
+    let theirs = p.git(&[b"-c", b"core.quotePath=false", b"diff", b"--name-only", b"--no-renames", b"HEAD", tip], Err::Null).1;
+    let (ok, e) = p.git_safe_run(&[b"-c", b"merge.autostash=false", b"merge", b"-q", b"--ff-only", b"--no-overwrite-ignore", tip], Err::Keep);
+    if !ok {
+        let both: Vec<B> = lines(&theirs).into_iter().filter(|f| files.contains(f)).collect();
+        if both.is_empty() {
+            let g = git_err(&e);
+            p.err(&g);
+        }
+        let why = if both.is_empty() { "git 接不上（原因在上面）".as_bytes().to_vec() } else { cat(&["也改了你改過的 ".as_bytes(), &spaced(&both[..both.len().min(5)]), if both.len() > 5 { " 等".as_bytes() } else { b"" }]) };
+        p.die("out_of_sync", &cat(&[r, " 有 ".as_bytes(), &n, " 個新 commit，".as_bytes(), &why, "。什麼都沒送，你的改動都還在（請 agent 合好再送）".as_bytes()]));
+    }
+    p.say(&cat(&["先接上了 ".as_bytes(), r, " 的 ".as_bytes(), &n, " 個新 commit".as_bytes()]));
+    if p.push_mode() != b"direct" {
+        p.die("out_of_sync", "新的 commit 把 kit.yaml 的 push 改了，不再直接推。什麼都沒送，你的改動都還在（再送一次就照新的寫法）".as_bytes());
+    }
+    p.checked();
+    p.author_check();
+    for r in remotes {
+        p.check_push_urls(r);
+    }
+    false
+}
+
 /// push_direct: kit.yaml says push: direct: commit on this branch, push to every remote
 fn direct(p: &mut Push, dir: &[u8], files: &[B], msg: &[u8], dry: bool) -> ! {
     let rs = p.git(&[b"remote"], Err::Show).1;
@@ -1245,15 +1290,22 @@ fn direct(p: &mut Push, dir: &[u8], files: &[B], msg: &[u8], dry: bool) -> ! {
         p.check_push_urls(r);
     }
     // only the new commit may go out: every remote has this branch already, with nothing unpushed here or new there
+    let mut tips: Vec<B> = Vec::new();
     for r in &remotes {
         p.st(b"3", &cat(&["看 ".as_bytes(), r, " 有沒有新的 commit".as_bytes()]));
         let rr = cat(&[b"refs/remotes/", r, b"/", &cur]);
         if !p.git_safe(&[b"fetch", b"-q", b"--no-recurse-submodules", r, &cat(&[b"+refs/heads/", &cur, b":", &rr])], Err::Null).0 {
             p.warn(&cat(&["沒辦法更新 ".as_bytes(), r, b"/", &cur, "（沒網路？），用上次拿到的".as_bytes()]));
         }
-        if !p.git(&[b"rev-parse", b"-q", b"--verify", &rr], Err::Show).0 {
+        let (ok, tip, _) = p.git(&[b"rev-parse", b"-q", b"--verify", &rr], Err::Show);
+        if !ok {
             p.die("out_of_sync", &cat(&[r, " 上沒有 ".as_bytes(), &cur, "，什麼都沒送（第一次請自己  git push ".as_bytes(), r, b" ", &cur, "）".as_bytes()]));
         }
+        tips.push(tip);
+    }
+    let caught = catch_up(p, &remotes, &tips, files, dry);
+    for r in &remotes {
+        let rr = cat(&[b"refs/remotes/", r, b"/", &cur]);
         let (ok, n, _) = p.git(&[b"rev-list", b"--count", &cat(&[&rr, b"..HEAD"])], Err::Null);
         let n = if ok { n } else { b"1".to_vec() };
         if n != b"0" {
@@ -1261,7 +1313,7 @@ fn direct(p: &mut Push, dir: &[u8], files: &[B], msg: &[u8], dry: bool) -> ! {
         }
         let (ok, n, _) = p.git(&[b"rev-list", b"--count", &cat(&[b"HEAD..", &rr])], Err::Null);
         let n = if ok { n } else { b"1".to_vec() };
-        if n != b"0" {
+        if n != b"0" && !caught {
             p.die("out_of_sync", &cat(&[r, " 的 ".as_bytes(), &cur, " 有 ".as_bytes(), &n, " 個你這裡沒有的 commit，什麼都沒送（先  git pull ".as_bytes(), r, b" ", &cur, "）".as_bytes()]));
         }
     }

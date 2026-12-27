@@ -759,7 +759,7 @@ kit 不附任何畫面程式，那些程式的裝法看它們自己的說明。
   | `no_origin` | `push: pr` 的來源沒有 origin |
   | `no_remote` | `push: direct` 的來源沒有 remote |
   | `not_on_branch` | `push: direct`：現在不在分支上 |
-  | `out_of_sync` | `push: direct`：本機和 remote 不一致（有沒推的 commit、remote 有新的、remote 沒有這個分支） |
+  | `out_of_sync` | `push: direct`：本機和 remote 不一致：有沒推的 commit、remote 沒有這個分支、幾個 remote 不一樣新，或 remote 的新 commit 也改了你改過的檔（只是落後會自己接上再送） |
   | `host_not_allowed` | 主機不在 `allowed_hosts` |
   | `push_failed` | commit 或 push 失敗（`push: direct` 時 commit 可能已經在本機） |
   | `not_maintainer` | `collect` 只有維護者能用 |

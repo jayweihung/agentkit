@@ -1639,6 +1639,9 @@ impl Col {
             return self.die("error", &cat(&[&basename(&dir), " 已經有 plugin:".as_bytes(), &n, "，而且不是 collect 收的（要整份換掉加 --force，或用 --name 換名字）".as_bytes()]));
         }
         if exists(&cat(&[&dir, b"/skills/", &n])) {
+            if !exists(&dst) && self.lock_get(&dir, &n)?.split(|&c| c == b'\t').nth(1) == Some(&cx.url[..]) {
+                return self.die("error", &cat(&[&basename(&dir), " 已經有了：".as_bytes(), &n, " 就是從這個網址收的，收成技能，不用再收成外掛".as_bytes()]));
+            }
             return self.die("error", &cat(&[&basename(&dir), " 已經有同名的 skill:".as_bytes(), &n, "（外掛和 skill 不能同名：先拿掉那個 skill，或用 --name 換名字）".as_bytes()]));
         }
         let Some(lic) = lic else {

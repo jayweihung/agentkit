@@ -374,6 +374,11 @@ pub fn run(t: &mut Ctx) {
     t.w(&cl.join("skills/up/SKILL.md"), "---\nname: up\ndescription: s\n---\nb\n");
     let o = t.kit(&["collect", "up"]);
     t.check("collect: a plugin and a skill may not share a name", o.rc != 0 && o.has("同名的 skill:up"), &[&o]);
+    // (#1274) the skill came from the same address (its line in third_party.lock, no plugin): said so, not "take it out first"
+    let _ = std::fs::rename(&up, cl.join("up-aside"));
+    let o = t.kit(&["collect", "up"]);
+    t.check("collect (#1274): the skill was collected from this address: here already", o.rc != 0 && o.has("up 就是從這個網址收的") && !up.exists(), &[&o]);
+    let _ = std::fs::rename(cl.join("up-aside"), &up);
     let _ = std::fs::remove_dir_all(cl.join("skills/up"));
     t.cd(&tt);
 }
