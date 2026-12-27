@@ -576,18 +576,34 @@ fn pure_wait(t: &[u8], w: &[u8], id: &[u8]) -> bool {
                 s.drain(..i + now.len());
             }
         }
-        for x in ["；要改", "，要改", "；不通過", "，不通過"] {
+        // (#1274) a note for closing the card (「；下次先查：…」) is no next step
+        for x in ["；要改", "，要改", "；不通過", "，不通過", "；下次先查", "，下次先查", "；下次先看", "，下次先看", "；下次怎麼改", "，下次怎麼改"] {
             if let Some(i) = s.find(x) {
                 s.truncate(i);
             }
         }
+        // (#874) nor is the other answer's 「，沒過就修」: that clause only
+        for x in ["；沒過", "，沒過"] {
+            if let Some(i) = s.find(x) {
+                let n = i + x.len();
+                let end = s[n..].find(['，', '；', '。']).map_or(s.len(), |k| n + k);
+                s.drain(i..end);
+            }
+        }
+        s = s.replace("掛「驗收」", "掛驗收").replace("掛一題「驗收」", "掛一題驗收");
         s = s.replace("：通過就收卡", "就收卡").replace("，通過就收卡", "就收卡").replace("通過就收卡", "就收卡").replace("掛一題驗收", "掛驗收");
         // (#492 action 141) the card's own 驗收 (accept-N, kit's name for it): the action waiting for it is that 驗收, done once
         // 通過, whatever else its words say (「驗收（accept-599）過了就收電腦這段，手機等 t56k 行動 3、5」 was moved to a new card
         // the taker then had to close too); one with something to do after 通過 (…後…, or a thing to do: 合 推 部署 …, as `more`
         // below; review 9e58653: 「等站長驗收，過了就合 main」 kept moved) still moved
         // (#846) 「…有答（或 24h 預設通過）後收卡」: what comes after is only closing the card, as 就收卡
-        let s2 = s.replace("之後收卡", "就收卡").replace("後收卡", "就收卡");
+        let mut s2 = s.replace("之後收卡", "就收卡").replace("後收卡", "就收卡");
+        // (#874, #1274) it hung this very question, so what it says before that is behind it (「照使用者的動作試過、開等你頁…都過就
+        // 掛驗收給站長」 was moved for its 開); not when that speaks of after the 驗收 too (「驗收後推 tag，先掛驗收題」)
+        let hung = s2.rfind("掛驗收");
+        if let Some(i) = hung.filter(|&i| !["驗收", "通過", "過了", "答了"].iter().any(|x| s2[..i].replace("掛驗收", "").contains(x))) {
+            s2.drain(..i);
+        }
         if id.starts_with(b"accept-") && !s2.contains('後') && !DO.iter().any(|x| s2.contains(x)) {
             return true;
         }
@@ -1079,6 +1095,11 @@ mod t {
             // (t1h's review of 86ba2e9) what comes before is a thing to do after 通過, or after hanging it: moved
             ("驗收通過後合 main，改等 ask:accept-599", "ask:accept-599", false), ("掛驗收，過了就部署，改等 ask:accept-599", "ask:accept-599", false),
             ("驗收題掛出來後合 main，改等 ask:accept-599：通過就收卡", "ask:accept-599", false),
+            // (#1274, #874) moved to a new card though nothing was left: 落後 read as 後, 開等你頁 and 動作 as things to do
+            ("那台確認完就掛驗收題（附兩張圖），通過後收卡；下次先查：停下來是落後還是真的有衝突", "ask:accept-599", true),
+            ("照使用者的動作試過再掛驗收：①在測試視窗開等你頁 ②要手機的截圖。都過就掛「驗收」給站長，沒過就修", "ask:accept-599", true),
+            ("在測試視窗開一次再掛驗收，通過後部署", "ask:accept-599", false), ("掛驗收給站長，沒過就修，過了合 main", "ask:accept-599", false),
+            ("驗收後推 tag，先掛驗收題給站長，通過就收卡", "ask:accept-599", false), ("掛驗收題，通過後收卡並推 tag；下次先查：log", "ask:accept-599", false),
             ("修掛掉的服務，改等 ask:accept-599：通過就收卡", "ask:accept-599", false), ("掛一題驗收後改等 ask:accept-599：通過就收卡", "ask:accept-599", true),
         ] {
             assert_eq!(pure_wait(t.as_bytes(), w.as_bytes(), b"accept-599"), done, "{t} {w}");
