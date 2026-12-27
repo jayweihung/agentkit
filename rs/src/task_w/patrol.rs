@@ -611,7 +611,7 @@ fn far_cards(sh: &Sh, m: &[u8], j: &[u8]) {
             let w = bb!("kit 在 ", m, " 那台自己開的卡 #", id, "（那邊沒有人看）：", office_cut(&ti, 120), "。處理好後在那台收掉：kit task done ", id, " --proof …");
             let ok = std::env::current_exe().is_ok_and(|k| {
                 let mut c = std::process::Command::new(k);
-                c.args(["task", "new"]).arg(p(&w)).args(["--channel", "herdr", "--to", "herdr-kit-architecture"]);
+                c.env("KIT_AUTODONE", "1").args(["task", "new"]).arg(p(&w)).args(["--channel", "herdr", "--to", "herdr-kit-architecture"]);
                 c.stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
                 c.status().is_ok_and(|x| x.success())
             });
@@ -794,7 +794,7 @@ pub fn patrol_main(args: &[B]) -> i32 {
             let t = bb!("Herdr 版面 ", f, " 用到 mod「", m, "」，這台的 mods 裡沒有它（拿掉了或沒裝）：從版面拿掉那塊，或把 mod 裝回來");
             eprintln!("{}", String::from_utf8_lossy(&t));
             if let Ok(k) = std::env::current_exe() {
-                if std::process::Command::new(k).args(["task", "new"]).arg(p(&t)).args(["--channel", "herdr", "--to", "herdr-kit-architecture"]).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status().is_ok_and(|x| x.success()) {
+                if std::process::Command::new(k).env("KIT_AUTODONE", "1").args(["task", "new"]).arg(p(&t)).args(["--channel", "herdr", "--to", "herdr-kit-architecture"]).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status().is_ok_and(|x| x.success()) {
                     keep.push(l.clone());
                 }
             }
@@ -806,7 +806,7 @@ pub fn patrol_main(args: &[B]) -> i32 {
             let m = bb!("格 ", id, "（", ag, "）的角色檔有 tools.only，Claude 卻多拿到這些工具：", x, "。看是哪來的（Claude Code 自己加的、帳號或資料夾層的 MCP），在 kit 開格的參數擋掉");
             eprintln!("{}", String::from_utf8_lossy(&m));
             if let Ok(k) = std::env::current_exe() {
-                let _ = std::process::Command::new(k).args(["task", "new"]).arg(p(&m)).args(["--channel", "security", "--to", "security"]).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status();
+                let _ = std::process::Command::new(k).env("KIT_AUTODONE", "1").args(["task", "new"]).arg(p(&m)).args(["--channel", "security", "--to", "security"]).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status();
             }
         }
         disk_upkeep(&sh);
@@ -1281,7 +1281,7 @@ fn disk_upkeep(sh: &Sh) {
         return;
     }
     if let Ok(k) = std::env::current_exe() {
-        if std::process::Command::new(k).args(["task", "new"]).arg(p(&m)).args(["--channel", "herdr", "--to", "herdr-kit-architecture"]).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status().is_ok_and(|x| x.success()) {
+        if std::process::Command::new(k).env("KIT_AUTODONE", "1").args(["task", "new"]).arg(p(&m)).args(["--channel", "herdr", "--to", "herdr-kit-architecture"]).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status().is_ok_and(|x| x.success()) {
             let _ = std::fs::write(&said, day);
         }
     }

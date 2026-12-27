@@ -71,6 +71,32 @@ pub fn run(t: &mut Ctx) {
     let done1 = kt(t, "t8", &["task", "done", "3", "先看窄視窗", "--proof", "測過#1"]);
     t.check("the three written: nothing asked, the card closes", !l2.has("還沒寫") && done1.rc == 0, &[&l2, &done1]);
 
+    // clear enough: not a word that puts it off, nor another of the three again; a long one that speaks of one is fine
+    let words = [("goal", "之後再補上來"), ("bounds", "同標題同標題"), ("verify", b)].map(|(k, x)| kt(t, "t8", &["task", "set", "2", k, x]));
+    let long = kt(t, "t8", &["task", "set", "2", "bounds", "只改畫面，不動資料；待補的欄位照舊顯示空白，不順便改"]);
+    t.check(
+        "a short one that puts it off, or says what another of the three says: refused; a long one with such a word in it: taken",
+        words[0].has("目標沒有寫出內容") && words[1].has("邊界條件沒有寫出內容") && words[2].has("驗收方式跟另一欄一樣") && words.iter().all(|o| o.rc != 0) && long.rc == 0,
+        &[&words[0], &words[1], &words[2], &long],
+    );
+
+    // looked at again on the way: who takes it reads the three; one rewritten is told to who is still at it, not to who did it
+    let take = kt(t, "t8", &["task", "take", "2"]);
+    t.hc_on();
+    kt(t, "t7", &["task", "take", "2"]);
+    let re = kt(t, "t7", &["task", "set", "2", "verify", "窄視窗和手機的截圖都看得到全部欄位"]);
+    let log = t.hc_log();
+    let same = kt(t, "t7", &["task", "set", "2", "verify", "窄視窗和手機的截圖都看得到全部欄位"]);
+    let log2 = t.hc_log();
+    t.hc_off();
+    let told: Vec<&String> = log.iter().filter(|l| l.contains("改了這個任務的驗收方式")).collect();
+    t.check(
+        "task take says the three and that anyone may rewrite them; a rewrite is told once to the others at the card with what it was, the same words again to no one",
+        take.has(&format!("目標：{g}")) && take.has("誰都可以改：kit task set 2 goal|bounds|verify")
+            && re.rc == 0 && told.len() == 1 && told[0].contains("t8") && told[0].contains(&format!("（原本：{v}）")) && same.rc == 0 && log2.iter().filter(|l| l.contains("改了這個任務的")).count() == 1,
+        &[&take, &re, &same, &log2.join("\n")],
+    );
+
     // #4: a cell with no shell took it first: the next one on it is asked; #5: nobody else on it: the cell that opened it
     kt(t, "", &["task", "new", "核對三頁的來源", "--to", "t9", "--by-owner"]);
     let alone = kt(t, "t9", &["task", "stopcheck"]);

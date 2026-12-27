@@ -5927,10 +5927,25 @@ impl<'a> Run<'a> {
     fn brief_on(&self) -> bool {
         self.sh.brief_must() && crate::card::is_tab(&self.htab) && env("KIT_AUTODONE").is_empty()
     }
-    fn brief_ok(&self, k: &str, ti: &[u8], v: &[u8]) -> R<()> {
-        match crate::card::brief_bad(ti, v) {
+    fn brief_ok(&self, k: &str, ti: &[u8], rest: &[&[u8]], v: &[u8]) -> R<()> {
+        match crate::card::brief_bad(ti, rest, v) {
             Some(m) => die("usage", bb!(crate::card::brief_names(&[k]), m, "：", v)),
             None => Ok(()),
+        }
+    }
+    /// (#1262, the owner 12/27「如果中途 這幾個 有不足的 大家過程中可以review」) goal, bounds or verify K was rewritten: those still at the
+    /// card work to it, so they hear it at their turn's end, with what it was (a newer one of K replaces it)
+    fn brief_tell(&self, k: &str, old: &[u8], v: &[u8]) {
+        if !self.sh.brief_must() {
+            return;
+        }
+        let who = if self.htab.is_empty() { "站長".as_bytes().to_vec() } else { self.htab.clone() };
+        let m = bb!(self.tag(&self.chan()), " ", who, " 改了這個任務的", crate::card::brief_names(&[k]), "，照新的做：", v, "（原本：", old, "）。覺得還不夠清楚：kit task set ", self.tn, " ", k, " \"…\"，或在任務上說");
+        for (t, a) in self.card().say_to(self.sh.now()) {
+            let t = if t.is_empty() { self.atab(&a).unwrap_or_default() } else { t };
+            if !t.is_empty() && t != self.htab {
+                self.sh.tell_tier("digest", &t, &m, Some(&bb!("task:", self.tn, ":brief:", k)), None);
+            }
         }
     }
     /// what card C (N) does not say yet, and how to write it; empty: it says all, or this office does not ask
@@ -5983,8 +5998,9 @@ impl<'a> Run<'a> {
             if !no.is_empty() {
                 return die("usage", bb!("開任務要寫清楚要做到什麼，還少", crate::card::brief_names(&no), "：kit task new \"…\" --goal \"要做到什麼、站長看得到什麼\" --bounds \"不做什麼、哪些不能動\" --verify \"怎麼驗才算做好\"（沒有開）"));
             }
-            for (k, v) in self.brief.clone() {
-                self.brief_ok(k, &tx, &v)?;
+            for (k, v) in &self.brief {
+                let rest: Vec<&[u8]> = self.brief.iter().filter(|b| b.0 != *k).map(|b| &b.1[..]).collect();
+                self.brief_ok(k, &tx, &rest, v)?;
             }
         }
         let tc = if !ch.is_empty() { ch.clone() } else { self.task_chan() };
@@ -6339,6 +6355,12 @@ impl<'a> Run<'a> {
                 self.say(self.split.clone());
             }
             let c = self.card();
+            if self.brief_on() && c.brief().iter().any(|x| !x.1.is_empty()) {
+                for (k, v) in c.brief() {
+                    self.say(bb!("  ", crate::card::brief_names(&[k]), "：", if v.is_empty() { "還沒寫".as_bytes() } else { v }));
+                }
+                self.say(bb!("  做之前先看這三欄夠不夠清楚；做到一半發現不夠也一樣，誰都可以改：kit task set ", tn, " goal|bounds|verify \"…\"（改了會告訴還在做的格）"));
+            }
             if !c.private() {
                 for l in self.like_lessons(c.title_done().0) {
                     self.say(bb!("  ", l));
@@ -6430,10 +6452,20 @@ impl<'a> Run<'a> {
             b"why" => self.task_text(&w2, TASK_MAX, false)?.0,
             b"goal" | b"verify" | b"bounds" => {
                 let v = self.task_text(&w2, TASK_MAX, false)?.0;
+                let c = self.card();
+                let k = std::str::from_utf8(&p2).unwrap_or_default();
+                let has = c.brief();
                 if self.brief_on() {
-                    self.brief_ok(std::str::from_utf8(&p2).unwrap_or_default(), self.card().title_done().0, &v)?;
+                    let rest: Vec<&[u8]> = has.iter().filter(|x| x.0 != k).map(|x| x.1).collect();
+                    self.brief_ok(k, c.title_done().0, &rest, &v)?;
                 }
-                v
+                let old = has.iter().find(|x| x.0 == k).map(|x| x.1.to_vec()).unwrap_or_default();
+                self.add(b"set", &v, &p2, None, b"")?;
+                self.say(bb!("任務 #", self.tn, " 的 ", p2, " 改成：", v));
+                if !old.is_empty() && old != v {
+                    self.brief_tell(k, &old, &v);
+                }
+                return Ok(());
             }
             b"level" => {
                 let tn = self.tn.clone();

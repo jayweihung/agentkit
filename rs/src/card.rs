@@ -56,13 +56,23 @@ pub fn ask_me(x: &[u8], hagent: &[u8], htab: &[u8], mach: &[u8]) -> bool {
 pub fn brief_names(x: &[&str]) -> String {
     x.iter().map(|k| match *k { "goal" => "目標", "bounds" => "邊界條件", _ => "驗收方式" }).collect::<Vec<_>>().join("、")
 }
-/// (#1262) why V does not do as a card's goal, bounds or verify (its title TI): a word put there to get by
-pub fn brief_bad(ti: &[u8], v: &[u8]) -> Option<&'static str> {
+/// (#1262) why V does not do as a card's goal, bounds or verify: a word put there to get by, or what its title TI or
+/// another of the three (REST) says already
+pub fn brief_bad(ti: &[u8], rest: &[&[u8]], v: &[u8]) -> Option<&'static str> {
     let v = v.trim_ascii();
-    if String::from_utf8_lossy(v).chars().count() < 6 {
+    let t = String::from_utf8_lossy(v);
+    let len = t.chars().count();
+    if len < 6 {
         return Some("太短，看不出要做到什麼（沒有邊界也寫一句為什麼，例如「沒有：只改說明文字」）");
     }
-    (v == ti.trim_ascii()).then_some("跟標題一樣，等於沒寫")
+    // (the owner, 12/27「還有要定義清楚」) only in a short one: a long one may well speak of a 待補 page
+    if len < 20 && ["待補", "再補", "再寫", "再說", "待定", "未定", "還沒想", "同標題", "如標題", "照標題", "同上", "如題", "TBD", "TODO", "tbd", "todo"].iter().any(|x| t.contains(x)) {
+        return Some("沒有寫出內容：還不確定的，寫現在知道的和還要問誰");
+    }
+    if v == ti.trim_ascii() {
+        return Some("跟標題一樣，等於沒寫");
+    }
+    rest.contains(&v).then_some("跟另一欄一樣，三欄各寫各的")
 }
 
 /// `B ~ /(^|\/)t[0-9][0-9a-z]*$/`: a tab's own name (t2, home/t1d).
@@ -1810,7 +1820,11 @@ impl Card {
         if self.lines.is_empty() || self.since.is_empty() || !self.gc.is_empty() || (auto && !self.fo) {
             return Vec::new();
         }
-        [("goal", &self.go), ("bounds", &self.bd), ("verify", &self.ve)].iter().filter(|x| x.1.is_empty()).map(|x| x.0).collect()
+        self.brief().iter().filter(|x| x.1.is_empty()).map(|x| x.0).collect()
+    }
+    /// (#1262) its goal, bounds and verify, as they are now
+    pub fn brief(&self) -> [(&'static str, &[u8]); 3] {
+        [("goal", &self.go), ("bounds", &self.bd), ("verify", &self.ve)]
     }
     /// (#1262) whom kit task stopcheck asks for them: the first on the card that can write them (MUTE: agents with no shell to
     /// run kit in), else the cell that opened it; none: nobody can
