@@ -1092,6 +1092,10 @@ pub fn run(t: &mut Ctx) {
     let sh = tk(t, &["show", &rt, "--act", "1"]);
     let sj = tk(t, &["show", &rt, "--json"]);
     let nr = wc_l(&rtf);
+    let tw = t.read(&x.card(&rt));
+    let both = tk(t, &["act", &rt, "1", "--text", "審 cccc3333", "--wait", "on:both"]);
+    let kept = t.read(&x.card(&rt)) == tw;
+    t.check("act K --text with --wait: said that it takes one at a time, neither changed (#693)", both.rc == 1 && both.has("--text 和 --wait 一次只能給一個") && kept, &[&both]);
     let bad: Vec<bool> = [["2", "做完的"], ["9", "沒有這項"], ["1", "審 bbbb2222"], ["1", "123"]].iter().map(|b| tk(t, &["act", &rt, b[0], "--text", b[1]]).rc != 0).collect();
     t.check(
         "act K --text: the action reads with its new words (show, --json), whose it is told, the old ones a line of the card; not a done one, one not there, the same words, only digits",

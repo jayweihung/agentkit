@@ -222,12 +222,15 @@ fn env_dump(cmd: &[u8]) -> Option<B> {
     if let Some(x) = [&b"${(P"[..], b"agentkit/secret"].into_iter().find(|x| index_of(&c, x).is_some()) {
         return Some(x.to_vec());
     }
-    // (#829 action 702: not ${!list[@]}, an array's indexes and no value; #492: nor JavaScript's ${!x.y}, in no shell a name)
-    let indexes = |r: &[u8]| {
+    // (#829 action 702: not ${!list[@]}, an array's indexes and no value; #492: nor JavaScript's ${!x.y}, in no shell a name;
+    // #693: nor its ${!a && b}, ${!f(x)}, ${!(a || b)}, ${!!a}: a blank or ( after the name, or no name there but ( ! a quote or
+    // a blank, is "bad substitution" in bash 3.2 and 5, zsh, dash, ksh, tried 12/27. ${!v=x} and ${!v?.x} print v's: refused)
+    let no_value = |r: &[u8]| {
         let k = run(r, |x| x == b'_' || x.is_ascii_alphanumeric());
-        k > 0 && [&b"[@]}"[..], b"[*]}", b"."].iter().any(|x| r[k..].starts_with(x))
+        let next = r.get(k).copied().unwrap_or(0);
+        next == b'(' || next == b'\n' || bl(next) || if k > 0 { [&b"[@]}"[..], b"[*]}", b"."].iter().any(|x| r[k..].starts_with(x)) } else { b"!\"'".contains(&next) }
     };
-    if (0..c.len()).any(|i| c[i..].starts_with(b"${!") && !indexes(&c[i + 3..])) {
+    if (0..c.len()).any(|i| c[i..].starts_with(b"${!") && !no_value(&c[i + 3..])) {
         return Some(b"${!".to_vec());
     }
     // (#829: "environment" beside a /proc/ path is prose, not /proc/…/environ; #492: Python's os.environ["X"] is one variable)
@@ -1439,7 +1442,8 @@ mod t {
             "declare -p CLAUDE_CODE_OAUTH_TOKEN", "typeset -p CLAUDE_CODE_OAUTH_TOKEN", "v=CLAUDE_CODE_OAUTH_TOKEN; echo ${!v}", "echo ${!CLAUDE*}", "echo ${(P)v}",
             "echo ${CLAUDE_CODE_OAUTH_TOKEN:+$CLAUDE_CODE_OAUTH_TOKEN}", "echo ${CLAUDE_CODE_OAUTH_TOKEN:-x}", "x='CLAUDE_CODE_OAUTH_TOKEN:+'", "echo ${!v:+a.b}",
             "python3 -c 'import os; print(os.environ[\"A\"], dict(os.environ))' /proc/1", "python3 -c 'print(open(\"/proc/1/environ\").read()[0])'",
-            "echo ${!a[@]} ${!v}", "echo ${!a[0]}", "echo ${!a[@]:0}", "echo ${!v@}", "echo ${![@]}",
+            "echo ${!a[@]} ${!v}", "echo ${!a[0]}", "echo ${!a[@]:0}", "echo ${!v@}", "echo ${![@]}", "echo ${!v=x}", "echo ${!v?.x}", "echo ${!v?x}", "echo ${!v|x}", "echo ${!v:-x}", "echo ${!#}", "echo ${!1}",
+            "echo `${!a && b}` ${!v}",
             "printenv CLAUDE_CODE_OAUTH_TOKEN", "python3 -c 'import os; print(os.environ[\"CLAUDE_CODE_OAUTH_TOKEN\"])'"] {
             assert!(env_dump(c.as_bytes()).is_some(), "{c}");
         }
@@ -1447,6 +1451,8 @@ mod t {
             "grep -n printenv x.rs", "git commit -m 'set'", "echo \"$HOME\"", "kit claude-token status", "cat <<EOF\nenv\nEOF",
             "a=(x.md y.md); for i in \"${!a[@]}\"; do sed -n 1p \"${a[$i]}\"; done", "echo ${!a_1[*]}",
             "echo \"set: ${CLAUDE_CODE_OAUTH_TOKEN:+yes}\"", "node -e 'console.log(`${x.slot}${!x.has ? \"\" : 1}`)'",
+            // (#693) JS templates; no shell reads a variable there (bad substitution)
+            "node -e 'console.log(`${!a && b}`)'", "node -e 'console.log(`${!f(x)}`)'", "node -e 'console.log(`${!(a || b)}`)'", "node -e 'console.log(`${!!a}`)'",
             "python3 -c 'import os; print(open(os.environ[\"SRC\"]), os.environ.get(\"A\"), \"/proc/cpuinfo\")'"] {
             assert!(env_dump(c.as_bytes()).is_none(), "{c}");
         }

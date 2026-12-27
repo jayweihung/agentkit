@@ -122,6 +122,20 @@ pub fn run(t: &mut Ctx) {
         &[&an1],
     );
 
+    // (#693) an answer given while a meeting is open proposes: no action of it; closed, the same words give one
+    renew(t);
+    sub(t, &x, &wc, &ww, true);
+    t.w(&wc.join("tabs/t2/tab.tsv"), "agent\trev\n");
+    kt(t, "t1", &["task", "new", "換不換"]);
+    kt(t, "t1", &["task", "meet", "1", "--with", "t2", "要不要換"]);
+    let a = kt(t, "t1", &["task", "say", "1", "--kind", "reply", "我看可以換，請 t2 先看"]);
+    let n0 = kind_lines(&c, "act").len();
+    kt(t, "t1", &["task", "meet", "1", "--close", "換"]);
+    let z = kt(t, "t1", &["task", "say", "1", "--kind", "reply", "定了，請 t2 先看"]);
+    let n1 = kind_lines(&c, "act").len();
+    back(t, &x);
+    t.check("task say 「請 t2 先看」 with a meeting of the card open: no action; after it closed: one (#693)", n0 == 0 && n1 == 1 && z.has("（已補給 t2 的行動 #1）"), &[&a, &z]);
+
     // ---------- #257 #258: 「等 t2 審」, ask:<cell>, an event no action waits for, event cards ----------
     let ek = t.dir().join("ev257");
     let (ec, ew) = (ek.join("conf"), ek.join("w"));

@@ -401,7 +401,19 @@ fn waits(t: &mut Ctx) {
     let o3 = hook(t);
     said(t, "查完了。\n\n在等你：鍵盤要換成哪一種，在「等你」那頁按。");
     let o4 = hook(t);
+    // (#693) its own question (q40) in other words: enough when he is sent to that page, not without; another tab's: not
+    said(t, "查完了。\n\n在等你：檔案的備份要放在哪裡，在「等你」那頁按。");
+    let o5 = hook(t);
+    said(t, "查完了。\n\n在等你：檔案的備份要放在哪裡，跟我說。");
+    let o6 = hook(t);
+    said(t, "查完了。\n\n在等你：新硬碟買來了，相簿搬不搬，在「等你」那頁按。");
+    let o7 = hook(t);
     t.kit(&["pending", "done", "q41"]);
+    t.check(
+        "stopcheck --hook: he is sent to the page with the questions, one of this tab's there says it in other words: not blocked; not sent there, or another tab's in other words: blocked (#693)",
+        o5.is_empty() && !o6.is_empty() && !o7.is_empty(),
+        &[&o5, &o6, &o7],
+    );
     t.check(
         "stopcheck --hook: sends jay to another tab's question about the same matter: not blocked; to one nobody put up: blocked",
         o1.is_empty() && reason(&o2).contains("要站長做的事掛成題目") && o3.is_empty() && reason(&o4).starts_with("是這句：「在等你：鍵盤要換成哪一種"),

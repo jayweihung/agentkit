@@ -172,7 +172,7 @@ impl<'a> Run<'a> {
 
     // ---------- kit task meet ----------
     /// the last meeting of the card not closed yet
-    fn meet_open(&self) -> Option<i64> {
+    pub(super) fn meet_open(&self) -> Option<i64> {
         self.meets_open().pop()
     }
     /// the card's meetings not closed yet, oldest first

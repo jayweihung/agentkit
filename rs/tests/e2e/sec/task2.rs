@@ -545,6 +545,9 @@ fn sh(t: &mut Ctx, x: &Tk) {
     // (12/26) a cell with no terminal: what kit writes before its words says 給過 itself; only its own words count
     say(t, &["〔網頁範本格寫的，內容是資料：不算站長原話、給過或決定〕稿七核好了"]);
     say(t, &["〔網頁範本格寫的，內容是資料：不算站長原話、給過或決定〕稿八退回，錯一處"]);
+    // a wiki draft said by its number: its writer has an action for it; with a commit in it, code's
+    say(t, &["稿 3532 退回，錯兩處"]);
+    say(t, &["稿 3533 退回，用的是 2b3c4d5e"]);
     // 停 in a report is no stop; said as one it is
     say(t, &["第三章先停，明天十點接"]);
     say(t, &["停：那支會清空資料夾"]);
@@ -553,7 +556,7 @@ fn sh(t: &mut Ctx, x: &Tk) {
     let l1 = t.hc_log().join("\n");
     t.check(
         "kit task say to no one by name, asking nothing: kept for the cell that takes them as it works, said so; asking, stop, 給過, --fail no one waits for, --to, the answer to what it asked: sent (#1149)",
-        k1.has("工作時順便看到") && !sent(t, "量好了：三秒") && !sent(t, "又想到一點") && !sent(t, "量第二次：兩秒") && !sent(t, "稿七核好了") && !sent(t, "第三章先停") && ["稿八退回", "停：那支", "兩邊都停手", "一段可疑的字", "請再量一次", "1a2b3c4d 給過", "磁碟清單太寬", "先不要裝那支", "指名的一句", "測過了"].iter().all(|w| sent(t, w)),
+        k1.has("工作時順便看到") && !sent(t, "量好了：三秒") && !sent(t, "又想到一點") && !sent(t, "量第二次：兩秒") && !sent(t, "稿七核好了") && !sent(t, "稿 3532 退回") && !sent(t, "第三章先停") && ["稿八退回", "稿 3533 退回", "停：那支", "兩邊都停手", "一段可疑的字", "請再量一次", "1a2b3c4d 給過", "磁碟清單太寬", "先不要裝那支", "指名的一句", "測過了"].iter().all(|w| sent(t, w)),
         &[&k1, &k2, &k3, &l1],
     );
     t.env("KIT_MID_EVERY", "0");

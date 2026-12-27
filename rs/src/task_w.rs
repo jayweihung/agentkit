@@ -182,9 +182,34 @@ pub(crate) fn wants(x: &[u8]) -> bool {
     let bad = ["可疑", "金鑰", "密碼", "叫我", "壞了", "掛了"];
     ask.iter().chain(&stop).chain(&bad).any(|w| has(x, w.as_bytes()))
 }
-/// X is how a review came out
+/// X is how a review came out; not one of a wiki draft (#1149): its writer is given an action for it, the others told do nothing
 fn verdict(x: &[u8]) -> bool {
-    ["給過", "要改", "退回", "沒問題"].iter().any(|w| has(x, w.as_bytes()))
+    ["給過", "要改", "退回", "沒問題"].iter().any(|w| has(x, w.as_bytes())) && !of_draft(x)
+}
+/// X names a draft by its number (草稿 3697, 稿 #3697), and no commit, PR or setup: its verdict is that draft's
+fn of_draft(x: &[u8]) -> bool {
+    let code = x.split(|c| !c.is_ascii_hexdigit()).any(|w| w.len() >= 7) || ["PR", "setup", "commit"].iter().any(|w| has(x, w.as_bytes()));
+    !code && numbered(x, &["稿"], 2..=6)
+}
+/// one of WORDS in X and right after it (a blank, # or : between) a number of LEN digits
+fn numbered(x: &[u8], words: &[&str], len: std::ops::RangeInclusive<usize>) -> bool {
+    let x = replace_all(x, "：".as_bytes(), b":");
+    let is = |r: &[u8]| {
+        let j = r.iter().take_while(|c| b" #:".contains(c)).count();
+        let n = r[j..].iter().take_while(|c| c.is_ascii_digit()).count();
+        // (not a size: 圖 1200x800, 1200 張)
+        len.contains(&n) && !r[j + n..].first().is_some_and(u8::is_ascii_alphabetic) && !["×", " 張", "張", " px"].iter().any(|w| r[j + n..].starts_with(w.as_bytes()))
+    };
+    words.iter().any(|w| (0..x.len()).any(|i| x[i..].strip_prefix(w.as_bytes()).is_some_and(is) && !(w.as_bytes()[0].is_ascii() && i > 0 && x[i - 1].is_ascii_alphanumeric())))
+}
+/// (#693) X names a tool it called (library_open_classify) and says it came back with nothing: 回空清單, waiting 0, id=null
+fn came_empty(x: &[u8]) -> bool {
+    let tool = x.split(|c| !(c.is_ascii_alphanumeric() || *c == b'_')).any(|w| w.len() > 6 && w[0].is_ascii_alphabetic() && w[1..w.len() - 1].contains(&b'_'));
+    let nil = |k: &str| (0..x.len()).any(|i| x[i..].strip_prefix(k.as_bytes()).is_some_and(|r| {
+        let r = &r[r.iter().take_while(|c| b" =:\"\\".contains(c)).count()..];
+        r.first() == Some(&b'0') && !r.get(1).is_some_and(|c| c.is_ascii_digit() || *c == b'.')
+    }));
+    tool && (["空清單", "回空", "id=null", "empty"].iter().any(|w| has(x, w.as_bytes())) || nil("waiting") || nil("pending_total"))
 }
 /// (#1149) X, an approver's words, says near its start that what was sent is not passed
 fn refuses(x: &[u8]) -> bool {
@@ -3528,8 +3553,9 @@ impl<'a> Run<'a> {
         if su == b"act" && np == 3 && p3 == b"drop" && !self.dd {
             self.task_why()?;
         }
-        // (#693) a recurring rule's round with nothing in it has nothing to point at: a proof that starts 「沒有…」 is enough; one that did something shows it
-        let round = ["沒有", "沒事"].iter().any(|w| self.pf.trim_ascii_start().starts_with(w.as_bytes())) && su == b"act" && digits(&self.p1) && digits(&self.p2) && round_of(&std::fs::read(self.td.join(format!("{}.tsv", n10(&self.p1)))).unwrap_or_default(), n10(&self.p2));
+        // (#693) a recurring rule's round with nothing in it has nothing to point at: a proof that starts 「沒有…」 is enough, or
+        // the tool it asked and that it had nothing; one that did something shows it
+        let round = (["沒有", "沒事"].iter().any(|w| self.pf.trim_ascii_start().starts_with(w.as_bytes())) || came_empty(&self.pf)) && su == b"act" && digits(&self.p1) && digits(&self.p2) && round_of(&std::fs::read(self.td.join(format!("{}.tsv", n10(&self.p1)))).unwrap_or_default(), n10(&self.p2));
         if !self.pf.is_empty() && (!round || blank(&self.pf)) {
             self.proof_ev()?;
         }
@@ -3854,14 +3880,12 @@ impl<'a> Run<'a> {
         if !self.shots.is_empty() {
             return true;
         }
+        // (稿|draft|wiki_verify)[ #:]*[0-9]{3,6}: a draft in the wiki's queue, read there by its number (#693: 170 such in 14 days);
+        // a drawing in its own (30 of 84 refused in a day), a PR said without its #
+        if numbered(pf, &["稿", "draft", "wiki_verify", "drawing", "drawing_check", "drawing_view", "圖"], 3..=6) || numbered(pf, &["PR"], 1..=6) {
+            return true;
+        }
         for i in 0..pf.len() {
-            // (稿|draft|wiki_verify)[ #:]*[0-9]{3,6}: a draft in the wiki's queue, read there by its number (#693: 170 such in 14 days)
-            if let Some(w) = ["稿", "draft", "wiki_verify"].iter().find(|w| pf[i..].starts_with(w.as_bytes())) {
-                let j = i + w.len() + pf[i + w.len()..].iter().take_while(|c| b" #:".contains(c)).count();
-                if (3..=6).contains(&dg(pf, j)) {
-                    return true;
-                }
-            }
             // [Rr]un[ #:]*[0-9]{8,}
             if pf[i..].starts_with(b"run") || pf[i..].starts_with(b"Run") {
                 let j = i + 3 + pf[i + 3..].iter().take_while(|c| b" #:".contains(c)).count();
@@ -4257,7 +4281,8 @@ impl<'a> Run<'a> {
         }
         let mut aa: Option<(B, i64)> = None;
         // (#1127) not one a cell reading pages wrote (mcp-task's reply): its send refuses reviewers and root, its words asked them here
-        if matches!(kx, b"reply" | b"fyi") && !tx.starts_with(crate::mcp_task::MARK.as_bytes()) {
+        // (#693) nor an answer given to a meeting: 「請 X 先看」 there is what it proposes, five such actions in a night were dropped
+        if matches!(kx, b"reply" | b"fyi") && !tx.starts_with(crate::mcp_task::MARK.as_bytes()) && !(kx == b"reply" && self.meet_open().is_some()) {
             aa = self.say_act(&tx, &sent);
         }
         if self.json {
@@ -5144,6 +5169,10 @@ impl<'a> Run<'a> {
             // K --wait: on an action there
             if !self.aft.is_empty() || !self.to.is_empty() {
                 return usage();
+            }
+            // (#693: the words were dropped and nothing said)
+            if !self.ntx.is_empty() {
+                return die("usage", bb!("--text 和 --wait 一次只能給一個，兩個都沒有改：先 kit task act ", self.tn, " ", p2, " --text \"…\"，再 kit task act ", self.tn, " ", p2, " --wait 種類:鍵"));
             }
             if !in_range(&p2) {
                 return die("not_found", bb!("任務 #", self.tn, " 沒有行動 #", p2));
@@ -7346,6 +7375,27 @@ mod t {
         // (#693) an example in quotes asks no one
         assert_eq!(said_names(&no_quoted("回話裡寫「請 t3 看」會被當派工，等 home/t2 審".as_bytes())), vec![b"home/t2".to_vec()]);
         assert_eq!(no_quoted("只有「開頭".as_bytes()), "只有「開頭".as_bytes());
+        // (#1149) a draft's verdict wakes no one it does not name; code's, and one that says no draft's number, do
+        for x in ["稿 3532 退回，錯一處", "草稿 #3697 核過：給過", "稿：41 要改兩句"] {
+            assert!(!verdict(x.as_bytes()), "{x}");
+        }
+        for x in ["稿八退回，錯一處", "稿 3532 退回，commit 1a2b3c4d", "稿 3532 的 PR 975 要改", "1a2b3c4d 給過（稿 3532 用的）", "setup 1041 退回，稿 3532 先放", "稿 1234567 退回", "要改"] {
+            assert!(verdict(x.as_bytes()), "{x}");
+        }
+        // (#693) a number that can be looked up, not a size or a count
+        let nb = |x: &str| numbered(x.as_bytes(), &["圖", "PR", "drawing_check"], 3..=6);
+        for x in ["PR 975 已併", "PR：975", "圖 1240 退回", "drawing_check 240 退回"] {
+            assert!(nb(x), "{x}");
+        }
+        for x in ["截圖 1200x800", "截圖 1200×800", "圖 300 張都看過", "圖 12", "圖 1234567", "XPR 975", "PR 已併 975"] {
+            assert!(!nb(x), "{x}");
+        }
+        for x in ["library_open_classify limit=10 回空清單", "tutor_next_job：id=null", "wiki_queue_status waiting 0", "wiki_queue_status \"pending_total\": 0"] {
+            assert!(came_empty(x.as_bytes()), "{x}");
+        }
+        for x in ["回空清單", "都看過了，waiting 0", "wiki_queue_status waiting 03", "wiki_queue_status waiting 0.5", "library_open_classify 分好 10 本"] {
+            assert!(!came_empty(x.as_bytes()), "{x}");
+        }
         assert!(why_left("不做了了".as_bytes()).is_empty());
         assert_eq!(why_left("跟 #3 重複，那邊做了".as_bytes()), "跟#3重複那邊做了".as_bytes());
         assert!(mach_path(b"mac:/a/b") && mach_path(b"ab:C:x") && !mach_path(b"m:/a") && !mach_path(b"/a:/b"));

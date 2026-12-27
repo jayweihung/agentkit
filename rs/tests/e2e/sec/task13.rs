@@ -363,7 +363,13 @@ pub fn run(t: &mut Ctx) {
     let p5 = kind_lines(&x.card(&e), "act").last().map(|l| cut(l, &[5, 6])).unwrap_or_default();
     let st = at(t, "t7", &["task", "every", &e, "1", "stop", "--why", "不用巡了"]);
     let st2 = at(t, "t7", &["task", "every", &e, "1", "stop", "--why", "又停"]);
-    at(t, "t7", &["task", "act", &e, "2", "done", "--proof", "巡過了 #3"]);
+    // the tool it asked had nothing: enough for a round, not for an action someone gave
+    let q3 = at(t, "t7", &["task", "act", &e, "2", "done", "--proof", "library_open_classify limit=10 回空清單"]);
+    let one = jp(&tko(t, &["new", "一次的事", "--json"])).at("id").n().to_string();
+    tko(t, &["act", &one, "看一次", "--agent", "t7"]);
+    let q4 = at(t, "t7", &["task", "act", &one, "1", "done", "--proof", "library_open_classify limit=10 回空清單"]);
+    at(t, "t7", &["task", "act", &one, "1", "drop", "--why", "測完了"]);
+    t.check("a rule's round marked done with the tool it asked and that it had nothing: enough; an action someone gave: not (#693)", q3.has("行動 #2 做完了") && q4.has("只寫一句話不算驗證"), &[&q3, &q4]);
     t.env("KIT_RS_NOW", (t0 + 90000).to_string());
     t.kit(&["office", "patrol"]);
     let p6 = acts(&x);

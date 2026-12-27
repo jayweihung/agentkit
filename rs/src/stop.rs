@@ -644,17 +644,19 @@ fn said_nudge(json: bool, kit: &Kit, sh: &Sh, h: &Here, hin: &[u8]) -> bool {
         Some(false) => {
             // a question of its own open about this: the App has it (#839: one about something else lets nothing through: jay
             // could not tell what the tab waited for)
-            // (#492: he is sent to 「找我的」: a question of any tab's there about this will do, he finds it)
+            // (#492: he is sent to 「找我的」: a question of any tab's there about this will do, he finds it; #693: one of this
+            // tab's by the same words in another order too, 「規則註記要不要拿掉」 was held over 「規則裡像…的註記要拿掉嗎」)
             let x = said_about(&m);
             let named = x.contains("找我的");
-            if crate::pending::read_all(&pd).iter().any(|p| (named || (!h.htab.is_empty() && p.tab == h.htab) || (!h.hagent.is_empty() && p.agent == h.hagent)) && same_matter(&x, &p.what)) {
+            let own = |p: &crate::pending::Item| (!h.htab.is_empty() && p.tab == h.htab) || (!h.hagent.is_empty() && p.agent == h.hagent);
+            if crate::pending::read_all(&pd).iter().any(|p| (named || own(p)) && same_matter(&x, &p.what) || named && own(p) && near_matter(&x, &p.what)) {
                 return false;
             }
             // the questions on the cards' machine: asked there; not reached: no block
             if env("KIT_TASKS_HERE").is_empty() && !sh.office_get("tasks").is_empty() {
                 let j = crate::task_w::far::far_pend_json(sh);
                 let tab = if h.htab.is_empty() { B::new() } else { cat(&[&sh.office_get("machine"), b"/", &h.htab]) };
-                if asked_by(&j, (!named).then_some((&tab, &h.hagent))).is_none_or(|q| q.iter().any(|q| same_matter(&x, q))) {
+                if asked_by(&j, Some((&tab, &h.hagent))).is_none_or(|q| q.iter().any(|q| same_matter(&x, q) || named && near_matter(&x, q))) || named && asked_by(&j, None).is_some_and(|q| q.iter().any(|q| same_matter(&x, q))) {
                     return false;
                 }
             }
@@ -736,16 +738,31 @@ fn no_quotes(l: &str) -> String {
 }
 
 /// Words that say nothing is asked of him, and words with a cue in them that ask nothing (the page is named 等你)
-const NOT_ASKED: &[&str] = &["沒有在等你", "沒在等你", "沒有等你", "不用等你", "沒有任何事要你", "沒有事要你", "沒有要你", "不需要你", "不要你", "不用你", "沒有行動在等你"];
+const NOT_ASKED: &[&str] = &["沒有在等你", "沒在等你", "沒有等你", "不用等你", "沒有任何事要你", "沒有事要你", "沒有要你", "不需要你", "不要你", "不用你", "沒有行動在等你", "沒有新的事要你"];
 const TOLD: &[&str] = &["你要知道", "你要注意", "等你頁", "等你下一個", "等你交代", "是你要的"];
 
 /// L without each 請你 that does not start a phrase, to that phrase's end: 「審過後會請你按」 tells of it, 「先看圖，請你按通過」 asks
 fn no_told(l: &str) -> String {
-    let phrase = |p: &str| {
-        let at = p.find("請你").filter(|&i| !p[..i].chars().all(|c| c.is_ascii_digit() || " -.#*（）()麻煩".contains(c)));
-        at.map_or(p, |i| &p[..i]).to_string()
+    phrases(l, |p| p.find("請你").filter(|&i| !p[..i].chars().all(|c| c.is_ascii_digit() || " -.#*（）()麻煩".contains(c))))
+}
+
+/// L, each phrase of it up to where CUT says
+fn phrases(l: &str, cut: impl Fn(&str) -> Option<usize>) -> String {
+    l.split_inclusive(['，', '。', '；', '：', '、', ',', ';', ':']).map(|p| cut(p).map_or(p, |i| &p[..i])).collect()
+}
+
+/// no_told, under a last line saying nothing waits on him: 請你 only for what he alone does (#693: 「請你圈出句中的動作」 is a
+/// teacher's word to a pupil, told again), 在等你 only where a phrase starts (「已經有 5 本在等你處理」 tells of others')
+fn no_told_done(l: &str) -> String {
+    const HIS: &[&str] = &["按", "簽", "同意", "決定", "輸入", "登入", "點", "打開", "自己"];
+    let ask = |p: &str| p.find("請你").filter(|&i| !HIS.iter().any(|w| p[i..].contains(w)));
+    let wait = |p: &str| {
+        p.find("在等你").filter(|&i| {
+            let b = ["另外", "目前", "現在", "還有", "還", "也", "都", "我"].iter().fold(p[..i].to_string(), |b, w| b.replace(w, ""));
+            b.chars().any(char::is_alphabetic)
+        })
     };
-    l.split_inclusive(['，', '。', '；', '：', '、', ',', ';', ':']).map(phrase).collect()
+    phrases(&no_told(l), |p| ask(p).into_iter().chain(wait(p)).min())
 }
 
 /// M's last line with something on it says nothing waits on him, and asks nothing next to it (「沒有在等你做 A，B 在等你按」 does)
@@ -776,7 +793,7 @@ fn asks_in(m: &[u8]) -> Option<String> {
             // (#492 12/19: 「副作用你要知道」 tells him, asks nothing)
             // (#839: the rule's own last line 「沒有在等你，在等 CI 跑完」 says he is not asked)
             let st = NOT_ASKED.iter().chain(TOLD).fold(st.to_string(), |x, t| x.replace(t, ""));
-            let st = if done { no_told(&st) } else { st };
+            let st = if done { no_told_done(&st) } else { st };
             let st = st.as_bytes();
             // (#492 12/19) a sentence saying 「在找我的」: that thing is a question already (maybe another tab's), as this hook asks
             has(st, "在找我的").is_none() && cues.iter().filter_map(|c| has(st, c)).min().is_some_and(|i| !later(&st[..i]))
@@ -842,13 +859,26 @@ fn said_about(m: &[u8]) -> String {
 /// X and the question Q are about one thing: 4 characters in a row in both, 2+ of them Chinese, or 8 letters and digits; the
 /// words every question has (要你同意、可以嗎 …) count for nothing
 fn same_matter(x: &str, q: &[u8]) -> bool {
-    const ALL: &[&str] = &["要你同意", "要你決定", "要你按", "等你", "要你", "請你", "你要", "你按", "你決定", "你簽", "可以嗎", "好嗎", "行嗎", "同意嗎", "要不要", "站長", "驗收", "現在", "之後"];
-    let cut = |t: &str| ALL.iter().fold(t.to_lowercase(), |t, w| t.replace(w, "\n")).chars().filter(|c| !matches!(c, ' ' | '-' | '_' | '.')).map(|c| if c.is_alphanumeric() { c } else { '\n' }).collect::<String>();
-    let x = cut(x);
-    cut(&s(q)).split('\n').any(|w| {
+    let x = own_words(x);
+    own_words(&s(q)).split('\n').any(|w| {
         let c: Vec<char> = w.chars().collect();
         c.windows(4).any(|g| g.iter().filter(|c| !c.is_ascii()).count() >= 2 && x.contains(&g.iter().collect::<String>())) || c.windows(8).any(|g| x.contains(&g.iter().collect::<String>()))
     })
+}
+
+/// X and the question Q share 2 words of two characters, wherever they stand in them (的, 一, 哪 … make none)
+fn near_matter(x: &str, q: &[u8]) -> bool {
+    let pairs = |t: &str| -> std::collections::BTreeSet<Vec<char>> {
+        let t: Vec<char> = own_words(t).chars().map(|c| if c.is_ascii() || "的了是在有和跟一不這那哪個要你我他題按頁".contains(c) { '\n' } else { c }).collect();
+        t.windows(2).filter(|w| !w.contains(&'\n')).map(<[char]>::to_vec).collect()
+    };
+    pairs(x).intersection(&pairs(&s(q))).count() >= 2
+}
+
+/// T in lower case without the words every question has; what is no letter or digit, and those, a new line
+fn own_words(t: &str) -> String {
+    const ALL: &[&str] = &["要你同意", "要你決定", "要你按", "等你", "要你", "請你", "你要", "你按", "你決定", "你簽", "可以嗎", "好嗎", "行嗎", "同意嗎", "要不要", "站長", "驗收", "現在", "之後"];
+    ALL.iter().fold(t.to_lowercase(), |t, w| t.replace(w, "\n")).chars().filter(|c| !matches!(c, ' ' | '-' | '_' | '.')).map(|c| if c.is_alphanumeric() { c } else { '\n' }).collect()
 }
 
 /// {"decision": "block", "reason": TEXT} and a new line
@@ -1089,6 +1119,18 @@ mod t {
         for x in ["B 好了，麻煩請你按通過。\n沒有在等你。", "（1）請你按通過。\n沒有在等你。", "A 要你按通過。\n裝 B 不用你動手。"] {
             assert_eq!(said_kind(x.as_bytes(), &ids), Some(false), "{x}");
         }
+        // (#693: 12/27, held with that last line; the first three are teachers')
+        for x in [
+            "已回第 231 題：這句有兩個動作，請你圈出句中時間做的動作。\n沒有在等你按任何題。",
+            "今天先不開新書，因為已經有 5 本在等你處理。\n沒有在等你。",
+            "已回：請你先算左邊，再比右邊。\n沒有在等你。",
+            "沒有新的事要你做，備課照舊。",
+        ] {
+            assert_eq!(said_kind(x.as_bytes(), &ids), None, "{x}");
+        }
+        for x in ["目前還在等你：說可以。\n沒有在等你做別的。", "請你打開那頁看一次。\n沒有在等你。"] {
+            assert_eq!(said_kind(x.as_bytes(), &ids), Some(false), "{x}");
+        }
         // (not without it: he is asked, now or not said when)
         assert_eq!(said_kind("審過後，我會掛一題請你按指紋。\n在等審查。".as_bytes(), &ids), Some(false));
         assert_eq!(said_kind("A 版要不要上線由你決定。\n沒有在等你。".as_bytes(), &ids), Some(false));
@@ -1157,6 +1199,12 @@ mod t {
         let x = said_about("CI 綠了，換版也好了。\n\n我先改 nvim-jay 支援 nvim 0.13，可以嗎？".as_bytes());
         assert!(same_matter(&x, "要你同意：改 nvim-jay，支援新的 nvim".as_bytes()) && !same_matter(&x, "要你按指紋：裝 root 服務".as_bytes()));
         assert!(!same_matter(&x, "驗收：CI 綠了就換版，可以嗎".as_bytes()));
+        // (#693: the words of 12/26 and 12/27)
+        let q = "規則裡像「站長某天要求的」這類註記要拿掉嗎（我今天寫的四處）".as_bytes();
+        assert!(!same_matter("規則註記要不要拿掉", q) && near_matter("規則註記要不要拿掉", q));
+        for (x, q) in [("鍵盤換成哪一種", "要你決定：備份檔案放哪一台"), ("同意讓審過的推送少被自動檢查擋下", "要你同意：把一個念稿修正放進共用的程式庫主線"), ("備份", "要你決定：備份檔案放哪一台")] {
+            assert!(!near_matter(x, q.as_bytes()), "{x}");
+        }
         assert_eq!(ifs_read(b"1\t/r\t\tw\tt3", 5), vec![b"1".to_vec(), b"/r".to_vec(), b"w".to_vec(), b"t3".to_vec(), B::new()]);
         assert_eq!(ifs_read(b"1\t/r\tl\tw\tt3\tx", 5)[4], b"t3\tx".to_vec());
     }
