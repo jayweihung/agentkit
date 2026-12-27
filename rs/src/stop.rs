@@ -678,7 +678,14 @@ fn said_nudge(json: bool, kit: &Kit, sh: &Sh, h: &Here, hin: &[u8]) -> bool {
 /// below, and no 等你 in it that reads as a question (#1272: every cell sent him to 找我的, a page he could not find)
 fn page_name(m: &[u8]) -> B {
     let m = ["「等你」", "『等你』", "“等你”"].iter().fold(s(m).to_string(), |m, q| ["那頁", "那一頁", "頁", "那題", " 那頁", " 頁"].iter().fold(m, |m, w| m.replace(&format!("{q}{w}"), &format!("「找我的」{w}"))));
-    ["等你那頁", "等你那一頁", "等你頁"].iter().fold(m, |m, w| m.replace(w, "找我的")).into_bytes()
+    // (with no quotes: the page only when what comes next says so, 「在等你那頁按」; 「我在等你那頁設計稿的回覆」 waits for him)
+    let page = |r: &str| r.chars().next().is_none_or(|c| !c.is_alphanumeric()) || ["按", "上", "裡", "最", "看"].iter().any(|w| r.starts_with(w));
+    let one = |m: String, w: &&str| {
+        let mut p = m.split(*w);
+        let first = p.next().unwrap_or("").to_string();
+        p.fold(first, |o, r| o + if page(r) { "找我的" } else { *w } + r)
+    };
+    ["等你那頁", "等你那一頁", "等你頁"].iter().fold(m, one).into_bytes()
 }
 
 /// what TAB asked about X that he answered in the hour before NOW, in decisions.log's lines D: (question, answer), the newest
@@ -1113,6 +1120,7 @@ mod t {
             assert_eq!(kind(new), want, "{new}");
             assert_eq!(kind(old), want, "{old}");
         }
+        assert_eq!(kind("我在等你那頁設計稿的回覆。"), Some(false));
         // (the page named: another tab's question there will do)
         assert!(s(&page_name("在等你：B 版，在「等你」那頁按。".as_bytes())).contains("找我的"));
         assert!(!s(&page_name("在等你：B 版要不要上線。".as_bytes())).contains("找我的"));

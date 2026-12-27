@@ -160,6 +160,15 @@ pub fn run(t: &mut Ctx) {
     // as herdr-core hands it over, two of them waiting: each in <hc from="…">, a blank line apart
     let h4 = hook(t, "t1", "handoff-hook", &format!(r#"{{"hook_event_name": "UserPromptSubmit", "prompt": "<hc from=\"t2\" channel=\"x\">好了\n看一下</hc>\n\n<hc from=\"t2\" channel=\"x\">{m}</hc>"}}"#));
     t.check("claude-task: … in herdr-core's <hc from=\"…\"> too", h4.contains("這件行動指定用 opus"), &[&h4]);
+    // (#1272) when he last typed there: not a message of another cell's or kit's
+    let k1 = tsv(t, "typed");
+    hook(t, "t1", "handoff-hook", "{\"prompt\":\"沒看到啊\"}");
+    let (k2, st) = (tsv(t, "typed"), t.kit(&["status", "--json"]));
+    t.check(
+        "handoff-hook: he types: when is kept, kit status --json's claude_tabs says it (talked, ms); others' messages: not",
+        k1.is_empty() && !k2.is_empty() && st.has(&format!(", \"talked\": {k2}000}}")),
+        &[&k1, &k2, &st],
+    );
 
     // ---------- done: the next one's, then its own ----------
     t.env("KIT_TAB", "t1");

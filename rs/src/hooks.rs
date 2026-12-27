@@ -975,6 +975,15 @@ fn no_hhmm(p: &[u8]) -> &[u8] {
     }
 }
 
+/// (#1272) PROMPT is his own words: not another cell's, kit's, a background task's, nor a slash command (kit sends /clear). A
+/// phone's picture comes as its path, /Users/…/phone-….jpg: his
+fn typed(p: &[u8]) -> bool {
+    let p = no_hhmm(p.trim_ascii());
+    let not = ["<", "（", "[#", "[無卡]", "[你的回答]", "[Request interrupted", "kit:", "kit：", "Another Claude session sent", "This session is being continued", "Caveat:"];
+    let slash = p.first() == Some(&b'/') && !p[1..].iter().take_while(|c| !c.is_ascii_whitespace()).any(|&c| c == b'/' || c == b'\\');
+    !p.is_empty() && !slash && (p.starts_with(b"<pasted_content") || !not.iter().any(|x| p.starts_with(x.as_bytes())))
+}
+
 fn card_nudge(inp: &[u8], sh: &Sh) -> B {
     let id = env("HC_TERMINAL_ID");
     if id.is_empty() || id[0] == b'.' || id[0] == b'-' || !id.iter().all(|&c| c.is_ascii_alphanumeric() || b"._-".contains(&c)) {
@@ -1145,7 +1154,12 @@ pub fn handoff_main() -> i32 {
     t.extend_from_slice(&nd);
     // (#927) a message that gives an action another model or account is set for
     // (read as JSON: another cell's message is in <hc from="…">, whose quotes str_of ends at)
-    let m = crate::claude_task::at_prompt(&sh, &env("HC_TERMINAL_ID"), no_hhmm(&crate::hook::json_unq(&crate::hook::json_at(&inp, &[b"prompt"]))));
+    let (id, pr) = (env("HC_TERMINAL_ID"), crate::hook::json_unq(&crate::hook::json_at(&inp, &[b"prompt"])));
+    let m = crate::claude_task::at_prompt(&sh, &id, no_hhmm(&pr));
+    // (#1272) when he last typed here: its questions go on top of 等你 (kit status --json's claude_tabs, talked)
+    if crate::agents::tab_bad(&id).is_none() && typed(&pr) {
+        sh.tab_set(&id, b"typed", sh.now().to_string().as_bytes());
+    }
     if !t.is_empty() && !m.is_empty() {
         t.push(b' ');
     }
@@ -2067,6 +2081,18 @@ pub fn codex_guard_main() -> i32 {
 #[cfg(test)]
 mod t {
     use super::*;
+    #[test]
+    fn typed_by_him() {
+        for x in ["沒看到啊", "繼續", "[Image #38]", "/Users/me/files/t1/phone-20261227-1.jpg 捲不上去", "<pasted_content id=\"1\">\n目標\n</pasted_content>", "13:30 開會嗎"] {
+            assert!(typed(x.as_bytes()), "{x}");
+        }
+        for x in [
+            "", "/clear", "/model opus", "<hc from=\"t2\" channel=\"x\">好了</hc>", "13:34 [#herdr #1272] 等的事到了", "[#herdr #1] 好", "[無卡] 好", "[你的回答] 要你同意：可以",
+            "（5 分鐘前送的）13:28 [#herdr #1] 等的時間到了", "<task-notification>\n<task-id>1</task-id>", "Another Claude session sent a message:\n13:34 [#x #1] 好", "This session is being continued from a previous conversation",
+        ] {
+            assert!(!typed(x.as_bytes()), "{x}");
+        }
+    }
     #[test]
     fn small() {
         assert_eq!(no_hhmm("13:44 [#herdr #377] 等的事到了".as_bytes()), "[#herdr #377] 等的事到了".as_bytes());

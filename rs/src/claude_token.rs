@@ -1334,7 +1334,7 @@ pub(crate) fn model_args(sh: &Sh, id: &[u8]) -> Vec<B> {
     }
 }
 /// kit status --json's: "claude_accounts" (each slot: here, days kept; never a token or its sha) and "claude_tabs" (each Claude
-/// tab's account, model)
+/// tab's account, model; talked: when he last typed there, ms, no key before he did)
 pub(crate) fn status_json(sh: &Sh) -> B {
     let mut o = B::from(&b",\n  \"claude_accounts\": ["[..]);
     for n in SLOTS {
@@ -1360,7 +1360,8 @@ pub(crate) fn status_json(sh: &Sh) -> B {
             Some((m, s)) if m.is_some() || s.is_some() => format!(", \"on\": {{\"model\": {}, \"account\": {}}}", m.map_or("null".into(), |m| format!("\"{m}\"")), s.map_or("null".into(), |s| format!("\"{s}\""))),
             _ => String::new(),
         };
-        o.extend_from_slice(&cat(&[if first { b"" } else { b"," }, b"\n    ", &crate::sh::json_s(&id), b": {\"account\": ", &crate::sh::json_s(a.as_bytes()), b", \"model\": ", &crate::sh::json_s(&model(sh, &id)), on.as_bytes(), b"}"]));
+        let talked = Some(sh.tab_get(&id, b"typed")).filter(|t| crate::sh::digits(t)).map_or(B::new(), |t| cat(&[b", \"talked\": ", &t, b"000"]));
+        o.extend_from_slice(&cat(&[if first { b"" } else { b"," }, b"\n    ", &crate::sh::json_s(&id), b": {\"account\": ", &crate::sh::json_s(a.as_bytes()), b", \"model\": ", &crate::sh::json_s(&model(sh, &id)), on.as_bytes(), &talked, b"}"]));
         first = false;
     }
     o.extend_from_slice(if first { b"}" } else { b"\n  }" });
