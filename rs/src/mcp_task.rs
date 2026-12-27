@@ -258,7 +258,8 @@ fn mine_open(n: &str, a: &str, me: &[B]) -> Result<Option<String>, String> {
 }
 
 /// (#693: a teacher with no tool to read the file its action named could only say so on the card, the action still its own) who
-/// gave this cell action A of card N, to give it back to: the tab of its last give, or of the one that opened it, with the cards'
+/// gave this cell action A of card N, to give it back to: the tab of its last give, or of the one that opened it (or set the rule
+/// that did), with the cards'
 /// machine when that is another; Err: why there is no one to give it to. Not root's cells nor the approvers' (as send)
 fn giver(n: &str, a: &str, me: &[B]) -> Result<String, String> {
     let (lv, is_me) = card(n, me)?;
@@ -266,7 +267,10 @@ fn giver(n: &str, a: &str, me: &[B]) -> Result<String, String> {
     let is = |i: usize, k: &str| at(i, "kind").and_then(unstr).as_deref() == Some(k);
     let all = || (1..=lv.len()).take_while(|&i| at(i, "kind").is_some());
     let given = all().filter(|&i| is(i, "give") && at(i, "extra").and_then(unstr).is_some_and(|x| x.split('|').next() == Some(a))).last();
-    let Some(i) = given.or_else(|| all().filter(|&i| is(i, "act")).nth(a.parse::<usize>().ok()?.checked_sub(1)?)) else {
+    // (#1149: a teacher's weekly round went back to whoever's kit ran when it was due) one a rule opened: who set the rule
+    let nth = |k: &str, r: &str| all().filter(|&i| is(i, k)).nth(r.parse::<usize>().ok()?.checked_sub(1)?);
+    let rule = all().filter(|&i| is(i, "everyrun")).find_map(|i| at(i, "extra").and_then(unstr)?.split_once('|').filter(|x| x.1 == a).map(|x| x.0.to_string()));
+    let Some(i) = given.or_else(|| rule.map_or_else(|| nth("act", a), |r| nth("every", &r))) else {
         return Err(format!("看不出 #{n} 的行動 #{a} 是誰派的"));
     };
     let by = at(i, "tab").and_then(unstr).unwrap_or_default();

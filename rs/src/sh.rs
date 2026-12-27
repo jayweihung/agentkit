@@ -705,6 +705,10 @@ impl Sh {
     /// minute), stopped (the core drops a send whose sender is gone). The phone ends what it runs after 30 s: his answer, and all
     /// that came after it, was lost so (#1149)
     fn hc_now(&self, args: &[&[u8]], anon: bool) -> Option<(bool, B, B)> {
+        self.hc_in(args, anon, 10)
+    }
+    /// hc ARGS... for at most SEC seconds (KIT_NOW_SEC instead, where it is set). None: stopped then
+    pub(crate) fn hc_in(&self, args: &[&[u8]], anon: bool, sec: u64) -> Option<(bool, B, B)> {
         let Some(h) = self.hc_path() else { return Some((false, B::new(), B::new())) };
         let mut c = Command::new(h);
         for a in args {
@@ -714,7 +718,7 @@ impl Sh {
             c.env_remove("HC_TERMINAL_ID");
         }
         let Ok(mut ch) = c.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn() else { return Some((false, B::new(), B::new())) };
-        let sec = std::env::var("KIT_NOW_SEC").ok().and_then(|v| v.parse().ok()).unwrap_or(10);
+        let sec = std::env::var("KIT_NOW_SEC").ok().and_then(|v| v.parse().ok()).unwrap_or(sec);
         let end = std::time::Instant::now() + std::time::Duration::from_secs(sec);
         while matches!(ch.try_wait(), Ok(None)) {
             if std::time::Instant::now() >= end {

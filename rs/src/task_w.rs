@@ -25,6 +25,8 @@ pub mod every;
 pub mod metrics;
 pub mod mods;
 pub mod talk;
+pub mod tell;
+mod hand;
 pub use ev::event_main;
 
 pub enum Stop {
@@ -60,6 +62,25 @@ pub(crate) fn stop(json: bool, code: &str, m: &[u8]) -> i32 {
 }
 pub(crate) fn die<T>(code: &'static str, m: B) -> R<T> {
     Err(Stop::Die(code, m))
+}
+/// this kit was run by a cell, not from the owner's screen, here or on the machine that asked (peer.rs)
+fn in_cell(sh: &Sh) -> bool {
+    let (t, a) = sh.here_tab();
+    let far = !env("HC_PEER").is_empty() && far_tab(&t) && !crate::card::is_tab(&t);
+    !a.is_empty() || !(t.is_empty() || far)
+}
+/// F, made at its first use, locked until it is dropped; none: ten seconds went by, or it cannot be written
+fn lock_file(f: &std::path::Path) -> Option<std::fs::File> {
+    // (write, not append: Windows locks no file opened only to add to)
+    let f = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(f).ok()?;
+    for _ in 0..100 {
+        match f.try_lock() {
+            Ok(()) => return Some(f),
+            Err(std::fs::TryLockError::WouldBlock) => std::thread::sleep(std::time::Duration::from_millis(100)),
+            Err(_) => break,
+        }
+    }
+    None
 }
 
 const USE: &str = include_str!("task_use.txt");
@@ -392,10 +413,13 @@ fn is_space(c: u8) -> bool {
     matches!(c, b' ' | b'\t' | b'\n' | 0x0b | 0x0c | b'\r')
 }
 
-/// (#693) action K of a card (its lines D) was opened by a recurring rule (everyrun "R|K")
-fn round_of(d: &[u8], k: i64) -> bool {
+/// (#693) action K of a card (its lines D) was opened by a recurring rule (everyrun "R|K"): who set that rule (agent, tab).
+/// (#1149) The act line of such a one has whoever's kit ran when it was due, no one to give it back to or to tell
+fn round_by(d: &[u8], k: i64) -> Option<(B, B)> {
     let z = bb!("|", n(k));
-    lines(d).any(|l| matches!(fields(l), (f, true) if f[1] == b"everyrun" && fd(&f, 5).ends_with(&z)))
+    let l = || lines(d).map(fields).filter(|(_, ok)| *ok).map(|(f, _)| f);
+    let r = l().find_map(|f| if f[1] == b"everyrun" { fd(&f, 5).strip_suffix(&z[..]).and_then(k0) } else { None })?;
+    l().filter(|f| f[1] == b"every").nth(usize::try_from(r).ok()?.checked_sub(1)?).map(|f| (f[2].to_vec(), f[3].to_vec()))
 }
 /// (#693) X without what is in quotes (「」『』“”): an example or someone's words, not this cell asking
 fn no_quoted(x: &[u8]) -> B {
@@ -3527,12 +3551,8 @@ impl<'a> Run<'a> {
         let (np, p3) = (self.np, self.p3.clone());
         // (#1278, security: the card says the owner pressed) asked on both ends: a cell where it runs, here one another machine sends.
         // What has no cell comes from there with its user's name (home/bob), or with none (desk=)
-        if !(self.once.is_empty() && self.via.is_empty()) {
-            let (t, a) = self.sh.here_tab();
-            let far = !env("HC_PEER").is_empty() && far_tab(&t) && !crate::card::is_tab(&t);
-            if !a.is_empty() || !(t.is_empty() || far) {
-                return die("not_allowed", "--once、--via 只有站長在畫面上按「要做」時才用：格子開任務不用帶".into());
-            }
+        if !(self.once.is_empty() && self.via.is_empty()) && in_cell(self.sh) {
+            return die("not_allowed", "--once、--via 只有站長在畫面上按「要做」時才用：格子開任務不用帶".into());
         }
         if !self.pf.is_empty() && su != b"done" && !(np == 3 && p3 == b"done") {
             return usage();
@@ -3560,7 +3580,7 @@ impl<'a> Run<'a> {
         }
         // (#693) a recurring rule's round with nothing in it has nothing to point at: a proof that starts 「沒有…」 is enough, or
         // the tool it asked and that it had nothing; one that did something shows it
-        let round = (["沒有", "沒事"].iter().any(|w| self.pf.trim_ascii_start().starts_with(w.as_bytes())) || came_empty(&self.pf)) && su == b"act" && digits(&self.p1) && digits(&self.p2) && round_of(&std::fs::read(self.td.join(format!("{}.tsv", n10(&self.p1)))).unwrap_or_default(), n10(&self.p2));
+        let round = (["沒有", "沒事"].iter().any(|w| self.pf.trim_ascii_start().starts_with(w.as_bytes())) || came_empty(&self.pf)) && su == b"act" && digits(&self.p1) && digits(&self.p2) && round_by(&std::fs::read(self.td.join(format!("{}.tsv", n10(&self.p1)))).unwrap_or_default(), n10(&self.p2)).is_some();
         if !self.pf.is_empty() && (!round || blank(&self.pf)) {
             self.proof_ev()?;
         }
@@ -5753,6 +5773,9 @@ impl<'a> Run<'a> {
                 tt.insert(f[3].to_vec(), f[0].to_vec());
             }
         }
+        if let Some((_, t)) = round_by(&d, k) {
+            w = t;
+        }
         let (cw, cl): (B, Option<i64>) = if !w.is_empty() && w != self.htab { (w.clone(), Some(crate::awk::num(tt.get(&w).map(|v| v.as_slice()).unwrap_or(b"")) as i64)) } else { (B::new(), None) };
         let who = self.who_me();
         if drop {
@@ -5846,7 +5869,7 @@ impl<'a> Run<'a> {
         }
         Ok(())
     }
-    /// who a drop tells: the one who wrote action K, then each that has the card (agent, tab)
+    /// who a drop tells: the one who wrote action K (or set the rule that opened it), then each that has the card (agent, tab)
     fn drop_told(&self, k: i64) -> Vec<(B, B)> {
         let d = self.data();
         let (mut c, mut o) = (0, Vec::new());
@@ -5860,7 +5883,7 @@ impl<'a> Run<'a> {
                 b"act" => {
                     c += 1;
                     if c == k {
-                        o.push((B::new(), f[3].to_vec()));
+                        o.push((B::new(), round_by(&d, k).map_or_else(|| f[3].to_vec(), |x| x.1)));
                     }
                 }
                 b"take" | b"from" | b"off" => {
@@ -6102,7 +6125,9 @@ impl<'a> Run<'a> {
         }
         if !self.via.is_empty() {
             // (security on #1278: what its presser did, and what that is not)
-            self.notice(&bb!(self.via, " 整理，站長在畫面上按了「要做」。這不算站長的原話，也不算他同意放寬資安、花錢、刪資料或動金鑰：那些照舊另外問他"), b"")?;
+            // (NAME@PLACE: not on the screen here)
+            let (who, at) = self.via.iter().position(|&c| c == b'@').map_or((&self.via[..], "畫面上".as_bytes()), |i| (&self.via[..i], &self.via[i + 1..]));
+            self.notice(&bb!(who, " 整理，站長在", if at.is_ascii() { bb!(" ", at, " ") } else { at.to_vec() }, "按了「要做」。這不算站長的原話，也不算他同意放寬資安、花錢、刪資料或動金鑰：那些照舊另外問他"), b"")?;
         }
         for (k, v) in std::mem::take(&mut self.brief) {
             self.add(b"set", &v, k.as_bytes(), None, b"")?;
@@ -6174,16 +6199,10 @@ impl<'a> Run<'a> {
         if std::fs::create_dir_all(&self.td).is_err() {
             return nd();
         }
-        // (write, not append: Windows locks no file opened only to add to)
-        let Ok(f) = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(self.td.join(".once.lock")) else { return nd() };
-        for _ in 0..100 {
-            match f.try_lock() {
-                Ok(()) => return Ok(f),
-                Err(std::fs::TryLockError::WouldBlock) => std::thread::sleep(std::time::Duration::from_millis(100)),
-                Err(_) => break,
-            }
+        match lock_file(&self.td.join(".once.lock")) {
+            Some(f) => Ok(f),
+            None => die("busy", "另一個 kit 正在開任務，等了 10 秒還沒好：再試一次（沒有開）".into()),
         }
-        die("busy", "另一個 kit 正在開任務，等了 10 秒還沒好：再試一次（沒有開）".into())
     }
     /// the card opened with this --once before
     fn once_card(&self) -> Option<Card> {

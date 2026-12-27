@@ -179,21 +179,26 @@ pub fn main(a: &[B]) -> i32 {
     if n.is_empty() || !n.iter().all(u8::is_ascii_digit) {
         return 1;
     }
+    // (neither: not marked, a miss after this one tries again)
+    let ok = act(&sh, &n, &ag, tx, &cat(&[b"miss:", what]));
+    add(&sh, [b"", if ok { b"" } else { FAILED }, what, why]);
+    if ok { 0 } else { 1 }
+}
+/// TX, an action for the agent AG on card N, by kit itself; the card does not take it: said to its cell, once a KEY
+pub(crate) fn act(sh: &Sh, n: &[u8], ag: &[u8], tx: &[u8], key: &[u8]) -> bool {
+    if n.is_empty() || !n.iter().all(u8::is_ascii_digit) {
+        return false;
+    }
     let mut c = crate::hooks::kit_self();
-    c.args(["task", "act"]).args([os(&n), os(tx)]).args(["--why", "kit 自動報的"]).env("QUIET", "1");
+    c.args(["task", "act"]).args([os(n), os(tx)]).args(["--why", "kit 自動報的"]).env("QUIET", "1");
     if !ag.is_empty() {
-        c.arg("--agent").arg(os(&ag));
+        c.arg("--agent").arg(os(ag));
     }
-    if !c.stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status().is_ok_and(|s| s.success()) {
-        // (the card does not take it: said to its cell itself; neither: not marked, a miss after this one tries again)
-        let to = if ag.is_empty() { None } else { sh.agent_tab(&ag) };
-        if !to.is_some_and(|t| sh.tell_send(&t, &cat(&["[#".as_bytes(), &n, "] 記不到卡上：".as_bytes(), tx]), Some(&cat(&[b"miss:", what])), None)) {
-            add(&sh, [b"", FAILED, what, why]);
-            return 1;
-        }
+    if c.stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status().is_ok_and(|s| s.success()) {
+        return true;
     }
-    add(&sh, [b"", b"", what, why]);
-    0
+    let to = if ag.is_empty() { None } else { sh.agent_tab(ag) };
+    to.is_some_and(|t| sh.tell_send(&t, &cat(&["[#".as_bytes(), n, "] 記不到卡上：".as_bytes(), tx]), Some(key), None))
 }
 
 #[cfg(test)]

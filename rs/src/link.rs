@@ -13,6 +13,9 @@ use std::process::{Command, Stdio};
 const USE: &str = "用法：kit link <MCP 名字> | header <MCP 名字> | status";
 const NS: &str = "kit-link";
 const API_MACHINES: &str = "/api/v1/auth/machines";
+/// (#1303) the one link no MCP and no cell has: kit talk pull (task_w/hand.rs) alone uses it, on the cards' machine. Its scope is
+/// here, its site is office.conf's talk.site=; no yaml (every cell would load an MCP of it), and header does not give its token
+pub(crate) const HAND: &str = "handoff";
 /// an access token this near its end is refreshed before it is given
 const EARLY: i64 = 60;
 /// how long kit link waits for jay's yes (the site's request lives 10 minutes); KIT_LINK_WAIT seconds: the tests' shorter wait
@@ -46,6 +49,9 @@ fn err(d: &crate::json::Doc) -> Option<String> {
 }
 /// the scopes the MCP NAME's yaml asks (link_scopes: [a, b]); none: refused, the site takes one set only
 fn scopes(name: &str) -> Result<Vec<String>, String> {
+    if name == HAND {
+        return Ok(vec![HAND.into()]);
+    }
     let f = crate::check::Ck::from_env().find_item(b"mcp", name.as_bytes()).ok().flatten().ok_or(format!("沒有叫 {name} 的 MCP"))?;
     let (l, _) = crate::sync_mcp::yl(&f);
     let v: Vec<String> = crate::sync_mcp::yget(&l, b"link_scopes").iter().map(|x| String::from_utf8_lossy(x).trim().to_string()).filter(|x| !x.is_empty()).collect();
@@ -56,9 +62,16 @@ fn scopes(name: &str) -> Result<Vec<String>, String> {
 }
 /// the site of the MCP NAME: its yaml's url, scheme and host only
 fn site(name: &str) -> Result<String, String> {
+    if name == HAND {
+        let u = crate::sh::Sh::new(crate::Kit::from_env().conf).office_get("talk.site");
+        return origin(name, &String::from_utf8_lossy(&u));
+    }
     let f = crate::check::Ck::from_env().find_item(b"mcp", name.as_bytes()).ok().flatten().ok_or(format!("沒有叫 {name} 的 MCP"))?;
     let (l, _) = crate::sync_mcp::yl(&f);
     let u = String::from_utf8_lossy(&crate::sync_mcp::yget(&l, b"url").into_iter().next().unwrap_or_default()).to_string();
+    origin(name, &u)
+}
+fn origin(name: &str, u: &str) -> Result<String, String> {
     // (http only to this machine itself: a site on it, or the tests')
     let (sch, rest) = u.split_once("://").ok_or(format!("{name} 的 url 看不出網站"))?;
     let host = rest.split(['/', '?', '#']).next().unwrap_or("");
@@ -209,7 +222,6 @@ fn sign(k: &Path, msg: &[u8]) -> Result<String, String> {
 /// a call to SITE PATH (POST with BODY, else GET), signed as ID (none: unsigned) : its HTTP code and body. All of it to curl
 /// on its stdin (its config), never argv.
 fn call(site: &str, path: &str, body: Option<&str>, id: Option<&str>) -> Result<(u16, crate::json::Doc), String> {
-    use std::io::Write;
     let q = |s: &str| s.replace('\\', "\\\\").replace('"', "\\\"");
     let mut c = format!("url = \"{}{}\"\nheader = \"accept: application/json\"\n", q(site), q(path));
     if let Some(b) = body {
@@ -223,7 +235,15 @@ fn call(site: &str, path: &str, body: Option<&str>, id: Option<&str>) -> Result<
         let sig = sign(&key()?, msg.as_bytes())?;
         c += &format!("header = \"X-Machine-Id: {}\"\nheader = \"X-Machine-Ts: {ts}\"\nheader = \"X-Machine-Nonce: {nonce}\"\nheader = \"X-Machine-Sig: {sig}\"\n", q(id));
     }
-    let mut ch = Command::new("curl").args(["-q", "-sS", "--max-time", "20", "-w", "\n%{http_code}", "-K", "-"]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|e| format!("curl 開不起來：{e}"))?;
+    let (code, b) = curl(&c, 20)?;
+    let d = crate::json::Doc::parse(if b.trim_ascii().is_empty() { b"{}" } else { &b }).map_err(|_| format!("網站回的不是 JSON（HTTP {code}）"))?;
+    Ok((code, d))
+}
+/// curl with the config C (on its stdin) for at most SECS: the HTTP code and the body. Another address it is sent on to is not
+/// followed
+fn curl(c: &str, secs: i64) -> Result<(u16, B), String> {
+    use std::io::Write;
+    let mut ch = Command::new("curl").args(["-q", "-sS", "--max-time", &secs.to_string(), "--max-filesize", "8388608", "-w", "\n%{http_code}", "-K", "-"]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|e| format!("curl 開不起來：{e}"))?;
     if let Some(mut i) = ch.stdin.take() {
         let _ = i.write_all(c.as_bytes());
     }
@@ -231,10 +251,17 @@ fn call(site: &str, path: &str, body: Option<&str>, id: Option<&str>) -> Result<
     if !o.status.success() {
         return Err(String::from_utf8_lossy(&o.stderr).lines().next().unwrap_or("curl 失敗").chars().take(160).collect());
     }
-    let out = String::from_utf8_lossy(&o.stdout);
-    let (b, code) = out.rsplit_once('\n').unwrap_or(("", &out));
-    let d = crate::json::Doc::parse(if b.trim().is_empty() { b"{}" } else { b.as_bytes() }).map_err(|_| format!("網站回的不是 JSON（HTTP {code}）"))?;
-    Ok((code.trim().parse().unwrap_or(0), d))
+    let i = o.stdout.iter().rposition(|&c| c == b'\n').unwrap_or(0);
+    Ok((String::from_utf8_lossy(&o.stdout[i..]).trim().parse().unwrap_or(0), o.stdout[..i].to_vec()))
+}
+/// (#1303) METHOD PATH at the hand-over's site with its access token T, for at most SECS
+pub(crate) fn hand(method: &str, path: &str, body: Option<&str>, t: &str, secs: i64) -> Result<(u16, B), String> {
+    let q = |s: &str| s.replace('\\', "\\\\").replace('"', "\\\"");
+    let mut c = format!("url = \"{}{}\"\nrequest = \"{method}\"\nheader = \"Authorization: Bearer {}\"\n", q(&site(HAND)?), q(path), q(t));
+    if let Some(b) = body {
+        c += &format!("header = \"content-type: application/json\"\ndata = \"{}\"\n", q(b));
+    }
+    curl(&c, secs)
 }
 
 /// poll SITE PATH (signed as ID, BODY) every interval until it is no longer pending: the last answer. A call that fails
@@ -371,8 +398,15 @@ fn link(name: &str) -> Result<(), String> {
         say(&format!("{name} 的連結少了 {}：重新要一次", m.join(", ")));
     }
     // (#829) the larger set not had: kept in NAME.declined, so header does not ask it again by itself (t2j on 8c2db769: a
-    // tired yes would undo his no, as with NAME.stopped); refused: until asked by hand or the yaml asks another set
+    // tired yes would undo his no, as with NAME.stopped); refused: until asked by hand or the yaml asks another set.
+    // (#1303) The hand-over's: his no stands until someone starts it by hand; when it was asked, for again()
+    if name == HAND {
+        let _ = keep(&asked(), format!("{}\n", now()).as_bytes());
+    }
     let no = |refused: bool, e: String| {
+        if name == HAND && refused {
+            stop(name);
+        }
         if growing {
             let _ = keep(&declined(name), format!("{}\t{}\t{}\n", set(&sc), if refused { "refused" } else { "later" }, now()).as_bytes());
         }
@@ -393,10 +427,10 @@ fn link(name: &str) -> Result<(), String> {
         ask_link(&s, name, &sc, &jv(&d, "link_id").unwrap_or_default());
     } else {
         ask_approve(&s, &what, &id);
-        id = approved(&s, &id)?; // (his yes for the machine took this link too)
+        id = approved(&s, &id).map_err(|e| no(e.contains("denied"), e))?; // (his yes for the machine took this link too)
     }
     let d = poll(&s, "/api/v1/auth/links/token", Some(&format!("{{\"device_code\":{}}}", json(&dc))), &id, jv(&d, "interval").and_then(|x| x.parse().ok()).unwrap_or(5)).map_err(|e| no(false, e))?;
-    store(name, &d).map_err(|e| no(err(&d).as_deref() == Some("access_denied"), e))?;
+    store(name, &d).map_err(|e| no(matches!(err(&d).as_deref(), Some("access_denied" | "revoked")), e))?;
     let _ = std::fs::remove_file(stopped(name)); // (asked by hand after jay stopped it: going again)
     let m = short(name, &sc);
     if !m.is_empty() {
@@ -431,12 +465,29 @@ fn may_ask(name: &str, sc: &[String]) -> bool {
 fn stopped(name: &str) -> PathBuf {
     dir().join(format!("{name}.stopped"))
 }
+pub(crate) fn stop(name: &str) -> bool {
+    keep(&stopped(name), format!("{}\n", now()).as_bytes())
+}
+pub(crate) fn is_stopped(name: &str) -> bool {
+    stopped(name).is_file()
+}
+/// when the hand-over's link was last asked of him; none: never set up here
+fn asked() -> PathBuf {
+    dir().join(format!("{HAND}.asked"))
+}
+/// (#1303) the hand-over's link is gone (its 30 days up): asked of him again by itself, once a day; never set up: not asked
+pub(crate) fn again() {
+    let at = std::fs::read_to_string(asked()).ok().and_then(|x| x.trim().parse::<i64>().ok());
+    if at.is_some_and(|t| now() - t >= 86400) && !is_stopped(HAND) {
+        asking(HAND);
+    }
+}
 fn stopped_say(name: &str) -> String {
     format!("{name} 已被站長中止，要再連請手動跑 kit link {name}")
 }
 
-/// NAME's access token, refreshed when near its end; None: no link (none yet, or its 30 days up: asked again); stopped: Err
-fn token(name: &str) -> Result<Option<String>, String> {
+/// NAME's access token, refreshed when near its end, or when the one kept is BAD (the site just refused it); None: no link (none yet, or its 30 days up: asked again); stopped: Err
+pub(crate) fn token(name: &str, bad: Option<&str>) -> Result<Option<String>, String> {
     let f = dir().join(format!("{name}.json"));
     if stopped(name).is_file() {
         return Err(stopped_say(name));
@@ -448,8 +499,9 @@ fn token(name: &str) -> Result<Option<String>, String> {
     lk.lock().map_err(|e| e.to_string())?; // (one refresh for every cell: a second one waits, then reads the new pair)
     let d = crate::json::Doc::parse(&std::fs::read(&f).map_err(|e| e.to_string())?).map_err(|_| "token 檔壞了".to_string())?;
     let exp = jv(&d, "expires_at").and_then(|x| x.parse::<i64>().ok()).unwrap_or(0);
-    if exp - now() > EARLY {
-        return Ok(jv(&d, "access_token"));
+    let have = jv(&d, "access_token");
+    if exp - now() > EARLY && (bad.is_none() || have.as_deref() != bad) {
+        return Ok(have);
     }
     let s = site(name)?;
     // (only an approved machine refreshes: registering here would ask jay again for a pair it cannot renew)
@@ -462,7 +514,7 @@ fn token(name: &str) -> Result<Option<String>, String> {
     match err(&nd).as_deref() {
         Some("revoked") => {
             // the mark first: unwritten, the (revoked) pair stays and the next call meets revoked again, never asks anew
-            if !keep(&stopped(name), format!("{}\n", now()).as_bytes()) {
+            if !stop(name) {
                 return Err(format!("{}（{} 寫不進去）", stopped_say(name), stopped(name).display()));
             }
             let _ = std::fs::remove_file(&f);
@@ -489,7 +541,11 @@ fn asking(name: &str) {
 /// kit link header NAME (the MCP's headersHelper): {"Authorization":"Bearer …"} on stdout; none: a link started in the
 /// background (jay's yes in Nook), and exit 1 so Claude says the MCP could not connect yet
 fn header(name: &str) -> i32 {
-    match token(name) {
+    if name == HAND {
+        say("這一條只給 kit talk pull 用，不印");
+        return 1;
+    }
+    match token(name, None) {
         Ok(Some(t)) => {
             put(false, format!("{{\"Authorization\":{}}}\n", json(&format!("Bearer {t}"))).as_bytes());
             // (#829) the role's yaml asks scopes this pair has not: asked now, as the cell starts, not at its first failed call

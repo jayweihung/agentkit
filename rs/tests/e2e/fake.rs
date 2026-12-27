@@ -104,6 +104,36 @@ pub fn run() -> Option<i32> {
                     _ => {}
                 }
             }
+            // ($FH/tell there, #1303: put keeps a copy of the file in $FH/put, each $FH/get/X.next in X's place after it; send went in at
+            // once, or as the file's word has it)
+            if let Ok(how) = std::fs::read_to_string(Path::new(arg).join("tell")) {
+                match (args[0].as_str(), how.as_str()) {
+                    ("put", _) => {
+                        let f = PathBuf::from(args.last().cloned().unwrap_or_default());
+                        let name = f.file_name().unwrap_or_default().to_string_lossy().into_owned();
+                        let _ = std::fs::create_dir_all(Path::new(arg).join("put"));
+                        let n = std::fs::copy(&f, Path::new(arg).join("put").join(&name)).unwrap_or(0);
+                        for e in std::fs::read_dir(Path::new(arg).join("get")).into_iter().flatten().flatten() {
+                            if let Some(x) = e.path().to_string_lossy().strip_suffix(".next") {
+                                let _ = std::fs::rename(e.path(), x);
+                            }
+                        }
+                        out(&format!("{{\"bytes\":{},\"path\":\"/there/{name}\"}}{nl}", if how == "short" { n - 1 } else { n }));
+                        return Some(0);
+                    }
+                    ("send", "slow") => std::thread::sleep(std::time::Duration::from_secs(30)),
+                    ("send", "queued") => {}
+                    ("send", "denied" | "cancelled") => {
+                        out(&format!("{{\"error\":{{\"kind\":\"{how}\",\"message\":\"no\"}}}}{nl}"));
+                        return Some(1);
+                    }
+                    ("send", _) => {
+                        out(&format!("{{\"started\":true,\"status\":\"idle\",\"turn\":4}}{nl}"));
+                        return Some(0);
+                    }
+                    _ => {}
+                }
+            }
             // ($FH/typing there: he is typing in that terminal, a send --now waits)
             if args.iter().any(|a| a == "--now") && Path::new(arg).join("typing").exists() {
                 std::thread::sleep(std::time::Duration::from_secs(30));

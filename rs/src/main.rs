@@ -61,6 +61,9 @@ fn main() {
     }
     // (kit status's, kit office patrol's own forms of task list: below)
     let special = matches!(raw.iter().map(|x| x.as_slice()).collect::<Vec<_>>().as_slice(), [b"task", b"list", b"--patrol" | b"--autodone" | b"--status"] | [b"task", b"list", b"--status", b"--lite"]);
+    if raw.len() >= 2 && raw[0] == b"task" && raw[1] == b"talk" {
+        std::process::exit(kit_rs::task_w::tell::main(&raw[2..])); // kit talk tell's, reply's record, where the cards are (#1303)
+    }
     if !raw.is_empty() && raw[0] == b"task" && !special && !(raw.len() >= 2 && matches!(raw[1].as_slice(), b"stopcheck" | b"sendcheck" | b"check-commit")) {
         std::process::exit(kit_rs::task_w::main(&raw[1..])); // its words straight out
     }

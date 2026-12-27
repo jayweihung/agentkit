@@ -978,7 +978,7 @@ fn no_hhmm(p: &[u8]) -> &[u8] {
 /// (#1272) PROMPT is his own words: not another cell's, kit's, a background task's, nor a slash command (kit sends /clear). Kit's
 /// come as typed when no cell sends them (the patrol): all but a few start "HH:MM " (sh.rs stamped), so any that does is taken
 /// as kit's; kit tab wake's end "（… 叫醒）". A phone's picture comes as its path, /Users/…/phone-….jpg: his
-fn typed(p: &[u8]) -> bool {
+pub(crate) fn typed(p: &[u8]) -> bool {
     let p = p.trim_ascii();
     if no_hhmm(p).len() != p.len() || p.ends_with(" 叫醒）".as_bytes()) {
         return false;
