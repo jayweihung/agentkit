@@ -1034,7 +1034,7 @@ impl<'a> Run<'a> {
         // the actions of one card woken in one tab: one message (one key: the event's, a newer one of it replaces it). Grouped by
         // the tab it goes to, however each was given (--agent, the tab that wrote it): two messages to one tab under one key, hc
         // keeps the last (t1h on 930f151); sent as the last of them
-        let dst = |h: &Hit| if h.t.is_empty() { self.sh.agent_tab_in(&h.ag, &h.ch).unwrap_or_default() } else { h.t.clone() };
+        let dst = |h: &Hit| if h.t.is_empty() && h.ag != b"server-root" { self.sh.agent_tab_in(&h.ag, &h.ch).unwrap_or_default() } else { h.t.clone() };
         let ds: Vec<B> = gw.iter().map(dst).collect();
         let mut gs: Vec<(usize, Vec<i64>, B, B)> = Vec::new(); // (the last of it in gw, the actions, channel, "#j：text；…")
         for (i, h) in gw.iter().enumerate() {

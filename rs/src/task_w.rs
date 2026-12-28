@@ -3051,13 +3051,14 @@ impl<'a> Run<'a> {
     fn wake1(&mut self, ag: &[u8], t: &[u8], nt: &[u8], msg: &[u8], key: &[u8]) -> R<()> {
         self.wtab = self.sh.now_tab(t);
         (self.wok, self.wlater, self.wheld) = (false, false, B::new());
-        if self.wtab.is_empty() && !ag.is_empty() {
+        let unbound = ag == b"server-root" && t.is_empty();
+        if self.wtab.is_empty() && !ag.is_empty() && !unbound {
             self.wtab = self.atab(ag).unwrap_or_default();
         }
         // Events remain recorded on the original action. No delivery, digest
         // or "woken" notice until the management handoff is explicit.
         let blocked = [ag, t, self.wtab.as_slice()].into_iter().find(|x| self.sh.management_redirect(x).is_some());
-        if let Some(from) = blocked {
+        if let Some(from) = blocked.or_else(|| unbound.then_some(ag)) {
             let why = bb!(from, " 管理格尚未確認交接，未送出（", key, "）");
             self.warn(why.clone());
             if !nt.is_empty() {
@@ -5136,6 +5137,13 @@ impl<'a> Run<'a> {
         let nk = self.count_acts();
         if !self.evy.is_empty() {
             return self.every_new();
+        }
+        // A management assignment must not follow a future registry change.
+        // Resolve once for both act and give, before checking the actual recipient.
+        if self.to == b"server-root" {
+            if let Some(tab) = self.sh.listed_in(&self.to, &self.chan()) {
+                self.to = tab;
+            }
         }
         if self.fresh {
             return die("usage", "--fresh 只跟 --every 一起用：定期的每一輪開始前先清那格的脈絡".into());

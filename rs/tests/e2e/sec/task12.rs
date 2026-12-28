@@ -1303,6 +1303,30 @@ pub fn run(t: &mut Ctx) {
     let direct = kt(t, "t3", &["task", "act", "1", "2", "--agent", "root/t82"]);
     t.check("#1362: naming the new address explicitly must pass the usual root check",
         direct.rc != 0 && direct.has("只接要 root") && !t.read(&cp).contains("2|root/t82"), &[&direct]);
+    // #172: no participation record. The role has just one address when assigned.
+    t.w(&roles, "far/t81 server-root ops\n");
+    t.w(&cp, format!("{base}\n1796000000\tact\tdev\tt3\t前置\t|t3\n"));
+    let new = kt(t, "t3", &["task", "act", "1", "要 root：核對原件", "--agent", "server-root", "--after", "1", "--wait", "on:pin1362"]);
+    let old = kt(t, "t3", &["task", "act", "1", "要 root：比對收據", "--agent", "t3", "--wait", "on:pin1362"]);
+    let give = kt(t, "t3", &["task", "act", "1", "3", "--agent", "server-root"]);
+    let raw = t.read(&cp);
+    t.w(&cp, format!("{raw}1796000000\tact\tdev\tt3\t舊單\t|server-root\n\
+        1796000000\twait\tdev\tt3\ttime:1796000001\t4|1796000001\n"));
+    t.w(&roles, "root/t82 server-root ops\n");
+    sends(t);
+    let event = t.kit(&["event", "on", "pin1362", "done"]);
+    let after = kt(t, "t3", &["task", "act", "1", "1", "done", "--proof", "前置核對完成 #1362"]);
+    let timer = t.kit(&["office", "patrol"]);
+    let card = t.read(&cp);
+    let log = sends(t);
+    let show = kt(t, "t3", &["task", "show", "1", "--json"]);
+    t.check("#1362: pin single management role on create and give, hold unbound legacy timer",
+        new.rc == 0 && old.rc == 0 && give.rc == 0 && event.rc == 0 && after.rc == 0 && timer.rc == 0
+        && show.json("acts.1.agent") == "far/t81" && show.json("acts.2.agent") == "far/t81"
+        && card.contains("2|done") && card.contains("3|done") && card.contains("4|time")
+        && timer.has("未送達 server-root") && card.contains("server-root 管理格尚未確認交接") && !card.contains("叫醒 server-root")
+        && !log.contains(" root/t82 ") && !log.contains(" far/t81 "),
+        &[&new, &old, &give, &event, &after, &timer, &card, &log]);
     // Ordinary role moving from a closed Claude tab to a running Codex tab.
     t.w(&cf, format!("approvers={}\nchannel.ops.agents=t83\n", roles.display()));
     t.w(&c6.join("tabs").join(".was"), format!("{}t83\twriter\n", t.read(&c6.join("tabs").join(".was"))));

@@ -1049,7 +1049,8 @@ impl Card {
         if ag.is_empty() {
             ag = l.a.clone();
         }
-        if t.is_empty() && !ag.is_empty() {
+        // A later participant cannot establish who owned a role-only management action.
+        if t.is_empty() && !ag.is_empty() && ag != b"server-root" {
             if let Some(o) = self.ord.iter().filter_map(|k| self.on.get(k)).map(|&j| self.l(j)).find(|o| o.a == ag && !o.b.is_empty()) {
                 t = o.b.clone();
             }
@@ -1330,7 +1331,7 @@ impl Card {
     fn for_here(&self, j: usize, h: &Here, ok: bool) -> bool {
         let li = self.l(self.ci[j - 1]);
         let ag = ax(&li.e);
-        if ag.is_empty() { ok && li.b == h.htab } else { ag == h.hagent.as_slice() || ag == h.htab.as_slice() }
+        if ag.is_empty() { ok && li.b == h.htab } else { ag != b"server-root" && (ag == h.hagent.as_slice() || ag == h.htab.as_slice()) }
     }
     /// (#927) the Claude model and account KEY (":who", "#k") has on this card; OWN: only what the owner set counts
     pub(crate) fn claude(&self, key: &[u8], own: bool) -> Want {
@@ -1409,8 +1410,7 @@ impl Card {
         let nc = self.ci.len();
         if mine {
             ok = ok || (1..=nc).any(|j| {
-                let ag = ax(&self.l(self.ci[j - 1]).e);
-                !dn(j as i64) && !ag.is_empty() && (ag == h.hagent.as_slice() || ag == h.htab.as_slice())
+                !dn(j as i64) && self.for_here(j, h, false)
             });
             if ok {
                 o.push(us(&[id, &self.ch, &self.ti]));
@@ -1661,6 +1661,9 @@ impl Card {
             let a2: B = af(&li.e).iter().flat_map(|&ch| if ch == b',' { u("、#").to_vec() } else { vec![ch] }).collect();
             let ag = or(or(or(ax(&li.e), &li.a), &li.b), u("你"));
             let mut x = cat(&[u("行動 #"), j.to_string().as_bytes(), u("："), &li.x, u("（"), ag]);
+            if ax(&li.e) == b"server-root" && !self.dn.contains_key(&jk) {
+                x.extend_from_slice(u("，原址待確認交接"));
+            }
             if !a2.is_empty() {
                 x.extend_from_slice(&cat(&[u("，等 #"), &a2]));
             }

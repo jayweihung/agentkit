@@ -2919,8 +2919,12 @@ fn timeup(r: &mut Run, out: &[u8]) -> i32 {
             return 1;
         }
         let w2: &[u8] = if !ag.is_empty() { ag } else if !r.wtab.is_empty() { &r.wtab } else { "你".as_bytes() };
-        let tail: &[u8] = if r.wok { b"" } else { "（沒送到）".as_bytes() };
-        r.say(bb!("任務 #", r.tn, " 行動 #", j, " 等的時間到了：叫醒 ", w2, tail));
+        if !r.wok && (ag == b"server-root" || [ag, t, &r.wtab].iter().any(|a| r.sh.management_redirect(a).is_some())) {
+            r.say(bb!("任務 #", r.tn, " 行動 #", j, " 等的時間到了：未送達 ", w2));
+        } else {
+            let tail: &[u8] = if r.wok { b"" } else { "（沒送到）".as_bytes() };
+            r.say(bb!("任務 #", r.tn, " 行動 #", j, " 等的時間到了：叫醒 ", w2, tail));
+        }
     }
     0
 }
