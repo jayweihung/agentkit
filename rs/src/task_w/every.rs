@@ -331,6 +331,15 @@ impl Run<'_> {
         rows.into_values().find(|x| x[0] == owner)
     }
 
+    /// the round of rule X still open (0: none): its own last, or one with its words of the same cell. A rule whose time was
+    /// changed is a new one, its old one stopped: that one's last round is the same work (#910: opened again 5 hours after)
+    fn every_before(&self, x: &Rule) -> i64 {
+        if x.k > 0 && !self.act_done(x.k) {
+            return x.k;
+        }
+        self.task_open().into_iter().filter(|o| o.1 == x.owner && o.3 == x.text).map(|o| o.0).max().unwrap_or(0)
+    }
+
     /// a --fresh rule's rounds still open though its cell stopped (one with only MCP tools cannot mark it done, #854) and
     /// wait for nothing: dropped, said why, or no timed round ever comes after (an event's pile up). 10 minutes on: a round just opened is not yet at work
     fn every_end(&mut self, x: &Rule, now: i64) -> bool {
@@ -400,13 +409,14 @@ impl Run<'_> {
                 let _ = self.notice(&bb!("卡收了，但", names(&v), " 還沒停：改回 doing，照常每輪開。真的不再做就停掉那條再收"), b"");
                 self.say(bb!("任務 #", id, " 收了但還有定期：改回 doing"));
             }
-            for x in v {
+            for mut x in v {
                 let Some(at) = next(&x.spec, x.last).filter(|&t| t <= now) else { continue };
                 let free = room == usize::MAX || all::never(self.sh, &id, &d, &x.owner);
                 if (room == 0 && !free) || stop.as_ref().is_some_and(|s| s.holds(self.sh, &id, &d, &x.owner)) {
                     continue;
                 }
-                if x.k > 0 && !self.act_done(x.k) && !self.every_end(&x, now) {
+                x.k = self.every_before(&x);
+                if x.k > 0 && !self.every_end(&x, now) {
                     let _ = self.add(b"everyrun", b"", &bb!(n(x.r), "|0"), None, b"");
                     let _ = self.notice(&bb!("定期 #", n(x.r), " 這輪沒開：上一項（行動 #", n(x.k), "）還沒做完"), b"");
                     self.every_held(&x);

@@ -393,6 +393,28 @@ pub fn run(t: &mut Ctx) {
         &[&sh, &sa],
     );
 
+    // #910: a rule whose time is changed is a new rule and the old one stopped; the old one's last round still open is this one's
+    // too: no second one of the same work. That one done: the next round opens
+    let mv = jp(&tko(t, &["new", "換時間的定期", "--json"])).at("id").n().to_string();
+    let t1 = t0 + 200_000;
+    t.env("KIT_RS_NOW", t1.to_string());
+    at(t, "t7", &["task", "act", &mv, "備一課", "--every", "1h"]);
+    t.env("KIT_RS_NOW", (t1 + 3600).to_string());
+    t.kit(&["office", "patrol"]);
+    at(t, "t7", &["task", "act", &mv, "備一課", "--every", "2h"]);
+    at(t, "t7", &["task", "every", &mv, "1", "stop", "--why", "改時間"]);
+    t.env("KIT_RS_NOW", (t1 + 10800).to_string());
+    t.kit(&["office", "patrol"]);
+    let m1 = kind_lines(&x.card(&mv), "act").len();
+    let mh = count_in(&x.card(&mv), "定期 #2 這輪沒開：上一項（行動 #1）還沒做完");
+    at(t, "t7", &["task", "act", &mv, "1", "done", "--proof", "沒有新的事"]);
+    t.env("KIT_RS_NOW", (t1 + 18000).to_string());
+    t.kit(&["office", "patrol"]);
+    let m2 = kind_lines(&x.card(&mv), "act").len();
+    at(t, "t7", &["task", "every", &mv, "2", "stop", "--why", "測完了"]);
+    t.unenv("KIT_RS_NOW");
+    t.check("a rule's time changed (a new rule, the old one stopped): the old one's round still open holds the new one's, done: the next opens (#910)", m1 == 1 && mh == 1 && m2 == 2, &[&format!("{m1} {mh} {m2}"), &t.read(&x.card(&mv))]);
+
     // #641 --fresh: each round /clear typed to the owner's Claude before it is woken; working: not cut off, a line on the card
     let fb = at(t, "t7", &["task", "act", &e, "巡一次", "--fresh"]);
     let r3 = at(t, "t7", &["task", "act", &e, "總管醒來", "--every", "on:fresh-x", "--fresh", "--agent", "t8"]);
