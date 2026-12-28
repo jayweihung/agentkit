@@ -14,7 +14,7 @@ pub(crate) fn codex() -> Option<PathBuf> {
 // Use a single stdio server, with one deadline covering startup and all RPCs.
 // No threads, turns or prompts are created in Codex. Closing stdin also tells
 // a server under npm's .cmd shim to exit even if we can only kill its parent.
-fn probe(exe: &Path, conf: &Path) -> Option<Usage> {
+fn probe(exe: &Path, conf: &Path) -> Option<B> {
     let mut child = Command::new(exe)
         .arg("app-server")
         .stdin(Stdio::piped())
@@ -59,12 +59,12 @@ fn probe(exe: &Path, conf: &Path) -> Option<Usage> {
             r#"{"method":"initialized"}
 {"id":2,"method":"account/read","params":{"refreshToken":false}}"#,
         )?;
-        if !logged_in(&info) {
-            return None;
+        if !logged_in(&info)? {
+            return Some(b"false".to_vec());
         }
         // Workspace routing is experimental and nullable even when signed in.
         let Some((account, user)) = identity(&info) else {
-            return Some(Usage { quota: None });
+            return Some(b"true".to_vec());
         };
 
         // Cache only sanitized numbers for display. Switching in either direction
@@ -72,16 +72,27 @@ fn probe(exe: &Path, conf: &Path) -> Option<Usage> {
         let quota = latest(conf, &account, &user, false, || {
             call(3, r#"{"id":3,"method":"account/rateLimits/read"}"#)
         });
-        Some(Usage { quota })
+        // Store only an opaque reference to the existing, independently expiring
+        // numeric cache. Never extend its lifetime by copying the quota.
+        Some(match quota {
+            Some(_) => fingerprint(&account, &user).into_bytes(),
+            None => b"true".to_vec(),
+        })
     })();
     let _ = child.kill();
     let _ = child.wait();
     result
 }
 
-fn logged_in(info: &Doc) -> bool {
-    info.get(b"result.account.type", b".")
-        .is_some_and(|v| v.trim_ascii() == br#""chatgpt""#)
+fn logged_in(info: &Doc) -> Option<bool> {
+    if info.get(b"result.account", b".")?.trim_ascii() == b"null" {
+        return Some(false);
+    }
+    match info.get(b"result.account.type", b".")?.trim_ascii() {
+        br#""chatgpt""# => Some(true),
+        br#""apiKey""# => Some(false),
+        _ => None,
+    }
 }
 
 fn identity(info: &Doc) -> Option<(B, B)> {
@@ -139,6 +150,16 @@ fn cache_file(path: &Path, lock: bool) -> io::Result<fs::File> {
 // All tabs using this Codex home share short-lived results, never raw output.
 // Another process refreshing the value? Defer the switch to the next patrol.
 fn cached(conf: &Path, name: &str, seconds: u64, get: impl FnOnce() -> B) -> Option<B> {
+    record(conf, name, seconds, b"", || Some(get()))
+}
+
+fn record(
+    conf: &Path,
+    name: &str,
+    seconds: u64,
+    generation: &[u8],
+    get: impl FnOnce() -> Option<B>,
+) -> Option<B> {
     use std::hash::{DefaultHasher, Hash, Hasher};
     let mut h = DefaultHasher::new();
     crate::rest::codex_home().hash(&mut h);
@@ -174,21 +195,19 @@ fn cached(conf: &Path, name: &str, seconds: u64, get: impl FnOnce() -> B) -> Opt
                 }
                 let mut data = B::new();
                 file.read_to_end(&mut data).ok()?;
-                return Some(data);
+                if let Some(value) = data.strip_prefix(generation) {
+                    return Some(value.to_vec());
+                }
             }
         }
         Err(e) if e.kind() == io::ErrorKind::NotFound => {}
         Err(_) => return None,
     }
-    let result = get();
-    let saved = crate::provider::write_record(&dir, &name, &result);
+    let result = get()?;
+    let saved = crate::provider::write_record(&dir, &name, &[generation, &result].concat());
     // A concurrent fork can briefly retain a duplicate of this open descriptor.
     lock.unlock().ok()?;
     saved.then_some(result)
-}
-
-struct Usage {
-    quota: Option<Quota>,
 }
 
 struct Quota {
@@ -259,7 +278,11 @@ fn latest(
             .and_then(|doc| limits(&doc, account))
             .unwrap_or_default()
     })?;
-    let mut fields = std::str::from_utf8(&data).ok()?.lines();
+    quota(&data)
+}
+
+fn quota(data: &[u8]) -> Option<Quota> {
+    let mut fields = std::str::from_utf8(data).ok()?.lines();
     fields.next()?.parse::<bool>().ok()?;
     let mut windows = Vec::new();
     while let Some(p) = fields.next() {
@@ -278,9 +301,61 @@ fn latest(
     (!windows.is_empty()).then_some(Quota { windows })
 }
 
+// Invalidate even a fresh display on login/logout. Stat only, never open the
+// credential file. A keychain-only login is refreshed by the short TTL.
+fn generation() -> Option<B> {
+    match crate::rest::codex_home()
+        .join("auth.json")
+        .symlink_metadata()
+    {
+        Ok(meta) => {
+            let stamp = meta
+                .modified()
+                .ok()?
+                .duration_since(std::time::UNIX_EPOCH)
+                .ok()?;
+            Some(format!("{}\n", stamp.as_nanos()).into_bytes())
+        }
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Some(b"-\n".to_vec()),
+        Err(_) => None,
+    }
+}
+
+// Both full and lite status only read a snapshot. Spawn after dropping the
+// nonblocking lock; simultaneous workers recheck and at most one probes.
+pub(crate) fn account(conf: &Path, worker: bool) -> Option<B> {
+    let stamp = generation()?;
+    let mut refresh = false;
+    let login = record(conf, "login", 30, &stamp, || {
+        if !worker {
+            refresh = true;
+            return None;
+        }
+        let result = codex()
+            .and_then(|exe| probe(&exe, conf))
+            .unwrap_or_default();
+        (generation()? == stamp).then_some(result)
+    });
+    if refresh {
+        let mut cmd = crate::hooks::kit_self();
+        cmd.args(["status", "--refresh-codex"]);
+        crate::task_w::patrol::detached(&mut cmd);
+    }
+    login
+}
+
 pub(crate) fn status_json(sh: &Sh) -> B {
-    let state = codex().and_then(|exe| probe(&exe, &sh.conf));
-    let logged_in = state.is_some();
+    let state = account(&sh.conf, false);
+    let (logged_in, usage) = match state.as_deref() {
+        Some(b"false") => ("false", None),
+        Some(b"true") => ("true", None),
+        Some(id) if id.len() == 64 && id.iter().all(u8::is_ascii_hexdigit) => {
+            let name = format!("usage-{}", crate::sh::s(id));
+            let data = record(&sh.conf, &name, 30, b"", || None);
+            ("true", data.as_deref().and_then(quota))
+        }
+        _ => ("null", None),
+    };
     let cells = std::fs::read_dir(sh.conf.join("tabs"))
         .into_iter()
         .flatten()
@@ -293,7 +368,7 @@ pub(crate) fn status_json(sh: &Sh) -> B {
         })
         .count();
     let mut windows = Vec::new();
-    if let Some(q) = state.and_then(|u| u.quota) {
+    if let Some(q) = usage {
         let now = sh.now() * 1000;
         for w in q.windows.into_iter().filter(|w| w.reset > now) {
             windows.push(format!(
@@ -304,7 +379,7 @@ pub(crate) fn status_json(sh: &Sh) -> B {
             ));
         }
     }
-    format!(r#"{{"logged_in":{logged_in},"cells":{cells},"windows":[{}],"opus":"GPT-6.3 Astra high","sonnet":"GPT-6.2 Sol medium"}}"#, windows.join(",")).into_bytes()
+    format!(r#"{{"logged_in":{logged_in},"host_cells":{cells},"windows":[{}],"opus":"GPT-6.3 Astra high","sonnet":"GPT-6.2 Sol medium"}}"#, windows.join(",")).into_bytes()
 }
 
 #[cfg(test)]
@@ -375,9 +450,9 @@ mod tests {
     #[test]
     fn only_the_chatgpt_login_counts() {
         let login = |s: &str| logged_in(&Doc::parse(s.as_bytes()).unwrap());
-        assert!(login(INFO));
-        assert!(!login(&INFO.replace("chatgpt\"", "apiKey\"")));
-        assert!(!login(r#"{"result":{"account":null}}"#));
+        assert_eq!(login(INFO), Some(true));
+        assert_eq!(login(&INFO.replace("chatgpt\"", "apiKey\"")), Some(false));
+        assert_eq!(login(r#"{"result":{"account":null}}"#), Some(false));
         assert!(
             identity(&Doc::parse(INFO.replace("workspace\"", "\"").as_bytes()).unwrap()).is_none()
         );
@@ -475,8 +550,86 @@ while read -r msg; do :; done
             )
             .unwrap();
             let login = probe(&exe, &dir).expect("still logged in");
-            assert!(login.quota.is_none());
+            assert_eq!(login, b"true");
         }
         fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn account_poll_does_not_wait_for_codex() {
+        // Isolate PATH and CODEX_HOME. The test controls when the worker runs.
+        let Ok(root) = std::env::var("KIT_TEST_ACCOUNT_POLL") else {
+            let dir = crate::os::mktemp_d("account-poll").unwrap();
+            fake_codex(&dir);
+            let path = std::env::var_os("PATH").unwrap();
+            let search = std::iter::once(dir.clone()).chain(std::env::split_paths(&path));
+            let output = Command::new(std::env::current_exe().unwrap())
+                .args([
+                    "--exact",
+                    "provider_usage::tests::account_poll_does_not_wait_for_codex",
+                ])
+                .env("PATH", std::env::join_paths(search).unwrap())
+                .env("KIT_TEST_ACCOUNT_POLL", &dir)
+                .env("KIT_RS", dir.join("no-worker"))
+                .env("AGENTKIT_CONFIG", &dir)
+                .env("CODEX_HOME", &dir)
+                .output()
+                .unwrap();
+            fs::remove_dir_all(dir).unwrap();
+            assert!(
+                output.status.success(),
+                "{}",
+                String::from_utf8_lossy(&output.stdout)
+            );
+            return;
+        };
+        let dir = Path::new(&root);
+        let sh = Sh::new(dir.to_owned());
+        fs::write(dir.join("machine.yaml"), "").unwrap();
+        fs::create_dir_all(dir.join("tabs/t4")).unwrap();
+        fs::write(
+            dir.join("tabs/t4/tab.tsv"),
+            format!("tool\tcodex\npid\t{}\n", std::process::id()),
+        )
+        .unwrap();
+        let check = |login: &str, windows: bool| {
+            let text = String::from_utf8(status_json(&sh)).unwrap();
+            assert!(
+                text.contains(&format!(r#""logged_in":{login},"host_cells":1"#)),
+                "{text}"
+            );
+            assert_eq!(text.contains(r#""windows":[]"#), !windows, "{text}");
+        };
+        let valid = RATE
+            .replace("At\":100", "At\":4000000000")
+            .replace("At\":200", "At\":4000000000");
+        for (info, rate, login, windows) in [
+            (INFO, valid.as_str(), "true", true),
+            (r#"{"id":2,"error":{"code":1}}"#, "", "null", false),
+            (r#"{"id":2,"result":{"account":null}}"#, "", "false", false),
+            (r#"{"id":2,"result":{}}"#, "", "null", false),
+            (INFO, r#"{"id":3,"error":{"code":1}}"#, "true", false),
+        ] {
+            fs::write(
+                dir.join("reply"),
+                format!("{{\"id\":1,\"result\":{{}}}}\n{info}\n{rate}\n"),
+            )
+            .unwrap();
+            check("null", false);
+            assert_eq!(crate::status::main(&[b"--refresh-codex".to_vec()]), 0);
+            check(login, windows);
+            if windows {
+                // A login change suppresses even a fresh, unexpired quota.
+                fs::File::create_new(dir.join("auth.json")).unwrap();
+                check("null", false);
+            }
+            for entry in fs::read_dir(dir.join("ctx")).unwrap().flatten() {
+                let file = fs::OpenOptions::new()
+                    .write(true)
+                    .open(entry.path())
+                    .unwrap();
+                file.set_modified(std::time::UNIX_EPOCH).unwrap();
+            }
+        }
     }
 }

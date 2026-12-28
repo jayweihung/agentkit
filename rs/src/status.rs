@@ -596,8 +596,7 @@ impl St {
         if self.want("claude") && env("KIT_RS_AS_BASH").is_empty() {
             o.extend_from_slice(&crate::claude_token::status_json(&self.sh));
             // status before init must not create a configuration or probe the CLI.
-            if self.sh.conf.join("machine.yaml").is_file() && crate::provider_usage::codex().is_some()
-                && crate::rest::codex_home().is_dir() {
+            if self.sh.conf.join("machine.yaml").is_file() && crate::rest::codex_home().is_dir() {
                 o.extend_from_slice(b",\n  \"codex_account\": ");
                 o.extend_from_slice(&crate::provider_usage::status_json(&self.sh));
             }
@@ -916,6 +915,13 @@ fn args(args: &[B]) -> Result<(bool, Option<B>, Vec<B>, Option<B>), i32> {
 }
 
 pub fn main(a: &[B]) -> i32 {
+    if matches!(a, [arg] if arg == b"--refresh-codex") {
+        let conf = Kit::from_env().conf;
+        if conf.join("machine.yaml").is_file() && crate::rest::codex_home().is_dir() {
+            crate::provider_usage::account(&conf, true);
+        }
+        return 0;
+    }
     crate::sh::json_out(false);
     match args(a) {
         Ok((lite, fl, with, since)) => run(lite, fl, &with, since),
