@@ -12,6 +12,7 @@ const EVENT_AUTO_ACT: &str = "看誰該修、派下去（CI 紅沒人在等）";
 #[derive(Default, Clone)]
 pub(super) struct Opt {
     prog: bool,
+    pub(super) card_only: bool,
     card: B,
     acts: B,
     from: B,
@@ -26,7 +27,7 @@ pub(super) struct Opt {
 /// Opt of ENVS, else of the environment
 pub(super) fn opt(envs: &[(&str, &[u8])]) -> Opt {
     let g = |k: &str| envs.iter().find(|(a, _)| *a == k).map(|(_, v)| v.to_vec()).unwrap_or_else(|| env(k));
-    Opt { prog: !g("KIT_EVENT_PROG").is_empty(), card: g("KIT_EVENT_CARD"), acts: g("KIT_EVENT_ACTS"), from: g("KIT_EVENT_FROM"), sub: !g("KIT_EVENT_SUB").is_empty(), typed: false, who: None, told: Vec::new() }
+    Opt { card_only: false, prog: !g("KIT_EVENT_PROG").is_empty(), card: g("KIT_EVENT_CARD"), acts: g("KIT_EVENT_ACTS"), from: g("KIT_EVENT_FROM"), sub: !g("KIT_EVENT_SUB").is_empty(), typed: false, who: None, told: Vec::new() }
 }
 
 impl Opt {
@@ -1021,6 +1022,12 @@ impl<'a> Run<'a> {
             if gone {
                 gn.push((h.id.clone(), h.j, h.x.clone(), h.ch.clone()));
             }
+            // A single reply may answer several waits. Record every result, but do not
+            // deliver a second copy through an event when the reply was held on the card.
+            if o.card_only {
+                js.push(bb!(jn(&h.id, h.j, &h.ag, &h.t, false), ", \"held\": true}"));
+                continue;
+            }
             if !h.ready {
                 // (#585) met is kept; the last of its --after done wakes it (Card::wake)
                 js.push(bb!(jn(&h.id, h.j, &h.ag, &h.t, false), ", \"held\": true}"));
@@ -1170,7 +1177,7 @@ impl<'a> Run<'a> {
         }
         let (mut po, mut op): (B, bool) = (b"null".to_vec(), false);
         // (#684) a sub-agent's end is its own cell's: hooks on other machines send every one, they can't see who waits here
-        if js.is_empty() && (pg || kd == b"on" && wkey.starts_with(b"subagent-")) {
+        if js.is_empty() && (o.card_only || pg || kd == b"on" && wkey.starts_with(b"subagent-")) {
             if !json {
                 self.say("  沒有行動在等：只記下來".into());
             }

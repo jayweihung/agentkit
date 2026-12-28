@@ -4072,9 +4072,6 @@ impl<'a> Run<'a> {
         let mut to = tl.join(&b","[..]);
         for x in &tl {
             Self::who_or_die(x)?;
-            if kind != b"hc" {
-                self.reach_or_die(x, false)?;
-            }
         }
         let (kx, sys) = (kind.as_slice(), matches!(kind.as_slice(), b"notice" | b"note" | b"hc"));
         // (#927, #1362) Match --answers to the waiting action before resolving --to or a default.
@@ -4102,6 +4099,11 @@ impl<'a> Run<'a> {
             if held {
                 to.clear();
                 ask.clear(); // One message and its attachments cannot be split across recipients.
+            }
+        }
+        if !held && kx != b"hc" {
+            for x in &tl {
+                self.reach_or_die(x, false)?;
             }
         }
         let mut uq = false;
@@ -4145,7 +4147,7 @@ impl<'a> Run<'a> {
             let _ = std::fs::remove_dir_all(d);
         }
         if kx == b"reply" {
-            self.ask_met(&tx, &to);
+            self.ask_met(&tx, &to, held);
         }
         let key = {
             let tk = env("TASK_KEY");
@@ -4539,7 +4541,7 @@ impl<'a> Run<'a> {
     }
     /// task_ask_met TO : this tab replied: its actions here waiting ask:<it> met (--answers K: those; else --to the one waiting: its
     /// actions), or progress on each (#152 action 64)
-    fn ask_met(&self, tx: &[u8], to: &[u8]) {
+    fn ask_met(&self, tx: &[u8], to: &[u8], held: bool) {
         let d = self.data();
         let mut w: std::collections::BTreeMap<i64, B> = Default::default();
         // each action's owner (its --agent, else the tab that wrote it), each open wait's (text, agent, tab)
@@ -4578,7 +4580,7 @@ impl<'a> Run<'a> {
             }
         }
         for k in seen {
-            let note: B = if tx.len() <= 200 { tx.to_vec() } else { "回覆在卡上".into() };
+            let note: B = if !held && tx.len() <= 200 { tx.to_vec() } else { "回覆在卡上".into() };
             let mut ws = self.ans.clone();
             if ws.is_empty() && !to.is_empty() {
                 // (--to the one waiting: its answer)
@@ -4591,7 +4593,9 @@ impl<'a> Run<'a> {
                 ws = v.join(&b","[..]);
             }
             if !ws.is_empty() {
-                self.event(&[b"ask", &k, b"answered", b"--note", &note], &[("KIT_EVENT_CARD", &self.tn), ("KIT_EVENT_ACTS", &ws)]);
+                let mut opt = ev::opt(&[("KIT_EVENT_CARD", &self.tn), ("KIT_EVENT_ACTS", &ws)]);
+                opt.card_only = held;
+                self.event_run(&[b"ask", &k, b"answered", b"--note", &note], &opt);
             } else {
                 self.event(&[b"ask", &k, b"progress", b"--note", &note], &[("KIT_EVENT_CARD", &self.tn), ("KIT_EVENT_PROG", b"1")]);
             }

@@ -38,12 +38,25 @@ pub fn run(t: &mut Ctx) {
     t.check("#1362: an addressed reply to an ordinary tab still delivers the page and the answer",
         reply.rc == 0 && log.contains("put far/t85 ") && log.contains(" far/t85 ") && log.contains("照常回覆"), &[&reply, &log]);
 
-    t.w(&f, format!("{head}1796000000\tact\tdev\tt7\t普通\t|far/t85\n1796000000\tact\tdev\tt7\t舊單\t|server-root\n"));
+    let waits = "1796000000\twait\tdev\tt7\task:t8\t1|\n1796000000\twait\tdev\tt7\task:t8\t2|\n";
+    t.w(&f, format!("{head}1796000000\tact\tdev\tt7\t普通\t|far/t85\n1796000000\tact\tdev\tt7\t舊單\t|server-root\n{waits}"));
     x.log_clear();
     let mixed = at(t, "t8", &["task", "say", "1", "同一份附件", "--answers", "1,2", "--page", "reply.txt"]);
     let log = t.hc_log().join("\n");
-    t.check("#1362: a shared reply with an unconfirmed recipient remains on the card as a whole",
-        mixed.rc == 0 && t.read(&f).contains("\treply\t") && !log.lines().any(|l| l.starts_with("put ") || l.starts_with("send ")), &[&mixed, &log]);
+    let card = t.read(&f);
+    t.check("#1362: a shared reply meets both waits without waking even the ordinary recipient",
+        mixed.rc == 0 && card.contains("\treply\t") && card.contains("同一份附件") && card.contains("\tpage\t")
+        && card.contains("1|answered") && card.contains("2|answered")
+        && !log.lines().any(|l| l.starts_with("put ") || l.starts_with("send ")), &[&mixed, &log, &card]);
+
+    t.w(&f, format!("{head}1796000000\tact\tdev\tt7\t原單\t|far/t81\n1796000000\twait\tdev\tt7\task:t8\t1|\n"));
+    x.log_clear();
+    let old = at(t, "t8", &["task", "say", "1", "原址答覆", "--answers", "1", "--to", "far/t81", "--page", "reply.txt"]);
+    let log = t.hc_log().join("\n");
+    let card = t.read(&f);
+    t.check("#1362: naming the original management address keeps the reply, attachment and wait result",
+        old.rc == 0 && card.contains("\treply\t") && card.contains("原址答覆") && card.contains("\tpage\t") && card.contains("1|answered")
+        && !log.lines().any(|l| l.starts_with("put ") || l.starts_with("send ")), &[&old, &log, &card]);
 
     let base = format!("{head}1796000000\tact\tdev\tt7\t要 root：原單\t|t7\n");
     t.w(&roles, "root/t82 server-root ops\nroot/t83 server-root ops\n");
