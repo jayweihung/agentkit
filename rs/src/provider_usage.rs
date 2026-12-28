@@ -153,13 +153,7 @@ fn cached(conf: &Path, name: &str, seconds: u64, get: impl FnOnce() -> B) -> Opt
     record(conf, name, seconds, b"", || Some(get()))
 }
 
-fn record(
-    conf: &Path,
-    name: &str,
-    seconds: u64,
-    generation: &[u8],
-    get: impl FnOnce() -> Option<B>,
-) -> Option<B> {
+fn location(conf: &Path, name: &str, create: bool) -> Option<(PathBuf, String)> {
     use std::hash::{DefaultHasher, Hash, Hasher};
     let mut h = DefaultHasher::new();
     crate::rest::codex_home().hash(&mut h);
@@ -168,40 +162,58 @@ fn record(
         return None;
     }
     let dir = conf.join("ctx");
-    match fs::create_dir(&dir) {
-        Ok(()) => {}
-        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
-        Err(_) => return None,
+    if create {
+        match fs::create_dir(&dir) {
+            Ok(()) => {}
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
+            Err(_) => return None,
+        }
     }
     let meta = dir.symlink_metadata().ok()?;
     if !meta.is_dir() || !plain(&meta) {
         return None;
     }
     let name = format!("codex-{name}-{:x}", h.finish());
+    Some((dir, name))
+}
+
+// Atomic replacement lets a poll read the last complete snapshot even while
+// another process holds the writer lock for the duration of an RPC.
+fn read_record(path: &Path, generation: &[u8]) -> io::Result<Option<(B, u64)>> {
+    let mut file = match cache_file(path, false) {
+        Ok(file) => file,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(e),
+    };
+    let meta = file.metadata()?;
+    let Ok(age) = meta.modified()?.elapsed() else {
+        return Ok(None);
+    };
+    if meta.len() > 1024 {
+        return Err(io::ErrorKind::InvalidData.into());
+    }
+    let mut data = B::new();
+    file.read_to_end(&mut data)?;
+    Ok(data
+        .strip_prefix(generation)
+        .map(|v| (v.to_vec(), age.as_secs())))
+}
+
+fn record(
+    conf: &Path,
+    name: &str,
+    seconds: u64,
+    generation: &[u8],
+    get: impl FnOnce() -> Option<B>,
+) -> Option<B> {
+    let (dir, name) = location(conf, name, true)?;
     let cache = dir.join(&name);
     let lock = cache_file(&cache.with_extension("lock"), true).ok()?;
     lock.try_lock().ok()?;
-    match cache_file(&cache, false) {
-        Ok(mut file) => {
-            let meta = file.metadata().ok()?;
-            if meta
-                .modified()
-                .ok()?
-                .elapsed()
-                .is_ok_and(|d| d.as_secs() < seconds)
-            {
-                if meta.len() > 1024 {
-                    return None;
-                }
-                let mut data = B::new();
-                file.read_to_end(&mut data).ok()?;
-                if let Some(value) = data.strip_prefix(generation) {
-                    return Some(value.to_vec());
-                }
-            }
+    if let Some((data, age)) = read_record(&cache, generation).ok()? {
+        if age < seconds {
+            return Some(data);
         }
-        Err(e) if e.kind() == io::ErrorKind::NotFound => {}
-        Err(_) => return None,
     }
     let result = get()?;
     let saved = crate::provider::write_record(&dir, &name, &[generation, &result].concat());
@@ -273,7 +285,7 @@ fn latest(
     // A workspace can have multiple users. Keep only the digest in cache names and handoffs.
     let identity = fingerprint(account, user);
     let name = format!("usage-{identity}");
-    let data = cached(conf, &name, if switching { 0 } else { 30 }, || {
+    let data = cached(conf, &name, if switching { 0 } else { REFRESH }, || {
         read()
             .and_then(|doc| limits(&doc, account))
             .unwrap_or_default()
@@ -321,37 +333,59 @@ fn generation() -> Option<B> {
     }
 }
 
-// Both full and lite status only read a snapshot. Spawn after dropping the
-// nonblocking lock; simultaneous workers recheck and at most one probes.
-pub(crate) fn account(conf: &Path, worker: bool) -> Option<B> {
-    let stamp = generation()?;
-    let mut refresh = false;
-    let login = record(conf, "login", 30, &stamp, || {
-        if !worker {
-            refresh = true;
-            return None;
-        }
-        let result = codex()
-            .and_then(|exe| probe(&exe, conf))
-            .unwrap_or_default();
-        (generation()? == stamp).then_some(result)
-    });
-    if refresh {
-        let mut cmd = crate::hooks::kit_self();
-        cmd.args(["status", "--refresh-codex"]);
-        crate::task_w::patrol::detached(&mut cmd);
-    }
-    login
+// The phone polls every 30 seconds. Refresh ahead of expiry, and allow
+// one missed poll. A login/logout still invalidates both values immediately.
+const REFRESH: u64 = 20;
+const EXPIRE: u64 = 65;
+
+fn snapshot(conf: &Path, name: &str, stamp: &[u8]) -> Option<(B, u64)> {
+    let (dir, key) = location(conf, name, false)?;
+    read_record(&dir.join(key), stamp)
+        .ok()?
+        .filter(|(_, age)| *age < EXPIRE)
 }
 
-pub(crate) fn status_json(sh: &Sh) -> B {
-    let state = account(&sh.conf, false);
+pub(crate) fn scoped() -> bool {
+    std::env::var_os("HC_SCOPE").is_some_and(|scope| !scope.is_empty())
+}
+
+fn account(conf: &Path, worker: bool, refresh: &mut bool) -> Option<B> {
+    if !crate::rest::codex_home().is_dir() {
+        return None;
+    }
+    let stamp = generation()?;
+    if worker {
+        return record(conf, "login", REFRESH, &stamp, || {
+            let result = codex()
+                .and_then(|exe| probe(&exe, conf))
+                .unwrap_or_default();
+            (generation()? == stamp).then_some(result)
+        });
+    }
+    let login = snapshot(conf, "login", &stamp);
+    if login.as_ref().is_none_or(|(_, age)| *age >= REFRESH) {
+        // machine.exec ends its entire Job when status exits. The caller
+        // must request a separate exec, which stays alive until the probe ends.
+        if scoped() {
+            *refresh = true;
+        } else if std::env::var_os("HC_PEER").is_none() {
+            let mut cmd = crate::hooks::kit_self();
+            cmd.args(["status", "--json", "--refresh-codex"]);
+            crate::task_w::patrol::detached(&mut cmd);
+        }
+    }
+    login.map(|(data, _)| data)
+}
+
+pub(crate) fn status_json(sh: &Sh, worker: bool) -> B {
+    let mut refresh = false;
+    let state = account(&sh.conf, worker, &mut refresh);
     let (logged_in, usage) = match state.as_deref() {
         Some(b"false") => ("false", None),
         Some(b"true") => ("true", None),
         Some(id) if id.len() == 64 && id.iter().all(u8::is_ascii_hexdigit) => {
             let name = format!("usage-{}", crate::sh::s(id));
-            let data = record(&sh.conf, &name, 30, b"", || None);
+            let data = snapshot(&sh.conf, &name, b"").map(|(data, _)| data);
             ("true", data.as_deref().and_then(quota))
         }
         _ => ("null", None),
@@ -379,7 +413,7 @@ pub(crate) fn status_json(sh: &Sh) -> B {
             ));
         }
     }
-    format!(r#"{{"logged_in":{logged_in},"host_cells":{cells},"windows":[{}],"opus":"GPT-6.3 Astra high","sonnet":"GPT-6.2 Sol medium"}}"#, windows.join(",")).into_bytes()
+    format!(r#"{{"logged_in":{logged_in},"host_cells":{cells},"refresh":{refresh},"windows":[{}],"opus":"GPT-6.3 Astra high","sonnet":"GPT-6.2 Sol medium"}}"#, windows.join(",")).into_bytes()
 }
 
 #[cfg(test)]
@@ -570,6 +604,7 @@ while read -r msg; do :; done
                 ])
                 .env("PATH", std::env::join_paths(search).unwrap())
                 .env("KIT_TEST_ACCOUNT_POLL", &dir)
+                .env("HC_SCOPE", "machine-exec")
                 .env("KIT_RS", dir.join("no-worker"))
                 .env("AGENTKIT_CONFIG", &dir)
                 .env("CODEX_HOME", &dir)
@@ -593,7 +628,7 @@ while read -r msg; do :; done
         )
         .unwrap();
         let check = |login: &str, windows: bool| {
-            let text = String::from_utf8(status_json(&sh)).unwrap();
+            let text = String::from_utf8(status_json(&sh, false)).unwrap();
             assert!(
                 text.contains(&format!(r#""logged_in":{login},"host_cells":1"#)),
                 "{text}"
@@ -616,9 +651,30 @@ while read -r msg; do :; done
             )
             .unwrap();
             check("null", false);
-            assert_eq!(crate::status::main(&[b"--refresh-codex".to_vec()]), 0);
+            assert!(crate::sh::s(&status_json(&sh, false)).contains(r#""refresh":true"#));
+            let refresh =
+                || crate::status::main(&[b"--json".to_vec(), b"--refresh-codex".to_vec()]);
+            assert_eq!(refresh(), 0);
+            assert!(crate::sh::s(&status_json(&sh, false)).contains(r#""refresh":false"#));
             check(login, windows);
             if windows {
+                // At the phone's next 30s poll, return the last good account
+                // and let a second machine.exec do the refresh in its own Job.
+                for entry in fs::read_dir(dir.join("ctx")).unwrap().flatten() {
+                    let file = fs::OpenOptions::new()
+                        .write(true)
+                        .open(entry.path())
+                        .unwrap();
+                    file.set_modified(std::time::SystemTime::now() - Duration::from_secs(30))
+                        .unwrap();
+                }
+                let old = status_json(&sh, false);
+                assert!(crate::sh::s(&old).contains(r#""pct":99"#));
+                assert!(crate::sh::s(&old).contains(r#""refresh":true"#));
+                let reply = fs::read_to_string(dir.join("reply")).unwrap();
+                fs::write(dir.join("reply"), reply.replace("99.9", "37")).unwrap();
+                assert_eq!(refresh(), 0);
+                assert!(crate::sh::s(&status_json(&sh, false)).contains(r#""pct":37"#));
                 // A login change suppresses even a fresh, unexpired quota.
                 fs::File::create_new(dir.join("auth.json")).unwrap();
                 check("null", false);

@@ -176,6 +176,8 @@ pub fn guard(args: &[Vec<u8>]) -> Result<(), String> {
     }
     let w = |i: usize| args.get(i).map_or("", |a| std::str::from_utf8(a).unwrap_or("\u{fffd}"));
     let bare = BARE.iter().any(|b| b.len() == args.len() && b.iter().enumerate().all(|(i, x)| w(i) == *x)) || (w(0) == "tab" && ["show", "pics"].contains(&w(1)))
+        // (#1362) A second machine.exec to finish the account read inside its own Job. No caller options.
+        || (args.len() == 3 && w(0) == "status" && w(1) == "--json" && w(2) == "--refresh-codex" && crate::provider_usage::scoped())
         // (#659) the Kit mod's status --json --since-hash <its last hash> (kit api 1.67): the same read, unchanged said as {"same": true}
         || (args.len() == 4 && w(0) == "status" && w(1) == "--json" && w(2) == "--since-hash")
         // (#693) and its --lite, the same with less of each done act

@@ -55,6 +55,49 @@ pub fn run(t: &mut Ctx) {
         a1.rc == 0 && a1.text().starts_with("1.") && [&s1, &s3].iter().all(|o| o.rc == 0 && !o.has("這台不做")) && [&s2, &s4, &s5].iter().all(|o| o.rc == 1 && o.has("這台不做")),
         &[&a1, &s1, &s2, &s3, &s4, &s5],
     );
+    // (#1362) Separate machine.exec calls. Windows ends each Job at exit:
+    // no child of the first command can supply the next poll's result.
+    let root = t.dir().join("quota");
+    let cx = root.join("codex-home");
+    t.env("AGENTKIT_CONFIG", &root);
+    t.env("CODEX_HOME", &cx);
+    t.w(root.join("machine.yaml"), "");
+    let args = ["status", "--json", "--refresh-codex"];
+    t.unenv("HC_SCOPE");
+    let outside = t.kit(&args);
+    t.env("HC_SCOPE", "poll");
+    let extra = t.kit(&["status", "--json", "--refresh-codex", "--with", "patrol"]);
+    let missing = t.kit_out(&["status", "--json"]);
+    t.check("HC_PEER: no scope or extra refresh arguments refused; no Codex home leaves login unknown",
+        outside.rc == 1 && extra.rc == 1 && missing.json("codex_account.logged_in") == "null" && missing.json("codex_account.refresh") == "false" && !cx.exists(),
+        &[&outside, &extra, &missing]);
+    t.w(cx.join("reply"), concat!(
+        "{\"id\":1,\"result\":{}}\n",
+        "{\"id\":2,\"result\":{\"account\":{\"type\":\"chatgpt\"},\"workspaceRouting\":{\"chatgptAccountId\":\"x\"},\"userId\":\"y\"}}\n",
+        "{\"id\":3,\"result\":{\"accountId\":\"x\",\"ordinaryUsageAllowed\":true,\"rateLimits\":{\"limitId\":\"codex\",\"primary\":{\"usedPercent\":37,\"windowDurationMins\":300,\"resetsAt\":4000000000},\"secondary\":null}}}\n"));
+    if t.win() {
+        t.w(root.join("codex.cmd"), "@echo off\r\nif not \"%HC_SCOPE%\"==\"refresh\" exit /b 1\r\nset /p init=\r\ntype \"%CODEX_HOME%\\reply\"\r\nmore >nul\r\n");
+    } else {
+        let exe = root.join("codex");
+        t.w(&exe, "#!/bin/sh\n[ \"$HC_SCOPE\" = refresh ] || exit 1\nread -r init\ncat \"$CODEX_HOME/reply\"\nwhile read -r line; do :; done\n");
+        #[cfg(unix)]
+        std::fs::set_permissions(&exe, <std::fs::Permissions as std::os::unix::fs::PermissionsExt>::from_mode(0o700)).unwrap();
+    }
+    t.path_first(&[&root]);
+    let first = t.kit_out(&["status", "--json"]);
+    let untouched = !root.join("ctx").exists();
+    t.env("HC_SCOPE", "refresh");
+    let second = t.kit_out(&args);
+    t.env("HC_SCOPE", "next");
+    let next = t.kit_out(&["status", "--json", "--lite", "--since-hash", ""]);
+    t.check("HC_PEER: status requests separate refresh, next lite poll has login and quota",
+        untouched && first.json("codex_account.refresh") == "true" && first.json("codex_account.logged_in") == "null"
+        && [&second, &next].iter().all(|x| x.rc == 0 && x.json("codex_account.logged_in") == "true" && x.json("codex_account.windows.0.pct") == "37" && x.json("codex_account.refresh") == "false"),
+        &[&first, &second, &next]);
+    t.path_reset();
+    t.unenv("HC_SCOPE");
+    t.unenv("CODEX_HOME");
+    t.env("AGENTKIT_CONFIG", &pc);
     // (#492) the Kit mod's reads of one agent here (its pane's chips): list --json --dir/--pid/--tool, context --pid (#796:
     // --detail last too, from the transcript only), note --pid --json; a flag twice, a relative --dir or a write is still refused
     let me = "12345".to_string(); // (any digits: only whether it is let through is checked)
