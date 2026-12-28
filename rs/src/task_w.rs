@@ -2516,20 +2516,25 @@ impl<'a> Run<'a> {
     /// someone else gave this cell an action on this card: it was asked in (how infra and security come to a card)
     fn asked_in(&self) -> bool {
         let me = &self.htab;
-        let isme = |x: &[u8]| !x.is_empty() && (!me.is_empty() && (x == me.as_slice() || x.ends_with(&bb!("/", me)) || me.ends_with(&bb!("/", x))) || x == self.hagent.as_slice());
+        let isme = |x: &[u8]| !x.is_empty() && self.management_match(x, &self.hagent, me).unwrap_or_else(|| {
+            !me.is_empty() && (x == me.as_slice() || x.ends_with(&bb!("/", me)) || me.ends_with(&bb!("/", x))) || x == self.hagent.as_slice()
+        });
         lines(&self.data()).any(|l| {
             let (f, ok) = fields(l);
             let e = fd(&f, 5);
-            ok && !isme(f[2]) && !isme(f[3]) && match f[1] {
+            ok && match f[1] {
                 b"act" => isme(after_bar(e)),
                 b"give" => e.iter().position(|&c| c == b'|').is_some_and(|p| isme(&e[p + 1..])),
                 _ => false,
-            }
+            } && !isme(f[2]) && !isme(f[3])
         })
     }
     /// this cell took the card, or was asked in
     fn at_card(&self) -> bool {
-        self.takers().iter().any(|(a, t)| if t.is_empty() { *a == self.hagent } else { cell_same(t, &self.htab) }) || self.asked_in()
+        self.takers().iter().any(|(a, t)| {
+            let owner = if t.is_empty() { a } else { t };
+            self.management_match(owner, &self.hagent, &self.htab).unwrap_or_else(|| if t.is_empty() { *a == self.hagent } else { cell_same(t, &self.htab) })
+        }) || self.asked_in()
     }
     /// what far_or_die let through, kept on the card: whose cell it is and why
     fn far_note(&mut self, what: &[u8], to: &[u8], far: &[u8]) -> R<()> {
@@ -4072,8 +4077,35 @@ impl<'a> Run<'a> {
             }
         }
         let (kx, sys) = (kind.as_slice(), matches!(kind.as_slice(), b"notice" | b"note" | b"hc"));
+        // (#927, #1362) Match --answers to the waiting action before resolving --to or a default.
+        // A held reply stays on the card, including the page normally sent before the text.
+        let mut ask = Vec::new();
+        let mut held = false;
+        if kx == b"reply" && !self.ans.is_empty() && !as_bash() {
+            let card = self.card();
+            let ks: Vec<&[u8]> = self.ans.split(|&c| c == b',').collect();
+            for (j, ..) in self.task_open() {
+                if !ks.contains(&&n(j)[..]) {
+                    continue;
+                }
+                let Some((ag, tab)) = card.act_people(j).into_iter().next() else { continue };
+                if crate::card::unbound_management(&ag, &tab) || self.sh.management_redirect(&ag).is_some() || self.sh.management_redirect(&tab).is_some() {
+                    held = true;
+                    self.warn(bb!("行動 #", n(j), " 管理格尚未確認交接，回覆和附件只留在卡上"));
+                    continue;
+                }
+                let t = if !tab.is_empty() { tab } else { self.atab(&ag).unwrap_or_default() };
+                if !t.is_empty() {
+                    ask.push(t);
+                }
+            }
+            if held {
+                to.clear();
+                ask.clear(); // One message and its attachments cannot be split across recipients.
+            }
+        }
         let mut uq = false;
-        if self.hagent.is_empty() && self.htab.is_empty() && !sys && !tx.starts_with("巡邏：".as_bytes()) {
+        if !held && self.hagent.is_empty() && self.htab.is_empty() && !sys && !tx.starts_with("巡邏：".as_bytes()) {
             uq = true;
             if to.is_empty() {
                 let t2 = self.tabs().1.into_iter().next().unwrap_or_default();
@@ -4186,14 +4218,7 @@ impl<'a> Run<'a> {
             // (#743 12/20: an action to each of 50 cells; each report went to the one that spoke last, which answered it
             // wasn't theirs, and on down the line) a crowded card: a reply goes to the one who opened it
             let crowded = self.card().crowded();
-            // (#492, 12/22 #927: an answer to t56k went to the reviewer who had spoken last) --answers K: to who waits with K
-            let ask: Vec<B> = if to.is_empty() && kx == b"reply" && !as_bash() {
-                let ks: Vec<&[u8]> = self.ans.split(|&c| c == b',').collect();
-                self.task_open().into_iter().filter(|x| ks.contains(&&n(x.0)[..])).filter_map(|x| took.iter().find(|(t, a)| !t.is_empty() && (*a == x.1 || *t == x.1)).map(|(t, _)| t.clone()).or_else(|| self.atab(&x.1))).filter(|t| !t.is_empty()).collect()
-            } else {
-                Vec::new()
-            };
-            let asked = !ask.is_empty();
+            let asked = held || (to.is_empty() && !ask.is_empty());
             if asked {
                 tabs = ask;
             }
@@ -4324,7 +4349,7 @@ impl<'a> Run<'a> {
         let mut aa: Option<(B, i64)> = None;
         // (#1127) not one a cell reading pages wrote (mcp-task's reply): its send refuses reviewers and root, its words asked them here
         // (#693) nor an answer given to a meeting: 「請 X 先看」 there is what it proposes, five such actions in a night were dropped
-        if matches!(kx, b"reply" | b"fyi") && !tx.starts_with(crate::mcp_task::MARK.as_bytes()) && !(kx == b"reply" && self.meet_open().is_some()) {
+        if !held && matches!(kx, b"reply" | b"fyi") && !tx.starts_with(crate::mcp_task::MARK.as_bytes()) && !(kx == b"reply" && self.meet_open().is_some()) {
             aa = self.say_act(&tx, &sent);
         }
         if self.json {
@@ -5138,9 +5163,10 @@ impl<'a> Run<'a> {
         // A management assignment must not follow a future registry change.
         // Resolve once for act, give and every before checking the actual recipient.
         if self.to == b"server-root" {
-            if let Some(tab) = self.sh.listed_in(&self.to, &self.chan()) {
-                self.to = tab;
-            }
+            let Some(tab) = self.sh.listed_in(&self.to, &self.chan()).filter(|t| crate::card::is_tab(t)) else {
+                return die("usage", "核准名單無法確認唯一的 server-root 管理格，未更改派工或定期規則".into());
+            };
+            self.to = tab;
         }
         if !self.evy.is_empty() {
             return self.every_new();
@@ -5644,18 +5670,20 @@ impl<'a> Run<'a> {
     /// (#693, t7bb 12/19: its own 「審查小記修正」 action could not wait for review:) TO is the cell writing this: its own action, a
     /// 審… in its words is what it does, not a review it was asked for
     fn mine_to(&self, to: &[u8]) -> bool {
-        cell_same(to, &self.htab) || crate::card::assigned_to(to, &self.hagent, &self.htab)
+        self.management_match(to, &self.hagent, &self.htab).unwrap_or_else(|| cell_same(to, &self.htab) || crate::card::assigned_to(to, &self.hagent, &self.htab))
     }
 
-    // Management work needs the recorded full address, never a local tab with the same number.
+    // Either side may be a management address. Compare on the task host, never by tab number alone.
+    fn management_match(&self, owner: &[u8], agent: &[u8], tab: &[u8]) -> Option<bool> {
+        if crate::card::unbound_management(owner, b"") {
+            return Some(false);
+        }
+        let managed = |x: &[u8]| x.starts_with(b"root/") || self.sh.root_cell(x) || self.sh.management_redirect(x).is_some();
+        (agent == b"server-root" || managed(owner) || managed(tab)).then(|| !tab.is_empty() && self.sh.addr_here(owner) == self.sh.addr_here(tab))
+    }
+
     fn action_owner(&self, owner: &[u8], agent: &[u8], tab: &[u8]) -> bool {
-        if owner.is_empty() || crate::card::unbound_management(owner, b"") {
-            return false;
-        }
-        if tab.starts_with(b"root/") || agent == b"server-root" || self.sh.root_cell(tab) {
-            return !tab.is_empty() && owner == tab;
-        }
-        owner == tab || owner == last_part(tab) || owner == agent
+        !owner.is_empty() && self.management_match(owner, agent, tab).unwrap_or_else(|| owner == tab || owner == last_part(tab) || owner == agent)
     }
 
     fn act_done_cmd(&mut self, nk: i64) -> R<()> {

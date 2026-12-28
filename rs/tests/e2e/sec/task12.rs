@@ -375,6 +375,7 @@ pub fn run(t: &mut Ctx) {
     t.unenv("KIT_RS_NOW");
     // (#1146, t9) reply's answers: only an action not done that waits for this cell; another's would send the words to its
     // cell, root's and an approver's too (#693: they go on the card as with no answers, to who asked). Action 3's wait was answered before; 4 waits; 5 asks a tab on another machine
+    t.w(&mc.join("roles"), "box/t8 reviewer herdr\nmac/t9 security herdr\nroot/t82 server-root ops\n");
     kt(t, "t1", &["task", "new", "回哪一項"]);
     let mut a9 = kt(t, "t1", &["task", "act", "9", "看一下圖", "--agent", "box/t8", "--why", "測試"]).text().to_string();
     a9 += kt(t, "t1", &["task", "act", "9", "要 root：裝一個工具", "--agent", "server-root", "--why", "測試"]).text();

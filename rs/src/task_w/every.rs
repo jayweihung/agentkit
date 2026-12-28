@@ -409,11 +409,16 @@ impl Run<'_> {
         let stop = all::stopped(self.sh);
         let mut room = if all::just_over(self.sh) { 5 } else { usize::MAX };
         for (id, d) in k.task_files() {
-            let v = live(&d);
+            let mut v = live(&d);
             if v.is_empty() {
                 continue;
             }
             self.on_card(&id);
+            // A held rule alone must not reopen a closed card or appear in the restart notice.
+            v.retain(|x| !self.every_unconfirmed(x));
+            if v.is_empty() {
+                continue;
+            }
             if card_done(&d) {
                 if self.add(b"set", b"doing", b"state", None, b"").is_err() {
                     continue;
@@ -425,9 +430,6 @@ impl Run<'_> {
                 let Some(at) = next(&x.spec, x.last).filter(|&t| t <= now) else { continue };
                 let free = room == usize::MAX || all::never(self.sh, &id, &d, &x.owner);
                 if (room == 0 && !free) || stop.as_ref().is_some_and(|s| s.holds(self.sh, &id, &d, &x.owner)) {
-                    continue;
-                }
-                if self.every_unconfirmed(&x) {
                     continue;
                 }
                 x.k = self.every_before(&x);
