@@ -82,7 +82,7 @@ const STEPS: &[&str] = &[
     r#"KIT_TAB=t7|say|1|說明頁 三分頁設計稿 有新版|--page|草圖.html|--json"#,
     r#"KIT_TAB=t7|say|1|截圖|--shot|a.png|--json"#,
     r#"KIT_TAB=t7|say|1|截圖|--shot|b.png"#,
-    r#"KIT_TAB=t8|say|1|abc1234 給過，可以合"#,
+    r#"KIT_TAB=t8|say|1|給過，可以合|--pass|abc1234def0123456789abcdef0123456789abcd"#,
     r#"KIT_TAB=t8|say|1|我回了|--answers|5"#,
     r#"KIT_TAB=t7|say|1|好了，等 home/t5 審"#,
     r#"KIT_TAB=t7|say|1|--to"#,
@@ -113,7 +113,7 @@ const STEPS: &[&str] = &[
     r#"KIT_TAB=t7|act|1|審檔|--wait|review:審.html"#,
     r#"KIT_TAB=t7|act|1|審檔 2|--wait|review:nope.html"#,
     r#"KIT_TAB=t8|say|7|{H16} 給過"#,
-    r#"KIT_TAB=t8|say|7|{H64} 給過"#,
+    r#"KIT_TAB=t8|say|7|給過|--pass|{H64}"#,
     r#"KIT_TAB=t7|act|1|1|done|--proof|測過 deadbee1：CI 綠"#,
     r#"KIT_TAB=t7|act|1|晚到的|--wait|act:1#1"#,
     r#"KIT_TAB=t8|act|1|4|done|--proof|看過了 /nonexistent/file.png"#,
@@ -144,7 +144,7 @@ const STEPS: &[&str] = &[
     r#"KIT_TAB=home/t5;KIT_AGENT=dev5;KIT_TASKS_HERE=1|act|6|1|done|--proof|做了 rsm:/x/y.log"#,
     r#"KIT_TAB=t7|act|1|再一件，請 qa 看|--wait|on:build-1"#,
     r#"KIT_TAB=t7|act|1|12|--wait|ci:deadbee1"#,
-    r#"KIT_TAB=t8|say|1|還要改：abc1234 不給過"#,
+    r#"KIT_TAB=t8|say|1|還要改|--fail|abc1234def0123456789abcdef0123456789abcd"#,
     r#"KIT_TAB=t7|act|1|一件--|--|--x"#,
     r#"NOTAB|act|1|沒有格的人加的"#,
     r#"KIT_TAB=t7|act|8|1|drop|--why|需求取消，那邊已經做好了"#,
@@ -906,13 +906,13 @@ pub fn run(t: &mut Ctx) {
         !["^send --json --digest", "^send --json --now", "^send --now", "^label t"].iter().any(|p| grep(&na, p)) && grep(&na, "^send --json --queue --key held:.*巡邏：") && grep(&na, r"^send t[0-9]* \[你的回答\]") && grep(&na, "^send --json --queue --key chan:.* 回你的 #"),
         &[&na],
     );
-    t.check("kit-rs did kit event itself for an answer and a review (events.tsv, met lines), as bash does", grep(&evs, "	ask	t8	answered	") && grep(&evs, "	review	abc1234def	ok	"), &[&evs]);
+    t.check("kit-rs did kit event itself for an answer and a review (events.tsv, met lines), as bash does", grep(&evs, "	ask	t8	answered	") && grep(&evs, "	review	2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881	ok	"), &[&evs]);
     t.check(
         "act:<card>#<action>: met by that action done (kit event act), one done before the wait met at once",
         grep(&evs, "	act	5#1	done	") && grep(&c1, "	met	.*設等待前就做完了：#1 行動 1 做完") && grep(&c1, "	met	.*設等待前就做完了：#1 行動 5 做完	.*|drop$"),
         &[&c1],
     );
-    // a 64-hex review key (a file's sha256): 15 hex do not meet it, 16 do (#275); a 給過 of another sha, or of the file changed since it
+    // a 64-hex review key (a file's sha256): only --pass of it whole meets it (#275, #150); a 給過 of another sha, or of the file changed since it
     // was sent (its sent line says where it is, this machine's): refused, which is which said; the reviewer's own 「審 abc1234」 done
     // --proof "abc1234 給過" on that card: done, not a review, not refused (kit-rs alone)
     let p = td.join("wstate");
@@ -936,11 +936,13 @@ pub fn run(t: &mut Ctx) {
     let wr = exec(&rs, &["task", "say", "7", "deadbeef12 給過"], &files, &e, None);
     let s15 = exec(&rs, &["task", "say", "7", &format!("{} 給過", &h64[..15])], &files, &e, None).all();
     let n7 = nrev();
-    exec(&rs, &["task", "say", "7", &format!("{} 給過", &h64[..16])], &files, &e, None);
+    let w16 = exec(&rs, &["task", "say", "7", &format!("{} 給過", &h64[..16])], &files, &e, None).all();
+    let n16 = nrev();
+    exec(&rs, &["task", "say", "7", "給過", "--pass", &h64], &files, &e, None);
     let (ev7, c7) = (rd(&p.join("notes/tasks/events.tsv")), rd(&c7f));
     let (cho, wro) = (String::from_utf8_lossy(&ch.out).to_string(), String::from_utf8_lossy(&wr.out).to_string());
     t.check(
-        "a review key of 64 (a file's sha256): 15 hex do not meet it, 16 do; a 給過 of another sha, or of the file changed since it was sent: refused, which sha is which said; the reviewer's own 審 <commit> done --proof \"<commit> 給過\" there: done, no review (#275)",
+        "a review key of 64 (a file's sha256): said in words only is no review, --pass of it is; a 給過 of another sha, or of the file changed since it was sent: refused, which sha is which said; the reviewer's own 審 <commit> done --proof \"<commit> 給過\" there: done, no review (#275)",
         nch == 0
             && !ak.is_empty()
             && mv.rc != 0
@@ -953,10 +955,12 @@ pub fn run(t: &mut Ctx) {
             && cho.contains(&format!("審.html 送審後改過了：送審時 sha256 {}…，現在 ", &h64[..8]))
             && wro.contains(&format!("給過的 deadbeef 對不上卡上在等審的 sha（行動 #1 等 {}，審.html 送審時的 sha256）", &h64[..8]))
             && n7 == 0
-            && s15.contains(&format!("沒記成審查：{} 是行動 #1 等審的檔的 sha256 開頭，但檔案 sha 要 16 碼以上：說「{} 給過」", &h64[..15], &h64[..16]))
-            && grep(&ev7, &format!("	review	{h64}	ok	{} 給過	qa	t8	", &h64[..16]))
-            && grep(&c7, &format!("	met	qa	t8	{} 給過	1|ok$", &h64[..16])),
-        &[&cho, &wro, &mvo, &owo, &s15, &ev7, &c7],
+            && s15.contains(&format!("沒記成審查：{} 是行動 #1 等審的檔的 sha256 開頭，但檔案 sha 要整串：", &h64[..15]))
+            && n16 == 0
+            && w16.contains(&format!("--pass {h64}"))
+            && grep(&ev7, &format!("	review	{h64}	ok	給過	qa	t8	"))
+            && grep(&c7, &"	met	qa	t8	給過	1|ok$"),
+        &[&cho, &wro, &mvo, &owo, &s15, &w16, &ev7, &c7],
     );
     t.check(
         "the shots copied, the proof warnings kept, the nested act from 等 home/t5 審",

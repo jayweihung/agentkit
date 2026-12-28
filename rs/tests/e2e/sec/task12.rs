@@ -736,11 +736,13 @@ pub fn run(t: &mut Ctx) {
     // (#275: where the file is kept after it, this machine's)
     let set_sent = |l: &str| l.find("\tset\t").is_some_and(|i| l.contains(&format!("\t{h}\tsent\t")) && l.ends_with("/a.html") && l.find(&format!("\t{h}\t")).is_some_and(|j| j >= i + 5));
     b.s(&rd(&c3).lines().filter(|l| set_sent(l)).count().to_string());
-    b.s(&grep_c(&rd(&c3), &format!("回「{} 給過」", &h[..16])).to_string());
+    b.s(&grep_c(&rd(&c3), &format!("審的格說 kit task say 3 \"…\" --pass {h}")).to_string());
     kt(t, "t9", &["task", "say", "3", "給過"]);
     kt(t, "t9", &["task", "say", "3", &format!("{} 給過", &h[..8])]); // (#275: 8 of a file's sha256 too few)
     kt(t, "t9", &["task", "say", "3", &format!("{} 給過", &h[..16])]);
-    kt(t, "t9", &["task", "say", "3", &format!("{h} 給過")]);
+    kt(t, "t9", &["task", "say", "3", &format!("{h} 給過")]); // (#150 action 41: the words alone are none)
+    b.s(&met6(&c3, "3").len().to_string());
+    kt(t, "t9", &["task", "say", "3", "看過", "--pass", h]);
     for l in met6(&c3, "3") {
         b.s(&l);
     }
@@ -764,9 +766,9 @@ pub fn run(t: &mut Ctx) {
     b.s(&pg);
     back(t, &x);
     let ea1 = b.get();
-    let ea0 = "1\nreply: 0\n1 2|done\n2 1|done\nno card: refused\n2 1|done\n2 2|drop\n2 3|done\nno file: refused\n1\n1\n3 1|ok\nno msg ok ok ok ok ";
+    let ea0 = "1\nreply: 0\n1 2|done\n2 1|done\nno card: refused\n2 1|done\n2 2|drop\n2 3|done\nno file: refused\n1\n1\n0\n3 1|ok\nno msg ok ok ok ok ";
     t.check(
-        "--wait act:<card>#<action> (act:#K this card): 等 #N 行動 k 做完; a reply does not meet it, its done (done) or drop (drop) does, one done before the wait now; no such action: refused; --wait review:<file>: its whole sha256 sent on the card, a 給過 naming 16 or more of it passes (#275); 要你按 with only a page: refused, --by-hand, --step --open, choices, 要你看: posted",
+        "--wait act:<card>#<action> (act:#K this card): 等 #N 行動 k 做完; a reply does not meet it, its done (done) or drop (drop) does, one done before the wait now; no such action: refused; --wait review:<file>: its whole sha256 sent on the card, --pass of it passes, 「<it> 給過」 in the words alone does not (#275, #150 action 41); 要你按 with only a page: refused, --by-hand, --step --open, choices, 要你看: posted",
         same(&ea1, ea0),
         &[&ea1],
     );
@@ -1417,7 +1419,7 @@ pub fn run(t: &mut Ctx) {
     let q1 = sends(t);
     let r2 = kt(t, "t3", &["task", "act", "2", &format!("審 {sha}，再派一次"), "--agent", "t30"]);
     let r3 = kt(t, "t3", &["task", "act", "2", &format!("審 {sha}：第二個人也看"), "--agent", "t41"]);
-    let v = kt(t, "t30", &["task", "say", "2", &format!("{sha} 給過")]);
+    let v = kt(t, "t30", &["task", "say", "2", "看過", "--pass", &sha]);
     kt(t, "t30", &["task", "act", "2", "2", "done", "--proof", &format!("{sha} 給過")]);
     let r4 = kt(t, "t3", &["task", "act", "2", &format!("再審 {sha}"), "--agent", "t30"]);
     let r5 = kt(t, "t3", &["task", "act", "2", "審 9876543fedcba", "--agent", "t30"]);

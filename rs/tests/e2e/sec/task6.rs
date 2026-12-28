@@ -77,9 +77,12 @@ pub fn run(t: &mut Ctx) {
     t.kit(&["task", "act", "3", "等另一個", "--wait", &format!("review:{sa3}")]);
     t.kit(&["task", "set", "6", "reviewed", &sc(6)]);
     let mut out: Vec<String> = Vec::new();
+    let words_only = |c: usize, k: &str| format!("沒記成審查：只寫在話裡的給過、要改不算，要用 kit task say {c} \"…\" --pass {k}（要改用 --fail）");
     for (tab, a) in [
         ("t32", &["task", "say", "1", "abcdef1234567890 給過，可以發"][..]),
+        ("t32", &["task", "say", "1", "看過了，可以發", "--pass", &sa]),
         ("t32", &["task", "say", "2", "ABCDEF1234567892 要改：少了測試"]),
+        ("t32", &["task", "say", "2", "少了測試", "--fail", &sc(2)]),
         ("t32", &["task", "say", "3", "abcdef1234567893 和 1234567aa0123456 都給過"]),
         ("t32", &["task", "say", "4", "abcdef1234567894 我看一下"]),
         ("t32", &["task", "say", "4", format!("巡邏：等 review:{} 過了預計時間（行動 #1），現在卡在哪？", sc(4)).as_str()]),
@@ -87,7 +90,7 @@ pub fn run(t: &mut Ctx) {
         ("t31", &["task", "say", "5", "--kind", "hc", "--to", "rvw", "--", "[#x #5] 給過 PR 12 abcdef1234567895"]),
         ("t32", &["task", "say", "6", "abcdef1234567896 給過"]),
         ("t32", &["task", "say", "7", "--kind", "notice", "abcdef1234567897 給過"]),
-        ("t32", &["task", "say", "8", "--json", "abcdef1234567898 給過"]),
+        ("t32", &["task", "say", "8", "--json", "看過了", "--pass", &sc(8)]),
         ("t32", &["task", "say", "1", "abcdef1234567890 給過"]),
     ] {
         let o = as_(t, "HC_TERMINAL_ID", tab, a);
@@ -110,38 +113,40 @@ pub fn run(t: &mut Ctx) {
     let rv1 = out.join("\n");
     let rv0 = [
         "記在任務 #1 了（送給 t31）",
+        &words_only(1, &sa),
+        "記在任務 #1 了（送給 t31）",
         "記下審查：abcdef12 給過 → 叫醒 rv（行動 1）",
         "記在任務 #2 了（送給 t31）",
+        &words_only(2, &sc(2)),
+        "記在任務 #2 了（送給 t31）",
         "記下審查：abcdef12 要改 → 叫醒 rv（行動 1）",
-        &format!("（讀錯了、其實給過：被叫醒的格重新 kit task act 2 <行動> --wait review:{}，審查的格再說一次「abcdef1234567892 給過」）", sc(2)),
+        &format!("（讀錯了、其實給過：被叫醒的格重新 kit task act 2 <行動> --wait review:{0}，審查的格再說一次 kit task say 2 \"…\" --pass {0}（要改用 --fail））", sc(2)),
         "記在任務 #3 了（送給 t31）",
-        "沒記成審查：話裡的 sha 對到不只一個（在等的：abcdef12、1234567a）；寫成「<sha> 給過」或「<sha> 要改：…」",
+        &words_only(3, "<完整 sha>"),
         "記在任務 #4 了（送給 t31）",
         "記在任務 #4 了（送給 t31）",
         "記在任務 #4 了（送給 t31）",
-        "沒記成審查：認出 abcdef12，但是問句（有「嗎」或問號）；寫成「abcdef1234567894 給過」或「abcdef1234567894 要改：…」，或加 --pass／--fail <完整 sha>；只是說明就不用理",
+        &words_only(4, &sc(4)),
         "記在任務 #5 了",
-        "記下審查：abcdef12 給過 → 叫醒 rv（行動 1）",
+        &words_only(5, &sc(5)),
         "記在任務 #6 了（送給 t31）",
+        &words_only(6, &sc(6)),
         "記在任務 #7 了",
         "{\"id\":8,\"kind\":\"reply\",\"sent\":true,\"to\":[\"t31\"],\"asked\":null,\"auto_act\":null}",
         "記在任務 #1 了（送給 t31）",
         "1 met 1|ok",
         &format!("1 reviewed {sa}"),
         "2 met 1|fail",
-        "5 met 1|ok",
-        &format!("5 reviewed {}", sc(5)),
         &format!("6 reviewed {}", sc(6)),
         "8 met 1|ok",
         &format!("8 reviewed {}", sc(8)),
-        &format!("review\t{sa}\tok\tabcdef1234567890 給過，可以發\trvw"),
-        &format!("review\t{}\tfail\tABCDEF1234567892 要改：少了測試\trvw", sc(2)),
-        &format!("review\t{}\tok\t[#x #5] 給過 PR 12 abcdef1234567895\trvw", sc(5)),
-        &format!("review\t{}\tok\tabcdef1234567898 給過\trvw", sc(8)),
+        &format!("review\t{sa}\tok\t看過了，可以發\trvw"),
+        &format!("review\t{}\tfail\t少了測試\trvw", sc(2)),
+        &format!("review\t{}\tok\t看過了\trvw", sc(8)),
     ]
     .join("\n");
     t.check(
-        "task say \"<sha> 給過\": the one action waiting review:<sha> woken (met, reviewed), \"要改\": fail; two shas or a question (可以合嗎？): says why not taken; no verdict word, kit's patrol (過了預計時間), already reviewed, notice: nothing; kind hc too (from: who sent it); --json: no extra line",
+        "task say --pass <sha>: the one action waiting review:<sha> woken (met, reviewed), --fail: fail; 「<sha> 給過」, 「要改」 in the words alone, two shas, a question (可以合嗎？), kind hc: not a review, said how to say it (#150 action 41); no verdict word, kit's patrol (過了預計時間), notice: nothing; --json: no extra line",
         rv1 == rv0,
         &[&rv1],
     );
@@ -159,13 +164,13 @@ pub fn run(t: &mut Ctx) {
         .iter()
         .map(|(i, x)| as_(t, "KIT_TAB", "t32", &["task", "say", i, x]).text().to_string())
         .collect();
-    as_(t, "KIT_TAB", "t32", &["task", "say", "5", "要改 abcdef1234567895：少了測試"]);
-    as_(t, "KIT_TAB", "t32", &["task", "say", "3", "b870cff012345678 給過"]);
+    as_(t, "KIT_TAB", "t32", &["task", "say", "5", "少了測試", "--fail", &sc(5)]);
+    as_(t, "KIT_TAB", "t32", &["task", "say", "3", "看過了", "--pass", &format!("b870cff012345678{}", "0".repeat(24))]);
     let td = rv.join("conf/notes/tasks");
     let rb1 = (1..=5).flat_map(|i| met(&td.join(format!("{i}.tsv")), i, "")).collect::<Vec<_>>().join("\n");
     t.check(
-        "review verdict: 「退一點，改好我就給過」, 「審過，退一點」 and an answer about another version's 要改: none, said how to write it (#1086); 「b870cff 給過」 ok, 「要改 <sha>」 fail (#234)",
-        rb1 == "3 1|ok\n5 1|fail" && nr.iter().all(|x| x.lines().any(|l| l.starts_with("沒記成審查：認出 abcdef12，但") && l.contains("--pass／--fail"))),
+        "review verdict: 「退一點，改好我就給過」, 「審過，退一點」 and an answer about another version's 要改: none (#1086); --pass ok, --fail fail (#234)",
+        rb1 == "3 1|ok\n5 1|fail" && !nr.iter().any(|x| x.contains("記下審查")),
         &[&rb1, &nr.join("\n")],
     );
 
@@ -184,14 +189,14 @@ pub fn run(t: &mut Ctx) {
         o.text().to_string()
     };
     let mut rr: Vec<String> = Vec::new();
-    rr.push(both(t, "t3", &["task", "say", "1", "abcdef1234567890 給過（t6 說的）新頭"]));
-    both(t, "t5", &["task", "say", "1", "abcdef1234567890 給過"]);
+    rr.push(both(t, "t3", &["task", "say", "1", "t6 說給過，新頭", "--pass", &sa]));
+    both(t, "t5", &["task", "say", "1", "看過", "--pass", &sa]);
     both(t, "t3", &["task", "act", "1", "審 abcdef1234567890", "--agent", "t4"]);
     // (#492 part 0, t1h/t10v) bound as reviewer and given 「審…」: still not a reviewer (a role is for sending, not approving)
     both(t, "t4", &["tab", "bind", "reviewer"]);
-    rr.push(both(t, "t4", &["task", "say", "1", "abcdef1234567890 給過"]));
-    rr.push(both(t, "t6", &["task", "say", "1", "abcdef1234567890 給過"]));
-    rr.push(both(t, "t6", &["task", "say", "2", "abcdef1234567892 要改"]));
+    rr.push(both(t, "t4", &["task", "say", "1", "看過", "--pass", &sa]));
+    rr.push(both(t, "t6", &["task", "say", "1", "看過", "--pass", &sa]));
+    rr.push(both(t, "t6", &["task", "say", "2", "少測試", "--fail", &sc(2)]));
     let td = rv.join("conf/notes/tasks");
     for i in 1..=2 {
         rr.extend(met(&td.join(format!("{i}.tsv")), i, ""));
@@ -210,7 +215,7 @@ pub fn run(t: &mut Ctx) {
     t.w(&rf.join("conf/office.conf"), "reviewer=far/t6\n");
     as_(t, "KIT_TAB", "t3", &["task", "new", "PR far"]);
     as_(t, "KIT_TAB", "t3", &["task", "act", "1", "送審", "--wait", &format!("review:{sa}")]);
-    let fo = both(t, "t6", &["task", "say", "1", "abcdef1234567890 要改：再看一次"]);
+    let fo = both(t, "t6", &["task", "say", "1", "再看一次", "--fail", &sa]);
     let fm = met(&rf.join("conf/notes/tasks/1.tsv"), 1, "").join("\n");
     t.cd(rv.join("w"));
     t.env("AGENTKIT_CONFIG", rv.join("conf"));
@@ -225,8 +230,8 @@ pub fn run(t: &mut Ctx) {
     let (n1, n2) = (both(t, "t6", &["task", "say", "3", "1234567 給過"]), both(t, "t6", &["task", "say", "3", "fedcba98 可以合嗎"]));
     t.check(
         "a reviewer's line not taken as a review (#377): the sha not one waited for (#275: which is which, how to send it again) / a question: said which, how to write it",
-        n1.lines().any(|l| l == "沒記成審查：給過的 1234567 對不上卡上在等審的 sha（行動 #1 等 fedcba98）。審的是 fedcba98：看過再說「fedcba98 給過」；要審的其實是 1234567：送審的格重送（kit task act 3 1 --wait review:<1234567 的完整 sha>）")
-            && n2.lines().any(|l| l == "沒記成審查：認出 fedcba98，但是問句（有「嗎」或問號）；寫成「fedcba98 給過」或「fedcba98 要改：…」，或加 --pass／--fail <完整 sha>；只是說明就不用理"),
+        n1.lines().any(|l| l == "沒記成審查：給過的 1234567 對不上卡上在等審的 sha（行動 #1 等 fedcba98）。審的是 fedcba98：看過再說 kit task say 3 \"…\" --pass <完整 sha>（要改用 --fail）；要審的其實是 1234567：送審的格重送（kit task act 3 1 --wait review:<1234567 的完整 sha>）")
+            && n2.lines().any(|l| l == words_only(3, "<完整 sha>")),
         &[&n1, &n2],
     );
 
@@ -234,13 +239,13 @@ pub fn run(t: &mut Ctx) {
     let nv: Vec<String> = ["setup 928（fedcba98）：我只給意見，不算核准。自己提的不能自己給過，請 t1h 看", "fedcba98 給過這句不是核准", "fedcba98 看過了，可以合"].iter().map(|x| both(t, "t6", &["task", "say", "3", x])).collect();
     let mv = met(&rv.join("conf/notes/tasks/3.tsv"), 1, "");
     t.check(
-        "「不算核准」「不是核准」 and 給過 or 可以 away from the sha: no pass, said why (#880)",
-        nv[..2].iter().all(|x| x.lines().any(|l| l.starts_with("沒記成審查：認出 fedcba98，但話裡說了不算核准"))) && nv[2].lines().any(|l| l.starts_with("沒記成審查：認出 fedcba98，但認不出是給過還是要改")) && mv.is_empty(),
+        "「不算核准」「不是核准」 : no pass; 可以 away from the sha: told how to say one (#880)",
+        !nv[..2].iter().any(|x| x.contains("記下審查")) && nv[2].lines().any(|l| l == words_only(3, "<完整 sha>")) && mv.is_empty(),
         &[&nv.join("\n"), &mv.join("\n")],
     );
     let ot = both(t, "t6", &["task", "say", "3", "t1h 給過 fedcba98，可以推了"]);
     let mo = met(&rv.join("conf/notes/tasks/3.tsv"), 1, "");
-    t.check("a reviewer telling of another cell's 給過: not its own pass, said so (#880)", ot.lines().any(|l| l == "沒記成審查：這是轉述別格的給過，要審的那格自己在這張卡說「fedcba98 給過」才算") && mo.is_empty(), &[&ot, &mo.join("\n")]);
+    t.check("a reviewer telling of another cell's 給過: not its own pass (#880)", ot.lines().any(|l| l == words_only(3, "<完整 sha>")) && mo.is_empty(), &[&ot, &mo.join("\n")]);
     // (#297-323) 給過 said of another sha, the waited one only named in passing: not recorded for it
     let n3 = both(t, "t6", &["task", "say", "3", "core 1234567 給過（fedcba98 是別的，不是 core）"]);
     let m3 = met(&rv.join("conf/notes/tasks/3.tsv"), 1, "").join("\n");
@@ -333,8 +338,8 @@ pub fn run(t: &mut Ctx) {
         &[&us.join("\n")],
     );
     t.check(
-        "a whole-sha review wait: 「<8 of it> 給過」 not a review, 16 asked for (#150-38); a short sha's kit event review not met, the whole sha's met (#150-31)",
-        g8.lines().any(|l| l == format!("沒記成審查：{} 是行動 #1 等審的commit sha 開頭，但完整 sha 要 16 碼以上：說「{} 給過」", &ws[..8], &ws[..16])) && s4.is_empty() && w4 == "4 1|ok",
+        "a whole-sha review wait: 「<8 of it> 給過」 not a review, --pass of the whole asked for (#150-38); a short sha's kit event review not met, the whole sha's met (#150-31)",
+        g8.lines().any(|l| l == format!("沒記成審查：{} 是行動 #1 等審的commit sha 開頭，但完整 sha 要整串：kit task say 4 \"…\" --pass {ws}（要改用 --fail）", &ws[..8])) && s4.is_empty() && w4 == "4 1|ok",
         &[&g8, &s4, &w4],
     );
     t.check("an older kit's short review wait (review:1234567): met by a whole sha starting with it, not by another (#150-31)", o5.is_empty() && m5 == "5 1|ok", &[&o5, &m5]);
@@ -440,12 +445,19 @@ pub fn run(t: &mut Ctx) {
     as_(t, "KIT_TAB", "t3", &["task", "act", "7", &format!("審 {wq}"), "--agent", "t6"]);
     let d7 = k6(t, &["task", "act", "7", "2", "done", "--proof", &format!("{} 給過", &wq[..8])]);
     let c7 = rv.join("conf/notes/tasks/7.tsv");
+    as_(t, "KIT_TAB", "t3", &["task", "act", "7", &format!("再審 {wq}"), "--agent", "t6"]);
+    let e7 = k6(t, &["task", "act", "7", "3", "done", "--proof", &format!("{wq} 給過")]);
     let m7d = met(&c7, 7, "").join("\n");
     t.check(
-        "act K done --proof \"<8 of a whole commit sha> 給過\" by its reviewer: done, the 16 to say told, no review met (#150-38)",
+        "act K done --proof \"<whole sha> 給過\": done, not a review, --pass told (#150 action 41)",
+        e7.starts_with("0 ") && e7.lines().any(|l| l == format!("  （{}）", words_only(7, &wq))) && m7d.is_empty(),
+        &[&e7, &m7d],
+    );
+    t.check(
+        "act K done --proof \"<8 of a whole commit sha> 給過\" by its reviewer: done, how to say it told, no review met (#150-38)",
         d7.starts_with("0 ")
             && d7.contains(&format!("任務 #7 的行動 #2 做完了：審 {wq}"))
-            && d7.lines().any(|l| l == format!("  （沒記成審查：{} 是行動 #1 等審的commit sha 開頭，但完整 sha 要 16 碼以上：說「{} 給過」）", &wq[..8], &wq[..16]))
+            && d7.lines().any(|l| l == format!("  （沒記成審查：{} 是行動 #1 等審的commit sha 開頭，但完整 sha 要整串：kit task say 7 \"…\" --pass {wq}（要改用 --fail））", &wq[..8]))
             && m7d.is_empty()
             && file_lines(&c7).iter().any(|l| l.split('\t').nth(1) == Some("actdone")),
         &[&d7, &t.read(&c7)],
@@ -468,24 +480,25 @@ pub fn run(t: &mut Ctx) {
     }
     let mut ap: Vec<String> = Vec::new();
     for (c, i, x) in [
-        ("t4", "1", "abcdef1234567890 給過"),
-        ("t8", "1", "abcdef1234567890 給過"),
-        ("t6", "2", "abcdef1234567892 給過"),
-        ("t5", "2", "abcdef1234567892 給過"),
-        ("t8", "3", &format!("{file} 給過")),
-        ("t9", "3", &format!("{file} 給過")),
-        ("t4", "4", "abcdef1234567894 給過"),
-        ("t7", "1", "abcdef1234567890 要改：少一個測試"),
+        ("t4", "1", &sc(1)),
+        ("t8", "1", &sc(1)),
+        ("t6", "2", &sc(2)),
+        ("t5", "2", &sc(2)),
+        ("t8", "3", &file),
+        ("t9", "3", &file),
+        ("t4", "4", &sc(4)),
     ] {
-        ap.push(both(t, c, &["task", "say", i, x]));
+        ap.push(both(t, c, &["task", "say", i, "看過", "--pass", x]));
     }
+    ap.push(both(t, "t7", &["task", "say", "1", "少一個測試", "--fail", &sc(1)]));
     as_(t, "KIT_TAB", "t3", &["task", "act", "1", "1", "--wait", &format!("review:bbbbbb1234{}", "0".repeat(30))]);
-    ap.push(both(t, "t6", &["task", "say", "1", "bbbbbb1234000000 給過"]));
-    ap.push(both(t, "t7", &["task", "say", "1", "bbbbbb1234000000 給過"]));
+    for c in ["t6", "t7"] {
+        ap.push(both(t, c, &["task", "say", "1", "看過", "--pass", &format!("bbbbbb1234{}", "0".repeat(30))]));
+    }
     // the list's reviewer for the card's channel, with no 審 action given to it and not office.conf's reviewer=: counts
     as_(t, "KIT_TAB", "t3", &["task", "new", "單 6", "--channel", "qt-app"]);
     as_(t, "KIT_TAB", "t3", &["task", "act", "6", "送審", "--wait", &format!("review:dddddd1234{}", "0".repeat(30))]);
-    ap.push(both(t, "t8", &["task", "say", "6", "dddddd1234000000 給過"]));
+    ap.push(both(t, "t8", &["task", "say", "6", "看過", "--pass", &format!("dddddd1234{}", "0".repeat(30))]));
     // (#492 行動 126) 「審…」 given by address to a reviewer the list doesn't have for the card's channel: said, with the one it has
     let (w9, w8) = (k3(t, &["task", "act", "6", "審 dddddd1234", "--agent", "t9"]), k3(t, &["task", "act", "6", "重審 dddddd5678", "--agent", "t8"]));
     // (#693) not sent unless meant so: half of those were (its reading only)
@@ -501,7 +514,7 @@ pub fn run(t: &mut Ctx) {
     as_(t, "KIT_TAB", "t3", &["task", "new", "單 7", "--channel", "qt-app"]);
     as_(t, "KIT_TAB", "t3", &["task", "act", "7", "送審", "--wait", &we]);
     as_(t, "KIT_TAB", "t3", &["task", "act", "7", "要審：eeeeee1234 這份", "--agent", "t8", "--wait", &we]);
-    ap.push(both(t, "t8", &["task", "say", "7", "eeeeee1234000000 要改：少一個測試"]));
+    ap.push(both(t, "t8", &["task", "say", "7", "少一個測試", "--fail", &we[7..]]));
     // (#583) 「看 PR … <sha>」 to the reviewer (not 審…) with --wait review:, or the wait put on it after: not kept (its own verdict)
     let wf = format!("review:ffffff1234{}", "0".repeat(30));
     as_(t, "KIT_TAB", "t3", &["task", "new", "單 8", "--channel", "qt-app"]);
@@ -540,14 +553,14 @@ pub fn run(t: &mut Ctx) {
     let u0 = k3(t, &["task", "act", "9", &format!("審 ~/ci/bin/app-ci.new（setup 833 那支叫的，sha256 {fs}）"), "--agent", "t8"]);
     let u2 = both(t, "t8", &["task", "say", "9", &format!("{fs} 轉給你：setup 不歸我核，我看過沒退回什麼")]);
     let u3 = both(t, "t8", &["task", "say", "9", "c9c9c91234000000 轉給 t9 看：我沒退"]);
-    let u6 = both(t, "t8", &["task", "say", "9", &format!("{fs} 給過")]);
-    let u4 = both(t, "t6", &["task", "say", "9", &format!("{fs} 給過")]);
-    let u5 = both(t, "t8", &["task", "say", "9", "c9c9c91234000000 給過"]);
-    // (t2j, t10v on 0c62a46) a 轉給 line saying 「K 要改」 is still a verdict
+    let u6 = both(t, "t8", &["task", "say", "9", "看過", "--pass", &fs]);
+    let u4 = both(t, "t6", &["task", "say", "9", "看過", "--pass", &fs]);
+    let u5 = both(t, "t8", &["task", "say", "9", "看過", "--pass", &cm]);
+    // (t2j, t10v on 0c62a46) --fail with 轉給 in its words is still a verdict
     let u8_ = as_(t, "KIT_TAB", "t3", &["task", "act", "9", "再送", "--wait", &format!("review:c9c9c95678{}", "0".repeat(30))]);
-    let u7 = both(t, "t8", &["task", "say", "9", "c9c9c95678000000 要改，轉給作者"]);
+    let u7 = both(t, "t8", &["task", "say", "9", "少測試，轉給作者", "--fail", &format!("c9c9c95678{}", "0".repeat(30))]);
     t.check(
-        "a setup's sha256 (setup 833) on a qt-app card: sent to qt-app's reviewer said to be setup's; its line not kept (給過 too), setup's reviewer's 給過 is; a 轉給 line no verdict unless 「K 要改」 (#585)",
+        "a setup's sha256 (setup 833) on a qt-app card: sent to qt-app's reviewer said to be setup's; its line not kept (給過 too), setup's reviewer's 給過 is; a 轉給 line no verdict unless --fail (#585)",
         u1.contains("t8 不核准 setup（核准清單），它說給過也不算，沒有派。要核准：--agent ") && !u1.contains("記下行動") && u0.contains("記下行動")
             && !u2.contains("記下審查") && !u3.contains("記下審查") && !u6.contains("記下審查")
             && u4.contains("記下審查：cdcdcdcd 給過") && u5.contains("記下審查：c9c9c912 給過") && u7.contains("記下審查：c9c9c956 要改"),
@@ -577,7 +590,7 @@ pub fn run(t: &mut Ctx) {
     let su = ap.iter().any(|o| o.contains("記下審查：abababab 給過") && o.contains("若這是 setup：還要 setup 的審查格在 ~/reviewer 給過")) && !ap.iter().any(|o| o.contains("若這是 setup") && !o.contains("abababab"));
     t.check("approvers= : herdr's reviewer passing a file's sha256: told setup still needs setup's reviewer in ~/reviewer (t10v)", su, &[&ap.join("\n")]);
     std::fs::remove_file(&list).unwrap();
-    ap.push(both(t, "t6", &["task", "say", "5", "abcdef1234567895 給過"]));
+    ap.push(both(t, "t6", &["task", "say", "5", "看過", "--pass", &sc(5)]));
     let ap: Vec<String> = ap.iter().flat_map(|o| o.lines()).filter(|l| l.contains("記成審查") || l.starts_with("記下審查")).map(str::to_string).collect();
     let want = [
         format!("沒記成審查：m1/t4 不在核准清單（{}）上", list.display()),
@@ -594,7 +607,7 @@ pub fn run(t: &mut Ctx) {
         "記下審查：bbbbbb12 給過 → 叫醒 t3（行動 1）".into(),
         "記下審查：dddddd12 給過 → 叫醒 t3（行動 1）".into(),
         "記下審查：eeeeee12 要改 → 叫醒 t3（行動 1）".into(),
-        format!("沒記成審查：讀不到核准清單 {}，也沒有上次的副本：等讀得到再說一次「abcdef1234567895 給過」", list.display()),
+        format!("沒記成審查：讀不到核准清單 {}，也沒有上次的副本：等讀得到再說一次 kit task say 5 \"…\" --pass {}（要改用 --fail）", list.display(), sc(5)),
     ];
     t.check("approvers= : who may approve what; not the author's role, not over another's 要改, never server-root (#385); not who a 審 is given to (#492)", ap == want, &[&ap.join("\n")]);
 
@@ -605,13 +618,13 @@ pub fn run(t: &mut Ctx) {
     as_(t, "KIT_TAB", "t3", &["task", "new", "單 1", "--channel", "qt-app"]);
     as_(t, "KIT_TAB", "t3", &["task", "act", "1", "送審", "--wait", &format!("review:{sa}")]);
     as_(t, "KIT_TAB", "t3", &["task", "act", "1", "審", "--agent", "t8"]);
-    let mv = both(t, "t8", &["task", "say", "1", "abcdef1234567890 給過"]);
+    let mv = both(t, "t8", &["task", "say", "1", "看過", "--pass", &sa]);
     // setup is not a channel: channel.setup.to= moves nothing (t1h on f53a890)
     let fs = "cd".repeat(32);
     as_(t, "KIT_TAB", "t3", &["task", "new", "單 2", "--channel", "jay"]);
     as_(t, "KIT_TAB", "t3", &["task", "act", "2", "送審", "--wait", &format!("review:{fs}")]);
     as_(t, "KIT_TAB", "t3", &["task", "act", "2", "審", "--agent", "t8"]);
-    let su = both(t, "t8", &["task", "say", "2", &format!("{fs} 給過")]);
+    let su = both(t, "t8", &["task", "say", "2", "看過", "--pass", &fs]);
     t.check(
         "approvers= : a list line with the old channel name passes the new channel's card; setup is never moved (#385)",
         mv.lines().any(|l| l == "記下審查：abcdef12 給過 → 叫醒 t3（行動 1）") && su.lines().any(|l| l == "沒記成審查：m1/t8 在核准清單上只能核准 orderline，這件是 jay 或 setup"),
@@ -639,7 +652,7 @@ pub fn run(t: &mut Ctx) {
     );
     let w1 = k3(t, &["task", "act", "2", "合併", "--agent", "t3", "--wait", &format!("review:{sa}")]);
     let (r2, m2) = (rec("2"), card("2").contains("\tmet\t"));
-    let c1 = both(t, "t6", &["task", "say", "2", "abcdef1234567890 給過"]);
+    let c1 = both(t, "t6", &["task", "say", "2", "看過", "--pass", &sa]);
     let w2 = k3(t, &["task", "act", "3", "合併", "--agent", "t3", "--wait", &format!("review:{sa}")]);
     t.check(
         "approvers= : a wait set after another channel's reviewer passed the sha: not met, said why; met by this channel's reviewer, and that pass counts for a later wait on another card of the channel (#1150)",
@@ -710,8 +723,8 @@ pub fn run(t: &mut Ctx) {
         &[&d0, &d1, &d2, &d3, &d4, &c4, &card("3")],
     );
 
-    // the same words sent by hc: written down by the one they were sent to, asked of the one that said them (t27 on aa1dfd41: t8's, written
-    // by t6, passed the herdr card); a file changed since it was sent there: not passed there either
+    // the words of a pass sent by hc: written down by the one they were sent to, no review on any card, at once or for a later wait (t27 on
+    // aa1dfd41: t8's, written by t6, passed the herdr card; #150 action 41)
     let (sg, sh) = (format!("abababab1234{}", "0".repeat(28)), format!("cdcdcdcd1234{}", "0".repeat(28)));
     for (i, x) in [("1", &sg), ("3", &sh)] {
         as_(t, "KIT_TAB", "t3", &["task", "act", i, "送審", "--agent", "t3", "--wait", &format!("review:{x}")]);
@@ -729,9 +742,9 @@ pub fn run(t: &mut Ctx) {
     let row = std::fs::read_to_string(rv.join("conf/notes/tasks/events.tsv")).unwrap_or_default();
     let tabs: Vec<&str> = row.lines().filter(|l| l.contains(&sg) || l.contains(&sh)).filter_map(|l| l.split('\t').nth(6)).collect();
     t.check(
-        "approvers= : a review sent by hc, waited for on another card: asked of the one that said it, not the one it was sent to, at once and for a later wait (#1150)",
-        h1.contains("記下審查：abababab 給過 → 叫醒 t3（行動 ") && !h1.contains("（#4 行動 ") && b1 == b0 && h2.contains("記下審查：cdcdcdcd 給過 → 叫醒 t3（行動 ") && h2.contains("、t3（#4 行動 ") && b2 == b0 + 1
-            && h3.contains("不算這張卡的審查：m1/t8 在核准清單上只能核准 qt-app") && tabs == ["t8", "t6"] && rec("2") == 1,
+        "approvers= : 「給過 K」 sent by hc: no review of the card nor of another that waits for K, at once or for a later wait (#1150, #150 action 41)",
+        !h1.contains("記下審查") && !h2.contains("記下審查") && h1.contains(&format!("--pass {sg}")) && h2.contains(&format!("--pass {sh}")) && b1 == b0 && b2 == b0
+            && h3.contains("記下行動") && !h3.contains("不用等") && tabs.is_empty() && rec("2") == 1,
         &[&h1, &h2, &h3, &row, &card("4")],
     );
     let wf = rv.join("moved.sh");
@@ -850,21 +863,21 @@ pub fn run(t: &mut Ctx) {
         back.iter().all(|x| x.starts_with("truetrue ")) && keep.iter().all(|x| x.starts_with("falsetrue ")) && hints.iter().all(|x| x.starts_with("true ")) && ok7 == ok2,
         &[&back.join("\n"), &keep.join("\n"), &hints.join("\n"), &ok7],
     );
-    // (t9 on c9c2141d) the same words while K only waits for its review, no pass yet: none of them is one; a pass telling of 收回 is
+    // (t9 on c9c2141d) the same words while K only waits for its review, no pass yet: none of them is one
     let mut one = |i: usize, w: &str| {
         let k = format!("d7e2f3a{i:x}").repeat(5);
         both(t, "t3", &["task", "act", "1", "等審", "--wait", &format!("review:{k}")]);
         let r = both(t, "t6", &["task", "say", "1", &w.replace('K', &k)]);
-        format!("{} {w}", r.contains("記下審查") && r.contains("給過"))
+        format!("{} {w}", r.contains("記下審查") || card("1").contains(&format!("{k}\treviewed")))
     };
     let no: Vec<String> = ["收回我的給過 K", "收回之前給過 K", "撤回給過 K", "K 給過收回", "K 給過要收回", "收回「給過 K」", "收回 給過 K", "收回：K 給過", "給過 K 收回"].iter().enumerate().map(|(i, w)| one(i, w)).collect();
-    let yes: Vec<String> = ["K 給過（收回上一則要改）", "K 給過，收回之前的要改", "K 給過：收回給過的句子都對"].iter().enumerate().map(|(i, w)| one(i + 9, w)).collect();
+    let also: Vec<String> = ["K 給過（收回上一則要改）", "K 給過，收回之前的要改", "K 給過：收回給過的句子都對"].iter().enumerate().map(|(i, w)| one(i + 9, w)).collect();
     t.check(
-        "收回 or 撤回 in the clause of 「K 給過」: no pass; in the next clause: a pass (#1203)",
-        no.iter().all(|x| x.starts_with("false ")) && yes.iter().all(|x| x.starts_with("true ")),
-        &[&no.join("\n"), &yes.join("\n")],
+        "收回 or 撤回 with 「K 給過」, in its clause or the next: no pass (#1203; the words alone are none, #150 action 41)",
+        no.iter().chain(&also).all(|x| x.starts_with("false ")),
+        &[&no.join("\n"), &also.join("\n")],
     );
-    // the old one taken back and the new one passed in one word: both; waited for again after it: the next review, not that 要改
+    // the old one taken back in the words and the new one passed by --pass in one say: both; waited for again after it: the next review, not that 要改
     let p3 = "c7d2e3f4".repeat(5);
     let act_n = |t: &mut Ctx, w: &str, k: &str| {
         let r = both(t, "t3", &["task", "act", "1", w, "--wait", k]);
@@ -872,7 +885,7 @@ pub fn run(t: &mut Ctx) {
     };
     let n = act_n(t, "再審", &format!("review:{p3}"));
     let r2 = both(t, "t6", &["task", "say", "1", "收回給過 c7d2e3f4c7d2e3f4"]);
-    let r3 = both(t, "t6", &["task", "say", "1", "b7c2d3e4 收回給過，c7d2e3f4c7d2e3f4 給過"]);
+    let r3 = both(t, "t6", &["task", "say", "1", "b7c2d3e4 收回給過，這版可以", "--pass", &p3]);
     let ok8 = shown(t);
     let m = act_n(t, "等再審", &format!("review:{p2}"));
     let r4 = both(t, "t3", &["task", "show", "1", "--act", &m]);
@@ -880,7 +893,7 @@ pub fn run(t: &mut Ctx) {
     both(t, "t6", &["task", "say", "1", "看過", "--pass", &p2]);
     let r5 = both(t, "t3", &["task", "show", "1", "--act", &m]);
     t.check(
-        "「<old> 收回給過，<new> 給過」: both; 「收回給過 <new>」 is no pass; a wait set after a pass is taken back waits for the next review (#1203)",
+        "「<old> 收回給過」 --pass <new>: both; 「收回給過 <new>」 is no pass; a wait set after a pass is taken back waits for the next review (#1203)",
         !r2.contains("記下審查") && r3.contains("b7c2d3e4 收回給過") && r3.contains("c7d2e3f4 給過") && ok8.contains("審查 OK：c7d2e3f") && !r4.contains("到了") && r5.contains("到了：ok"),
         &[&n, &r2, &r3, &ok8, &r4, &r5],
     );
@@ -927,7 +940,11 @@ pub fn run(t: &mut Ctx) {
         t.w(&tiers, " --now");
         let n0 = hc(t).len();
         let w = w.replace('K', &full);
-        both(t, by, &["task", "say", "1", &w, "--to", "t3"]);
+        let mut v = vec!["task", "say", "1", &w, "--to", "t3"];
+        if wait {
+            v.extend(["--pass", full.as_str()]);
+        }
+        both(t, by, &v);
         let l = hc(t)[n0..].iter().filter(|l| l.contains(&w)).cloned().collect::<Vec<_>>().join("\n");
         let _ = std::fs::remove_file(&tiers);
         t.path_reset();
@@ -945,14 +962,14 @@ pub fn run(t: &mut Ctx) {
     t.w(&rv.join("conf/office.conf"), &format!("machine=m1\napprovers={}\nchannel.nook.agents=t3\nchannel.classroom.agents=t3\nchannel.classroom.parent=nook\n", list.display()));
     as_(t, "KIT_TAB", "t3", &["task", "new", "單 1", "--channel", "classroom"]);
     as_(t, "KIT_TAB", "t3", &["task", "act", "1", "送審", "--wait", &format!("review:{sa}")]);
-    let pa = both(t, "t6", &["task", "say", "1", "abcdef1234567890 給過"]);
+    let pa = both(t, "t6", &["task", "say", "1", "看過", "--pass", &sa]);
     t.check(
         "approvers= : a sub-channel's card is not passed by its parent's listed reviewer (parent= is display and channel messages only)",
         pa.lines().any(|l| l == "沒記成審查：m1/t6 在核准清單上只能核准 nook，這件是 classroom"),
         &[&pa],
     );
 
-    // 「<sha> 給過（…），對。不過請確認」 ok (#305: 不過 is "but"); 「<sha> 看了，還不過」 (#1086), a question, waited for, asked for, 給過前, 不會給過: no verdict
+    // 「<sha> 給過（…），對。不過請確認」 (#150 action 41: no words are one), 「<sha> 看了，還不過」 (#1086), a question, waited for, asked for, 給過前, 不會給過: no verdict
     fresh(t, &rv);
     for i in 1..=8 {
         let i = i.to_string();
@@ -974,8 +991,8 @@ pub fn run(t: &mut Ctx) {
     let td = rv.join("conf/notes/tasks");
     let rc1 = (1..=8).flat_map(|i| met(&td.join(format!("{i}.tsv")), i, "")).collect::<Vec<_>>().join("\n");
     t.check(
-        "review verdict: 「<sha> 給過…不過…」 ok; 「還不過」, 給過了嗎？, 等…給過, 請…給過, 給過前, 不會給過, 給過的那版…要改: none (#305, #1086)",
-        rc1 == "1 1|ok",
+        "review verdict: 「<sha> 給過…不過…」, 「還不過」, 給過了嗎？, 等…給過, 請…給過, 給過前, 不會給過, 給過的那版…要改: none (#305, #1086, #150 action 41)",
+        rc1.is_empty(),
         &[&rc1],
     );
     t.hc_off();
@@ -1137,7 +1154,7 @@ pub fn run(t: &mut Ctx) {
     tw(t, "1", &h1);
     tw(t, "送審乙", &h2);
     as_(t, "KIT_TAB", "t3", &["task", "act", "1", "審乙", "--agent", "t6"]);
-    let p2 = both(t, "t6", &["task", "say", "1", &format!("{h2} 給過")]);
+    let p2 = both(t, "t6", &["task", "say", "1", "看過", "--pass", &h2]);
     let old = both(t, "t6", &["task", "act", "1", "3", "done", "--proof", &format!("{h3} 給過")]);
     let own = both(t, "t6", &["task", "act", "1", "3", "done", "--proof", &format!("{h2} 給過")]);
     t.check(
