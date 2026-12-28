@@ -456,7 +456,8 @@ pub fn run(t: &mut Ctx) {
     t.check(
         "act K done --proof \"<8 of a whole commit sha> 給過\" by its reviewer: done, how to say it told, no review met (#150-38)",
         d7.starts_with("0 ")
-            && d7.contains(&format!("任務 #7 的行動 #2 做完了：審 {wq}"))
+            // (its words are not all said back: the first of them, and where the rest is)
+            && d7.lines().any(|l| l == "任務 #7 的行動 #2 做完了：審 97531fdb97531fdb97…（kit task show 7 --act 2）")
             && d7.lines().any(|l| l == format!("  （沒記成審查：{} 是行動 #1 等審的commit sha 開頭，但完整 sha 要整串：kit task say 7 \"…\" --pass {wq}（要改用 --fail））", &wq[..8]))
             && m7d.is_empty()
             && file_lines(&c7).iter().any(|l| l.split('\t').nth(1) == Some("actdone")),

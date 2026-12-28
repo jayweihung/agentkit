@@ -5608,7 +5608,7 @@ impl<'a> Run<'a> {
         } else {
             let a = if ks.is_empty() { B::new() } else { bb!("（等 #", replace_all(&ks, b",", "、#".as_bytes()), " 做完）") };
             let w = if self.wt.is_empty() { B::new() } else { bb!("（等 ", self.wait_show(&bb!(self.wkind, ":", self.wkey)), self.wsay, "）") };
-            self.say(bb!("任務 #", self.tn, " 記下行動 #", n(nk + 1), "：", tx, cw, a, w, tell));
+            self.say(bb!("任務 #", self.tn, " 記下行動 #", n(nk + 1), "：", self.brief(&tx, &n(nk + 1)), cw, a, w, tell));
             if let Some(j) = dup {
                 self.say(bb!("（行動 #", n(j), " 是 kit 從你剛說的話補給 ", to, " 的，跟這項重複：收掉了）"));
             }
@@ -5781,7 +5781,7 @@ impl<'a> Run<'a> {
         } else if let Some(cl) = cl {
             let now = self.sh.now();
             if now - cl < 300 && self.hc_here() {
-                let (m, key) = (bb!("[#", self.tn, "] ", who, " 把你寫的行動 #", n(k), " 標成做完了：", tx, "（不對就說一聲、再開一項）"), bb!("task:", self.tn, ":closed:", n(k)));
+                let (m, key) = (bb!("[#", self.tn, "] ", who, " 把你寫的行動 #", n(k), " 標成做完了：", self.brief(&tx, &n(k)), "（不對就說一聲、再開一項）"), bb!("task:", self.tn, ":closed:", n(k)));
                 if !crate::later::add(self.sh, &cw, &m, &key) {
                     self.sh.tell_tier("digest", &cw, &m, Some(&key), None);
                 }
@@ -5791,7 +5791,7 @@ impl<'a> Run<'a> {
         let tag = self.tag(&ch);
         if !self.json {
             if drop {
-                self.say(bb!("任務 #", self.tn, " 的行動 #", n(k), " 收掉了（", tpf, "）：", tx));
+                self.say(bb!("任務 #", self.tn, " 的行動 #", n(k), " 收掉了（", tpf, "）：", self.brief(&tx, &n(k))));
                 // (#377 C: what it said goes somewhere, or is said to need no one)
                 if !self.wy.windows(2).any(|w| w[0] == b'#' && w[1].is_ascii_digit()) {
                     self.say(bb!("  這項寫的事移到哪了？還要有人做：開一項給接手的格（kit task act ", self.tn, " \"…\" --agent <格>）；已經在別項：卡上說一句（kit task say ", self.tn, " \"移到 #M\"）；真的沒人要做就不用管"));
@@ -5800,7 +5800,7 @@ impl<'a> Run<'a> {
                     self.say(bb!("  行動 #", n(j), " 在等 #", n(k), "，#", n(k), " 收掉了不會叫醒它：改接別的行動用 kit task act ", self.tn, " ", n(j), " --after <行動>"));
                 }
             } else {
-                self.say(bb!("任務 #", self.tn, " 的行動 #", n(k), " 做完了：", tx));
+                self.say(bb!("任務 #", self.tn, " 的行動 #", n(k), " 做完了：", self.brief(&tx, &n(k))));
                 // (only a review it recorded: the rest is for words said on the card)
                 if rmet.starts_with("記下審查".as_bytes()) {
                     self.say(rmet);
