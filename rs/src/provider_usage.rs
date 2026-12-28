@@ -77,8 +77,9 @@ fn probe(exe: &Path, conf: &Path) -> Option<B> {
         // Store only an opaque reference to the existing, independently expiring
         // numeric cache. Never extend its lifetime by copying the quota.
         Some(match quota {
-            Some(_) => fingerprint(&account, &user).into_bytes(),
-            None => b"true".to_vec(),
+            Ok(Some(_)) => fingerprint(&account, &user).into_bytes(),
+            Ok(None) => b"true".to_vec(),
+            Err(AccountConflict) => B::new(),
         })
     })();
     let _ = child.kill();
@@ -97,15 +98,16 @@ fn logged_in(info: &Doc) -> Option<bool> {
     }
 }
 
+fn id(doc: &Doc, path: &[u8]) -> Option<B> {
+    let v = doc.get(path, b".")?;
+    let name = v.trim_ascii().strip_prefix(b"\"")?.strip_suffix(b"\"")?;
+    (!name.trim_ascii().is_empty()).then(|| name.to_vec())
+}
+
 fn identity(info: &Doc) -> Option<(B, B)> {
-    let id = |path| {
-        let v = info.get(path, b".")?;
-        let name = v.trim_ascii().strip_prefix(b"\"")?.strip_suffix(b"\"")?;
-        (!name.trim_ascii().is_empty()).then(|| name.to_vec())
-    };
     Some((
-        id(b"result.workspaceRouting.chatgptAccountId")?,
-        id(b"result.userId")?,
+        id(info, b"result.workspaceRouting.chatgptAccountId")?,
+        id(info, b"result.userId")?,
     ))
 }
 
@@ -249,15 +251,9 @@ struct Window {
 
 // Never infer quota from rollout events: a single Codex home can contain
 // conversations for several accounts. A model's own limit is not account-wide.
-fn limits(doc: &Doc, account: &[u8]) -> Option<B> {
+fn limits(doc: &Doc) -> Option<B> {
     let get = |key: &str| doc.get(key.as_bytes(), b".");
-    if get("result.accountId")?
-        .trim_ascii()
-        .strip_prefix(b"\"")?
-        .strip_suffix(b"\"")?
-        != account
-        || get("result.rateLimits.limitId")?.trim_ascii() != br#""codex""#
-    {
+    if get("result.rateLimits.limitId")?.trim_ascii() != br#""codex""# {
         return None;
     }
     let mut data = get("result.ordinaryUsageAllowed")?;
@@ -290,24 +286,37 @@ pub(crate) fn fingerprint(account: &[u8], user: &[u8]) -> String {
     ])))
 }
 
+#[derive(Debug)]
+struct AccountConflict;
+
 fn latest(
     conf: &Path,
     account: &[u8],
     user: &[u8],
     switching: bool,
     read: impl FnOnce() -> Option<Doc>,
-) -> Option<Quota> {
+) -> Result<Option<Quota>, AccountConflict> {
     // A workspace can have multiple users. Keep only the digest in cache names and handoffs.
     let identity = fingerprint(account, user);
     let name = format!("usage-{identity}");
-    let stamp = generation()?;
+    let Some(stamp) = generation() else {
+        return Ok(None);
+    };
+    let mut conflict = false;
     let data = record(
         conf,
         &name,
         if switching { 0 } else { REFRESH },
         &stamp,
         || {
-            let data = limits(&read()?, account)?;
+            let doc = read()?;
+            if id(&doc, b"result.accountId")? != account {
+                // Discard the old numeric cache and its login pointer. A missing
+                // or malformed reply alone still permits a same-login fallback.
+                conflict = true;
+                return Some(B::new());
+            }
+            let data = limits(&doc)?;
             // Two null windows leave just the boolean. Invalid numeric data
             // is a failed refresh, not an authoritative empty result.
             if !matches!(data.trim_ascii(), b"true" | b"false") {
@@ -315,8 +324,11 @@ fn latest(
             }
             (generation()? == stamp).then_some(data)
         },
-    )?;
-    quota(&data)
+    );
+    if conflict {
+        return Err(AccountConflict);
+    }
+    Ok(data.as_deref().and_then(quota))
 }
 
 fn quota(data: &[u8]) -> Option<Quota> {
@@ -343,8 +355,17 @@ fn quota(data: &[u8]) -> Option<Quota> {
 // replacement. No credential contents. Keychain-only logins rely on the TTL.
 fn generation() -> Option<B> {
     let path = crate::rest::codex_home().join("auth.json");
-    let meta = match path.metadata() {
-        Ok(m) if m.is_file() => m,
+    #[cfg(unix)]
+    let opened = path.metadata();
+    #[cfg(windows)]
+    let opened = {
+        use std::os::windows::fs::OpenOptionsExt;
+        // FILE_READ_ATTRIBUTES only. Use this same handle for the file type,
+        // length, id and times, even when the path is replaced mid-query.
+        fs::OpenOptions::new().access_mode(0x80).open(&path)
+    };
+    let file = match opened {
+        Ok(f) => f,
         Err(e)
             if e.kind() == io::ErrorKind::NotFound
                 && path
@@ -355,6 +376,13 @@ fn generation() -> Option<B> {
         }
         _ => return None,
     };
+    #[cfg(unix)]
+    let meta = file;
+    #[cfg(windows)]
+    let meta = file.metadata().ok()?;
+    if !meta.is_file() {
+        return None;
+    }
     #[cfg(unix)]
     {
         use std::os::unix::fs::MetadataExt;
@@ -374,7 +402,6 @@ fn generation() -> Option<B> {
     }
     #[cfg(windows)]
     {
-        use std::os::windows::fs::OpenOptionsExt;
         use std::os::windows::io::{AsRawHandle, RawHandle};
         #[link(name = "kernel32")]
         extern "system" {
@@ -385,8 +412,6 @@ fn generation() -> Option<B> {
                 size: u32,
             ) -> i32;
         }
-        // FILE_READ_ATTRIBUTES only, without FILE_READ_DATA.
-        let f = fs::OpenOptions::new().access_mode(0x80).open(path).ok()?;
         let mut id = [0u64; 3];
         let mut basic = [0u64; 5];
         // SAFETY: FileIdInfo (18) holds the volume and 128-bit file id.
@@ -394,7 +419,7 @@ fn generation() -> Option<B> {
         for (class, buf) in [(18, &mut id[..]), (0, &mut basic[..])] {
             if unsafe {
                 GetFileInformationByHandleEx(
-                    f.as_raw_handle(),
+                    file.as_raw_handle(),
                     class,
                     buf.as_mut_ptr().cast(),
                     std::mem::size_of_val(buf) as u32,
@@ -459,13 +484,29 @@ fn account(conf: &Path, worker: bool, refresh: &mut bool, stamp: &[u8]) -> Optio
 }
 
 pub(crate) fn status_json(sh: &Sh, worker: bool) -> B {
+    let cells = || {
+        std::fs::read_dir(sh.conf.join("tabs"))
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|e| e.file_name().into_encoded_bytes())
+            .filter(|id| {
+                crate::agents::tab_bad(id).is_none()
+                    && sh.tab_get(id, b"tool") == b"codex"
+                    && crate::pending::alive(&sh.tab_get(id, b"pid"))
+            })
+            .count()
+    };
+    account_json(sh, worker, cells)
+}
+
+fn account_json(sh: &Sh, worker: bool, cells: impl FnOnce() -> usize) -> B {
     let mut refresh = false;
     let stamp = generation();
     let state = stamp
         .as_deref()
-        .and_then(|s| account(&sh.conf, worker, &mut refresh, s))
-        .filter(|_| generation() == stamp);
-    let (logged_in, usage) = match state.as_deref() {
+        .and_then(|s| account(&sh.conf, worker, &mut refresh, s));
+    let (mut logged_in, usage) = match state.as_deref() {
         Some(b"false") => ("false", None),
         Some(b"true") => ("true", None),
         Some(id) if id.len() == 64 && id.iter().all(u8::is_ascii_hexdigit) => {
@@ -478,17 +519,7 @@ pub(crate) fn status_json(sh: &Sh, worker: bool) -> B {
         }
         _ => ("null", None),
     };
-    let cells = std::fs::read_dir(sh.conf.join("tabs"))
-        .into_iter()
-        .flatten()
-        .flatten()
-        .map(|e| e.file_name().into_encoded_bytes())
-        .filter(|id| {
-            crate::agents::tab_bad(id).is_none()
-                && sh.tab_get(id, b"tool") == b"codex"
-                && crate::pending::alive(&sh.tab_get(id, b"pid"))
-        })
-        .count();
+    let cells = cells();
     let mut windows = Vec::new();
     if let Some(q) = usage {
         let now = sh.now() * 1000;
@@ -500,6 +531,13 @@ pub(crate) fn status_json(sh: &Sh, worker: bool) -> B {
                 w.reset
             ));
         }
+    }
+    // A login can change while reading the quota or checking many host PIDs.
+    // Discard both account fields together, and request a fresh scoped poll.
+    if generation() != stamp {
+        logged_in = "null";
+        windows.clear();
+        refresh = true;
     }
     format!(r#"{{"logged_in":{logged_in},"host_cells":{cells},"refresh":{refresh},"windows":[{}],"opus":"GPT-6.3 Astra high","sonnet":"GPT-6.2 Sol medium"}}"#, windows.join(",")).into_bytes()
 }
@@ -588,13 +626,17 @@ mod tests {
         cached(&dir, "quota", 0, || b"100 300 2000000000000\n".to_vec()).unwrap();
         let (account, user) = identity(&Doc::parse(INFO.as_bytes()).unwrap()).unwrap();
         let read = || Doc::parse(RATE.as_bytes()).ok();
-        let old = latest(&dir, &account, &user, false, read).unwrap();
+        let old = latest(&dir, &account, &user, false, read).unwrap().unwrap();
         assert_eq!(old.windows[1].pct, 100.0);
         // A new workspace or a different user of this workspace never gets these windows.
-        assert!(latest(&dir, b"new", &user, false, read).is_none());
-        assert!(latest(&dir, &account, b"new", false, || None).is_none());
+        assert!(latest(&dir, b"new", &user, false, read).is_err());
+        assert!(latest(&dir, &account, b"new", false, || None)
+            .unwrap()
+            .is_none());
         // Even if the display is cached, failure of the live read defers both switches.
-        assert!(latest(&dir, &account, &user, true, || None).is_none());
+        assert!(latest(&dir, &account, &user, true, || None)
+            .unwrap()
+            .is_none());
         fs::remove_dir_all(dir).unwrap();
     }
 
@@ -607,6 +649,8 @@ mod tests {
             latest(&dir, &account, &user, true, || {
                 Doc::parse(s.as_bytes()).ok()
             })
+            .ok()
+            .flatten()
         };
         let room = load(&RATE.replace(":100,", ":10,")).unwrap();
         assert_eq!(room.windows[1].pct, 10.0);
@@ -802,6 +846,21 @@ while read -r msg; do :; done
                 assert_eq!(refresh(), 0);
                 check("true", true);
                 age(30);
+                // An explicit account conflict is not a transient transport error,
+                // even with a keychain-only login and an unexpired quota for A.
+                let other = reply.replace(&valid, &valid.replace("workspace", "other"));
+                fs::write(dir.join("reply"), other).unwrap();
+                assert_eq!(refresh(), 0);
+                check("null", false);
+                age(30);
+                fs::write(dir.join("reply"), &failed_rate).unwrap();
+                assert_eq!(refresh(), 0);
+                check("true", false);
+                age(30);
+                fs::write(dir.join("reply"), reply.replace("99.9", "28")).unwrap();
+                assert_eq!(refresh(), 0);
+                assert!(current().contains(r#""pct":28"#));
+                age(30);
                 let no_windows = r#"{"id":3,"result":{"accountId":"workspace","ordinaryUsageAllowed":true,"rateLimits":{"limitId":"codex","primary":null,"secondary":null}}}"#;
                 fs::write(dir.join("reply"), reply.replace(&valid, no_windows)).unwrap();
                 assert_eq!(refresh(), 0);
@@ -819,7 +878,16 @@ while read -r msg; do :; done
                 assert_eq!(refresh(), 0);
                 assert!(crate::sh::s(&status_json(&sh, false)).contains(r#""pct":37"#));
                 // A login change suppresses even a fresh, unexpired quota.
-                fs::File::create_new(dir.join("auth.json")).unwrap();
+                let changed = account_json(&sh, false, || {
+                    fs::File::create_new(dir.join("auth.json")).unwrap();
+                    2
+                });
+                assert!(
+                    crate::sh::s(&changed)
+                        .contains(r#""logged_in":null,"host_cells":2,"refresh":true,"windows":[]"#),
+                    "{}",
+                    crate::sh::s(&changed)
+                );
                 check("null", false);
                 // Replacing a file (including a link's target) while preserving
                 // mtime and size must invalidate both the login and the quota.
