@@ -2151,7 +2151,7 @@ impl<'a> Run<'a> {
     fn brief(&self, x: &[u8], k: &[u8]) -> B {
         let c = s(x);
         match c.char_indices().nth(20) {
-            Some((i, _)) if c.chars().count() > 40 => bb!(&x[..i], "…（kit task show ", self.tn, " --act ", k, "）"),
+            Some((i, _)) if c.chars().count() > 40 => bb!(&c.as_bytes()[..i], "…（kit task show ", self.tn, " --act ", k, "）"),
             _ => x.to_vec(),
         }
     }
