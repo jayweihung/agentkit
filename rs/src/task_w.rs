@@ -3051,7 +3051,7 @@ impl<'a> Run<'a> {
     fn wake1(&mut self, ag: &[u8], t: &[u8], nt: &[u8], msg: &[u8], key: &[u8]) -> R<()> {
         self.wtab = self.sh.now_tab(t);
         (self.wok, self.wlater, self.wheld) = (false, false, B::new());
-        let unbound = ag == b"server-root" && t.is_empty();
+        let unbound = crate::card::unbound_management(ag, t);
         if self.wtab.is_empty() && !ag.is_empty() && !unbound {
             self.wtab = self.atab(ag).unwrap_or_default();
         }
@@ -5135,15 +5135,15 @@ impl<'a> Run<'a> {
         let p1 = self.p1.clone();
         self.task_n(&p1)?;
         let nk = self.count_acts();
-        if !self.evy.is_empty() {
-            return self.every_new();
-        }
         // A management assignment must not follow a future registry change.
-        // Resolve once for both act and give, before checking the actual recipient.
+        // Resolve once for act, give and every before checking the actual recipient.
         if self.to == b"server-root" {
             if let Some(tab) = self.sh.listed_in(&self.to, &self.chan()) {
                 self.to = tab;
             }
+        }
+        if !self.evy.is_empty() {
+            return self.every_new();
         }
         if self.fresh {
             return die("usage", "--fresh 只跟 --every 一起用：定期的每一輪開始前先清那格的脈絡".into());
@@ -5644,7 +5644,18 @@ impl<'a> Run<'a> {
     /// (#693, t7bb 12/19: its own 「審查小記修正」 action could not wait for review:) TO is the cell writing this: its own action, a
     /// 審… in its words is what it does, not a review it was asked for
     fn mine_to(&self, to: &[u8]) -> bool {
-        cell_same(to, &self.htab) || (!self.hagent.is_empty() && to == self.hagent.as_slice())
+        cell_same(to, &self.htab) || crate::card::assigned_to(to, &self.hagent, &self.htab)
+    }
+
+    // Management work needs the recorded full address, never a local tab with the same number.
+    fn action_owner(&self, owner: &[u8], agent: &[u8], tab: &[u8]) -> bool {
+        if owner.is_empty() || crate::card::unbound_management(owner, b"") {
+            return false;
+        }
+        if tab.starts_with(b"root/") || agent == b"server-root" || self.sh.root_cell(tab) {
+            return !tab.is_empty() && owner == tab;
+        }
+        owner == tab || owner == last_part(tab) || owner == agent
     }
 
     fn act_done_cmd(&mut self, nk: i64) -> R<()> {
@@ -5696,7 +5707,7 @@ impl<'a> Run<'a> {
                     }
                 }
             }
-            let me = |x: &[u8]| !x.is_empty() && (x == self.htab || x == last_part(&self.htab) || (!self.hagent.is_empty() && x == self.hagent));
+            let me = |x: &[u8]| self.action_owner(x, &self.hagent, &self.htab);
             // (t10v on b21eed5) not a review it opened: one given to a reviewer (office.conf reviewer=, reviewer.backup=, the approvers'
             // list, a role's name) or with 審 in it; marking it done wakes what waits on act:#N as if the reviewer had
             // its words as opened: data() has --text's in place of them
@@ -5964,7 +5975,7 @@ impl<'a> Run<'a> {
         if !on.is_empty() {
             return Ok(());
         }
-        let is = |o: &[u8], ag: &[u8], t: &[u8]| !o.is_empty() && (o == t || o == last_part(t) || o == ag);
+        let is = |o: &[u8], ag: &[u8], t: &[u8]| self.action_owner(o, ag, t);
         if !os.get((k - 1) as usize).is_some_and(|o| is(o, &self.hagent, &self.htab)) {
             return Ok(());
         }

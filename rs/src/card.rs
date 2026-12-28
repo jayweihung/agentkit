@@ -450,6 +450,16 @@ pub struct Design {
     pub at: B,
 }
 
+/// #1362: an action or rule that only recorded the management role has no
+/// confirmed recipient. A later registry or participant cannot supply one.
+pub(crate) fn unbound_management(agent: &[u8], tab: &[u8]) -> bool {
+    agent == b"server-root" && tab.is_empty()
+}
+
+pub(crate) fn assigned_to(owner: &[u8], agent: &[u8], tab: &[u8]) -> bool {
+    !owner.is_empty() && !unbound_management(owner, b"") && (owner == tab || owner == agent)
+}
+
 fn ax(e: &[u8]) -> &[u8] {
     let p = index(e, b"|");
     if p == 0 {
@@ -1003,7 +1013,7 @@ impl Card {
         let on = |k: &[u8]| matches!(k, b"off" | b"take" | b"from" | b"reply" | b"fyi" | b"page");
         let Some(l) = self.lines.iter().rfind(|l| !tab.is_empty() && l.b == tab && on(&l.k)) else { return false };
         // an action for it: by its tab, or (nobody has the card: wto knows no tab) by the tab or the agent it was given to
-        let its = |(a, t): (B, B)| t == tab || (t.is_empty() && (a == tab || (!a.is_empty() && a == l.a)));
+        let its = |(a, t): (B, B)| t == tab || (t.is_empty() && assigned_to(&a, &l.a, tab));
         l.k == b"off" && !(1..=self.ci.len()).any(|j| !self.dn.contains_key(&(j as i64)) && its(self.wto(self.ci[j - 1])))
     }
 
@@ -1031,7 +1041,7 @@ impl Card {
                 // a line or an action is this tab's: its tab, or (one side without a tab) its agent
                 let me = |b: &[u8], x: &[u8]| (!t.is_empty() && b == t.as_slice()) || (!a.is_empty() && (t.is_empty() || b.is_empty()) && x == a.as_slice());
                 // (an action given to its address, --agent t9: the address is where wto keeps an agent)
-                let mine = |(oa, ot): &(B, B)| me(ot, oa) || (!t.is_empty() && oa == t);
+                let mine = |(oa, ot): &(B, B)| !unbound_management(oa, ot) && (me(ot, oa) || (!t.is_empty() && oa == t));
                 let its = |j: &usize| mine(&self.wto(self.ci[j - 1]));
                 let shut = (1..=self.ci.len()).filter(its).filter_map(|j| self.dn.get(&(j as i64)).map(|d| (*d, self.dr.contains(&(j as i64))))).max_by(|x, y| x.0.total_cmp(&y.0));
                 let from = shut.filter(|x| x.1).map_or(since, |x| since.max(x.0 + 1.0));
@@ -1050,7 +1060,7 @@ impl Card {
             ag = l.a.clone();
         }
         // A later participant cannot establish who owned a role-only management action.
-        if t.is_empty() && !ag.is_empty() && ag != b"server-root" {
+        if t.is_empty() && !ag.is_empty() && !unbound_management(&ag, &t) {
             if let Some(o) = self.ord.iter().filter_map(|k| self.on.get(k)).map(|&j| self.l(j)).find(|o| o.a == ag && !o.b.is_empty()) {
                 t = o.b.clone();
             }
@@ -1331,7 +1341,7 @@ impl Card {
     fn for_here(&self, j: usize, h: &Here, ok: bool) -> bool {
         let li = self.l(self.ci[j - 1]);
         let ag = ax(&li.e);
-        if ag.is_empty() { ok && li.b == h.htab } else { ag != b"server-root" && (ag == h.hagent.as_slice() || ag == h.htab.as_slice()) }
+        if ag.is_empty() { ok && li.b == h.htab } else { assigned_to(ag, &h.hagent, &h.htab) }
     }
     /// (#927) the Claude model and account KEY (":who", "#k") has on this card; OWN: only what the owner set counts
     pub(crate) fn claude(&self, key: &[u8], own: bool) -> Want {
@@ -1486,7 +1496,7 @@ impl Card {
             let t = (1..=nc).any(|j| {
                 let li = self.l(self.ci[j - 1]);
                 let ag = ax(&li.e);
-                !dn(j as i64) && self.wst(j as i64, now) == b"wait" && if !ag.is_empty() { gm(ag) } else { gm(&li.a) || gm(&li.b) }
+                !dn(j as i64) && self.wst(j as i64, now) == b"wait" && if !ag.is_empty() { assigned_to(ag, &h.hagent, &h.htab) } else { gm(&li.a) || gm(&li.b) }
             });
             if !t {
                 o.push(us(&[id, b"goal", b"0", &gv(&self.gc, 4), &gv(&self.gc, 3)]));
@@ -1661,7 +1671,7 @@ impl Card {
             let a2: B = af(&li.e).iter().flat_map(|&ch| if ch == b',' { u("、#").to_vec() } else { vec![ch] }).collect();
             let ag = or(or(or(ax(&li.e), &li.a), &li.b), u("你"));
             let mut x = cat(&[u("行動 #"), j.to_string().as_bytes(), u("："), &li.x, u("（"), ag]);
-            if ax(&li.e) == b"server-root" && !self.dn.contains_key(&jk) {
+            if unbound_management(ax(&li.e), b"") && !self.dn.contains_key(&jk) {
                 x.extend_from_slice(u("，原址待確認交接"));
             }
             if !a2.is_empty() {
@@ -1805,9 +1815,8 @@ impl Card {
         let ad = |w: &[u8]| key(w).is_some_and(|x| self.dn.contains_key(&x) && !self.dr.contains(&x));
         for j in 1..=self.ci.len() {
             let li = self.l(self.ci[j - 1]);
-            let ag = ax(&li.e);
             let jk = j as i64;
-            if if !ag.is_empty() { ag != h.hagent.as_slice() && ag != h.htab.as_slice() } else { !ok || li.b != h.htab } {
+            if !self.for_here(j, h, ok) {
                 continue;
             }
             let t = awk::split1(af(&li.e), b',').into_iter().all(ad);
@@ -2983,7 +2992,7 @@ impl Card {
             }
             let named = |ms: &mut Vec<Mb>, x: &[u8]| -> usize {
                 let x = norm(x);
-                if let Some(i) = ms.iter().position(|m| m.tab == x).or_else(|| ms.iter().position(|m| !addr(&x) && m.agent == x)) {
+                if let Some(i) = ms.iter().position(|m| m.tab == x).or_else(|| ms.iter().position(|m| !addr(&x) && m.agent == x && (m.tab.is_empty() || !unbound_management(&x, b"")))) {
                     return i;
                 }
                 if addr(&x) { put(ms, x, b"") } else { put(ms, B::new(), &x) }
@@ -3003,7 +3012,7 @@ impl Card {
             for j in 1..=nc {
                 let li = self.l(self.ci[j - 1]);
                 let ag = ax(&li.e);
-                let i = named(&mut ms, if !ag.is_empty() { ag } else { &li.a });
+                let i = named(&mut ms, if !ag.is_empty() { ag } else if li.a == b"server-root" && !li.b.is_empty() { &li.b } else { &li.a });
                 if dn(j as i64) { ms[i].done.push(j) } else { ms[i].open.push(j) }
             }
             for j in 1..=nm {

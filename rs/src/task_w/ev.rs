@@ -929,7 +929,7 @@ impl<'a> Run<'a> {
             (self.tn, self.tf) = was;
         }
         // (#629) the rules waiting for it open their round, whether or not an action waits
-        let (ne, no) = if kd == b"on" && !o.sub && env("KIT_RS_AS_BASH").is_empty() { self.every_on(&wkey, &note, json) } else { (0, 0) };
+        let (ne, no, retry) = if kd == b"on" && !o.sub && env("KIT_RS_AS_BASH").is_empty() { self.every_on(&wkey, &note, json) } else { (0, 0, false) };
         let mut out = self.ev_list(&kd, &wkey);
         for x in &cs {
             out.extend(self.ev_list(b"ci", x));
@@ -1034,7 +1034,7 @@ impl<'a> Run<'a> {
         // the actions of one card woken in one tab: one message (one key: the event's, a newer one of it replaces it). Grouped by
         // the tab it goes to, however each was given (--agent, the tab that wrote it): two messages to one tab under one key, hc
         // keeps the last (t1h on 930f151); sent as the last of them
-        let dst = |h: &Hit| if h.t.is_empty() && h.ag != b"server-root" { self.sh.agent_tab_in(&h.ag, &h.ch).unwrap_or_default() } else { h.t.clone() };
+        let dst = |h: &Hit| if h.t.is_empty() && !crate::card::unbound_management(&h.ag, &h.t) { self.sh.agent_tab_in(&h.ag, &h.ch).unwrap_or_default() } else { h.t.clone() };
         let ds: Vec<B> = gw.iter().map(dst).collect();
         let mut gs: Vec<(usize, Vec<i64>, B, B)> = Vec::new(); // (the last of it in gw, the actions, channel, "#j：text；…")
         for (i, h) in gw.iter().enumerate() {
@@ -1293,7 +1293,7 @@ impl<'a> Run<'a> {
         }
         // (#854) no round opened, one of a --fresh rule not cleared: the sender sends it again later (one that opened: not, it
         // would open that one twice)
-        if no > 0 && ne == 0 {
+        if retry && ne == 0 {
             return Err(Stop::Exit(5));
         }
         Ok(())

@@ -377,8 +377,14 @@ fn chomp(mut b: B) -> B {
     b
 }
 
-/// kit office patrol [--nudge] [--idle MIN] [--json] (unix/kit's cmd_office patrol, all of it, handed over first; its usage too;
-/// Windows: kit.ps1's Cmd-Office patrol, all of it: no hc ls there, so not start_stuck, start_limit, the usage stall, review_fallback)
+fn reminder_tab(sh: &Sh, (agent, tab): &(B, B)) -> B {
+    if agent == b"server-root" {
+        // An explicit management address wins even if the registry changed.
+        return tab.clone();
+    }
+    sh.agent_tab(agent).unwrap_or_else(|| tab.clone())
+}
+
 /// (#365 action 4) an on:<name> waited for a day (KIT_ON_STALE) that no open action says it sends: the cell that waits is told,
 /// once for each wait, all of its in one notice (it slept on for good: the patrol's list was read by nobody)
 fn on_stale(r: &Run, w: Vec<crate::card::OnWait>) {
@@ -393,7 +399,7 @@ fn on_stale(r: &Run, w: Vec<crate::card::OnWait>) {
     let mut keep: Vec<B> = w.iter().map(id).filter(|k| old.contains(&&k[..])).collect();
     let mut by: std::collections::BTreeMap<B, Vec<&crate::card::OnWait>> = Default::default();
     for x in w.iter().filter(|x| now - x.since >= age && !old.contains(&&id(x)[..])) {
-        let t = r.sh.agent_tab(&x.who.0).unwrap_or_else(|| x.who.1.clone());
+        let t = reminder_tab(r.sh, &x.who);
         if !t.is_empty() {
             by.entry(t).or_default().push(x);
         }
@@ -506,7 +512,7 @@ pub(crate) fn tell_once(r: &Run, name: &str, v: Vec<(B, B, (B, B))>, head: &str,
     let mut keep: Vec<B> = v.iter().map(|x| x.0.clone()).filter(|k| old.contains(&&k[..])).collect();
     let mut by: std::collections::BTreeMap<B, Vec<&(B, B, (B, B))>> = Default::default();
     for x in v.iter().filter(|x| !old.contains(&&x.0[..])) {
-        let t = r.sh.agent_tab(&x.2 .0).unwrap_or_else(|| x.2 .1.clone());
+        let t = reminder_tab(r.sh, &x.2);
         if !t.is_empty() {
             by.entry(t).or_default().push(x);
         }
@@ -2919,7 +2925,7 @@ fn timeup(r: &mut Run, out: &[u8]) -> i32 {
             return 1;
         }
         let w2: &[u8] = if !ag.is_empty() { ag } else if !r.wtab.is_empty() { &r.wtab } else { "你".as_bytes() };
-        if !r.wok && (ag == b"server-root" || [ag, t, &r.wtab].iter().any(|a| r.sh.management_redirect(a).is_some())) {
+        if !r.wok && (crate::card::unbound_management(ag, t) || [ag, t, &r.wtab].iter().any(|a| r.sh.management_redirect(a).is_some())) {
             r.say(bb!("任務 #", r.tn, " 行動 #", j, " 等的時間到了：未送達 ", w2));
         } else {
             let tail: &[u8] = if r.wok { b"" } else { "（沒送到）".as_bytes() };
@@ -3329,6 +3335,9 @@ fn nudge(r: &mut Run, idle: i64, out: &[u8]) -> i32 {
         // (#748) an idle card: its actions waiting on nothing named, so its owner knows what to finish or wait (the card's line
         // is still known by the words before them)
         let q = if why == b"idle" && !my.is_empty() { bb!("巡邏：", z, "，現在卡在哪？（行動 ", my, " 沒在等什麼：做完、drop，或加 --wait／--after）") } else { bb!("巡邏：", z, "，現在卡在哪？") };
+        if matches!(why.as_slice(), b"act" | b"overdue") && (crate::card::unbound_management(my, b"") || r.sh.management_redirect(my).is_some()) {
+            continue;
+        }
         last = if why == b"meet" {
             let (m, ags) = match my.iter().position(|&c| c == b'|') {
                 Some(i) => (my[..i].to_vec(), my[i + 1..].to_vec()),

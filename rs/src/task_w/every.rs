@@ -250,6 +250,18 @@ impl Run<'_> {
         Ok(())
     }
 
+    // Check before handling the previous round, clearing input or opening an action.
+    fn every_unconfirmed(&mut self, x: &Rule) -> bool {
+        if !crate::card::unbound_management(&x.owner, b"") && self.sh.management_redirect(&x.owner).is_none() {
+            return false;
+        }
+        let text = bb!("定期 #", n(x.r), " 管理格尚未確認交接，保留原規則，未開新行動");
+        if !self.said_round(x.r, &text) {
+            let _ = self.notice(&text, b"");
+        }
+        true
+    }
+
     /// one round of rule R on the card self.tn: its action opened for its owner (woken as any action given), TEXT its words;
     /// the action's number, none when it could not be opened, or FRESH and its conversation not cleared (said)
     fn every_open(&mut self, r: i64, text: &[u8], owner: &[u8], fresh: bool) -> Option<i64> {
@@ -415,6 +427,9 @@ impl Run<'_> {
                 if (room == 0 && !free) || stop.as_ref().is_some_and(|s| s.holds(self.sh, &id, &d, &x.owner)) {
                     continue;
                 }
+                if self.every_unconfirmed(&x) {
+                    continue;
+                }
                 x.k = self.every_before(&x);
                 if x.k > 0 && !self.every_end(&x, now) {
                     let _ = self.add(b"everyrun", b"", &bb!(n(x.r), "|0"), None, b"");
@@ -435,8 +450,9 @@ impl Run<'_> {
     }
 
     /// kit event on NAME: each rule waiting for it on a card not done opens an action, the event's note after its words; how many, and
-    /// how many it could not (a --fresh one not cleared)
-    pub(super) fn every_on(&mut self, name: &[u8], note: &[u8], json: bool) -> (usize, usize) {
+    /// how many skipped, and whether any --fresh rule needs a retry
+    pub(super) fn every_on(&mut self, name: &[u8], note: &[u8], json: bool) -> (usize, usize, bool) {
+        let mut retry = false;
         let k = crate::Kit::from_env();
         let (mut c, mut no) = (0, 0);
         for (id, d) in k.task_files() {
@@ -446,6 +462,13 @@ impl Run<'_> {
             for x in rules_of(&d).into_iter().filter(|x| x.stop.is_none() && x.spec.strip_prefix(b"on:") == Some(name)) {
                 self.tn = id.clone();
                 self.tf = self.td.join(format!("{}.tsv", s(&id)));
+                if self.every_unconfirmed(&x) {
+                    no += 1;
+                    if !json {
+                        self.say(bb!("  任務 #", id, " 定期 #", n(x.r), "：管理格尚未確認交接，未開新行動"));
+                    }
+                    continue;
+                }
                 let _ = self.every_end(&x, self.sh.now());
                 let tx = if note.is_empty() { x.text.clone() } else { self.task_text(&bb!(x.text, "：", note), TASK_MAX, true).map(|t| t.0).unwrap_or_else(|_| x.text.clone()) };
                 if let Some(j) = self.every_open(x.r, &tx, &x.owner, x.fresh) {
@@ -454,6 +477,7 @@ impl Run<'_> {
                         self.say(bb!("  任務 #", id, " 定期 #", n(x.r), "：開了行動 #", n(j), " 給 ", x.owner));
                     }
                 } else if x.fresh {
+                    retry = true;
                     no += 1;
                     if !json {
                         self.say(bb!("  任務 #", id, " 定期 #", n(x.r), "：這輪沒開（", x.owner, "；原因在卡上），過一下再送一次"));
@@ -461,7 +485,7 @@ impl Run<'_> {
                 }
             }
         }
-        (c, no)
+        (c, no, retry)
     }
 }
 

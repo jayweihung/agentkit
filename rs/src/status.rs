@@ -440,7 +440,7 @@ impl St {
         }
         let mut roles: std::collections::HashMap<B, B> = Default::default();
         for ((a, t), k, since, eta, x) in lines {
-            let t = if t.is_empty() && a != b"server-root" { roles.entry(a).or_insert_with_key(|a| self.sh.agent_tab(a).unwrap_or_default()).clone() } else { t };
+            let t = if t.is_empty() && !crate::card::unbound_management(&a, &t) { roles.entry(a).or_insert_with_key(|a| self.sh.agent_tab(a).unwrap_or_default()).clone() } else { t };
             let x = if k == "you" { asked.iter().find(|q| q.id == x).map(ask).unwrap_or_default() } else { x };
             if !t.is_empty() && !x.is_empty() {
                 add(full(&t), k, since, eta, x);

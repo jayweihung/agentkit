@@ -1327,6 +1327,44 @@ pub fn run(t: &mut Ctx) {
         && timer.has("未送達 server-root") && card.contains("server-root 管理格尚未確認交接") && !card.contains("叫醒 server-root")
         && !log.contains(" root/t82 ") && !log.contains(" far/t81 "),
         &[&new, &old, &give, &event, &after, &timer, &card, &log]);
+    // #178: an old role alone is not a dispatch address, even in patrol and recurring work.
+    t.w(&roles, "far/t81 server-root ops\n");
+    t.w(&cp, format!("{base}\n1796000000\tact\tdev\tt3\t原單\t|server-root\n\
+        1796000000\tact\tdev\tt3\t等通知\t|server-root\n\
+        1796000000\twait\tdev\tt3\ton:waiting1362\t2|\n\
+        1796000000\tevery\tdev\tt3\t要 root：舊規則\ton:repeat1362|server-root\n\
+        1796000000\tevery\tdev\tt3\t要 root：定時舊規則\t1h|server-root\n\
+        1796000000\tact\tdev\tt3\t一般單\t|t41\n\
+        1796000000\tact\tdev\tt3\t等一般通知\t|t41\n\
+        1796000000\twait\tdev\tt3\ton:normal1362\t4|\n"));
+    let recurring = kt(t, "t3", &["task", "act", "1", "要 root：新規則", "--every", "on:repeat1362", "--agent", "server-root"]);
+    let pinned = t.read(&cp);
+    t.w(&roles, "root/t82 server-root ops\n");
+    sends(t);
+    let patrol = t.kit(&["office", "patrol", "--nudge"]);
+    let repeat = t.kit(&["event", "on", "repeat1362", "done"]);
+    let log = sends(t);
+    let card = t.read(&cp);
+    t.check("#1362: patrol reminders and recurring actions retain the dispatch address, unbound role stays on hold",
+        recurring.rc == 0 && pinned.contains("on:repeat1362|far/t81") && patrol.rc == 0 && repeat.rc == 0
+        && to(&log, "t41", "on:normal1362") && to(&log, "t41", "行動 3")
+        && !log.contains(" root/t82 ") && !log.contains(" far/t81 ") && !card.contains("|root/t82") && !card.contains("\teveryrun\t"),
+        &[&recurring, &patrol, &repeat, &log, &card]);
+    let legacy = format!("{base}\n1796000000\tact\tdev\tt3\t原單\t|server-root\n\
+        1796000000\ttake\tserver-root\troot/t82\t\t\n");
+    let took = kit_rs::card::Card::from_bytes(b"1", legacy.as_bytes());
+    let off = kit_rs::card::Card::from_bytes(b"1", format!("{legacy}1796000001\toff\tserver-root\troot/t82\t\t\n").as_bytes());
+    t.check("#1362: a role-only action does not keep an inactive or former participant on the card",
+        !took.at_it(1796200000).iter().any(|(tab, _)| tab == b"root/t82") && off.let_go(b"root/t82"), &[&legacy]);
+    t.w(&cp, format!("{legacy}1796000000\tact\tdev\tt3\t指定單\t|root/t82\n\
+        1796000000\tact\tdev\tt82\t本機單\t|t82\n"));
+    t.env("KIT_AGENT", "server-root");
+    let refused = kt(t, "root/t82", &["task", "act", "1", "1", "done", "--proof", "核對 #1362 原單"]);
+    let other = kt(t, "root/t82", &["task", "act", "1", "3", "drop", "--why", "本機同號格的派工不在這裡"]);
+    let own = kt(t, "root/t82", &["task", "act", "1", "2", "done", "--proof", "核對 #1362 指定單"]);
+    t.unenv("KIT_AGENT");
+    t.check("#1362: remote completion requires the actual recipient or writer, not the role alone",
+        refused.has("別台的格只能標") && refused.rc != 0 && other.has("別台的格只能標") && other.rc != 0 && own.rc == 0, &[&refused, &other, &own]);
     // Ordinary role moving from a closed Claude tab to a running Codex tab.
     t.w(&cf, format!("approvers={}\nchannel.ops.agents=t83\n", roles.display()));
     t.w(&c6.join("tabs").join(".was"), format!("{}t83\twriter\n", t.read(&c6.join("tabs").join(".was"))));
