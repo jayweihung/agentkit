@@ -178,6 +178,11 @@ howto-h6";
     kt(t, "t1", &["task", "set", "1", "claude", "#3", "--model", "sonnet"]);
     kt(t, "t1", &["task", "set", "1", "claude", "#3", "--model", "haiku"]);
     kt(t, "t1", &["task", "set", "1", "claude", "t1", "--account", "2"]);
+    // (#1262) what it is for, its limits and how it is checked go along too, as last set
+    kt(t, "t1", &["task", "set", "1", "goal", "使用者打開說明就看得懂怎麼上線"]);
+    kt(t, "t1", &["task", "set", "1", "goal", "使用者照說明自己上線一次"]);
+    kt(t, "t1", &["task", "set", "1", "bounds", "不改上線的程式"]);
+    kt(t, "t1", &["task", "set", "1", "verify", "換一個人照著做，十分鐘內上線"]);
     t.kit(&["pending", "answer", "w1", "通過"]);
     t.kit(&["pending", "answer", "w2", "通過"]);
     let mut b = Buf::default();
@@ -189,6 +194,8 @@ howto-h6";
     kt(t, "t1", &["pending", "add", "--how", "身分：t7；在哪：這台；跑了：kit task show", "--no-shot", "t", "--keep", "--id", "w3", "--task", "3", "驗收：第 3 張", "--choice", "通過", "--choice", "要改"]);
     t.kit(&["pending", "answer", "w3", "通過"]);
     let t4 = py(jp(&t.kit_out(&["task", "show", "4", "--json"])).at("title"));
+    let d3 = jp(&t.kit_out(&["task", "show", "3", "--json"]));
+    let three = ["goal", "bounds", "verify"].map(|k| py(d3.at(k)));
     let cl: Vec<String> = rd(&ac8.join("notes/tasks/3.tsv")).lines().filter(|l| l.contains("\tset\t")).map(|l| cut(l, &[4, 5, 6])).filter(|l| l.contains("claude")).collect();
     back(t, &x);
     let a8o = b.get();
@@ -198,6 +205,7 @@ howto-h6";
         &[&a8o],
     );
     t.check("#1034 驗收 通過: the Claude model and account set on an action moved, and on a member, are on the 後續 card (the action's new number), set by the same", cl == ["t1\tsonnet -\tclaude#2", "t1\thaiku -\tclaude#2", "t1\t- 2\tclaude:t1"], &[&cl.join("\n")]);
+    t.check("驗收 通過: the 後續 card has the first one's 目標, 邊界條件, 驗收方式, as last set (#1262)", three == ["使用者照說明自己上線一次", "不改上線的程式", "換一個人照著做，十分鐘內上線"], &[&three.join("\n")]);
     t.check("驗收 通過 on a 後續 card: its 後續 is 「#3 的後續：<the first title>」, not 「#3 的後續：#1 的後續：…」", t4 == "#3 的後續：有別的事", &[&t4]);
 
     // ---------- #1322: all that is left says it closes the card: no 後續 card; with a thing to do left too: moved as before ----------

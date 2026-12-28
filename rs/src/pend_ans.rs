@@ -713,6 +713,12 @@ fn accept(r: &mut Run, id: &[u8], pfrom: &[u8]) -> R<()> {
                 r.add(b"set", f[4], &to, Some((f[2], f[3])), b"")?;
             }
         }
+        // (#1262) what it is for, its limits and how it is checked come along: the new card had none, and no one it stopped to ask
+        for k in [&b"goal"[..], b"bounds", b"verify"] {
+            if let Some(f) = card_lines(&d).filter(|f| f[1] == b"set" && fld(f, 5) == k).last().filter(|f| !f[4].is_empty()) {
+                r.add(b"set", f[4], k, Some((f[2], f[3])), b"")?;
+            }
+        }
         r.notice(&bb!("從 #", o, " 搬過來：", by, " ", id, "，那張收了"), b"")?;
         // (#1061) one another product's cell has: its reason comes along (far_note's words on the old card); one with none stays
         // its own, and a cell of this channel gets an action to give it to theirs
