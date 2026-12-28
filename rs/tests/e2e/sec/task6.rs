@@ -575,16 +575,15 @@ pub fn run(t: &mut Ctx) {
         r[0] == no && r[1].starts_with("0 任務 #2 記下行動 #6：裝 setup 700") && r[2] == no,
         &[&r.join("\n")],
     );
-    // (#492 12/20) server-root's old tab ended (home/t2): its actions go on to the list's root tab as they are, 要 root or not;
-    // another's still refused
+    // (#1362) An ended tab with the same role is no longer exempt from #385 on reassignment (#492).
     let m0 = k3(t, &["task", "act", "2", "看 R2 的設定", "--agent", "t11"]);
     t.w(&rv.join("conf").join("tabs").join("t11").join("tab.tsv"), "agent\tserver-root\ntool\tclaude\npid\t999999999\n");
     let m1 = k3(t, &["task", "act", "2", "7", "--agent", "t5"]);
     let m2 = k3(t, &["task", "act", "2", "4", "--agent", "t5"]);
     std::fs::remove_file(rv.join("conf").join("tabs").join("t11").join("tab.tsv")).unwrap();
     t.check(
-        "a root cell takes, as they are, the actions of its role's tab that ended (the patrol moving them on); another's still not (#492)",
-        m0.starts_with("0 任務 #2 記下行動 #7：看 R2 的設定") && m1.starts_with("0 任務 #2 的行動 #7 改給 t5") && m2 == no,
+        "a root cell only takes work requiring root even from an ended tab of that role (#1362)",
+        m0.starts_with("0 任務 #2 記下行動 #7：看 R2 的設定") && m1 == no && m2 == no,
         &[&m0, &m1, &m2],
     );
     // (t10v on b88faa6b) a channel's reviewer's pass of a file's sha256: said it is not setup's; a commit's: nothing said

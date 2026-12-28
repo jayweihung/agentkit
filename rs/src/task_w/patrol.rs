@@ -2632,7 +2632,7 @@ fn cell_moved(r: &mut Run, only: &[u8]) -> i32 {
         let nt = sh.now_tab(&a);
         // Both SessionStart and the regular patrol reach here. Keep the raw
         // assignments and channel seats until a managed handoff is confirmed.
-        if sh.management_move(&a, &nt) {
+        if sh.management_redirect(&a).is_some() {
             return None;
         }
         if !only.is_empty() {

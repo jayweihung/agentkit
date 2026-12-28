@@ -532,15 +532,27 @@ impl Sh {
             v
         })
     }
-    /// (#386) now_tab TAB : the tab to send to for TAB: its agent's now when TAB ended (moves), else TAB
-    pub fn now_tab(&self, t: &[u8]) -> B {
+    /// (#1362) A registered management address is a routing constraint, not
+    /// proof that the new cell received the work. Keep its proposed move for
+    /// diagnostics, never as an owner, meeting seat or delivery address.
+    fn tab_move(&self, t: &[u8]) -> Option<(&[u8], bool)> {
+        if t.is_empty() || self.moves().is_empty() {
+            return None;
+        }
         let a = self.addr_here(t);
-        self.moves().iter().find(|x| x.0 == a).map_or_else(|| t.to_vec(), |x| x.1.clone())
+        let (_, dst) = self.moves().iter().find(|(src, _)| *src == a)?;
+        let managed = a != self.addr_here(dst) && (self.root_cell(&a) || self.root_cell(dst));
+        Some((dst, managed))
     }
-    /// A registered route protects delivery, but does not prove that a managed
-    /// replacement received the work. Never infer that transfer from a tab name.
-    pub(crate) fn management_move(&self, from: &[u8], to: &[u8]) -> bool {
-        from != to && self.addr_here(from) != self.addr_here(to) && (self.root_cell(from) || self.root_cell(to))
+    pub(crate) fn management_redirect(&self, t: &[u8]) -> Option<&[u8]> {
+        self.tab_move(t).and_then(|(dst, managed)| managed.then_some(dst))
+    }
+    /// (#386) Only follow ordinary moves. A pending management handoff stays visible at its original address.
+    pub fn now_tab(&self, t: &[u8]) -> B {
+        match self.tab_move(t) {
+            Some((dst, false)) => dst.to_vec(),
+            _ => t.to_vec(),
+        }
     }
     /// (#386) tab_gone TAB : TAB here ended and no tab took over: hc would still queue what is sent to it, for no one
     pub fn tab_gone(&self, t: &[u8]) -> bool {
@@ -774,6 +786,9 @@ impl Sh {
     /// hc send --now ADDRESS TEXT (#305: typed now, even while it works): (ok, stdout, stderr); an hc without tiers, a plain hc
     /// send; he is typing there (hc_now): queued under KEY
     pub fn send_now(&self, to: &[u8], m: &[u8], key: &[u8]) -> (bool, B, B) {
+        if self.management_redirect(to).is_some() {
+            return (false, B::new(), "管理格尚未確認交接".into());
+        }
         if self.hc_has("send", "--now") {
             let Some(r) = self.hc_now(&[b"send", b"--now", to, m], false) else { return self.hc(&[b"send", b"--queue", b"--key", key, to, m]) };
             if r.0 || index_of(&r.2, b"unexpected argument").is_none() {
@@ -804,7 +819,7 @@ impl Sh {
     pub fn tell_tier(&self, tier: &str, to: &[u8], text: &[u8], key: Option<&[u8]>, ttl: Option<&str>) -> bool {
         let to = &self.now_tab(to)[..];
         // (#648) the patrol's nudges to a tab at its usage limit are lost there (its 「限流」 card says it); its back-notice (stall:) goes
-        if self.tab_gone(to) || self.at_agents_view(to) || (self.at_limit(to) && key.is_some_and(|k| k.ends_with(b":patrol"))) {
+        if self.management_redirect(to).is_some() || self.tab_gone(to) || self.at_agents_view(to) || (self.at_limit(to) && key.is_some_and(|k| k.ends_with(b":patrol"))) {
             return false;
         }
         let raw = text == b"/reload-plugins";

@@ -2562,8 +2562,7 @@ impl<'a> Run<'a> {
         Ok(())
     }
     fn reach_or_die(&self, x: &[u8], ask: bool) -> R<()> {
-        let target = self.sh.now_tab(x);
-        if self.sh.management_move(x, &target) {
+        if let Some(target) = self.sh.management_redirect(x) {
             return die("usage", bb!("指定的 ", x, " 會轉到 ", target, "，管理格尚未確認交接，未寫入。"));
         }
         match self.task_reach(x) {
@@ -3054,6 +3053,17 @@ impl<'a> Run<'a> {
         (self.wok, self.wlater, self.wheld) = (false, false, B::new());
         if self.wtab.is_empty() && !ag.is_empty() {
             self.wtab = self.atab(ag).unwrap_or_default();
+        }
+        // Events remain recorded on the original action. No delivery, digest
+        // or "woken" notice until the management handoff is explicit.
+        let blocked = [ag, t, self.wtab.as_slice()].into_iter().find(|x| self.sh.management_redirect(x).is_some());
+        if let Some(from) = blocked {
+            let why = bb!(from, " 管理格尚未確認交接，未送出（", key, "）");
+            self.warn(why.clone());
+            if !nt.is_empty() {
+                self.notice(&why, ag)?;
+            }
+            return Ok(());
         }
         if !nt.is_empty() {
             self.notice(nt, ag)?;
@@ -5223,10 +5233,10 @@ impl<'a> Run<'a> {
             self.reach_or_die(&to, false)?;
             self.shell_or_die(&to)?;
             let tx = self.act_text(k);
-            // (#492 12/20) the same agent's new tab (its tab ended, the patrol moving its actions on) takes them as they are:
-            // home/t2, server-root's, ended; its 8 actions to home/t1r refused every patrol for not saying 要 root
+            // (#492) An ordinary successor keeps its actions. A different management
+            // address always goes through the original assignment checks (#1362).
             let had = self.task_open().into_iter().find(|x| x.0 == k).map(|x| x.1).unwrap_or_default();
-            let moved_on = !had.is_empty() && self.sh.addr_here(&self.sh.now_tab(&had)) == self.sh.addr_here(&to);
+            let moved_on = !had.is_empty() && self.sh.addr_here(&had) == self.sh.addr_here(&to);
             if !moved_on {
                 self.blind_or_die(&to, &tx)?;
                 self.root_or_die(&to, &tx)?;

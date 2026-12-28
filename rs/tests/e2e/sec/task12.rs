@@ -1098,7 +1098,7 @@ pub fn run(t: &mut Ctx) {
     fake(t, &fh, &format!("#!/bin/sh\ncase \"$*\" in *--help) echo \"--ttl\"; exit 0;; \"machine ls --json\") echo '{{\"machines\": [{{\"name\": \"far\", \"state\": \"connected\"}}]}}'; exit 0;; \"exec --on far \"*\" kit \"*) [ ! -f \"{}.win\" ] || {{ echo '{{\"error\":{{\"code\":\"denied\"}}}}' >&2; exit 1; }};; esac\ncase \"$*\" in \"exec --on far \"*\" kit\"*\" tab list --json\") cat \"{}\"; exit 0;; \"exec --on far \"*\" kit\"*\" status --json\") cat \"{}.st\" 2>/dev/null; exit 0;; \"file read --on far /srv/roles\") cat \"{}\"; exit 0;; esac\ncase \"$1 $2\" in \"get t20\"|\"get t21\") echo '{{\"finished_ms\":179}}'; exit 0;; \"get far/root-x\") echo '{{\"error\":\"not_found\"}}'; exit 1;; esac\ncase \"$1\" in get) echo '{{\"finished_ms\":null}}'; exit 0;; ls) exit 0;; esac\nprintf '%s\\n' \"$*\" >> \"{}/log\"\necho '{{\"queued\":true}}'\n", fl.display(), fl.display(), fl.display(), c6.join("roles").display(), fh.display()));
     let list = |t: &Ctx, id: &str| {
         t.w(&fl, format!("{{\"tabs\": [{{\"tab\": \"{id}\", \"agent\": \"designer\", \"live\": true}}, {{\"tab\": \"t2\", \"agent\": null, \"live\": false}}]}}\n"));
-        if let Ok(h) = std::fs::OpenOptions::new().append(true).open(c6.join("tabs/.far")) {
+        if let Ok(h) = std::fs::OpenOptions::new().append(true).open(c6.join("tabs").join(".far")) {
             let _ = h.set_modified(std::time::UNIX_EPOCH); // (read again)
         }
         t.kit(&["office", "patrol"])
@@ -1203,7 +1203,7 @@ pub fn run(t: &mut Ctx) {
     );
     let o7 = kt(t, "t30", &["task", "say", "1", "給遠端舊格", "--to", "far/t1h"]);
     let s7 = sends(t);
-    let far = t.read(&c6.join("tabs/.far"));
+    let far = t.read(&c6.join("tabs").join(".far"));
     t.check(
         "#385: an action given to an agent's name whose tab is on another machine goes there; that tab gone and the agent in another one: what is sent to the old address goes to the new one",
         to(&s6, "far/t1h", "照角色派的") && to(&s7, "far/t9", "給遠端舊格") && !s7.contains(" far/t1h ") && !far.contains("far/t2"),
@@ -1240,7 +1240,7 @@ pub fn run(t: &mut Ctx) {
     let q3 = list(t, "t9");
     let k0 = t.read(&c6.join("notes/tasks/1.tsv"));
     t.w(&fl, "{\"tabs\": [{\"tab\": \"t2\", \"agent\": null, \"live\": false}]}\n");
-    if let Ok(h) = std::fs::OpenOptions::new().append(true).open(c6.join("tabs/.far")) {
+    if let Ok(h) = std::fs::OpenOptions::new().append(true).open(c6.join("tabs").join(".far")) {
         let _ = h.set_modified(std::time::UNIX_EPOCH);
     }
     let q4 = t.kit(&["office", "patrol"]);
@@ -1256,13 +1256,13 @@ pub fn run(t: &mut Ctx) {
     // #1362: the tool Kit tracked exited. A manually started replacement in the
     // same terminal does not make the listed management address a live successor.
     let saved_card = t.read(&cp);
-    let saved_far = t.read(&c6.join("tabs/.far"));
+    let saved_far = t.read(&c6.join("tabs").join(".far"));
     let roles = c6.join("roles");
     for (dest, only) in [("t82", true), ("root/t82", false)] {
         t.w(&cf, format!("approvers={}\nchannel.ops.agents=far/t81\n", roles.display()));
         t.w(&roles, format!("{dest} server-root ops\n"));
-        t.w(&c6.join("tabs/.far"), "far/t81\tserver-root\tstop\n");
-        t.w(&cp, format!("{saved_card}1796000000\tact\tdev\tt3\t要 root：核對原單\t0|far/t81\n"));
+        t.w(&c6.join("tabs").join(".far"), "far/t81\tserver-root\tstop\n");
+        t.w(&cp, format!("{saved_card}1796000000\tact\tdev\tt3\t要 root：核對原單\t|far/t81\n"));
         let p = if only { kt(t, "t3", &["office", "patrol", "--moved", dest]) } else { t.kit(&["office", "patrol"]) };
         let card = t.read(&cp);
         let office = t.read(&cf);
@@ -1275,18 +1275,46 @@ pub fn run(t: &mut Ctx) {
         t.check("#1362: reject an assignment that resolves back to a different management address before writing it",
             give.rc != 0 && give.has("管理格") && !t.read(&cp).contains("2|far/t81\n"), &[&give]);
     }
+    // #168: a registry change cannot transfer ownership or a pending wake.
+    let base = saved_card.lines().take_while(|l| l.split('\t').nth(1) != Some("act")).collect::<Vec<_>>().join("\n");
+    t.w(&cp, format!("{base}\n1796000000\tact\tdev\tt3\t前置查核\t|t3\n\
+        1796000000\tact\tdev\tt3\t核對清單\t1|far/t81\n\
+        1796000000\twait\tdev\tt3\ton:ready1362\t2|\n\
+        1796000000\tact\tdev\tt3\t查核現況\t|t3\n\
+        1796000000\tgive\tdev\tt3\t查核現況\t3|far/t81\n\
+        1796000000\twait\tdev\tt3\ton:ready1362\t3|\n\
+        1796000000\tact\tdev\tt3\t定時查核\t|far/t81\n\
+        1796000000\twait\tdev\tt3\ttime:1796000001\t4|1796000001\n"));
+    let show = kt(t, "t3", &["task", "show", "1", "--json"]);
+    t.check("#1362: original assignees, dependency and event remain visible",
+        show.json("acts.1.agent") == "far/t81" && show.json("acts.2.agent") == "far/t81"
+        && show.json("acts.1.after.0") == "1" && show.json("acts.1.wait.key") == "ready1362", &[&show]);
+    sends(t);
+    let event = t.kit(&["event", "on", "ready1362", "done"]);
+    let done = kt(t, "t3", &["task", "act", "1", "1", "done", "--proof", "前置三項逐一核對完畢 #1362"]);
+    let timed = t.kit(&["office", "patrol"]);
+    let log = sends(t);
+    let observed = met6(&cp, "1");
+    t.check("#1362: record event and timer, no delivery to either endpoint on wait, after or time",
+        event.rc == 0 && done.rc == 0 && timed.rc == 0 && observed.contains(&"1 2|done".to_string())
+        && observed.contains(&"1 3|done".to_string()) && observed.contains(&"1 4|time".to_string())
+        && !log.contains(" root/t82 ") && !log.contains(" far/t81 ") && !t.read(&cp).contains("叫醒 root/t82"),
+        &[&event, &done, &timed, &log, &t.read(&cp)]);
+    let direct = kt(t, "t3", &["task", "act", "1", "2", "--agent", "root/t82"]);
+    t.check("#1362: naming the new address explicitly must pass the usual root check",
+        direct.rc != 0 && direct.has("只接要 root") && !t.read(&cp).contains("2|root/t82"), &[&direct]);
     // Ordinary role moving from a closed Claude tab to a running Codex tab.
     t.w(&cf, format!("approvers={}\nchannel.ops.agents=t83\n", roles.display()));
-    t.w(&c6.join("tabs/.was"), format!("{}t83\twriter\n", t.read(&c6.join("tabs/.was"))));
-    t.w(&c6.join("tabs/t84/tab.tsv"), "agent\twriter\ntool\tcodex\npid\t0\n");
-    t.w(&cp, format!("{saved_card}1796000000\tact\tdev\tt3\t接續原進度\t0|t83\n"));
+    t.w(&c6.join("tabs").join(".was"), format!("{}t83\twriter\n", t.read(&c6.join("tabs").join(".was"))));
+    t.w(&c6.join("tabs").join("t84").join("tab.tsv"), format!("agent\twriter\ntool\tcodex\npid\t{}\n", std::process::id()));
+    t.w(&cp, format!("{saved_card}1796000000\tact\tdev\tt3\t接續原進度\t|t83\n"));
     let moved = kt(t, "t3", &["office", "patrol", "--moved", "t84"]);
     let card = t.read(&cp);
     t.check("#1362: ordinary role still receives its original action in the new Codex tab",
         moved.rc == 0 && card.lines().any(|l| l.contains("\tgive\t") && l.ends_with("|t84")) && t.read(&cf).contains("channel.ops.agents=t84\n"),
         &[&moved, &card]);
     t.w(&cp, saved_card);
-    t.w(&c6.join("tabs/.far"), saved_far);
+    t.w(&c6.join("tabs").join(".far"), saved_far);
     sends(t);
     // a role on the approvers' list: the list's tab, not one that calls itself so
     t.w(&c6.join("office.conf"), format!("approvers={}\n", c6.join("roles").display()));

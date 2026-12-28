@@ -36,7 +36,7 @@ pub(crate) fn add(sh: &Sh, to: &[u8], text: &[u8], key: &[u8]) -> bool {
     let to = sh.addr_here(&sh.now_tab(to));
     let Some(d) = dir(sh, &to) else { return false };
     let now = sh.now();
-    if now - num(&std::fs::read(d.join(AT)).unwrap_or_default()) > READS || sh.root_cell(&to) || sh.tab_gone(&to) {
+    if now - num(&std::fs::read(d.join(AT)).unwrap_or_default()) > READS || sh.root_cell(&to) || sh.management_redirect(&to).is_some() || sh.tab_gone(&to) {
         return false;
     }
     let mut h = std::collections::hash_map::DefaultHasher::new();
