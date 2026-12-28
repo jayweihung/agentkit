@@ -131,12 +131,7 @@ fn cache_file(path: &Path, lock: bool) -> io::Result<fs::File> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt;
-        // O_NOFOLLOW | O_NONBLOCK, as in rootd::read_own
-        opts.custom_flags(if cfg!(target_os = "macos") {
-            0x0100 | 4
-        } else {
-            0o400000 | 0o4000
-        });
+        opts.custom_flags(crate::os::NOFOLLOW_NONBLOCK);
     }
     #[cfg(windows)]
     {

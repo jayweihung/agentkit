@@ -197,14 +197,6 @@ mod sys {
         pub fn getuid() -> u32;
         pub fn kill(pid: i32, sig: i32) -> i32;
     }
-    #[cfg(target_os = "macos")]
-    pub const NOFOLLOW: i32 = 0x0100;
-    #[cfg(target_os = "macos")]
-    pub const NONBLOCK: i32 = 0x0004;
-    #[cfg(not(target_os = "macos"))]
-    pub const NOFOLLOW: i32 = 0o400000;
-    #[cfg(not(target_os = "macos"))]
-    pub const NONBLOCK: i32 = 0o4000;
 }
 
 /// kit rootd read F (run as jay by rootd): F's bytes on stdout when it is his own regular file, not a link, 1 MiB at most
@@ -213,7 +205,7 @@ mod sys {
 fn read_own(f: &[u8]) -> i32 {
     use std::io::{Read, Seek, SeekFrom, Write};
     use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
-    let Ok(mut h) = std::fs::OpenOptions::new().read(true).custom_flags(sys::NOFOLLOW | sys::NONBLOCK).open(p(f)) else { return 1 };
+    let Ok(mut h) = std::fs::OpenOptions::new().read(true).custom_flags(crate::os::NOFOLLOW_NONBLOCK).open(p(f)) else { return 1 };
     let Ok(m) = h.metadata() else { return 1 };
     if !m.is_file() || m.uid() != unsafe { sys::getuid() } {
         return 1;

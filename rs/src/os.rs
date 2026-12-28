@@ -7,6 +7,16 @@ pub use std::os::unix::{
     process::{parent_id, ExitStatusExt},
 };
 
+// O_NOFOLLOW | O_NONBLOCK. Linux ARM uses a different ABI than x86.
+#[cfg(target_os = "macos")]
+pub(crate) const NOFOLLOW_NONBLOCK: i32 = 0x0100 | 4;
+#[cfg(all(unix, not(target_os = "macos")))]
+pub(crate) const NOFOLLOW_NONBLOCK: i32 = if cfg!(any(target_arch = "arm", target_arch = "aarch64")) {
+    0x8000 | 0x800
+} else {
+    0x20000 | 0x800
+};
+
 /// chmod MODE PATH (Windows: no modes, nothing done)
 #[cfg(unix)]
 pub fn chmod(f: &std::path::Path, mode: u32) -> bool {
