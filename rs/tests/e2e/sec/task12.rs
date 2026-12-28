@@ -1253,6 +1253,41 @@ pub fn run(t: &mut Ctx) {
         &[&q3, &q4, &o8, &s8, &k1],
     );
     let _ = std::fs::remove_dir_all(c6.join("tabs").join("t62"));
+    // #1362: the tool Kit tracked exited. A manually started replacement in the
+    // same terminal does not make the listed management address a live successor.
+    let saved_card = t.read(&cp);
+    let saved_far = t.read(&c6.join("tabs/.far"));
+    let roles = c6.join("roles");
+    for (dest, only) in [("t82", true), ("root/t82", false)] {
+        t.w(&cf, format!("approvers={}\nchannel.ops.agents=far/t81\n", roles.display()));
+        t.w(&roles, format!("{dest} server-root ops\n"));
+        t.w(&c6.join("tabs/.far"), "far/t81\tserver-root\tstop\n");
+        t.w(&cp, format!("{saved_card}1796000000\tact\tdev\tt3\t要 root：核對原單\t0|far/t81\n"));
+        let p = if only { kt(t, "t3", &["office", "patrol", "--moved", dest]) } else { t.kit(&["office", "patrol"]) };
+        let card = t.read(&cp);
+        let office = t.read(&cf);
+        t.check(
+            "#1362: no automatic management handoff on tab start or patrol from the registry alone",
+            p.rc == 0 && !card.contains("far/t81 不在了，同一個 agent") && !card.contains(&format!("|{dest}\n")) && office.contains("channel.ops.agents=far/t81\n"),
+            &[&p, &card, &office],
+        );
+        let give = kt(t, "t3", &["task", "act", "1", "2", "--agent", "far/t81"]);
+        t.check("#1362: reject an assignment that resolves back to a different management address before writing it",
+            give.rc != 0 && give.has("管理格") && !t.read(&cp).contains("2|far/t81\n"), &[&give]);
+    }
+    // Ordinary role moving from a closed Claude tab to a running Codex tab.
+    t.w(&cf, format!("approvers={}\nchannel.ops.agents=t83\n", roles.display()));
+    t.w(&c6.join("tabs/.was"), format!("{}t83\twriter\n", t.read(&c6.join("tabs/.was"))));
+    t.w(&c6.join("tabs/t84/tab.tsv"), "agent\twriter\ntool\tcodex\npid\t0\n");
+    t.w(&cp, format!("{saved_card}1796000000\tact\tdev\tt3\t接續原進度\t0|t83\n"));
+    let moved = kt(t, "t3", &["office", "patrol", "--moved", "t84"]);
+    let card = t.read(&cp);
+    t.check("#1362: ordinary role still receives its original action in the new Codex tab",
+        moved.rc == 0 && card.lines().any(|l| l.contains("\tgive\t") && l.ends_with("|t84")) && t.read(&cf).contains("channel.ops.agents=t84\n"),
+        &[&moved, &card]);
+    t.w(&cp, saved_card);
+    t.w(&c6.join("tabs/.far"), saved_far);
+    sends(t);
     // a role on the approvers' list: the list's tab, not one that calls itself so
     t.w(&c6.join("office.conf"), format!("approvers={}\n", c6.join("roles").display()));
     t.w(&c6.join("roles"), "# who\nfar/t5 auditor setup\n");

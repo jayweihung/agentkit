@@ -2562,6 +2562,10 @@ impl<'a> Run<'a> {
         Ok(())
     }
     fn reach_or_die(&self, x: &[u8], ask: bool) -> R<()> {
+        let target = self.sh.now_tab(x);
+        if self.sh.management_move(x, &target) {
+            return die("usage", bb!("指定的 ", x, " 會轉到 ", target, "，管理格尚未確認交接，未寫入。"));
+        }
         match self.task_reach(x) {
             Ok(()) => Ok(()),
             Err(h) if ask => die("usage", bb!("叫不到 ask:", x, "：這台的 hc 沒有這一格", h, "（別台的格子寫 ask:機器/格子）")),

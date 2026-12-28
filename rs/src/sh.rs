@@ -537,6 +537,11 @@ impl Sh {
         let a = self.addr_here(t);
         self.moves().iter().find(|x| x.0 == a).map_or_else(|| t.to_vec(), |x| x.1.clone())
     }
+    /// A registered route protects delivery, but does not prove that a managed
+    /// replacement received the work. Never infer that transfer from a tab name.
+    pub(crate) fn management_move(&self, from: &[u8], to: &[u8]) -> bool {
+        from != to && self.addr_here(from) != self.addr_here(to) && (self.root_cell(from) || self.root_cell(to))
+    }
     /// (#386) tab_gone TAB : TAB here ended and no tab took over: hc would still queue what is sent to it, for no one
     pub fn tab_gone(&self, t: &[u8]) -> bool {
         let a = self.addr_here(t);
