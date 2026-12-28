@@ -595,6 +595,12 @@ impl St {
         // too: home's and the Mac's tokens are sent there); not where kit-rs is compared with bash's bytes
         if self.want("claude") && env("KIT_RS_AS_BASH").is_empty() {
             o.extend_from_slice(&crate::claude_token::status_json(&self.sh));
+            // status before init must not create a configuration or probe the CLI.
+            if self.sh.conf.join("machine.yaml").is_file() && crate::provider_usage::codex().is_some()
+                && crate::rest::codex_home().is_dir() {
+                o.extend_from_slice(b",\n  \"codex_account\": ");
+                o.extend_from_slice(&crate::provider_usage::status_json(&self.sh));
+            }
         }
         if self.want("sources") {
             let (src, err) = self.yget(b"sources");

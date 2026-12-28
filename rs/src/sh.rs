@@ -1141,6 +1141,15 @@ pub fn far_tab(s: &[u8]) -> bool {
 
 /// command -v NAME
 pub fn in_path(n: &str) -> Option<PathBuf> {
+    #[cfg(windows)]
+    if n == "codex" {
+        // Existing Herdr processes can predate the npm user PATH entry.
+        return in_path_app(n, false).or_else(|| {
+            let base = PathBuf::from(std::env::var_os("APPDATA")?);
+            let exe = base.join("npm").join("codex.cmd");
+            (base.is_absolute() && exe.is_file()).then_some(exe)
+        });
+    }
     use crate::os::PermissionsExt;
     let path = std::env::var_os("PATH")?;
     let names = if cfg!(windows) { pathext_names(n, std::env::var("PATHEXT").ok().as_deref()) } else { vec![n.to_string()] };

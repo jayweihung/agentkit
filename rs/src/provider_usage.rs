@@ -1,0 +1,482 @@
+//! Read the current ChatGPT account, usage through Codex. Never read credentials.
+use crate::json::Doc;
+use crate::sh::{Sh, B};
+use std::fs;
+use std::io::{self, BufRead, BufReader, Read, Write};
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
+
+pub(crate) fn codex() -> Option<PathBuf> {
+    crate::sh::in_path("codex")
+}
+
+// Use a single stdio server, with one deadline covering startup and all RPCs.
+// No threads, turns or prompts are created in Codex. Closing stdin also tells
+// a server under npm's .cmd shim to exit even if we can only kill its parent.
+fn probe(exe: &Path, conf: &Path) -> Option<Usage> {
+    let mut child = Command::new(exe)
+        .arg("app-server")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .ok()?;
+    let result = (|| {
+        let mut input = child.stdin.take()?;
+        let stdout = child.stdout.take()?;
+        let (tx, rx) = std::sync::mpsc::sync_channel(4);
+        std::thread::spawn(move || {
+            let reader = BufReader::new(stdout.take(8 << 20));
+            for line in reader.split(b'\n').map_while(Result::ok) {
+                if tx.send(line).is_err() {
+                    break;
+                }
+            }
+        });
+        let deadline = Instant::now() + Duration::from_secs(6);
+        let mut call = |id: u8, msg: &str| {
+            writeln!(input, "{msg}").ok()?;
+            loop {
+                let line = rx
+                    .recv_timeout(deadline.checked_duration_since(Instant::now())?)
+                    .ok()?;
+                let reply = Doc::parse(&line).ok()?;
+                if reply
+                    .get(b"id", b".")
+                    .is_some_and(|v| v.trim_ascii() == [b'0' + id])
+                {
+                    return reply.get(b"error", b".").is_none().then_some(reply);
+                }
+            }
+        };
+        call(
+            1,
+            r#"{"id":1,"method":"initialize","params":{"clientInfo":{"name":"kit","version":"1"},"capabilities":{"experimentalApi":true}}}"#,
+        )?;
+        let info = call(
+            2,
+            r#"{"method":"initialized"}
+{"id":2,"method":"account/read","params":{"refreshToken":false}}"#,
+        )?;
+        if !logged_in(&info) {
+            return None;
+        }
+        // Workspace routing is experimental and nullable even when signed in.
+        let Some((account, user)) = identity(&info) else {
+            return Some(Usage { quota: None });
+        };
+
+        // Cache only sanitized numbers for display. Switching in either direction
+        // requires fresh confirmation from the same server as account/read.
+        let quota = latest(conf, &account, &user, false, || {
+            call(3, r#"{"id":3,"method":"account/rateLimits/read"}"#)
+        });
+        Some(Usage { quota })
+    })();
+    let _ = child.kill();
+    let _ = child.wait();
+    result
+}
+
+fn logged_in(info: &Doc) -> bool {
+    info.get(b"result.account.type", b".")
+        .is_some_and(|v| v.trim_ascii() == br#""chatgpt""#)
+}
+
+fn identity(info: &Doc) -> Option<(B, B)> {
+    let id = |path| {
+        let v = info.get(path, b".")?;
+        let name = v.trim_ascii().strip_prefix(b"\"")?.strip_suffix(b"\"")?;
+        (!name.trim_ascii().is_empty()).then(|| name.to_vec())
+    };
+    Some((
+        id(b"result.workspaceRouting.chatgptAccountId")?,
+        id(b"result.userId")?,
+    ))
+}
+
+fn plain(m: &fs::Metadata) -> bool {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        m.file_attributes() & 0x400 == 0 // neither a junction nor another reparse point
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        !m.is_symlink() && (m.is_dir() || m.nlink() == 1)
+    }
+}
+
+// Refuse links at open time, including a dangling lock pointing outside ctx.
+fn cache_file(path: &Path, lock: bool) -> io::Result<fs::File> {
+    let mut opts = fs::OpenOptions::new();
+    opts.read(!lock).write(lock).create(lock);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        // O_NOFOLLOW | O_NONBLOCK, as in rootd::read_own
+        opts.custom_flags(if cfg!(target_os = "macos") {
+            0x0100 | 4
+        } else {
+            0o400000 | 0o4000
+        });
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        opts.custom_flags(0x00200000); // FILE_FLAG_OPEN_REPARSE_POINT
+    }
+    let file = opts.open(path)?;
+    let meta = file.metadata()?;
+    if !meta.is_file() || !plain(&meta) {
+        return Err(io::ErrorKind::InvalidData.into());
+    }
+    Ok(file)
+}
+
+// All tabs using this Codex home share short-lived results, never raw output.
+// Another process refreshing the value? Defer the switch to the next patrol.
+fn cached(conf: &Path, name: &str, seconds: u64, get: impl FnOnce() -> B) -> Option<B> {
+    use std::hash::{DefaultHasher, Hash, Hasher};
+    let mut h = DefaultHasher::new();
+    crate::rest::codex_home().hash(&mut h);
+    let parent = conf.symlink_metadata().ok()?;
+    if !parent.is_dir() || !plain(&parent) {
+        return None;
+    }
+    let dir = conf.join("ctx");
+    match fs::create_dir(&dir) {
+        Ok(()) => {}
+        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
+        Err(_) => return None,
+    }
+    let meta = dir.symlink_metadata().ok()?;
+    if !meta.is_dir() || !plain(&meta) {
+        return None;
+    }
+    let name = format!("codex-{name}-{:x}", h.finish());
+    let cache = dir.join(&name);
+    let lock = cache_file(&cache.with_extension("lock"), true).ok()?;
+    lock.try_lock().ok()?;
+    match cache_file(&cache, false) {
+        Ok(mut file) => {
+            let meta = file.metadata().ok()?;
+            if meta
+                .modified()
+                .ok()?
+                .elapsed()
+                .is_ok_and(|d| d.as_secs() < seconds)
+            {
+                if meta.len() > 1024 {
+                    return None;
+                }
+                let mut data = B::new();
+                file.read_to_end(&mut data).ok()?;
+                return Some(data);
+            }
+        }
+        Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+        Err(_) => return None,
+    }
+    let result = get();
+    let saved = crate::provider::write_record(&dir, &name, &result);
+    // A concurrent fork can briefly retain a duplicate of this open descriptor.
+    lock.unlock().ok()?;
+    saved.then_some(result)
+}
+
+struct Usage {
+    quota: Option<Quota>,
+}
+
+struct Quota {
+    windows: Vec<Window>,
+}
+
+struct Window {
+    pct: f64,
+    minutes: u32,
+    reset: i64,
+}
+
+// Never infer quota from rollout events: a single Codex home can contain
+// conversations for several accounts. A model's own limit is not account-wide.
+fn limits(doc: &Doc, account: &[u8]) -> Option<B> {
+    let get = |key: &str| doc.get(key.as_bytes(), b".");
+    if get("result.accountId")?
+        .trim_ascii()
+        .strip_prefix(b"\"")?
+        .strip_suffix(b"\"")?
+        != account
+        || get("result.rateLimits.limitId")?.trim_ascii() != br#""codex""#
+    {
+        return None;
+    }
+    let mut data = get("result.ordinaryUsageAllowed")?;
+    if !matches!(data.trim_ascii(), b"true" | b"false") {
+        return None;
+    }
+    for key in ["primary", "secondary"] {
+        let path = format!("result.rateLimits.{key}");
+        if get(&path)?.trim_ascii() == b"null" {
+            continue;
+        }
+        for field in ["usedPercent", "windowDurationMins", "resetsAt"] {
+            let value = get(&format!("{path}.{field}"))?;
+            if !value
+                .trim_ascii()
+                .iter()
+                .all(|b| b.is_ascii_digit() || *b == b'.')
+            {
+                return None;
+            }
+            data.extend_from_slice(&value);
+        }
+    }
+    Some(data)
+}
+
+pub(crate) fn fingerprint(account: &[u8], user: &[u8]) -> String {
+    crate::rootd::hex(&crate::sha::sha256(&crate::sh::cat(&[
+        b"codex\0", account, b"\0", user,
+    ])))
+}
+
+fn latest(
+    conf: &Path,
+    account: &[u8],
+    user: &[u8],
+    switching: bool,
+    read: impl FnOnce() -> Option<Doc>,
+) -> Option<Quota> {
+    // A workspace can have multiple users. Keep only the digest in cache names and handoffs.
+    let identity = fingerprint(account, user);
+    let name = format!("usage-{identity}");
+    let data = cached(conf, &name, if switching { 0 } else { 30 }, || {
+        read()
+            .and_then(|doc| limits(&doc, account))
+            .unwrap_or_default()
+    })?;
+    let mut fields = std::str::from_utf8(&data).ok()?.lines();
+    fields.next()?.parse::<bool>().ok()?;
+    let mut windows = Vec::new();
+    while let Some(p) = fields.next() {
+        let pct = p.parse().ok()?;
+        let minutes = fields.next()?.parse().ok()?;
+        let reset = fields.next()?.parse::<i64>().ok()?.checked_mul(1000)?;
+        if !(0.0..=100.0).contains(&pct) || minutes == 0 || reset <= 0 || windows.len() >= 2 {
+            return None;
+        }
+        windows.push(Window {
+            pct,
+            minutes,
+            reset,
+        });
+    }
+    (!windows.is_empty()).then_some(Quota { windows })
+}
+
+pub(crate) fn status_json(sh: &Sh) -> B {
+    let state = codex().and_then(|exe| probe(&exe, &sh.conf));
+    let logged_in = state.is_some();
+    let cells = std::fs::read_dir(sh.conf.join("tabs"))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|e| e.file_name().into_encoded_bytes())
+        .filter(|id| {
+            crate::agents::tab_bad(id).is_none()
+                && sh.tab_get(id, b"tool") == b"codex"
+                && crate::pending::alive(&sh.tab_get(id, b"pid"))
+        })
+        .count();
+    let mut windows = Vec::new();
+    if let Some(q) = state.and_then(|u| u.quota) {
+        let now = sh.now() * 1000;
+        for w in q.windows.into_iter().filter(|w| w.reset > now) {
+            windows.push(format!(
+                r#"{{"minutes":{},"pct":{},"resets_at":{}}}"#,
+                w.minutes,
+                w.pct.floor(),
+                w.reset
+            ));
+        }
+    }
+    format!(r#"{{"logged_in":{logged_in},"cells":{cells},"windows":[{}],"opus":"GPT-6.3 Astra high","sonnet":"GPT-6.2 Sol medium"}}"#, windows.join(",")).into_bytes()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cache_write_failure_does_not_authorize_switching() {
+        let dir = std::env::temp_dir().join(format!("kit-usage-conflict-{}", std::process::id()));
+        fs::create_dir(&dir).unwrap();
+        assert_eq!(cached(&dir, "quota", 0, || vec![1]), Some(vec![1]));
+        let file = fs::read_dir(dir.join("ctx"))
+            .unwrap()
+            .flatten()
+            .map(|e| e.path())
+            .find(|p| p.extension().is_none())
+            .unwrap();
+        let result = cached(&dir, "quota", 0, || {
+            fs::remove_file(&file).unwrap();
+            fs::create_dir(&file).unwrap();
+            vec![1]
+        });
+        assert_eq!(result, None);
+        assert!(file.is_dir());
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn cache_refuses_linked_directory_file_and_lock() {
+        use std::os::unix::fs::symlink;
+        let dir = std::env::temp_dir().join(format!("kit-usage-links-{}", std::process::id()));
+        let ctx = dir.join("ctx");
+        let outside = dir.join("outside");
+        fs::create_dir(&dir).unwrap();
+        fs::create_dir(&outside).unwrap();
+        let read = |ttl| cached(&dir, "quota", ttl, || vec![1]);
+        symlink(&outside, &ctx).unwrap();
+        assert_eq!(read(60), None);
+        assert_eq!(fs::read_dir(&outside).unwrap().count(), 0);
+        fs::remove_file(&ctx).unwrap();
+        assert_eq!(read(60), Some(vec![1]));
+        let file = fs::read_dir(&ctx)
+            .unwrap()
+            .flatten()
+            .map(|e| e.path())
+            .find(|p| p.extension().is_none())
+            .unwrap();
+        let target = outside.join("record");
+        fs::write(&target, [7]).unwrap();
+        fs::remove_file(&file).unwrap();
+        symlink(&target, &file).unwrap();
+        assert_eq!(read(60), None);
+        assert_eq!(read(0), None);
+        assert_eq!(fs::read(&target).unwrap(), [7]);
+        fs::remove_file(&file).unwrap();
+        let lock = file.with_extension("lock");
+        fs::remove_file(&lock).unwrap();
+        symlink(outside.join("missing"), &lock).unwrap();
+        assert_eq!(read(0), None);
+        assert!(!outside.join("missing").exists());
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    const INFO: &str = r#"{"id":2,"result":{"account":{"type":"chatgpt"},"workspaceRouting":{"chatgptAccountId":"workspace"},"userId":"user"}}"#;
+    const RATE: &str = r#"{"id":3,"result":{"accountId":"workspace","ordinaryUsageAllowed":true,"rateLimits":{"limitId":"codex","primary":{"usedPercent":99.9,"windowDurationMins":300,"resetsAt":200},"secondary":{"usedPercent":100,"windowDurationMins":10080,"resetsAt":100}}}}"#;
+
+    #[test]
+    fn only_the_chatgpt_login_counts() {
+        let login = |s: &str| logged_in(&Doc::parse(s.as_bytes()).unwrap());
+        assert!(login(INFO));
+        assert!(!login(&INFO.replace("chatgpt\"", "apiKey\"")));
+        assert!(!login(r#"{"result":{"account":null}}"#));
+        assert!(
+            identity(&Doc::parse(INFO.replace("workspace\"", "\"").as_bytes()).unwrap()).is_none()
+        );
+    }
+
+    #[test]
+    fn previous_login_cannot_supply_display_windows() {
+        let dir = std::env::temp_dir().join(format!("kit-usage-account-{}", std::process::id()));
+        fs::create_dir(&dir).unwrap();
+        // A different user previously exhausted this same Codex home.
+        cached(&dir, "quota", 0, || b"100 300 2000000000000\n".to_vec()).unwrap();
+        let (account, user) = identity(&Doc::parse(INFO.as_bytes()).unwrap()).unwrap();
+        let read = || Doc::parse(RATE.as_bytes()).ok();
+        let old = latest(&dir, &account, &user, false, read).unwrap();
+        assert_eq!(old.windows[1].pct, 100.0);
+        // A new workspace or a different user of this workspace never gets these windows.
+        assert!(latest(&dir, b"new", &user, false, read).is_none());
+        assert!(latest(&dir, &account, b"new", false, || None).is_none());
+        // Even if the display is cached, failure of the live read defers both switches.
+        assert!(latest(&dir, &account, &user, true, || None).is_none());
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn quota_needs_a_full_unexpired_account_window() {
+        let dir = std::env::temp_dir().join(format!("kit-usage-rate-{}", std::process::id()));
+        fs::create_dir(&dir).unwrap();
+        let (account, user) = identity(&Doc::parse(INFO.as_bytes()).unwrap()).unwrap();
+        let load = |s: &str| {
+            latest(&dir, &account, &user, true, || {
+                Doc::parse(s.as_bytes()).ok()
+            })
+        };
+        let room = load(&RATE.replace(":100,", ":10,")).unwrap();
+        assert_eq!(room.windows[1].pct, 10.0);
+        assert!(load(&RATE.replace("codex", "other")).is_none());
+        assert!(load(&RATE.replace(":100,", ":101,")).is_none());
+        assert!(load(&RATE.replace("resetsAt", "missing")).is_none());
+        assert!(load(&RATE.replace("workspace", "wrong")).is_none());
+        assert!(load("{}").is_none());
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    fn fake_codex(dir: &Path) -> PathBuf {
+        let exe = dir.join(if cfg!(windows) { "codex.cmd" } else { "codex" });
+        // Older servers can omit workspace routing without the capability.
+        fs::write(dir.join("basic"), "{\"id\":1,\"result\":{}}\n{\"id\":2,\"result\":{\"account\":{\"type\":\"chatgpt\"},\"userId\":\"user\"}}\n").unwrap();
+        #[cfg(windows)]
+        fs::write(
+            &exe,
+            concat!(
+                "@echo off\r\nif not \"%*\"==\"app-server\" exit /b 1\r\n",
+                "set /p kit_init=\r\nset kit_init | findstr /R \"experimentalApi.:true\" >nul\r\n",
+                "if errorlevel 1 (type \"%~dp0basic\") else (type \"%~dp0reply\")\r\nmore >nul\r\n"
+            ),
+        )
+        .unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::write(
+                &exe,
+                r#"#!/bin/sh
+[ "$*" = app-server ] || exit 1
+read -r init
+case "$init" in
+    *'"experimentalApi":true'*) file=reply ;;
+    *) file=basic ;;
+esac
+cat "$(dirname "$0")/$file"
+while read -r msg; do :; done
+"#,
+            )
+            .unwrap();
+            fs::set_permissions(&exe, fs::Permissions::from_mode(0o700)).unwrap();
+        }
+        exe
+    }
+
+    #[test]
+    fn login_without_workspace_is_visible_with_unknown_quota() {
+        let dir = crate::os::mktemp_d("login-only").unwrap();
+        let exe = fake_codex(&dir);
+        let rate = RATE
+            .replace("At\":100", "At\":4000000000")
+            .replace("At\":200", "At\":4000000000");
+        for info in [
+            r#"{"account":{"type":"chatgpt"},"userId":"user"}"#,
+            r#"{"account":{"type":"chatgpt"},"userId":"user","workspaceRouting":null}"#,
+            r#"{"account":{"type":"chatgpt"},"workspaceRouting":{"chatgptAccountId":"workspace"}}"#,
+        ] {
+            fs::write(
+                dir.join("reply"),
+                format!("{{\"id\":1,\"result\":{{}}}}\n{{\"id\":2,\"result\":{info}}}\n{rate}\n"),
+            )
+            .unwrap();
+            let login = probe(&exe, &dir).expect("still logged in");
+            assert!(login.quota.is_none());
+        }
+        fs::remove_dir_all(dir).unwrap();
+    }
+}

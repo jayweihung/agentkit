@@ -41,6 +41,8 @@ pub mod peer;
 pub mod pics;
 pub mod redact;
 pub mod rest;
+mod provider;
+mod provider_usage;
 pub mod export_self;
 pub mod run;
 pub mod self_up;

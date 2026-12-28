@@ -279,6 +279,10 @@ fn omp_parse(j: &[u8]) -> Option<B> {
     (!out.is_empty()).then(|| cat(&[b"{", &out, b"}\n"]))
 }
 
+pub(crate) fn codex_home() -> PathBuf {
+    std::env::var_os("CODEX_HOME").filter(|v| !v.is_empty()).map(PathBuf::from).unwrap_or_else(|| home().join(".codex"))
+}
+
 /// the newest rollout-*.jsonl under DIR, of the last 7 days
 fn newest_rollout(d: &Path, now: i64) -> Option<PathBuf> {
     use crate::os::MetadataExt;
