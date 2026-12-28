@@ -138,13 +138,19 @@ const PART: usize = 30_000;
 fn addr_ok(a: &str) -> bool {
     crate::sh::valid_name(a.as_bytes()) || crate::sh::far_tab(a.as_bytes())
 }
-/// (#1150) TO, a role's name: the tab it runs in, as the cards' machine calls it. A cell with no shell has nowhere to look an
-/// address up. An address: as it is; a name no tab has: empty. Who may be sent to is asked of both (send)
+/// A ([<machine>/]<tab>) ends in a tab's own id (t and a number: t3, t6q5), not a role's name
+fn by_id(a: &str) -> bool {
+    let t = a.rsplit('/').next().unwrap_or(a).as_bytes();
+    t.len() > 1 && t[0] == b't' && t[1].is_ascii_digit() && t.iter().all(u8::is_ascii_alphanumeric)
+}
+/// (#1150) TO, a role's name or <machine>/<role>: the tab it runs in, as the cards' machine calls it. A cell with no shell has
+/// nowhere to look an address up. An address: as it is; a name no tab has: empty (security on cc1040df: <machine>/<role> went
+/// to hc as it was, past the approvers' list, which names tabs). Who may be sent to is asked of both (send)
 fn by_role(sh: &crate::sh::Sh, me: &[B], to: String) -> String {
-    if to.contains('/') || !addr_ok(&to) || to.strip_prefix('t').is_some_and(|r| r.starts_with(|c: char| c.is_ascii_digit())) {
+    if !addr_ok(&to) || by_id(&to) {
         return to;
     }
-    let Some(t) = sh.agent_tab(to.as_bytes()).map(|t| String::from_utf8_lossy(&t).into_owned()) else { return String::new() };
+    let Some(t) = sh.agent_tab(to.as_bytes()).map(|t| String::from_utf8_lossy(&t).into_owned()).filter(|t| by_id(t)) else { return String::new() };
     match me.get(2) {
         Some(m) => at_cards(me, m, t),
         None => t,
@@ -727,6 +733,16 @@ mod t {
         let got = [back("roles", &far, "t9"), back("roles", &far, "t8"), back("gone", &far, "t8")];
         let _ = std::fs::remove_dir_all(&dir);
         assert_eq!(got, [None, Some("desk/t8".to_string()), None]);
+        // (security on cc1040df) a role's name from afar: the tab is this machine's, said so on the card; <machine>/<role>: the
+        // tab that machine's role runs in, none known: empty, never the name itself
+        let dir = std::env::temp_dir().join(format!("kit-name-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("tabs/t6")).unwrap();
+        std::fs::write(dir.join("office.conf"), "machine=box\ntasks=desk\n").unwrap();
+        std::fs::write(dir.join("tabs/t6/tab.tsv"), "agent\tlibrarian\n").unwrap();
+        std::fs::write(dir.join("tabs/.far"), "mac/t4\tscout\trun\n").unwrap();
+        let got = ["librarian", "box/librarian", "mac/scout", "mac/critic", "mac/t9", "mac/t9-x"].map(|n| super::by_role(&crate::sh::Sh::new(dir.clone()), &far, n.into()));
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(got, ["home/t6", "home/t6", "mac/t4", "", "mac/t9", ""]);
         assert!(!super::mine(&far, b"laptop/t25") && !super::mine(&near, b"laptop/t25") && !super::mine(&near, b"t2"));
     }
 }

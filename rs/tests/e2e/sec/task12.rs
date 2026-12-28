@@ -267,7 +267,7 @@ pub fn run(t: &mut Ctx) {
     t.w(&mc.join("tabs/t6/tab.tsv"), "agent\tlibrarian\n");
     t.w(&mc.join("tabs/t8/tab.tsv"), "agent\tcritic\n");
     t.w(&mc.join("roles"), "box/t8 reviewer herdr\nmac/t9 security herdr\nt8 reviewer herdr\n");
-    let by_name = t.kit_in(&[call(70, "send", "{\"task\": 2, \"to\": \"librarian\", \"text\": \"寫名字\"}"), call(71, "send", "{\"task\": 2, \"to\": \"nobody\", \"text\": \"沒這格\"}"), call(72, "send", "{\"task\": 2, \"to\": \"critic\", \"text\": \"換名字給審查\"}")].concat(), &["mcp-task"]).text().to_string();
+    let by_name = t.kit_in(&[call(70, "send", "{\"task\": 2, \"to\": \"librarian\", \"text\": \"寫名字\"}"), call(71, "send", "{\"task\": 2, \"to\": \"nobody\", \"text\": \"沒這格\"}"), call(72, "send", "{\"task\": 2, \"to\": \"critic\", \"text\": \"換名字給審查\"}"), call(73, "send", "{\"task\": 2, \"to\": \"mac/security\", \"text\": \"別台的名字甲\"}"), call(74, "send", "{\"task\": 2, \"to\": \"box/reviewer\", \"text\": \"別台的名字乙\"}"), call(75, "send", "{\"task\": 2, \"to\": \"mac/lawyer\", \"text\": \"別台的名字丙\"}")].concat(), &["mcp-task"]).text().to_string();
     for x in ["t6", "t8"] {
         std::fs::remove_dir_all(mc.join("tabs").join(x)).unwrap();
     }
@@ -642,8 +642,9 @@ pub fn run(t: &mut Ctx) {
 
     let ok = r(&by_name, 70).ends_with("\"isError\": false}}") && lg.lines().any(|l| l.starts_with("send t6 [#2] ") && l.ends_with("寫名字"))
         && r(&by_name, 71).contains("找不到 nobody 的格") && r(&by_name, 71).ends_with("\"isError\": true}}") && !lg.contains("沒這格")
-        && r(&by_name, 72).contains("不能傳給 root") && !lg.contains("換名字給審查");
-    t.check("kit mcp-task send: a role's name goes to its cell; a name no cell has is said, nothing sent; an approver's cell is refused by that name too (#1150)", ok, &[&by_name, &lg]);
+        && r(&by_name, 72).contains("不能傳給 root") && !lg.contains("換名字給審查")
+        && [73, 74, 75].iter().all(|&i| r(&by_name, i).ends_with("\"isError\": true}}")) && r(&by_name, 73).contains("找不到 mac/security 的格") && !lg.contains("別台的名字");
+    t.check("kit mcp-task send: a role's name goes to its cell; a name no cell has is said, nothing sent; an approver's cell is refused by that name too, and <machine>/<role> does not get past (#1150)", ok, &[&by_name, &lg]);
 
     // (#1146) kit updated while a cell's mcp-task runs: the tools and what they do are the new kit's from the next call on, said
     // once that they changed (8 cells were refused for hours after the fix was out)
