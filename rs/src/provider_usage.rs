@@ -15,6 +15,7 @@ pub(crate) fn codex() -> Option<PathBuf> {
 // No threads, turns or prompts are created in Codex. Closing stdin also tells
 // a server under npm's .cmd shim to exit even if we can only kill its parent.
 fn probe(exe: &Path, conf: &Path) -> Option<B> {
+    let stamp = generation()?;
     let mut child = Command::new(exe)
         .arg("app-server")
         .stdin(Stdio::piped())
@@ -70,7 +71,8 @@ fn probe(exe: &Path, conf: &Path) -> Option<B> {
         // Cache only sanitized numbers for display. Switching in either direction
         // requires fresh confirmation from the same server as account/read.
         let quota = latest(conf, &account, &user, false, || {
-            call(3, r#"{"id":3,"method":"account/rateLimits/read"}"#)
+            let doc = call(3, r#"{"id":3,"method":"account/rateLimits/read"}"#)?;
+            (generation()? == stamp).then_some(doc)
         });
         // Store only an opaque reference to the existing, independently expiring
         // numeric cache. Never extend its lifetime by copying the quota.
@@ -81,7 +83,7 @@ fn probe(exe: &Path, conf: &Path) -> Option<B> {
     })();
     let _ = child.kill();
     let _ = child.wait();
-    result
+    result.filter(|_| generation().as_ref() == Some(&stamp))
 }
 
 fn logged_in(info: &Doc) -> Option<bool> {
@@ -147,8 +149,7 @@ fn cache_file(path: &Path, lock: bool) -> io::Result<fs::File> {
     Ok(file)
 }
 
-// All tabs using this Codex home share short-lived results, never raw output.
-// Another process refreshing the value? Defer the switch to the next patrol.
+#[cfg(test)]
 fn cached(conf: &Path, name: &str, seconds: u64, get: impl FnOnce() -> B) -> Option<B> {
     record(conf, name, seconds, b"", || Some(get()))
 }
@@ -215,7 +216,21 @@ fn record(
             return Some(data);
         }
     }
-    let result = get()?;
+    let result = match get() {
+        Some(data) => data,
+        None if seconds == 0 => return None, // a switch always needs live evidence
+        None => {
+            // Keep the original timestamp, even across repeated failed probes.
+            // A long RPC may have crossed the expiry boundary.
+            if let Some((data, _)) = read_record(&cache, generation)
+                .ok()?
+                .filter(|(_, age)| *age < EXPIRE)
+            {
+                return Some(data);
+            }
+            B::new() // cold failure: throttle retries with an unknown result
+        }
+    };
     let saved = crate::provider::write_record(&dir, &name, &[generation, &result].concat());
     // A concurrent fork can briefly retain a duplicate of this open descriptor.
     lock.unlock().ok()?;
@@ -285,11 +300,22 @@ fn latest(
     // A workspace can have multiple users. Keep only the digest in cache names and handoffs.
     let identity = fingerprint(account, user);
     let name = format!("usage-{identity}");
-    let data = cached(conf, &name, if switching { 0 } else { REFRESH }, || {
-        read()
-            .and_then(|doc| limits(&doc, account))
-            .unwrap_or_default()
-    })?;
+    let stamp = generation()?;
+    let data = record(
+        conf,
+        &name,
+        if switching { 0 } else { REFRESH },
+        &stamp,
+        || {
+            let data = limits(&read()?, account)?;
+            // Two null windows leave just the boolean. Invalid numeric data
+            // is a failed refresh, not an authoritative empty result.
+            if !matches!(data.trim_ascii(), b"true" | b"false") {
+                quota(&data)?;
+            }
+            (generation()? == stamp).then_some(data)
+        },
+    )?;
     quota(&data)
 }
 
@@ -313,23 +339,81 @@ fn quota(data: &[u8]) -> Option<Quota> {
     (!windows.is_empty()).then_some(Quota { windows })
 }
 
-// Invalidate even a fresh display on login/logout. Stat only, never open the
-// credential file. A keychain-only login is refreshed by the short TTL.
+// Follow existing links and identify the target, even across a same-mtime
+// replacement. No credential contents. Keychain-only logins rely on the TTL.
 fn generation() -> Option<B> {
-    match crate::rest::codex_home()
-        .join("auth.json")
-        .symlink_metadata()
-    {
-        Ok(meta) => {
-            let stamp = meta
-                .modified()
-                .ok()?
-                .duration_since(std::time::UNIX_EPOCH)
-                .ok()?;
-            Some(format!("{}\n", stamp.as_nanos()).into_bytes())
+    let path = crate::rest::codex_home().join("auth.json");
+    let meta = match path.metadata() {
+        Ok(m) if m.is_file() => m,
+        Err(e)
+            if e.kind() == io::ErrorKind::NotFound
+                && path
+                    .symlink_metadata()
+                    .is_err_and(|e| e.kind() == io::ErrorKind::NotFound) =>
+        {
+            return Some(b"-\n".to_vec())
         }
-        Err(e) if e.kind() == io::ErrorKind::NotFound => Some(b"-\n".to_vec()),
-        Err(_) => None,
+        _ => return None,
+    };
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        Some(
+            format!(
+                "{}:{}:{}:{}:{}:{}:{}\n",
+                meta.dev(),
+                meta.ino(),
+                meta.ctime(),
+                meta.ctime_nsec(),
+                meta.mtime(),
+                meta.mtime_nsec(),
+                meta.len()
+            )
+            .into_bytes(),
+        )
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        use std::os::windows::io::{AsRawHandle, RawHandle};
+        #[link(name = "kernel32")]
+        extern "system" {
+            fn GetFileInformationByHandleEx(
+                file: RawHandle,
+                class: u32,
+                info: *mut std::ffi::c_void,
+                size: u32,
+            ) -> i32;
+        }
+        // FILE_READ_ATTRIBUTES only, without FILE_READ_DATA.
+        let f = fs::OpenOptions::new().access_mode(0x80).open(path).ok()?;
+        let mut id = [0u64; 3];
+        let mut basic = [0u64; 5];
+        // SAFETY: FileIdInfo (18) holds the volume and 128-bit file id.
+        // FileBasicInfo (0) has four 64-bit times and the attributes.
+        for (class, buf) in [(18, &mut id[..]), (0, &mut basic[..])] {
+            if unsafe {
+                GetFileInformationByHandleEx(
+                    f.as_raw_handle(),
+                    class,
+                    buf.as_mut_ptr().cast(),
+                    std::mem::size_of_val(buf) as u32,
+                )
+            } == 0
+            {
+                return None;
+            }
+        }
+        Some(
+            format!(
+                "{id:?}:{}:{}:{}:{}\n",
+                basic[0],
+                basic[2],
+                basic[3],
+                meta.len()
+            )
+            .into_bytes(),
+        )
     }
 }
 
@@ -349,20 +433,17 @@ pub(crate) fn scoped() -> bool {
     std::env::var_os("HC_SCOPE").is_some_and(|scope| !scope.is_empty())
 }
 
-fn account(conf: &Path, worker: bool, refresh: &mut bool) -> Option<B> {
+fn account(conf: &Path, worker: bool, refresh: &mut bool, stamp: &[u8]) -> Option<B> {
     if !crate::rest::codex_home().is_dir() {
         return None;
     }
-    let stamp = generation()?;
     if worker {
-        return record(conf, "login", REFRESH, &stamp, || {
-            let result = codex()
-                .and_then(|exe| probe(&exe, conf))
-                .unwrap_or_default();
+        return record(conf, "login", REFRESH, stamp, || {
+            let result = probe(&codex()?, conf)?;
             (generation()? == stamp).then_some(result)
         });
     }
-    let login = snapshot(conf, "login", &stamp);
+    let login = snapshot(conf, "login", stamp);
     if login.as_ref().is_none_or(|(_, age)| *age >= REFRESH) {
         // machine.exec ends its entire Job when status exits. The caller
         // must request a separate exec, which stays alive until the probe ends.
@@ -379,13 +460,20 @@ fn account(conf: &Path, worker: bool, refresh: &mut bool) -> Option<B> {
 
 pub(crate) fn status_json(sh: &Sh, worker: bool) -> B {
     let mut refresh = false;
-    let state = account(&sh.conf, worker, &mut refresh);
+    let stamp = generation();
+    let state = stamp
+        .as_deref()
+        .and_then(|s| account(&sh.conf, worker, &mut refresh, s))
+        .filter(|_| generation() == stamp);
     let (logged_in, usage) = match state.as_deref() {
         Some(b"false") => ("false", None),
         Some(b"true") => ("true", None),
         Some(id) if id.len() == 64 && id.iter().all(u8::is_ascii_hexdigit) => {
             let name = format!("usage-{}", crate::sh::s(id));
-            let data = snapshot(&sh.conf, &name, b"").map(|(data, _)| data);
+            let data = stamp
+                .as_deref()
+                .and_then(|s| snapshot(&sh.conf, &name, s))
+                .map(|(data, _)| data);
             ("true", data.as_deref().and_then(quota))
         }
         _ => ("null", None),
@@ -660,24 +748,110 @@ while read -r msg; do :; done
             if windows {
                 // At the phone's next 30s poll, return the last good account
                 // and let a second machine.exec do the refresh in its own Job.
-                for entry in fs::read_dir(dir.join("ctx")).unwrap().flatten() {
-                    let file = fs::OpenOptions::new()
-                        .write(true)
-                        .open(entry.path())
-                        .unwrap();
-                    file.set_modified(std::time::SystemTime::now() - Duration::from_secs(30))
-                        .unwrap();
-                }
+                let find = |prefix: &str| {
+                    fs::read_dir(dir.join("ctx"))
+                        .unwrap()
+                        .flatten()
+                        .find(|e| {
+                            e.path().extension().is_none()
+                                && e.file_name().to_string_lossy().starts_with(prefix)
+                        })
+                        .unwrap()
+                        .path()
+                };
+                let files = [find("codex-login-"), find("codex-usage-")];
+                let age = |secs| {
+                    for path in &files {
+                        fs::OpenOptions::new()
+                            .write(true)
+                            .open(path)
+                            .unwrap()
+                            .set_modified(std::time::SystemTime::now() - Duration::from_secs(secs))
+                            .unwrap();
+                    }
+                };
+                age(30);
                 let old = status_json(&sh, false);
                 assert!(crate::sh::s(&old).contains(r#""pct":99"#));
                 assert!(crate::sh::s(&old).contains(r#""refresh":true"#));
                 let reply = fs::read_to_string(dir.join("reply")).unwrap();
+                let current = || String::from_utf8(status_json(&sh, false)).unwrap();
+                let originals = || {
+                    files
+                        .each_ref()
+                        .map(|file| file.metadata().unwrap().modified().unwrap())
+                };
+                let stamps = originals();
+                fs::write(dir.join("reply"), "bad JSON\n").unwrap();
+                assert_eq!(refresh(), 0);
+                assert!(current().contains(r#""pct":99"#));
+                assert_eq!(
+                    originals(),
+                    stamps,
+                    "a failed probe cannot renew a snapshot"
+                );
+
+                let failed_rate = reply.replace(&valid, r#"{"id":3,"error":{"code":1}}"#);
+                fs::write(dir.join("reply"), &failed_rate).unwrap();
+                assert_eq!(refresh(), 0);
+                assert!(current().contains(r#""pct":99"#));
+                assert_eq!(originals()[1], stamps[1]);
+                age(66);
+                check("null", false);
+                fs::write(dir.join("reply"), &reply).unwrap();
+                assert_eq!(refresh(), 0);
+                check("true", true);
+                age(30);
+                let no_windows = r#"{"id":3,"result":{"accountId":"workspace","ordinaryUsageAllowed":true,"rateLimits":{"limitId":"codex","primary":null,"secondary":null}}}"#;
+                fs::write(dir.join("reply"), reply.replace(&valid, no_windows)).unwrap();
+                assert_eq!(refresh(), 0);
+                check("true", false);
+                age(30);
+                fs::write(
+                    dir.join("reply"),
+                    reply.replace(INFO, r#"{"id":2,"result":{"account":null}}"#),
+                )
+                .unwrap();
+                assert_eq!(refresh(), 0);
+                check("false", false);
+                age(30);
                 fs::write(dir.join("reply"), reply.replace("99.9", "37")).unwrap();
                 assert_eq!(refresh(), 0);
                 assert!(crate::sh::s(&status_json(&sh, false)).contains(r#""pct":37"#));
                 // A login change suppresses even a fresh, unexpired quota.
                 fs::File::create_new(dir.join("auth.json")).unwrap();
                 check("null", false);
+                // Replacing a file (including a link's target) while preserving
+                // mtime and size must invalidate both the login and the quota.
+                let path = dir.join("auth.json");
+                for linked in [false, true] {
+                    let target = if linked {
+                        #[cfg(windows)]
+                        break;
+                        #[cfg(unix)]
+                        {
+                            let target = dir.join("target");
+                            fs::rename(&path, &target).unwrap();
+                            std::os::unix::fs::symlink(&target, &path).unwrap();
+                            target
+                        }
+                    } else {
+                        path.clone()
+                    };
+                    fs::write(dir.join("reply"), &reply).unwrap();
+                    assert_eq!(refresh(), 0);
+                    check("true", true);
+                    let replacement = dir.join("replacement");
+                    fs::File::create_new(&replacement)
+                        .unwrap()
+                        .set_modified(target.metadata().unwrap().modified().unwrap())
+                        .unwrap();
+                    fs::rename(&replacement, &target).unwrap();
+                    check("null", false);
+                    fs::write(dir.join("reply"), &failed_rate).unwrap();
+                    assert_eq!(refresh(), 0);
+                    check("true", false);
+                }
             }
             for entry in fs::read_dir(dir.join("ctx")).unwrap().flatten() {
                 let file = fs::OpenOptions::new()
