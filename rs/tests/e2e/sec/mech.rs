@@ -181,12 +181,13 @@ pub fn run(t: &mut Ctx) {
         &[&gone[0], &gone[2], &secs_ago],
     );
     let secs = o1.text().match_indices("time:").any(|(i, _)| o1.text()[i + 5..].bytes().take(9).filter(u8::is_ascii_digit).count() == 9);
+    let md = format!("{}/{}", mo.trim_start_matches('0'), da.trim_start_matches('0'));
     t.check(
-        "task show and act: the time waited for as 12/31 15:30 (no Unix seconds)",
-        o1.lines().any(|l| l.starts_with("行動 #1：") && l.ends_with(&format!("等 time:{mo}/{da} 15:30）")))
-            && o1.lines().any(|l| l.starts_with("行動 #2：") && l.ends_with(&format!("等 time:{mo}/{da} 09:05）")))
+        "task show and act: the time waited for as M/D HH:MM (no Unix seconds)",
+        o1.lines().any(|l| l.starts_with("行動 #1：") && l.ends_with(&format!("等 time:{md} 15:30）")))
+            && o1.lines().any(|l| l.starts_with("行動 #2：") && l.ends_with(&format!("等 time:{md} 09:05）")))
             && !secs
-            && o2.text() == format!("任務 #2 記下行動 #6：再等（等 time:{mo}/{da} 08:00，到了就叫醒）"),
+            && o2.text() == format!("任務 #2 記下行動 #6：再等（等 time:{md} 08:00，到了就叫醒）"),
         &[&o1, &o2],
     );
     // (#492) a bare HH:MM 15 hours away (12/19: a GitHub log's UTC 20:19 read as Taipei's, an urgent card waiting 15 hours): said;
