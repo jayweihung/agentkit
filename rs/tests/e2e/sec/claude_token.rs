@@ -16,6 +16,7 @@ const CLAUDE: &str = r##"#!/bin/sh
 case "$1" in
     --version) echo "2.1.352 (Claude Code)"; exit 0;;
     auth) n=${CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR-}
+        [ ! -e "${0%/*}/noanswer" ] || kill -9 $$
         if [ ! -e "${0%/*}/nopipe" ] && [ -n "$n" ] && [ -n "$(cat "/dev/fd/$n")" ]; then echo '{ "loggedIn": true, "authMethod": "oauth_token" }'; exit 0; fi
         echo '{ "loggedIn": false }'; exit 1;;
     setup-token)
@@ -317,6 +318,31 @@ pub fn run(t: &mut Ctx) {
             "claude_token.pipe: a Claude that does not read one gets the variable as before; asked once a version",
             yes.ends_with("\t1\n") && e3 == TOK && f3 == "unset" && k3.ends_with("\t0\n") && e4 == TOK && old.rc == 0,
             &[&yes, &e3, &f3, &k3, &e4, &old],
+        );
+        let _ = std::fs::remove_file(&kept);
+        // no answer: the variable as before, asked again the next time, said on the card once
+        let card = t.kit(&["task", "new", "pipe card"]);
+        let says = |t: &Ctx| t.kit(&["task", "show", "1"]).text().matches("問不出這一版").count();
+        t.w(fb.join("noanswer"), "");
+        t.w(&cf, format!("{was}\nclaude_token.pipe=t1\nclaude_token.card=1\n"));
+        t.kit(&["open", "claude", "--tab", "t1"]);
+        let e5 = t.read(fb.join("env"));
+        for _ in 0..100 {
+            if says(t) > 0 {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        t.kit(&["open", "claude", "--tab", "t1"]);
+        std::thread::sleep(std::time::Duration::from_secs(1));
+        let (n, noted) = (says(t), t.read(conf.join("claude-token/env-login")));
+        let _ = std::fs::remove_file(fb.join("noanswer"));
+        t.kit(&["open", "claude", "--tab", "t1"]);
+        let e6 = t.read(fb.join("env"));
+        t.check(
+            "claude_token.pipe: no answer: the variable as before, noted, said on the card once; the next time asked again",
+            e5 == TOK && n == 1 && noted.ends_with("\tt1\n") && e6 == "unset" && !conf.join(format!("claude-token/ask-{}", std::process::id())).exists(),
+            &[&card, &e5, &n.to_string(), &noted, &e6],
         );
         let _ = std::fs::remove_file(&kept);
         // what a program in the cell can reach: said yes or no, never the login itself

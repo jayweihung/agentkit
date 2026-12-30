@@ -242,7 +242,7 @@ fn flow(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
         let _ = std::fs::remove_dir_all(&hm);
     }
     t.check("swap: the fence: the team's list, kit's keys, the logins and this machine's own shut; Codex's settings read only", fa.contains(".ssh\"=\"deny\"") && fa.contains("/secret\"=\"deny\"") && fa.contains("auth.json\"=\"deny\"") && fa.contains("Application Support/x/key\"=\"deny\"") && fa.contains("run/mcp.json\"=\"deny\"") && fa.contains("config.toml\"=\"read\""), &[&fa]);
-    let still = ["conf/office.conf", "ctx/required-deny.txt", "machine.yaml", "tabs/h1/agent.md", "team/kit.yaml", "team/agents", "team/rules", "team/skills", "team/mcp", "team/plugins", "team/security", "tabs/h1/mcp", "tabs/w1/mcp", "home/.zshenv", "home/.zlogout", "home/.claude.json", "home/.claude/settings.json", "home/.claude/CLAUDE.md", "home/.claude/hooks", "home/.claude/plugins", "home/.claude/skills", "home/.claude/agents", "home/.local/bin", "home/bin", "home/.local/share/claude", "home/.local/share/herdr-core", "home/.local/lib", "home/Applications", "home/.local/state/herdr-core", "home/.config/herdr-core", "home/.config/herdr-app", "cx/plugins", "codex-own-hooks", "agentkit/store", "/fb", "tabs/w1/fence-none", "work/.codex", "work/.mcp.json"];
+    let still = ["conf/office.conf", "ctx/required-deny.txt", "machine.yaml", "claude-token", "tabs/h1/agent.md", "team/kit.yaml", "team/agents", "team/rules", "team/skills", "team/mcp", "team/plugins", "team/security", "tabs/h1/mcp", "tabs/w1/mcp", "home/.zshenv", "home/.zlogout", "home/.claude.json", "home/.claude/settings.json", "home/.claude/CLAUDE.md", "home/.claude/hooks", "home/.claude/plugins", "home/.claude/skills", "home/.claude/agents", "home/.local/bin", "home/bin", "home/.local/share/claude", "home/.local/share/herdr-core", "home/.local/lib", "home/Applications", "home/.local/state/herdr-core", "home/.config/herdr-core", "home/.config/herdr-app", "cx/plugins", "codex-own-hooks", "agentkit/store", "/fb", "tabs/w1/fence-none", "work/.codex", "work/.mcp.json"];
     let miss: Vec<&str> = still.into_iter().filter(|x| !fa.contains(&format!("{}\"=\"read\"", x.strip_prefix("conf/").unwrap_or(x)))).collect();
     t.check("swap: read only too: the lists the next fence and a role's limits are made from, what a program outside starts with", miss.is_empty(), &[&miss.join(" "), &fa]);
 
@@ -250,11 +250,18 @@ fn flow(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     // (swap.sealed: not while a Claude here still has its login in its environment, the old way)
     t.w(conf.join("office.conf"), format!("{was}swap.roles=free\nswap.sealed=free\n"));
     t.env("KIT_TAB", "s1");
+    let few = t.kit(&["tab", "use", "w1", "codex"]);
+    t.w(conf.join("office.conf"), format!("{was}swap.roles=free\nswap.sealed=free\nclaude_token.pipe=*\n"));
     put(t, "h1", "oauth", "1");
     let no = t.kit(&["tab", "use", "w1", "codex"]);
     put(t, "h1", "oauth_pipe", "1");
+    // (one in no tab, as kit noted it: what a tab says does not hide it)
+    t.w(conf.join("claude-token/env-login"), format!("{}\t-\n", std::process::id()));
+    let one = t.kit(&["tab", "use", "w1", "codex"]);
+    t.w(conf.join("claude-token/env-login"), "");
     let o = t.kit(&["tab", "use", "w1", "codex"]);
     t.unenv("KIT_TAB");
+    t.check("swap: a role of swap.sealed: not unless every Claude here is to get a pipe, nor while one kit noted has it in its environment", few.rc != 0 && few.has("claude_token.pipe") && one.rc != 0 && one.has("環境變數"), &[&few, &one]);
     t.check("swap: from a cell: a role of swap.sealed not while a login can be read here, which tab said", no.rc != 0 && no.has("環境變數") && no.has("h1") && o.rc == 0, &[&no, &o]);
     t.w(conf.join("office.conf"), &was);
     let b = t.kit(&["tab", "use", "w1", "claude"]);
@@ -312,7 +319,7 @@ fn flow(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     let patrol = |t: &Ctx| t.kit_capped(240, &["office", "patrol"]);
     patrol(t);
     let none = ["w1", "s1", "h1"].iter().all(|x| key(t, x, "tool") == "claude");
-    t.w(conf.join("office.conf"), format!("{was}swap.roles=free,held\nswap.sealed=free\n"));
+    t.w(conf.join("office.conf"), format!("{was}swap.roles=free,held\nswap.sealed=free\nclaude_token.pipe=*\n"));
     put(t, "h1", "oauth_pipe", "");
     patrol(t);
     t.check("swap by itself: a role of swap.sealed not while a login can be read here", ["w1", "s1"].iter().all(|x| key(t, x, "tool") == "claude"), &[&t.read(conf.join("swap.log"))]);

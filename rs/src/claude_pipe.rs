@@ -72,11 +72,16 @@ fn pipe(c: &mut Command, t: &[u8]) -> bool {
     true
 }
 
-/// claude-token/pipe-ok: "<the program, its size and time>\t<1|0>", the last one asked
-fn kept(conf: &Path) -> PathBuf {
-    conf.join("claude-token/pipe-ok")
+/// a file of claude-token/, which a GPT cell cannot write (fence.rs): it would say who may read a login
+fn kept(conf: &Path, name: &str) -> PathBuf {
+    conf.join("claude-token").join(name)
 }
-/// PROG's version reads its login from a pipe: asked once a version. No answer: no, and asked again the next time
+fn keep(conf: &Path, name: &str, t: &str) {
+    let _ = std::fs::create_dir_all(conf.join("claude-token"));
+    let _ = std::fs::write(kept(conf, name), t);
+}
+/// PROG's version reads its login from a pipe: asked once a version, kept in pipe-ok ("<the program, its size and time>\t<1|0>").
+/// No answer: no, and asked again the next time
 #[cfg(unix)]
 fn knows(sh: &Sh, prog: &Path) -> bool {
     let find = || std::env::split_paths(&std::env::var_os("PATH")?).map(|d| d.join(prog)).find(|f| f.is_file());
@@ -84,24 +89,48 @@ fn knows(sh: &Sh, prog: &Path) -> bool {
     let Ok(m) = f.metadata() else { return false };
     let at = m.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs());
     let key = format!("{} {} {at}", f.display(), m.len());
-    let was = std::fs::read_to_string(kept(&sh.conf)).unwrap_or_default();
-    if let Some((_, r)) = was.trim_end().rsplit_once('\t').filter(|x| x.0 == key) {
+    let read = |n: &str| std::fs::read_to_string(kept(&sh.conf, n)).unwrap_or_default();
+    if let Some((_, r)) = read("pipe-ok").trim_end().rsplit_once('\t').filter(|x| x.0 == key) {
         return r == "1";
     }
-    let Some(yes) = ask(&f) else { return false };
-    let _ = std::fs::create_dir_all(sh.conf.join("claude-token"));
-    let _ = std::fs::write(kept(&sh.conf), format!("{key}\t{}\n", yes as u8));
-    if !yes {
-        tell(sh);
+    match ask(&sh.conf, &f) {
+        Some(yes) => {
+            keep(&sh.conf, "pipe-ok", &format!("{key}\t{}\n", yes as u8));
+            if !yes {
+                tell(sh, "這一版 Claude 不認得「登入走管子」");
+            }
+            yes
+        }
+        None => {
+            if read("pipe-unsaid").trim_end() != key {
+                keep(&sh.conf, "pipe-unsaid", &format!("{key}\n"));
+                tell(sh, "問不出這一版 Claude 認不認得「登入走管子」（沒有回答，下次開格再問）");
+            }
+            false
+        }
     }
-    yes
+}
+/// claude-token/env-login: "<pid>\t<tab, or ->" of each Claude kit opened with its login in its environment; the ended ones go
+#[cfg(unix)]
+pub(crate) fn note_env(sh: &Sh, id: Option<&[u8]>) {
+    let mut t: String = by_env(&sh.conf).into_iter().map(|(p, id)| format!("{p}\t{id}\n")).collect();
+    t.push_str(&format!("{}\t{}\n", std::process::id(), id.map_or("-".into(), s)));
+    keep(&sh.conf, "env-login", &t);
+}
+#[cfg(not(unix))]
+pub(crate) fn note_env(_: &Sh, _: Option<&[u8]>) {}
+/// its lines still running
+fn by_env(conf: &Path) -> Vec<(String, String)> {
+    let t = std::fs::read_to_string(kept(conf, "env-login")).unwrap_or_default();
+    t.lines().filter_map(|l| l.split_once('\t')).filter(|x| crate::pending::alive(x.0.as_bytes())).map(|x| (x.0.into(), x.1.into())).collect()
 }
 /// claude auth status with NONE in the pipe, in an empty home and no other variable: it says it is logged in by it
 #[cfg(unix)]
-fn ask(f: &Path) -> Option<bool> {
-    let d = std::env::temp_dir().join(format!("kit-pipe-{}", std::process::id()));
+fn ask(conf: &Path, f: &Path) -> Option<bool> {
+    // (this account's own folder, not /tmp: nobody else can have made it first)
+    let d = kept(conf, &format!("ask-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&d);
-    std::fs::create_dir(&d).ok()?;
+    std::fs::create_dir_all(&d).ok()?;
     let mut c = Command::new(f);
     c.args(["auth", "status"]).env_clear().env("HOME", &d).env("CLAUDE_CONFIG_DIR", &d).env("TMPDIR", &d).env("PATH", std::env::var_os("PATH").unwrap_or_default());
     c.current_dir(&d).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
@@ -115,7 +144,9 @@ fn ask(f: &Path) -> Option<bool> {
             }
             std::thread::sleep(Duration::from_millis(50));
         }
-        let o: String = s(&ch.wait_with_output().ok()?.stdout).split_whitespace().collect();
+        let o = ch.wait_with_output().ok()?;
+        o.status.code()?; // (killed: no answer)
+        let o: String = s(&o.stdout).split_whitespace().collect();
         Some(o.contains("\"loggedIn\":true") && o.contains("\"oauth_token\""))
     });
     let _ = std::fs::remove_dir_all(&d);
@@ -123,29 +154,36 @@ fn ask(f: &Path) -> Option<bool> {
 }
 /// said once a version, on office.conf's claude_token.card
 #[cfg(unix)]
-fn tell(sh: &Sh) {
+fn tell(sh: &Sh, what: &str) {
     let n = sh.office_get("claude_token.card");
     if !crate::sh::digits(&n) {
         return;
     }
     let mut c = crate::hooks::kit_self();
-    c.args(["task", "say", &s(&n), "kit：這一版 Claude 不認得「登入走管子」，這台新開的 Claude 格先退回放在環境變數；哪幾格是舊做法看 kit claude-token status。還有舊做法的格時，office.conf 的 swap.sealed 列的角色不自動換 GPT"]);
+    c.args(["task", "say", &s(&n), &format!("kit：{what}，這台新開的 Claude 格先退回放在環境變數；哪幾格是舊做法看 kit claude-token status。還有舊做法的格時，office.conf 的 swap.sealed 列的角色不自動換 GPT")]);
     let _ = c.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn();
 }
 
-/// the tabs here whose Claude, running now, has a login of kit's in its environment
+/// the tabs here whose Claude, running now, has a login of kit's in its environment: as noted when it was opened (a GPT cell
+/// cannot write that), and the ones an earlier kit opened, as their tab says. "-": one in no tab
 pub(crate) fn in_env(sh: &Sh) -> Vec<B> {
     let mut v: Vec<B> = std::fs::read_dir(sh.conf.join("tabs")).into_iter().flatten().flatten().map(|e| e.file_name().into_encoded_bytes()).filter(|i| crate::agents::tab_bad(i).is_none()).collect();
     v.retain(|id| {
         does(&sh.tab_get(id, b"tool"), Llm::account_by_kit) && !sh.tab_get(id, b"oauth").is_empty() && sh.tab_get(id, b"oauth_pipe") != b"1" && Some(sh.tab_get(id, b"pid")).is_some_and(|p| !p.is_empty() && crate::pending::alive(&p))
     });
+    v.extend(by_env(&sh.conf).into_iter().map(|x| x.1.into_bytes()));
     v.sort();
+    v.dedup();
     v
 }
 /// a role of office.conf's swap.sealed is not GPT's by itself while a login can still be read here
 pub(crate) fn sealed(sh: &Sh, role: &[u8]) -> Result<(), String> {
     if !words(sh, "swap.sealed").iter().any(|x| x == role) {
         return Ok(());
+    }
+    // (a Claude in no tab gets a pipe only so)
+    if !words(sh, "claude_token.pipe").iter().any(|x| x == b"*") {
+        return Err(format!("office.conf 的 claude_token.pipe 不是 *，還有 Claude 的登入會放在環境變數，{} 先不換 GPT", s(role)));
     }
     match in_env(sh) {
         v if v.is_empty() => Ok(()),

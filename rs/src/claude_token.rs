@@ -150,6 +150,10 @@ pub(crate) fn give(c: &mut std::process::Command, conf: &Path, tab: Option<(&Sh,
         };
         if !piped {
             c.env(ENV, p(t));
+            match tab {
+                Some((sh, id)) => crate::claude_pipe::note_env(sh, Some(id)),
+                None => crate::claude_pipe::note_env(&Sh::new(conf.to_path_buf()), None),
+            }
         }
         if let Some((sh, id)) = tab {
             sh.tab_set(id, b"oauth_pipe", if piped { b"1" } else { b"" });

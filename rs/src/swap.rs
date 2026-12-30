@@ -666,7 +666,8 @@ pub fn use_main(a: &[B]) -> i32 {
         return 1;
     }
     let _ = std::fs::write(lk.join("pid"), std::process::id().to_string());
-    let r = go(&sh, t, to, "站長要換");
+    let why = if cell { format!("{} 要換", std::env::var("KIT_TAB").unwrap_or_default()) } else { "站長要換".into() };
+    let r = go(&sh, t, to, &why);
     let _ = std::fs::remove_dir_all(&lk);
     match r {
         Ok(m) => {

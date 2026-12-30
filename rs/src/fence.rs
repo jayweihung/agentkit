@@ -241,7 +241,7 @@ pub(crate) fn here(sh: &Sh, dir: &Path) -> Result<Fence, String> {
         add(&mut f.still, pb(&k));
     }
     let srcs = crate::check::Ck::from_env().src_dirs_pub().map_err(|_| "讀不到 kit 的來源在哪（machine.yaml）")?;
-    let mut still: Vec<B> = ["office.conf", "machine.yaml", "allowed_signers", "ctx/required-deny.txt", "ctx/gpt-bin", "codex-own-hooks", "store"].iter().map(|x| pb(&conf.join(x))).collect();
+    let mut still: Vec<B> = ["office.conf", "machine.yaml", "allowed_signers", "ctx/required-deny.txt", "ctx/gpt-bin", "codex-own-hooks", "store", "claude-token"].iter().map(|x| pb(&conf.join(x))).collect();
     still.extend(srcs.iter().flat_map(|d| ["kit.yaml", "agents", "rules", "skills", "mcp", "plugins", "security"].map(|x| pb(&p(d).join(x)))));
     still.extend(found(&pb(&conf.join("tabs/*/agent.md"))));
     // (the servers a cell is next opened with; one with none yet could be given some)
