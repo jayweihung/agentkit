@@ -372,10 +372,16 @@ impl Fence {
         on.retain(|n| !off.contains(n));
         mcp(sh, &on)
     }
+    /// what goes in Codex's own rules file: not hc's words. That file is every Codex's of this account, and one the person opened
+    /// himself is in no sandbox and may use hc; for a cell in one, the terminal's core and the script by that name refuse them
+    fn ruled(&self) -> impl Iterator<Item = &Vec<B>> {
+        let hc = |w: &Vec<B>| OUTSIDE.iter().any(|o| o[0] == "hc" && o.iter().map(|x| x.as_bytes()).eq(w.iter().map(|x| &x[..])));
+        self.never.iter().filter(move |w| !hc(w))
+    }
     /// Codex's own rules file (no hook): those commands refused
     fn rules(&self) -> B {
         let mut o = b"# kit: the team's tools.deny (kit writes this file)\n".to_vec();
-        for w in &self.never {
+        for w in self.ruled() {
             let l: Vec<B> = w.iter().map(|w| quoted(w)).collect();
             o.extend_from_slice(&cat(&[b"prefix_rule(pattern=[", &l.join(&b", "[..]), b"], decision=\"forbidden\", justification=\"kit: the team's deny list\")\n"]));
         }
@@ -457,7 +463,7 @@ impl Fence {
             return Err("沙箱開不起來（測試檔沒寫成），不換".into());
         }
         let f = self.put_rules().map_err(io)?;
-        for w in &self.never {
+        for w in self.ruled() {
             let o = Command::new(codex).args(["execpolicy", "check", "--rules"]).arg(&f).arg("--").args(w.iter().map(|w| p(w))).stdin(Stdio::null()).output();
             if !o.is_ok_and(|o| o.status.success() && o.stdout.windows(11).any(|x| x == b"\"forbidden\"")) {
                 return Err(format!("Codex 沒擋下「{}」，不換", s(&w.join(&b' '))));
@@ -534,13 +540,15 @@ mod t {
     #[test]
     fn the_list() {
         let r = v(&["Edit(~/.config/kit-dev/**)", "Write(~/.config/kit-dev/**)", "Read(~/.ssh/**)", "Edit(~/.ssh/**)", "Bash(gh auth token:*)", "Bash(gh auth token)", "Bash(cat ~/.ssh/*)", "Read(//etc/x)"]);
-        let f = of(&r, b"/h", &v(&["/h/login"])).unwrap();
+        let mut f = of(&r, b"/h", &v(&["/h/login"])).unwrap();
         assert_eq!(f.shut, v(&["/h/login", "/h/.ssh", "/etc/x"]));
         assert_eq!(f.still, v(&["/h/.config/kit-dev"])); // (.ssh: shut already)
         assert_eq!(f.never, [v(&["gh", "auth", "token"])]);
         let a = s(&f.profile(&[], &[]).join(&b' '));
         assert!(a.contains(r#"{":root"="write","/h/.config/kit-dev"="read","/h/login"="deny","/h/.ssh"="deny","/etc/x"="deny"}"#), "{a}");
         assert!(s(&f.rules()).contains(r#"prefix_rule(pattern=["gh", "auth", "token"], decision="forbidden""#));
+        f.never.push(vec![b"hc".to_vec(), b"exec".to_vec()]);
+        assert!(!s(&f.rules()).contains("hc"), "every Codex of the account reads that file: hc is the core's to refuse");
     }
     #[cfg(unix)]
     #[test]
