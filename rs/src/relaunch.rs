@@ -1256,14 +1256,32 @@ fn rescue(sh: &Sh) {
     }
 }
 
+/// when this machine started (epoch seconds; KIT_RS_BOOT: the tests'), 0: not known (Windows, whose patrol does not come here)
+fn booted() -> i64 {
+    if let Some(n) = std::env::var("KIT_RS_BOOT").ok().and_then(|v| v.parse().ok()) {
+        return n;
+    }
+    let (o, k) = if cfg!(target_os = "linux") {
+        (std::fs::read_to_string("/proc/stat").unwrap_or_default(), "btime ")
+    } else if cfg!(target_os = "macos") {
+        let o = std::process::Command::new("/usr/sbin/sysctl").args(["-n", "kern.boottime"]).stdin(Stdio::null()).stderr(Stdio::null()).output();
+        (o.map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default(), "{ sec = ")
+    } else {
+        return 0;
+    };
+    o.lines().find_map(|l| l.strip_prefix(k)).and_then(|l| l.split(|c: char| !c.is_ascii_digit()).next()?.parse().ok()).unwrap_or(0)
+}
+
 /// (#492) a Claude that ended on its own (a crash, the OOM killer) and left its tab at the shell, nobody noticing: a tab kit
 /// open started, its program gone, hc showing its shell in front, its conversation written to within 6 hours and not left
 /// with /exit, no try of this patrol's on it (rescue's): its conversation typed back (kit tab resume), once per conversation.
+/// (#1430) a role's cell last opened before this machine started ended with the machine: typed back however long it had been
+/// quiet, once per start, also one that ran Codex since (its Claude conversation is still the one kept)
 /// Root's (server-root: sudo, its password) nothing typed: a question for jay, closed once its program is in front again
 fn fallen(sh: &Sh) {
     use std::io::{Read, Seek, SeekFrom};
     let Ok(rd) = std::fs::read_dir(sh.conf.join("tabs")) else { return };
-    let (now, ps) = (sh.now(), crate::sync_files::Paths::from_env());
+    let (now, ps, boot) = (sh.now(), crate::sync_files::Paths::from_env(), booted());
     let kit = |x: &[&[u8]]| {
         let mut c = crate::hooks::kit_self();
         c.args(x.iter().map(|v| p(v))).env("QUIET", "1").env_remove("HC_TERMINAL_ID").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
@@ -1271,10 +1289,17 @@ fn fallen(sh: &Sh) {
     };
     for e in rd.flatten() {
         let a = e.file_name().into_encoded_bytes();
-        if crate::agents::tab_bad(&a).is_some() || sh.tab_get(&a, b"tool") != b"claude" {
+        let tool = sh.tab_get(&a, b"tool");
+        if crate::agents::tab_bad(&a).is_some() || (tool != b"claude" && tool != b"codex") {
             continue;
         }
+        let before = |f: &std::path::Path| f.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).is_some_and(|d| (d.as_secs() as i64) < boot);
+        // (its pid may be another program's by now)
+        let cut = !sh.tab_get(&a, b"agent").is_empty() && before(&sh.tab_dir(&a).join("tab.tsv"));
         let root = sh.root_cell(&a) || sh.tab_get(&a, b"agent") == b"server-root";
+        if tool == b"codex" && (!cut || root) {
+            continue;
+        }
         let (sid, pid) = (sh.tab_get(&a, b"session"), sh.tab_get(&a, b"pid"));
         let full = cat(&[&sh.this_machine(), b"/", &a]);
         let id = cat(&[b"fallen-", &full.iter().map(|&c| if c.is_ascii_alphanumeric() || b"._-".contains(&c) { c } else { b'-' }).collect::<B>()]);
@@ -1287,7 +1312,7 @@ fn fallen(sh: &Sh) {
             continue;
         }
         let key = if root { &pid } else { &sid };
-        if key.is_empty() || pid.is_empty() || crate::pending::alive(&pid) || fresh(&lock(sh, &a)) || std::fs::read(&mk).is_ok_and(|x| x.trim_ascii() == key.as_slice()) {
+        if key.is_empty() || pid.is_empty() || (!cut && crate::pending::alive(&pid)) || fresh(&lock(sh, &a)) || (std::fs::read(&mk).is_ok_and(|x| x.trim_ascii() == key.as_slice()) && !(cut && before(&mk))) {
             continue;
         }
         // (a try of the patrol's within 6 hours that closed its program and may not have brought it back is rescue()'s; one
@@ -1306,7 +1331,8 @@ fn fallen(sh: &Sh) {
             let (mut tail, x) = (Vec::new(), b"<command-name>/exit</command-name>");
             let left = std::fs::File::open(&f).and_then(|mut h| { let n = h.metadata()?.len(); h.seek(SeekFrom::Start(n.saturating_sub(16384)))?; h.read_to_end(&mut tail) }).is_err()
                 || tail.windows(x.len()).any(|w| w == x);
-            if now - mt >= 6 * HOUR || left {
+            // (kit quit Claude itself, /exit, to put Codex in its place)
+            if (now - mt >= 6 * HOUR && !cut) || (left && tool == b"claude") {
                 continue;
             }
         }
@@ -1315,7 +1341,8 @@ fn fallen(sh: &Sh) {
             continue;
         }
         if !root {
-            kit(&[b"tab", b"resume", &a]);
+            let v: [&[u8]; 4] = [b"tab", b"resume", &a, b"--claude"];
+            kit(&v[..if tool == b"codex" { 4 } else { 3 }]);
             continue;
         }
         let t = cat(&["要你按：".as_bytes(), &full, " 的 root Claude 倒了：到那格打 sudo root-claude（會問密碼）".as_bytes()]);

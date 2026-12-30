@@ -867,7 +867,7 @@ rc 1
 -- out
 
 -- err
-kit: 用法：kit tab resume <分頁> [--json]
+kit: 用法：kit tab resume <分頁> [--claude] [--json]
 
 -- after
 
