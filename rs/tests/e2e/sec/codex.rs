@@ -442,7 +442,7 @@ def rows():
     def add(ev,g,i,j,src,path):
         h=g["hooks"][j]; e=ev[0].lower()+ev[1:]; k="%s:%s:%d:%d"%(path,re.sub("(?<!^)([A-Z])",r"_\1",ev).lower(),i,j)
         x="sha256:"+hashlib.sha256(json.dumps([ev,g]).encode()).hexdigest(); t=st.get(k,{}).get("trusted_hash")
-        o.append(dict(key=k,eventName=e,handlerType="command",command=h["command"],matcher=g.get("matcher"),timeoutSec=h["timeout"],statusMessage=None,sourcePath=path,source=src,pluginId=None,displayOrder=len(o),enabled=not os.path.exists(H+"/off"),isManaged=False,currentHash=x,trustStatus="untrusted" if t is None else "trusted" if t==x else "modified",**{"async":False}))
+        o.append(dict(key=k,eventName=e,handlerType="command",command=h["command"],matcher=g.get("matcher"),timeoutSec=h["timeout"],statusMessage=None,sourcePath=path,source=src,pluginId=None,displayOrder=len(o),enabled=not (os.path.exists(H+"/off") and (open(H+"/off").read() or ev) == ev),isManaged=False,currentHash=x,trustStatus="untrusted" if t is None else "trusted" if t==x else "modified",**{"async":False}))
     for ev,gs in rd(F,{}).get("hooks",{}).items():
         for i,g in enumerate(gs):
             for j in range(len(g["hooks"])): add(ev,g,i,j,"user",F)
@@ -520,6 +520,9 @@ for l in sys.stdin:
     let o = sync_there(t, &["sync"]);
     t.check("codex own hooks, one changed before it was ever trusted: two trusted, still asked", st(t) == 2 && asked(t), &[&o, &t.read(&hj), &t.read(t.home().join("cxstate.json"))]);
     no(t, "ct-dis", "turned off in Codex", 0, &|t, h| t.w(&h.join("off"), ""));
+    // one of the three turned off (the file names it): the other two trusted, that one said to be left as it is
+    let o = no(t, "ct-one", "one of them turned off in Codex", 2, &|t, h| t.w(&h.join("off"), "PreToolUse"));
+    t.check("codex own hooks, one turned off: said to be left alone, not that Codex did not take it", o.has("你停用的 PreToolUse 沒動") && !o.has("沒有全部收下"), &[&o]);
     no(t, "ct-bad", "an answer with an error", 0, &|t, h| t.w(&h.join("bad"), ""));
     let o = no(t, "ct-gw", "kit's folder others may write", 0, &|_, h| chmod(&h.join(".local/share/agentkit"), 0o777));
     t.check("codex own hooks, not trusted by kit: it says why", o.has("別的帳號也能寫"), &[&o]);

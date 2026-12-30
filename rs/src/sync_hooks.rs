@@ -228,7 +228,14 @@ fn run() -> R<()> {
             let all = r.len() == want.len() && r.iter().all(|x| x.trust == Trust::Yes);
             let did = did.into_inner();
             if !did.is_empty() {
-                let how = if all { "Codex 已信任（跟這一版 kit 寫的逐欄一樣）" } else { "寫了信任，Codex 沒有全部收下" };
+                // (one the person turned off is left as it is: not one Codex did not take)
+                let off: Vec<&str> = r.iter().filter(|x| !x.on && x.trust != Trust::Yes).map(|x| x.ev).collect();
+                let took = r.len() == want.len() && r.iter().all(|x| !x.on || x.trust == Trust::Yes);
+                let how = match took {
+                    true if off.is_empty() => "Codex 已信任（跟這一版 kit 寫的逐欄一樣）".to_string(),
+                    true => format!("Codex 已信任（跟這一版 kit 寫的逐欄一樣）；你停用的 {} 沒動", off.join("、")),
+                    false => "寫了信任，Codex 沒有全部收下".to_string(),
+                };
                 crate::sync_plugins::say(format!("  kit 自己的 hook {}：{how}", did.join("、")).as_bytes());
             } else if let (false, Err(Some(w))) = (all, may) {
                 warn(format!("kit 自己的 hook 這次不自動信任：{w}").as_bytes());
