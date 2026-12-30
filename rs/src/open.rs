@@ -2,6 +2,7 @@
 //! open_json (Herdr's Kit panel's agents.js waitingNow and said.js busyOf, for a screen without the panel: the phone). What each
 //! agent said: Claude Code's reply hook files, omp's session, Codex's rollouts; what still runs: ps, their own files.
 
+use crate::llm::Llm;
 use crate::sh::{self, json_s, lines, B};
 use std::path::{Path, PathBuf};
 
@@ -844,7 +845,7 @@ pub(crate) fn hc_terms(shh: &sh::Sh) -> Vec<[B; 9]> {
             if r[0].is_empty() || r[0].contains(&b'/') || r[1].is_empty() || r[2] != b"live" || views.contains(i) {
                 continue;
             }
-            let tool: &[u8] = match r[1].as_slice() { b"claude-code" | b"claude" => b"claude", b"codex" => b"codex", b"omp" | b"pi" => b"omp", _ => continue };
+            let Some(tool) = Llm::of_app(&r[1]) else { continue };
             let (_, g, _) = shh.hc(&[b"get", &r[0], b"--json"]);
             let (mut p, mut fp, mut fc, mut c, mut st, mut ms, mut rm, mut sm) = Default::default();
             let lv = sh::leaves(&g);
@@ -866,7 +867,7 @@ pub(crate) fn hc_terms(shh: &sh::Sh) -> Vec<[B; 9]> {
                 }
             }
             let m: B = (if rm.is_empty() { sm } else { rm }).into_iter().map(|x| if matches!(x, b'\t' | b'\r' | b'\n') { b' ' } else { x }).collect();
-            terms.push([r[0].clone(), tool.to_vec(), r[3].clone(), p, fp, if fc.is_empty() { c } else { fc }, st, ms, m]);
+            terms.push([r[0].clone(), tool.bytes().to_vec(), r[3].clone(), p, fp, if fc.is_empty() { c } else { fc }, st, ms, m]);
         }
     }
     terms
@@ -911,8 +912,8 @@ pub fn open_json(ver: &[u8]) -> B {
         let ms: i64 = if !ms.is_empty() && ms.iter().all(u8::is_ascii_digit) { sh::s(ms).parse().unwrap_or(0) } else { 0 };
         let (mut said, mut sat, mut run, mut job) = (B::new(), 0i64, 0i64, B::new());
         let fpid = if fp.is_empty() { pid } else { fp };
-        match tool.as_slice() {
-            b"claude" => {
+        match Llm::of(tool) {
+            Some(Llm::Claude) => {
                 let x = PathBuf::from(sh::s(&home)).join(".cache/nvim-jay/said").join(bp(a));
                 if x.is_file() {
                     let b = std::fs::read(&x).unwrap_or_default();
@@ -978,7 +979,7 @@ pub fn open_json(ver: &[u8]) -> B {
                     job = open_bg(fpid, false);
                 }
             }
-            b"omp" => {
+            Some(Llm::Omp) => {
                 if let Some(x) = omp_session(&omp, fpid, cwd, now_s).filter(|x| x.is_file()) {
                     let (r, j) = open_omp(&x, now);
                     run = r;
@@ -989,7 +990,7 @@ pub fn open_json(ver: &[u8]) -> B {
                     }
                 }
             }
-            _ => {
+            Some(Llm::Codex) | None => {
                 let (fs, r) = open_codex(&cx, fp, cwd, now_s);
                 run = r;
                 if !fs.is_empty() && (st == b"done" || st == b"idle") {

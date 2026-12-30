@@ -5,6 +5,7 @@
 use crate::card::B;
 use crate::check::{glob, is_file, yaml, Ck};
 use crate::list_os::{base, dirname, is_sep, same};
+use crate::llm::{canon, Llm};
 use crate::sh::join;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
@@ -542,13 +543,8 @@ pub(crate) fn work(ck: &mut Ck, now_ms: i64, here: &[B; 3]) -> Option<Out> {
     let pid = &here[1];
     let (mut lt, mut ls, mut nouse, mut used, mut a_log): (B, B, bool, HashMap<B, f64>, B) = Default::default();
     if !pid.is_empty() {
-        let mut t = if here[2].is_empty() { crate::hooks::guess_tool(pid) } else { here[2].clone() };
-        match t.as_slice() {
-            b"claude-code" => t = b"claude".to_vec(),
-            b"pi" => t = b"omp".to_vec(),
-            _ => {}
-        }
-        if matches!(t.as_slice(), b"claude" | b"codex" | b"omp") {
+        let t = canon(if here[2].is_empty() { crate::hooks::guess_tool(pid) } else { here[2].clone() });
+        if let Some(l) = Llm::of(&t) {
             ls = crate::list_os::proc_epoch(pid);
             let (p, q) = (cat(&[b"A", &t, b":skill:"]), cat(&[b"F", &t, b":skill:"]));
             let need = rows.iter().filter(|r| r[0] == b"ver" || r[0] == &fk[..]).any(|r| {
@@ -562,14 +558,14 @@ pub(crate) fn work(ck: &mut Ck, now_ms: i64, here: &[B; 3]) -> Option<Out> {
                 if ag.log.is_empty() {
                     nouse = true;
                 } else {
-                    used = used_first(&conf, &t, &ag.log);
+                    used = used_first(&conf, l, &ag.log);
                     a_log = ag.log;
                 }
             }
             lt = t;
         }
     }
-    let tl: [&[u8]; 3] = [b"claude", b"codex", b"omp"];
+    let tl = Llm::ALL.map(Llm::bytes);
     let mut items: Vec<(B, B, B, B, B)> = Vec::new(); // (kind:name, source, file, VO, VZ)
     for i in &all {
         let c = i.iter().position(|&c| c == b':').unwrap_or(0);
@@ -1065,7 +1061,7 @@ fn here_json(ck: &mut Ck, conf: &[u8], st: &crate::items::State, dir: &[u8], pid
     let mut fp: Vec<B> = Vec::new();
     let pl: B = items.iter().filter_map(|x| x.strip_prefix(b"plugin:")).flat_map(|x| cat(&[x, b"\n"])).collect();
     for pn in pl.split(|c| b" \t\n".contains(c)).filter(|x| !x.is_empty()) {
-        let t: Vec<B> = [&b"claude"[..], b"omp"].iter().filter(|t| !st.get(&cat(&[b"dir:", &froot, b":plugin.", t]), pn).is_empty()).map(|t| t.to_vec()).collect();
+        let t: Vec<B> = Llm::ALL.into_iter().filter(|l| l.plugins_by_folder()).map(Llm::bytes).filter(|t| !st.get(&cat(&[b"dir:", &froot, b":plugin.", t]), pn).is_empty()).map(|t| t.to_vec()).collect();
         fp.push(cat(&[b"{\"name\": ", &bj(pn), b", \"tools\": ", &jarr(&t), b", \"note\": ", &bj("Codex 只能整個帳號裝".as_bytes()), b"}"]));
     }
     o.extend_from_slice(&cat(&[
@@ -1177,7 +1173,7 @@ fn fmt_num(v: f64) -> B {
 /// used_first TOOL LOG : each skill and the first time that conversation read it (seconds since 1970). Each file (a Claude's
 /// sub-agents' too) read on from where the last kit list --pid stopped ($KIT_CONF/cache/used: what was found and how far it
 /// read); only whole lines
-fn used_first(conf: &[u8], tool: &[u8], log: &[u8]) -> HashMap<B, f64> {
+fn used_first(conf: &[u8], tool: Llm, log: &[u8]) -> HashMap<B, f64> {
     let mut all: HashMap<B, f64> = HashMap::new();
     if !is_file(log) {
         return all;
@@ -1187,7 +1183,7 @@ fn used_first(conf: &[u8], tool: &[u8], log: &[u8]) -> HashMap<B, f64> {
         return all;
     }
     let mut fs: Vec<B> = vec![log.to_vec()];
-    if tool == b"claude" {
+    if tool.logs_subagents() {
         // ls -tr LOG LOG's/subagents/*.jsonl: the oldest first (the same time: by name, backwards)
         let sd = cat(&[log.strip_suffix(b".jsonl").unwrap_or(log)]);
         fs.extend(glob(&sd, "subagents", ".jsonl", ""));

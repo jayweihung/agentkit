@@ -4,6 +4,7 @@
 
 use crate::check::{yaml, Ck};
 use crate::files::{agent, mcp_server, str_end, unesc};
+use crate::llm::{does, Llm};
 use crate::sh::{self, index_of, json_s, put, B};
 use std::io::{Read, Seek, SeekFrom};
 
@@ -158,7 +159,7 @@ pub fn main(a: &[B]) -> i32 {
     if !pid.is_empty() {
         let ag = agent(&pid, tool, dir);
         note = ag.note;
-        if ag.tool != b"claude" {
+        if !does(&ag.tool, Llm::logs_tools) {
             if note.is_empty() {
                 note = "只有 Claude 的對話紀錄列得出工具".as_bytes().to_vec();
             }

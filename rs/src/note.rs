@@ -3,6 +3,7 @@
 
 use crate::card::{Card, Ctx, Here};
 use crate::hooks::{chomp, env, guess_tool, kit_pid};
+use crate::llm::{does, Llm};
 use crate::sh::*;
 use crate::Kit;
 use std::path::{Path, PathBuf};
@@ -125,7 +126,7 @@ fn note_find(nd: &Path, pid: &[u8]) -> Option<([B; 6], B)> {
 }
 /// codex_thread_of PID : the thread id of the Codex in PID (the rollout it has open, else its folder's newest)
 fn codex_thread_of(pid: &[u8]) -> Option<B> {
-    if !digits(pid) || guess_tool(pid) != b"codex" {
+    if !digits(pid) || !does(&guess_tool(pid), Llm::notes_by_thread) {
         return None;
     }
     let f = crate::hooks::codex_rollout(&proc_cwd(pid), pid)?;

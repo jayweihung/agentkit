@@ -57,7 +57,7 @@ fn agent_read(args: &[Vec<u8>]) -> bool {
             let (f, v) = (p[0].as_slice(), p[1].as_slice());
             let ok = match f {
                 b"--pid" => w(0) == b"list" && pid_ok(v),
-                b"--tool" => [&b"claude"[..], b"codex", b"omp"].contains(&v),
+                b"--tool" => crate::llm::Llm::of(v).is_some(),
                 // (C:\… on Windows, / elsewhere; no line break)
                 // (t10v on bdea87e: a folder that is there, not any path)
                 b"--dir" => std::path::Path::new(&*String::from_utf8_lossy(v)).is_dir() && (v.starts_with(b"/") || (v.len() > 2 && v[0].is_ascii_alphabetic() && v[1] == b':' && v[2] == b'\\')) && !v.iter().any(|&c| c == b'\n' || c == b'\r' || c == 0),

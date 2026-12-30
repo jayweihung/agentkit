@@ -2,6 +2,7 @@
 //! USED_CLAUDE, USED_CODEX, FILES_PICK, USED_SUM) read the same way over the same lines.
 
 use crate::check::{glob, Ck};
+use crate::llm::{canon, does, Llm};
 use crate::sh::{self, json_s, put, B};
 use std::path::{Path, PathBuf};
 
@@ -897,44 +898,43 @@ fn ptxt(s: &[u8], lv: u8) -> B {
 }
 
 /// the lines grep -E U_PAT keeps (kit used: only the lines that can matter)
-fn used_line(tool: &[u8], l: &[u8]) -> bool {
-    if tool == b"claude" {
-        let pre = b"\"message\":{\"role\":\"user\",\"content\":";
-        let mut from = 0;
-        while let Some(p) = idx(&l[from..], pre) {
-            let r = &l[from + p + pre.len()..];
-            if r.starts_with(b"\"") || r.starts_with(b"[{\"type\":\"text\"") {
+fn used_line(tool: Llm, l: &[u8]) -> bool {
+    match tool {
+        Llm::Claude => used_claude(l),
+        Llm::Codex => [&b"\"user_message\""[..], b"\"UserMessage\"", b"SKILL.md", b"\"McpToolCall\"", b"\"mcp_tool_call_end\""].iter().any(|w| has(l, w)),
+        Llm::Omp => [&b"\"role\":\"user\""[..], b"skill://", b"SKILL.md", b"mcp__"].iter().any(|w| has(l, w)),
+    }
+}
+fn used_claude(l: &[u8]) -> bool {
+    let pre = b"\"message\":{\"role\":\"user\",\"content\":";
+    let mut from = 0;
+    while let Some(p) = idx(&l[from..], pre) {
+        let r = &l[from + p + pre.len()..];
+        if r.starts_with(b"\"") || r.starts_with(b"[{\"type\":\"text\"") {
+            return true;
+        }
+        from += p + 1;
+    }
+    let pre = b"\"type\":\"tool_use\",\"id\":\"";
+    let mut from = 0;
+    while let Some(p) = idx(&l[from..], pre) {
+        let st = from + p + pre.len();
+        if let Some(q) = l[st..].iter().position(|&c| c == b'"') {
+            if l[st + q..].starts_with(b"\",\"name\":\"mcp__") {
                 return true;
             }
-            from += p + 1;
         }
-        let pre = b"\"type\":\"tool_use\",\"id\":\"";
-        let mut from = 0;
-        while let Some(p) = idx(&l[from..], pre) {
-            let st = from + p + pre.len();
-            if let Some(q) = l[st..].iter().position(|&c| c == b'"') {
-                if l[st + q..].starts_with(b"\",\"name\":\"mcp__") {
-                    return true;
-                }
-            }
-            from += p + 1;
-        }
-        false
-    } else if tool == b"omp" {
-        [&b"\"role\":\"user\""[..], b"skill://", b"SKILL.md", b"mcp__"].iter().any(|w| has(l, w))
-    } else {
-        [&b"\"user_message\""[..], b"\"UserMessage\"", b"SKILL.md", b"\"McpToolCall\"", b"\"mcp_tool_call_end\""].iter().any(|w| has(l, w))
+        from += p + 1;
     }
+    false
 }
 
 /// files_rows TOOL LOG [used] [MCPS]: every row of the log (Claude: and its sub-agents'), sorted as sort -t TAB -k1,1 -k2,2n -k3,3n;
 /// MCPS: omp's MCP servers (kit used)
 fn files_rows(tool: &[u8], log: &Path, used: bool, mcps: &[B]) -> Vec<B> {
-    if !matches!(tool, b"claude" | b"codex" | b"omp") || !log.is_file() {
-        return Vec::new();
-    }
+    let Some(tool) = Llm::of(tool).filter(|_| log.is_file()) else { return Vec::new() };
     let mut fs: Vec<PathBuf> = vec![log.to_path_buf()];
-    if tool == b"claude" {
+    if tool.logs_subagents() {
         let lb = sh::pb(log);
         let sd = cat(&[lb.strip_suffix(b".jsonl").unwrap_or(&lb), b"/subagents"]);
         for f in glob(&sd[..sd.len() - 10], "subagents", ".jsonl", "") {
@@ -969,9 +969,9 @@ fn files_rows(tool: &[u8], log: &Path, used: bool, mcps: &[B]) -> Vec<B> {
                 continue;
             }
             match tool {
-                b"claude" => sc.claude(l),
-                b"codex" => sc.codex(l),
-                _ => sc.omp(l),
+                Llm::Claude => sc.claude(l),
+                Llm::Codex => sc.codex(l),
+                Llm::Omp => sc.omp(l),
             }
         }
     }
@@ -981,7 +981,7 @@ fn files_rows(tool: &[u8], log: &Path, used: bool, mcps: &[B]) -> Vec<B> {
 
 /// (used_first's) the rows of a part of one log (FI: its number, MAIN: the conversation's own): only the lines U_PAT keeps, sorted
 /// as sort -t TAB -k1,1 -k2,2n -k3,3n
-pub(crate) fn used_chunk(tool: &[u8], body: &[u8], fi: usize, main: bool) -> Vec<B> {
+pub(crate) fn used_chunk(tool: Llm, body: &[u8], fi: usize, main: bool) -> Vec<B> {
     let mut rows: Vec<Row> = Vec::new();
     let mut sc = Scan { fi, main, used: true, r: 0, tn: 0, t: B::new(), last: B::new(), touched: false, rows: &mut rows, mcps: &[] };
     for l in sh::lines(body) {
@@ -989,9 +989,9 @@ pub(crate) fn used_chunk(tool: &[u8], body: &[u8], fi: usize, main: bool) -> Vec
             continue;
         }
         match tool {
-            b"claude" => sc.claude(l),
-            b"codex" => sc.codex(l),
-            _ => sc.omp(l),
+            Llm::Claude => sc.claude(l),
+            Llm::Codex => sc.codex(l),
+            Llm::Omp => sc.omp(l),
         }
     }
     rows.sort_by(|a, b| a.t.cmp(&b.t).then(a.fi.cmp(&b.fi)).then(a.r.cmp(&b.r)).then_with(|| a.line.cmp(&b.line)));
@@ -1007,31 +1007,26 @@ pub(crate) struct Agent {
 }
 /// agent_guess, agent_log
 pub(crate) fn agent(pid: &[u8], tool: B, dir: B) -> Agent {
-    let mut tool = if tool.is_empty() { crate::hooks::guess_tool(pid) } else { tool };
-    match tool.as_slice() {
-        b"claude-code" => tool = b"claude".to_vec(),
-        b"pi" => tool = b"omp".to_vec(),
-        _ => {}
-    }
+    let tool = canon(if tool.is_empty() { crate::hooks::guess_tool(pid) } else { tool });
     let dir = if dir.is_empty() { sh::proc_cwd(pid) } else { dir };
     let (mut log, mut note) = (B::new(), B::new());
-    match tool.as_slice() {
-        b"claude" => {
+    match Llm::of(&tool) {
+        Some(Llm::Claude) => {
             log = crate::hooks::claude_where(pid, &dir).map(|w| w.2).unwrap_or_default();
             if log.is_empty() {
                 note = "找不到這個 Claude 的對話紀錄（~/.claude/projects）".as_bytes().to_vec();
             }
         }
-        b"codex" => match crate::hooks::codex_rollout(&dir, pid) {
+        Some(Llm::Codex) => match crate::hooks::codex_rollout(&dir, pid) {
             Some(f) => log = sh::pb(&f),
             None => note = "找不到這個資料夾的 Codex 對話紀錄（~/.codex/sessions）".as_bytes().to_vec(),
         },
-        b"omp" => match crate::open::omp_session(&sh::p(&crate::ctx_detail::omp_home()), pid, &dir, crate::Kit::from_env().now as i64).filter(|f| f.is_file()) {
+        Some(Llm::Omp) => match crate::open::omp_session(&sh::p(&crate::ctx_detail::omp_home()), pid, &dir, crate::Kit::from_env().now as i64).filter(|f| f.is_file()) {
             Some(f) => log = sh::pb(&f),
             None => note = "找不到這個 omp 的 session（~/.omp/agent/sessions）".as_bytes().to_vec(),
         },
-        b"" => note = "看不出是哪種 agent（用 --tool claude|codex|omp 指定）".as_bytes().to_vec(),
-        _ => note = cat(&["不認得這種 agent：".as_bytes(), &tool, "（只認得 claude、codex、omp）".as_bytes()]),
+        None if tool.is_empty() => note = "看不出是哪種 agent（用 --tool claude|codex|omp 指定）".as_bytes().to_vec(),
+        None => note = cat(&["不認得這種 agent：".as_bytes(), &tool, "（只認得 claude、codex、omp）".as_bytes()]),
     }
     Agent { tool, dir, log, note }
 }
@@ -1310,7 +1305,7 @@ pub fn used_main(a: &[B]) -> i32 {
         Err(c) => return c,
     };
     let ag = agent(&pid, tool, dir);
-    let mcps = if ag.tool == b"omp" { crate::ctx_detail::omp_mcp_names(&ag.dir) } else { Vec::new() };
+    let mcps = if does(&ag.tool, Llm::mcp_names_run_on) { crate::ctx_detail::omp_mcp_names(&ag.dir) } else { Vec::new() };
     let rows = files_rows(&ag.tool, &sh::p(&ag.log), true, &mcps);
     // USED_SUM over the rows (cut -f 4-): the last turn, each skill and MCP server: count, last turn; the last used first
     let (mut cur, mut top) = (0i64, 0i64);

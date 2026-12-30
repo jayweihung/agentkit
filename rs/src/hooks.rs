@@ -3,6 +3,7 @@
 //! update of the status line, every prompt, every sub-agent).
 
 use crate::card::Card;
+use crate::llm::Llm;
 use crate::sh::*;
 use crate::Kit;
 use std::io::Read;
@@ -233,7 +234,7 @@ fn claude_pid() -> Option<i64> {
             break;
         }
         let r = t.iter().find(|x| x.0 == p)?;
-        if matches!(r.2.as_slice(), b"claude" | b"claude.exe") || matches!(r.3.as_slice(), b"claude" | b"claude.js" | b"cli.js") {
+        if Llm::Claude.runs_as(&r.2, &r.3) {
             return Some(p);
         }
         p = if p == top { 0 } else { r.1 };
@@ -1189,7 +1190,7 @@ pub(crate) fn guess_tool(pid: &[u8]) -> B {
     let w1 = w.first().copied().unwrap_or(b"");
     let x = cat(&[&w1[w1.iter().rposition(|&c| c == b'/').map_or(0, |i| i + 1)..], b":", w.get(1).copied().unwrap_or(b"")]);
     let after = |t: &[u8]| x.iter().position(|&c| c == b':').is_some_and(|i| index_of(&x[i..], t).is_some());
-    for t in [&b"claude"[..], b"codex", b"omp"] {
+    for t in Llm::ALL.map(Llm::bytes) {
         if x.starts_with(t) || after(t) {
             return t.to_vec();
         }
@@ -1247,7 +1248,7 @@ fn other_in(mut t: Vec<UserProc>, me: &[u8], top: &[u8]) -> B {
 }
 #[cfg(unix)]
 fn is_agent(comm: &[u8]) -> bool {
-    matches!(comm.rsplit(|&c| c == b'/').next(), Some(b"claude" | b"codex" | b"omp"))
+    comm.rsplit(|&c| c == b'/').next().and_then(Llm::of).is_some()
 }
 /// other_agent PID USER : USER's claude / codex / omp process under PID (the agent of a sudo -i), if any
 #[cfg(unix)]
@@ -1843,11 +1844,7 @@ pub fn context_main(args: &[B]) -> i32 {
     if tool.is_empty() {
         tool = guess_tool(&pid);
     }
-    match tool.as_slice() {
-        b"claude-code" => tool = b"claude".to_vec(),
-        b"pi" => tool = b"omp".to_vec(),
-        _ => {}
-    }
+    let tool = crate::llm::canon(tool);
     #[cfg(unix)] // (Windows: kit.ps1's Other-User says none there)
     if pid != b"1" {
         // (not pid 1: everything is under it)
@@ -1871,21 +1868,21 @@ pub fn context_main(args: &[B]) -> i32 {
         }
         let _ = std::fs::remove_file(&x);
     }
-    let pk = if tool == b"claude" { claude_parked(&pid) } else { pid.clone() };
+    let pk = if crate::llm::does(&tool, Llm::parks_jobs) { claude_parked(&pid) } else { pid.clone() };
     if detail {
         return crate::ctx_detail::detail(&pk, &tool, &dir(), fresh);
     }
-    let out = match tool.as_slice() {
-        b"claude" => crate::ctx_detail::claude_ctx(&pk, &dir()),
-        b"codex" => codex_ctx(&dir(), &pk),
-        b"omp" => {
+    let out = match Llm::of(&tool) {
+        Some(Llm::Claude) => crate::ctx_detail::claude_ctx(&pk, &dir()),
+        Some(Llm::Codex) => codex_ctx(&dir(), &pk),
+        Some(Llm::Omp) => {
             let now = Sh::new(Kit::from_env().conf).now();
             match crate::open::omp_session(&p(&omp_dir()), &pk, &dir(), now) {
                 Some(f) if f.is_file() => omp_ctx_json(&f),
                 _ => ctx_json(b"omp", b"", b"", b"", b"", None),
             }
         }
-        _ => ctx_json(b"", b"", b"", b"", b"", None),
+        None => ctx_json(b"", b"", b"", b"", b"", None),
     };
     put(false, &out);
     0

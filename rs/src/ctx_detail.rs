@@ -5,6 +5,7 @@
 //! so the answer is the same to the token.
 
 use crate::hooks::{chomp, claude_from_transcript, claude_record, claude_status, claude_where, codex_ctx, codex_rollout, env, num_after, num_of, omp_ctx_json, setting_window, str_of};
+use crate::llm::Llm;
 use crate::sh::{cat, in_path, index_of, lines, p, pb, put, s, B};
 use crate::Kit;
 use std::collections::{HashMap, HashSet};
@@ -1951,11 +1952,11 @@ pub(crate) fn detail(pid: &[u8], tool: &[u8], dir: &[u8], fresh: bool) -> i32 {
         }
     }
     let mut r: Vec<B> = Vec::new();
-    match tool {
-        b"claude" => claude_detail(pid, dir, &mut r),
-        b"codex" => codex_detail(dir, &mut r, pid),
-        b"omp" => omp_detail(pid, dir, &mut r, now),
-        _ => row!(r, "H\terror\t不是 Claude Code、Codex 或 omp"),
+    match Llm::of(tool) {
+        Some(Llm::Claude) => claude_detail(pid, dir, &mut r),
+        Some(Llm::Codex) => codex_detail(dir, &mut r, pid),
+        Some(Llm::Omp) => omp_detail(pid, dir, &mut r, now),
+        None => row!(r, "H\terror\t不是 Claude Code、Codex 或 omp"),
     }
     let j = assemble(&r, now);
     let tmp = d.join(format!("detail-{}.json.{}", s(pid), std::process::id()));
