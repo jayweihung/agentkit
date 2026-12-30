@@ -755,9 +755,10 @@ fn run_unix(t: &mut Ctx) {
     );
     // (#1430, home 12/30) the machine started again an hour ago, its role cells left at the shell. Typed back: g1, quiet for 8
     // hours, its pid another program's by now, typed back once before an earlier start; g2, Codex put in its Claude's place
-    // (/exit). Not: g3, left with /exit; g4, no role; g5, Codex opened after the start; g6, Codex, no Claude conversation
+    // (/exit). Not: g3, left with /exit; g4, no role; g5, Codex opened after the start, its
+    // Claude conversation of a moment ago; g6, Codex, no Claude conversation; g7, root's that ran Codex (nor a question); g8, vim in front
     let old = now0 - 8 * 3600;
-    for (n, agent, tool, exit, before, conv) in [("g1", "x", "claude", false, true, true), ("g2", "x", "codex", true, true, true), ("g3", "x", "claude", true, true, true), ("g4", "", "claude", false, true, true), ("g5", "x", "codex", true, false, true), ("g6", "x", "codex", true, true, false)] {
+    for (n, agent, tool, exit, before, conv) in [("g1", "x", "claude", false, true, true), ("g2", "x", "codex", true, true, true), ("g3", "x", "claude", true, true, true), ("g4", "", "claude", false, true, true), ("g5", "x", "codex", true, false, true), ("g6", "x", "codex", true, true, false), ("g7", "server-root", "codex", true, true, true), ("g8", "x", "claude", false, true, true)] {
         let (id, tsv, f) = (format!("000000{n}-1111-2222-3333-444455556666"), conf.join(format!("tabs/{n}/tab.tsv")), t.home().join(format!(".claude/projects/-x/000000{n}-1111-2222-3333-444455556666.jsonl")));
         t.w(&tsv, format!("{}tool\t{tool}\ndir\t/nonexistent/{n}\nsession\t{id}\npid\t{}\n", if agent.is_empty() { String::new() } else { format!("agent\t{agent}\n") }, if n == "g1" { other.id() } else { gone() }));
         if before {
@@ -765,25 +766,28 @@ fn run_unix(t: &mut Ctx) {
         }
         if conv {
             t.w(&f, if exit { "{}\n{\"type\":\"user\",\"message\":{\"content\":\"<command-name>/exit</command-name>\"}}\n" } else { "{}\n" });
-            mtime(&f, old);
+            if before {
+                mtime(&f, old);
+            }
         }
         if n == "g1" {
             t.w(&conf.join("relaunch/.fallen-g1"), format!("{id}\n"));
             mtime(&conf.join("relaunch/.fallen-g1"), old);
         }
-        t.w(hs.join(format!("get-{n}")), get("idle", 1, "bash", "/x"));
+        t.w(hs.join(format!("get-{n}")), get("idle", 1, if n == "g8" { "vim" } else { "bash" }, "/x"));
     }
     t.env("KIT_RS_BOOT", (now0 - 3600).to_string());
     let (_, lb) = patrol(t, 8010);
     let (_, lb2) = patrol(t, 8020);
     t.unenv("KIT_RS_BOOT");
-    let n = |l: &str| ["g1", "g2", "g3", "g4", "g5", "g6"].map(|x| typed(l, x));
+    let pb = t.kit(&["pending"]);
+    let n = |l: &str| ["g1", "g2", "g3", "g4", "g5", "g6", "g7", "g8"].map(|x| typed(l, x));
     t.check(
-        "relaunch: the machine started again: a role's cell back in its Claude conversation however long it was quiet, once per start, also one that ran Codex since; not one left with /exit, one with no role, a Codex opened after it, one with no Claude conversation (#1430)",
-        n(&lb) == [1, 1, 0, 0, 0, 0] && n(&lb2) == [0; 6],
-        &[&lb, &lb2],
+        "relaunch: the machine started again: a role's cell back in its Claude conversation however long it was quiet, once per start, also one that ran Codex since; not one left with /exit, one with no role, a Codex opened after it, one with no Claude conversation, root's Codex, one with a program in front (#1430)",
+        n(&lb) == [1, 1, 0, 0, 0, 0, 0, 0] && n(&lb2) == [0; 8] && !pb.has("hm/g7 的 root Claude 倒了") && !conf.join("relaunch/.fallen-g8").exists(),
+        &[&lb, &lb2, &pb],
     );
-    for x in ["g1", "g2", "g3", "g4", "g5", "g6"] {
+    for x in ["g1", "g2", "g3", "g4", "g5", "g6", "g7", "g8"] {
         let _ = std::fs::remove_dir_all(conf.join(format!("tabs/{x}")));
     }
     // (#809, jay 12/20) cells stopped at the usage limit, slot 1 full and slot 2 in use: each moved, then told to go on until it does
