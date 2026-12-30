@@ -27,7 +27,7 @@ fn said(e: &[u8]) {
 fn warn(m: &[u8]) {
     let _ = std::io::stderr().lock().write_all(&cat(&[b"kit: ", m, b"\n"]));
 }
-fn say(m: &[u8]) {
+pub(crate) fn say(m: &[u8]) {
     if env("QUIET").is_empty() {
         let mut o = std::io::stdout().lock();
         let _ = o.write_all(&cat(&[m, b"\n"])).and_then(|_| o.flush());
@@ -420,9 +420,9 @@ fn split_on<'a>(s: &'a [u8], t: &[u8]) -> Vec<&'a [u8]> {
     o.push(&s[st..]);
     o
 }
-/// Codex's app-server, as bash's fifo talks to it: hooks/list (id 2); NAME@kit's untrusted ones trusted (config/batchWrite,
+/// Codex's app-server, as bash's fifo talks to it: hooks/list (id 2); those PICK says of it (hooks.state's) trusted (config/batchWrite,
 /// id 3) and hooks/list again (id 4); each answer waited for 30 s. The last hooks/list answer, or nothing
-fn codex_hooks_trusted(home: &[u8], n: &[u8]) -> B {
+pub(crate) fn codex_hooks_trusted(home: &[u8], pick: &dyn Fn(&[u8]) -> B) -> B {
     use std::io::{BufRead, BufReader};
     let Some(codex) = crate::sh::in_path("codex") else { return B::new() };
     let Ok(mut ch) = Command::new(codex).arg("app-server").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn() else { return B::new() };
@@ -459,7 +459,7 @@ fn codex_hooks_trusted(home: &[u8], n: &[u8]) -> B {
     let first = wait(2, &mut got);
     let mut last = None;
     if first.is_some() {
-        let w = untrusted(n, &got.join(&b'\n'));
+        let w = pick(first.as_deref().unwrap_or_default());
         if !w.is_empty() {
             let _ = inp.write_all(&cat(&[b"{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"config/batchWrite\",\"params\":{\"edits\":[{\"keyPath\":\"hooks.state\",\"mergeStrategy\":\"upsert\",\"value\":{", &w, b"}}]}}\n"]));
             let _ = wait(3, &mut got);
@@ -487,7 +487,7 @@ fn codex_trust(ck: &mut Ck, st: &State, p: &Paths, r: &[u8], n: &[u8], said_: &[
         crate::sync_hooks::pending_ask(&id, &cat(&["要你同意：外掛 ".as_bytes(), n, " 的 hook 在 Codex 打 /hooks 信任一次（這個版本沒有簽章，kit 不自己信任）".as_bytes()]));
         return;
     }
-    let w = codex_hooks_trusted(&p.home, n);
+    let w = codex_hooks_trusted(&p.home, &|a| untrusted(n, a));
     if !w.is_empty() && untrusted(n, &w).is_empty() {
         let _ = std::fs::remove_file(bp(&cat(&[&p.conf, b"/notes/pending/", &id])));
         say(&cat(&["  外掛 ".as_bytes(), n, " 的 hook：Codex 已信任（簽過的版本）".as_bytes()]));

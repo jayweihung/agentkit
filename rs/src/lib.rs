@@ -31,6 +31,7 @@ pub mod hold;
 pub mod gen;
 pub mod files;
 pub mod os;
+mod hook_trust;
 pub mod hooks;
 pub mod ctx_detail;
 pub mod note;

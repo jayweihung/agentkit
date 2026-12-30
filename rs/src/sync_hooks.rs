@@ -7,12 +7,16 @@
 use crate::card::B;
 use crate::check::{is_file, Ck};
 use crate::claude::{hook_json, Edit};
+use crate::hook_trust::{self, Trust, Want};
 use crate::items::State;
 use crate::sync_files::{bp, cat, chomp, env, Paths, R};
 use std::io::Write;
 use std::process::{Command, Stdio};
 
 pub(crate) const OMP_HOOK_HEAD: &[u8] = b"// kit's omp hook: written by kit (agentkit); edits here are overwritten.";
+
+/// kit's hooks in Codex: event, kit's words, seconds, matcher
+const OWN: [(&str, &str, &str, Option<&str>); 3] = [("SessionStart", "sync --hook", "10", None), ("UserPromptSubmit", "handoff-hook", "5", None), ("PreToolUse", "codex-guard", "10", Some("Bash|apply_patch"))];
 
 fn warn(m: &[u8]) {
     let _ = std::io::stderr().lock().write_all(&cat(&[b"kit: ", m, b"\n"]));
@@ -140,38 +144,6 @@ fn cmd_ours(p: &[u8]) -> bool {
     }
     false
 }
-/// codex_hooks_list : Codex's hooks/list answer (a line; nothing when Codex ended or did not answer in 30 s)
-fn hooks_list(home: &[u8]) -> B {
-    use std::io::{BufRead, BufReader};
-    let Some(codex) = crate::sh::in_path("codex") else { return B::new() };
-    let Ok(mut ch) = Command::new(codex).arg("app-server").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn() else { return B::new() };
-    let ver = crate::items::kit_version(&Ck::from_env().lib);
-    if let Some(mut i) = ch.stdin.take() {
-        let m = cat(&[
-            b"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"clientInfo\":{\"name\":\"kit\",\"version\":", &crate::sh::json_s(&ver), b"}}}\n{\"jsonrpc\":\"2.0\",\"method\":\"initialized\"}\n",
-            b"{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"hooks/list\",\"params\":{\"cwds\":[", &crate::sh::json_s(home), b"]}}\n",
-        ]);
-        let _ = i.write_all(&m);
-        // (stdin kept open while it answers, as the fifo is)
-        std::mem::forget(i);
-    }
-    let out = ch.stdout.take();
-    let (tx, rx) = std::sync::mpsc::channel();
-    std::thread::spawn(move || {
-        let Some(o) = out else { return };
-        for l in BufReader::new(o).split(b'\n').map_while(Result::ok) {
-            if l.starts_with(b"{\"id\":2,") {
-                let _ = tx.send(l);
-                return;
-            }
-        }
-    });
-    let got = rx.recv_timeout(std::time::Duration::from_secs(30)).unwrap_or_default();
-    let _ = ch.kill();
-    let _ = ch.wait();
-    got
-}
-
 /// kit-rs sync-hooks (KIT_COMPACT: the team's compact)
 pub fn main() -> i32 {
     match run() {
@@ -199,12 +171,10 @@ fn run() -> R<()> {
     let hf = crate::sh::join(&p.codex_dir, b"hooks.json");
     let (mut ops, mut changed) = (B::new(), Vec::new());
     if codex {
-        for e in [&b"SessionStart"[..], b"UserPromptSubmit", b"PreToolUse"] {
-            let hj = match e {
-                b"SessionStart" => codex_json(&lib, b"sync --hook", b"10"),
-                b"UserPromptSubmit" => codex_json(&lib, b"handoff-hook", b"5"),
-                _ => cat(&[b"{\"matcher\":\"Bash|apply_patch\",", &codex_json(&lib, b"codex-guard", b"10")[1..]]),
-            };
+        for (e, a, t, m) in OWN {
+            let e = e.as_bytes();
+            let hj = codex_json(&lib, a.as_bytes(), t.as_bytes());
+            let hj = m.map_or_else(|| hj.clone(), |m| cat(&[b"{\"matcher\":\"", m.as_bytes(), b"\",", &hj[1..]]));
             let old = st.get(b"hook.codex", e);
             if hj == old {
                 continue;
@@ -240,8 +210,31 @@ fn run() -> R<()> {
         }
         // codex_own_trust: Codex trusts them all -> nothing to do; else (new or changed, or no answer) once: /hooks in Codex
         if !changed.is_empty() || st.get(b"told", b"codex-guard") == b"ask" {
-            let (l, u) = own_hooks(&hooks_list(&p.home));
-            if l > 0 && u == 0 {
+            // (#1382) on an account that says so, kit trusts its own: what it wrote, compared field by field (hook_trust.rs)
+            let want: Vec<Want> = OWN.iter().map(|&(ev, a, secs, matcher)| Want { ev, matcher, cmd: hook_cmd(&lib, a.as_bytes()), secs }).collect();
+            let rows = |a: &[u8]| hook_trust::rows(a, &want, &hf, cfg!(windows));
+            let may = hook_trust::allowed(&p.conf, &p.home, &lib, &hf);
+            let did = std::cell::RefCell::new(Vec::new());
+            let a = crate::sync_plugins::codex_hooks_trusted(&p.home, &|a| {
+                let r = rows(a);
+                let k = hook_trust::picks(&r);
+                if may.is_err() || k.is_empty() {
+                    return B::new();
+                }
+                *did.borrow_mut() = k.iter().map(|x| format!("{}（{}）", x.ev, if x.trust == Trust::New { "第一次" } else { "內容改了" })).collect();
+                hook_trust::state(&k)
+            });
+            let r = rows(&a);
+            let all = r.len() == want.len() && r.iter().all(|x| x.trust == Trust::Yes);
+            let did = did.into_inner();
+            if !did.is_empty() {
+                let how = if all { "Codex 已信任（跟這一版 kit 寫的逐欄一樣）" } else { "寫了信任，Codex 沒有全部收下" };
+                crate::sync_plugins::say(format!("  kit 自己的 hook {}：{how}", did.join("、")).as_bytes());
+            } else if let (false, Err(Some(w))) = (all, may) {
+                warn(format!("kit 自己的 hook 這次不自動信任：{w}").as_bytes());
+            }
+            let (l, u) = own_hooks(&a);
+            if all || (l > 0 && u == 0) {
                 let _ = std::fs::remove_file(bp(&crate::sh::join(&p.conf, b"notes/pending/codex-hooks")));
                 st.set(b"told", b"codex-guard", Some(b"1"));
             } else if !changed.is_empty() {

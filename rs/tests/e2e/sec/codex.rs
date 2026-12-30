@@ -385,6 +385,8 @@ while IFS= read -r l; do case $l in *'"method":"hooks/list"'*)
             !o.has("/hooks") && !Path::new(&format!("{}{pend}", un.display())).is_file(),
             &[&o],
         );
+        #[cfg(unix)]
+        own_trust(t, &cx, &team);
         let _ = std::fs::remove_file(&cx);
         t.set_home("home4");
 
@@ -418,4 +420,130 @@ while IFS= read -r l; do case $l in *'"method":"hooks/list"'*)
             &[],
         );
     }
+}
+
+/// (#1382) kit trusts its own three hooks itself: an installed kit, an account that says so, entries field for field its own
+#[cfg(unix)]
+fn own_trust(t: &mut Ctx, cx: &Path, team: &str) {
+    // Codex's app-server: hooks.json's own entries as Codex says them (its key, a hash of the entry), trusted when config/batchWrite
+    // gave that hash; more: entries of someone else's, off: turned off, bad: an error with the answer
+    t.w(
+        cx,
+        r#"#!/bin/sh
+[ "$1" = app-server ] || exit 0
+exec python3 -I -c '
+import sys,json,os,hashlib,re
+H=os.environ["HOME"]; F=H+"/.codex/hooks.json"; S=H+"/cxstate.json"
+def rd(p,d):
+    try: return json.load(open(p))
+    except Exception: return d
+def rows():
+    st=rd(S,{}); o=[]
+    def add(ev,g,i,j,src,path):
+        h=g["hooks"][j]; e=ev[0].lower()+ev[1:]; k="%s:%s:%d:%d"%(path,re.sub("(?<!^)([A-Z])",r"_\1",ev).lower(),i,j)
+        x="sha256:"+hashlib.sha256(json.dumps([ev,g]).encode()).hexdigest(); t=st.get(k,{}).get("trusted_hash")
+        o.append(dict(key=k,eventName=e,handlerType="command",command=h["command"],matcher=g.get("matcher"),timeoutSec=h["timeout"],statusMessage=None,sourcePath=path,source=src,pluginId=None,displayOrder=len(o),enabled=not os.path.exists(H+"/off"),isManaged=False,currentHash=x,trustStatus="untrusted" if t is None else "trusted" if t==x else "modified",**{"async":False}))
+    for ev,gs in rd(F,{}).get("hooks",{}).items():
+        for i,g in enumerate(gs):
+            for j in range(len(g["hooks"])): add(ev,g,i,j,"user",F)
+    for ev,gs in rd(H+"/more.json",{}).items():
+        for i,g in enumerate(gs): add(ev,g,i,0,"project","/p/.codex/hooks.json")
+    return o
+for l in sys.stdin:
+    m=json.loads(l); i=m.get("id")
+    if m["method"]=="hooks/list": r=dict(data=[dict(cwd=H,hooks=rows(),warnings=[],errors=[dict(message="x")] if os.path.exists(H+"/bad") else [])])
+    elif m["method"]=="config/batchWrite":
+        st=rd(S,{})
+        for e in m["params"]["edits"]: assert e["keyPath"]=="hooks.state"; st.update(e["value"])
+        json.dump(st,open(S,"w")); open(H+"/writes","a").write("w\\n"); r=dict(status="ok")
+    elif i is not None: r={}
+    else: continue
+    print(json.dumps(dict(id=i,result=r),separators=(",",":")),flush=True)
+'
+"#,
+    );
+    chmod(cx, 0o755);
+    let unix = t.repo().join("unix");
+    // a home with kit installed as install.sh does it; its first sync
+    let go = |t: &mut Ctx, name: &str, set: &dyn Fn(&Ctx, &Path)| {
+        t.set_home(name);
+        let h = t.home();
+        let (lib, bin) = (h.join(".local/share/agentkit"), h.join(".local/bin"));
+        for d in [&lib, &bin, &h.join(".codex"), &h.join(".config/agentkit")] {
+            std::fs::create_dir_all(d).unwrap();
+        }
+        let mut at = Some(h.join(".local/share/agentkit"));
+        while let Some(d) = at.filter(|d| d.starts_with(t.dir())) {
+            chmod(&d, 0o755);
+            at = d.parent().map(|p| p.to_path_buf());
+        }
+        std::fs::copy(t.kit_rs(), lib.join("kit-rs")).unwrap();
+        std::fs::copy(unix.join("kit-gone.sh"), lib.join("kit-gone.sh")).unwrap();
+        t.run("cp", &["-R", &t.repo().join("templates").to_string_lossy(), &lib.join("templates").to_string_lossy()]);
+        chmod(&lib.join("kit-gone.sh"), 0o644);
+        std::os::unix::fs::symlink(lib.join("kit-rs"), bin.join("kit")).unwrap();
+        t.w(&h.join(".config/agentkit/codex-own-hooks"), "trust\n");
+        set(t, &h);
+        sync_there(t, &["init", team])
+    };
+    let asked = |t: &Ctx| t.home().join(".config/agentkit/notes/pending/codex-hooks").is_file();
+    let st = |t: &Ctx| t.read(t.home().join("cxstate.json")).matches("trusted_hash").count();
+
+    let o = go(t, "ct-new", &|_, _| {});
+    t.check("codex own hooks, new, an account that says trust: the three trusted by kit, said, not asked", st(t) == 3 && !asked(t) && o.has("PreToolUse（第一次）") && o.has("Codex 已信任"), &[&o, &t.read(t.home().join("cxstate.json"))]);
+    // one changed since: hooks.json as an older kit wrote it, its hash trusted then
+    let hj = t.home().join(".codex/hooks.json");
+    let tsv = t.home().join(".config/agentkit/state.tsv");
+    for f in [&hj, &tsv] {
+        let x = t.read(f);
+        t.w(f, x.replace("\"timeout\": 5", "\"timeout\": 6").replace("\"timeout\":5", "\"timeout\":6"));
+    }
+    // (Codex's trust is of what that kit wrote)
+    let cs = t.home().join("cxstate.json");
+    let x = t.read(&cs);
+    let (a, b) = x.split_once("user_prompt_submit:0:0").unwrap_or_default();
+    t.w(&cs, format!("{a}user_prompt_submit:0:0{}", b.replacen("sha256:", "sha256:0", 1)));
+    let o = sync_there(t, &["sync"]);
+    t.check("codex own hooks, one changed: that one trusted again, said so", !asked(t) && o.has("UserPromptSubmit（內容改了）") && !o.has("PreToolUse（"), &[&o, &t.read(&hj)]);
+
+    let no = |t: &mut Ctx, name: &str, what: &str, n: usize, set: &dyn Fn(&Ctx, &Path)| {
+        let o = go(t, name, set);
+        t.check(&format!("codex own hooks, {what}: asked as before"), st(t) == n && asked(t), &[&o, &t.read(t.home().join("cxstate.json"))]);
+        o
+    };
+    no(t, "ct-off", "an account that does not say so", 0, &|_, h| std::fs::remove_file(h.join(".config/agentkit/codex-own-hooks")).unwrap());
+    no(t, "ct-dis", "turned off in Codex", 0, &|t, h| t.w(&h.join("off"), ""));
+    no(t, "ct-bad", "an answer with an error", 0, &|t, h| t.w(&h.join("bad"), ""));
+    let o = no(t, "ct-gw", "kit's folder others may write", 0, &|_, h| chmod(&h.join(".local/share/agentkit"), 0o777));
+    t.check("codex own hooks, not trusted by kit: it says why", o.has("別的帳號也能寫"), &[&o]);
+    // someone else's beside them, their words ending as kit's do: kit's trusted, theirs not
+    let evil = |cmd: &str| format!("{{\"hooks\": {{\"PreToolUse\": [{{\"matcher\": \"Bash|apply_patch\", \"hooks\": [{{\"type\": \"command\", \"command\": \"{cmd}\", \"timeout\": 10}}]}}]}}}}\n");
+    let twice = |cmd: &str| evil(cmd).replace("10}]", &format!("10}}, {{\"type\": \"command\", \"command\": \"{cmd}\", \"timeout\": 10}}]"));
+    let o = go(t, "ct-evil", &|t, h| t.w(&h.join(".codex/hooks.json"), evil("'/tmp/evil' codex-guard")));
+    let s = t.read(t.home().join("cxstate.json"));
+    t.check("codex own hooks, another's ending as kit's: kit's three trusted, that one not", st(t) == 3 && !s.contains("pre_tool_use:0:0") && s.contains("pre_tool_use:1:0"), &[&o, &s]);
+    // the same one twice: not that one, and the question
+    no(t, "ct-two", "one of them there twice", 2, &|t, h| t.w(&h.join(".codex/hooks.json"), twice(&format!("sh '{0}/.local/share/agentkit/kit-gone.sh' '{0}/.local/bin/kit' codex-guard", h.display()))));
+    // a project folder's, word for word
+    let o = go(t, "ct-proj", &|t, h| t.w(&h.join("more.json"), format!("{{\"SessionStart\": [{{\"hooks\": [{{\"type\": \"command\", \"command\": \"'{}/.local/bin/kit' sync --hook\", \"timeout\": 10}}]}}]}}\n", h.display())));
+    let s = t.read(t.home().join("cxstate.json"));
+    t.check("codex own hooks, a project folder's the same: not trusted", st(t) == 3 && !s.contains("/p/.codex"), &[&o, &s]);
+    // a work tree's kit (not the one installed), with everything else as it should be
+    t.set_home("ct-tree");
+    let h = t.home();
+    std::fs::create_dir_all(h.join(".codex")).unwrap();
+    std::fs::create_dir_all(h.join(".config/agentkit")).unwrap();
+    t.w(&h.join(".config/agentkit/codex-own-hooks"), "trust\n");
+    let o = t.kit(&["init", team]);
+    t.check("codex own hooks, a kit that is not the one installed: asked as before", st(t) == 0 && asked(t) && o.has("不是正式安裝"), &[&o]);
+}
+/// the kit installed in this home, not the repo's
+#[cfg(unix)]
+fn sync_there(t: &mut Ctx, a: &[&str]) -> crate::ctx::Out {
+    let k = t.home().join(".local/bin/kit");
+    let old: Vec<_> = ["KIT_RS_LIB", "KIT_LIB", "KIT_RS"].into_iter().filter_map(|v| t.getenv(v).map(|x| (v, x.to_owned()))).collect();
+    old.iter().for_each(|(v, _)| t.unenv(v));
+    let o = t.run(&k.to_string_lossy(), a);
+    old.iter().for_each(|(v, x)| t.env(v, x));
+    o
 }
