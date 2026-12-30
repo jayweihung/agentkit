@@ -371,14 +371,28 @@ pub(crate) fn cut(sh: &Sh, a: &[u8]) {
 pub(crate) fn told(sh: &Sh, a: &[u8]) -> bool {
     cut_get(sh, a).is_some_and(|c| c.0 == sh.tab_get(a, b"oauth") && c.3 > 0)
 }
+/// the end (1 MB) of tab A's transcript, empty: none
+fn said_last(sh: &Sh, a: &[u8]) -> B {
+    use std::io::{Read, Seek, SeekFrom};
+    let mut d = Vec::new();
+    if let Some(f) = crate::run::conv_file(&crate::sync_files::Paths::from_env(), &sh.tab_get(a, b"session")) {
+        let _ = std::fs::File::open(&f).and_then(|mut h| { let n = h.metadata()?.len(); h.seek(SeekFrom::Start(n.saturating_sub(1 << 20)))?; h.read_to_end(&mut d) });
+    }
+    d
+}
+fn find(l: &[u8], w: &[u8]) -> Option<usize> {
+    l.windows(w.len()).position(|x| x == w)
+}
+/// (#1430 12/30: home/t35, t3m moved, then sat an hour with the old limit line on the screen, told nothing) hc says idle, but
+/// the last answer in A's transcript is Claude's own "You've hit your … limit": its turn was cut all the same
+fn ended_at_limit(sh: &Sh, a: &[u8]) -> bool {
+    said_last(sh, a).split(|&c| c == b'\n').rfind(|l| find(l, b"\"type\":\"assistant\"").is_some())
+        .is_some_and(|l| find(l, b"\"isApiErrorMessage\":true").is_some() && find(l, b"hit your").is_some() && find(l, b"limit").is_some())
+}
 /// tab A's conversation has an answer of Claude's (not one that says an API error) later than SINCE: it is at work again.
 /// Asked of the transcript, not the screen: an old limit line stays on the screen, a message that was sent may not be taken
 fn went_on(sh: &Sh, a: &[u8], since: i64) -> bool {
-    use std::io::{Read, Seek, SeekFrom};
-    let Some(f) = crate::run::conv_file(&crate::sync_files::Paths::from_env(), &sh.tab_get(a, b"session")) else { return false };
-    let mut d = Vec::new();
-    let _ = std::fs::File::open(&f).and_then(|mut h| { let n = h.metadata()?.len(); h.seek(SeekFrom::Start(n.saturating_sub(1 << 20)))?; h.read_to_end(&mut d) });
-    let find = |l: &[u8], w: &[u8]| l.windows(w.len()).position(|x| x == w);
+    let d = said_last(sh, a);
     d.split(|&c| c == b'\n').any(|l| {
         find(l, b"\"type\":\"assistant\"").is_some() && find(l, b"\"isApiErrorMessage\":true").is_none()
             && find(l, b"\"timestamp\":\"").is_some_and(|i| crate::open::iso(&l[i + 13..]) / 1000 > since)
@@ -882,6 +896,11 @@ fn last_wait(sc: &str) -> bool {
 fn at_menu(status: &[u8], sc: &str) -> bool {
     status == b"blocked" && stop_wait(sc) && limited(b"error", sc)
 }
+/// (#1430 12/30: home/t3v, t38, t3b sat at that menu from 02:30 to 15:36) Claude 2.1.358 leaves hc at idle there, and the menu
+/// read as "停在選項上" kept them from the restart for good: the menu last on the screen of one that does nothing
+fn idle_menu(status: &[u8], sc: &str) -> bool {
+    matches!(status, b"idle" | b"done") && last_wait(sc)
+}
 /// (#809 12/20: nine cells sat at Claude's limit menu; hc says blocked there, as at a permission prompt, so none was restarted
 /// onto the next slot) A blocked with its cursor on that menu's "Stop and wait": one Esc, never an Enter (Esc on any prompt is
 /// no, should the words be faked over one); true: sent, its status is to be read again. (#932: t7bb sat there, the limit's own
@@ -891,10 +910,11 @@ pub(crate) fn unmenu(sh: &Sh, a: &[u8]) -> bool {
     let known = |g: &G, sc: &str| {
         g.status == b"blocked" && last_wait(sc) && crate::claude_token::on_slot(sh, a).is_some() && !crate::claude_token::has_room(sh, a)
     };
-    if !get(sh, a).is_some_and(|g| { let sc = screen(sh, a); at_menu(&g.status, &sc) || known(&g, &sc) }) {
+    if !get(sh, a).is_some_and(|g| { let sc = screen(sh, a); at_menu(&g.status, &sc) || idle_menu(&g.status, &sc) || known(&g, &sc) }) {
         return false;
     }
     let ok = hc_anon(sh, &[b"keys", a, b"esc"]);
+    cut(sh, a); // (#1430) told to go on after its move: hc may say idle by then, not the limit's error
     std::thread::sleep(Duration::from_millis(1500));
     ok
 }
@@ -1458,7 +1478,7 @@ fn run(sh: &Sh, a: &[u8]) {
     // (#809 12/20) nothing kept by that pid: the id the SessionStart hook noted in this tab
     let own = || Some(sh.tab_get(a, b"session")).filter(|x| !x.is_empty() && x.iter().all(|c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-')));
     let Some(sid) = crate::agents::claude_sid(&sh.conf, n10(&pid), &sh.tab_get(a, b"dir")).or_else(own) else { return skip(&mut st, "找不到它的對話 id") };
-    if lim {
+    if lim || (moves(sh, a, &what) && ended_at_limit(sh, a)) {
         cut(sh, a);
     }
     // ---------- a try from here: once an hour; a failed one not again for this program ----------

@@ -803,7 +803,7 @@ fn run_unix(t: &mut Ctx) {
     let gk = |s: &str| get(s, other.id(), "kit-rs", "/x").replace("\"keep\"", "\"argv\": [\"kit\", \"open\"], \"keep\"");
     let mut rl = String::new();
     let mut lp = std::collections::HashMap::new();
-    for n in ["l1", "l2", "l3", "l4", "l5", "l6", "l7", "l8"] {
+    for n in ["l1", "l2", "l3", "l4", "l5", "l6", "l7", "l8", "l9", "la"] {
         let c = match n {
             "l1" => sp(&format!("sh -c 'sleep 120; : ci-heavy run {mark}' & wait")),
             "l2" => sp(&format!("sh -c 'sleep 120; : install-hold swap {mark}' & wait")),
@@ -831,6 +831,19 @@ fn run_unix(t: &mut Ctx) {
     t.w(hs.join("read-l4"), "  ⎿  ❯ 1. Stop and wait for limit to reset\n❯ 1. Stop and wait for limit to reset\n\n  Do you want to proceed?\n❯ 1. Yes\n  2. No\n\nEsc to cancel\n");
     // (#932) l8: the menu with the limit's own line gone from the screen, its slot at its limit as kit has it
     t.w(hs.join("read-l8"), "  16:54 [#nook #921] 通知\n\n  What do you want to do?\n\n  ❯ 1. Stop and wait for limit to reset\n    2. Wait here, then continue automatically at Dec 26 at 10am\n    3. Switch to usage credits\n\n  enter to confirm · esc to cancel\n");
+    // (#1430) l9: the same menu, hc says idle there; la: no menu, idle, its last answer in the transcript the limit's own
+    let menu8 = t.read(hs.join("read-l8"));
+    t.w(hs.join("read-l9"), menu8);
+    t.w(hs.join("read-la"), IDLE);
+    for n in ["l9", "la"] {
+        t.w(hs.join(format!("get-{n}")), gk("idle"));
+        t.w(hs.join(format!("esc-get-{n}")), gk("idle"));
+        t.w(hs.join(format!("esc-read-{n}")), IDLE);
+    }
+    let las = sid("la").replace("0000000", "0000009");
+    let latsv = t.read(conf.join("tabs/la/tab.tsv")).replace(&sid("r1"), &las);
+    t.w(&conf.join("tabs/la/tab.tsv"), latsv);
+    t.w(&t.home().join(format!(".claude/projects/-x/{las}.jsonl")), "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"You've hit your weekly limit · resets 6am (UTC)\"}]},\"isApiErrorMessage\":true,\"timestamp\":\"2026-12-22T07:38:27.019Z\"}\n");
     for n in ["l1", "l8"] {
         t.w(hs.join(format!("esc-get-{n}")), gk("error"));
         t.w(hs.join(format!("esc-read-{n}")), lim);
@@ -853,6 +866,13 @@ fn run_unix(t: &mut Ctx) {
         "relaunch: at the limit's menu with no limit line left on the screen: one Esc and moved (#932)",
         l21.lines().filter(|x| *x == "keys l8 esc").count() == 1 && !l21.contains("keys l8 enter") && exits(&l21, "l8") == 1,
         &[&l21, &st(t, "l8")],
+    );
+    let (c9, ca) = (t.read(conf.join("relaunch/.cut-l9")), t.read(conf.join("relaunch/.cut-la")));
+    t.check(
+        "relaunch: at the limit's menu while hc says idle: one Esc, never an Enter, moved; idle with the limit its last answer: moved; both to be told to go on (#1430)",
+        l21.lines().filter(|x| *x == "keys l9 esc").count() == 1 && !l21.contains("keys l9 enter") && !l21.contains("keys la esc") && exits(&l21, "l9") == 1 && exits(&l21, "la") == 1
+            && c9.starts_with("1\t") && ca.starts_with("1\t"),
+        &[&l21, &st(t, "l9"), &st(t, "la"), &c9, &ca],
     );
     t.check("relaunch: no conversation known by its pid (Windows): the one its tab notes (#809)", exits(&l21, "l7") == 1 && !st(t, "l7").contains("對話 id"), &[&l21, &st(t, "l7")]);
     let keys = |l: &str, n: &str, k: &str| l.lines().filter(|x| *x == format!("keys {n} {k}")).count();
