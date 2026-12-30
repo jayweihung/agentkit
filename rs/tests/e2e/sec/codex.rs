@@ -512,6 +512,13 @@ for l in sys.stdin:
         o
     };
     no(t, "ct-off", "an account that does not say so", 0, &|_, h| std::fs::remove_file(h.join(".config/agentkit/codex-own-hooks")).unwrap());
+    // one whose command was changed before any was trusted: the other two trusted, the question stays (it is about all three)
+    let hj = t.home().join(".codex/hooks.json");
+    let x = t.read(&hj);
+    t.w(&hj, x.replace(" codex-guard\"", " codex-guarD\""));
+    t.w(&t.home().join(".config/agentkit/codex-own-hooks"), "trust\n");
+    let o = sync_there(t, &["sync"]);
+    t.check("codex own hooks, one changed before it was ever trusted: two trusted, still asked", st(t) == 2 && asked(t), &[&o, &t.read(&hj), &t.read(t.home().join("cxstate.json"))]);
     no(t, "ct-dis", "turned off in Codex", 0, &|t, h| t.w(&h.join("off"), ""));
     no(t, "ct-bad", "an answer with an error", 0, &|t, h| t.w(&h.join("bad"), ""));
     let o = no(t, "ct-gw", "kit's folder others may write", 0, &|_, h| chmod(&h.join(".local/share/agentkit"), 0o777));

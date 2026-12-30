@@ -234,7 +234,8 @@ fn run() -> R<()> {
                 warn(format!("kit 自己的 hook 這次不自動信任：{w}").as_bytes());
             }
             let (l, u) = own_hooks(&a);
-            if all || (l > 0 && u == 0) {
+            // (one whose command was changed is not counted as kit's by own_hooks: the others alone are not all of them)
+            if all || (l >= want.len() && u == 0) {
                 let _ = std::fs::remove_file(bp(&crate::sh::join(&p.conf, b"notes/pending/codex-hooks")));
                 st.set(b"told", b"codex-guard", Some(b"1"));
             } else if !changed.is_empty() {
