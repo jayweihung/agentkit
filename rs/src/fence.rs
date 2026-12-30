@@ -160,8 +160,10 @@ pub(crate) fn here(sh: &Sh, dir: &Path) -> Result<Fence, String> {
     }
     let srcs = crate::check::Ck::from_env().src_dirs_pub().map_err(|_| "讀不到 kit 的來源在哪（machine.yaml）")?;
     let mut still: Vec<B> = ["office.conf", "machine.yaml", "allowed_signers", "ctx/required-deny.txt", "ctx/gpt-bin", "codex-own-hooks", "store"].iter().map(|x| pb(&conf.join(x))).collect();
-    still.extend(srcs.iter().flat_map(|d| ["kit.yaml", "agents"].map(|x| pb(&p(d).join(x)))));
+    still.extend(srcs.iter().flat_map(|d| ["kit.yaml", "agents", "rules", "skills", "mcp", "plugins", "security"].map(|x| pb(&p(d).join(x)))));
     still.extend(found(&pb(&conf.join("tabs/*/agent.md"))));
+    // (the servers a cell is next opened with; one with none yet could be given some)
+    still.extend(found(&pb(&conf.join("tabs/*/tab.tsv"))).iter().map(|f| pb(&p(f).with_file_name("mcp"))));
     still.extend(STARTS.iter().map(|x| cat(&[&home, b"/", x.as_bytes()])));
     let dirs = std::env::var_os("PATH").unwrap_or_default();
     still.extend(std::env::split_paths(&dirs).filter(|d| d.starts_with(p(&home)) && d.as_path() != p(&home)).map(|d| pb(&d)));
