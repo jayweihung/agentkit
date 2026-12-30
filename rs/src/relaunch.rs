@@ -1451,6 +1451,11 @@ fn run(sh: &Sh, a: &[u8]) {
     if sh.root_cell(a) || sh.tab_get(a, b"agent") == b"server-root" || g.cwd.iter().any(|c| c == b"/root" || c.starts_with(b"/root/")) {
         return skip(&mut st, "root 的格不重開");
     }
+    // (#1434) what it shows is a session of Claude's background list: /exit there only goes back to the list, its program
+    // stays (12/30: a tab thrown out of its conversation 32 times). At its limit as before: its process is ended below
+    if !lim && does(&tool, Llm::parks_jobs) && [&pid, &g.fpid].into_iter().any(|x| !x.is_empty() && x.iter().all(u8::is_ascii_digit) && crate::hooks::claude_parked(x) != *x) {
+        return skip(&mut st, "它接在 Claude 的背景工作清單上：打 /exit 只會退回清單、關不掉。要到那一格自己關掉再接回");
+    }
     let mut kids = Vec::new();
     for x in [&pid, &g.fpid] {
         if x.is_empty() || !x.iter().all(u8::is_ascii_digit) {

@@ -611,6 +611,31 @@ fn run_unix(t: &mut Ctx) {
             && [&l15, &l16, &l17].iter().all(|l| !l.contains("read v2") && exits(l, "v2") == 0),
         &[&l15, &sv1, &d15, &l16, &l17, &d17, &st(t, "v1")],
     );
+    // (#1434) its conversation shown out of that list (its session file: parkedJobId, that job's program running): no /exit,
+    // which would only go back to the list; the job gone: restarted as any
+    let (c, w) = (sp("exec sleep 120"), sp("exec sleep 120"));
+    let (p, wk) = (c.id(), w.id());
+    more.extend([c, w]);
+    let ss = t.home().join(".claude/sessions");
+    t.w(&ss.join(format!("{p}.json")), format!("{{\"pid\":{p},\"sessionId\":\"{}\",\"status\":\"idle\",\"parkedJobId\":\"5e83b6b3\"}}", sid("r1")));
+    t.w(&ss.join(format!("{wk}.json")), format!("{{\"pid\":{wk},\"kind\":\"bg\",\"jobId\":\"5e83b6b3\"}}"));
+    t.w(&conf.join("tabs/v4/tab.tsv"), format!("tool\tclaude\ndir\t/nonexistent/v4\nsession\t{}\npid\t{p}\n", sid("r1")));
+    t.w(&conf.join(format!("ctx/claude-{p}.json")), format!("{{\"session\": \"{}\", \"cwd\": \"/nonexistent/v4\"}}", sid("r1")));
+    t.w(hs.join("get-v4"), get("idle", p, "claude", "/x"));
+    t.w(hs.join("read-v4"), IDLE);
+    t.w(hs.join("exit-get-v4"), get("idle", p, "zsh", "/x"));
+    t.w(hs.join("exit-read-v4"), format!("Resume this session with:\nclaude --resume {}\njay@hm ~ % \n", sid("r1")));
+    t.w(hs.join("res-get-v4"), get("idle", p + 100000, "claude", "/x"));
+    t.w(&conf.join("relaunch.tsv"), format!("v4\tclaude\tClaude 換到第 1 份 token\t{p}\n"));
+    let (_, l17p) = patrol(t, 7620);
+    let sv4 = st(t, "v4");
+    let _ = std::fs::remove_file(ss.join(format!("{wk}.json")));
+    let (_, l17q) = patrol(t, 7630);
+    t.check(
+        "relaunch: a tab showing a conversation out of Claude's background list gets no /exit (it would only go back to the list) and kit status says why; that job gone: restarted as any (#1434)",
+        exits(&l17p, "v4") == 0 && sv4.contains("關不掉") && exits(&l17q, "v4") == 1,
+        &[&l17p, &sv4, &l17q, &st(t, "v4")],
+    );
     // (#1124) the same screen in a terminal opened with root-open (a window onto root's agent): no key, no /exit
     let c = sp("exec sleep 120");
     let p = c.id();

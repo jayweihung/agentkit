@@ -1263,7 +1263,7 @@ fn alive(p: &[u8]) -> bool {
     Command::new("kill").arg("-0").arg(s(p)).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|x| x.success())
 }
 /// claude_parked PID : the worker of the background job a front end shows, else PID
-fn claude_parked(pid: &[u8]) -> B {
+pub(crate) fn claude_parked(pid: &[u8]) -> B {
     let d = claude_dir().join("sessions");
     let j = std::fs::read(d.join(format!("{}.json", s(pid)))).map(|x| str_of(b"parkedJobId", &chomp(x))).unwrap_or_default();
     if j.is_empty() || !j.iter().all(|c| c.is_ascii_alphanumeric() || *c == b'_' || *c == b'-') {
