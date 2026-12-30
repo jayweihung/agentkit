@@ -52,7 +52,7 @@ exit 0
 "##;
 const HC: &str = r##"#!/bin/sh
 printf '%s\n' "${CLAUDE_CODE_OAUTH_TOKEN-unset}" >> "$FB/hc.env"
-case "$1" in ls) echo '{"terminals": []}';; read) [ -f "$FB/screen" ] && cat "$FB/screen";; get) [ -f "$FB/get" ] && cat "$FB/get";; send|keys) printf '%s\n' "$*" >> "$FB/hc.send";; esac
+case "$1" in ls) echo '{"terminals": []}';; read) [ -f "$FB/screen" ] && cat "$FB/screen";; get) [ ! -f "$FB/get-err" ] || { cat "$FB/get-err" >&2; exit 3; }; [ -f "$FB/get" ] && cat "$FB/get";; send|keys) printf '%s\n' "$*" >> "$FB/hc.send";; esac
 exit 0
 "##;
 
@@ -796,12 +796,21 @@ pub fn run(t: &mut Ctx) {
         let own = !set.starts_with("77-") || !v.contains("sudo root-claude");
         back.push((format!("{set}/{min}/{k}"), clean && q(k).exists() == there && v.contains(w) && own, format!("{v}{}", o.text())));
     }
-    t.w(&cf, oc1);
+    // (no such terminal, as after a restart: gone; the core not reached: nothing said)
+    for (kind, there) in [("unreachable", false), ("not_found", true)] {
+        t.w(&cf, oc1.clone());
+        t.w(fb.join("get"), at("working", "claude"));
+        t.kit_capped(240, &["office", "patrol", "--here"]);
+        t.w(fb.join("get-err"), format!("{{\"error\":{{\"hint\":\"\",\"kind\":\"{kind}\",\"message\":\"no terminal\"}}}}\n"));
+        let o = t.kit_capped(240, &["office", "patrol", "--here"]);
+        back.push((format!("get-err {kind}"), q("gone").exists() == there, format!("{}{}", t.read(q("gone")), o.text())));
+        let _ = std::fs::remove_file(fb.join("get-err"));
+    }
     t.w(fb.join("get"), at("working", "claude"));
     t.kit_capped(240, &["office", "patrol", "--here"]);
     let bad: Vec<_> = back.iter().filter(|x| !x.1).collect();
     t.check(
-        "office patrol --here, root.back=<file>: root's cell gone is asked here only later, naming the file whose question opens it again, not sudo root-claude; one left with a shell at once, to be typed in that cell; a name that is not a file's is no root.back; taken back once it is there",
+        "office patrol --here, root.back=<file>: root's cell gone is asked here only later, naming the file whose question opens it again, not sudo root-claude; no such terminal is gone too, one not reached is not; one left with a shell at once, to be typed in that cell; a name that is not a file's is no root.back; taken back once it is there",
         bad.is_empty() && !q("gone").exists(),
         &[&format!("{bad:#?}")],
     );

@@ -2243,10 +2243,12 @@ fn root_down(r: &mut Run) {
     let now = r.sh.now();
     let mut keep: Vec<B> = Vec::new();
     for a in r.sh.root_tabs() {
-        let (ok, g, _) = r.sh.hc(&[b"get", &a, b"--json"]);
+        let (ok, g, e) = r.sh.hc(&[b"get", &a, b"--json"]);
+        // (no such terminal, after a restart that didn't open it again: gone as well. Not reached, too slow: not known)
+        let none = !ok && [&g, &e].iter().any(|x| crate::hook::json_unq(&crate::hook::json_at(x, &[b"error", b"kind"])) == b"not_found");
         let name: B = a.iter().map(|&c| if c.is_ascii_alphanumeric() || b"._-".contains(&c) { c } else { b'-' }).collect();
         let pre = bb!("rootcell-", name, "-");
-        if !ok {
+        if !ok && !none {
             keep.push(pre); // (not read: what was asked stays)
             continue;
         }
