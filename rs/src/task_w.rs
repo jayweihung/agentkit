@@ -4219,6 +4219,8 @@ impl<'a> Run<'a> {
             }
             // (#743 12/20: an action to each of 50 cells; each report went to the one that spoke last, which answered it
             // wasn't theirs, and on down the line) a crowded card: a reply goes to the one who opened it
+            // (#1149 12/30: t8 opened #888 for jay on 12/22 and did nothing on it since: 83 of its replies a day started a turn there
+            // that did nothing) while it is on it still: opened in the last day, or say_to's reasons (Card::at_it)
             let crowded = self.card().crowded();
             let asked = held || (to.is_empty() && !ask.is_empty());
             if asked {
@@ -4228,9 +4230,14 @@ impl<'a> Run<'a> {
                 let d = self.data();
                 let first = lines(&d).find_map(|l| {
                     let f: Vec<&[u8]> = l.split(|&c| c == b'\t').collect();
-                    (digits(fd(&f, 0)) && fd(&f, 1) == b"new").then(|| fd(&f, 3).to_vec())
+                    (digits(fd(&f, 0)) && fd(&f, 1) == b"new").then(|| (fd(&f, 3).to_vec(), crate::awk::num(fd(&f, 0)) as i64))
                 });
-                if let Some(t) = first.filter(|t| !t.is_empty() && *t != self.htab && !self.sh.tab_gone(t)) {
+                let now = self.sh.now();
+                let here = |t: &B| lines(&d).any(|l| {
+                    let (f, ok) = fields(l);
+                    ok && f[1] != b"notice" && f[3] == t.as_slice() && now - (crate::awk::num(f[0]) as i64) < 86400
+                });
+                if let Some((t, _)) = first.filter(|(t, at)| !t.is_empty() && *t != self.htab && !self.sh.tab_gone(t) && (now - at < 86400 || here(t) || self.card().at_it(now).iter().any(|x| x.0 == *t))) {
                     tabs.push(t);
                 }
             }

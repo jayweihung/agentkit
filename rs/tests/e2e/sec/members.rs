@@ -113,6 +113,30 @@ pub fn run(t: &mut Ctx) {
         &[&l1.join("\n"), &l2.join("\n"), &r1, &r2, &card],
     );
 
+    // (#1149 12/30) two days on, the one who opened it did nothing on it since: not told (83 a day were); once it speaks again: told
+    let real = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
+    let late = |t: &mut Ctx, who: &str, h: u64| {
+        t.env("KIT_RS_NOW", &(real + 48 * 3600 + h * 3600).to_string());
+        x.log_clear();
+        t.hc_on();
+        at(t, who, &["task", "say", &card, "晚點才跑完", "--kind", "reply"]);
+        t.hc_off();
+        t.hc_log()
+    };
+    // (someone else has it, as home/t3f had #888: t7 only opened it)
+    let cf = x.conf.join("notes").join("tasks").join(format!("{card}.tsv"));
+    let had = t.read(&cf);
+    t.w(&cf, had.replace("\ttake\tdev\tt7\t", "\ttake\tw10\tt10\t").replace("\tnew\tdev\t\t", "\tnew\tdev\tt7\t"));
+    let l3 = late(t, "t12", 0);
+    late(t, "t7", 1);
+    let l4 = late(t, "t13", 2);
+    t.unenv("KIT_RS_NOW");
+    t.check(
+        "a crowded card (#1149): the one who opened it and did nothing on it for a day is not told its replies; after a word of its own it is",
+        !to(&l3, "t7") && to(&l4, "t7"),
+        &[&l3.join("\n"), &l4.join("\n")],
+    );
+
     // (#897 12/22) t7 opened a card and spoke on it, never took it: after take --off a word naming no one is not sent to it and
     // members leaves it out; named, given an action, or on the card again (doing its action takes it), it is told
     at(t, "t7", &["task", "new", "別的頻道的事"]);
