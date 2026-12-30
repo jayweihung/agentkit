@@ -5,6 +5,10 @@
 **每台跑 agent 的電腦或主機都要更新**（例如連到的 Linux），不然那台的 agent 用不到新功能。
 
 ## 下一版
+- **Claude 的額度用完，那一格換 GPT（Codex）接著做；有額度了換回來（#1362）**：`kit tab use <分頁> codex`、`kit tab use <分頁> claude` 由你自己在終端機打；`--check` 只看能不能換。格子不關：那格的 `kit open` 留在外層，關掉原本的程式、開另一家。交接單 `tabs/<分頁>/handoff.md`（只有這個帳號讀得到）寫最近說過的話、手上的任務、進度；不帶工具的輸出、檔案內容、環境變數。GPT 90 秒內沒讀到、沒起來、自己結束，都回原本的 Claude 對話，格子不會空著。
+  - 自己換要先開：`~/.config/agentkit/office.conf` 寫 `swap.roles=<角色>,<角色>`。巡邏看到那格停在額度用完、每個 Claude 帳號都沒有額度、ChatGPT 還有，就換過去，一次一格；有額度了換回來，兩次至少隔一小時。換失敗，整台停一小時不再試。沒寫就不會自己換。
+  - 換過去的 GPT 跑在 Codex 自己的系統沙箱裡：共用禁止清單的檔、kit 的金鑰、兩家的登入檔、鑰匙圈、`gh` 的登入，和 `office.conf` 的 `fence.deny=<路徑>,<路徑>`（這台另外不能讀的；一定要寫，沒寫就不換）都讀不到；Codex 的設定和 kit 自己的程式只能讀。每次換之前真的試一次，擋不住就不換、不關 Claude。
+  - 不換的：角色有工具限制（`only`、`deny`）、共用禁止清單裡有 GPT 守不住的規則、用到 `fence.mcp=` 沒列的 MCP。目前只有 macOS；Linux、Windows 的沙箱還沒驗過，會說不換。
 - **GPT（Codex）的格不再停在「Hooks need review」（#1382）**：`~/.config/agentkit/codex-own-hooks` 第一行寫 `trust` 的帳號，kit 自己信任它寫進 `~/.codex/hooks.json` 的三個 hook，`kit sync` 印一行說信任了哪個、為什麼。事件、matcher、整句指令、秒數、檔案都跟這一版 kit 寫的一樣才算；同一個出現兩次、被你停用、Codex 的回答不完整、kit 不是正式裝的那份、檔案別的帳號也能寫，都照舊請你打 `/hooks`。別人的、專案的、外掛的 hook 不碰，root 不做。沒有這個檔的帳號跟以前一樣。
 - `kit tab claude --model` 也收 `haiku`（#1430）。
 - **主機重開後，角色格會自己接回 Claude（#1430）**：以前巡邏只接「6 小時內還有對話」的 Claude 格，而且同一段對話一輩子只接一次；閒了一晚的格、以前接過的格、中間換成 Codex 的格，主機重開後都停在命令列。現在綁了角色、在這次開機以前開的格，不管閒多久都接回，每次開機接一次；上次開的是 Codex、但有 Claude 對話的，接回 Claude。自己打 `/exit` 離開的 Claude、沒綁角色的分頁照舊不動。Linux、macOS 有；Windows 的巡邏本來就不接回格，沒有這項。

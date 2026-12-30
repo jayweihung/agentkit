@@ -1255,6 +1255,13 @@ fn no_tool(tool: Llm) -> i32 {
 /// kit open TOOL --tab ID : the tab's own (made from its agent, its agent's part taken again on every open), then the tool in this process
 fn open_tab(k: &crate::Kit, tool: Llm, agent: &[u8], id: &[u8], rest: &[B]) -> i32 {
     let conf = &k.conf;
+    // (#1362) a swap brings TOOL into this tab: opened with what that says, and waited for
+    let swap = if env("KIT_DRY_RUN").is_empty() { crate::swap::opening(&crate::sh::Sh::new(conf.clone()), id, tool) } else { Ok(None) };
+    let swap = match swap {
+        Ok(x) => x,
+        Err(e) => return die(e.as_bytes()),
+    };
+    let rest = swap.as_deref().unwrap_or(rest);
     // (a dry run needs no tool: looked for only to start it)
     let tp = tool_path(tool);
     if tp.is_none() && env("KIT_DRY_RUN").is_empty() {
@@ -1455,14 +1462,19 @@ fn open_tab(k: &crate::Kit, tool: Llm, agent: &[u8], id: &[u8], rest: &[B]) -> i
         crate::claude_token::give(&mut c, conf, Some((&sh, id))); // (#601)
     }
     limits_env(&mut c, tool, &l);
+    if swap.is_some() && tool != Llm::DEFAULT {
+        for (k, _) in std::env::vars_os().filter(|(k, _)| k.to_str().is_none_or(crate::fence::secret_env)) {
+            c.env_remove(k);
+        }
+    }
     // (#509) a tab whose program is kit open itself (the Agents panel's), no shell under it: kit stays and waits for
     // claude, so the patrol's restart (/exit after it left TAB/resume) comes back in the same tab; from a shell: exec
     #[cfg(unix)]
     let itself = !crate::relaunch::shell(&crate::sync::comm(crate::os::parent_id() as i64));
     #[cfg(windows)]
     let itself = !env(WAITED).is_empty() || crate::relaunch::kit_itself(&sh, id);
-    if tool.reopened_by_kit() && itself {
-        return wait_claude(&sh, id, &t, c, mk);
+    if (tool.reopened_by_kit() && itself) || (swap.is_some() && tool != Llm::DEFAULT) {
+        return wait_claude(&sh, id, &t, tool, c, mk);
     }
     if !sh.tab_get(id, b"waits").is_empty() {
         sh.tab_set(id, b"waits", b"");
@@ -1500,7 +1512,7 @@ const WAITED: &str = "KIT_WAITED";
 /// (#509) kit open claude as a tab's own program: claude run and waited for (the tab's pid its, as with exec); after it, a
 /// resume note the patrol left (TAB/resume: the conversation id, 2 minutes at most) opens the same conversation again
 /// through a new kit open (the kit there now: an updated one's), else claude's exit is the tab's
-fn wait_claude(sh: &crate::sh::Sh, id: &[u8], t: &[u8], mut c: Command, mk: Option<PathBuf>) -> i32 {
+fn wait_claude(sh: &crate::sh::Sh, id: &[u8], t: &[u8], tool: Llm, mut c: Command, mk: Option<PathBuf>) -> i32 {
     #[cfg(windows)]
     let under = {
         c.env_remove(WAITED); // (not Claude's: a kit open it runs in another tab is no such one)
@@ -1511,7 +1523,7 @@ fn wait_claude(sh: &crate::sh::Sh, id: &[u8], t: &[u8], mut c: Command, mk: Opti
         Ok(ch) => ch,
         Err(e) => {
             traps(0);
-            warn(&cat(&[b"claude: ", e.to_string().as_bytes()]));
+            warn(&cat(&[tool.bytes(), b": ", e.to_string().as_bytes()]));
             return 127;
         }
     };
@@ -1534,6 +1546,11 @@ fn wait_claude(sh: &crate::sh::Sh, id: &[u8], t: &[u8], mut c: Command, mk: Opti
         let sid = resume_note(t);
         if STOP.load(std::sync::atomic::Ordering::SeqCst) != 0 {
             return 130;
+        }
+        if let Some(next) = crate::swap::after(sh, id, tool) {
+            let e = Command::new("kit").args(["open", next, "--tab"]).arg(os(id)).exec();
+            warn(&cat(&[b"exec: kit: ", e.to_string().as_bytes()]));
+            return 127;
         }
         let Some(sid) = sid else { return rc };
         let e = Command::new("kit").args(["open", "claude", "--tab"]).arg(os(id)).args(["--", "--resume"]).arg(os(&sid)).exec();

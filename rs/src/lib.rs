@@ -43,10 +43,12 @@ pub mod peer;
 pub mod pics;
 pub mod redact;
 pub mod rest;
+mod fence;
 mod provider;
 #[cfg(target_os = "macos")]
 mod ps_mac;
 mod provider_usage;
+pub mod swap;
 pub mod export_self;
 pub mod run;
 pub mod self_up;

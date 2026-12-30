@@ -85,6 +85,9 @@ fn main() {
     if raw.len() >= 2 && raw[0] == b"office" && raw[1] == b"relaunch-run" {
         std::process::exit(kit_rs::relaunch::run_main(&raw[2..])); // the patrol's own restart of one tab here (relaunch.rs; not on peer.rs's list)
     }
+    if raw.len() >= 2 && raw[0] == b"office" && raw[1] == b"swap-run" {
+        std::process::exit(kit_rs::swap::run_main(&raw[2..])); // the patrol's own swap of one tab here (swap.rs; not on peer.rs's list)
+    }
     if raw.len() >= 2 && raw[0] == b"office" && raw[1] == b"all" {
         std::process::exit(kit_rs::task_w::all::main(&raw[2..])); // (#962) one sentence to every cell
     }
@@ -256,6 +259,7 @@ fn main() {
         std::process::exit(match sub {
             b"bind" => kit_rs::agents::tab_bind_main(rest),
             b"resume" => kit_rs::agents::tab_resume_main(rest),
+            b"use" => kit_rs::swap::use_main(rest), // (#1362) the cell goes on with the other company's agent
             b"claude" => kit_rs::claude_token::tab_main(rest), // (#601) the tab's Claude account and model
             b"relaunch" => kit_rs::relaunch::tab_main(rest), // (#492) a tab restarted, --now: not waiting for its subagents or for jay to leave it
             b"wake" => kit_rs::wake::tab_main(rest), // (#1186) a new conversation there, given its role's wake: line

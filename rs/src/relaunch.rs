@@ -32,7 +32,7 @@ pub(crate) fn fresh(lk: &std::path::Path) -> bool {
 }
 /// what under it means it must not be closed now: Claude's Bash and Monitor shells (run_in_background left running), and
 /// the long jobs that must not be cut (setup test, install-hold swap, ci-heavy)
-const MARKS: [&str; 5] = ["shell-snapshots", "ci-heavy", "install-hold", "setup test", "setup-test"];
+pub(crate) const MARKS: [&str; 5] = ["shell-snapshots", "ci-heavy", "install-hold", "setup test", "setup-test"];
 
 /// one tab's line in relaunch/<tab>: the program listed (pid), since when (its first look), what it needs; the last try (at,
 /// the program it was at, ok | fail | skip | doing, its words); why it waits now
@@ -737,18 +737,18 @@ fn listed_at(sh: &Sh, now: i64) -> i64 {
 
 /// hc get A --json: what is looked at
 #[derive(Default)]
-struct G {
-    live: bool,
-    status: B,
-    msg: B,
-    fpid: B,
-    fname: B,
-    cwd: Vec<B>,
-    helpers: bool,
-    argv0: B,
-    fargv0: B,
+pub(crate) struct G {
+    pub(crate) live: bool,
+    pub(crate) status: B,
+    pub(crate) msg: B,
+    pub(crate) fpid: B,
+    pub(crate) fname: B,
+    pub(crate) cwd: Vec<B>,
+    pub(crate) helpers: bool,
+    pub(crate) argv0: B,
+    pub(crate) fargv0: B,
 }
-fn get(sh: &Sh, a: &[u8]) -> Option<G> {
+pub(crate) fn get(sh: &Sh, a: &[u8]) -> Option<G> {
     let (ok, o, _) = sh.hc(&[b"get", a, b"--json"]);
     if !ok {
         return None;
@@ -774,7 +774,7 @@ fn get(sh: &Sh, a: &[u8]) -> Option<G> {
     Some(g)
 }
 /// a tab that runs its program itself (the Agents panel's kit open), no shell under it
-fn itself(g: &G) -> bool {
+pub(crate) fn itself(g: &G) -> bool {
     let a0 = g.argv0.rsplit(|&c| c == b'/' || c == b'\\').next().unwrap_or(b"");
     !a0.is_empty() && !shell(a0)
 }
@@ -838,14 +838,14 @@ pub(crate) fn shell(n: &[u8]) -> bool {
     let n = n.strip_suffix(b".exe").unwrap_or(&n);
     matches!(n, b"zsh" | b"bash" | b"sh" | b"dash" | b"fish" | b"ksh" | b"tcsh" | b"nu" | b"pwsh" | b"powershell" | b"cmd")
 }
-fn screen(sh: &Sh, a: &[u8]) -> String {
+pub(crate) fn screen(sh: &Sh, a: &[u8]) -> String {
     String::from_utf8_lossy(&sh.hc(&[b"read", a, b"--lines", b"60"]).1).replace('\r', "")
 }
-fn lines(sc: &str) -> Vec<String> {
+pub(crate) fn lines(sc: &str) -> Vec<String> {
     sc.lines().map(|l| l.replace(['│', '┃'], "").trim().to_string()).filter(|l| !l.is_empty()).collect()
 }
 /// a permission, trust or other question at the bottom of the screen: only jay answers it (open-cells), never an Enter of ours
-fn asks(r: &[String]) -> bool {
+pub(crate) fn asks(r: &[String]) -> bool {
     r[r.len().saturating_sub(12)..].iter().any(|l| ["Enter to confirm", "Esc to cancel", "Do you trust", "Do you want to"].iter().any(|w| l.contains(w)))
 }
 /// (#955) such a question stands on tab A's screen now
@@ -872,7 +872,7 @@ pub(crate) fn limited(status: &[u8], sc: &str) -> bool {
     status == b"error" && r[r.len().saturating_sub(30)..].iter().any(|l| { let l = l.to_lowercase(); ((l.contains("hit your") && l.contains("limit")) || l.contains("limit reached")) && l.contains("reset") })
 }
 /// limited, by the screen SC or what hc says the error is (#809: a view scrolled up has the line off the screen)
-fn at_lim(g: &G, sc: &str) -> bool {
+pub(crate) fn at_lim(g: &G, sc: &str) -> bool {
     limited(&g.status, sc) || limited(&g.status, &String::from_utf8_lossy(&g.msg))
 }
 /// tab A, its screen SC just read, stopped at its limit: its lines there (its menu up or not), or hc's words for its error
@@ -955,9 +955,9 @@ fn viewing(sh: &Sh, a: &[u8]) -> bool {
     v
 }
 const WORDS: &str = "輸入框有字或停在選項上，不重開";
-const SHELLS: &str = "畫面下方說有背景工作在跑，不重開";
+pub(crate) const SHELLS: &str = "畫面下方說有背景工作在跑，不重開";
 /// why the screen S says it does not wait at an empty prompt (context.js screenWaits, questionOn), None: it does
-fn not_waiting(sc: &str) -> Option<&'static str> {
+pub(crate) fn not_waiting(sc: &str) -> Option<&'static str> {
     let r = lines(sc);
     if sc.to_lowercase().contains("esc to interrupt") {
         return Some("它還在做事");
@@ -1016,7 +1016,7 @@ fn ps_table() -> Option<Vec<(i64, i64, String)>> {
 }
 /// the command lines of every process under PID (None: the list could not be read)
 #[cfg(unix)]
-fn under(pid: i64) -> Option<Vec<String>> {
+pub(crate) fn under(pid: i64) -> Option<Vec<String>> {
     let t = ps_table()?;
     let pp: Vec<(i64, i64)> = t.iter().map(|x| (x.0, x.1)).collect();
     Some(desc(&pp, pid).into_iter().filter_map(|p| t.iter().find(|x| x.0 == p).map(|x| x.2.clone())).collect())
@@ -1024,7 +1024,7 @@ fn under(pid: i64) -> Option<Vec<String>> {
 
 /// Windows: the Toolhelp list, each one's command line (its program's name when that can't be read)
 #[cfg(windows)]
-fn under(pid: i64) -> Option<Vec<String>> {
+pub(crate) fn under(pid: i64) -> Option<Vec<String>> {
     let t = crate::os::procs();
     if t.is_empty() {
         return None;
@@ -1094,6 +1094,7 @@ fn patrol_one(sh: &Sh) {
     crate::claude_task::settle(sh);
     task_go(sh);
     put_off(sh);
+    crate::swap::patrol(sh);
     ask_go(sh);
     refused_go(sh);
     let mut rs = rows(sh);
@@ -1744,7 +1745,7 @@ mod t {
 
 /// end_proc PID : that program ended (unix SIGTERM: Claude keeps its conversation; Windows taskkill /F, with what runs under
 /// it: PID is kit's there, Claude its child)
-fn end_proc(pid: &[u8]) {
+pub(crate) fn end_proc(pid: &[u8]) {
     let Some(n) = std::str::from_utf8(pid).ok().and_then(|x| x.trim().parse::<i32>().ok()).filter(|&n| n > 1) else { return };
     #[cfg(unix)]
     {

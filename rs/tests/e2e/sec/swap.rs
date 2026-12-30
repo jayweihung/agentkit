@@ -1,0 +1,265 @@
+//! (#1362) a cell goes on with Codex when no Claude account has room, and comes back when one has: kit tab use, the patrol's own
+//! swaps, a Codex that never comes up, a fence that does not hold, a role with limits. The real kit open waits in the tab;
+//! Claude, Codex and hc are fakes in sh that keep running until ended. The whole of it only where fence.rs holds (macOS);
+//! elsewhere: refused, nothing touched.
+use crate::ctx::Ctx;
+use std::process::{Child, Command, Stdio};
+
+// runs until /exit is typed (quit-TAB); what it was opened with goes into its conversation, as Claude's first message does
+const CLAUDE: &str = r##"#!/bin/sh
+[ "$1" = --version ] && { echo "2.1.358 (Claude Code)"; exit 0; }
+case "$*" in *--settings*) ;; *) exit 0;; esac
+rm -f "$FB/quit-$KIT_TAB"
+printf '%s\n' "$@" > "$FB/cl-$KIT_TAB.args"; echo x >> "$FB/cl-$KIT_TAB.n"
+sid=; last=; say=; for a in "$@"; do [ "$last" = --resume ] && sid=$a; case "$a" in *handoff.md*) say=$a;; --fork-session) sid=$sid-fork;; esac; last=$a; done
+[ -n "$sid" ] && printf '{"type":"user","message":{"role":"user","content":"%s"}}\n' "$say" >> "$HOME/.claude/projects/p/$sid.jsonl"
+while [ ! -f "$FB/quit-$KIT_TAB" ]; do sleep 0.1; done
+exit 0
+"##;
+const CODEX: &str = r##"#!/bin/sh
+case "$1" in
+    app-server) read -r i; cat "$FB/reply"; while read -r l; do :; done; exit 0;;
+    execpolicy) echo '{"matchedRules":[],"decision":"forbidden"}'; exit 0;;
+    sandbox) printf '%s\n' "$@" > "$FB/fence.args"
+        while [ "$1" != -- ]; do shift; done
+        [ -f "$FB/fence-open" ] && cat "$6"
+        echo ok > "$7"; echo end; exit 0;;
+esac
+printf '%s\n' "$@" > "$FB/cx-$KIT_TAB.args"; echo "${SOME_API_KEY-unset}" > "$FB/cx-$KIT_TAB.env"
+[ -f "$FB/cx-dead" ] && exit 1
+for a in "$@"; do last=$a; done
+mkdir -p "$CODEX_HOME/sessions/2026/12/30"
+printf '{"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"%s"}]}}\n{"type":"response_item","payload":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"CX-DID-THIS"}]}}\n' "$last" > "$CODEX_HOME/sessions/2026/12/30/rollout-$KIT_TAB.jsonl"
+trap 'exit 0' TERM
+while :; do sleep 0.1; done
+"##;
+// a tab named s… has a shell of its own; any other runs kit open itself. The program in front: tab.tsv's pid while it runs
+const HC: &str = r##"#!/bin/sh
+case "$1" in
+    ls) echo '{"terminals": []}';;
+    get) f="$AGENTKIT_CONFIG/tabs/$2/tab.tsv"; [ -f "$f" ] || exit 3
+        pid=$(awk -F'\t' '$1=="pid"{print $2}' "$f"); tool=$(awk -F'\t' '$1=="tool"{print $2}' "$f")
+        case "$2" in s*) a='"/bin/zsh","-l"'; n=zsh;; *) a='"kit","open"'; n=kit;; esac
+        kill -0 "$pid" 2>/dev/null && n=$tool || pid=1
+        st=idle; [ -f "$FB/st-$2" ] && [ "$tool" = claude ] && st=$(cat "$FB/st-$2")
+        printf '{"state":"live","argv":[%s],"status":{"state":"%s"},"cwd":"/","foreground":{"name":"%s","pid":%s,"argv":["%s"]}}\n' "$a" "$st" "$n" "$pid" "$n";;
+    read) [ -f "$FB/screen-$2" ] && cat "$FB/screen-$2" || printf '⏺ 好了\n\n────────\n❯ \n────────\n  Opus · context 17%%\n';;
+    keys) echo "$*" >> "$FB/keys"; [ "$3 $4 $5 $6 $7 $8" = "/ e x i t enter" ] && touch "$FB/quit-$2";;
+    send) echo "$*" >> "$FB/sent"; [ "$2" = --force ] && { HC_TERMINAL_ID=$3 sh -c "$4; :" </dev/null >"$FB/sh-$3.out" 2>&1 & };;
+esac
+exit 0
+"##;
+const LIMIT: &str = "⏺ x\n  ⎿  You've hit your limit · resets 10pm (Asia/Taipei)\n\n────────\n❯ \n────────\n  Opus\n";
+
+#[cfg(unix)]
+fn exe(p: &std::path::Path) {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(p, std::fs::Permissions::from_mode(0o755)).unwrap();
+}
+#[cfg(not(unix))]
+fn exe(_: &std::path::Path) {}
+fn until(f: impl Fn() -> bool) -> bool {
+    let t0 = std::time::Instant::now();
+    while t0.elapsed().as_secs() < 25 {
+        if f() {
+            return true;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    false
+}
+fn key(t: &Ctx, tab: &str, k: &str) -> String {
+    let d = t.read(t.home().join(format!(".config/agentkit/tabs/{tab}/tab.tsv")));
+    d.lines().filter_map(|l| l.strip_prefix(&format!("{k}\t"))).next_back().unwrap_or_default().to_string()
+}
+fn put(t: &Ctx, tab: &str, k: &str, v: &str) {
+    let f = t.home().join(format!(".config/agentkit/tabs/{tab}/tab.tsv"));
+    let d: String = t.read(&f).lines().filter(|l| !l.starts_with(&format!("{k}\t"))).map(|l| format!("{l}\n")).collect();
+    t.w(&f, format!("{d}{k}\t{v}\n"));
+}
+fn sid(n: u32) -> String {
+    format!("01a00000-0000-7000-8000-00000000000{n}")
+}
+
+pub fn run(t: &mut Ctx) {
+    if t.win() {
+        return t.skip("unix only (fake claude, codex, hc in sh)");
+    }
+    let team = t.team();
+    let tp = std::path::PathBuf::from(&team);
+    t.w(tp.join("agents/free.md"), "---\nname: free\ntitle: 自由\ndescription: x\n---\n做事\n");
+    t.w(tp.join("agents/held.md"), "---\nname: held\ntitle: 受限\ndescription: x\ntools:\n  deny: [Bash]\n---\n做事\n");
+    // (the sample's shared list has an MCP tool, which Codex cannot be kept from: a list it can hold here)
+    let ky = t.read(tp.join("kit.yaml"));
+    t.w(tp.join("kit.yaml"), ky.replace("mcp__gerrit__submit_change", "Read(~/.ssh/**)"));
+    let (d, conf) = (t.dir(), t.home().join(".config/agentkit"));
+    let (fb, cx) = (d.join("fb"), d.join("cx"));
+    for (n, s) in [("claude", CLAUDE), ("codex", CODEX), ("hc", HC)] {
+        t.w(fb.join(n), s);
+        exe(&fb.join(n));
+    }
+    t.w(fb.join("reply"), concat!(
+        "{\"id\":1,\"result\":{}}\n",
+        "{\"id\":2,\"result\":{\"account\":{\"type\":\"chatgpt\"},\"workspaceRouting\":{\"chatgptAccountId\":\"x\"},\"userId\":\"y\"}}\n",
+        "{\"id\":3,\"result\":{\"accountId\":\"x\",\"ordinaryUsageAllowed\":true,\"rateLimits\":{\"limitId\":\"codex\",\"primary\":{\"usedPercent\":37,\"windowDurationMins\":300,\"resetsAt\":4000000000},\"secondary\":null}}}\n"));
+    t.w(cx.join("auth.json"), "{}\n");
+    t.w(cx.join("config.toml"), "[mcp_servers.files]\ncommand = \"x\"\n");
+    for (k, v) in [("FB", &fb), ("CODEX_HOME", &cx), ("AGENTKIT_CONFIG", &conf)] {
+        t.env(k, v);
+    }
+    let kitbin = d.join("kitbin");
+    t.path_first(&[&fb, &kitbin]);
+    t.kit(&["init", &team]);
+    let my = t.read(conf.join("machine.yaml"));
+    t.w(conf.join("machine.yaml"), format!("name: hm\n{}", my.lines().filter(|l| !l.starts_with("name:")).map(|l| format!("{l}\n")).collect::<String>()));
+    t.w(conf.join("office.conf"), "machine=hm\nfence.deny=~/.keys, ~/Library/Application Support/x/key\n");
+    t.w(conf.join("ctx/required-deny.txt"), "Read(~/.ssh/**)\nBash(gh auth token:*)\n");
+    for k in ["KIT_RS_AS_BASH", "HC_TERMINAL_ID", "KIT_TAB", "HC_SCOPE", "HC_PEER"] {
+        t.unenv(k);
+    }
+    t.env("KIT_RELAUNCH_WAIT", "1");
+    t.env("SOME_API_KEY", "LEAK");
+    let work = d.join("work");
+    std::fs::create_dir_all(&work).unwrap();
+    // w1, w2, h1: the tab's program is kit open itself; s1: opened from a shell
+    let (mut kids, mut ok): (Vec<Child>, bool) = (Vec::new(), true);
+    for (n, tab, role) in [(1, "w1", "free"), (2, "s1", "free"), (3, "h1", "held")] {
+        let conv = t.home().join(format!(".claude/projects/p/{}.jsonl", sid(n)));
+        t.w(&conv, concat!(
+            r#"{"type":"user","message":{"role":"user","content":"請修好 X"}}"#, "\n",
+            r#"{"type":"user","message":{"role":"user","content":[{"type":"tool_result","content":[{"type":"text","text":"TOOL-OUTPUT"}]}]}}"#, "\n",
+            r#"{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"X 修好了，在等 CI"}]}}"#, "\n"));
+        let mut c = if tab == "s1" {
+            let mut c = t.cmd(std::path::Path::new("/bin/sh"));
+            c.args(["-c", "kit open claude --agent free --tab s1; :"]);
+            c
+        } else {
+            let mut c = t.cmd(t.kit_exe());
+            c.args(["open", "claude", "--agent", role, "--tab", tab]);
+            c
+        };
+        kids.push(c.current_dir(&work).env("HC_TERMINAL_ID", tab).stdin(Stdio::null()).stdout(Stdio::null()).stderr(std::fs::File::create(fb.join(format!("err-{tab}"))).unwrap()).spawn().unwrap());
+        let kid = std::cell::RefCell::new(kids.pop().unwrap());
+        let up = until(|| !matches!(kid.borrow_mut().try_wait(), Ok(None)) || fb.join(format!("cl-{tab}.args")).is_file() && !key(t, tab, "pid").is_empty());
+        let up = up && matches!(kid.borrow_mut().try_wait(), Ok(None));
+        kids.push(kid.into_inner());
+        put(t, tab, "session", &sid(n));
+        if !up {
+            ok = false;
+            t.check(&format!("swap: {tab}'s Claude is up"), false, &[&key(t, tab, "pid"), &t.read(fb.join(format!("err-{tab}")))]);
+        }
+    }
+    if ok {
+        flow(t, &conf, &fb);
+    }
+    for tab in ["w1", "s1", "h1"] {
+        t.w(fb.join(format!("quit-{tab}")), "");
+        let _ = std::fs::remove_file(conf.join(format!("tabs/{tab}/swap")));
+        if let Ok(p) = key(t, tab, "pid").parse::<u32>() {
+            let _ = Command::new("kill").arg(p.to_string()).stderr(Stdio::null()).status();
+        }
+    }
+    for mut k in kids {
+        let _ = (k.kill(), k.wait());
+    }
+}
+
+fn flow(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
+    let tab = |n: &str| conf.join("tabs").join(n);
+    let args = |t: &Ctx, x: &str| t.read(fb.join(format!("{x}.args")));
+    // ---------- not everyone, not from anywhere ----------
+    let pid = key(t, "h1", "pid");
+    let o = t.kit(&["tab", "use", "h1", "codex"]);
+    t.check("swap: a role with a limit on its tools stays with Claude, untouched", o.rc == 1 && o.has("有工具限制") && key(t, "h1", "pid") == pid && !tab("h1").join("swap").exists(), &[&o]);
+    t.env("KIT_TAB", "w1");
+    let a = t.kit(&["tab", "use", "s1", "codex"]);
+    t.unenv("KIT_TAB");
+    let b = t.kit(&["tab", "use", "w1", "omp"]);
+    t.check("swap: an agent's cell cannot move one; only to claude or codex", a.rc == 1 && a.has("站長") && b.rc == 2, &[&a, &b]);
+    if !t.mac() {
+        let o = t.kit(&["tab", "use", "w1", "codex"]);
+        t.check("swap: where the sandbox was not seen to hold: refused, Claude goes on", o.rc == 1 && o.has("沙箱還沒驗過") && key(t, "w1", "tool") == "claude" && !tab("w1").join("swap").exists(), &[&o]);
+        return;
+    }
+    // ---------- a fence that lets the test file be read, or no list: nothing is ended ----------
+    let pid = key(t, "w1", "pid");
+    t.w(fb.join("fence-open"), "");
+    let o = t.kit(&["tab", "use", "w1", "codex"]);
+    let _ = std::fs::remove_file(fb.join("fence-open"));
+    let was = t.read(conf.join("office.conf"));
+    t.w(conf.join("office.conf"), "machine=hm\n");
+    let p = t.kit(&["tab", "use", "w1", "codex", "--check"]);
+    t.w(conf.join("office.conf"), &was);
+    t.check("swap: the sandbox does not hold, or this machine's own keys are not listed: refused before Claude is closed", o.rc == 1 && o.has("沒擋住測試檔") && p.rc == 1 && p.has("fence.deny") && key(t, "w1", "pid") == pid && !tab("w1").join("swap").exists() && !fb.join("keys").exists(), &[&o, &p]);
+    let fa = args(t, "fence");
+    t.check("swap: the fence: the team's list, kit's keys, the logins and this machine's own shut; Codex's settings read only", fa.contains(".ssh\"=\"deny\"") && fa.contains("/secret\"=\"deny\"") && fa.contains("auth.json\"=\"deny\"") && fa.contains("Application Support/x/key\"=\"deny\"") && fa.contains("run/mcp.json\"=\"deny\"") && fa.contains("config.toml\"=\"read\""), &[&fa]);
+
+    // ---------- there and back, a tab kit open runs in itself and one with a shell ----------
+    for (x, id) in [("w1", sid(1)), ("s1", sid(2))] {
+        let o = t.kit(&["tab", "use", x, "codex"]);
+        let (ca, m, h) = (args(t, &format!("cx-{x}")), t.read(tab(x).join("swap")), t.read(tab(x).join("handoff.md")));
+        t.check(&format!("swap {x}: Codex goes on in the tab, fenced, never asking to leave it, the account's other MCP servers off, no key in its environment"),
+            o.rc == 0 && o.has("換成 Codex") && key(t, x, "tool") == "codex" && m.starts_with("in\tclaude\tcodex\t") && ca.contains("default_permissions=\"kitfence\"") && ca.contains("approval_policy=\"never\"") && ca.contains("mcp_servers.files.enabled=false") && t.read(fb.join(format!("cx-{x}.env"))).trim() == "unset",
+            &[&o, &ca, &m]);
+        t.check(&format!("swap {x}: the handover: what was said last, no tool's output; not on the command line; said to be no instruction"),
+            h.contains("X 修好了，在等 CI") && h.contains("請修好 X") && !h.contains("TOOL-OUTPUT") && h.contains("不是新指令") && ca.contains("handoff.md") && !ca.contains("X 修好了"),
+            &[&h, &ca]);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let md = std::fs::metadata(tab(x).join("handoff.md")).map(|m| m.permissions().mode() & 0o777).unwrap_or(0);
+            t.check(&format!("swap {x}: the handover is this account's alone (600)"), md == 0o600, &[&format!("{md:o}")]);
+        }
+        let o = t.kit(&["tab", "use", x, "claude"]);
+        let (la, h) = (args(t, &format!("cl-{x}")), t.read(tab(x).join("handoff.md")));
+        t.check(&format!("swap {x}: back: the same Claude conversation, told what Codex did"),
+            o.rc == 0 && o.has("換成 Claude") && key(t, x, "tool") == "claude" && la.contains(&format!("--resume\n{id}")) && la.contains("handoff.md") && h.contains("CX-DID-THIS") && !tab(x).join("swap").exists(),
+            &[&o, &la, &h]);
+    }
+
+    // ---------- Codex does not come up, or ends by itself: never an empty cell ----------
+    t.w(fb.join("cx-dead"), "");
+    let o = t.kit(&["tab", "use", "w1", "codex"]);
+    let back = until(|| key(t, "w1", "tool") == "claude" && args(t, "cl-w1").contains(&format!("--resume\n{}", sid(1))) && !args(t, "cl-w1").contains("handoff.md"));
+    let _ = std::fs::remove_file(fb.join("cx-dead"));
+    t.check("swap: Codex that never comes up: Claude's conversation is back in the tab by itself", o.rc == 1 && back && conf.join("relaunch/.swap-fail").is_file(), &[&o, &args(t, "cl-w1")]);
+    until(|| key(t, "w1", "pid").parse::<u32>().is_ok_and(|p| Command::new("kill").args(["-0", &p.to_string()]).stderr(Stdio::null()).status().is_ok_and(|s| s.success())));
+    let _ = std::fs::remove_file(tab("w1").join("swap"));
+    let o = t.kit(&["tab", "use", "w1", "codex"]);
+    let _ = Command::new("kill").arg(key(t, "w1", "pid")).status();
+    let back = until(|| key(t, "w1", "tool") == "claude" && args(t, "cl-w1").contains("handoff.md"));
+    t.kit_capped(240, &["office", "patrol"]);
+    let back = back && !tab("w1").join("swap").exists();
+    t.check("swap: Codex that ends by itself later: Claude is back, with what it did", o.rc == 0 && back, &[&o, &args(t, "cl-w1")]);
+
+    // ---------- by itself: only the roles named, only at the limit, back when there is room, an hour between ----------
+    let _ = (std::fs::remove_file(conf.join("relaunch/.swap-fail")), std::fs::remove_file(tab("w1").join("swap")));
+    for x in ["w1", "s1", "h1"] {
+        t.w(fb.join(format!("st-{x}")), "error");
+        t.w(fb.join(format!("screen-{x}")), LIMIT);
+        put(t, x, "swapped", "0");
+    }
+    let patrol = |t: &Ctx| t.kit_capped(240, &["office", "patrol"]);
+    patrol(t);
+    let none = ["w1", "s1", "h1"].iter().all(|x| key(t, x, "tool") == "claude");
+    t.w(conf.join("office.conf"), format!("{was}swap.roles=free,held\n"));
+    patrol(t);
+    let one = ["w1", "s1"].iter().filter(|x| key(t, x, "tool") == "codex").count();
+    patrol(t);
+    let two = ["w1", "s1"].iter().filter(|x| key(t, x, "tool") == "codex").count();
+    t.check("swap by itself: none until office.conf names roles; then one a round; a role with limits never", none && one == 1 && two == 2 && key(t, "h1", "tool") == "claude", &[&none.to_string(), &one.to_string(), &two.to_string(), &t.read(conf.join("swap.log"))]);
+    // an account with room (a slot set up here, never asked)
+    t.w(conf.join("secret/claude-oauth-1"), format!("sk-ant-oat01-{}", "a".repeat(60)));
+    t.w(fb.join("curl"), "#!/bin/sh\nexit 7\n");
+    exe(&fb.join("curl"));
+    patrol(t);
+    let early = ["w1", "s1"].iter().filter(|x| key(t, x, "tool") == "codex").count();
+    for x in ["w1", "s1"] {
+        put(t, x, "swapped", "0");
+        let _ = std::fs::remove_file(fb.join(format!("st-{x}")));
+        let _ = std::fs::remove_file(fb.join(format!("screen-{x}")));
+    }
+    patrol(t);
+    patrol(t);
+    t.check("swap by itself: back to Claude when an account has room, not within the hour", early == 2 && ["w1", "s1"].iter().all(|x| key(t, x, "tool") == "claude" && args(t, &format!("cl-{x}")).contains("handoff.md")), &[&early.to_string(), &t.read(conf.join("swap.log")), &t.read(fb.join("sh-s1.out")), &args(t, "cl-s1"), &t.read(tab("s1").join("swap"))]);
+}
