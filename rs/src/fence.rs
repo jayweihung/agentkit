@@ -50,6 +50,10 @@ pub(crate) struct Fence {
     pub(crate) gone: Vec<B>,
     /// other cells' folders whose .git git cannot read: not looked after, said
     pub(crate) unread: Vec<B>,
+    /// office.conf says where the repos are, and none of them for this cell's role: said
+    pub(crate) idle: bool,
+    /// folders not looked through for repos, or not to the end: said
+    pub(crate) wide: Vec<B>,
 }
 
 /// `~/x/**` as a folder of HOME's; None: a pattern a sandbox rule cannot say
@@ -134,8 +138,41 @@ fn project(dir: &Path) -> Vec<&Path> {
     let n = dir.ancestors().position(|d| d.join(".git").exists()).unwrap_or(0);
     dir.ancestors().take(n + 1).collect()
 }
-/// git A in TOP, none of the caller's own settings; None: it failed. (A status also needs --ignore-submodules=all: a repo inside
-/// this one runs what its own settings name, whatever -c says here)
+/// a folder git takes for a repo by itself: one with a .git, or a bare one
+fn is_repo(d: &Path) -> bool {
+    d.join(".git").symlink_metadata().is_ok() || (d.join("HEAD").is_file() && d.join("objects").is_dir() && d.join("refs").is_dir())
+}
+/// the repos in DIR, itself left out, down to 4 folders below it (a cell works in one of its folder's worktrees, not in the
+/// folder): no link followed, nothing looked for in what a build makes. OUT: too many folders to say it has seen them all
+fn repos(dir: &Path, seen: &mut usize, deep: usize, v: &mut Vec<PathBuf>) -> bool {
+    *seen += 1;
+    if *seen > 50_000 {
+        return false;
+    }
+    let l = std::fs::read_dir(dir).into_iter().flatten().flatten().filter(|e| e.file_type().is_ok_and(|t| t.is_dir()));
+    for d in l.filter(|e| ![".git", "node_modules", "target", ".build", "Pods"].iter().any(|x| e.file_name() == *x)).map(|e| e.path()) {
+        let bare = is_repo(&d) && d.join(".git").symlink_metadata().is_err();
+        if is_repo(&d) {
+            v.push(d.clone());
+        }
+        if deep > 1 && !bare && !repos(&d, seen, deep - 1, v) {
+            return false;
+        }
+    }
+    true
+}
+/// D a worktree whose HEAD, index and log are all two days old: where its repo keeps it
+fn left(d: &Path) -> Option<PathBuf> {
+    let g = std::fs::read(d.join(".git")).ok()?;
+    let g = d.join(p(g.strip_prefix(b"gitdir: ")?.trim_ascii_end()));
+    if !g.join("commondir").is_file() {
+        return None;
+    }
+    let old = |f: &str| g.join(f).metadata().and_then(|m| m.modified()).is_ok_and(|m| m.elapsed().is_ok_and(|e| e.as_secs() > 2 * 86400));
+    (old("HEAD") && old("index") && (old("logs/HEAD") || !g.join("logs/HEAD").exists())).then_some(g)
+}
+/// git A in TOP, none of the caller's own settings; None: it failed. (A status also needs --ignore-submodules=dirty: in a repo
+/// inside this one it runs the filters that one's settings name, and no -c shuts those)
 pub(crate) fn git_in(top: &Path, a: &[&str]) -> Option<B> {
     let mut c = Command::new("git");
     for k in ["GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_CONFIG", "GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT", "GIT_INDEX_FILE"] {
@@ -143,39 +180,86 @@ pub(crate) fn git_in(top: &Path, a: &[&str]) -> Option<B> {
     }
     c.env("GIT_OPTIONAL_LOCKS", "0").arg("-C").arg(top).args(["-c", "core.fsmonitor=false"]).args(a).stdin(Stdio::null()).stderr(Stdio::null()).output().ok().filter(|o| o.status.success()).map(|o| o.stdout)
 }
-/// the folders in TOP's index that are repos of their own: git status goes into each and runs what its settings name
-fn inner(top: &Path) -> Option<Vec<PathBuf>> {
+/// the folders in TOP's index that are repos of their own: git status goes into each and runs what its settings name. Not one
+/// with a link on the way: git does not follow it, and its .git may be another repo's. Err: one that is not under TOP (..),
+/// which only an index written by hand has, and git status goes there too. None: git cannot read the index
+fn inner(top: &Path) -> Option<Result<Vec<PathBuf>, PathBuf>> {
+    use std::path::Component::Normal;
     let l = git_in(top, &["ls-files", "-s", "-z"])?;
-    Some(l.split(|&c| c == 0).filter(|x| x.starts_with(b"160000 ")).filter_map(|x| Some(top.join(p(&x[x.iter().position(|&c| c == b'\t')? + 1..])))).collect())
+    let mut v = Vec::new();
+    for x in l.split(|&c| c == 0).filter(|x| x.starts_with(b"160000 ")) {
+        let x = p(&x[x.iter().position(|&c| c == b'\t')? + 1..]).to_path_buf();
+        if !x.components().all(|c| matches!(c, Normal(_))) {
+            return Some(Err(x));
+        }
+        if !x.ancestors().any(|a| !a.as_os_str().is_empty() && top.join(a).is_symlink()) {
+            v.push(top.join(x));
+        }
+    }
+    Some(Ok(v))
 }
 /// which of those were there when tab ID went to GPT: kept where it cannot write (here())
 fn inner_file(sh: &Sh, id: &[u8]) -> PathBuf {
     sh.conf.join("ctx/gpt-inner").join(p(id))
 }
-fn inner_now(dir: &Path) -> Option<Vec<PathBuf>> {
-    let top = project(dir).pop().filter(|d| d.join(".git").exists())?;
-    Some(inner(top)?.into_iter().map(|d| d.join(".git")).filter(|g| g.symlink_metadata().is_ok()).collect())
+pub(crate) fn forget(sh: &Sh, id: &[u8]) {
+    let _ = std::fs::remove_file(inner_file(sh, id));
 }
-pub(crate) fn keep_inner(sh: &Sh, id: &[u8], dir: &Path) -> std::io::Result<()> {
+fn top(dir: &Path) -> Option<&Path> {
+    dir.ancestors().find(|d| d.join(".git").symlink_metadata().is_ok())
+}
+pub(crate) fn keep_inner(sh: &Sh, id: &[u8], dir: &Path) -> Result<(), String> {
     let f = inner_file(sh, id);
-    std::fs::create_dir_all(f.parent().unwrap_or(&f))?;
-    std::fs::write(f, inner_now(dir).unwrap_or_default().iter().flat_map(|g| cat(&[&pb(g), b"\0"])).collect::<B>())
+    if f.exists() {
+        return Ok(()); // (not gone over since the last time: what came then is not there from before)
+    }
+    let l = match top(dir) {
+        Some(t) => inner(t).and_then(Result::ok).ok_or("看不懂它的 index")?,
+        None => vec![],
+    };
+    let l = l.iter().map(|d| d.join(".git")).filter(|g| g.symlink_metadata().is_ok());
+    let l = l.flat_map(|g| cat(&[&pb(&g), b"\0"])).collect::<B>();
+    std::fs::create_dir_all(f.parent().unwrap_or(&f)).and_then(|_| std::fs::write(f, l)).map_err(|e| e.to_string())
 }
-/// before the Claude of tab ID is back: the .git of each one GPT added put aside (renamed, nothing deleted), and named
+/// G renamed beside itself, nothing deleted; what was done, said
+fn aside(g: &Path) -> Result<String, String> {
+    let n = g.file_name().unwrap_or_default().to_string_lossy();
+    let to = (0..).map(|i| g.with_file_name(if i == 0 { format!("{n}.from-gpt") } else { format!("{n}.from-gpt-{i}") })).find(|t| t.symlink_metadata().is_err()).unwrap_or_default();
+    match std::fs::rename(g, &to) {
+        Ok(()) => Ok(format!("{} 改名成 {}", g.display(), to.display())),
+        Err(e) => Err(format!("{} 改不了名（{e}）：先不要在這個 repo 跑 git", g.display())),
+    }
+}
+/// before the Claude of tab ID is back: the .git of each one GPT added put aside, and named. What GPT can write says nothing of
+/// whether to (kit's list alone: there from "go" until this is done)
 pub(crate) fn drop_inner(sh: &Sh, id: &[u8], dir: &Path) -> Vec<String> {
     let f = inner_file(sh, id);
-    let Ok(was) = std::fs::read(&f) else { return vec![] }; // (gone over before kit kept this)
-    let new = inner_now(dir).unwrap_or_default().into_iter().filter(|g| !was.split(|&c| c == 0).any(|w| w == pb(g).as_slice()));
-    let v = new.map(|g| {
-        let to = (0..).map(|n| g.with_file_name(if n == 0 { ".git.from-gpt".into() } else { format!(".git.from-gpt-{n}") })).find(|t| t.symlink_metadata().is_err()).unwrap_or_default();
-        match std::fs::rename(&g, &to) {
-            Ok(()) => format!("{} 改名成 {}", g.display(), to.display()),
-            Err(e) => format!("{} 改不了名（{e}）：先不要在這個 repo 跑 git", g.display()),
-        }
-    });
-    let v = v.collect();
-    let _ = std::fs::remove_file(f);
-    v
+    let Ok(was) = std::fs::read(&f) else { return vec![] };
+    let mut said = Vec::new();
+    let Some(t) = top(dir) else {
+        let _ = std::fs::remove_file(f);
+        return said;
+    };
+    let mut l = inner(t);
+    if let Some(Err(x)) = &l {
+        // (that index is none of git's making: made again from the last commit, the files as they are)
+        said.push(format!("{} 的 index 裡有一條指到外面（{}）", t.display(), x.display()));
+        let i = git_in(t, &["rev-parse", "--path-format=absolute", "--git-path", "index"]).and_then(|o| Some(p(lines(&o).next()?).to_path_buf()));
+        said.push(i.map_or_else(|| "找不到它的 index 檔：先不要在這個 repo 跑 git".into(), |i| aside(&i).unwrap_or_else(|e| e)));
+        git_in(t, &["reset", "-q"]);
+        l = inner(t);
+    }
+    let Some(Ok(l)) = l else {
+        said.push(format!("看不了 {} 的 index：先不要在這裡跑 git status", t.display()));
+        return said; // (the list stays: looked at again next time)
+    };
+    let new = l.into_iter().map(|d| d.join(".git")).filter(|g| g.symlink_metadata().is_ok() && !was.split(|&c| c == 0).any(|w| w == pb(g).as_slice()));
+    let done: Vec<_> = new.map(|g| aside(&g)).collect();
+    if done.iter().all(Result::is_ok) {
+        let _ = std::fs::remove_file(f);
+    }
+    said.extend(done.into_iter().map(|r| r.unwrap_or_else(|e| e)));
+    said
 }
 /// what git runs a program from, for the repo DIR is in: its hooks and settings (core.fsmonitor, an alias, a filter), where a
 /// worktree says its repo is, and each file its settings are read from. The Claude that comes back runs git in no sandbox. Read
@@ -184,18 +268,26 @@ pub(crate) fn drop_inner(sh: &Sh, id: &[u8], dir: &Path) -> Vec<String> {
 /// git cannot read: Err
 fn git(dir: &Path) -> Result<Vec<B>, String> {
     let near = |n: usize| dir.ancestors().take(n).flat_map(|d| [d.join(".git"), d.join("HEAD")]).collect::<Vec<PathBuf>>();
-    let ups = project(dir);
-    let Some(top) = ups.last().copied().filter(|d| d.join(".git").exists()) else { return Ok(near(usize::MAX).iter().map(|x| pb(x)).collect()) };
+    let n = dir.ancestors().position(is_repo);
+    let Some((n, top)) = n.and_then(|n| Some((n, dir.ancestors().nth(n)?))) else { return Ok(near(usize::MAX).iter().map(|x| pb(x)).collect()) };
     let bad = || format!("看不懂這個資料夾的 .git，不換：{}", top.display());
     let ask = |a: &[&str]| git_in(top, a);
     let d = ask(&["rev-parse", "--path-format=absolute", "--git-common-dir", "--git-dir"]).ok_or_else(bad)?;
     let d: Vec<PathBuf> = lines(&d).map(|l| p(l).to_path_buf()).collect();
     let [common, own] = &d[..] else { return Err(bad()) };
-    let mut v = near(ups.len() - 1);
-    v.extend(["hooks", "config", "config.worktree", "modules", "commondir"].map(|x| common.join(x)));
+    let mut v = near(n);
+    v.extend(["hooks", "config", "modules", "commondir"].map(|x| common.join(x)));
+    // (config.worktree: git reads it only when the repo's settings say so, and those are shut. gitdir: no program is run from it)
+    let each: &[&str] = if ask(&["config", "--get", "extensions.worktreeConfig"]).is_some() { &["commondir", "config.worktree"] } else { &["commondir"] };
     let trees = std::fs::read_dir(common.join("worktrees")).into_iter().flatten().flatten().map(|e| e.path());
-    v.extend(trees.chain([own.clone()]).filter(|t| t != common).flat_map(|t| ["commondir", "gitdir", "config.worktree"].map(|x| t.join(x))));
-    v.extend(inner(top).ok_or_else(bad)?.into_iter().map(|d| d.join(".git")));
+    v.extend(trees.chain([own.clone()]).filter(|t| t != common).flat_map(|t| each.iter().map(move |x| t.join(x))));
+    // (a worktree's submodules are its own)
+    let trees = std::fs::read_dir(common.join("worktrees")).into_iter().flatten().flatten().map(|e| e.path().join("modules"));
+    v.extend(trees.chain([own.join("modules")]).filter(|m| m.is_dir()));
+    if each.len() > 1 {
+        v.push(common.join("config.worktree"));
+    }
+    v.extend(inner(top).and_then(Result::ok).ok_or_else(bad)?.into_iter().map(|d| d.join(".git")));
     if top.join(".git").is_file() {
         v.push(top.join(".git"));
     }
@@ -290,10 +382,10 @@ fn around(f: &Path, home: &Path, dir: &Path) -> Option<B> {
     let d = if wide(d) { f.as_path() } else { d };
     (!wide(d)).then(|| pb(d).to_vec())
 }
-/// this account's, for a cell in DIR: the team's list, kit's own keys, the logins, office.conf's fence.deny; read only: Codex's
+/// this account's, for a cell of ROLE in DIR: the team's list, kit's own keys, the logins, office.conf's fence.deny; read only: Codex's
 /// own settings, kit itself (its hooks run outside the sandbox), what this very list and a role's limits are made from, and
 /// what a program outside starts with. Err: not read, or a line that cannot be said
-pub(crate) fn here(sh: &Sh, dir: &Path) -> Result<Fence, String> {
+pub(crate) fn here(sh: &Sh, role: &[u8], dir: &Path) -> Result<Fence, String> {
     let conf = &sh.conf;
     let Ok(l) = std::fs::read(conf.join("ctx").join("required-deny.txt")) else { return Err("讀不到共用禁止清單（ctx/required-deny.txt）".into()) };
     let rules: Vec<B> = lines(&l).map(|l| l.trim_ascii().to_vec()).filter(|l| !l.is_empty()).collect();
@@ -320,11 +412,11 @@ pub(crate) fn here(sh: &Sh, dir: &Path) -> Result<Fence, String> {
         add(&mut f.still, pb(&k));
     }
     let srcs = crate::check::Ck::from_env().src_dirs_pub().map_err(|_| "讀不到 kit 的來源在哪（machine.yaml）")?;
-    let mut still: Vec<B> = ["office.conf", "machine.yaml", "allowed_signers", "ctx/required-deny.txt", "ctx/gpt-bin", "ctx/gpt-inner", "codex-own-hooks", "store", "claude-token"].iter().map(|x| pb(&conf.join(x))).collect();
+    let mut still: Vec<B> = ["office.conf", "machine.yaml", "allowed_signers", "ctx/required-deny.txt", "ctx/gpt-bin", "ctx/gpt-inner", "ctx/gpt-swap", "codex-own-hooks", "store", "claude-token"].iter().map(|x| pb(&conf.join(x))).collect();
     still.extend(srcs.iter().flat_map(|d| ["kit.yaml", "agents", "rules", "skills", "mcp", "plugins", "security"].map(|x| pb(&p(d).join(x)))));
     still.extend(found(&pb(&conf.join("tabs/*/agent.md"))));
-    // (the servers a cell is next opened with; one with none yet could be given some)
-    still.extend(found(&pb(&conf.join("tabs/*/tab.tsv"))).iter().map(|f| pb(&p(f).with_file_name("mcp"))));
+    // (what a cell is next opened with: servers, plugins, skills, rules; one with none yet could be given some)
+    still.extend(found(&pb(&conf.join("tabs/*/tab.tsv"))).iter().flat_map(|f| ["mcp", "plugins", ".claude", "hidden", "rules"].map(|x| pb(&p(f).with_file_name(x)))));
     still.extend(STARTS.iter().map(|x| cat(&[&home, b"/", x.as_bytes()])));
     let dirs = std::env::var_os("PATH").unwrap_or_default();
     still.extend(std::env::split_paths(&dirs).filter(|d| d.starts_with(p(&home)) && d.as_path() != p(&home)).map(|d| pb(&d)));
@@ -341,16 +433,75 @@ pub(crate) fn here(sh: &Sh, dir: &Path) -> Result<Fence, String> {
     let mut dirs: Vec<PathBuf> = found(&pb(&conf.join("tabs/*/tab.tsv"))).iter().filter_map(|f| p(f).parent()?.file_name().map(|n| p(&sh.tab_get(&pb(Path::new(n)), b"dir")).to_path_buf())).collect();
     dirs.sort();
     dirs.dedup();
-    for d in dirs.iter().filter(|d| d.is_absolute() && d.is_dir() && d.as_path() != dir) {
-        still.extend(project(d).iter().flat_map(|d| PROJECT.map(|x| pb(&d.join(x)))));
-        match git(d) {
+    dirs.retain(|d| d.is_absolute() && d.is_dir() && d.as_path() != dir);
+    let paths = |k: &str| -> Result<Vec<PathBuf>, String> {
+        let no = |x: &B| format!("office.conf 的 {k} 有一條看不懂：{}", s(x));
+        list(sh, k).iter().map(|x| named(x, &home).filter(|x| !x.contains(&b'*')).map(|x| p(&x).to_path_buf()).ok_or_else(|| no(x))).collect()
+    };
+    // (where the repos are: read only as a whole, but what the role works in. Each path is a rule of its own, a Mac's sandbox takes
+    // the square of them to start, and a cell starts one for every command: 0.3 s for 140, 7 s for the 700 of each worktree here)
+    let tops = paths("fence.repos")?;
+    let mut work: Vec<PathBuf> = if tops.is_empty() { vec![] } else { paths(&format!("fence.work.{}", s(role)))? };
+    if let Some(x) = work.iter().find(|x| !tops.iter().any(|t| x.starts_with(t) && x.as_path() != t.as_path())) {
+        return Err(format!("office.conf 的 fence.work.{} 有一條不在 fence.repos 的資料夾底下：{}", s(role), x.display()));
+    }
+    let mut open = Vec::new();
+    if tops.iter().any(|t| dir.starts_with(t)) {
+        let top = dir.ancestors().find(|d| is_repo(d)).unwrap_or(dir);
+        work.push(top.to_path_buf());
+        // (a worktree: its repo is somewhere else)
+        open.extend(git_in(top, &["rev-parse", "--path-format=absolute", "--git-common-dir"]).and_then(|o| Some(p(lines(&o).next()?).to_path_buf())));
+    }
+    f.idle = !tops.is_empty() && work.is_empty();
+    still.extend(tops.iter().map(|t| pb(t)));
+    // (Codex shuts the .git of a folder it is told may be written)
+    open.extend(work.iter().flat_map(|w| [w.clone(), w.join(".git")]).filter(|w| w.is_dir()));
+    f.open = open.iter().map(|w| pb(w)).collect();
+    let mut all = Vec::new();
+    for d in &dirs {
+        // (another cell's folder: nothing for this one to write in. One this cell works in, or HOME: only what its Claude runs)
+        if p(&home).starts_with(d) || work.iter().map(PathBuf::as_path).chain([dir]).any(|w| w.starts_with(d) || d.starts_with(w)) {
+            still.extend(project(d).iter().flat_map(|d| PROJECT.map(|x| pb(&d.join(x)))));
+            all.push(d.clone());
+        } else {
+            still.push(pb(d));
+        }
+    }
+    // (the repos in the cell's own folder, and in those it works in)
+    for d in work.iter().map(PathBuf::as_path).chain([dir]) {
+        if is_repo(d) {
+            all.push(d.to_path_buf());
+        }
+        if p(&home).starts_with(d) || !repos(d, &mut 0, 4, &mut all) {
+            f.wide.push(pb(d)); // (HOME itself, or above it: too much to look through)
+        }
+    }
+    all.sort();
+    all.dedup();
+    all.retain(|d| d.as_path() != dir);
+    // (a worktree nobody has touched for two days: read only as a whole, two rules for its four)
+    let idle: Vec<(PathBuf, PathBuf)> = all.iter().filter(|d| !dir.starts_with(d)).filter_map(|d| Some((d.clone(), left(d)?))).collect();
+    all.retain(|d| !idle.iter().any(|(i, _)| d.starts_with(i)));
+    still.extend(idle.iter().flat_map(|(d, g)| [pb(d), pb(g)]));
+    // (some tens of worktrees, five git each: at once)
+    let said: Vec<_> = std::thread::scope(|t| {
+        let n = all.len().div_ceil(8).max(1);
+        let v: Vec<_> = all.chunks(n).map(|c| t.spawn(move || c.iter().map(|d| git(d)).collect::<Vec<_>>())).collect();
+        v.into_iter().zip(all.chunks(n)).flat_map(|(h, c)| h.join().unwrap_or_else(|_| c.iter().map(|d| Err(s(&pb(d)))).collect())).collect()
+    });
+    for (d, v) in all.iter().zip(said) {
+        match v {
             Ok(v) => still.extend(v),
-            Err(_) => f.unread.push(pb(d)),
+            Err(_) => {
+                // (nor is it made one that git can read)
+                still.push(pb(&d.join(".git")));
+                f.unread.push(pb(d));
+            }
         }
     }
     let (mods, pages) = mods(&p(&home).join(".config/herdr-app/mods"), dir);
     still.extend(mods);
-    f.open = pages;
+    f.open.extend(pages);
     let hp = p(&home);
     let more = still.iter().flat_map(|d| links(&p(d))).filter(|x| x.starts_with(&hp)).chain(timed(&hp));
     let more: Vec<B> = more.filter_map(|x| around(&x, &hp, dir)).collect();
@@ -364,6 +515,10 @@ pub(crate) fn here(sh: &Sh, dir: &Path) -> Result<Fence, String> {
             add(&mut f.still, x);
         }
     }
+    // (in one that is read only already: said once, or Codex reads a long list each time. Not where a link is on the way)
+    let whole: std::collections::HashSet<B> = f.still.iter().filter(|x| p(x).is_dir() && real(&p(x)).is_some_and(|r| r == p(x))).cloned().collect();
+    let open = |x: &Path, a: &Path| f.open.iter().any(|o| x.starts_with(p(o)) && p(o).starts_with(a));
+    f.still.retain(|x| !p(x).ancestors().skip(1).any(|a| whole.contains(&pb(a)) && !open(&p(x), a)) || real(&p(x)).is_none_or(|r| r != p(x)));
     for w in OUTSIDE {
         f.never.push(w.iter().map(|x| x.as_bytes().to_vec()).collect());
     }
@@ -405,6 +560,10 @@ pub(crate) fn secret_env(k: &str) -> bool {
     ["TOKEN", "SECRET", "PASSWORD", "PASSWD", "CREDENTIAL", "API_KEY", "APIKEY", "OAUTH", "AUTH_"].iter().any(|w| k.contains(w)) || k.ends_with("_KEY") || k.ends_with("_AUTH")
 }
 
+/// where D is, its links followed; not there yet: its folder's place, and its name (one made there is not let through a link)
+fn real(d: &Path) -> Option<PathBuf> {
+    std::fs::canonicalize(d).ok().or_else(|| if d.symlink_metadata().is_ok() { None } else { Some(real(d.parent()?)?.join(d.file_name()?)) })
+}
 fn quoted(x: &[u8]) -> B {
     cat(&[b"\"", x, b"\""]) // (folder() lets no quote, backslash or line end in; the others are kit's own)
 }
@@ -412,13 +571,20 @@ impl Fence {
     /// the profile as arguments of codex and of codex sandbox alike. A path that is a link is named with where it goes too
     fn profile(&self, more: &[B], none: &[B]) -> Vec<B> {
         let mut t = cat(&[b"permissions.", NAME.as_bytes(), b".filesystem={\":root\"=\"write\""]);
-        for (v, how) in [(&self.still[..], "read"), (none, "read"), (&self.open, "write"), (&self.shut, "deny"), (more, "deny")] {
+        // (a path twice is no list Codex reads: the tighter one)
+        let mut said: Vec<(B, &str)> = Vec::new();
+        for (v, how) in [(more, "deny"), (&self.shut[..], "deny"), (none, "read"), (&self.still, "read"), (&self.open, "write")] {
             for d in v {
-                let real = std::fs::canonicalize(p(d)).map(|r| pb(&r)).ok().filter(|r| r != d && !r.iter().any(|c| b"\"\\\n".contains(c)));
+                let real = real(&p(d)).map(|r| pb(&r)).filter(|r| r != d && !r.iter().any(|c| b"\"\\\n".contains(c)));
                 for d in std::iter::once(d.clone()).chain(real) {
-                    t.extend_from_slice(&cat(&[b",", &quoted(&d), b"=\"", how.as_bytes(), b"\""]));
+                    if !said.iter().any(|x| x.0 == d) {
+                        said.push((d, how));
+                    }
                 }
             }
+        }
+        for (d, how) in said {
+            t.extend_from_slice(&cat(&[b",", &quoted(&d), b"=\"", how.as_bytes(), b"\""]));
         }
         t.push(b'}');
         let net = format!("permissions.{NAME}.network.enabled=true");
@@ -630,13 +796,13 @@ mod t {
     /// the team's list as it is
     #[test]
     fn the_list() {
-        let r = v(&["Edit(~/.config/kit-dev/**)", "Write(~/.config/kit-dev/**)", "Read(~/.ssh/**)", "Edit(~/.ssh/**)", "Bash(gh auth token:*)", "Bash(gh auth token)", "Bash(cat ~/.ssh/*)", "Read(//etc/x)"]);
+        let r = v(&["Edit(~/.config/kit-dev/**)", "Write(~/.config/kit-dev/**)", "Read(~/.ssh/**)", "Edit(~/.ssh/**)", "Bash(gh auth token:*)", "Bash(gh auth token)", "Bash(cat ~/.ssh/*)", "Read(//none/x)"]);
         let mut f = of(&r, b"/h", &v(&["/h/login"])).unwrap();
-        assert_eq!(f.shut, v(&["/h/login", "/h/.ssh", "/etc/x"]));
+        assert_eq!(f.shut, v(&["/h/login", "/h/.ssh", "/none/x"]));
         assert_eq!(f.still, v(&["/h/.config/kit-dev"])); // (.ssh: shut already)
         assert_eq!(f.never, [v(&["gh", "auth", "token"])]);
         let a = s(&f.profile(&[], &[]).join(&b' '));
-        assert!(a.contains(r#"{":root"="write","/h/.config/kit-dev"="read","/h/login"="deny","/h/.ssh"="deny","/etc/x"="deny"}"#), "{a}");
+        assert!(a.contains(r#"{":root"="write","/h/login"="deny","/h/.ssh"="deny","/none/x"="deny","/h/.config/kit-dev"="read"}"#), "{a}");
         assert!(s(&f.rules()).contains(r#"prefix_rule(pattern=["gh", "auth", "token"], decision="forbidden""#));
         f.never.push(vec![b"hc".to_vec(), b"exec".to_vec()]);
         assert!(!s(&f.rules()).contains("hc"), "every Codex of the account reads that file: hc is the core's to refuse");
@@ -705,13 +871,16 @@ mod t {
         g("r", &["config", "core.hooksPath", "my-hooks"]);
         let has = |at: &str| git(&d.join(at)).unwrap().iter().map(|x| s(x).replace(&format!("{}/", d.display()), "")).collect::<Vec<_>>();
         let miss = |at: &str, w: &[&str]| w.iter().filter(|x| !has(at).contains(&x.to_string())).map(|x| x.to_string()).collect::<Vec<_>>();
-        let all = ["r/.git/commondir", "r/.git/hooks", "r/.git/config", "r/.git/config.worktree", "r/.git/modules", "r/.git/worktrees/w/commondir", "r/.git/worktrees/w/config.worktree", "more"];
+        let all = ["r/.git/commondir", "r/.git/hooks", "r/.git/config", "r/.git/modules", "r/.git/worktrees/w/commondir", "more"];
         assert_eq!(miss("r/sub", &all), [""; 0], "{:?}", has("r/sub"));
         assert_eq!(miss("w", &all), [""; 0], "{:?}", has("w"));
         assert_eq!((miss("r", &["r/my-hooks"]), miss("w", &["w/.git", "w/my-hooks"])), (vec![], vec![]));
         assert_eq!((miss("r/sub", &["r/sub/.git", "r/sub/HEAD"]), has("r").contains(&"r/.git".to_string())), (vec![], false), "no repo nearer than its own, which is written");
         let no = git(&d.join("no")).unwrap();
         assert!(["no/.git", "no/HEAD", ".git", "HEAD"].iter().all(|x| no.contains(&pb(&d.join(x)))) && no.contains(&b"/.git".to_vec()), "no repo: none made there or above");
+        assert!(!has("w").iter().any(|x| x.ends_with("config.worktree")), "git does not read it here");
+        g("r", &["config", "extensions.worktreeConfig", "true"]);
+        assert_eq!(miss("w", &["r/.git/config.worktree", "r/.git/worktrees/w/config.worktree"]), [""; 0], "{:?}", has("w"));
         // a repo inside it: one that was there is locked and stays, one that came later is put aside
         let sh = Sh::new(d.join("conf"));
         for x in ["r/old", "r/new"] {
@@ -725,10 +894,64 @@ mod t {
             }
         }
         std::fs::create_dir_all(d.join("r/new/.git.from-gpt")).unwrap();
+        // (another repo, by a link where one in the index was; and by .. in an index written by hand)
+        for x in ["out", "r/lnk"] {
+            std::fs::create_dir_all(d.join(x)).unwrap();
+            g(x, &["init", "-q"]);
+            g(x, &["commit", "-q", "--allow-empty", "-m", "a"]);
+        }
+        g("r", &["add", "lnk"]);
+        std::fs::rename(d.join("r/lnk"), d.join("was-lnk")).unwrap();
+        std::os::unix::fs::symlink(d.join("out"), d.join("r/lnk")).unwrap();
+        keep_inner(&sh, b"t1", &d.join("r")).unwrap(); // (a list still there is not written over)
         let said = drop_inner(&sh, b"t1", &d.join("r/sub"));
         assert!(said.len() == 1 && said[0].contains("r/new/.git"), "{said:?}");
         assert!(d.join("r/old/.git").exists() && !d.join("r/new/.git").exists() && d.join("r/new/.git.from-gpt-1/config").is_file());
+        assert!(d.join("out/.git").is_dir(), "a link is not followed");
         assert!(drop_inner(&sh, b"t1", &d.join("r")).is_empty(), "no list kept: nothing is touched");
+        std::fs::remove_file(d.join("r/lnk")).unwrap();
+        g("r", &["rm", "-q", "--cached", "lnk"]);
+        keep_inner(&sh, b"t1", &d.join("r")).unwrap();
+        let h = String::from_utf8(git_in(&d.join("out"), &["rev-parse", "HEAD"]).unwrap()).unwrap();
+        g("r", &["update-index", "--add", "--cacheinfo", &format!("160000,{},xx/out", h.trim())]);
+        let i = d.join("r/.git/index");
+        let mut b = std::fs::read(&i).unwrap();
+        let at = b.windows(6).position(|w| w == b"xx/out").unwrap();
+        b[at..at + 2].copy_from_slice(b"..");
+        let n = b.len();
+        b[n - 20..].fill(0);
+        std::fs::write(&i, b).unwrap();
+        assert!(matches!(inner(&d.join("r")), Some(Err(_))));
+        let said = drop_inner(&sh, b"t1", &d.join("r"));
+        assert!(said.len() == 2 && d.join("out/.git").is_dir() && d.join("r/.git/index.from-gpt").is_file() && matches!(inner(&d.join("r")), Some(Ok(_))), "{said:?}");
+        keep_inner(&sh, b"t1", &d.join("r")).unwrap();
+        std::fs::write(&i, "no index").unwrap();
+        assert!(drop_inner(&sh, b"t1", &d.join("r"))[0].contains("index") && inner_file(&sh, b"t1").exists(), "said, and looked at again");
+        std::fs::remove_file(&i).unwrap();
+        // (a worktree's own submodules)
+        std::fs::create_dir_all(d.join("r/.git/worktrees/w/modules/s")).unwrap();
+        assert_eq!((miss("w", &["r/.git/worktrees/w/modules"]), miss("r", &["r/.git/worktrees/w/modules"])), (vec![], vec![]));
+        // the repos in a cell's folder: found 4 down, not in a build's; a bare one, and a cell in it
+        std::fs::create_dir_all(d.join("c/1/2/3/4/5")).unwrap();
+        std::fs::create_dir_all(d.join("c/target/x")).unwrap();
+        for x in ["c/1", "c/1/2/3/4", "c/1/2/3/4/5", "c/target/x"] {
+            g(x, &["init", "-q"]);
+        }
+        g("c", &["init", "-q", "--bare", "b.git"]);
+        std::os::unix::fs::symlink(d.join("r"), d.join("c/link")).unwrap();
+        let mut v = Vec::new();
+        assert!(repos(&d.join("c"), &mut 0, 4, &mut v));
+        v.sort();
+        assert_eq!(v, ["c/1", "c/1/2/3/4", "c/b.git"].map(|x| d.join(x)));
+        assert_eq!(miss("c/b.git", &["c/b.git/config", "c/b.git/hooks"]), [""; 0], "{:?}", has("c/b.git"));
+        // a worktree left alone: only a worktree, only an old one
+        assert_eq!((left(&d.join("w")), left(&d.join("r"))), (None, None));
+        for x in ["HEAD", "index", "logs/HEAD"] {
+            let f = std::fs::File::options().append(true).open(d.join("r/.git/worktrees/w").join(x)).unwrap();
+            f.set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(3 * 86400)).unwrap();
+        }
+        assert_eq!(left(&d.join("w")), Some(d.join("r/.git/worktrees/w")));
+        assert_eq!((real(&d.join("c/link/x/y")), real(&d.join("c/link"))), (Some(d.join("r/x/y")), Some(d.join("r"))));
         std::fs::write(d.join("no/.git"), "gitdir: /nowhere\n").unwrap();
         assert!(git(&d.join("no")).is_err(), "a .git git cannot read");
         std::fs::remove_dir_all(&d).unwrap();

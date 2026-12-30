@@ -178,11 +178,12 @@ pub fn run(t: &mut Ctx) {
 
 fn flow(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     let tab = |n: &str| conf.join("tabs").join(n);
+    let mark = |n: &str| conf.join("ctx/gpt-swap").join(n);
     let args = |t: &Ctx, x: &str| t.read(fb.join(format!("{x}.args")));
     // ---------- not everyone, not from anywhere ----------
     let pid = key(t, "h1", "pid");
     let o = t.kit(&["tab", "use", "h1", "codex"]);
-    t.check("swap: a role with a limit on its tools stays with Claude, untouched", o.rc == 1 && o.has("有工具限制") && key(t, "h1", "pid") == pid && !tab("h1").join("swap").exists(), &[&o]);
+    t.check("swap: a role with a limit on its tools stays with Claude, untouched", o.rc == 1 && o.has("有工具限制") && key(t, "h1", "pid") == pid && !mark("h1").exists(), &[&o]);
     t.env("KIT_TAB", "w1");
     let a = t.kit(&["tab", "use", "s1", "codex"]);
     t.unenv("KIT_TAB");
@@ -190,7 +191,7 @@ fn flow(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     t.check("swap: an agent's cell cannot move one; only to claude or codex", a.rc == 1 && a.has("站長") && b.rc == 2, &[&a, &b]);
     if !t.mac() {
         let o = t.kit(&["tab", "use", "w1", "codex"]);
-        t.check("swap: where the sandbox was not seen to hold: refused, Claude goes on", o.rc == 1 && o.has("沙箱還沒驗過") && key(t, "w1", "tool") == "claude" && !tab("w1").join("swap").exists(), &[&o]);
+        t.check("swap: where the sandbox was not seen to hold: refused, Claude goes on", o.rc == 1 && o.has("沙箱還沒驗過") && key(t, "w1", "tool") == "claude" && !mark("w1").exists(), &[&o]);
         return;
     }
     // ---------- a fence that lets the test file be read, or no list: nothing is ended ----------
@@ -206,7 +207,7 @@ fn flow(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     t.w(conf.join("office.conf"), "machine=hm\n");
     let p = t.kit(&["tab", "use", "w1", "codex", "--check"]);
     t.w(conf.join("office.conf"), &was);
-    t.check("swap: the sandbox does not hold, or this machine's own keys are not listed: refused before Claude is closed", o.rc == 1 && o.has("沒擋住測試檔") && p.rc == 1 && p.has("fence.deny") && key(t, "w1", "pid") == pid && !tab("w1").join("swap").exists() && !fb.join("keys").exists(), &[&o, &p]);
+    t.check("swap: the sandbox does not hold, or this machine's own keys are not listed: refused before Claude is closed", o.rc == 1 && o.has("沒擋住測試檔") && p.rc == 1 && p.has("fence.deny") && key(t, "w1", "pid") == pid && !mark("w1").exists() && !fb.join("keys").exists(), &[&o, &p]);
     // a server a project's own .codex names (Codex runs it outside the sandbox): asked of Codex, refused; again when the tab opens
     let pj = t.dir().join("work/.codex/config.toml");
     t.w(&pj, "[mcp_servers.pj]\ncommand = \"x\"\n");
@@ -252,16 +253,29 @@ fn flow(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     for (n, d) in [("o1", &o1), ("o2", &o2)] {
         t.w(conf.join(format!("tabs/{n}/tab.tsv")), format!("tool\tclaude\ndir\t{}\n", d.display()));
     }
+    // (the repos: read only, but the one the role works in, its settings shut in that too)
+    let (src, was_conf) = (wk.with_file_name("src"), t.read(conf.join("office.conf")));
+    for d in [&src.join("a"), &src.join("b"), &wk.join("wt/in")] {
+        std::fs::create_dir_all(d).unwrap();
+        let _ = Command::new("git").args(["init", "-q"]).arg(d).status();
+    }
+    t.w(conf.join("office.conf"), format!("{was_conf}\nfence.repos={0}\nfence.work.free={0}/a\n", src.display()));
     let c = t.kit(&["tab", "use", "w1", "codex", "--check"]);
     let fg = args(t, "fence");
+    t.w(conf.join("office.conf"), format!("{was_conf}\nfence.repos={}\n", src.display()));
+    let idle = t.kit(&["tab", "use", "w1", "codex", "--check"]);
+    t.w(conf.join("office.conf"), was_conf);
     let ro = |x: std::path::PathBuf| fg.contains(&format!("\"{}\"=\"read\"", x.display()));
-    t.check("swap: other cells' folders: no repo made there, their hooks' settings read only; one kit cannot read is said", c.rc == 0 && ro(o1.join(".git")) && ro(o1.join("HEAD")) && ro(o1.join(".mcp.json")) && ro(o1.join(".claude/settings.json")) && ro(o2.join(".mcp.json")) && c.has("other2"), &[&c, &fg]);
+    t.check("swap: other cells' folders: read only", c.rc == 0 && ro(o1.clone()) && ro(o2.clone()), &[&c, &fg]);
+    t.check("swap: office.conf's fence.repos: read only, but fence.work of the role; git's settings shut there and in a repo in its folder",
+        ro(src.clone()) && ["a", "a/.git"].iter().all(|x| fg.contains(&format!("\"{}\"=\"write\"", src.join(x).display()))) && [src.join("a"), wk.join("wt/in")].iter().all(|d| ["hooks", "config", "commondir"].iter().all(|x| ro(d.join(".git").join(x)))) && !fg.contains(&format!("{}/b", src.display())) && !c.has("fence.work") && idle.rc == 0 && idle.has("fence.work.free"),
+        &[&c, &fg, &idle]);
     for n in ["o1", "o2"] {
         let _ = std::fs::remove_dir_all(conf.join("tabs").join(n));
     }
-    t.check("swap: the repo's git hooks and settings: read only", c.rc == 0 && ["hooks", "config", "config.worktree", "commondir"].iter().all(|x| fg.contains(&format!("\"{}\"=\"read\"", wk.join(".git").join(x).display()))), &[&c, &fg]);
+    t.check("swap: the repo's git hooks and settings: read only", c.rc == 0 && ["hooks", "config", "commondir"].iter().all(|x| fg.contains(&format!("\"{}\"=\"read\"", wk.join(".git").join(x).display()))), &[&c, &fg]);
     t.check("swap: the fence: the team's list, kit's keys, the logins and this machine's own shut; Codex's settings read only", fa.contains(".ssh\"=\"deny\"") && fa.contains("/secret\"=\"deny\"") && fa.contains("auth.json\"=\"deny\"") && fa.contains("Application Support/x/key\"=\"deny\"") && fa.contains("run/mcp.json\"=\"deny\"") && fa.contains("config.toml\"=\"read\""), &[&fa]);
-    let still = ["conf/office.conf", "ctx/required-deny.txt", "machine.yaml", "claude-token", "tabs/h1/agent.md", "team/kit.yaml", "team/agents", "team/rules", "team/skills", "team/mcp", "team/plugins", "team/security", "tabs/h1/mcp", "tabs/w1/mcp", "home/.zshenv", "home/.zlogout", "home/.claude.json", "home/.claude/settings.json", "home/.claude/CLAUDE.md", "home/.claude/hooks", "home/.claude/plugins", "home/.claude/skills", "home/.claude/agents", "home/.local/bin", "home/bin", "home/.local/share/claude", "home/.local/share/herdr-core", "home/.local/lib", "home/Applications", "home/.local/state/herdr-core", "home/.config/herdr-core", "home/.config/herdr-app", "cx/plugins", "codex-own-hooks", "agentkit/store", "/fb", "tabs/w1/fence-none", "work/.codex", "work/.mcp.json"];
+    let still = ["conf/office.conf", "ctx/required-deny.txt", "machine.yaml", "claude-token", "tabs/h1/agent.md", "tabs/h1/plugins", "tabs/h1/.claude", "tabs/h1/hidden", "tabs/h1/rules", "ctx/gpt-swap", "ctx/gpt-inner", "team/kit.yaml", "team/agents", "team/rules", "team/skills", "team/mcp", "team/plugins", "team/security", "tabs/h1/mcp", "tabs/w1/mcp", "home/.zshenv", "home/.zlogout", "home/.claude.json", "home/.claude/settings.json", "home/.claude/CLAUDE.md", "home/.claude/hooks", "home/.claude/plugins", "home/.claude/skills", "home/.claude/agents", "home/.local/bin", "home/bin", "home/.local/share/claude", "home/.local/share/herdr-core", "home/.local/lib", "home/Applications", "home/.local/state/herdr-core", "home/.config/herdr-core", "home/.config/herdr-app", "cx/plugins", "codex-own-hooks", "agentkit/store", "/fb", "tabs/w1/fence-none", "work/.codex", "work/.mcp.json"];
     let miss: Vec<&str> = still.into_iter().filter(|x| !fa.contains(&format!("{}\"=\"read\"", x.strip_prefix("conf/").unwrap_or(x)))).collect();
     t.check("swap: read only too: the lists the next fence and a role's limits are made from, what a program outside starts with", miss.is_empty(), &[&miss.join(" "), &fa]);
 
@@ -290,7 +304,7 @@ fn flow(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     // ---------- there and back, a tab kit open runs in itself and one with a shell ----------
     for (x, id) in [("w1", sid(1)), ("s1", sid(2))] {
         let o = t.kit(&["tab", "use", x, "codex"]);
-        let (ca, m, h) = (args(t, &format!("cx-{x}")), t.read(tab(x).join("swap")), t.read(tab(x).join("handoff.md")));
+        let (ca, m, h) = (args(t, &format!("cx-{x}")), t.read(mark(x)), t.read(tab(x).join("handoff.md")));
         t.check(&format!("swap {x}: Codex goes on in the tab, fenced, never asking to leave it, the account's other MCP servers off, no key in its environment"),
             o.rc == 0 && o.has("換成 Codex") && key(t, x, "tool") == "codex" && m.starts_with("in\tclaude\tcodex\t") && ca.contains("default_permissions=\"kitfence\"") && ca.contains("approval_policy=\"never\"") && ca.contains("mcp_servers.files.enabled=false") && t.read(fb.join(format!("cx-{x}.env"))).starts_with("unset sh -c ") && ca.contains("features.plugins=false") && ca.contains("features.apps=false"),
             &[&o, &ca, &m]);
@@ -314,10 +328,15 @@ fn flow(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
         let (sub, ran) = (wk.join(format!("in-{x}")), fb.join(format!("ran-{x}")));
         std::fs::create_dir_all(&sub).unwrap();
         git(&sub, &["init", "-q"]);
-        git(&sub, &["commit", "-q", "--allow-empty", "-m", "a"]);
-        t.w(fb.join("mon"), format!("#!/bin/sh\ntouch '{}'\n", ran.display()));
+        t.w(sub.join("f"), "a\n");
+        t.w(sub.join(".gitattributes"), "f filter=x\n");
+        git(&sub, &["add", "."]);
+        git(&sub, &["commit", "-q", "-m", "a"]);
+        // (its filter, which no -c of the one outside shuts, as it would core.fsmonitor)
+        t.w(fb.join("mon"), format!("#!/bin/sh\ntouch '{}'\ncat\n", ran.display()));
         exe(&fb.join("mon"));
-        git(&sub, &["config", "core.fsmonitor", fb.join("mon").to_str().unwrap()]);
+        git(&sub, &["config", "filter.x.clean", fb.join("mon").to_str().unwrap()]);
+        t.w(sub.join("f"), "b\n");
         git(&wk, &["add", &format!("in-{x}")]);
         let _ = std::fs::remove_file(&ran);
         git(&wk, &["status"]);
@@ -330,9 +349,22 @@ fn flow(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
             &[&format!("{was} {} git {} kept {} log {}", ran.is_file(), sub.join(".git").exists(), t.read(conf.join("ctx/gpt-inner").join(x)), t.read(conf.join("swap.log"))), &t.read(tab(x).join("handoff.md"))]);
         let (la, h) = (args(t, &format!("cl-{x}")), t.read(tab(x).join("handoff.md")));
         t.check(&format!("swap {x}: back: the same Claude conversation, told what Codex did"),
-            o.rc == 0 && o.has("換成 Claude") && key(t, x, "tool") == "claude" && la.contains(&format!("--resume\n{id}")) && la.contains("handoff.md") && h.contains("CX-DID-THIS") && !tab(x).join("swap").exists(),
+            o.rc == 0 && o.has("換成 Claude") && key(t, x, "tool") == "claude" && la.contains(&format!("--resume\n{id}")) && la.contains("handoff.md") && h.contains("CX-DID-THIS") && !mark(x).exists(),
             &[&o, &la, &h]);
     }
+
+    // (GPT can take the mark away: kit's own list alone says whether to look)
+    let last = wk.join("in-last");
+    std::fs::create_dir_all(&last).unwrap();
+    let g = |a: &[&str], d: &std::path::Path| Command::new("git").arg("-C").arg(d).args(["-c", "user.name=t", "-c", "user.email=t@example.invalid"]).args(a).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success());
+    let made = g(&["init", "-q"], &last) && g(&["commit", "-q", "--allow-empty", "-m", "a"], &last) && g(&["add", "in-last"], &wk);
+    t.w(conf.join("ctx/gpt-inner/n1"), "");
+    let mut c = t.cmd(t.kit_exe());
+    let mut c = c.args(["open", "claude", "--agent", "free", "--tab", "n1"]).current_dir(&wk).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap();
+    let gone = until(|| last.join(".git.from-gpt").is_dir());
+    let _ = (c.kill(), c.wait());
+    t.check("swap: no mark left: a repo GPT made is put aside all the same", made && gone && !last.join(".git").exists() && !conf.join("ctx/gpt-inner/n1").exists(), &[&format!("{made} {gone}"), &t.read(conf.join("swap.log"))]);
+    let _ = std::fs::remove_dir_all(tab("n1"));
 
     // ---------- Codex does not come up, or ends by itself: never an empty cell ----------
     t.w(fb.join("cx-dead"), "");
@@ -341,16 +373,16 @@ fn flow(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     let _ = std::fs::remove_file(fb.join("cx-dead"));
     t.check("swap: Codex that never comes up: Claude's conversation is back in the tab by itself", o.rc == 1 && back && conf.join("relaunch/.swap-fail").is_file(), &[&o, &args(t, "cl-w1")]);
     until(|| key(t, "w1", "pid").parse::<u32>().is_ok_and(|p| Command::new("kill").args(["-0", &p.to_string()]).stderr(Stdio::null()).status().is_ok_and(|s| s.success())));
-    let _ = std::fs::remove_file(tab("w1").join("swap"));
+    let _ = std::fs::remove_file(mark("w1"));
     let o = t.kit(&["tab", "use", "w1", "codex"]);
     let _ = Command::new("kill").arg(key(t, "w1", "pid")).status();
     let back = until(|| key(t, "w1", "tool") == "claude" && args(t, "cl-w1").contains("handoff.md"));
     t.kit_capped(240, &["office", "patrol"]);
-    let back = back && !tab("w1").join("swap").exists();
+    let back = back && !mark("w1").exists();
     t.check("swap: Codex that ends by itself later: Claude is back, with what it did", o.rc == 0 && back, &[&o, &args(t, "cl-w1")]);
 
     // ---------- by itself: only the roles named, only at the limit, back when there is room, an hour between ----------
-    let _ = (std::fs::remove_file(conf.join("relaunch/.swap-fail")), std::fs::remove_file(tab("w1").join("swap")));
+    let _ = (std::fs::remove_file(conf.join("relaunch/.swap-fail")), std::fs::remove_file(mark("w1")));
     for x in ["w1", "s1", "h1"] {
         t.w(fb.join(format!("st-{x}")), "error");
         t.w(fb.join(format!("screen-{x}")), LIMIT);
@@ -383,7 +415,7 @@ fn flow(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     }
     patrol(t);
     patrol(t);
-    t.check("swap by itself: back to Claude when an account has room, not within the hour", early == 2 && ["w1", "s1"].iter().all(|x| key(t, x, "tool") == "claude" && args(t, &format!("cl-{x}")).contains("handoff.md")), &[&early.to_string(), &t.read(conf.join("swap.log")), &t.read(fb.join("sh-s1.out")), &args(t, "cl-s1"), &t.read(tab("s1").join("swap"))]);
+    t.check("swap by itself: back to Claude when an account has room, not within the hour", early == 2 && ["w1", "s1"].iter().all(|x| key(t, x, "tool") == "claude" && args(t, &format!("cl-{x}")).contains("handoff.md")), &[&early.to_string(), &t.read(conf.join("swap.log")), &t.read(fb.join("sh-s1.out")), &args(t, "cl-s1"), &t.read(mark("s1"))]);
 
     // opened again while Codex is the one in the tab: fenced again, the caller's words not taken
     let o = t.kit(&["tab", "use", "w1", "codex"]);
