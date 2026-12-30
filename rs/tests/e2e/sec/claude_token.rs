@@ -283,7 +283,13 @@ pub fn run(t: &mut Ctx) {
     let o = t.kit(&["tab", "claude", "t1", "--account", "3"]);
     t.check("kit tab claude --account 3 (no slot 3 here): refused, nothing changed", o.rc != 0 && o.has("沒有第 3 份") && t.read(conf.join("tabs/t1/tab.tsv")).contains("claude.account\t1"), &[&o]);
     let o = t.kit(&["tab", "claude", "t1", "--model", "gpt"]);
-    t.check("kit tab claude --model gpt: refused", o.rc != 0 && o.has("opus|sonnet|default"), &[&o]);
+    t.check("kit tab claude --model gpt: refused", o.rc != 0 && o.has("opus|sonnet|haiku|default"), &[&o]);
+    // (#1430) every model a card may set, a tab may have
+    let o = t.kit(&["tab", "claude", "t1", "--model", "haiku"]);
+    t.kit(&["open", "claude", "--tab", "t1"]);
+    let ar = t.read(fb.join("args"));
+    t.check("kit tab claude --model haiku: kit open gives Claude --model haiku", o.rc == 0 && o.has("模型 haiku") && ar.contains("--model\nhaiku\n"), &[&o, &ar]);
+    t.kit(&["tab", "claude", "t1", "--model", "sonnet"]);
     let o = t.kit(&["tab", "claude", "t1"]);
     t.check("kit tab claude t1: says its account and model", o.rc == 0 && o.has("t1：帳號 第 1 份、模型 sonnet"), &[&o]);
     let o = t.kit(&["tab", "claude", "t2", "--model", "opus"]);

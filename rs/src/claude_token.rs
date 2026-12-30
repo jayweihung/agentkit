@@ -1371,7 +1371,7 @@ pub(crate) fn status_json(sh: &Sh) -> B {
     o.extend_from_slice(&cat(&[b",\n  \"claude_left\": [", &l.join(&b", "[..]), b"]"]));
     o
 }
-const TUSE: &str = "用法：kit tab claude [<分頁>] [--account 1|2|3|auto] [--model opus|sonnet|default]";
+const TUSE: &str = "用法：kit tab claude [<分頁>] [--account 1|2|3|auto] [--model opus|sonnet|haiku|default]";
 /// kit tab claude TAB [--account A] [--model M]: the tab's own account and model kept (tab.tsv, not secret/), it restarted
 /// (relaunch.tsv) when they changed; none: said as they are. No TAB: every running one's model (#878, claude_model.rs)
 pub fn tab_main(a: &[B]) -> i32 {
@@ -1423,7 +1423,7 @@ pub fn tab_main(a: &[B]) -> i32 {
         sh.tab_set(id, b"claude.account", if x == b"auto" { b"" } else { x });
     }
     if let Some(x) = mo {
-        if !matches!(x.as_slice(), b"opus" | b"sonnet" | b"default") {
+        if x != b"default" && !crate::claude_task::MODELS.iter().any(|m| m.as_bytes() == x.as_slice()) {
             return die(TUSE);
         }
         sh.tab_set(id, b"claude.model", if x == b"default" { b"" } else { x });
