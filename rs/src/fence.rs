@@ -28,8 +28,8 @@ const HC: &str = "ls|get|read|wait|relations|put|report|label|templates|send|hel
 pub(crate) const NO_SSH: &str = "sh -c 'echo \"kit: 這格是 GPT，不能用 ssh：做到 commit 為止，換回 Claude 再推\" >&2; exit 1'";
 /// under HOME, run or read by a program that is in no sandbox (a shell, git, launchd, the Claude that comes back) with nobody
 /// deciding it: read only. Programs too: the folders of PATH, and where what kit starts really is, are added (here)
-const STARTS: [&str; 32] = [
-    ".zshenv", ".zprofile", ".zshrc", ".zlogin", ".zlogout", ".bash_profile", ".bashrc", ".profile", ".gitconfig", ".config/git", "Library/LaunchAgents", ".claude.json", ".claude/settings.json", ".claude/settings.local.json",
+const STARTS: [&str; 33] = [
+    ".zshenv", ".zprofile", ".zshrc", ".zlogin", ".zlogout", ".bash_profile", ".bashrc", ".profile", ".gitconfig", ".config/git", "Library/LaunchAgents", ".config/systemd", ".claude.json", ".claude/settings.json", ".claude/settings.local.json",
     ".claude/CLAUDE.md", ".claude/hooks", ".claude/plugins", ".claude/skills", ".claude/agents", ".claude/commands", ".agents", ".local/bin", "bin", ".local/lib", ".local/share/claude", ".local/share/herdr-core", ".local/share/agentkit", "Applications", ".omp",
     ".local/state/herdr-core", ".config/herdr-core", ".config/herdr-app", // (what a cell is opened with again, a template's command, the App's mods)
 ];
@@ -143,6 +143,74 @@ fn mods(mods: &Path, dir: &Path) -> (Vec<B>, Vec<B>) {
     let pages = still.iter().map(|r| r.join(".pages")).filter(|d| d.is_dir()).map(|d: PathBuf| pb(&d)).collect();
     (still.iter().map(|r| pb(r)).collect(), pages)
 }
+/// where the links in folder D (or D itself, a link) go
+fn links(d: &Path) -> Vec<PathBuf> {
+    let inside = std::fs::read_dir(d).into_iter().flatten().flatten().map(|e| e.path());
+    inside.chain([d.to_path_buf()]).filter(|x| x.is_symlink()).filter_map(|x| std::fs::canonicalize(x).ok()).collect()
+}
+/// what launchd, systemd or cron starts by itself for this account that is under HOME: programs and the scripts they are given
+fn timed(home: &Path) -> Vec<PathBuf> {
+    let read = |d: &str, ext: &str| -> Vec<(PathBuf, B)> {
+        let files = std::fs::read_dir(home.join(d)).into_iter().flatten().flatten().map(|e| e.path());
+        files.filter(|f| f.extension().is_some_and(|e| e == ext)).filter_map(|f| std::fs::read(&f).ok().map(|d| (f, d))).collect()
+    };
+    let out = |c: &mut Command| c.stdin(Stdio::null()).stderr(Stdio::null()).output().map(|o| o.stdout).unwrap_or_default();
+    let mut words: Vec<B> = Vec::new();
+    for (f, d) in read("Library/LaunchAgents", "plist") {
+        words.extend(plist(&if d.starts_with(b"bplist") { out(Command::new("plutil").args(["-convert", "xml1", "-o", "-"]).arg(f)) } else { d }));
+    }
+    for (_, d) in read(".config/systemd/user", "service") {
+        words.extend(lines(&d).filter(|l| l.starts_with(b"Exec")).filter_map(|l| Some(l[l.iter().position(|&c| c == b'=')? + 1..].to_vec())));
+    }
+    if cfg!(unix) {
+        words.extend(lines(&out(Command::new("crontab").arg("-l"))).filter(|l| !l.trim_ascii_start().starts_with(b"#")).map(|l| l.to_vec()));
+    }
+    let mut v: Vec<PathBuf> = words.iter().flat_map(|w| named_in(w, home)).collect();
+    v.sort();
+    v.dedup();
+    v
+}
+/// the strings of a job's Program and ProgramArguments, not its logs and folders
+fn plist(d: &[u8]) -> Vec<B> {
+    let d = s(d);
+    let mut v = Vec::new();
+    for (key, end) in [("<key>Program</key>", "</string>"), ("<key>ProgramArguments</key>", "</array>")] {
+        let Some(t) = d.split_once(key).map(|x| x.1) else { continue };
+        let t = t.split_once(end).map_or(t, |x| x.0);
+        for x in t.split("<string>").skip(1) {
+            let x = x.split("</string>").next().unwrap_or_default();
+            v.push(x.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&apos;", "'").replace("&amp;", "&").into_bytes());
+        }
+    }
+    v
+}
+/// the files under HOME that W names: all of it, else its words (a shell line, ~, $HOME and systemd's %h as they are), not
+/// where its output goes: a log's folder is no program's
+fn named_in(w: &[u8], home: &Path) -> Vec<PathBuf> {
+    let w = s(w.trim_ascii());
+    let full = |x: &str| {
+        let r = ["~/", "$HOME/", "${HOME}/", "%h/"].iter().find_map(|h| x.strip_prefix(h));
+        let f = r.map_or_else(|| PathBuf::from(x), |r| home.join(r));
+        (f.starts_with(home) && f.exists()).then_some(f)
+    };
+    if let Some(f) = full(&w) {
+        return vec![f];
+    }
+    let word = |c: char| c.is_whitespace() || "'\"`;|&()<=".contains(c);
+    let (first, rest) = w.split_once('>').unwrap_or((&w, ""));
+    // (after each >: the file it goes to, then the line again)
+    let rest = rest.split('>').filter_map(|x| x.trim_start_matches(|c: char| c == '&' || c.is_whitespace()).split_once(word).map(|x| x.1));
+    std::iter::once(first).chain(rest).flat_map(|x| x.split(word)).filter_map(full).collect()
+}
+/// what is made read only for program F: the folder it is in, which holds what it reads beside itself; F alone when that folder
+/// is HOME, above it, or one the cell in DIR works in. None: a folder of that kind itself
+fn around(f: &Path, home: &Path, dir: &Path) -> Option<B> {
+    let f = std::fs::canonicalize(f).unwrap_or_else(|_| f.to_path_buf());
+    let wide = |d: &Path| home.starts_with(d) || dir.starts_with(d);
+    let d = if f.is_dir() { f.as_path() } else { f.parent()? };
+    let d = if wide(d) { f.as_path() } else { d };
+    (!wide(d)).then(|| pb(d).to_vec())
+}
 /// this account's, for a cell in DIR: the team's list, kit's own keys, the logins, office.conf's fence.deny; read only: Codex's
 /// own settings, kit itself (its hooks run outside the sandbox), what this very list and a role's limits are made from, and
 /// what a program outside starts with. Err: not read, or a line that cannot be said
@@ -192,6 +260,11 @@ pub(crate) fn here(sh: &Sh, dir: &Path) -> Result<Fence, String> {
     let (mods, pages) = mods(&p(&home).join(".config/herdr-app/mods"), dir);
     still.extend(mods);
     f.open = pages;
+    let hp = p(&home);
+    let more = still.iter().flat_map(|d| links(&p(d))).filter(|x| x.starts_with(&hp)).chain(timed(&hp));
+    let more: Vec<B> = more.filter_map(|x| around(&x, &hp, dir)).collect();
+    let more: Vec<B> = more.into_iter().filter(|x| !under(x, &still)).collect();
+    still.extend(more);
     for x in still {
         if !x.starts_with(b"/") || x.iter().any(|c| b"*?[]{}\"\\\n".contains(c)) {
             return Err(format!("沙箱寫不出這個路徑，不換：{}", s(&x)));
@@ -483,6 +556,36 @@ mod t {
         assert_eq!(mods(&d.join("m"), &d.join("r/in")), (vec![], vec![]), "its own repo's");
         assert_eq!(mods(&d.join("m"), &d).0, vec![a], "a folder above that is no repo");
         std::fs::remove_dir_all(&d).unwrap();
+    }
+    #[cfg(unix)]
+    #[test]
+    fn what_starts_by_itself_is_read_only() {
+        let h = std::env::temp_dir().join(format!("kit-timed-{}", std::process::id()));
+        for x in ["Library/LaunchAgents", ".config/systemd/user", "A b/app", "jobs", "logs", "w/repo", "bin"] {
+            std::fs::create_dir_all(h.join(x)).unwrap();
+        }
+        let h = std::fs::canonicalize(h).unwrap();
+        for x in ["A b/app/run.py", "jobs/a.sh", "jobs/b", "logs/x.log", "w/repo/own.sh", "top.sh", "bin/x"] {
+            std::fs::write(h.join(x), "").unwrap();
+        }
+        let q = h.display();
+        std::fs::write(h.join("Library/LaunchAgents/a.plist"), format!("<key>ProgramArguments</key><array><string>/bin/sh</string><string>{q}/A b/app/run.py</string><string>cd /; ~/jobs/a.sh &gt;&gt;{q}/logs/x.log</string></array><key>StandardOutPath</key><string>{q}/logs/x.log</string>")).unwrap();
+        std::fs::write(h.join(".config/systemd/user/b.service"), "[Service]\nExecStart=/bin/bash %h/jobs/b\nExecStop=%h/top.sh\nWorkingDirectory=%h/w\nExecStartPre=%h/w/repo/own.sh\n").unwrap();
+        let v = timed(&h);
+        for x in ["A b/app/run.py", "jobs/a.sh", "jobs/b", "top.sh", "w/repo/own.sh"] {
+            assert!(v.contains(&h.join(x)), "{x}: {v:?}");
+        }
+        let at = |x: &str| around(&h.join(x), &h, &h.join("w/repo/sub")).map(|x| s(&x).replace(&format!("{q}/"), ""));
+        assert!(!v.contains(&h.join("logs/x.log")), "a log is no program: {v:?}");
+        let said = |x: &str| named_in(x.as_bytes(), &h).iter().map(|x| s(&pb(x)).replace(&format!("{q}/"), "")).collect::<Vec<_>>().join(" ");
+        assert_eq!(said("* * * * * ~/jobs/a.sh >>~/logs/x.log 2>&1 && ~/jobs/b > ~/logs/x.log; $HOME/top.sh"), "jobs/a.sh jobs/b top.sh");
+        assert_eq!(at("A b/app/run.py").as_deref(), Some("A b/app"));
+        assert_eq!(at("top.sh").as_deref(), Some("top.sh"), "HOME itself is not shut for a script in it");
+        assert_eq!(at("w/repo/own.sh").as_deref(), Some("w/repo/own.sh"), "nor the folder the cell works in");
+        assert_eq!(at("w"), None);
+        std::os::unix::fs::symlink(h.join("jobs/b"), h.join("bin/l")).unwrap();
+        assert_eq!(links(&h.join("bin")), [h.join("jobs/b")]);
+        std::fs::remove_dir_all(&h).unwrap();
     }
     /// a line it cannot say is no line left out
     #[test]
