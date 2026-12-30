@@ -482,7 +482,14 @@ fn account(conf: &Path, worker: bool, refresh: &mut bool, stamp: &[u8]) -> Optio
 pub(crate) fn room(conf: &Path) -> Result<(), String> {
     const FULL: f64 = 95.0;
     let stamp = generation().ok_or("讀不到 Codex 的登入")?;
-    let id = account(conf, true, &mut false, &stamp).filter(|id| id.len() == 64).ok_or("Codex 沒有用 ChatGPT 登入，或問不到")?;
+    // (one answer that did not come is remembered as unknown for REFRESH: asked once more after that)
+    let ask = || account(conf, true, &mut false, &stamp);
+    let mut id = ask();
+    if id.as_ref().is_none_or(|x| x.is_empty()) {
+        std::thread::sleep(Duration::from_secs(REFRESH + 1));
+        id = ask();
+    }
+    let id = id.filter(|id| id.len() == 64).ok_or("Codex 沒有用 ChatGPT 登入，或問不到")?;
     let (data, _) = snapshot(conf, &format!("usage-{}", crate::sh::s(&id)), &stamp).ok_or("問不到 ChatGPT 的額度")?;
     let q = quota(&data).ok_or("看不懂 ChatGPT 的額度")?;
     if !data.starts_with(b"true") || q.windows.iter().any(|w| w.pct >= FULL) {

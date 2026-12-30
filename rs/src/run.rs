@@ -1466,6 +1466,10 @@ fn open_tab(k: &crate::Kit, tool: Llm, agent: &[u8], id: &[u8], rest: &[B]) -> i
         for (k, _) in std::env::vars_os().filter(|(k, _)| k.to_str().is_none_or(crate::fence::secret_env)) {
             c.env_remove(k);
         }
+        let path = std::env::var_os("PATH").unwrap_or_default();
+        let path = std::iter::once(crate::fence::gate(&crate::sh::Sh::new(conf.clone()))).chain(std::env::split_paths(&path));
+        c.env("PATH", std::env::join_paths(path).unwrap_or_default());
+        c.env("GIT_SSH_COMMAND", crate::fence::NO_SSH).env("GIT_SSH_VARIANT", "ssh");
     }
     // (#509) a tab whose program is kit open itself (the Agents panel's), no shell under it: kit stays and waits for
     // claude, so the patrol's restart (/exit after it left TAB/resume) comes back in the same tab; from a shell: exec

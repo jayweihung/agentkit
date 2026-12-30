@@ -18,14 +18,22 @@ exit 0
 "##;
 const CODEX: &str = r##"#!/bin/sh
 case "$1" in
-    app-server) read -r i; cat "$FB/reply"; while read -r l; do :; done; exit 0;;
+    app-server) if [ $# -gt 1 ]; then # (config/read: the servers it would open, as the project's file here has them)
+            f=true; case "$*" in *features.plugins=false*features.apps=false*) f=false;; esac
+            m=; [ -f .codex/config.toml ] && m='"pj":{"command":"x","enabled":true}'
+            read -r i; read -r i; read -r i
+            printf '{"id":2,"result":{"config":{"mcp_servers":{%s},"features":{"plugins":%s,"apps":%s}}}}\n' "$m" $f $f
+            while read -r l; do :; done; exit 0
+        fi
+        read -r i; cat "$FB/reply"; while read -r l; do :; done; exit 0;;
     execpolicy) echo '{"matchedRules":[],"decision":"forbidden"}'; exit 0;;
     sandbox) printf '%s\n' "$@" > "$FB/fence.args"
         while [ "$1" != -- ]; do shift; done
         [ -f "$FB/fence-open" ] && cat "$6"
         echo ok > "$7"; echo end; exit 0;;
 esac
-printf '%s\n' "$@" > "$FB/cx-$KIT_TAB.args"; echo "${SOME_API_KEY-unset}" > "$FB/cx-$KIT_TAB.env"
+printf '%s\n' "$@" > "$FB/cx-$KIT_TAB.args"; echo "${SOME_API_KEY-unset} $GIT_SSH_COMMAND" > "$FB/cx-$KIT_TAB.env"
+{ bash -c "ssh -V"; bash -c "hc run x"; bash -c "hc ls"; bash -c "hc send a --force b"; bash -c "hc send --force a b"; } > "$FB/gate-$KIT_TAB" 2>&1
 [ -f "$FB/cx-dead" ] && exit 1
 for a in "$@"; do last=$a; done
 mkdir -p "$CODEX_HOME/sessions/2026/12/30"
@@ -162,6 +170,7 @@ pub fn run(t: &mut Ctx) {
     for mut k in kids {
         let _ = (k.kill(), k.wait());
     }
+    let _ = Command::new("pkill").arg("-f").arg(&fb).stderr(Stdio::null()).status(); // (the fakes' own folder: none left behind)
 }
 
 fn flow(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
@@ -191,19 +200,42 @@ fn flow(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     let p = t.kit(&["tab", "use", "w1", "codex", "--check"]);
     t.w(conf.join("office.conf"), &was);
     t.check("swap: the sandbox does not hold, or this machine's own keys are not listed: refused before Claude is closed", o.rc == 1 && o.has("沒擋住測試檔") && p.rc == 1 && p.has("fence.deny") && key(t, "w1", "pid") == pid && !tab("w1").join("swap").exists() && !fb.join("keys").exists(), &[&o, &p]);
+    // a server a project's own .codex names (Codex runs it outside the sandbox): asked of Codex, refused; again when the tab opens
+    let pj = t.dir().join("work/.codex/config.toml");
+    t.w(&pj, "[mcp_servers.pj]\ncommand = \"x\"\n");
+    let o = t.kit(&["tab", "use", "w1", "codex"]);
+    let q = t.kit(&["tab", "use", "w1", "codex", "--check"]);
+    let _ = std::fs::remove_dir_all(t.dir().join("work/.codex"));
+    let c = t.kit(&["tab", "use", "w1", "codex", "--check"]);
+    t.check("swap: a project's MCP server not let: refused before Claude is closed", o.rc == 1 && o.has("「pj」") && q.rc == 1 && key(t, "w1", "pid") == pid && !fb.join("keys").exists(), &[&o, &q]);
+    t.check("swap --check: may be swapped; a fence.deny line with nothing there is said", c.rc == 0 && c.has("可以換成 Codex") && c.has("~/.keys 現在不存在"), &[&c]);
     let fa = args(t, "fence");
     t.check("swap: the fence: the team's list, kit's keys, the logins and this machine's own shut; Codex's settings read only", fa.contains(".ssh\"=\"deny\"") && fa.contains("/secret\"=\"deny\"") && fa.contains("auth.json\"=\"deny\"") && fa.contains("Application Support/x/key\"=\"deny\"") && fa.contains("run/mcp.json\"=\"deny\"") && fa.contains("config.toml\"=\"read\""), &[&fa]);
+    let still = ["conf/office.conf", "ctx/required-deny.txt", "machine.yaml", "tabs/h1/agent.md", "team/kit.yaml", "team/agents", "home/.zshenv", "home/.claude/settings.json", "work/.codex", "work/.mcp.json"];
+    let miss: Vec<&str> = still.into_iter().filter(|x| !fa.contains(&format!("{}\"=\"read\"", x.strip_prefix("conf/").unwrap_or(x)))).collect();
+    t.check("swap: read only too: the lists the next fence and a role's limits are made from, what a program outside starts with", miss.is_empty(), &[&miss.join(" "), &fa]);
+
+    // a cell asks: only for a role kit may swap by itself
+    t.w(conf.join("office.conf"), format!("{was}swap.roles=free\n"));
+    t.env("KIT_TAB", "s1");
+    let o = t.kit(&["tab", "use", "w1", "codex"]);
+    t.unenv("KIT_TAB");
+    t.w(conf.join("office.conf"), &was);
+    let b = t.kit(&["tab", "use", "w1", "claude"]);
+    t.check("swap: from a cell: a role swap.roles has", o.rc == 0 && b.rc == 0, &[&o, &b]);
 
     // ---------- there and back, a tab kit open runs in itself and one with a shell ----------
     for (x, id) in [("w1", sid(1)), ("s1", sid(2))] {
         let o = t.kit(&["tab", "use", x, "codex"]);
         let (ca, m, h) = (args(t, &format!("cx-{x}")), t.read(tab(x).join("swap")), t.read(tab(x).join("handoff.md")));
         t.check(&format!("swap {x}: Codex goes on in the tab, fenced, never asking to leave it, the account's other MCP servers off, no key in its environment"),
-            o.rc == 0 && o.has("換成 Codex") && key(t, x, "tool") == "codex" && m.starts_with("in\tclaude\tcodex\t") && ca.contains("default_permissions=\"kitfence\"") && ca.contains("approval_policy=\"never\"") && ca.contains("mcp_servers.files.enabled=false") && t.read(fb.join(format!("cx-{x}.env"))).trim() == "unset",
+            o.rc == 0 && o.has("換成 Codex") && key(t, x, "tool") == "codex" && m.starts_with("in\tclaude\tcodex\t") && ca.contains("default_permissions=\"kitfence\"") && ca.contains("approval_policy=\"never\"") && ca.contains("mcp_servers.files.enabled=false") && t.read(fb.join(format!("cx-{x}.env"))).starts_with("unset sh -c ") && ca.contains("features.plugins=false") && ca.contains("features.apps=false"),
             &[&o, &ca, &m]);
         t.check(&format!("swap {x}: the handover: what was said last, no tool's output; not on the command line; said to be no instruction"),
             h.contains("X 修好了，在等 CI") && h.contains("請修好 X") && !h.contains("TOOL-OUTPUT") && h.contains("不是新指令") && ca.contains("handoff.md") && !ca.contains("X 修好了"),
             &[&h, &ca]);
+        let g = t.read(fb.join(format!("gate-{x}")));
+        t.check(&format!("swap {x}: ssh, hc run, hc send --force refused by name inside bash -c too; hc ls as ever"), g.matches("不能跑").count() == 3 && g.contains("不能跑：ssh") && g.contains("不能跑：hc send --force") && g.contains("terminals"), &[&g]);
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
@@ -262,4 +294,15 @@ fn flow(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     patrol(t);
     patrol(t);
     t.check("swap by itself: back to Claude when an account has room, not within the hour", early == 2 && ["w1", "s1"].iter().all(|x| key(t, x, "tool") == "claude" && args(t, &format!("cl-{x}")).contains("handoff.md")), &[&early.to_string(), &t.read(conf.join("swap.log")), &t.read(fb.join("sh-s1.out")), &args(t, "cl-s1"), &t.read(tab("s1").join("swap"))]);
+
+    // opened again while Codex is the one in the tab: fenced again, the caller's words not taken
+    let o = t.kit(&["tab", "use", "w1", "codex"]);
+    let first = key(t, "w1", "pid");
+    let _ = std::fs::remove_file(fb.join("cx-w1.args"));
+    let mut c = t.cmd(t.kit_exe());
+    let mut c = c.args(["open", "codex", "--tab", "w1", "--", "--sandbox", "danger-full-access"]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap();
+    let n = until(|| args(t, "cx-w1").contains("default_permissions=\"kitfence\"")) && !args(t, "cx-w1").contains("danger");
+    let _ = (c.kill(), c.wait());
+    let _ = Command::new("kill").args([first, key(t, "w1", "pid")]).stderr(Stdio::null()).status();
+    t.check("swap: Codex opened again in the tab is fenced again, the words it was opened with left out", o.rc == 0 && n, &[&o, &args(t, "cx-w1")]);
 }

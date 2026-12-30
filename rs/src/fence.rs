@@ -14,9 +14,16 @@ const NAME: &str = "kitfence";
 /// Windows was not tried: no there
 pub(crate) const HOLDS: bool = cfg!(target_os = "macos");
 
-/// what runs a command for others outside any sandbox (hc: the terminal's core): not by its first words at least. A script
-/// around one gets by, as it does past Claude's list
-const OUTSIDE: [&[&str]; 5] = [&["hc", "run"], &["launchctl"], &["crontab"], &["at"], &["batch"]];
+/// what runs a command for others outside any sandbox (hc, herdr-app: the terminal's; keys typed into a shell): not by its first
+/// words at least. A script around one gets by, as it does past Claude's list. ssh: its settings are shut (~/.ssh), and a name
+/// without them is tried at port 22, where a server may ban the address for good
+const OUTSIDE: [&[&str]; 12] = [&["hc", "run"], &["hc", "send", "--force"], &["hc", "keys"], &["herdr-app"], &["launchctl"], &["crontab"], &["at"], &["batch"], &["ssh"], &["scp"], &["sftp"], &["rsync"]];
+/// git's ssh in such a cell (GIT_SSH_COMMAND)
+pub(crate) const NO_SSH: &str = "sh -c 'echo \"kit: 這格是 GPT，不能用 ssh：做到 commit 為止，換回 Claude 再推\" >&2; exit 1'";
+/// under HOME, read by a program that is in no sandbox (a shell, git, launchd, the Claude that comes back): read only
+const STARTS: [&str; 12] = [".zshenv", ".zprofile", ".zshrc", ".zlogin", ".bash_profile", ".bashrc", ".profile", ".gitconfig", ".config/git", "Library/LaunchAgents", ".claude/settings.json", ".claude/settings.local.json"];
+/// the same in the folder the cell works in and those above it up to the repo's top: hooks and MCP servers run outside
+const PROJECT: [&str; 4] = [".codex", ".claude/settings.json", ".claude/settings.local.json", ".mcp.json"];
 
 #[derive(Debug, Default, PartialEq)]
 pub(crate) struct Fence {
@@ -26,6 +33,8 @@ pub(crate) struct Fence {
     still: Vec<B>,
     /// commands never run, by their first words
     never: Vec<Vec<B>>,
+    /// office.conf's fence.deny lines with nothing there now: shut all the same, said (a slip of the pen?)
+    pub(crate) gone: Vec<B>,
 }
 
 /// `~/x/**` as a folder of HOME's; None: a pattern a sandbox rule cannot say
@@ -104,9 +113,15 @@ pub(crate) fn of(rules: &[B], home: &[u8], more: &[B]) -> Result<Fence, String> 
 fn list(sh: &Sh, key: &str) -> Vec<B> {
     sh.office_get(key).split(|&c| c == b',').map(|x| x.trim_ascii().to_vec()).filter(|x| !x.is_empty()).collect()
 }
-/// this account's: the team's list, kit's own keys, the logins, office.conf's fence.deny; read only: Codex's own settings and
-/// kit itself (its hooks run outside the sandbox). Err: not read, or a line that cannot be said
-pub(crate) fn here(sh: &Sh) -> Result<Fence, String> {
+/// DIR and the folders above it up to the repo's top (the ones Codex reads a .codex of); no repo: DIR
+fn project(dir: &Path) -> Vec<&Path> {
+    let n = dir.ancestors().position(|d| d.join(".git").exists()).unwrap_or(0);
+    dir.ancestors().take(n + 1).collect()
+}
+/// this account's, for a cell in DIR: the team's list, kit's own keys, the logins, office.conf's fence.deny; read only: Codex's
+/// own settings, kit itself (its hooks run outside the sandbox), what this very list and a role's limits are made from, and
+/// what a program outside starts with. Err: not read, or a line that cannot be said
+pub(crate) fn here(sh: &Sh, dir: &Path) -> Result<Fence, String> {
     let conf = &sh.conf;
     let Ok(l) = std::fs::read(conf.join("ctx").join("required-deny.txt")) else { return Err("讀不到共用禁止清單（ctx/required-deny.txt）".into()) };
     let rules: Vec<B> = lines(&l).map(|l| l.trim_ascii().to_vec()).filter(|l| !l.is_empty()).collect();
@@ -123,6 +138,7 @@ pub(crate) fn here(sh: &Sh) -> Result<Fence, String> {
         shut.push(named(x, &home).ok_or_else(|| format!("office.conf 的 fence.deny 有一條看不懂：{}", s(x)))?);
     }
     let mut f = of(&rules, &home, &shut)?;
+    f.gone = own.iter().filter(|x| named(x, &home).is_none_or(|x| found(&x).is_empty())).cloned().collect();
     for x in ["config.toml", "hooks.json", "rules"] {
         add(&mut f.still, pb(&codex.join(x)));
     }
@@ -130,6 +146,20 @@ pub(crate) fn here(sh: &Sh) -> Result<Fence, String> {
     add(&mut f.still, pb(kit.parent().unwrap_or(&kit)));
     if let Some(k) = crate::sh::in_path("kit") {
         add(&mut f.still, pb(&k));
+    }
+    let srcs = crate::check::Ck::from_env().src_dirs_pub().map_err(|_| "讀不到 kit 的來源在哪（machine.yaml）")?;
+    let mut still: Vec<B> = ["office.conf", "machine.yaml", "allowed_signers", "ctx/required-deny.txt", "ctx/gpt-bin"].iter().map(|x| pb(&conf.join(x))).collect();
+    still.extend(srcs.iter().flat_map(|d| ["kit.yaml", "agents"].map(|x| pb(&p(d).join(x)))));
+    still.extend(found(&pb(&conf.join("tabs/*/agent.md"))));
+    still.extend(STARTS.iter().map(|x| cat(&[&home, b"/", x.as_bytes()])));
+    still.extend(project(dir).iter().flat_map(|d| PROJECT.map(|x| pb(&d.join(x)))));
+    for x in still {
+        if !x.starts_with(b"/") || x.iter().any(|c| b"*?[]{}\"\\\n".contains(c)) {
+            return Err(format!("沙箱寫不出這個路徑，不換：{}", s(&x)));
+        }
+        if !under(&x, &f.shut) {
+            add(&mut f.still, x);
+        }
     }
     for w in OUTSIDE {
         f.never.push(w.iter().map(|x| x.as_bytes().to_vec()).collect());
@@ -193,15 +223,37 @@ impl Fence {
         let net = format!("permissions.{NAME}.network.enabled=true");
         vec![b"-c".to_vec(), t, b"-c".to_vec(), net.into_bytes()]
     }
-    /// what the cell's Codex is opened with: that profile, never asked to run a command outside it, and no MCP server but those let
+    /// what the cell's Codex is opened with: that profile, never asked to run a command outside it, and no MCP server but those
+    /// let, no plugin (its hooks and servers run outside, its files are Codex's to write), no app of the ChatGPT account's
     pub(crate) fn args(&self, sh: &Sh) -> Result<Vec<B>, String> {
+        self.put_gate(&gate(sh)).map_err(|e| format!("寫不了擋指令的小程式：{e}"))?;
         let mut v = self.profile(&[]);
-        for x in [format!("default_permissions=\"{NAME}\""), "approval_policy=\"never\"".into()] {
+        for x in [format!("default_permissions=\"{NAME}\""), "approval_policy=\"never\"".into(), "features.plugins=false".into(), "features.apps=false".into(), "allow_login_shell=false".into()] {
             v.push(b"-c".to_vec());
             v.push(x.into_bytes());
         }
         v.extend(others_off(&std::fs::read(crate::rest::codex_home().join("config.toml")).unwrap_or_default(), &list(sh, "fence.mcp"))?);
         Ok(v)
+    }
+    /// asked of CODEX itself, with those arguments, in DIR: the servers it would open (a project's own .codex too) are let, and
+    /// plugins and apps are off
+    pub(crate) fn servers(&self, sh: &Sh, codex: &Path, dir: &Path) -> Result<(), String> {
+        let r = config_read(codex, &self.args(sh)?, dir).ok_or("問不到 Codex 在這個資料夾會開哪些 MCP，不換")?;
+        let (mut on, mut off, mut feat): (Vec<B>, Vec<B>, Vec<B>) = Default::default();
+        for (k, v) in crate::sh::leaves(&r) {
+            let k: Vec<&[u8]> = k.iter().map(Vec::as_slice).collect();
+            match k[..] {
+                [b"result", b"config", b"mcp_servers", n, b"enabled"] if v.trim_ascii() == b"false" => add(&mut off, n.to_vec()),
+                [b"result", b"config", b"mcp_servers", n, ..] => add(&mut on, n.to_vec()),
+                [b"result", b"config", b"features", n] if v.trim_ascii() == b"false" => add(&mut feat, n.to_vec()),
+                _ => {}
+            }
+        }
+        if let Some(x) = ["plugins", "apps"].iter().find(|x| !feat.iter().any(|f| f == x.as_bytes())) {
+            return Err(format!("Codex 沒有關掉 {x}，不換"));
+        }
+        on.retain(|n| !off.contains(n));
+        mcp(sh, &on)
     }
     /// Codex's own rules file (no hook): those commands refused
     fn rules(&self) -> B {
@@ -211,6 +263,37 @@ impl Fence {
             o.extend_from_slice(&cat(&[b"prefix_rule(pattern=[", &l.join(&b", "[..]), b"], decision=\"forbidden\", justification=\"kit: the team's deny list\")\n"]));
         }
         o
+    }
+    /// the same commands by name, first on the cell's PATH (gate()): Codex's rules look at a command's first words only, so
+    /// bash -c "…" gets by them (12/30, tried with the real one). A script per name: refused, or the real one run
+    fn put_gate(&self, dir: &Path) -> std::io::Result<()> {
+        std::fs::create_dir_all(dir)?;
+        let path = std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()).filter(|d| d != dir).collect::<Vec<_>>();
+        let mut names: Vec<&B> = self.never.iter().filter_map(|w| w.first()).filter(|n| n.iter().all(|c| c.is_ascii_alphanumeric() || b"_-.".contains(c))).collect();
+        names.sort();
+        names.dedup();
+        for n in names {
+            let real = path.iter().map(|d| d.join(p(n))).find(|f| f.is_file());
+            let mut t = b"#!/bin/sh\n# kit: this cell is GPT's: the team's deny list (kit writes this file)\ncase \" $* \" in\n".to_vec();
+            for w in self.never.iter().filter(|w| w.first() == Some(n)) {
+                let rest: B = w[1..].iter().flat_map(|w| cat(&[b" ", w])).collect();
+                t.extend_from_slice(&if rest.is_empty() { b"*) ".to_vec() } else { cat(&[b"\"", &rest, b" \"*) "]) });
+                t.extend_from_slice(&cat(&["echo 'kit: 這格是 GPT，不能跑：".as_bytes(), &w.join(&b' '), "（要用就寫成卡上的行動，等換回 Claude 或交給別格）' >&2; exit 1;;\n".as_bytes()]));
+            }
+            t.extend_from_slice(b"esac\n");
+            t.extend_from_slice(&match &real {
+                Some(r) => cat(&[b"exec '", &pb(r).iter().flat_map(|&c| if c == b'\'' { b"'\\''".to_vec() } else { vec![c] }).collect::<B>(), b"' \"$@\"\n"]),
+                None => b"exit 127\n".to_vec(),
+            });
+            let (f, tmp) = (dir.join(p(n)), dir.join(format!(".{}.{}", s(n), std::process::id())));
+            if std::fs::read(&f).ok().as_deref() != Some(&t) {
+                std::fs::write(&tmp, &t)?;
+                #[cfg(unix)]
+                std::fs::set_permissions(&tmp, std::os::unix::fs::PermissionsExt::from_mode(0o755))?;
+                std::fs::rename(&tmp, &f)?;
+            }
+        }
+        Ok(())
     }
     fn put_rules(&self) -> std::io::Result<std::path::PathBuf> {
         let d = crate::rest::codex_home().join("rules");
@@ -274,6 +357,42 @@ while [ $# -gt 0 ]; do if [ "$n" -gt 0 ]; then n=$((n-1)); [ -r "$1" ] && echo "
         }
         Ok(())
     }
+}
+
+/// the folder of those scripts, first on such a cell's PATH (allow_login_shell=false: a login shell on a Mac puts the system's first)
+pub(crate) fn gate(sh: &Sh) -> std::path::PathBuf {
+    sh.conf.join("ctx").join("gpt-bin")
+}
+/// config/read of CODEX's app-server started with ARGS in DIR; None: no answer in 20 s, or an error
+fn config_read(codex: &Path, args: &[B], dir: &Path) -> Option<B> {
+    use std::io::{BufRead, BufReader, Write};
+    let mut c = Command::new(codex);
+    c.arg("app-server").args(args.iter().map(|a| p(a))).current_dir(dir);
+    let mut ch = c.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().ok()?;
+    let (inp, out) = (ch.stdin.take(), ch.stdout.take());
+    let (tx, rx) = std::sync::mpsc::channel::<B>();
+    std::thread::spawn(move || {
+        for l in out.into_iter().flat_map(|o| BufReader::new(o).split(b'\n').map_while(Result::ok)) {
+            if tx.send(l).is_err() {
+                return;
+            }
+        }
+    });
+    let r = (|| {
+        let mut inp = inp?;
+        let ask = cat(&[b"{\"id\":1,\"method\":\"initialize\",\"params\":{\"clientInfo\":{\"name\":\"kit\",\"version\":\"1\"}}}\n{\"method\":\"initialized\"}\n{\"id\":2,\"method\":\"config/read\",\"params\":{\"cwd\":", &crate::sh::json_s(&pb(dir)), b"}}\n"]);
+        inp.write_all(&ask).ok()?;
+        let end = std::time::Instant::now() + std::time::Duration::from_secs(20);
+        loop {
+            let l = rx.recv_timeout(end.checked_duration_since(std::time::Instant::now())?).ok()?;
+            let d = crate::json::Doc::parse(&l).ok()?;
+            if d.get(b"id", b".").is_some_and(|v| v.trim_ascii() == b"2") {
+                return d.get(b"result.config", b".").is_some().then_some(l);
+            }
+        }
+    })();
+    let _ = (ch.kill(), ch.wait());
+    r
 }
 
 #[cfg(test)]
