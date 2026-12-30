@@ -1804,7 +1804,7 @@ kit: kit tab resume 只接這台的分頁：到那台跑（hc exec --on home -- 
 == hc
 == state
 
-@@gold step.169 79
+@@gold step.169 90
 == o
 == e
 kit: 用法：kit tab resume <分頁> [--claude] [--json]
@@ -1813,7 +1813,7 @@ kit: 用法：kit tab resume <分頁> [--claude] [--json]
 == hc
 == state
 
-@@gold step.170 79
+@@gold step.170 90
 == o
 == e
 kit: 用法：kit tab resume <分頁> [--claude] [--json]
@@ -1822,7 +1822,7 @@ kit: 用法：kit tab resume <分頁> [--claude] [--json]
 == hc
 == state
 
-@@gold step.171 79
+@@gold step.171 90
 == o
 == e
 kit: 用法：kit tab resume <分頁> [--claude] [--json]

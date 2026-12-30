@@ -862,7 +862,7 @@ kit: 沒有分頁 t77（kit open --tab 開過、還沒清掉的才有）
 -- after
 
 
-@@gold same: tab resume: usage 78
+@@gold same: tab resume: usage 89
 rc 1
 -- out
 
