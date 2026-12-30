@@ -570,7 +570,7 @@ Read,Bash,Grep
 --plugin-dir
 @T@/rstate/src/team/plugins/p1
 --settings
-{"promptSuggestionEnabled":false,"permissions":{"deny":["Read(~/.config/agentkit/secret/**)"]}}
+{"promptSuggestionEnabled":false,"disableAgentView":true,"permissions":{"deny":["Read(~/.config/agentkit/secret/**)"]}}
 tmp=@T@/rstate/tmp/kit-run.X
 
 @@ e

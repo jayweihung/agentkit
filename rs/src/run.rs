@@ -661,10 +661,12 @@ fn launch_args(tool: &str, out: &[u8], skdir: &[u8], l: &L, conf: &Path, lib: &P
             }
             // (#585) no grey "next prompt" guess: the patrol reads it as typed words and never relaunches the tab
             let mem = if l.mem.is_empty() { Vec::new() } else { cat(&[b",\"autoMemoryDirectory\":", &crate::claude::json_str(&l.mem)]) };
+            // (#1434) no Claude background list: a left arrow on an empty input moved the talk there, Herdr then saw no agent in the
+            // tab and its left column opened a second cell of the role (12/30: 「之前的任務都不見?」). run_in_background still works
             // (#601) the login tokens kit keeps: not read by the agent
             let hk = only_hooks(&l.only, &l.seen, l.mcp.iter().map(|(n, _)| n.as_slice()), lib);
             let dp: &[u8] = if l.refuse.is_some() { b"\"denyInsteadOfPrompting\":true," } else { b"" };
-            la.extend([b"--settings".to_vec(), cat(&[b"{\"promptSuggestionEnabled\":false", &mem, &hk, b",\"permissions\":{", dp, b"\"deny\":[\"Read(~/.config/agentkit/secret/**)\"]}}"])]);
+            la.extend([b"--settings".to_vec(), cat(&[b"{\"promptSuggestionEnabled\":false,\"disableAgentView\":true", &mem, &hk, b",\"permissions\":{", dp, b"\"deny\":[\"Read(~/.config/agentkit/secret/**)\"]}}"])]);
         }
         "codex" => {
             la.extend([b"-c".to_vec(), cat(&[b"developer_instructions=", &arg_toml(&if cfg!(windows) { pr.clone() } else { chomp(pr) })])]);
