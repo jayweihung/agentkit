@@ -247,10 +247,15 @@ fn flow(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     t.check("swap: read only too: the lists the next fence and a role's limits are made from, what a program outside starts with", miss.is_empty(), &[&miss.join(" "), &fa]);
 
     // a cell asks: only for a role kit may swap by itself
-    t.w(conf.join("office.conf"), format!("{was}swap.roles=free\n"));
+    // (swap.sealed: not while a Claude here still has its login in its environment, the old way)
+    t.w(conf.join("office.conf"), format!("{was}swap.roles=free\nswap.sealed=free\n"));
     t.env("KIT_TAB", "s1");
+    put(t, "h1", "oauth", "1");
+    let no = t.kit(&["tab", "use", "w1", "codex"]);
+    put(t, "h1", "oauth_pipe", "1");
     let o = t.kit(&["tab", "use", "w1", "codex"]);
     t.unenv("KIT_TAB");
+    t.check("swap: from a cell: a role of swap.sealed not while a login can be read here, which tab said", no.rc != 0 && no.has("環境變數") && no.has("h1") && o.rc == 0, &[&no, &o]);
     t.w(conf.join("office.conf"), &was);
     let b = t.kit(&["tab", "use", "w1", "claude"]);
     t.check("swap: from a cell: a role swap.roles has", o.rc == 0 && b.rc == 0, &[&o, &b]);
@@ -307,6 +312,11 @@ fn flow(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     let patrol = |t: &Ctx| t.kit_capped(240, &["office", "patrol"]);
     patrol(t);
     let none = ["w1", "s1", "h1"].iter().all(|x| key(t, x, "tool") == "claude");
+    t.w(conf.join("office.conf"), format!("{was}swap.roles=free,held\nswap.sealed=free\n"));
+    put(t, "h1", "oauth_pipe", "");
+    patrol(t);
+    t.check("swap by itself: a role of swap.sealed not while a login can be read here", ["w1", "s1"].iter().all(|x| key(t, x, "tool") == "claude"), &[&t.read(conf.join("swap.log"))]);
+    put(t, "h1", "oauth", "");
     t.w(conf.join("office.conf"), format!("{was}swap.roles=free,held\n"));
     patrol(t);
     let one = ["w1", "s1"].iter().filter(|x| key(t, x, "tool") == "codex").count();

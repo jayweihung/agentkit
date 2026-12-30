@@ -15,6 +15,9 @@ const TOK2: &str = "sk-ant-oat01-testSECONDxxxxyyyyzzzz0000111122223333444455556
 const CLAUDE: &str = r##"#!/bin/sh
 case "$1" in
     --version) echo "2.1.352 (Claude Code)"; exit 0;;
+    auth) n=${CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR-}
+        if [ ! -e "${0%/*}/nopipe" ] && [ -n "$n" ] && [ -n "$(cat "/dev/fd/$n")" ]; then echo '{ "loggedIn": true, "authMethod": "oauth_token" }'; exit 0; fi
+        echo '{ "loggedIn": false }'; exit 1;;
     setup-token)
         [ -t 0 ] && [ -t 1 ] || { echo "not a terminal"; exit 2; }
         printf 'Opening https://claude.ai/oauth/authorize?code=true&x=1\r\n'
@@ -111,7 +114,7 @@ pub fn run(t: &mut Ctx) {
     t.env("FB", &fb);
     t.path_first(&[&fb]);
     // the caller's own token in kit's environment: never passed on to what kit runs
-    t.env("CLAUDE_CODE_OAUTH_TOKEN", "sk-ant-oat01-callerLEAKcallerLEAKcallerLEAKcallerLEAKcallerLEAK00");
+    t.env("CLAUDE_CODE_OAUTH_TOKEN", "sk-ant-oat01-FAKE-for-tests-not-a-login-FAKE-for-tests-not-a-login-00");
     for k in ["KIT_RS_AS_BASH", "HC_TERMINAL_ID", "KIT_TAB"] {
         t.unenv(k);
     }
@@ -297,6 +300,39 @@ pub fn run(t: &mut Ctx) {
             "claude_token.pipe: the tab's login through a pipe, empty once read, none in its environment, noted; a tab not listed: as before",
             en == "unset" && fd == format!("{TOK}|") && noted && e2 == TOK && f2 == "unset" && !t.read(conf.join("tabs/t1/tab.tsv")).contains("oauth_pipe\t1"),
             &[&en, &fd, &e2, &f2],
+        );
+        // a version that reads none: asked once, the variable as before
+        let kept = conf.join("claude-token/pipe-ok");
+        let yes = t.read(&kept);
+        t.w(fb.join("nopipe"), "");
+        let _ = std::fs::remove_file(&kept);
+        t.w(&cf, format!("{was}\nclaude_token.pipe=t1\n"));
+        t.kit(&["open", "claude", "--tab", "t1"]);
+        let (e3, f3, k3) = (t.read(fb.join("env")), t.read(fb.join("fd")), t.read(&kept));
+        let old = t.kit(&["claude-token", "status"]);
+        let _ = std::fs::remove_file(fb.join("nopipe"));
+        t.kit(&["open", "claude", "--tab", "t1"]);
+        let e4 = t.read(fb.join("env"));
+        t.check(
+            "claude_token.pipe: a Claude that does not read one gets the variable as before; asked once a version",
+            yes.ends_with("\t1\n") && e3 == TOK && f3 == "unset" && k3.ends_with("\t0\n") && e4 == TOK && old.rc == 0,
+            &[&yes, &e3, &f3, &k3, &e4, &old],
+        );
+        let _ = std::fs::remove_file(&kept);
+        // what a program in the cell can reach: said yes or no, never the login itself
+        // (the caller's own token is in the environment up to here, see above)
+        let had = t.kit(&["claude-token", "here"]);
+        t.unenv("CLAUDE_CODE_OAUTH_TOKEN");
+        let clean = t.kit(&["claude-token", "here"]);
+        let f = t.home().join(".claude/left.txt");
+        t.w(&f, format!("x{TOK}y"));
+        let left = t.kit(&["claude-token", "here", "--files"]);
+        let _ = std::fs::remove_file(&f);
+        t.env("CLAUDE_CODE_OAUTH_TOKEN", "sk-ant-oat01-FAKE-for-tests-not-a-login-FAKE-for-tests-not-a-login-00");
+        t.check(
+            "claude-token here: whether the login is in reach, not what it is",
+            clean.rc == 0 && clean.has("環境裡：沒有") && had.rc == 1 && had.has("環境裡：有") && left.rc == 1 && left.has("left.txt") && ![&clean, &had, &left].iter().any(|o| o.has(TOK)),
+            &[&clean, &had, &left],
         );
         t.w(&cf, was);
     }

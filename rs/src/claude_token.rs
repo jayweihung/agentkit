@@ -28,7 +28,7 @@ const PACE_FOR: i64 = 6 * 3600;
 const NEAR_FULL: f64 = 100.0;
 /// a 7-day window this full (%) when Claude stopped at a limit: it was that one (else the 5-hour one, FULL_FOR)
 const REFUSED_AT: f64 = 95.0;
-const USE: &str = "用法：kit claude-token setup [--slot 1|2|3] | send [--slot N] | status | check | name N <名字> | use N | next | omp | revoke --slot N|--all | hit --hook|--all|<格>（內部用：額度用完的 hook；--all：這台停在額度的格）";
+const USE: &str = "用法：kit claude-token setup [--slot 1|2|3] | send [--slot N] | status | check | here [--files] | name N <名字> | use N | next | omp | revoke --slot N|--all | hit --hook|--all|<格>（內部用：額度用完的 hook；--all：這台停在額度的格）";
 
 fn file(conf: &Path, n: u32) -> PathBuf {
     conf.join("secret").join(format!("claude-oauth-{n}"))
@@ -70,6 +70,10 @@ pub(crate) fn switches(sh: &Sh, tab: &[u8]) -> bool {
     let now = sh.now();
     does(&sh.tab_get(tab, b"tool"), Llm::account_by_kit) && have(&sh.conf).into_iter().any(|n| !spent(&sh.conf, n, now))
 }
+/// the slots' tokens, to look for (claude_pipe.rs)
+pub(crate) fn all(conf: &Path) -> Vec<B> {
+    have(conf).into_iter().filter_map(|n| read(conf, n)).collect()
+}
 /// the slot in use: claude-token/current when its file is here, else the first one here
 pub(crate) fn current(conf: &Path) -> Option<u32> {
     let h = have(conf);
@@ -85,10 +89,7 @@ fn pick_next(have: &[u32], cur: Option<u32>, full: impl Fn(u32) -> bool, key: im
 #[cfg(unix)]
 extern "C" {
     fn geteuid() -> u32;
-    fn fcntl(fd: i32, cmd: i32, ...) -> i32;
 }
-#[cfg(unix)]
-const F_SETFD: i32 = 2; // (macOS and Linux)
 /// the slot and token kit open gives this time: the tab's own account when its file is here, else the one in use; root: none
 fn pick(conf: &Path, tab: Option<(&Sh, &[u8])>) -> Option<(u32, B)> {
     #[cfg(unix)]
@@ -125,36 +126,6 @@ pub(crate) fn on_slot(sh: &Sh, id: &[u8]) -> Option<u32> {
 pub(crate) fn any_room(sh: &Sh) -> bool {
     have(&sh.conf).into_iter().any(|n| !spent(&sh.conf, n, sh.now()))
 }
-/// (#1362) the tabs whose Claude gets its login through a pipe, read once and then empty, not in its environment, which any
-/// program of this account reads for as long as it runs: office.conf's claude_token.pipe=, tabs or roles, or * (not said in
-/// Claude's own help: a new version may drop it, so a tab is on the list only after it was tried)
-#[cfg(unix)]
-fn by_pipe(sh: &Sh, id: &[u8]) -> bool {
-    let role = sh.tab_get(id, b"agent");
-    sh.office_get("claude_token.pipe").split(|&c| c == b',').map(|x| x.trim_ascii()).any(|x| !x.is_empty() && (x == b"*" || x == id || x == role))
-}
-/// T into a pipe whose reading end only C's program gets, its number in FD_ENV; false: no pipe
-#[cfg(unix)]
-fn pipe(c: &mut std::process::Command, t: &[u8]) -> bool {
-    use std::io::Write;
-    use std::os::fd::AsRawFd;
-    use std::os::unix::process::CommandExt;
-    let Ok((r, mut w)) = std::io::pipe() else { return false };
-    if w.write_all(t).is_err() {
-        return false;
-    }
-    drop(w); // (its end: whoever reads gets the token, then nothing)
-    let n = r.as_raw_fd();
-    c.env(FD_ENV, n.to_string());
-    // (closed in every other program kit starts; R goes with C, so kit's own end closes when C is dropped)
-    unsafe {
-        c.pre_exec(move || match fcntl(r.as_raw_fd(), F_SETFD, 0) {
-            -1 => Err(std::io::Error::last_os_error()),
-            _ => Ok(()),
-        });
-    }
-    true
-}
 /// kit open's Claude (C): the slot picked put in its environment, the tab (sh, id) noted with its number (oauth, the patrol's);
 /// none here, or root: none, and none noted
 pub(crate) fn give(c: &mut std::process::Command, conf: &Path, tab: Option<(&Sh, &[u8])>) {
@@ -172,10 +143,11 @@ pub(crate) fn give(c: &mut std::process::Command, conf: &Path, tab: Option<(&Sh,
     let got = pick(conf, tab);
     c.env_remove(ENV).env_remove(FD_ENV);
     if let Some((_, t)) = &got {
-        #[cfg(unix)]
-        let piped = tab.is_some_and(|(sh, id)| by_pipe(sh, id)) && pipe(c, t);
-        #[cfg(not(unix))]
-        let piped = false;
+        // (#1362) claude_pipe.rs: read once, in no environment
+        let piped = match tab {
+            Some((sh, id)) => crate::claude_pipe::give(c, sh, Some(id), t),
+            None => crate::claude_pipe::give(c, &Sh::new(conf.to_path_buf()), None, t),
+        };
         if !piped {
             c.env(ENV, p(t));
         }
@@ -500,6 +472,11 @@ pub fn main(a: &[B]) -> i32 {
             if let Some((dry, back)) = cur.and_then(|c| runs_dry(&sh.conf, &have(&sh.conf), c, sh.now())) {
                 say(&format!("照最近的用量，約 {} 全部用完；最早 {} 才有一份能再用，中間 Claude 的格都會停", at(dry), at(back)));
             }
+            // (#1362) only said where some tab has it the other way
+            let old = crate::claude_pipe::in_env(&sh);
+            if !old.is_empty() && !sh.office_get("claude_token.pipe").is_empty() {
+                say(&format!("登入還放在環境變數的格（舊做法，重開後才換）：{}", String::from_utf8_lossy(&old.join("、".as_bytes()))));
+            }
             for (t, why, cut) in crate::relaunch::left(&sh) {
                 say(&format!("{}：{}：{why}", if cut { "額度滿停下、還沒接著做" } else { "沒停，等它做完手上的就換" }, String::from_utf8_lossy(&t)));
             }
@@ -526,6 +503,7 @@ pub fn main(a: &[B]) -> i32 {
             0
         }
         Some(b"check") if a.len() == 1 => check(&sh),
+        Some(b"here") if a.len() == 1 || (a.len() == 2 && a[1] == b"--files") => crate::claude_pipe::here(&sh.conf, a.len() == 2, &say),
         Some(b"name") if a.len() == 3 => {
             let n = match a[1] {
                 b"1" | b"2" | b"3" => (a[1][0] - b'0') as u32,

@@ -510,7 +510,7 @@ pub(crate) fn patrol(sh: &Sh) {
         let (to, why) = match m {
             // (back whatever swap.roles says by now)
             Some(m) if m.step == "in" && free => (m.from, "Claude 有額度了"),
-            None if !free && does(&tool, Llm::account_by_kit) && roles.contains(&role) && may(sh, a, Llm::Codex).is_ok() && crate::relaunch::stopped(sh, a, &crate::relaunch::screen(sh, a)) => (Llm::Codex.name().into(), "Claude 每個帳號的額度都用完了"),
+            None if !free && does(&tool, Llm::account_by_kit) && roles.contains(&role) && crate::claude_pipe::sealed(sh, &role).is_ok() && may(sh, a, Llm::Codex).is_ok() && crate::relaunch::stopped(sh, a, &crate::relaunch::screen(sh, a)) => (Llm::Codex.name().into(), "Claude 每個帳號的額度都用完了"),
             _ => continue,
         };
         sh.tab_set(a, b"swaptry", now.to_string().as_bytes());
@@ -648,6 +648,12 @@ pub fn use_main(a: &[B]) -> i32 {
     if (cell && !named) || std::env::var_os("HC_PEER").is_some() {
         say("從格子裡只能換 office.conf 的 swap.roles 有列的角色；其他的請站長在自己的終端機打");
         return 1;
+    }
+    if cell && to != Llm::DEFAULT {
+        if let Err(e) = crate::claude_pipe::sealed(&sh, &sh.tab_get(t, b"agent")) {
+            say(&e);
+            return 1;
+        }
     }
     let lk = crate::relaunch::lock(&sh, t);
     if crate::relaunch::fresh(&lk) {

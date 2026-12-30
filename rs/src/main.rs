@@ -32,8 +32,7 @@ fn main() {
         std::process::exit(1);
     }
     // (#601) the Claude login token kit open gives a Claude cell: never in what kit runs (hc, ssh, git, kit open's other tools)
-    std::env::remove_var(kit_rs::claude_token::ENV);
-    std::env::remove_var(kit_rs::claude_token::FD_ENV);
+    kit_rs::claude_pipe::take();
     #[cfg(windows)]
     kit_rs::os::keep_std();
     // the kit process an agent ran (hooks.rs kit_pid): this one; a kit-rs this one runs directly (current_exe) keeps it
