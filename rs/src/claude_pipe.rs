@@ -226,7 +226,7 @@ fn written(conf: &Path) -> (Vec<String>, usize) {
     let t = crate::claude_token::all(conf);
     let home = PathBuf::from(std::env::var_os("HOME").unwrap_or_default());
     let mut todo: Vec<PathBuf> = [".claude", ".claude.json", ".cache", ".local/state", "Library/Caches"].iter().map(|x| home.join(x)).collect();
-    todo.extend([std::env::temp_dir(), "/tmp".into(), conf.join("tabs")]);
+    todo.extend([crate::os::tmp(), "/tmp".into(), conf.join("tabs")]);
     let old = std::time::SystemTime::now() - Duration::from_secs(86400);
     let (mut found, mut n) = (Vec::new(), 0);
     while let Some(f) = todo.pop() {
