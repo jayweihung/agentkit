@@ -70,7 +70,7 @@ fn read2(l: &[u8]) -> (B, B) {
 }
 /// fm_starts FILE : its first line (CR and NUL taken out, as bash's read) is ---
 fn fm_starts(f: &[u8]) -> bool {
-    let d = std::fs::read(bp(f)).unwrap_or_default();
+    let d = crate::nf::read(bp(f)).unwrap_or_default();
     let l: B = d.split(|&c| c == b'\n').next().unwrap_or(b"").iter().copied().filter(|&c| c != b'\r' && c != 0).collect();
     !d.is_empty() && l == b"---"
 }
@@ -275,7 +275,7 @@ impl L<'_> {
         let key = cat(&[&join(src, b"kit.yaml"), b":requires.", v]);
         raw.extend(crate::agents::fm_val(&self.reqs, &key));
         if is_file(&md) {
-            let (js, py) = runs(&std::fs::read(bp(&md)).unwrap_or_default());
+            let (js, py) = runs(&crate::nf::read(bp(&md)).unwrap_or_default());
             if js {
                 raw.push(b"node".to_vec());
             }
@@ -285,7 +285,7 @@ impl L<'_> {
         }
         let pj = join(d, b"package.json");
         if is_file(&pj) {
-            let g = std::fs::read(bp(&pj)).ok().and_then(|x| crate::json::Doc::parse(&x).ok()).and_then(|x| x.get(b"engines.node", b"")).unwrap_or_default();
+            let g = crate::nf::read(bp(&pj)).ok().and_then(|x| crate::json::Doc::parse(&x).ok()).and_then(|x| x.get(b"engines.node", b"")).unwrap_or_default();
             let g: B = g.into_iter().filter(|&c| c != b'"').collect();
             let v = first_num(&g);
             if !v.is_empty() {
@@ -299,7 +299,7 @@ impl L<'_> {
             if !is_file(&h) {
                 continue;
             }
-            let t = std::fs::read(bp(&h)).unwrap_or_default();
+            let t = crate::nf::read(bp(&h)).unwrap_or_default();
             if hook_runs(&t, false) {
                 raw.push(b"node".to_vec());
             }
@@ -349,7 +349,7 @@ impl L<'_> {
             let ok = crate::deps::pydeps_fresh(d, &s);
             let had = is_dir(&join(&s, b"venv"));
             let c = if crate::list_os::python() { crate::list_os::pip_cmd() } else { B::new() };
-            let bad = crate::deps::py_reqs_bad(&std::fs::read(bp(&join(d, b"requirements.txt"))).unwrap_or_default());
+            let bad = crate::deps::py_reqs_bad(&crate::nf::read(bp(&join(d, b"requirements.txt"))).unwrap_or_default());
             items.push(cat(&[b"{\"kind\": \"pip\", \"ok\": ", tf(ok), b", \"had\": ", tf(had), b", \"install\": ", &bj(&c), b", \"bad\": ", &bj(&bad), b"}"]));
         }
         Some(if items.is_empty() { B::new() } else { cat(&[b", \"packages\": [", &items.join(&b", "[..]), b"]"]) })
@@ -431,7 +431,7 @@ fn parts_json(d: &[u8]) -> B {
     };
     let mcp = join(d, b".mcp.json");
     let m = if is_file(&mcp) {
-        let k = std::fs::read(bp(&mcp)).ok().and_then(|x| crate::json::Doc::parse(&x).ok()).and_then(|x| x.keys(b"mcpServers", b"\t")).unwrap_or_default();
+        let k = crate::nf::read(bp(&mcp)).ok().and_then(|x| crate::json::Doc::parse(&x).ok()).and_then(|x| x.keys(b"mcpServers", b"\t")).unwrap_or_default();
         jarr(&lines(&k).into_iter().map(|x| x.to_vec()).collect::<Vec<_>>())
     } else {
         b"[]".to_vec()
@@ -448,7 +448,7 @@ fn sign_json(st: &crate::items::State) -> B {
     if d.is_empty() || !is_file(&f) {
         return B::new();
     }
-    let t = std::fs::read(bp(&f)).unwrap_or_default();
+    let t = crate::nf::read(bp(&f)).unwrap_or_default();
     let w = |l: &[u8]| -> Vec<B> { l.split(|&c| c == b' ' || c == b'\t').filter(|x| !x.is_empty()).map(|x| x.to_vec()).collect() };
     let ls = lines(&t);
     let serial = ls.iter().map(|l| w(l)).find(|x| x.first().is_some_and(|y| y == b"serial:")).and_then(|x| x.get(1).cloned()).unwrap_or_default();
@@ -477,7 +477,7 @@ pub(crate) fn work(ck: &mut Ck, now_ms: i64, here: &[B; 3]) -> Option<Out> {
     let srcs = ck.src_dirs().ok()?;
     let want = ck.wanted().ok()?;
     let req = ck.required_items().ok()?;
-    let rows = std::fs::read(&st.0).unwrap_or_default();
+    let rows = crate::nf::read(&st.0).unwrap_or_default();
     let rows: Vec<Vec<&[u8]>> = lines(&rows).into_iter().map(|l| l.split(|&c| c == b'\t').collect()).collect();
     let f = |r: &Vec<&[u8]>, i: usize| -> B { r.get(i).map(|x| x.to_vec()).unwrap_or_default() };
     let seen: HashSet<B> = rows.iter().filter(|r| r[0] == b"seen" && !f(r, 2).is_empty()).map(|r| f(r, 1)).collect();
@@ -487,7 +487,7 @@ pub(crate) fn work(ck: &mut Ck, now_ms: i64, here: &[B; 3]) -> Option<Out> {
         if !is_file(&y) {
             continue;
         }
-        let (ls, e) = yaml(&y, &std::fs::read(bp(&y)).unwrap_or_default(), false);
+        let (ls, e) = yaml(&y, &crate::nf::read(bp(&y)).unwrap_or_default(), false);
         if let Some(e) = e {
             ck.err.extend_from_slice(&e);
         }
@@ -519,7 +519,7 @@ pub(crate) fn work(ck: &mut Ck, now_ms: i64, here: &[B; 3]) -> Option<Out> {
     let mut lk: HashMap<(B, B), [B; 3]> = HashMap::new();
     let mut zh: HashMap<(B, B), B> = HashMap::new();
     for d in &srcs {
-        let t = std::fs::read(bp(&join(d, b"third_party.lock"))).unwrap_or_default();
+        let t = crate::nf::read(bp(&join(d, b"third_party.lock"))).unwrap_or_default();
         for l in lines(&t) {
             let l = l.strip_suffix(b"\r").unwrap_or(l);
             if l.is_empty() || l.starts_with(b"#") {
@@ -531,7 +531,7 @@ pub(crate) fn work(ck: &mut Ck, now_ms: i64, here: &[B; 3]) -> Option<Out> {
         }
         let z = join(d, b"descriptions-zh.txt");
         if is_file(&z) {
-            for l in lines(&std::fs::read(bp(&z)).unwrap_or_default()) {
+            for l in lines(&crate::nf::read(bp(&z)).unwrap_or_default()) {
                 let l: B = l.iter().copied().filter(|&c| c != b'\r').collect();
                 let i = l.iter().position(|&c| c == b'\t').unwrap_or(l.len());
                 zh.entry((d.clone(), l[..i].to_vec())).or_insert_with(|| l.get(i + 1..).unwrap_or(b"").to_vec());
@@ -636,7 +636,7 @@ pub(crate) fn work(ck: &mut Ck, now_ms: i64, here: &[B; 3]) -> Option<Out> {
     let mut out = cat(&[b"{\n  \"kit\": ", &bj(&crate::items::kit_version(&ck.lib)), b",\n  \"sources\": ["]);
     let mut chg: Vec<(B, Vec<B>)> = Vec::new(); // (a source's folder, what kit push would send from it: paths in it, with /)
     let un_old = {
-        let mut x = std::fs::read(k.conf.join("unsent.tsv")).unwrap_or_default();
+        let mut x = crate::nf::read(k.conf.join("unsent.tsv")).unwrap_or_default();
         while x.last() == Some(&b'\n') {
             x.pop();
         }
@@ -764,7 +764,7 @@ pub(crate) fn work(ck: &mut Ck, now_ms: i64, here: &[B; 3]) -> Option<Out> {
     let ck = l.ck;
     // blocked: what kit sync found and kept out, still where it was found
     out.extend_from_slice(b"\n  ],\n  \"blocked\": [");
-    let mut bl = std::fs::read(k.conf.join("blocked.tsv")).unwrap_or_default();
+    let mut bl = crate::nf::read(k.conf.join("blocked.tsv")).unwrap_or_default();
     bl.truncate(bl.iter().rposition(|&c| c == b'\n').map_or(0, |i| i + 1)); // (while read: a last line with no new line not read)
     let mut first = true;
     for r in lines(&bl) {
@@ -774,7 +774,7 @@ pub(crate) fn work(ck: &mut Ck, now_ms: i64, here: &[B; 3]) -> Option<Out> {
         if tool.is_empty() {
             continue;
         }
-        let there = p.is_empty() || is_dir(p) || (is_file(p) && (n.is_empty() || std::fs::read(bp(p)).is_ok_and(|t| crate::sh::index_of(&t, n).is_some())));
+        let there = p.is_empty() || is_dir(p) || (is_file(p) && (n.is_empty() || crate::nf::read(bp(p)).is_ok_and(|t| crate::sh::index_of(&t, n).is_some())));
         if !there {
             continue;
         }
@@ -799,7 +799,7 @@ pub(crate) fn work(ck: &mut Ck, now_ms: i64, here: &[B; 3]) -> Option<Out> {
 /// "$D"/SUB/*SUFFIX then REST, sorted bytewise (here_rows' LC_ALL=C), not .names; those that are files
 fn cglob(d: &[u8], sub: &str, suffix: &str, rest: &str) -> Vec<B> {
     let dir = join(d, sub.as_bytes());
-    let mut v: Vec<B> = match std::fs::read_dir(bp(&dir)) {
+    let mut v: Vec<B> = match crate::nf::read_dir(bp(&dir)) {
         Ok(r) => r.filter_map(|e| e.ok()).map(|e| e.file_name().into_encoded_bytes()).filter(|n| n.first() != Some(&b'.') && n.ends_with(suffix.as_bytes())).collect(),
         Err(_) => Vec::new(),
     };
@@ -822,7 +822,7 @@ fn here_short(dir: &[u8], f: &[u8], home: &[u8]) -> B {
 }
 /// kit_only F : F has nothing but kit's block (kit made it for a folder's own)
 fn kit_only(f: &[u8]) -> bool {
-    let d = std::fs::read(bp(f)).unwrap_or_default();
+    let d = crate::nf::read(bp(f)).unwrap_or_default();
     let mut s = false;
     for l in lines(&d) {
         let l = l.strip_suffix(b"\r").unwrap_or(l);
@@ -872,7 +872,7 @@ fn omp_nat(lev: &[B], home: &[u8]) -> B {
             continue;
         }
         let some = match std::fs::metadata(bp(&o)) {
-            Ok(m) if m.is_dir() => std::fs::read_dir(bp(&o)).is_ok_and(|mut r| r.next().is_some()),
+            Ok(m) if m.is_dir() => crate::nf::read_dir(bp(&o)).is_ok_and(|mut r| r.next().is_some()),
             Ok(_) => true,
             Err(_) => false,
         };
@@ -895,7 +895,7 @@ fn omp_pick(a: &[u8], dir: &[u8], nat: &[u8]) -> B {
 }
 /// json_keys FILE PATH (TAB between its keys): the keys of the object there
 fn json_keys(f: &[u8], path: &[u8]) -> Vec<B> {
-    let k = std::fs::read(bp(f)).ok().and_then(|x| crate::json::Doc::parse(&x).ok()).and_then(|x| x.keys(path, b"\t")).unwrap_or_default();
+    let k = crate::nf::read(bp(f)).ok().and_then(|x| crate::json::Doc::parse(&x).ok()).and_then(|x| x.keys(path, b"\t")).unwrap_or_default();
     lines(&k).into_iter().map(|x| x.to_vec()).collect()
 }
 /// here_rows DIR : what an agent started in DIR gets that kit does not manage: (scope, kind, name, path, tools)
@@ -999,7 +999,7 @@ fn here_rows(ck: &mut Ck, conf: &[u8], st: &crate::items::State, dir: &[u8]) -> 
         }
     }
     // ks: the skills kit put (state.tsv's first skill line of each name, its value not empty)
-    let rows = std::fs::read(&st.0).unwrap_or_default();
+    let rows = crate::nf::read(&st.0).unwrap_or_default();
     let (mut s1, mut ks): (HashSet<B>, HashSet<B>) = Default::default();
     for l in lines(&rows) {
         let x: Vec<&[u8]> = l.split(|&c| c == b'\t').collect();
@@ -1119,7 +1119,7 @@ fn run_agent(conf: &[u8], pid: &[u8]) -> B {
         return B::new();
     }
     let tree = pid_tree(pid);
-    let mut fs: Vec<B> = std::fs::read_dir(bp(&d)).map(|r| r.filter_map(|e| e.ok()).map(|e| e.file_name().into_encoded_bytes()).filter(|n| n.first() != Some(&b'.')).collect()).unwrap_or_default();
+    let mut fs: Vec<B> = crate::nf::read_dir(bp(&d)).map(|r| r.filter_map(|e| e.ok()).map(|e| e.file_name().into_encoded_bytes()).filter(|n| n.first() != Some(&b'.')).collect()).unwrap_or_default();
     crate::check::coll_sort(&mut fs);
     let mut found = B::new();
     for p in fs {
@@ -1128,7 +1128,7 @@ fn run_agent(conf: &[u8], pid: &[u8]) -> B {
             continue;
         }
         if !crate::list_os::alive(&p) {
-            let _ = std::fs::remove_file(bp(&f)); // (that kit run has ended)
+            let _ = crate::nf::remove_file(bp(&f)); // (that kit run has ended)
             continue;
         }
         if found.is_empty() && tree.contains(&p) {
@@ -1138,7 +1138,7 @@ fn run_agent(conf: &[u8], pid: &[u8]) -> B {
     if found.is_empty() {
         return B::new();
     }
-    let t = std::fs::read(bp(&found)).unwrap_or_default();
+    let t = crate::nf::read(bp(&found)).unwrap_or_default();
     let l = t.split(|&c| c == b'\n').next().unwrap_or(b"");
     l.strip_suffix(b"\r").unwrap_or(l).to_vec()
 }
@@ -1179,7 +1179,7 @@ fn used_first(conf: &[u8], tool: Llm, log: &[u8]) -> HashMap<B, f64> {
         return all;
     }
     let c = join(conf, b"cache/used");
-    if std::fs::create_dir_all(bp(&c)).is_err() {
+    if crate::nf::create_dir_all(bp(&c)).is_err() {
         return all;
     }
     let mut fs: Vec<B> = vec![log.to_vec()];
@@ -1201,11 +1201,11 @@ fn used_first(conf: &[u8], tool: Llm, log: &[u8]) -> HashMap<B, f64> {
         i += 1;
         let (ck, n) = crate::list::cksum(&f);
         let cf = join(&c, format!("{ck}-{n}").as_bytes());
-        let old = std::fs::read(bp(&cf)).unwrap_or_default();
+        let old = crate::nf::read(bp(&cf)).unwrap_or_default();
         let first = old.split(|&c| c == b'\n').next().unwrap_or(b"");
         let w: Vec<&[u8]> = first.split(|&c| c == b'\t').filter(|x| !x.is_empty()).collect();
         let (p, mut off, mut ta) = (w.get(1).copied().unwrap_or(b""), w.get(2).copied().unwrap_or(b"").to_vec(), w.get(3..).map(|x| x.join(&b'\t')).unwrap_or_default());
-        let Ok(data) = std::fs::read(bp(&f)) else { continue };
+        let Ok(data) = crate::nf::read(bp(&f)) else { continue };
         let sz = data.len();
         if off.is_empty() || !off.iter().all(u8::is_ascii_digit) {
             off = b"0".to_vec();
@@ -1216,7 +1216,7 @@ fn used_first(conf: &[u8], tool: Llm, log: &[u8]) -> HashMap<B, f64> {
         if p != &f[..] || sz < offn {
             offn = 0;
             ta = B::new();
-            let _ = std::fs::write(bp(&cf), b"");
+            let _ = crate::nf::write(bp(&cf), b"");
         } else {
             for l in lines(&old) {
                 let a: Vec<&[u8]> = l.split(|&c| c == b'\t').collect();
@@ -1265,8 +1265,8 @@ fn used_first(conf: &[u8], tool: Llm, log: &[u8]) -> HashMap<B, f64> {
                 o.extend_from_slice(&cat(&[b"S\t", k, b"\t", &seen[k], b"\n"]));
             }
             let nf = cat(&[&cf, b".new"]);
-            if std::fs::write(bp(&nf), &o).is_ok() {
-                let _ = std::fs::rename(bp(&nf), bp(&cf));
+            if crate::nf::write(bp(&nf), &o).is_ok() {
+                let _ = crate::nf::rename(bp(&nf), bp(&cf));
             }
         }
         for k in &order {

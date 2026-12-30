@@ -156,7 +156,7 @@ pub(crate) fn ver_scan(d: &[u8], log: bool) -> R<HashMap<B, Ver>> {
     } else {
         // cd DIR && find rules skills mcp agents plugins -type f | LC_ALL=C sort
         fn walk(base: &std::path::Path, rel: &[u8], out: &mut Vec<B>) {
-            let Ok(rd) = std::fs::read_dir(base.join(bp(rel))) else { return };
+            let Ok(rd) = crate::nf::read_dir(base.join(bp(rel))) else { return };
             for e in rd.flatten() {
                 let Ok(t) = e.file_type() else { continue };
                 let r = cat(&[rel, b"/", &e.file_name().into_encoded_bytes()]);
@@ -214,11 +214,11 @@ pub(crate) fn ver_scan(d: &[u8], log: bool) -> R<HashMap<B, Ver>> {
         let mut inp = B::new();
         for (i, o) in order.iter().enumerate() {
             let f = tmp.join(format!("l{}", i + 1));
-            let _ = std::fs::write(&f, &ls[o]);
+            let _ = crate::nf::write(&f, &ls[o]);
             inp.extend_from_slice(&cat(&[f.as_os_str().as_encoded_bytes(), b"\n"]));
         }
         let h = git_any(b".", &["hash-object", "--no-filters", "--stdin-paths"], &inp);
-        let _ = std::fs::remove_dir_all(&tmp);
+        let _ = crate::nf::remove_dir_all(&tmp);
         // (awk's getline x < hf past its end: x as it was; shortcut: bash's x starts as the last line of its log or dirty file,
         // here empty: the same unless git hashes some of kit's own temporary files and not the others)
         let (h, mut x) = (records(&h), &b""[..]);
@@ -326,7 +326,7 @@ fn targets(ck: &mut Ck, p: &Paths, st: &[u8]) -> R<Vec<[B; 4]>> {
             o.push([b"ver".to_vec(), cat(&[b"codex:mcp:", &n]), b"=".to_vec(), crate::sh::join(&p.codex_dir, b"config.toml")]);
         }
     }
-    let marked = |f: &[u8], m: &[u8]| std::fs::read(bp(f)).is_ok_and(|d| has(&d, m));
+    let marked = |f: &[u8], m: &[u8]| crate::nf::read(bp(f)).is_ok_and(|d| has(&d, m));
     for d in dirs_registered(&p.conf) {
         if !bp(&d).is_dir() {
             continue;
@@ -367,7 +367,7 @@ fn ver_row(f0: &[u8]) -> bool {
 fn record() -> R<()> {
     let p = Paths::from_env();
     let stf = bp(&crate::sh::join(&p.conf, b"state.tsv"));
-    let Ok(st) = std::fs::read(&stf) else { return Ok(()) };
+    let Ok(st) = crate::nf::read(&stf) else { return Ok(()) };
     let mut ck = Ck::from_env();
     let mut old: HashMap<(B, B), B> = HashMap::new();
     let mut any_old = false;
@@ -392,7 +392,7 @@ fn record() -> R<()> {
     }
     let store = crate::sh::join(&p.conf, b"store");
     for (sub, ext, kind) in [(&b"rules"[..], &b".md"[..], &b"rule"[..]), (b"mcp", b".yaml", b"mcp")] {
-        let mut fs: Vec<B> = std::fs::read_dir(bp(&cat(&[&store, b"/", sub]))).into_iter().flatten().flatten()
+        let mut fs: Vec<B> = crate::nf::read_dir(bp(&cat(&[&store, b"/", sub]))).into_iter().flatten().flatten()
             .map(|e| e.file_name().into_encoded_bytes()).filter(|n| n.ends_with(ext) && n.first() != Some(&b'.')).collect();
         fs.sort();
         for n in fs {

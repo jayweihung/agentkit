@@ -63,7 +63,7 @@ pub fn sign_prefixes() -> &'static [B] {
             let dir = f.parent().unwrap_or(Path::new("/"));
             let root = |x: &Path| std::fs::symlink_metadata(x).is_ok_and(|m| m.uid() == 0);
             if f.is_file() && root(f) && !writable(f) && root(dir) && !writable(dir) {
-                for x in sign_list_parse(&std::fs::read(f).unwrap_or_default()) {
+                for x in sign_list_parse(&crate::nf::read(f).unwrap_or_default()) {
                     if !v.contains(&x) {
                         v.push(x);
                     }
@@ -157,7 +157,7 @@ fn parse_file(id: &[u8], data: &[u8]) -> Item {
 
 /// pend_ids: the files in the folder (not .tmp, not hidden), in byte order.
 pub fn ids(dir: &Path) -> Vec<B> {
-    let mut v: Vec<B> = match std::fs::read_dir(dir) {
+    let mut v: Vec<B> = match crate::nf::read_dir(dir) {
         Ok(r) => r
             .filter_map(|e| e.ok())
             .filter(|e| std::fs::metadata(e.path()).map_or(false, |m| m.is_file()))
@@ -218,7 +218,7 @@ pub fn read_all(dir: &Path) -> Vec<Item> {
         .into_iter()
         .filter_map(|id| {
             let f = dir.join(std::ffi::OsStr::from_bytes_compat(&id));
-            std::fs::read(&f).ok().map(|d| parse(&id, &d))
+            crate::nf::read(&f).ok().map(|d| parse(&id, &d))
         })
         .collect();
     // proc_start of each pid kept with no agent: one ps for them all (pid, then its start, blanks made one)

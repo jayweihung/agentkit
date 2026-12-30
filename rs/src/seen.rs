@@ -128,7 +128,7 @@ fn inner(v: &[u8]) -> Option<Vec<B>> {
 fn log_of(hin: &[u8]) -> Option<B> {
     use crate::os::OsStrExt as _;
     let f = leaves(hin).into_iter().find(|(p, _)| p.len() == 1 && p[0] == b"transcript_path").map(|x| json_unq(&x.1)).filter(|f| !f.is_empty())?;
-    std::fs::read(std::path::Path::new(std::ffi::OsStr::from_bytes(&f))).ok()
+    crate::nf::read(std::path::Path::new(std::ffi::OsStr::from_bytes(&f))).ok()
 }
 
 /// the addresses WebSearch gave back in LOG, Claude's own record of the conversation (one JSON a line): of each call to it, the url

@@ -326,7 +326,7 @@ impl Push {
             self.st_done(rc);
         }
         if let Some(t) = self.tmp.take() {
-            let _ = std::fs::remove_dir_all(t);
+            let _ = crate::nf::remove_dir_all(t);
         }
         if let Some(l) = self.lock.take() {
             crate::agents::lock_free(&l);
@@ -395,8 +395,8 @@ impl Push {
             &self.pid, b", \"done\": ", if done { b"true" } else { b"false" }, b", \"result\": ", res, b"}\n",
         ]);
         let t = bp(&cat(&[&pb(&f), b".", &self.pid]));
-        if f.parent().is_some_and(|d| std::fs::create_dir_all(d).is_ok()) && std::fs::write(&t, &l).is_ok() {
-            let _ = std::fs::rename(&t, &f);
+        if f.parent().is_some_and(|d| crate::nf::create_dir_all(d).is_ok()) && crate::nf::write(&t, &l).is_ok() {
+            let _ = crate::nf::rename(&t, &f);
         }
     }
     /// push_beat: a long wait still says it is alive
@@ -412,12 +412,12 @@ impl Push {
             return;
         }
         let lock = bp(&cat(&[&self.conf, if cfg!(windows) { b"\\sync.lock" } else { b"/sync.lock" }])); // (Windows: kit.ps1's Join-Path)
-        if std::fs::create_dir_all(bp(&self.conf)).is_err() {
+        if crate::nf::create_dir_all(bp(&self.conf)).is_err() {
             return;
         }
         let mut i = 0i64;
         loop {
-            if std::fs::create_dir(&lock).is_ok() {
+            if crate::nf::create_dir(&lock).is_ok() {
                 break;
             }
             // left by a kit that was killed: older than 10 minutes
@@ -781,11 +781,11 @@ fn odd_said(n: &[u8]) -> B {
 /// (Windows: the account's own %TEMP%, its kit-push.* folders over a minute old)
 #[cfg(windows)]
 fn clear_stale() {
-    let Ok(rd) = std::fs::read_dir(crate::os::tmp()) else { return };
+    let Ok(rd) = crate::nf::read_dir(crate::os::tmp()) else { return };
     for e in rd.flatten() {
         let Ok(m) = std::fs::symlink_metadata(e.path()) else { continue };
         if e.file_name().as_encoded_bytes().starts_with(b"kit-push.") && m.is_dir() && m.modified().ok().and_then(|x| x.elapsed().ok()).is_some_and(|a| a.as_secs() > 60) {
-            let _ = std::fs::remove_dir_all(e.path());
+            let _ = crate::nf::remove_dir_all(e.path());
         }
     }
 }
@@ -795,13 +795,13 @@ fn clear_stale() {
         fn getuid() -> u32;
     }
     let t = env("TMPDIR");
-    let Ok(rd) = std::fs::read_dir(bp(if t.is_empty() { b"/tmp" } else { &t })) else { return };
+    let Ok(rd) = crate::nf::read_dir(bp(if t.is_empty() { b"/tmp" } else { &t })) else { return };
     let me = unsafe { getuid() };
     for e in rd.flatten() {
         let n = e.file_name().into_encoded_bytes();
         let Ok(m) = std::fs::symlink_metadata(e.path()) else { continue };
         if n.starts_with(b"kit-push.") && m.is_dir() && m.uid() == me && m.modified().ok().and_then(|x| x.elapsed().ok()).is_some_and(|a| a.as_secs() > 60) {
-            let _ = std::fs::remove_dir_all(e.path());
+            let _ = crate::nf::remove_dir_all(e.path());
         }
     }
 }
@@ -1129,7 +1129,7 @@ pub fn send(to: &[u8], dry: bool, json: bool) -> i32 {
         if open {
             p.warn(&cat(&[&tf, " 的權限太開放了，請打  chmod 600 ".as_bytes(), &tf]));
         }
-        let d = std::fs::read(bp(&tf)).unwrap_or_default();
+        let d = crate::nf::read(bp(&tf)).unwrap_or_default();
         tok = if cfg!(windows) { token_text(&d) } else { d.into_iter().filter(|c| !matches!(c, b' ' | b'\r' | b'\n')).collect() };
     }
     if !tok.is_empty() && !api.is_empty() && !token_to {
@@ -1180,7 +1180,7 @@ fn pr_open(p: &mut Push, tok: &[u8], api: &[u8], owner_repo: &[u8], items: &[(&'
     let h = tmp.join("h");
     let hl = cat(&[b"Authorization: token ", tok, b"\n"]);
     // (Windows: the header on curl's stdin, -H @-: the token never in a file a Ctrl+C would leave)
-    let hw = if cfg!(windows) { Ok(()) } else { std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&h).and_then(|mut f| f.write_all(&hl)) };
+    let hw = if cfg!(windows) { Ok(()) } else { crate::nf::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&h).and_then(|mut f| f.write_all(&hl)) };
     let mut body = "由 kit push 送出：\n".as_bytes().to_vec();
     body.extend(items.iter().map(|(v, n)| cat(&[b"- ", v.as_bytes(), b" ", n])).collect::<Vec<B>>().join(&b'\n'));
     let mut esc = B::new();
@@ -1193,7 +1193,7 @@ fn pr_open(p: &mut Push, tok: &[u8], api: &[u8], owner_repo: &[u8], items: &[(&'
         }
     }
     let j = cat(&[b"{\"title\":", &json_str(msg), b",\"head\":", &json_str(b), b",\"base\":", &json_str(into), b",\"body\":\"", &esc, b"\"}"]);
-    let _ = std::fs::write(tmp.join("body"), &j);
+    let _ = crate::nf::write(tmp.join("body"), &j);
     let mut code = B::new();
     if hw.is_ok() {
         let (r, hh, bb) = (pb(&tmp.join("resp")), if cfg!(windows) { b"@-".to_vec() } else { cat(&[b"@", &pb(&h)]) }, cat(&[b"@", &pb(&tmp.join("body"))]));
@@ -1201,12 +1201,12 @@ fn pr_open(p: &mut Push, tok: &[u8], api: &[u8], owner_repo: &[u8], items: &[(&'
         let c = p.cmd("curl", &[b"-sS", b"--max-time", b"30", b"-o", &r, b"-w", b"%{http_code}", b"-X", b"POST", b"-H", &hh, b"-H", b"Content-Type: application/json", b"--data-binary", &bb, &url]);
         code = if cfg!(windows) { curl_stdin(p, c, &hl) } else { p.cap(c, Err::Null).1 };
         // json_get resp html_url | sed 's/^"//; s/"$//'
-        let d = std::fs::read(bp(&r)).unwrap_or_default();
+        let d = crate::nf::read(bp(&r)).unwrap_or_default();
         let v = crate::json::Doc::parse(&d).ok().and_then(|x| x.get(b"html_url", b"")).unwrap_or_default();
         let v: Vec<B> = lines(&chomp(v)).into_iter().map(|l| { let l = l.strip_prefix(b"\"").unwrap_or(&l).to_vec(); l.strip_suffix(b"\"").unwrap_or(&l).to_vec() }).collect();
         p.pj_pr = chomp(v.join(&b'\n'));
     }
-    let _ = std::fs::remove_dir_all(&tmp);
+    let _ = crate::nf::remove_dir_all(&tmp);
     p.tmp = None;
     code
 }

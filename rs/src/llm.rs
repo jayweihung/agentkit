@@ -500,11 +500,11 @@ mod tests {
         let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
         let (mut dirs, mut got) = (vec![src.clone()], Vec::new());
         while let Some(d) = dirs.pop() {
-            for f in std::fs::read_dir(&d).expect("rs/src").map(|e| e.unwrap().path()) {
+            for f in crate::nf::read_dir(&d).expect("rs/src").map(|e| e.unwrap().path()) {
                 if f.is_dir() {
                     dirs.push(f);
                 } else if f.extension().is_some_and(|x| x == "rs") && f != src.join("llm.rs") {
-                    let s = no_tests(&std::fs::read_to_string(&f).unwrap());
+                    let s = no_tests(&crate::nf::read_to_string(&f).unwrap());
                     let n = s.lines().map(compares).sum::<usize>() + swallows(&s);
                     if n > 0 {
                         got.push((f.strip_prefix(&src).unwrap().to_str().unwrap().replace('\\', "/"), n));

@@ -397,7 +397,7 @@ fn words(v: &[B]) -> Vec<B> {
 impl Recipe {
     /// Err: why not (a recipe it cannot read, a yaml error)
     fn read(ck: &mut Ck, f: B, n: &[u8], os: &[u8]) -> Result<Recipe, B> {
-        if std::fs::read(bp(&f)).is_err() {
+        if crate::nf::read(bp(&f)).is_err() {
             return Err(cat(&["讀不到 ".as_bytes(), &f]));
         }
         let title = ck.yget(&f, b"title").into_iter().next().filter(|t| !t.is_empty()).unwrap_or_else(|| n.to_vec());

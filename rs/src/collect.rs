@@ -240,7 +240,7 @@ pub(crate) fn access(p: &[u8], mode: i32) -> bool {
         if mode & 1 != 0 && !m.is_dir() {
             return false;
         }
-        if mode & 4 != 0 && m.is_file() && std::fs::File::open(bp(p)).is_err() {
+        if mode & 4 != 0 && m.is_file() && crate::nf::File::open(bp(p)).is_err() {
             return false;
         }
         mode & 2 == 0 || m.is_dir() || !m.permissions().readonly()
@@ -268,7 +268,7 @@ pub(crate) fn deletable(p: &[u8]) -> bool {
     match std::fs::symlink_metadata(bp(p)) {
         Ok(m) if m.is_dir() => {
             w_ok(p)
-                && match std::fs::read_dir(bp(p)) {
+                && match crate::nf::read_dir(bp(p)) {
                     Ok(r) => r.into_iter().all(|e| e.is_ok_and(|e| deletable(&cat(&[p, b"/", &e.file_name().into_encoded_bytes()])))),
                     Err(_) => false,
                 }
@@ -296,10 +296,10 @@ pub(crate) fn rm_rf(p: &[u8]) {
     let q = bp(p);
     match std::fs::symlink_metadata(&q) {
         Ok(m) if m.is_dir() => {
-            let _ = std::fs::remove_dir_all(&q);
+            let _ = crate::nf::remove_dir_all(&q);
         }
         Ok(_) => {
-            let _ = std::fs::remove_file(&q);
+            let _ = crate::nf::remove_file(&q);
         }
         Err(_) => {}
     }
@@ -309,16 +309,16 @@ pub(crate) fn copy_new(data: &[u8], mode: u32, to: &[u8]) -> bool {
     use crate::os::OpenOptionsExt;
     let t = bp(to);
     if let Some(d) = t.parent() {
-        let _ = std::fs::create_dir_all(d);
+        let _ = crate::nf::create_dir_all(d);
     }
-    std::fs::OpenOptions::new().write(true).create(true).truncate(true).mode(mode & 0o777).open(&t).and_then(|mut f| f.write_all(data)).is_ok()
+    crate::nf::OpenOptions::new().write(true).create(true).truncate(true).mode(mode & 0o777).open(&t).and_then(|mut f| f.write_all(data)).is_ok()
 }
 /// cp -R FROM TO (TO not there): FROM's folders and files
 pub(crate) fn cp_tree(from: &[u8], to: &[u8]) -> bool {
-    if std::fs::create_dir(bp(to)).is_err() {
+    if crate::nf::create_dir(bp(to)).is_err() {
         return false;
     }
-    let Ok(rd) = std::fs::read_dir(bp(from)) else { return false };
+    let Ok(rd) = crate::nf::read_dir(bp(from)) else { return false };
     rd.into_iter().all(|e| {
         let Ok(e) = e else { return false };
         let n = e.file_name().into_encoded_bytes();
@@ -326,7 +326,7 @@ pub(crate) fn cp_tree(from: &[u8], to: &[u8]) -> bool {
         if e.file_type().is_ok_and(|t| t.is_dir()) {
             cp_tree(&a, &b)
         } else {
-            std::fs::read(bp(&a)).is_ok_and(|d| copy_new(&d, mode_of(&a), &b))
+            crate::nf::read(bp(&a)).is_ok_and(|d| copy_new(&d, mode_of(&a), &b))
         }
     })
 }
@@ -375,7 +375,7 @@ fn unjs(v: &[u8]) -> B {
 }
 /// fm_val (fm_of FILE) KEY: the frontmatter's values of KEY, a line each
 fn fm_val(f: &[u8], key: &[u8]) -> B {
-    let d = std::fs::read(bp(f)).unwrap_or_default();
+    let d = crate::nf::read(bp(f)).unwrap_or_default();
     let (ls, _) = crate::check::yaml(f, &d, true);
     let (k1, k2) = (cat(&[key, b"\t"]), cat(&[key, b"[]\t"]));
     let v: Vec<&[u8]> = ls.iter().filter_map(|l| l.strip_prefix(&k1[..]).or_else(|| l.strip_prefix(&k2[..]))).collect();
@@ -555,8 +555,8 @@ impl Col {
         {
             let ok = match (prog, a) {
                 ("cp", [b"-R", f, t]) => cp_tree(f, t),
-                ("cp", [f, t]) => std::fs::read(bp(f)).is_ok_and(|d| copy_new(&d, mode_of(f), t)),
-                ("mv", [f, t]) => std::fs::rename(bp(f), bp(t)).is_ok(),
+                ("cp", [f, t]) => crate::nf::read(bp(f)).is_ok_and(|d| copy_new(&d, mode_of(f), t)),
+                ("mv", [f, t]) => crate::nf::rename(bp(f), bp(t)).is_ok(),
                 _ => false,
             };
             if !ok {
@@ -585,7 +585,7 @@ impl Col {
     fn swap_in(&mut self, out: &[u8], dst: &[u8]) -> R<()> {
         let there = |x: &[u8]| std::fs::symlink_metadata(bp(x)).is_ok();
         let (new, old) = (cat(&[dst, b".kit-new"]), cat(&[dst, b".kit-old"]));
-        if !there(dst) && there(&old) && std::fs::rename(bp(&old), bp(dst)).is_err() {
+        if !there(dst) && there(&old) && crate::nf::rename(bp(&old), bp(dst)).is_err() {
             return self.no(&["上次收到一半，舊的在 ".as_bytes(), &old, "，放不回 ".as_bytes(), dst, "：沒有收，請先把它改回來".as_bytes()]);
         }
         rm_rf(&new);
@@ -595,13 +595,13 @@ impl Col {
         }
         rm_rf(&old); // (DST there: an old one left beside it is not the only copy)
         let had = there(dst);
-        if had && std::fs::rename(bp(dst), bp(&old)).is_err() {
+        if had && crate::nf::rename(bp(dst), bp(&old)).is_err() {
             rm_rf(&new);
             return self.no(&["沒辦法換掉 ".as_bytes(), dst, "，沒有收（原本的沒動）".as_bytes()]);
         }
-        if std::fs::rename(bp(&new), bp(dst)).is_err() {
+        if crate::nf::rename(bp(&new), bp(dst)).is_err() {
             rm_rf(&new);
-            if had && std::fs::rename(bp(&old), bp(dst)).is_err() {
+            if had && crate::nf::rename(bp(&old), bp(dst)).is_err() {
                 return self.no(&["沒辦法換上 ".as_bytes(), dst, "，沒有收；原本的在 ".as_bytes(), &old, "，放不回去，請把它改回 ".as_bytes(), dst]);
             }
             return self.no(&["沒辦法換上 ".as_bytes(), dst, "，沒有收（原本的沒動）".as_bytes()]);
@@ -778,7 +778,7 @@ impl Col {
         if !is_file(&f) {
             return Ok(B::new());
         }
-        let d = std::fs::read(bp(&f)).unwrap_or_default();
+        let d = crate::nf::read(bp(&f)).unwrap_or_default();
         if d.contains(&0) {
             return self.no(&[&f, " 裡有 NUL，讀不懂".as_bytes()]);
         }
@@ -791,7 +791,7 @@ impl Col {
         let n = line.split(|&c| c == b'\t').next().unwrap_or(b"");
         let mut rest: Vec<B> = Vec::new();
         if is_file(&f) {
-            let d = std::fs::read(bp(&f)).unwrap_or_default();
+            let d = crate::nf::read(bp(&f)).unwrap_or_default();
             for l in recs(&d) {
                 if l.first() != Some(&b'#') && !l.is_empty() && l.split(|&c| c == b'\t').next().unwrap_or(b"") != n {
                     rest.push(l.to_vec());
@@ -806,15 +806,15 @@ impl Col {
             o.push(b'\n');
         }
         let t = cat(&[&f, b".tmp"]);
-        if std::fs::write(bp(&t), &o).is_ok() {
-            let _ = std::fs::rename(bp(&t), bp(&f));
+        if crate::nf::write(bp(&t), &o).is_ok() {
+            let _ = crate::nf::rename(bp(&t), bp(&f));
         }
     }
 
     /// yaml_list_add FILE KEY VALUE: VALUE goes into the list KEY ([a, b] on its line, or "- x" lines under it); no KEY: a new
     /// line KEY: [VALUE]
     fn yaml_list_add(&mut self, f: &[u8], k: &[u8], v: &[u8]) -> R<()> {
-        let d = std::fs::read(bp(f)).ok();
+        let d = crate::nf::read(bp(f)).ok();
         let kc = cat(&[k, b":"]);
         let found = d.as_ref().is_some_and(|d| d.split(|&c| c == b'\n').any(|l| l.starts_with(&kc)));
         let t = if !found {
@@ -831,8 +831,8 @@ impl Col {
             return self.die("error", &cat(&["看不懂 ".as_bytes(), f, " 的 ".as_bytes(), k, "，請自己把 ".as_bytes(), v, " 加進去".as_bytes()]));
         };
         let tf = cat(&[f, format!(".tmp.{}", std::process::id()).as_bytes()]);
-        if std::fs::write(bp(&tf), &t).is_ok() {
-            let _ = std::fs::rename(bp(&tf), bp(f));
+        if crate::nf::write(bp(&tf), &t).is_ok() {
+            let _ = crate::nf::rename(bp(&tf), bp(f));
         }
         if !self.yget(f, k).iter().any(|x| x == v) {
             return self.die("error", &cat(&["加進 ".as_bytes(), f, " 的 ".as_bytes(), k, " 沒成功，請自己把 ".as_bytes(), v, " 加進去".as_bytes()]));
@@ -890,7 +890,7 @@ impl Col {
             return None;
         }
         let now = std::time::SystemTime::now();
-        if let Ok(r) = std::fs::read_dir(bp(&c)) {
+        if let Ok(r) = crate::nf::read_dir(bp(&c)) {
             for e in r.filter_map(|e| e.ok()) {
                 let old = std::fs::symlink_metadata(e.path()).and_then(|m| m.modified()).is_ok_and(|t| now.duration_since(t).is_ok_and(|d| d.as_secs_f64() > 3600.0));
                 if old {
@@ -908,9 +908,9 @@ impl Col {
             return None;
         }
         #[cfg(unix)]
-        let f = std::fs::File::open(bp(&k));
+        let f = crate::nf::File::open(bp(&k));
         #[cfg(windows)] // (a folder opened as one: FILE_FLAG_BACKUP_SEMANTICS, to write its times FILE_WRITE_ATTRIBUTES)
-        let f = std::os::windows::fs::OpenOptionsExt::custom_flags(std::os::windows::fs::OpenOptionsExt::access_mode(&mut std::fs::OpenOptions::new(), 0x100), 0x0200_0000).open(bp(&k));
+        let f = std::os::windows::fs::OpenOptionsExt::custom_flags(std::os::windows::fs::OpenOptionsExt::access_mode(&mut crate::nf::OpenOptions::new(), 0x100), 0x0200_0000).open(bp(&k));
         let _ = f.and_then(|f| f.set_times(std::fs::FileTimes::new().set_modified(now).set_accessed(now)));
         Some(r)
     }
@@ -918,14 +918,14 @@ impl Col {
     fn keep(&mut self, d: &[u8]) -> B {
         let c = self.cache();
         let sha = Self::git_q(&[b"-C", d, b"rev-parse", b"-q", b"--verify", b"HEAD"]).1;
-        if sha.is_empty() || std::fs::create_dir_all(bp(&c)).is_err() {
+        if sha.is_empty() || crate::nf::create_dir_all(bp(&c)).is_err() {
             return d.to_vec();
         }
         let k = cat(&[&c, b"/", &sha]);
         let kt = cat(&[&k, format!(".{}", std::process::id()).as_bytes()]);
         rm_rf(&k);
         rm_rf(&kt);
-        if std::fs::create_dir_all(bp(&kt)).is_ok() && self.run("mv", &[d, &cat(&[&kt, b"/repo"])]) && self.run("mv", &[&kt, &k]) {
+        if crate::nf::create_dir_all(bp(&kt)).is_ok() && self.run("mv", &[d, &cat(&[&kt, b"/repo"])]) && self.run("mv", &[&kt, &k]) {
             cat(&[&k, b"/repo"])
         } else {
             rm_rf(&kt);
@@ -939,7 +939,7 @@ impl Col {
     fn license(&mut self, src: &[u8], repo: &[u8]) -> R<Option<B>> {
         for d in [src, repo] {
             for pre in [&b"LICENSE"[..], b"LICENCE", b"COPYING"] {
-                let mut c: Vec<B> = match std::fs::read_dir(bp(d)) {
+                let mut c: Vec<B> = match crate::nf::read_dir(bp(d)) {
                     Ok(r) => r.filter_map(|e| e.ok()).map(|e| e.file_name().into_encoded_bytes()).filter(|n| n.starts_with(pre) && is_file(&cat(&[d, b"/", n])) && !is_link(&cat(&[d, b"/", n]))).collect(), // (never a link: a file of this machine)
                     Err(_) => Vec::new(),
                 };
@@ -956,7 +956,7 @@ impl Col {
         Ok(None)
     }
     fn kind_of(&mut self, lic: &[u8]) -> R<&'static str> {
-        match std::fs::read(bp(lic)) {
+        match crate::nf::read(bp(lic)) {
             Ok(d) => Ok(license_kind(&d)),
             Err(_) => self.no(&["讀不到 ".as_bytes(), lic]),
         }
@@ -973,7 +973,7 @@ impl Col {
             return Ok(s);
         }
         fn walk(d: &[u8], acc: &mut Vec<B>) -> Result<(), ()> {
-            for e in std::fs::read_dir(bp(d)).map_err(|_| ())? {
+            for e in crate::nf::read_dir(bp(d)).map_err(|_| ())? {
                 let e = e.map_err(|_| ())?;
                 let n = e.file_name().into_encoded_bytes();
                 if n.contains(&b'\n') {
@@ -1013,7 +1013,7 @@ impl Col {
                 }
                 continue;
             }
-            let Ok(d) = std::fs::read(bp(&f)) else { return self.no(&["讀不到 ".as_bytes(), &f]) };
+            let Ok(d) = crate::nf::read(bp(&f)) else { return self.no(&["讀不到 ".as_bytes(), &f]) };
             if !d.is_empty() && !text(&d) {
                 s.skipped += 1;
                 if out {
@@ -1041,7 +1041,7 @@ impl Col {
     /// skill_dirs REPO: the folders that hold a SKILL.md, relative ("." = the top); not inside dot folders or node_modules
     fn skill_dirs(&mut self, repo: &[u8]) -> R<Vec<B>> {
         fn walk(d: &[u8], rel: &[u8], acc: &mut Vec<B>) -> Result<(), ()> {
-            for e in std::fs::read_dir(bp(d)).map_err(|_| ())? {
+            for e in crate::nf::read_dir(bp(d)).map_err(|_| ())? {
                 let e = e.map_err(|_| ())?;
                 let n = e.file_name().into_encoded_bytes();
                 if n.contains(&b'\n') {
@@ -1435,13 +1435,13 @@ impl Col {
         // copy: everything text, no links, no binaries, no git
         let s = self.scan(&src, true)?;
         let out = cat(&[&cx.tmp, b"/out"]);
-        let _ = std::fs::create_dir_all(bp(&out));
+        let _ = crate::nf::create_dir_all(bp(&out));
         self.put(&s, &out);
         let lb = basename(&lic);
         if lic != cat(&[&src, b"/", &lb]) {
             self.run("cp", &[&lic, &cat(&[&out, b"/", &lb])]);
         }
-        let _ = std::fs::create_dir_all(bp(&cat(&[&dir, b"/skills"])));
+        let _ = crate::nf::create_dir_all(bp(&cat(&[&dir, b"/skills"])));
         self.swap_in(&out, &dst)?;
         let line = cat(&[&name, b"\t", &cx.url, b"\t", if cx.path.is_empty() { b"." } else { &cx.path }, b"\t", if cx.rf.is_empty() { b"-" } else { &cx.rf }, b"\t", &cx.sha, b"\t", kind.as_bytes(), b"\t", &today(), b"\t-\t", &commit_day(&cx.repo, &cx.sha)]);
         self.lock_set(&dir, &line);
@@ -1491,7 +1491,7 @@ impl Col {
             return self.die("error", "--path 要在 repo 裡面".as_bytes());
         }
         let pj = cat(&[&src, b"/.claude-plugin/plugin.json"]);
-        let pjd = std::fs::read(bp(&pj)).ok();
+        let pjd = crate::nf::read(bp(&pj)).ok();
         let n = if cx.name.is_empty() { unq(&jget(pjd.as_deref(), b"name")) } else { cx.name.clone() };
         let desc = unjs(&unq(&jget(pjd.as_deref(), b"description")));
         let lic = self.license(&src, &cx.repo)?;
@@ -1500,7 +1500,7 @@ impl Col {
             None => "",
         };
         let mut parts: Vec<B> = PARTS.iter().map(|p| p.to_vec()).collect();
-        let pkg = std::fs::read(bp(&cat(&[&src, b"/package.json"]))).ok();
+        let pkg = crate::nf::read(bp(&cat(&[&src, b"/package.json"]))).ok();
         for x in [&b"pi"[..], b"omp"] {
             // the extension folders package.json names (./pi-extension/index.js -> pi-extension)
             let g = jget(pkg.as_deref(), &cat(&[x, b".extensions"]));
@@ -1553,7 +1553,7 @@ impl Col {
                 }
                 ps.push(P::Dir(e.clone(), s));
             } else if is_file(&p) && !is_link(&p) {
-                let Ok(d) = std::fs::read(bp(&p)) else { return self.no(&["讀不到 ".as_bytes(), &p]) };
+                let Ok(d) = crate::nf::read(bp(&p)) else { return self.no(&["讀不到 ".as_bytes(), &p]) };
                 if d.is_empty() || text(&d) {
                     root_refs(&d, &mut parts, &folder);
                     // a top file that runs (package.json's, PARTS'): in 送出前請看過 too
@@ -1620,7 +1620,7 @@ impl Col {
             return Ok(());
         }
         let out = cat(&[&cx.tmp, b"/out"]);
-        let _ = std::fs::create_dir_all(bp(&out));
+        let _ = crate::nf::create_dir_all(bp(&out));
         for p in &ps {
             match p {
                 P::Dir(e, s) => self.put(s, &cat(&[&out, b"/", e])),
@@ -1653,13 +1653,13 @@ impl Col {
         }
         let opj = cat(&[&out, b"/.claude-plugin/plugin.json"]);
         if let Some(b) = new_pj {
-            if let Ok(mut f) = std::fs::OpenOptions::new().write(true).truncate(true).open(bp(&opj)) {
+            if let Ok(mut f) = crate::nf::OpenOptions::new().write(true).truncate(true).open(bp(&opj)) {
                 let _ = f.write_all(&b);
             }
             rm_rf(&cat(&[&opj, b".kit-backup"]));
         }
         rm_rf(&cat(&[&out, b"/.claude-plugin/marketplace.json"])); // the author's own list (where to download it): kit has its own
-        let _ = std::fs::create_dir_all(bp(&cat(&[&dir, b"/plugins"])));
+        let _ = crate::nf::create_dir_all(bp(&cat(&[&dir, b"/plugins"])));
         self.swap_in(&out, &dst)?;
         let line = cat(&[
             &n, b"\t", &cx.url, b"\t", if cx.path.is_empty() { b"." } else { &cx.path }, b"\t", if cx.rf.is_empty() { b"-" } else { &cx.rf }, b"\t", &cx.sha, b"\t", kind.as_bytes(), b"\t",
@@ -1701,7 +1701,7 @@ impl Col {
             self.say(&cat(&[&basename(dir), " 沒有 third_party.lock（還沒用 kit collect 收過東西）".as_bytes()]));
             return Ok(());
         }
-        let d = std::fs::read(bp(&lf)).unwrap_or_default();
+        let d = crate::nf::read(bp(&lf)).unwrap_or_default();
         if d.contains(&0) {
             return self.no(&[&lf, " 裡有 NUL，讀不懂".as_bytes()]);
         }

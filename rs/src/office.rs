@@ -73,7 +73,7 @@ fn qb(o: &mut B, s: &[u8]) {
 pub fn down_win(k: &Kit) -> B {
     let n = k.now as i64;
     let (b, f) = (k.conf.join("patrol.beat"), k.conf.join("down.tsv"));
-    let mut t = std::fs::read(&b).unwrap_or_default();
+    let mut t = crate::nf::read(&b).unwrap_or_default();
     while t.last() == Some(&b'\n') {
         t.pop();
     }
@@ -82,16 +82,16 @@ pub fn down_win(k: &Kit) -> B {
         let lt = bash_int(gap.as_bytes()).is_some_and(|g| n - sh::n10(&t) < g);
         if !lt {
             use std::io::Write;
-            if let Ok(mut o) = std::fs::OpenOptions::new().create(true).append(true).open(&f) {
+            if let Ok(mut o) = crate::nf::OpenOptions::new().create(true).append(true).open(&f) {
                 let _ = o.write_all(&[&t[..], b"\t", n.to_string().as_bytes(), b"\n"].concat());
             }
         }
     }
     let tmp = k.conf.join(format!("patrol.beat.{}", std::process::id()));
-    if std::fs::write(&tmp, format!("{n}\n")).is_ok() {
-        let _ = std::fs::rename(&tmp, &b);
+    if crate::nf::write(&tmp, format!("{n}\n")).is_ok() {
+        let _ = crate::nf::rename(&tmp, &b);
     }
-    let d = std::fs::read(&f).unwrap_or_default();
+    let d = crate::nf::read(&f).unwrap_or_default();
     match tail(&d, 1).first() {
         Some(l) => {
             let x = fields(l, b'\t');
@@ -112,9 +112,9 @@ pub fn stall_wins(k: &Kit) -> Vec<(f64, f64)> {
         return Vec::new();
     }
     let n = k.now;
-    let d = std::fs::read(k.conf.join("stall.tsv")).unwrap_or_default();
+    let d = crate::nf::read(k.conf.join("stall.tsv")).unwrap_or_default();
     let mut v: Vec<(f64, f64)> = lines(&d).map(|l| fields(l, b'\t')).map(|x| (num(fi(&x, 1)), num(fi(&x, 2)))).filter(|&(a, b)| b > a && b > n - 172800.0).collect();
-    let c = std::fs::read(k.conf.join("stall.now")).unwrap_or_default();
+    let c = crate::nf::read(k.conf.join("stall.now")).unwrap_or_default();
     if let Some(a) = lines(&c).next().map(|l| num(fi(&fields(l, b'\t'), 1))).filter(|&a| a > 0.0 && a < n) {
         v.push((a, n));
     }
@@ -123,7 +123,7 @@ pub fn stall_wins(k: &Kit) -> Vec<(f64, f64)> {
 
 /// event_kinds : the kinds ever sent, "a,b," (cut -f2 | sort -u)
 pub fn event_kinds(k: &Kit) -> B {
-    let d = std::fs::read(k.task_dir().join("events.tsv")).unwrap_or_default();
+    let d = crate::nf::read(k.task_dir().join("events.tsv")).unwrap_or_default();
     let mut v: Vec<&[u8]> = lines(&d).map(|l| if l.contains(&b'\t') { fi(&fields(l, b'\t'), 2) } else { l }).collect();
     v.sort();
     v.dedup();
@@ -212,7 +212,7 @@ pub fn jaywait(out: &[u8], now: i64) -> Option<B> {
 
 /// each repo (else who sent it): its newest finished CI run, when it is red and less than a day old
 fn red(k: &Kit, now: i64) -> Vec<B> {
-    let d = std::fs::read(k.task_dir().join("events.tsv")).unwrap_or_default();
+    let d = crate::nf::read(k.task_dir().join("events.tsv")).unwrap_or_default();
     let mut last: HashMap<&[u8], &[u8]> = HashMap::new();
     for l in tail(&d, 3000) {
         let f = fields(l, b'\t');
@@ -255,7 +255,7 @@ fn tab_like(s: &[u8]) -> bool {
 
 /// mine_replies : a tab's reply on a card after you answered its question there (the App or the phone, a day back), the newest per card
 fn replies(k: &Kit, files: &[(B, B)], now: i64) -> Vec<B> {
-    let Ok(log) = std::fs::read(k.conf.join("decisions.log")) else { return Vec::new() };
+    let Ok(log) = crate::nf::read(k.conf.join("decisions.log")) else { return Vec::new() };
     let mut c: HashMap<&[u8], &[u8]> = HashMap::new();
     for (n, d) in files {
         for l in lines(d) {
@@ -283,7 +283,7 @@ fn replies(k: &Kit, files: &[(B, B)], now: i64) -> Vec<B> {
         if !p.is_file() {
             continue;
         }
-        let d = std::fs::read(&p).unwrap_or_default();
+        let d = crate::nf::read(&p).unwrap_or_default();
         let Some(l) = lines(&d).filter(|l| {
             let f = fields(l, b'\t');
             fi(&f, 2) == b"reply" && num(fi(&f, 1)) > num(tm) && tab_like(fi(&f, 4))
@@ -299,14 +299,14 @@ fn replies(k: &Kit, files: &[(B, B)], now: i64) -> Vec<B> {
 /// "N" -> (channel, title): each [0-9]*.tsv's first line (its new line)
 fn heads(k: &Kit) -> HashMap<B, (B, B)> {
     let mut m = HashMap::new();
-    let Ok(r) = std::fs::read_dir(k.task_dir()) else { return m };
+    let Ok(r) = crate::nf::read_dir(k.task_dir()) else { return m };
     for e in r.filter_map(|e| e.ok()) {
         let name = e.file_name().into_encoded_bytes();
         let Some(n) = name.strip_suffix(b".tsv") else { continue };
         if n.is_empty() || !n[0].is_ascii_digit() || !e.path().is_file() {
             continue;
         }
-        let d = std::fs::read(e.path()).unwrap_or_default();
+        let d = crate::nf::read(e.path()).unwrap_or_default();
         if d.is_empty() {
             continue;
         }
@@ -360,10 +360,10 @@ pub fn mine_main(a: &[&str]) -> i32 {
         // time TAB its tab TAB id, appended (here_tab: a parent's tab when none is in the environment)
         let sh = sh::Sh::new(k.conf.clone());
         let (tab, _) = sh.here_tab();
-        let _ = std::fs::create_dir_all(k.task_dir());
+        let _ = crate::nf::create_dir_all(k.task_dir());
         let l = [now.to_string().as_bytes(), b"\t", &tab, b"\t", &mc, b"\n"].concat();
         use std::io::Write as _;
-        if std::fs::OpenOptions::new().create(true).append(true).open(&cf).and_then(|mut f| f.write_all(&l)).is_err() {
+        if crate::nf::OpenOptions::new().create(true).append(true).open(&cf).and_then(|mut f| f.write_all(&l)).is_err() {
             return die_c(json, "no-write", &["寫不進 ".as_bytes(), &sh::pb(&cf)].concat()); // (the shell's own words before it: bash's only)
         }
         let o = if json {
@@ -377,7 +377,7 @@ pub fn mine_main(a: &[&str]) -> i32 {
         return 0;
     }
     if cleared {
-        let d = std::fs::read(&cf).unwrap_or_default();
+        let d = crate::nf::read(&cf).unwrap_or_default();
         let mut l: Vec<B> = Vec::new();
         for x in tail(&d, 50) {
             let f = fields(x, b'\t');
@@ -417,7 +417,7 @@ pub fn mine_main(a: &[&str]) -> i32 {
     let pd = k.pend_dir();
     let mut items = pending::read_all(&pd);
     for p in items.iter().filter(|p| !p.def.is_empty()) {
-        let raw = std::fs::read(pd.join(sh::p(&p.id))).unwrap_or_default();
+        let raw = crate::nf::read(pd.join(sh::p(&p.id))).unwrap_or_default();
         if !lines(&raw).any(|l| l.starts_with(b"\tauto\t")) {
             continue;
         }
@@ -442,7 +442,7 @@ pub fn mine_main(a: &[&str]) -> i32 {
     all.extend(stuck(&pt));
     all.extend(red(&k, now));
     let hd = heads(&k);
-    let cl: std::collections::HashSet<B> = lines(&std::fs::read(&cf).unwrap_or_default()).map(|l| fi(&fields(l, b'\t'), 3).to_vec()).collect();
+    let cl: std::collections::HashSet<B> = lines(&crate::nf::read(&cf).unwrap_or_default()).map(|l| fi(&fields(l, b'\t'), 3).to_vec()).collect();
     out(&all, &hd, &cl, json, now, jaywait(&pt, now))
 }
 
@@ -627,7 +627,7 @@ mod t {
 pub fn chan_conf(k: &Kit) -> std::collections::BTreeMap<B, [B; 3]> {
     let mut m: std::collections::BTreeMap<B, [B; 3]> = std::collections::BTreeMap::new();
     let mut seen: std::collections::HashSet<(B, usize)> = std::collections::HashSet::new();
-    let d = std::fs::read(k.conf.join("office.conf")).unwrap_or_default();
+    let d = crate::nf::read(k.conf.join("office.conf")).unwrap_or_default();
     for l in lines(&d) {
         let l = l.strip_suffix(b"\r").unwrap_or(l);
         let Some(r) = l.strip_prefix(b"channel.") else { continue };
@@ -876,7 +876,7 @@ pub(crate) fn chan_lead_via(k: &Kit, sh: &sh::Sh, nm: &[u8]) -> (B, Option<B>) {
 }
 /// (#575) office.conf's channel.X.parent= as written, the first of each X
 pub(crate) fn chan_parents_raw(conf: &std::path::Path) -> std::collections::BTreeMap<B, B> {
-    let d = std::fs::read(conf.join("office.conf")).unwrap_or_default();
+    let d = crate::nf::read(conf.join("office.conf")).unwrap_or_default();
     let mut m = std::collections::BTreeMap::new();
     for l in lines(&d) {
         let l = l.strip_suffix(b"\r").unwrap_or(l);
@@ -903,7 +903,7 @@ pub fn chan_parents(k: &Kit) -> std::collections::BTreeMap<B, B> {
 /// (#599) kit channel order: office.conf's channel.order= (the channels, in order) and each channel.X.order= (X's members, in
 /// order), the first line of each
 pub(crate) fn chan_orders(conf: &std::path::Path) -> (Vec<B>, std::collections::BTreeMap<B, B>) {
-    let d = std::fs::read(conf.join("office.conf")).unwrap_or_default();
+    let d = crate::nf::read(conf.join("office.conf")).unwrap_or_default();
     let (mut all, mut m): (Option<Vec<B>>, std::collections::BTreeMap<B, B>) = (None, Default::default());
     for l in lines(&d) {
         let l = l.strip_suffix(b"\r").unwrap_or(l);
@@ -1076,7 +1076,7 @@ pub fn show_main(a: &[&str]) -> i32 {
     if let Some(to) = sh::chan_moves(&k.conf).get(nm.as_bytes()) {
         sh::put(true, &["kit: #".as_bytes(), nm.as_bytes(), " 併進 #".as_bytes(), to, " 了：這是它以前的訊息，新的看 kit channel show ".as_bytes(), to, b"\n"].concat());
     }
-    let d = std::fs::read(k.conf.join("notes/channels").join(format!("{nm}.tsv"))).unwrap_or_default();
+    let d = crate::nf::read(k.conf.join("notes/channels").join(format!("{nm}.tsv"))).unwrap_or_default();
     let x = chan_msgs(&d, json, lim, k.now as i64);
     let o = if json {
         let mut o = B::from(&b"{\"channel\": "[..]);
@@ -1207,12 +1207,12 @@ pub fn split_due_scan() -> B {
     let k = Kit::from_env();
     let now = k.now;
     let mut v: Vec<B> = Vec::new();
-    let Ok(r) = std::fs::read_dir(k.task_dir()) else { return B::new() };
+    let Ok(r) = crate::nf::read_dir(k.task_dir()) else { return B::new() };
     let (mut ag, mut tb) = (B::new(), B::new()); // (awk's: kept from a card before when this one has no splitdue line)
     let mut names: Vec<B> = r.filter_map(|e| e.ok()).map(|e| e.file_name().into_encoded_bytes()).filter(|n| n.first().is_some_and(u8::is_ascii_digit) && n.ends_with(b".tsv")).collect();
     names.sort();
     for name in names {
-        let d = std::fs::read(k.task_dir().join(sh::p(&name))).unwrap_or_default();
+        let d = crate::nf::read(k.task_dir().join(sh::p(&name))).unwrap_or_default();
         if d.is_empty() {
             continue;
         }
@@ -1246,13 +1246,13 @@ pub fn split_due_scan() -> B {
 /// The task folder's files whose name starts with FIRST and ends .tsv (unix/kit's globs [0-9]*.tsv, [1-9]*.tsv), not empty:
 /// (name less .tsv, bytes), in byte order
 fn cards_glob(k: &Kit, first: std::ops::RangeInclusive<u8>) -> Vec<(B, B)> {
-    let Ok(r) = std::fs::read_dir(k.task_dir()) else { return Vec::new() };
+    let Ok(r) = crate::nf::read_dir(k.task_dir()) else { return Vec::new() };
     let mut v: Vec<(B, B)> = r
         .filter_map(|e| e.ok())
         .filter_map(|e| {
             let n = e.file_name().into_encoded_bytes();
             let s = n.strip_suffix(b".tsv")?.to_vec();
-            (s.first().is_some_and(|c| first.contains(c))).then(|| (s, std::fs::read(e.path()).unwrap_or_default()))
+            (s.first().is_some_and(|c| first.contains(c))).then(|| (s, crate::nf::read(e.path()).unwrap_or_default()))
         })
         .filter(|(_, d)| !d.is_empty())
         .collect();

@@ -56,10 +56,10 @@ fn far(r: &mut Run, sub: &[u8], args: &[B]) -> R<()> {
             b"--file" => {
                 let Some(f) = args.get(i + 1) else { return ousage() };
                 let pt = p(f);
-                if std::fs::File::open(&pt).is_err() {
+                if crate::nf::File::open(&pt).is_err() {
                     return die("not_found", bb!("讀不到 ", f));
                 }
-                let Ok(mut x) = std::fs::read(&pt) else { return die("not_found", bb!("讀不到 ", f)) }; // (a folder)
+                let Ok(mut x) = crate::nf::read(&pt) else { return die("not_found", bb!("讀不到 ", f)) }; // (a folder)
                 while x.last() == Some(&b'\n') || (cfg!(windows) && x.last() == Some(&b'\r')) {
                     x.pop(); // (Windows: kit.ps1's TrimEnd("`r", "`n"))
                 }
@@ -193,11 +193,11 @@ fn office_dup(r: &Run, ti: &[u8], tb: &[u8]) -> Option<B> {
 
 /// "$TASK_DIR"/[0-9]*.tsv : (its name without .tsv, its bytes), by name; the empty ones left out (awk sees no line of them)
 fn cards(td: &std::path::Path) -> Vec<(B, B)> {
-    let mut v: Vec<B> = std::fs::read_dir(td)
+    let mut v: Vec<B> = crate::nf::read_dir(td)
         .map(|it| it.flatten().map(|e| e.file_name().into_encoded_bytes()).filter(|x| x.first().is_some_and(|c| c.is_ascii_digit()) && x.ends_with(b".tsv")).collect())
         .unwrap_or_default();
     v.sort();
-    v.into_iter().filter_map(|f| std::fs::read(td.join(p(&f))).ok().filter(|d| !d.is_empty()).map(|d| (f[..f.len() - 4].to_vec(), d))).collect()
+    v.into_iter().filter_map(|f| crate::nf::read(td.join(p(&f))).ok().filter(|d| !d.is_empty()).map(|d| (f[..f.len() - 4].to_vec(), d))).collect()
 }
 
 fn say(r: &mut Run, w: &[u8], ch: &[u8], tb: &[u8], bown: bool) -> R<()> {
@@ -321,10 +321,10 @@ fn report(r: &mut Run, w: &[u8], fl: Option<B>) -> R<()> {
         }
         let mut w = w.to_vec();
         if let Some(fl) = &fl {
-            if std::fs::File::open(p(fl)).is_err() {
+            if crate::nf::File::open(p(fl)).is_err() {
                 return die("not_found", bb!("讀不到 ", fl));
             }
-            let Ok(x) = std::fs::read(p(fl)) else { return die("not_found", bb!("讀不到 ", fl)) }; // (a folder)
+            let Ok(x) = crate::nf::read(p(fl)) else { return die("not_found", bb!("讀不到 ", fl)) }; // (a folder)
             w = x;
         }
         w.retain(|&c| c != b'\r');
@@ -338,10 +338,10 @@ fn report(r: &mut Run, w: &[u8], fl: Option<B>) -> R<()> {
         if w.len() > REPORT_MAX {
             return die("too-long", bb!("早報太長（最多 ", n(REPORT_MAX), " bytes）"));
         }
-        let _ = std::fs::create_dir_all(&r.td);
+        let _ = crate::nf::create_dir_all(&r.td);
         r.here_tab()?;
         let tmp = r.td.join("report.txt.tmp");
-        let ok = std::fs::write(&tmp, bb!(n(r.sh.now()), "\t", r.hagent, "\t", r.htab, "\n", w, "\n")).is_ok() && std::fs::rename(&tmp, &f).is_ok();
+        let ok = crate::nf::write(&tmp, bb!(n(r.sh.now()), "\t", r.hagent, "\t", r.htab, "\n", w, "\n")).is_ok() && crate::nf::rename(&tmp, &f).is_ok();
         if !ok {
             return die("no-write", bb!("寫不進 ", pb(&f)));
         }
@@ -355,7 +355,7 @@ fn report(r: &mut Run, w: &[u8], fl: Option<B>) -> R<()> {
     let x = commit_rate(r);
     let j = split_rate(r);
     let dl = drop_list(r);
-    let d = std::fs::read(&f).unwrap_or_default();
+    let d = crate::nf::read(&f).unwrap_or_default();
     let (a, ag, t) = if d.is_empty() {
         (B::new(), B::new(), B::new())
     } else {
@@ -462,7 +462,7 @@ fn commit_rate(r: &Run) -> B {
     let f = r.td.join(format!("commits-{}.tsv", s(&y)));
     if !f.is_file() {
         let t = date(&["+%Y-%m-%d"]).unwrap_or_default();
-        let _ = std::fs::create_dir_all(&r.td);
+        let _ = crate::nf::create_dir_all(&r.td);
         let mut o = B::new();
         let mut seen: Vec<B> = Vec::new();
         for (rp, d) in super::metrics::commit_repos(r.sh) {
@@ -492,18 +492,18 @@ fn commit_rate(r: &Run) -> B {
             }
         }
         let tmp = r.td.join(format!("commits-{}.tsv.{}", s(&y), std::process::id()));
-        if std::fs::write(&tmp, &o).is_ok() {
-            let _ = std::fs::rename(&tmp, &f);
+        if crate::nf::write(&tmp, &o).is_ok() {
+            let _ = crate::nf::rename(&tmp, &f);
         }
-        for e in std::fs::read_dir(&r.td).into_iter().flatten().flatten() {
+        for e in crate::nf::read_dir(&r.td).into_iter().flatten().flatten() {
             let nm = e.file_name().into_encoded_bytes();
             let old = nm.starts_with(b"commits-") && (8..nm.len()).any(|i| nm[i..].starts_with(b".tsv.") && nm.get(i + 5).is_some_and(|c| c.is_ascii_digit()));
             if old {
-                let _ = std::fs::remove_file(e.path());
+                let _ = crate::nf::remove_file(e.path());
             }
         }
     }
-    let mut d = std::fs::read(&f).unwrap_or_default();
+    let mut d = crate::nf::read(&f).unwrap_or_default();
     while d.last() == Some(&b'\n') {
         d.pop();
     }

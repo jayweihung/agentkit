@@ -130,7 +130,7 @@ impl<'a> Run<'a> {
             let mut f = self.part.splitn(2, |&c| c == b'/');
             let (k, id) = (f.next().and_then(num), f.next().unwrap_or_default());
             let (Some(k), true) = (k, !id.is_empty() && id.iter().all(|c| c.is_ascii_digit() || *c == b'-')) else { return bad() };
-            let Ok(d) = std::fs::read(dir.join(format!("part-{}", s(id)))) else { return die("gone", "這份輸出已經清掉了，再讀一次".into()) };
+            let Ok(d) = crate::nf::read(dir.join(format!("part-{}", s(id)))) else { return die("gone", "這份輸出已經清掉了，再讀一次".into()) };
             put(false, &bb!(id, " ", n(d.len() as i64), "\n", of(&d, k), "."));
             return Ok(());
         }
@@ -139,18 +139,18 @@ impl<'a> Run<'a> {
         if d.len() > PART {
             use crate::os::OpenOptionsExt as _;
             use std::io::Write as _;
-            let _ = std::fs::create_dir_all(&dir);
-            for e in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
+            let _ = crate::nf::create_dir_all(&dir);
+            for e in crate::nf::read_dir(&dir).into_iter().flatten().flatten() {
                 let old = || e.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|t| t.as_secs() > 600);
                 if e.file_name().to_string_lossy().starts_with("part-") && old() {
-                    let _ = std::fs::remove_file(e.path());
+                    let _ = crate::nf::remove_file(e.path());
                 }
             }
             // whole under its name at once: another reader may have the same text's
             let t = dir.join(format!("part-{id}.{}", std::process::id()));
-            let w = std::fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(&t).and_then(|mut f| f.write_all(&d)).and_then(|()| std::fs::rename(&t, dir.join(format!("part-{id}"))));
+            let w = crate::nf::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(&t).and_then(|mut f| f.write_all(&d)).and_then(|()| crate::nf::rename(&t, dir.join(format!("part-{id}"))));
             if w.is_err() {
-                let _ = std::fs::remove_file(&t);
+                let _ = crate::nf::remove_file(&t);
                 return die("no-write", bb!("寫不進 ", crate::sh::pb(&dir), "：這份太大，要分段送"));
             }
         }
@@ -269,7 +269,7 @@ impl<'a> Run<'a> {
         for a in args {
             c.arg(std::ffi::OsStr::from_bytes(a));
         }
-        match tfi.and_then(|f| std::fs::File::open(f).ok()) {
+        match tfi.and_then(|f| crate::nf::File::open(f).ok()) {
             Some(f) => c.stdin(f),
             None => c.stdin(Stdio::null()),
         };
@@ -377,17 +377,17 @@ impl<'a> Run<'a> {
     pub(super) fn shots_in(&self, more: &[u8]) -> R<(Vec<B>, PathBuf)> {
         use crate::os::OpenOptionsExt as _;
         let t = crate::os::tmp();
-        let f = (0..100).map(|i| t.join(format!("kit-shot.{}{}", std::process::id(), i))).find(|f| std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(f).is_ok());
+        let f = (0..100).map(|i| t.join(format!("kit-shot.{}{}", std::process::id(), i))).find(|f| crate::nf::OpenOptions::new().write(true).create_new(true).mode(0o600).open(f).is_ok());
         let Some(f) = f else { return die("no-write", "寫不進暫存檔".into()) };
         let mut body = B::new();
         let mut pre: Vec<B> = Vec::new();
         for (sp, b) in std::iter::zip(&self.shots, &self.shb) {
             pre.extend([b"--shot".to_vec(), b.clone()]);
-            body.extend_from_slice(&meet::b64(&std::fs::read(p(sp)).unwrap_or_default()));
+            body.extend_from_slice(&meet::b64(&crate::nf::read(p(sp)).unwrap_or_default()));
             body.push(b'\n');
         }
         body.extend_from_slice(more);
-        let _ = std::fs::write(&f, &body);
+        let _ = crate::nf::write(&f, &body);
         Ok((pre, f))
     }
 
@@ -430,7 +430,7 @@ impl<'a> Run<'a> {
                     let f = p(&t);
                     match f.metadata() {
                         Ok(m) if m.is_file() && m.len() > PAGE_MAX => self.warn(bb!("--page 超過 2 MB，沒在卡上存一份，只記路徑：", t)),
-                        Ok(m) if m.is_file() => pgl.extend_from_slice(&bb!(me, ":", t, "\t", meet::b64(&std::fs::read(&f).unwrap_or_default()), "\n")),
+                        Ok(m) if m.is_file() => pgl.extend_from_slice(&bb!(me, ":", t, "\t", meet::b64(&crate::nf::read(&f).unwrap_or_default()), "\n")),
                         _ => {}
                     }
                 }
@@ -463,7 +463,7 @@ impl<'a> Run<'a> {
         a.extend(args);
         let r = self.task_far(&a, tfi.as_deref());
         if let Some(f) = tfi {
-            let _ = std::fs::remove_file(f);
+            let _ = crate::nf::remove_file(f);
         }
         let out = r?;
         if !out.is_empty() {
@@ -582,7 +582,7 @@ pub(super) fn far_out(sh: &Sh, mut args: Vec<B>, json: bool, nl: bool, shots: &[
         });
         let o = r.task_far(&args, f.as_deref());
         if let Some(f) = f {
-            let _ = std::fs::remove_file(f);
+            let _ = crate::nf::remove_file(f);
         }
         o
     });

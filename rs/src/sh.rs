@@ -92,7 +92,7 @@ pub fn chan_now(mv: &std::collections::BTreeMap<B, B>, c: &[u8]) -> B {
 }
 /// the channels office.conf says went into another (channel.OLD.to=NEW, kit channel set OLD --to NEW; #385): OLD -> NEW
 pub fn chan_moves(conf: &Path) -> std::collections::BTreeMap<B, B> {
-    let d = std::fs::read(conf.join("office.conf")).unwrap_or_default();
+    let d = crate::nf::read(conf.join("office.conf")).unwrap_or_default();
     let mut m = std::collections::BTreeMap::new();
     for l in lines(&d) {
         let l = l.strip_suffix(b"\r").unwrap_or(l);
@@ -151,7 +151,7 @@ impl Sh {
     }
     /// office_get KEY : office.conf's KEY= value (the first; a CR at its end taken off).
     pub fn office_get(&self, k: &str) -> B {
-        let d = self.office.get_or_init(|| std::fs::read(self.conf.join("office.conf")).unwrap_or_default());
+        let d = self.office.get_or_init(|| crate::nf::read(self.conf.join("office.conf")).unwrap_or_default());
         let k = format!("{k}=");
         for l in d.split(|&c| c == b'\n') {
             let l = l.strip_suffix(b"\r").unwrap_or(l);
@@ -295,9 +295,9 @@ impl Sh {
     pub(crate) fn keep_approvers(&self, d: &[u8]) {
         let c = self.conf.join("cache/approvers");
         let t = c.with_extension(std::process::id().to_string());
-        let _ = std::fs::create_dir_all(self.conf.join("cache"));
-        if std::fs::write(&t, d).and_then(|_| std::fs::rename(&t, &c)).is_err() {
-            let _ = std::fs::remove_file(&t);
+        let _ = crate::nf::create_dir_all(self.conf.join("cache"));
+        if crate::nf::write(&t, d).and_then(|_| crate::nf::rename(&t, &c)).is_err() {
+            let _ = crate::nf::remove_file(&t);
         }
     }
     /// the approvers' list as lines; None: office.conf names one that can't be read (or is empty)
@@ -321,7 +321,7 @@ impl Sh {
                 Some(i) => p(&at[i + 1..]),
                 None => p(&at),
             };
-            let d = std::fs::read(f).ok().filter(|d| !d.is_empty())?;
+            let d = crate::nf::read(f).ok().filter(|d| !d.is_empty())?;
             let mv = chan_moves(&self.conf);
             Some(
                 lines(&d)
@@ -374,7 +374,7 @@ impl Sh {
     /// (#385) tabs/.far : (address, agent, state) of the tabs on the other machines as kit office patrol last read them
     /// (patrol.rs far_read): run, stop (its tool ended) or gone (no longer there: what is addressed to it goes to its agent's)
     pub fn far(&self) -> Vec<(B, B, B)> {
-        let d = std::fs::read(self.conf.join("tabs/.far")).unwrap_or_default();
+        let d = crate::nf::read(self.conf.join("tabs/.far")).unwrap_or_default();
         lines(&d)
             .filter_map(|l| {
                 let f: Vec<&[u8]> = l.split(|&c| c == b'\t').collect();
@@ -394,7 +394,7 @@ impl Sh {
 
     /// tab_get TABDIR KEY : the first KEY line's value.
     pub fn tab_get(&self, t: &[u8], k: &[u8]) -> B {
-        let d = std::fs::read(self.tab_dir(t).join("tab.tsv")).unwrap_or_default();
+        let d = crate::nf::read(self.tab_dir(t).join("tab.tsv")).unwrap_or_default();
         for l in lines(&d) {
             let f: Vec<&[u8]> = l.split(|&c| c == b'\t').collect();
             if f[0] == k {
@@ -435,7 +435,7 @@ impl Sh {
         let st = if w { proc_start(v) } else { B::new() };
         let kv: &[(&[u8], &[u8])] = if w { &[(k, v), (b"start", &st)] } else { &[(k, v)] };
         let f = self.tab_dir(t).join("tab.tsv");
-        let Ok(d) = std::fs::read(&f) else { return false };
+        let Ok(d) = crate::nf::read(&f) else { return false };
         let (mut o, mut done) = (B::new(), vec![false; kv.len()]);
         for l in lines(&d) {
             if let Some(i) = kv.iter().position(|x| l.split(|&c| c == b'\t').next() == Some(x.0)) {
@@ -454,12 +454,12 @@ impl Sh {
             }
         }
         let tmp = self.tab_dir(t).join(format!("tab.tsv.{}", std::process::id()));
-        std::fs::write(&tmp, &o).is_ok() && std::fs::rename(&tmp, &f).is_ok()
+        crate::nf::write(&tmp, &o).is_ok() && crate::nf::rename(&tmp, &f).is_ok()
     }
 
     /// The tabs' folders here, by name (ls: no dot ones).
     fn tab_names(&self) -> Vec<B> {
-        let mut v: Vec<B> = std::fs::read_dir(self.conf.join("tabs"))
+        let mut v: Vec<B> = crate::nf::read_dir(self.conf.join("tabs"))
             .map(|r| r.filter_map(|e| e.ok()).map(|e| e.file_name().into_encoded_bytes()).filter(|n| !n.starts_with(b".")).collect())
             .unwrap_or_default();
         v.sort();
@@ -469,13 +469,13 @@ impl Sh {
     /// (#386) tab_was TAB TSV : kit tab rm, keep took TAB away: whose it was kept, so what is addressed to it finds its agent's tab now
     pub fn tab_was(&self, t: &[u8], tsv: &[u8]) {
         // shortcut: a line for each tab taken away, never trimmed (some 20 bytes; a few a day), trim when the file is slow to read
-        if let Ok(mut h) = std::fs::OpenOptions::new().append(true).create(true).open(self.conf.join("tabs/.was")) {
+        if let Ok(mut h) = crate::nf::OpenOptions::new().append(true).create(true).open(self.conf.join("tabs/.was")) {
             let _ = h.write_all(&cat(&[t, b"\t", &agent_of(tsv).unwrap_or_default(), b"\n"]));
         }
     }
     /// .was's: (tab, its agent) of each tab taken away and not back, its last line
     pub(crate) fn was(&self) -> Vec<(B, B)> {
-        let d = std::fs::read(self.conf.join("tabs/.was")).unwrap_or_default();
+        let d = crate::nf::read(self.conf.join("tabs/.was")).unwrap_or_default();
         let mut v: Vec<(B, B)> = Vec::new();
         for l in lines(&d) {
             let mut f = l.splitn(2, |&c| c == b'\t');
@@ -496,7 +496,7 @@ impl Sh {
                 .tab_names()
                 .into_iter()
                 .filter_map(|t| {
-                    let d = std::fs::read(self.tab_dir(&t).join("tab.tsv")).ok()?;
+                    let d = crate::nf::read(self.tab_dir(&t).join("tab.tsv")).ok()?;
                     let a = agent_of(&d).filter(|a| !a.is_empty())?;
                     let run = lines(&d).any(|l| l.starts_with(b"pid\t") && l.len() > 4).then(|| crate::agents::tab_alive(&d));
                     Some((t, a, run))
@@ -560,7 +560,7 @@ impl Sh {
         if far_tab(&a) || self.now_tab(&a) != a {
             return false;
         }
-        let d = std::fs::read(self.tab_dir(&a).join("tab.tsv")).unwrap_or_default();
+        let d = crate::nf::read(self.tab_dir(&a).join("tab.tsv")).unwrap_or_default();
         if !self.was().iter().any(|x| x.0 == a) && (!lines(&d).any(|l| l.starts_with(b"pid\t")) || crate::agents::tab_alive(&d)) {
             return false;
         }
@@ -627,7 +627,7 @@ impl Sh {
         }
         for d in self.tab_names() {
             let f = self.conf.join("tabs").join(p(&d)).join("tab.tsv");
-            let Ok(x) = std::fs::read(&f) else { continue };
+            let Ok(x) = crate::nf::read(&f) else { continue };
             if !f.is_file() {
                 continue;
             }
@@ -666,7 +666,7 @@ impl Sh {
             if !f.is_file() {
                 continue;
             }
-            let x = std::fs::read(&f).unwrap_or_default();
+            let x = crate::nf::read(&f).unwrap_or_default();
             if let Some(g) = agent_of(&x) {
                 v.push(g);
             }
@@ -675,7 +675,7 @@ impl Sh {
         if ok {
             v.push(ob);
         }
-        let d = self.office.get_or_init(|| std::fs::read(self.conf.join("office.conf")).unwrap_or_default());
+        let d = self.office.get_or_init(|| crate::nf::read(self.conf.join("office.conf")).unwrap_or_default());
         for l in lines(d) {
             // /^channel\.[a-z0-9-]+\.lead=/ { print $2 } (-F=)
             if let Some(r) = l.strip_prefix(b"channel.") {
@@ -807,7 +807,7 @@ impl Sh {
     pub fn at_limit(&self, to: &[u8]) -> bool {
         // the list's tabs are addr_here's (here bare, another machine's box/tN): box/t2 at it is not this machine's t2 (t1h)
         let x = self.addr_here(to);
-        let f = std::fs::read(self.conf.join("notes/stuck/limit-cards")).unwrap_or_default();
+        let f = crate::nf::read(self.conf.join("notes/stuck/limit-cards")).unwrap_or_default();
         // (#809) moved onto a slot with room since: it works again, the list is only as new as the last patrol
         !to.is_empty() && !crate::claude_token::has_room(self, &x) && f.split(|&c| c == b'\n').filter_map(|l| l.split(|&c| c == b'\t').next()).any(|t| !t.is_empty() && t == x)
     }
@@ -1055,16 +1055,16 @@ mod start_t {
     #[test]
     fn a_new_pid_gets_its_start() {
         let d = std::env::temp_dir().join(format!("kit-start-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d);
-        std::fs::create_dir_all(d.join("tabs").join("t1")).unwrap();
-        std::fs::write(d.join("tabs").join("t1").join("tab.tsv"), "agent\tx\npid\t1\nstart\t2001-01-01T00:00:00.000Z\n").unwrap();
+        let _ = crate::nf::remove_dir_all(&d);
+        crate::nf::create_dir_all(d.join("tabs").join("t1")).unwrap();
+        crate::nf::write(d.join("tabs").join("t1").join("tab.tsv"), "agent\tx\npid\t1\nstart\t2001-01-01T00:00:00.000Z\n").unwrap();
         let s = super::Sh::new(d.clone());
         let me = std::process::id().to_string();
         assert!(s.tab_set(b"t1", b"pid", me.as_bytes()));
-        let t = std::fs::read(d.join("tabs").join("t1").join("tab.tsv")).unwrap();
+        let t = crate::nf::read(d.join("tabs").join("t1").join("tab.tsv")).unwrap();
         assert!(crate::agents::tab_alive(&t), "{}", String::from_utf8_lossy(&t));
         assert_eq!(t.windows(6).filter(|w| w == b"start\t").count(), 1);
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = crate::nf::remove_dir_all(&d);
     }
 }
 
@@ -1099,7 +1099,7 @@ pub fn proc_env(p: &[u8]) -> B {
     }
     #[cfg(unix)]
     {
-        if let Ok(e) = std::fs::read(format!("/proc/{}/environ", s(p))) {
+        if let Ok(e) = crate::nf::read(format!("/proc/{}/environ", s(p))) {
             return e.iter().map(|&c| if c == 0 { b'\n' } else { c }).collect();
         }
         let a = cmd_out("ps", &["-ww", "-p", &s(p), "-o", "command="]).unwrap_or_default();
@@ -1122,7 +1122,7 @@ pub fn page_here(x: &[u8]) -> B {
     let f = p(x);
     if let (false, Some(nm), Some(all)) = (f.exists(), f.file_name(), f.parent().and_then(|d| d.parent())) {
         if all.ends_with("agent-page/.pages") || all.ends_with("agent-page/pages") {
-            let mut at = std::fs::read_dir(all).into_iter().flatten().flatten().map(|e| e.path().join(nm)).filter(|q| q.is_file());
+            let mut at = crate::nf::read_dir(all).into_iter().flatten().flatten().map(|e| e.path().join(nm)).filter(|q| q.is_file());
             // one only: two tabs' pages of one name are not guessed between
             if let (Some(q), None) = (at.next(), at.next()) {
                 return pb(&q);
@@ -1538,12 +1538,12 @@ mod tests {
     #[test]
     fn at_limit_same_name_on_another_machine() {
         let d = std::env::temp_dir().join(format!("kit-at-limit-{}", std::process::id()));
-        std::fs::create_dir_all(d.join("notes/stuck")).unwrap();
-        std::fs::write(d.join("office.conf"), "machine=here\n").unwrap();
-        std::fs::write(d.join("notes/stuck/limit-cards"), "box/t2\t9\nt5\t8\n").unwrap();
+        crate::nf::create_dir_all(d.join("notes/stuck")).unwrap();
+        crate::nf::write(d.join("office.conf"), "machine=here\n").unwrap();
+        crate::nf::write(d.join("notes/stuck/limit-cards"), "box/t2\t9\nt5\t8\n").unwrap();
         let s = super::Sh::new(d.clone());
         let got = [&b"box/t2"[..], b"t2", b"t5", b"here/t5", b"box/t5"].map(|a| s.at_limit(a));
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = crate::nf::remove_dir_all(&d);
         assert_eq!(got, [true, false, true, true, false]);
     }
 }

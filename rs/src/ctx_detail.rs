@@ -410,7 +410,7 @@ fn blocks(x: &[u8], at: usize) -> Vec<Blk> {
 fn stream(f: &[u8]) -> Option<Vec<B>> {
     use std::io::{Read, Seek, SeekFrom};
     let tail: u64 = s(&env("KIT_CTX_DETAIL_TAIL")).parse().ok().filter(|_| crate::sh::digits(&env("KIT_CTX_DETAIL_TAIL"))).unwrap_or(33554432);
-    let mut h = std::fs::File::open(p(f)).ok()?;
+    let mut h = crate::nf::File::open(p(f)).ok()?;
     let len = h.metadata().ok()?.len();
     let start = len.saturating_sub(tail);
     h.seek(SeekFrom::Start(start)).ok()?;
@@ -680,7 +680,7 @@ macro_rules! row {
 /// kit.ps1's Claude-Ctx: what the status line kept, else its own transcript (Claude-Where), else the folder's newest
 pub(crate) fn claude_ctx(pid: &[u8], cwd: &[u8]) -> B {
     if let Some(f) = claude_record(pid) {
-        return claude_status(&chomp(std::fs::read(f).unwrap_or_default()));
+        return claude_status(&chomp(crate::nf::read(f).unwrap_or_default()));
     }
     match crate::hooks::claude_transcript_of(pid, cwd) {
         Some(t) => claude_from_transcript(&t),
@@ -736,7 +736,7 @@ fn probe_start(sid: &[u8], cwd: &[u8]) -> Option<Probe> {
         // (cmd.exe would mangle the quotes of a JSON argument: a file)
         let d = ctx_dir();
         let sf = d.join("probe-settings.json");
-        if std::fs::create_dir_all(&d).and_then(|_| std::fs::write(&sf, format!("{NO_HOOKS}\n"))).is_err() {
+        if crate::nf::create_dir_all(&d).and_then(|_| crate::nf::write(&sf, format!("{NO_HOOKS}\n"))).is_err() {
             return None;
         }
         let a = cat(&[ASK.join(" ").as_bytes(), b" ", sid, b" --no-session-persistence --settings ", &ctx_arg(&pb(&sf))]);
@@ -1565,7 +1565,7 @@ fn codex_detail(dir: &[u8], r: &mut Vec<B>, pid: &[u8]) {
         row!(r, "H\tbig\t1");
     }
     let cf = join(&codex_home(), b"config.toml");
-    let mcp: Vec<B> = std::fs::read(p(&cf)).map(|t| t.split(|&c| c == b'\n').filter_map(toml_mcp).collect()).unwrap_or_default();
+    let mcp: Vec<B> = crate::nf::read(p(&cf)).map(|t| t.split(|&c| c == b'\n').filter_map(toml_mcp).collect()).unwrap_or_default();
     codex_scan(&f, &u, &w, &codex_instr_files(dir), &mcp, r);
     row!(r, "H\tnote\t總數是 Codex 自己記的（最後一次 token_count）；分到各類是從對話紀錄估的（大小 ÷ 4），照比例對到總數。Codex 自己顯示的 % 會先扣掉 12000（它的基本用量）。");
 }
@@ -1605,7 +1605,7 @@ fn omp_nat(d: &[u8]) -> B {
         if same_path(&o, &mine) || !is_dir(&o) {
             continue;
         }
-        if std::fs::read_dir(p(&o)).is_ok_and(|mut r| r.next().is_some()) {
+        if crate::nf::read_dir(p(&o)).is_ok_and(|mut r| r.next().is_some()) {
             return x;
         }
     }
@@ -1675,11 +1675,11 @@ fn omp_skill_files(dir: &[u8]) -> Vec<B> {
         if !is_dir(&d) {
             continue;
         }
-        let mut subs: Vec<B> = std::fs::read_dir(p(&d)).map(|r| r.flatten().filter(|e| e.path().is_dir()).map(|e| e.file_name().into_encoded_bytes()).filter(|n| !n.starts_with(b".")).collect()).unwrap_or_default();
+        let mut subs: Vec<B> = crate::nf::read_dir(p(&d)).map(|r| r.flatten().filter(|e| e.path().is_dir()).map(|e| e.file_name().into_encoded_bytes()).filter(|n| !n.starts_with(b".")).collect()).unwrap_or_default();
         subs.sort();
         for n in subs {
             let f = join(&join(&d, &n), b"SKILL.md");
-            let Ok(text) = std::fs::read(p(&f)) else { continue };
+            let Ok(text) = crate::nf::read(p(&f)) else { continue };
             let text = text.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&text);
             let (mut nn, mut de, mut c) = (B::new(), B::new(), 0);
             for l in text.split(|&c| c == b'\n') {
@@ -1717,7 +1717,7 @@ pub(crate) fn omp_mcp_names(dir: &[u8]) -> Vec<B> {
         mf.extend([join(&join(dir, b".omp"), b"mcp.json"), join(dir, b".mcp.json"), join(dir, b"mcp.json"), join(&join(dir, b".claude"), b"mcp.json"), join(&join(dir, b".claude"), b".mcp.json")]);
     }
     for x in mf {
-        let Ok(d) = std::fs::read(p(&x)) else { continue };
+        let Ok(d) = crate::nf::read(p(&x)) else { continue };
         if let Some(k) = crate::json::Doc::parse(&d).ok().and_then(|j| j.keys(b"mcpServers", b".")) {
             mcp.extend(lines(&k).map(|l| l.to_vec()));
         }
@@ -1726,7 +1726,7 @@ pub(crate) fn omp_mcp_names(dir: &[u8]) -> Vec<B> {
         let cd = join(dir, b".codex");
         let x = join(&cd, b"config.toml");
         if p(&x).is_file() && !same_path(&cd, &codex_home()) {
-            for l in std::fs::read(p(&x)).unwrap_or_default().split(|&c| c == b'\n') {
+            for l in crate::nf::read(p(&x)).unwrap_or_default().split(|&c| c == b'\n') {
                 let l = l.strip_suffix(b"\r").unwrap_or(l);
                 // ^[ \t]*\[mcp_servers\.([^\].]*)\][ \t]*$
                 let t: &[u8] = &l[l.iter().take_while(|c| matches!(c, b' ' | b'\t')).count()..];
@@ -1940,7 +1940,7 @@ pub(crate) fn detail(pid: &[u8], tool: &[u8], dir: &[u8], fresh: bool) -> i32 {
     let ttl = env("KIT_CTX_DETAIL_TTL");
     let ttl = if ttl.is_empty() { b"60".to_vec() } else { ttl };
     if !fresh && f.is_file() {
-        let j = chomp(std::fs::read(&f).unwrap_or_default());
+        let j = chomp(crate::nf::read(&f).unwrap_or_default());
         let at = num_of(b"at", &j);
         let tt = ttl.strip_prefix(b"-").unwrap_or(&ttl);
         if let (Ok(a), true) = (s(&at).parse::<i64>(), !tt.is_empty() && tt.iter().all(u8::is_ascii_digit)) {
@@ -1960,8 +1960,8 @@ pub(crate) fn detail(pid: &[u8], tool: &[u8], dir: &[u8], fresh: bool) -> i32 {
     }
     let j = assemble(&r, now);
     let tmp = d.join(format!("detail-{}.json.{}", s(pid), std::process::id()));
-    if std::fs::create_dir_all(&d).and_then(|_| std::fs::write(&tmp, cat(&[&j, b"\n"]))).is_ok() && std::fs::rename(&tmp, &f).is_err() {
-        let _ = std::fs::remove_file(&tmp);
+    if crate::nf::create_dir_all(&d).and_then(|_| crate::nf::write(&tmp, cat(&[&j, b"\n"]))).is_ok() && crate::nf::rename(&tmp, &f).is_err() {
+        let _ = crate::nf::remove_file(&tmp);
     }
     put(false, &cat(&[&j, b"\n"]));
     0

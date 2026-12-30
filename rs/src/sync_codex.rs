@@ -50,7 +50,7 @@ fn has_var(v: &[u8]) -> bool {
 }
 /// dirs_registered
 pub(crate) fn dirs_registered(conf: &[u8]) -> Vec<B> {
-    let d = std::fs::read(bp(&cat(&[conf, b"/dirs"]))).unwrap_or_default();
+    let d = crate::nf::read(bp(&cat(&[conf, b"/dirs"]))).unwrap_or_default();
     let mut o: Vec<B> = Vec::new();
     for l in records(&d) {
         if l.iter().any(|c| !b" \t".contains(c)) && !o.iter().any(|x| x == l) {
@@ -283,7 +283,7 @@ pub(crate) fn mcp_toml(ck: &mut Ck, st: &State, conf: &[u8], names: &[B], user: 
 
 /// codex_keep NEWBLOCK : the file with the tables Codex put in kit's block moved out of it, or None (nothing to move)
 pub(crate) fn keep(f: &[u8], last: Option<&[u8]>, new: &[u8]) -> Option<B> {
-    let d = std::fs::read(bp(f)).ok()?;
+    let d = crate::nf::read(bp(f)).ok()?;
     let rs = records(&d);
     if !rs.iter().any(|l| *l == TOML_BEGIN) {
         return None;
@@ -416,10 +416,10 @@ fn run() -> R<()> {
         st.set(b"told", k, Some(b"1"));
     }
     if let Some(d) = sand_dir {
-        let _ = std::fs::create_dir_all(bp(&d));
+        let _ = crate::nf::create_dir_all(bp(&d));
     }
     let lastf = crate::sh::join(&p.conf, b"codex-block.toml");
-    let last = std::fs::read(bp(&lastf)).ok().filter(|_| is_file(&lastf));
+    let last = crate::nf::read(bp(&lastf)).ok().filter(|_| is_file(&lastf));
     if let Some(n) = keep(&cfg, last.as_deref(), &blk) {
         if block_put(&cfg, &n) && env("QUIET").is_empty() {
             let mut so = std::io::stdout().lock();
@@ -436,9 +436,9 @@ fn run() -> R<()> {
     };
     if wrote {
         if blk.is_empty() {
-            let _ = std::fs::remove_file(bp(&lastf));
+            let _ = crate::nf::remove_file(bp(&lastf));
         } else {
-            let _ = std::fs::create_dir_all(bp(&p.conf));
+            let _ = crate::nf::create_dir_all(bp(&p.conf));
             if crate::sync_files::put_whole(&bp(&lastf), &cat(&[&blk, b"\n"])).is_err() {
                 crate::sync_files::cant_write(&lastf); // (bash's printf > "$CODEX_LAST": the shell's words, it goes on)
             }
@@ -493,10 +493,10 @@ mod t {
     #[test]
     fn keeps_codex_tables() {
         let f = std::env::temp_dir().join(format!("kit-keep-{}", std::process::id()));
-        std::fs::write(&f, "a = 1\n\n# agentkit:begin (managed by kit, do not edit)\n[mcp_servers.x]\nk = 1\n[projects.\"/p\"]\ntrust_level = \"trusted\"\n\n# agentkit:end\n").unwrap();
+        crate::nf::write(&f, "a = 1\n\n# agentkit:begin (managed by kit, do not edit)\n[mcp_servers.x]\nk = 1\n[projects.\"/p\"]\ntrust_level = \"trusted\"\n\n# agentkit:end\n").unwrap();
         let fb = f.as_os_str().as_encoded_bytes().to_vec();
         let o = super::keep(&fb, None, b"[mcp_servers.x]\nk = 1").unwrap();
         assert_eq!(o, b"a = 1\n\n[projects.\"/p\"]\ntrust_level = \"trusted\"\n\n# agentkit:begin (managed by kit, do not edit)\n[mcp_servers.x]\nk = 1\n# agentkit:end\n");
-        let _ = std::fs::remove_file(&f);
+        let _ = crate::nf::remove_file(&f);
     }
 }

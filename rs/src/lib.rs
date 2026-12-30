@@ -35,6 +35,7 @@ pub mod os;
 mod hook_trust;
 pub mod hooks;
 pub mod ctx_detail;
+pub mod nf;
 pub mod note;
 pub mod pending;
 pub mod recommend;
@@ -121,7 +122,7 @@ impl Kit {
     /// task_ids: <N>.tsv (N from 1, no leading 0), by level (緊急 first), the same level newest first; with their bytes.
     pub fn task_files(&self) -> Vec<(B, B)> {
         let d = self.task_dir();
-        let mut ids: Vec<B> = match std::fs::read_dir(&d) {
+        let mut ids: Vec<B> = match crate::nf::read_dir(&d) {
             Ok(r) => r
                 .filter_map(|e| e.ok())
                 .map(|e| e.file_name().into_encoded_bytes())
@@ -149,7 +150,7 @@ impl Kit {
                         return Some((n, data.clone()));
                     }
                 }
-                let data = sh.moved(std::fs::read(&p).ok()?);
+                let data = sh.moved(crate::nf::read(&p).ok()?);
                 seen.insert(p, (key.0, key.1, data.clone()));
                 Some((n, data))
             })
@@ -320,12 +321,12 @@ impl Kit {
     /// kit task show N --json (N: the card's number, as task_n made it); none: no such card.
     pub fn task_show(&self, n: &[u8]) -> Option<B> {
         let p = self.task_dir().join(format!("{}.tsv", String::from_utf8_lossy(n)));
-        let d = std::fs::read(p).ok().filter(|d| !d.is_empty())?;
+        let d = crate::nf::read(p).ok().filter(|d| !d.is_empty())?;
         let shh = sh::Sh::new(self.conf.clone());
         let d = shh.moved(d);
         let mut c = self.ctx();
         c.mach = shh.this_machine();
-        for e in std::fs::read_dir(self.conf.join("tabs")).into_iter().flatten().flatten() {
+        for e in crate::nf::read_dir(self.conf.join("tabs")).into_iter().flatten().flatten() {
             let t = e.file_name().into_encoded_bytes();
             let a = shh.tab_get(&t, b"agent");
             if !t.starts_with(b".") && !a.is_empty() {
@@ -366,7 +367,7 @@ impl Kit {
         let items = pending::read_all(&d);
         for x in pending::ids(&d) {
             if !items.iter().any(|p| p.id == x) {
-                let _ = std::fs::remove_file(d.join(sh::p(&x)));
+                let _ = crate::nf::remove_file(d.join(sh::p(&x)));
             }
         }
         self
@@ -388,7 +389,7 @@ impl Kit {
     /// kit pending --json [--id ID] (what waits now; the answers of the last day, ID: to that question only).
     pub fn pending_json(&self, id: Option<&[u8]>) -> B {
         let lines = self.pending_lines();
-        let log = std::fs::read(self.conf.join("decisions.log")).unwrap_or_default();
+        let log = crate::nf::read(self.conf.join("decisions.log")).unwrap_or_default();
         let mut o = B::new();
         o.extend_from_slice(b"{\"pending\": [");
         for (i, l) in lines.split(|&c| c == b'\n').filter(|l| !l.is_empty()).enumerate() {

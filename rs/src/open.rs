@@ -332,7 +332,7 @@ fn open_said(fs: &[B]) -> B {
 pub(crate) fn said(fs: &[B], whole: bool) -> B {
     let mut d = B::new();
     for f in fs {
-        let Ok(x) = std::fs::read(bp(f)) else { continue };
+        let Ok(x) = crate::nf::read(bp(f)) else { continue };
         if !std::fs::metadata(bp(f)).is_ok_and(|m| m.is_file()) {
             continue;
         }
@@ -366,7 +366,7 @@ fn age_s(p: &Path) -> f64 {
 }
 /// find DIR -type f -name GLOB (a* or *b, *.jsonl; the files under it, not following links)
 fn find_files(d: &Path, ok: &dyn Fn(&[u8]) -> bool, depth: Option<(usize, usize)>, lvl: usize, out: &mut Vec<PathBuf>) {
-    let Ok(r) = std::fs::read_dir(d) else { return };
+    let Ok(r) = crate::nf::read_dir(d) else { return };
     for e in r.flatten() {
         let Ok(ft) = e.file_type() else { continue };
         let p = e.path();
@@ -392,7 +392,7 @@ fn newest_files(d: &Path, ok: &dyn Fn(&[u8]) -> bool) -> Vec<PathBuf> {
 fn head_n(p: &Path, n: usize) -> B {
     use std::io::Read;
     let mut b = vec![0u8; 65536];
-    let Ok(mut f) = std::fs::File::open(p) else { return B::new() };
+    let Ok(mut f) = crate::nf::File::open(p) else { return B::new() };
     let k = f.read(&mut b).unwrap_or(0);
     let b = &b[..k];
     let mut c = 0;
@@ -408,7 +408,7 @@ fn head_n(p: &Path, n: usize) -> B {
 }
 fn tail_c(p: &Path, n: u64) -> B {
     use std::io::{Read, Seek};
-    let Ok(mut f) = std::fs::File::open(p) else { return B::new() };
+    let Ok(mut f) = crate::nf::File::open(p) else { return B::new() };
     let len = f.metadata().map_or(0, |m| m.len());
     let _ = f.seek(std::io::SeekFrom::Start(len.saturating_sub(n)));
     let mut b = B::new();
@@ -508,7 +508,7 @@ pub(crate) fn omp_session(omp: &Path, pid: &[u8], dir: &[u8], now: i64) -> Optio
     if !tty.is_empty() && tty != b"?" && tty != b"??" {
         let t = omp.join("terminal-sessions").join(bp(&tty));
         if t.is_file() {
-            f = std::fs::read(&t).ok().and_then(|d| lines(&d).nth(1).map(|l| l.to_vec())).filter(|x| !x.is_empty());
+            f = crate::nf::read(&t).ok().and_then(|d| lines(&d).nth(1).map(|l| l.to_vec())).filter(|x| !x.is_empty());
         }
     }
     if let Some(x) = &f {
@@ -573,7 +573,7 @@ fn open_omp(s: &Path, now_ms: i64) -> (i64, B) {
             }
         }
     }
-    let data = std::fs::read(s).unwrap_or_default();
+    let data = crate::nf::read(s).unwrap_or_default();
     let pats: [&[u8]; 5] = [br#""toolName":"bash","startedAt""#, br#""async":{"state""#, br#""customType":"async-result""#, br#""op":"wait""#, b"proc://"];
     let ls: Vec<&[u8]> = lines(&data).filter(|l| pats.iter().any(|p| has(l, p))).collect();
     let ls = &ls[ls.len().saturating_sub(400)..];
@@ -733,7 +733,7 @@ fn open_codex(cx: &Path, pid: &[u8], dir: &[u8], now: i64) -> (Vec<PathBuf>, i64
     if !pid.is_empty() && pid.iter().all(u8::is_ascii_digit) {
         let fd = PathBuf::from(format!("/proc/{}/fd", sh::s(pid)));
         let mut ls: Vec<B> = if fd.is_dir() {
-            std::fs::read_dir(&fd).into_iter().flatten().flatten().filter_map(|e| std::fs::read_link(e.path()).ok()).map(|p| sh::pb(&p)).collect()
+            crate::nf::read_dir(&fd).into_iter().flatten().flatten().filter_map(|e| std::fs::read_link(e.path()).ok()).map(|p| sh::pb(&p)).collect()
         } else if sh::in_path("lsof").is_some() {
             let o = sh::cmd_out("lsof", &["-n", "-P", "-b", "-w", "-a", "-p", &sh::s(pid), "-d", "^txt,^mem", "-Fn"]).unwrap_or_default();
             lines(&o).filter_map(|l| l.strip_prefix(b"n").map(|x| x.to_vec())).collect()
@@ -811,7 +811,7 @@ fn open_codex(cx: &Path, pid: &[u8], dir: &[u8], now: i64) -> (Vec<PathBuf>, i64
 }
 /// find DIR -mindepth 3 -maxdepth 3 -type d
 fn find_dirs3(d: &Path, lvl: usize, out: &mut Vec<PathBuf>) {
-    for e in std::fs::read_dir(d).into_iter().flatten().flatten() {
+    for e in crate::nf::read_dir(d).into_iter().flatten().flatten() {
         if e.file_type().is_ok_and(|t| t.is_dir()) {
             if lvl == 3 {
                 out.push(e.path());
@@ -916,7 +916,7 @@ pub fn open_json(ver: &[u8]) -> B {
             Some(Llm::Claude) => {
                 let x = PathBuf::from(sh::s(&home)).join(".cache/nvim-jay/said").join(bp(a));
                 if x.is_file() {
-                    let b = std::fs::read(&x).unwrap_or_default();
+                    let b = crate::nf::read(&x).unwrap_or_default();
                     let b = cat(&[lines(&b).collect::<Vec<_>>().join(&b'\n').as_slice(), b"\n"]);
                     let t = strs(&b, br#""text":""#, false).into_iter().next().map(|(x, _)| ucut(&jdec(&x), 200)).unwrap_or_default();
                     // match(b, /"at":[0-9.]+/)
@@ -948,7 +948,7 @@ pub fn open_json(ver: &[u8]) -> B {
                 if x.is_file() {
                     let (mut at, mut n) = (0f64, 0i64);
                     let (mut id, mut dn): (std::collections::HashSet<i64>, std::collections::HashSet<i64>) = Default::default();
-                    for (kk, v) in sh::leaves(&std::fs::read(&x).unwrap_or_default()) {
+                    for (kk, v) in sh::leaves(&crate::nf::read(&x).unwrap_or_default()) {
                         if kk.len() == 1 && kk[0] == b"at" {
                             at = crate::awk::num(&v);
                         } else if kk.len() == 3 && kk[0] == b"list" {

@@ -170,7 +170,7 @@ pub(crate) fn state(p: &[&Row]) -> B {
 
 /// may kit trust them here? Err: why not (None: not asked for on this account, nothing to say)
 pub(crate) fn allowed(conf: &[u8], home: &[u8], lib: &Path, file: &[u8]) -> Result<(), Option<&'static str>> {
-    let on = std::fs::read(bp(&crate::sh::join(conf, b"codex-own-hooks"))).is_ok_and(|d| d.split(|c| *c == b'\n').next().is_some_and(|l| l.trim_ascii() == b"trust"));
+    let on = crate::nf::read(bp(&crate::sh::join(conf, b"codex-own-hooks"))).is_ok_and(|d| d.split(|c| *c == b'\n').next().is_some_and(|l| l.trim_ascii() == b"trust"));
     if !on {
         return Err(None);
     }
@@ -222,7 +222,7 @@ struct Sole {
 #[cfg(unix)]
 impl Sole {
     fn read(me: u32) -> Sole {
-        let f = |p: &str| std::fs::read(p).unwrap_or_default();
+        let f = |p: &str| crate::nf::read(p).unwrap_or_default();
         Sole { me, groups: sole_groups(me, &f("/etc/passwd"), &f("/etc/group")) }
     }
     /// P (a folder above: a sticky one, as /tmp, lets nobody rename another's)

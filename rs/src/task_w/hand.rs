@@ -203,7 +203,7 @@ struct Log {
 impl Log {
     fn new(f: PathBuf) -> Log {
         let mut l = Log { told: HashMap::new(), begun: HashMap::new(), f };
-        for x in lines(&std::fs::read(&l.f).unwrap_or_default()) {
+        for x in lines(&crate::nf::read(&l.f).unwrap_or_default()) {
             let c: Vec<String> = x.split(|&c| c == b'\t').map(s).collect();
             l.has(&c.iter().map(|x| x.as_str()).collect::<Vec<_>>());
         }
@@ -263,15 +263,15 @@ fn results(site: &mut Site, log: &mut Log, now: i64) -> Result<(), End> {
 }
 /// what cells wrote back (kit talk reply), sent on
 fn replies(site: &mut Site, d: &std::path::Path) -> Result<(), End> {
-    let mut v: Vec<PathBuf> = std::fs::read_dir(d.join("out")).into_iter().flatten().flatten().map(|e| e.path()).collect();
+    let mut v: Vec<PathBuf> = crate::nf::read_dir(d.join("out")).into_iter().flatten().flatten().map(|e| e.path()).collect();
     v.sort();
     for f in v {
         let name = f.file_name().map(|x| x.to_string_lossy().into_owned()).unwrap_or_default();
         let Some((id, k)) = name.strip_suffix(".txt").and_then(|x| x.rsplit_once('-')) else { continue };
-        let Ok(x) = std::fs::read_to_string(&f) else { continue };
+        let Ok(x) = crate::nf::read_to_string(&f) else { continue };
         // (no draft of the site's: nowhere to send it)
         if !his(id) || !matches!(k, "1" | "2" | "3") || site.report(id, &format!("\"state\":\"reply\",\"n\":{k}"), x.trim())? {
-            let _ = std::fs::remove_file(&f);
+            let _ = crate::nf::remove_file(&f);
         }
     }
     Ok(())
@@ -407,7 +407,7 @@ pub(super) fn pull(sh: &Sh) -> i32 {
         }
     }
     let d = sh.conf.join("notes/talk");
-    let lk = std::fs::create_dir_all(d.join("out")).and_then(|()| std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(d.join("_hand.lock")));
+    let lk = crate::nf::create_dir_all(d.join("out")).and_then(|()| crate::nf::OpenOptions::new().create(true).truncate(false).write(true).open(d.join("_hand.lock")));
     let Ok(lk) = lk else { return refuse("no-write", &bb!("寫不進 ", crate::sh::pb(&d))) };
     if lk.try_lock().is_err() {
         return 0; // (the round before is still at it)
@@ -417,7 +417,7 @@ pub(super) fn pull(sh: &Sh) -> i32 {
     let off = d.join("_hand.off");
     match round(sh, &d, secs) {
         Ok(()) => {
-            let _ = std::fs::remove_file(off);
+            let _ = crate::nf::remove_file(off);
             0
         }
         Err(End::Later(e)) => refuse("unreachable", e.as_bytes()),

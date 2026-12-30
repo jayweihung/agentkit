@@ -40,7 +40,7 @@ fn json_arr(v: &[B]) -> B {
 /// omp_hook_js SYNC ONLY DENY [HANDOFF [SEND]] : the module, its last new line off; None: no template
 pub(crate) fn omp_hook_js(lib: &std::path::Path, sync: &[u8], only: &[B], deny: &[B], handoff: &[u8], send: &[u8]) -> Option<B> {
     let t = [lib.join("templates/omp-hook.txt"), lib.join("../templates/omp-hook.txt")].into_iter().find(|f| f.is_file())?;
-    let d = std::fs::read(t).ok()?;
+    let d = crate::nf::read(t).ok()?;
     let js = |x: &[u8]| if x.is_empty() { b"null".to_vec() } else { crate::sh::json_s(x) };
     let subs: [(&[u8], B); 5] = [(b"__SYNC__", js(sync)), (b"__HANDOFF__", js(handoff)), (b"__SEND__", js(send)), (b"__ONLY__", json_arr(only)), (b"__DENY__", json_arr(deny))];
     let mut o = B::new();
@@ -68,19 +68,19 @@ pub(crate) fn omp_hook_js(lib: &std::path::Path, sync: &[u8], only: &[B], deny: 
 /// omp_hook_put FILE WANT : false when FILE is your own, or could not be written (said)
 pub(crate) fn omp_hook_put(f: &[u8], want: &[u8]) -> R<bool> {
     if is_file(f) {
-        let d = std::fs::read(bp(f)).unwrap_or_default();
+        let d = crate::nf::read(bp(f)).unwrap_or_default();
         if d.split(|&c| c == b'\n').next().unwrap_or(b"") != OMP_HOOK_HEAD {
             return Ok(false);
         }
         if want.is_empty() {
-            let _ = std::fs::remove_file(bp(f));
+            let _ = crate::nf::remove_file(bp(f));
             return Ok(true);
         }
         if chomp(d) == want {
             return Ok(true);
         }
     } else if want.is_empty() {
-        let _ = std::fs::remove_file(bp(f));
+        let _ = crate::nf::remove_file(bp(f));
         return Ok(true);
     }
     // (bash's printf > "$f" failing: the shell's words, then it is taken as your own file)
@@ -199,7 +199,7 @@ fn run() -> R<()> {
                 st.set(b"made", &hf, Some(b"1"));
             }
             let ed = Edit { f: bp(&hf), code: crate::claude::STOP };
-            let cur = std::fs::read(bp(&hf)).unwrap_or_else(|_| b"{}\n".to_vec());
+            let cur = crate::nf::read(bp(&hf)).unwrap_or_else(|_| b"{}\n".to_vec());
             if Edit::result(&cur, &ops).is_none() {
                 ed.refuse(&cur, &ops, b""); // (json.awk's words, then bash's die)
             }
@@ -243,7 +243,7 @@ fn run() -> R<()> {
             let (l, u) = own_hooks(&a);
             // (one whose command was changed is not counted as kit's by own_hooks: the others alone are not all of them)
             if all || (l >= want.len() && u == 0) {
-                let _ = std::fs::remove_file(bp(&crate::sh::join(&p.conf, b"notes/pending/codex-hooks")));
+                let _ = crate::nf::remove_file(bp(&crate::sh::join(&p.conf, b"notes/pending/codex-hooks")));
                 st.set(b"told", b"codex-guard", Some(b"1"));
             } else if !changed.is_empty() {
                 st.set(b"told", b"codex-guard", Some(if l > 0 { b"ask" } else { b"1" }));
@@ -254,12 +254,12 @@ fn run() -> R<()> {
         said(&e_deny);
         let rd = crate::sh::join(&p.conf, b"ctx/required-deny.txt");
         let want = deny.join(&b'\n');
-        if !(is_file(&rd) && std::fs::read(bp(&rd)).map(chomp).ok() == Some(want.clone())) {
-            let _ = std::fs::create_dir_all(bp(&crate::sh::join(&p.conf, b"ctx")));
+        if !(is_file(&rd) && crate::nf::read(bp(&rd)).map(chomp).ok() == Some(want.clone())) {
+            let _ = crate::nf::create_dir_all(bp(&crate::sh::join(&p.conf, b"ctx")));
             // tmp + rename: a half-written list would hold back less than the team's deny (codex-guard reads it)
             crate::sync_files::clear_tmp(&bp(&rd), b".tmp.");
             let tmp = bp(&cat(&[&rd, format!(".tmp.{}", std::process::id()).as_bytes()]));
-            if std::fs::write(&tmp, cat(&[&want, b"\n"])).is_ok() && std::fs::rename(&tmp, bp(&rd)).is_ok() {
+            if crate::nf::write(&tmp, cat(&[&want, b"\n"])).is_ok() && crate::nf::rename(&tmp, bp(&rd)).is_ok() {
                 crate::sync_files::wrote();
             }
         }

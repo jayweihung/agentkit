@@ -57,7 +57,7 @@ pub(super) fn herdr_home() -> PathBuf {
 }
 /// the folder of mod NAME here, by what is really in mods/ (a name another machine sent makes no path)
 fn folder(name: &[u8]) -> Option<PathBuf> {
-    let d = std::fs::read_dir(herdr_home().join("mods")).ok()?.flatten().find(|e| e.file_name().as_encoded_bytes() == name)?;
+    let d = crate::nf::read_dir(herdr_home().join("mods")).ok()?.flatten().find(|e| e.file_name().as_encoded_bytes() == name)?;
     std::fs::canonicalize(d.path()).ok().filter(|d| d.is_dir())
 }
 
@@ -141,7 +141,7 @@ fn file(sh: &Sh) -> PathBuf {
     sh.conf.join("notes/mods.tsv")
 }
 fn rows(sh: &Sh) -> Vec<Row> {
-    let d = std::fs::read(file(sh)).unwrap_or_default();
+    let d = crate::nf::read(file(sh)).unwrap_or_default();
     lines(&d)
         .filter_map(|l| {
             let f: Vec<&[u8]> = l.split(|&c| c == b'\t').collect();
@@ -152,10 +152,10 @@ fn rows(sh: &Sh) -> Vec<Row> {
 }
 fn put_file(f: &Path, b: &[u8]) -> bool {
     let t = PathBuf::from(format!("{}.{}.tmp", f.display(), std::process::id()));
-    let _ = f.parent().map(std::fs::create_dir_all);
-    let ok = std::fs::write(&t, b).and_then(|()| std::fs::rename(&t, f)).is_ok();
+    let _ = f.parent().map(crate::nf::create_dir_all);
+    let ok = crate::nf::write(&t, b).and_then(|()| crate::nf::rename(&t, f)).is_ok();
     if !ok {
-        let _ = std::fs::remove_file(&t);
+        let _ = crate::nf::remove_file(&t);
     }
     ok
 }
@@ -166,7 +166,7 @@ fn record(sh: &Sh, m: &[u8], name: &[u8], new: Option<(&[u8], &[u8], &[u8])>) ->
         return die("not_found", bb!("放任務卡的這台沒有「", name, "」這個面板，記了也比不出新舊"));
     }
     let f = file(sh);
-    let _ = f.parent().map(std::fs::create_dir_all);
+    let _ = f.parent().map(crate::nf::create_dir_all);
     if !(0..100).any(|_| metrics::lock(&f) || { std::thread::sleep(std::time::Duration::from_millis(50)); false }) {
         return die("no-write", "別的 kit 正在寫面板的紀錄，這次沒記".into());
     }
@@ -218,7 +218,7 @@ fn here_sha(name: &[u8]) -> R<B> {
 
 /// machine= names every computer that should say: office.conf's mods.<machine>=<cell its late action goes to>
 fn wanted(sh: &Sh) -> Vec<(B, B)> {
-    let d = std::fs::read(sh.conf.join("office.conf")).unwrap_or_default();
+    let d = crate::nf::read(sh.conf.join("office.conf")).unwrap_or_default();
     lines(&d)
         .filter_map(|l| {
             let l = l.strip_prefix(b"mods.")?;
@@ -310,7 +310,7 @@ fn run(sh: &Sh, a: &[B]) -> R<()> {
     if let Some(x) = new {
         return send(&x);
     }
-    let d = std::fs::read(&f).unwrap_or_default();
+    let d = crate::nf::read(&f).unwrap_or_default();
     let k: Vec<B> = lines(&d).next().unwrap_or_default().split(|&c| c == b'\t').map(|x| x.to_vec()).collect();
     let [c, y, z, sent] = &k[..] else { return die("not_found", bb!("這台沒有載入「", name, "」的紀錄：先叫 kit mods loaded")) };
     // (the cards' machine lost its row: said again)
@@ -346,7 +346,7 @@ pub(super) fn late(r: &mut Run) {
     let sh = r.sh;
     let v = rows(sh);
     let f = sh.conf.join("notes/mods-late.tsv");
-    let old = std::fs::read(&f).unwrap_or_default();
+    let old = crate::nf::read(&f).unwrap_or_default();
     if v.is_empty() {
         return;
     }

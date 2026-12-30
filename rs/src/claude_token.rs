@@ -34,14 +34,14 @@ fn file(conf: &Path, n: u32) -> PathBuf {
     conf.join("secret").join(format!("claude-oauth-{n}"))
 }
 fn st_get(conf: &Path, k: &str) -> Option<i64> {
-    std::fs::read_to_string(conf.join("claude-token").join(k)).ok()?.trim().parse().ok()
+    crate::nf::read_to_string(conf.join("claude-token").join(k)).ok()?.trim().parse().ok()
 }
 fn st_set(conf: &Path, k: &str, v: i64) {
     let d = conf.join("claude-token");
-    let _ = std::fs::create_dir_all(&d).and_then(|_| std::fs::write(d.join(k), format!("{v}\n")));
+    let _ = crate::nf::create_dir_all(&d).and_then(|_| crate::nf::write(d.join(k), format!("{v}\n")));
 }
 fn st_rm(conf: &Path, k: &str) {
-    let _ = std::fs::remove_file(conf.join("claude-token").join(k));
+    let _ = crate::nf::remove_file(conf.join("claude-token").join(k));
 }
 
 /// the shape of a setup-token token: sk-ant-oat…, letters, digits, - and _ (its length a sane one)
@@ -57,7 +57,7 @@ pub(crate) fn secret_path(rel: &[u8]) -> bool {
     rel.starts_with(b"secret/") || rel.split(|&c| c == b'/' || c == b'\\').any(|x| x.starts_with(b"claude-oauth"))
 }
 fn read(conf: &Path, n: u32) -> Option<B> {
-    let t = std::fs::read(file(conf, n)).ok()?;
+    let t = crate::nf::read(file(conf, n)).ok()?;
     let t = t.trim_ascii();
     valid(t).then(|| t.to_vec())
 }
@@ -174,7 +174,7 @@ pub(crate) fn label_now(conf: &Path, tab: Option<(&Sh, &[u8])>) -> String {
     label(conf, pick(conf, tab).map(|g| g.0))
 }
 fn sessions(conf: &Path) -> B {
-    std::fs::read(conf.join("claude-token").join("sessions")).unwrap_or_default()
+    crate::nf::read(conf.join("claude-token").join("sessions")).unwrap_or_default()
 }
 /// the label conversation SID was opened with; none kept (before #601, or not opened by kit): "0", the /login
 pub(crate) fn session_label(conf: &Path, sid: &[u8]) -> String {
@@ -203,7 +203,7 @@ pub(crate) fn note_session(conf: &Path, sid: &[u8], oauth: &[u8]) {
     let t = d.join(".sessions.tmp");
     let mut out = rows.join(&b'\n');
     out.push(b'\n');
-    let _ = std::fs::create_dir_all(&d).and_then(|_| std::fs::write(&t, out)).and_then(|_| std::fs::rename(&t, d.join("sessions")));
+    let _ = crate::nf::create_dir_all(&d).and_then(|_| crate::nf::write(&t, out)).and_then(|_| crate::nf::rename(&t, d.join("sessions")));
 }
 
 /// the remote shell's words keeping stdin as secret/F there: umask 077, secret/ 700 and not a link, a temporary file renamed
@@ -331,7 +331,7 @@ fn place(sh: &Sh, route: &[u8]) -> Result<Option<Own>, String> {
     if f.is_empty() {
         return Ok(None);
     }
-    Own::new(&hop, &f, &|x| std::fs::read(x).map_err(|e| format!("讀不到 {x}：{e}"))).map(Some)
+    Own::new(&hop, &f, &|x| crate::nf::read(x).map_err(|e| format!("讀不到 {x}：{e}"))).map(Some)
 }
 /// ssh ROUTE CMD with IN on its stdin (the token's variable never with it): its stdout, or its first line of error
 #[cfg(unix)]
@@ -342,9 +342,9 @@ fn ssh(sh: &Sh, route: &[u8], own: Option<&Own>, cmd: &str, input: &[u8]) -> Res
     let mut a = Vec::new();
     let known = sh.conf.join(format!("claude-token/known-{}", std::process::id()));
     if let Some(o) = own {
-        let _ = std::fs::create_dir_all(sh.conf.join("claude-token"));
-        let _ = std::fs::remove_file(&known);
-        let w = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&known).and_then(|mut f| f.write_all(&o.known));
+        let _ = crate::nf::create_dir_all(sh.conf.join("claude-token"));
+        let _ = crate::nf::remove_file(&known);
+        let w = crate::nf::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&known).and_then(|mut f| f.write_all(&o.known));
         w.map_err(|e| format!("寫不了 {}：{e}", known.display()))?;
         a = o.args(&known.to_string_lossy());
     }
@@ -359,7 +359,7 @@ fn ssh(sh: &Sh, route: &[u8], own: Option<&Own>, cmd: &str, input: &[u8]) -> Res
     };
     let o = run().map_err(|e| e.to_string());
     if own.is_some() {
-        let _ = std::fs::remove_file(&known);
+        let _ = crate::nf::remove_file(&known);
     }
     let o = o?;
     if o.status.success() {
@@ -418,20 +418,20 @@ fn store(conf: &Path, n: u32, t: &[u8]) -> std::io::Result<()> {
     if std::fs::symlink_metadata(&d).is_ok_and(|m| m.file_type().is_symlink()) {
         return Err(std::io::Error::other(format!("{} 是連結，kit 不寫進去", d.display())));
     }
-    std::fs::create_dir_all(&d)?;
+    crate::nf::create_dir_all(&d)?;
     let tmp = d.join(format!(".claude-oauth-{n}.{}", std::process::id()));
-    let _ = std::fs::remove_file(&tmp);
-    let mut o = std::fs::OpenOptions::new();
+    let _ = crate::nf::remove_file(&tmp);
+    let mut o = crate::nf::OpenOptions::new();
     o.write(true).create_new(true);
     #[cfg(unix)]
     {
         use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
-        std::fs::set_permissions(&d, std::fs::Permissions::from_mode(0o700))?;
+        crate::nf::set_permissions(&d, std::fs::Permissions::from_mode(0o700))?;
         o.mode(0o600);
     }
-    let r = o.open(&tmp).and_then(|mut f| std::io::Write::write_all(&mut f, &cat(&[t, b"\n"]))).and_then(|_| std::fs::rename(&tmp, file(conf, n)));
+    let r = o.open(&tmp).and_then(|mut f| std::io::Write::write_all(&mut f, &cat(&[t, b"\n"]))).and_then(|_| crate::nf::rename(&tmp, file(conf, n)));
     if r.is_err() {
-        let _ = std::fs::remove_file(&tmp);
+        let _ = crate::nf::remove_file(&tmp);
     }
     r
 }
@@ -560,7 +560,7 @@ pub fn main(a: &[B]) -> i32 {
                 },
             };
             for &n in &ns {
-                let _ = std::fs::remove_file(file(&sh.conf, n));
+                let _ = crate::nf::remove_file(file(&sh.conf, n));
                 for x in ["made", "full", "asked", "usage", "name", "omp"] {
                     st_rm(&sh.conf, &format!("{x}-{n}"));
                 }
@@ -664,7 +664,7 @@ fn curl(t: &[u8], rest: &[u8]) -> Result<String, String> {
 /// itself cannot read its account (setup-token's are for inference only)
 fn email_of(org: &str) -> Option<String> {
     let ps = crate::sync_files::Paths::from_env();
-    let d = crate::json::Doc::parse(&std::fs::read(p(&ps.claude_json)).ok()?).ok()?;
+    let d = crate::json::Doc::parse(&crate::nf::read(p(&ps.claude_json)).ok()?).ok()?;
     let g = |k: &[u8]| -> String { String::from_utf8_lossy(&d.get(k, b"").unwrap_or_default()).trim().trim_matches('"').to_string() };
     let e = g(b"oauthAccount.emailAddress");
     (!org.is_empty() && g(b"oauthAccount.organizationUuid") == org && e.contains('@') && e.len() < 200).then_some(e)
@@ -761,7 +761,7 @@ fn omp_private() {
         let d = Path::new(&h).join(".omp/agent");
         if let Ok(m) = std::fs::symlink_metadata(&d) {
             if m.is_dir() && m.permissions().mode() & 0o077 != 0 {
-                let _ = std::fs::set_permissions(&d, std::fs::Permissions::from_mode(0o700));
+                let _ = crate::nf::set_permissions(&d, std::fs::Permissions::from_mode(0o700));
             }
         }
     }
@@ -775,18 +775,18 @@ pub(crate) fn omp_due(conf: &Path, now: i64) -> bool {
 fn put_private(conf: &Path, name: &str, text: &str) {
     let d = conf.join("claude-token");
     let t = d.join(format!(".{name}.tmp"));
-    let mut o = std::fs::OpenOptions::new();
+    let mut o = crate::nf::OpenOptions::new();
     o.write(true).create(true).truncate(true);
     #[cfg(unix)]
     {
         use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
         o.mode(0o600);
-        let _ = std::fs::create_dir_all(&d).and_then(|_| std::fs::set_permissions(&d, std::fs::Permissions::from_mode(0o700)));
+        let _ = crate::nf::create_dir_all(&d).and_then(|_| crate::nf::set_permissions(&d, std::fs::Permissions::from_mode(0o700)));
     }
     // (Windows: no modes; the profile folder's ACL keeps it to the account)
-    let _ = std::fs::create_dir_all(&d);
-    let _ = std::fs::remove_file(&t);
-    let _ = o.open(&t).and_then(|mut f| std::io::Write::write_all(&mut f, text.as_bytes())).and_then(|_| std::fs::rename(&t, d.join(name)));
+    let _ = crate::nf::create_dir_all(&d);
+    let _ = crate::nf::remove_file(&t);
+    let _ = o.open(&t).and_then(|mut f| std::io::Write::write_all(&mut f, text.as_bytes())).and_then(|_| crate::nf::rename(&t, d.join(name)));
 }
 /// (#601) slot N's use as last asked, claude-token/usage-N: "<at>\t<status>\t<reset>\t<5h %>\t<5h reset>\t<7d %>\t<7d reset>"
 /// ("-": none; a request that failed: the last answer kept, its time now, so it is tried again after USAGE_EVERY and one
@@ -816,7 +816,7 @@ fn usage_put(conf: &Path, n: u32, now: i64, p: Option<&Probe>) {
 }
 /// slot N's usage-N fields (7), none kept: none
 fn usage_get(conf: &Path, n: u32) -> Option<Vec<String>> {
-    let s = std::fs::read_to_string(conf.join("claude-token").join(format!("usage-{n}"))).ok()?;
+    let s = crate::nf::read_to_string(conf.join("claude-token").join(format!("usage-{n}"))).ok()?;
     let f: Vec<String> = s.trim_end().split('\t').map(str::to_string).collect();
     (f.len() == 7).then_some(f)
 }
@@ -901,7 +901,7 @@ fn pace_put(conf: &Path, n: u32, now: i64) {
     put_private(conf, "pace", &v.iter().map(|l| format!("{n}\t{}\t{}\n", l.0, l.1)).collect::<String>());
 }
 fn pace_get(conf: &Path, n: u32) -> Vec<(i64, f64)> {
-    let s = std::fs::read_to_string(conf.join("claude-token/pace")).unwrap_or_default();
+    let s = crate::nf::read_to_string(conf.join("claude-token/pace")).unwrap_or_default();
     s.lines().filter_map(|l| {
         let mut f = l.split('\t');
         (f.next()?.parse::<u32>().ok()? == n).then_some(())?;
@@ -946,7 +946,7 @@ fn usage_json(conf: &Path, n: u32, now: i64) -> String {
 /// slot N's account as jay knows it (claude-token/name-N: its email, read from Anthropic or given by kit claude-token name; this
 /// machine and the ones a token goes to only, never git or a card)
 fn name_get(conf: &Path, n: u32) -> Option<String> {
-    Some(std::fs::read_to_string(conf.join("claude-token").join(format!("name-{n}"))).ok()?.trim().to_string()).filter(|x| !x.is_empty())
+    Some(crate::nf::read_to_string(conf.join("claude-token").join(format!("name-{n}"))).ok()?.trim().to_string()).filter(|x| !x.is_empty())
 }
 fn name_set(conf: &Path, n: u32, v: &str) {
     put_private(conf, &format!("name-{n}"), &format!("{v}\n"));
@@ -1051,7 +1051,7 @@ fn setup(sh: &Sh, n: u32) -> i32 {
     // (t10v ⑦) nothing kept or sent before jay signed key-claude-token-N (his fingerprint; the patrol's claude-token-N reminder is no yes)
     let id = sign_id(n);
     let since = st_get(&sh.conf, &format!("revoked-{n}")).unwrap_or(0);
-    let log = std::fs::read(sh.conf.join("decisions.log")).unwrap_or_default();
+    let log = crate::nf::read(sh.conf.join("decisions.log")).unwrap_or_default();
     if !approved_in(&log, id.as_bytes(), since, &mut |m, g| crate::pend_ans::pinned_good(m, g)) {
         if !hung(sh, &id) {
             let to = machines(sh).iter().map(|m| String::from_utf8_lossy(m).into_owned()).collect::<Vec<_>>().join("、");
@@ -1070,7 +1070,7 @@ fn setup(sh: &Sh, n: u32) -> i32 {
             say(&format!("等站長簽 {id}（App 裡按指紋同意）：簽了這裡自己接著開登入頁，最多等 30 分鐘（Ctrl+C 不等）"));
             let t0 = sh.now();
             let ok = loop {
-                let log = std::fs::read(sh.conf.join("decisions.log")).unwrap_or_default();
+                let log = crate::nf::read(sh.conf.join("decisions.log")).unwrap_or_default();
                 if approved_in(&log, id.as_bytes(), since, &mut |m, g| crate::pend_ans::pinned_good(m, g)) {
                     break true;
                 }
@@ -1170,7 +1170,7 @@ fn may_send(m: &[u8], own: Option<&Own>, log: &[u8], since: i64, verify: &mut dy
 #[cfg(unix)]
 fn send(sh: &Sh, ts: &[(u32, B)], say: &dyn Fn(&str)) {
     let since = SLOTS.iter().filter_map(|n| st_get(&sh.conf, &format!("revoked-{n}"))).max().unwrap_or(0);
-    let log = std::fs::read(sh.conf.join("decisions.log")).unwrap_or_default();
+    let log = crate::nf::read(sh.conf.join("decisions.log")).unwrap_or_default();
     for m in machines(sh) {
         let ms = String::from_utf8_lossy(&m).into_owned();
         let own = match place(sh, &m) {
@@ -1242,7 +1242,7 @@ fn open_tab(n: u32) -> Option<String> {
 /// relaunch.tsv rows for this machine's Claude tabs still running that are not on slot N (only those of HIT among the ones
 /// without a slot: on their own /login); what is said
 fn restart(sh: &Sh, n: u32, hit: &[B]) -> String {
-    let Ok(rd) = std::fs::read_dir(sh.conf.join("tabs")) else { return "沒有開著的格要重開".into() };
+    let Ok(rd) = crate::nf::read_dir(sh.conf.join("tabs")) else { return "沒有開著的格要重開".into() };
     let (mut rows, mut names) = (B::new(), Vec::new());
     let ns = n.to_string();
     for e in rd.flatten() {
@@ -1280,8 +1280,8 @@ pub(crate) fn queue(sh: &Sh, rows: B, mut names: Vec<B>, why: &str) -> String {
 /// another while its own is not at its limit, queued back onto its own. Tabs queued for it already are left. What is said
 pub(crate) fn pins(sh: &Sh) -> Option<String> {
     let (now, cur) = (sh.now(), current(&sh.conf)?);
-    let queued = std::fs::read(sh.conf.join("relaunch.tsv")).unwrap_or_default();
-    let rd = std::fs::read_dir(sh.conf.join("tabs")).ok()?;
+    let queued = crate::nf::read(sh.conf.join("relaunch.tsv")).unwrap_or_default();
+    let rd = crate::nf::read_dir(sh.conf.join("tabs")).ok()?;
     let (mut away, mut back): (Vec<(B, B)>, Vec<(B, B)>) = (Vec::new(), Vec::new());
     for e in rd.flatten() {
         let id = e.file_name().into_encoded_bytes();
@@ -1373,7 +1373,7 @@ pub(crate) fn status_json(sh: &Sh) -> B {
     }
     let cur = current(&sh.conf).map_or("null".into(), |n| n.to_string());
     o.extend_from_slice(format!("],\n  \"claude_current\": {cur},\n  \"claude_tabs\": {{").as_bytes());
-    let mut ids: Vec<B> = std::fs::read_dir(sh.conf.join("tabs")).map(|r| r.flatten().map(|e| e.file_name().into_encoded_bytes()).filter(|i| crate::agents::tab_bad(i).is_none()).collect()).unwrap_or_default();
+    let mut ids: Vec<B> = crate::nf::read_dir(sh.conf.join("tabs")).map(|r| r.flatten().map(|e| e.file_name().into_encoded_bytes()).filter(|i| crate::agents::tab_bad(i).is_none()).collect()).unwrap_or_default();
     ids.sort();
     let mut first = true;
     for id in ids {
@@ -1601,7 +1601,7 @@ pub(crate) fn keep_bg(sh: &Sh) {
 /// (#601 action 69) kit claude-token hit --all: hit for each Claude tab here stopped at the usage limit, and the restarts queued
 /// before run (tokens just sent here: a tab stopped already fires no hook again, and Windows has no patrol timer)
 fn hit_all(sh: &Sh) -> Option<String> {
-    let tabs: Vec<B> = std::fs::read_dir(sh.conf.join("tabs")).into_iter().flatten().flatten().map(|e| e.file_name().into_encoded_bytes()).filter(|id| {
+    let tabs: Vec<B> = crate::nf::read_dir(sh.conf.join("tabs")).into_iter().flatten().flatten().map(|e| e.file_name().into_encoded_bytes()).filter(|id| {
         !id.starts_with(b".") && crate::agents::tab_bad(id).is_none() && does(&sh.tab_get(id, b"tool"), Llm::account_by_kit) && crate::relaunch::live_pid(sh, id).is_some()
     }).collect();
     let sc = crate::office::hc_reads(sh, &tabs);
@@ -1643,7 +1643,7 @@ fn switch(sh: &Sh, lim: &[(B, B)], who: &str) -> String {
 /// a line in claude-token/hit.log; "WHO：DID"
 fn log_hit(sh: &Sh, who: &str, did: &str) -> String {
     let line = format!("{}\t{who}\t{did}\n", sh.now());
-    let _ = std::fs::OpenOptions::new().create(true).append(true).open(sh.conf.join("claude-token").join("hit.log")).and_then(|mut f| std::io::Write::write_all(&mut f, line.as_bytes()));
+    let _ = crate::nf::OpenOptions::new().create(true).append(true).open(sh.conf.join("claude-token").join("hit.log")).and_then(|mut f| std::io::Write::write_all(&mut f, line.as_bytes()));
     format!("{who}：{did}")
 }
 
@@ -1755,7 +1755,7 @@ mod pty {
         // wide: Claude's lines (the token) not wrapped
         let ws: [u16; 4] = [50, 500, 0, 0];
         unsafe { ioctl(m, SWINSZ, ws.as_ptr()) };
-        let slave = std::fs::OpenOptions::new().read(true).write(true).custom_flags(NOCTTY).open(&name).map_err(|e| format!("開不了 {name}：{e}"))?;
+        let slave = crate::nf::OpenOptions::new().read(true).write(true).custom_flags(NOCTTY).open(&name).map_err(|e| format!("開不了 {name}：{e}"))?;
         let mut c = std::process::Command::new(claude);
         c.arg("setup-token").env_remove(super::ENV);
         let io = |f: &std::fs::File| f.try_clone().map_err(|e| e.to_string());
@@ -1868,16 +1868,16 @@ mod t {
     fn kept_600() {
         use std::os::unix::fs::PermissionsExt;
         let d = std::env::temp_dir().join(format!("kit-ct-store-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = crate::nf::remove_dir_all(&d);
         let tk = format!("sk-ant-oat01-{}", "t".repeat(80));
         store(&d, 2, tk.as_bytes()).unwrap();
         let m = |p: &Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
         assert_eq!((m(&d.join("secret")), m(&file(&d, 2))), (0o700, 0o600));
         assert_eq!(read(&d, 2), Some(tk.into_bytes()));
-        let _ = std::fs::remove_dir_all(d.join("secret"));
+        let _ = crate::nf::remove_dir_all(d.join("secret"));
         std::os::unix::fs::symlink(std::env::temp_dir(), d.join("secret")).unwrap();
         assert!(store(&d, 1, b"x").is_err()); // (secret/ a link: refused)
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = crate::nf::remove_dir_all(&d);
     }
     #[test]
     fn remote_put() {
@@ -1978,7 +1978,7 @@ mod t {
     #[test]
     fn sessions_kept() {
         let d = std::env::temp_dir().join(format!("kit-ct-sessions-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = crate::nf::remove_dir_all(&d);
         st_set(&d, "made-2", 1700);
         note_session(&d, b"s1", b"");
         note_session(&d, b"s2", b"2");
@@ -1988,12 +1988,12 @@ mod t {
         assert_eq!(session_label(&d, b"s1"), "2@1700");
         assert_eq!(session_label(&d, b"s"), "0");
         assert_eq!(sessions_of(&d, "2@1700"), vec![b"s1".to_vec(), b"s3".to_vec(), b"s2".to_vec()]);
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = crate::nf::remove_dir_all(&d);
     }
     #[test]
     fn spent_by_use() {
         let d = std::env::temp_dir().join(format!("kit-ct-use-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = crate::nf::remove_dir_all(&d);
         let p = |st: &str, w7: f64, r7: i64| Probe { org: "o".into(), win: vec![("7d", w7, Some(r7))], status: st.into(), reset: Some(r7), no: None };
         usage_put(&d, 1, 100, Some(&p("allowed_warning", 96.0, 5000)));
         usage_put(&d, 2, 100, Some(&p("allowed", 100.0, 5000)));
@@ -2004,12 +2004,12 @@ mod t {
         assert!(spent(&d, 3, 1000) && usage_get(&d, 3).unwrap()[0] == "200");
         assert_eq!((reset7(&d, 2, 1000), reset7(&d, 2, 6000), reset7(&d, 1, 1000)), (5000, i64::MAX, 5000));
         assert_eq!(usage_json(&d, 2, 1000), "\"five_h\": null, \"seven_d\": {\"pct\": 100, \"resets\": 5000}, \"limited\": true, \"seen\": 100");
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = crate::nf::remove_dir_all(&d);
     }
     #[test]
     fn refused_account() {
         let d = std::env::temp_dir().join(format!("kit-ct-refused-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = crate::nf::remove_dir_all(&d);
         let body = r#"{"type":"error","error":{"type":"permission_error","message":"OAuth authentication is currently not allowed for this organization."}}"#;
         assert_eq!(refused("403", body).as_deref(), Some("HTTP 403 OAuth authentication is currently not allowed for this organization."));
         assert_eq!(["200", "429", "500", "529"].map(|c| refused(c, body)), [None, None, None, None]);
@@ -2036,12 +2036,12 @@ mod t {
         usage_put(&d, 1, 1000, Some(&ok(100.0)));
         usage_put(&d, 1, 1300, Some(&no("401"))); // (at its limit already: at once)
         assert_eq!(usage_get(&d, 1).unwrap()[1], "refused");
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = crate::nf::remove_dir_all(&d);
     }
     #[test]
     fn dry_before_a_reset() {
         let d = std::env::temp_dir().join(format!("kit-ct-pace-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = crate::nf::remove_dir_all(&d);
         let p = |w7: f64, r7: i64| Probe { org: "o".into(), win: vec![("7d", w7, Some(r7))], status: "allowed".into(), reset: Some(r7), no: None };
         let (full, h) = (300_000, 3600);
         usage_put(&d, 1, 0, Some(&p(100.0, full)));
@@ -2070,7 +2070,7 @@ mod t {
         assert_eq!(runs_dry(&d, &[1, 2], 2, now), None); // (another slot has use left)
         st_set(&d, "full-1", now - h); // (a Claude stopped at it an hour ago: marked 5 hours)
         assert_eq!(free_at(&d, 1, now), Some(now + 4 * h));
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = crate::nf::remove_dir_all(&d);
     }
     #[test]
     fn next() {

@@ -241,7 +241,7 @@ pub(crate) fn at_stop(sh: &Sh, tab: &[u8], left: &[(B, B)], jobs: &[Job]) -> boo
 /// the patrol: a cell that sits idle on a card's setting looks again at what is left, as at its stop (kit task stopcheck
 /// --settle). Its action marked done by another cell left it there: the next words said to it were answered with that model
 pub(crate) fn settle(sh: &Sh) {
-    for tab in std::fs::read_dir(sh.conf.join("tabs")).into_iter().flatten().flatten().map(|e| e.file_name().into_encoded_bytes()) {
+    for tab in crate::nf::read_dir(sh.conf.join("tabs")).into_iter().flatten().flatten().map(|e| e.file_name().into_encoded_bytes()) {
         if tab.starts_with(b".") || crate::agents::tab_bad(&tab).is_some() || now(sh, &tab).none() || !crate::relaunch::task_idle(sh, &tab) {
             continue;
         }

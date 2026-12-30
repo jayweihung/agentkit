@@ -392,15 +392,15 @@ fn push_auto_bg(kit: &Kit) {
         return;
     }
     let pst = kit.conf.join("push");
-    if crate::push::in_10min(&pst.join("auto.stamp"), kit.now) || std::fs::create_dir_all(&pst).is_err() {
+    if crate::push::in_10min(&pst.join("auto.stamp"), kit.now) || crate::nf::create_dir_all(&pst).is_err() {
         return;
     }
     let log = pst.join("auto.log");
     if log.is_file() && std::fs::metadata(&log).is_ok_and(|m| m.len() > 100000) {
-        let _ = std::fs::rename(&log, pst.join("auto.log.old"));
+        let _ = crate::nf::rename(&log, pst.join("auto.log.old"));
     }
     use std::io::Write as _;
-    let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&log) else { return };
+    let Ok(mut f) = crate::nf::OpenOptions::new().create(true).append(true).open(&log) else { return };
     let _ = f.write_all(&cat(&[b"== ", date(&["+%Y-%m-%d %H:%M:%S"]).unwrap_or_default().as_bytes(), b"\n"]));
     let (Ok(o), Ok(e)) = (f.try_clone(), f.try_clone()) else { return };
     let _ = std::process::Command::new(p(&k))
@@ -422,7 +422,7 @@ fn push_auto_bg(kit: &Kit) {
     }
     let d = kit.conf.join("push");
     let fresh = std::fs::metadata(d.join("auto.stamp")).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|a| a.as_secs() < 600);
-    if fresh || std::fs::create_dir_all(&d).is_err() {
+    if fresh || crate::nf::create_dir_all(&d).is_err() {
         return;
     }
     let Ok(me) = std::env::current_exe() else { return };
@@ -447,7 +447,7 @@ fn unchecked_redo(kit: &Kit, sh: &Sh) -> B {
         return ub;
     }
     let u = PathBuf::from(format!("{}.{}", f.display(), std::process::id()));
-    if std::fs::rename(&f, &u).is_err() {
+    if crate::nf::rename(&f, &u).is_err() {
         return ub;
     }
     let td = crate::os::mktemp_d("kit-uc"); // (bash's mktemp: none, each line written back)
@@ -462,12 +462,12 @@ fn unchecked_redo(kit: &Kit, sh: &Sh) -> B {
     }
     let now = sh.now();
     let back = |l: &[u8]| {
-        if let Ok(mut o) = std::fs::OpenOptions::new().create(true).append(true).open(&f) {
+        if let Ok(mut o) = crate::nf::OpenOptions::new().create(true).append(true).open(&f) {
             let _ = o.write_all(&cat(&[l, b"\n"]));
         }
     };
     let rs = std::env::var_os("KIT_RS").filter(|v| !v.is_empty()).map(PathBuf::from).or_else(|| std::env::current_exe().ok()).unwrap_or_default();
-    let d = std::fs::read(&u).unwrap_or_default();
+    let d = crate::nf::read(&u).unwrap_or_default();
     let mut n = 0usize;
     for line in d.split_inclusive(|&c| c == b'\n').filter(|l| l.ends_with(b"\n")) {
         n += 1;
@@ -485,7 +485,7 @@ fn unchecked_redo(kit: &Kit, sh: &Sh) -> B {
             (crate::awk::num(q.get(1).copied().unwrap_or(b"")) + 60.0 >= tn && q.get(2).copied().unwrap_or(b"") == l.as_slice()).then(|| q[0].to_vec())
         });
         let body = c.as_ref().and_then(|c| git_out(r, &["log", "-1", "--format=%B", &s(c)]));
-        let Some((c, b)) = c.zip(body).filter(|(_, b)| std::fs::write(&tmp, b).is_ok()) else {
+        let Some((c, b)) = c.zip(body).filter(|(_, b)| crate::nf::write(&tmp, b).is_ok()) else {
             let t0 = if digits(t) { crate::awk::num(t) as i64 } else { 0 };
             if now - t0 <= 86400 {
                 back(&again);
@@ -519,19 +519,19 @@ fn unchecked_redo(kit: &Kit, sh: &Sh) -> B {
         ub.extend_from_slice(&cat(&[base, b" ", &c[..c.len().min(7)], "「".as_bytes(), l, "」：".as_bytes(), &why]));
     }
     // (a line added to it while it was read)
-    let d2 = std::fs::read(&u).unwrap_or_default();
+    let d2 = crate::nf::read(&u).unwrap_or_default();
     let rest: B = d2.split_inclusive(|&c| c == b'\n').skip(n).flatten().copied().collect();
     if !rest.is_empty() {
-        if let Ok(mut o) = std::fs::OpenOptions::new().create(true).append(true).open(&f) {
+        if let Ok(mut o) = crate::nf::OpenOptions::new().create(true).append(true).open(&f) {
             let _ = o.write_all(&rest);
         }
     }
     if let Some(d) = td {
-        let _ = std::fs::remove_dir_all(d);
+        let _ = crate::nf::remove_dir_all(d);
     }
-    let _ = std::fs::remove_file(&u);
+    let _ = crate::nf::remove_file(&u);
     if !std::fs::metadata(&f).is_ok_and(|m| m.len() > 0) {
-        let _ = std::fs::remove_file(&f);
+        let _ = crate::nf::remove_file(&f);
     }
     ub
 }
@@ -574,7 +574,7 @@ pub(crate) fn kit_behind(kit: &Kit) -> B {
     if ap.is_empty() || ver == b"dev" {
         return B::new();
     }
-    let Ok(mut repo) = std::fs::read(lib.join(".repo")) else { return B::new() };
+    let Ok(mut repo) = crate::nf::read(lib.join(".repo")) else { return B::new() };
     while repo.last() == Some(&b'\n') {
         repo.pop();
     }
@@ -591,7 +591,7 @@ pub(crate) fn kit_behind(kit: &Kit) -> B {
         o.pop();
     }
     let nm = crate::check::src_name(&o).to_vec();
-    let at = std::fs::read(d.join("approved.txt")).unwrap_or_default();
+    let at = crate::nf::read(d.join("approved.txt")).unwrap_or_default();
     let sha = lines(&at).find_map(|l| {
         let l = l.strip_suffix(b"\r").unwrap_or(l);
         let f: Vec<&[u8]> = l.split(|c| *c == b' ' || *c == b'\t').filter(|x| !x.is_empty()).collect();
@@ -601,7 +601,7 @@ pub(crate) fn kit_behind(kit: &Kit) -> B {
     let Some(mut v) = git_out(&repo, &["show", &format!("{}:VERSION", s(&sha))]) else {
         let st = kit.conf.join(".kit-latest-fetch");
         let fresh = std::fs::metadata(&st).ok().and_then(|m| m.modified().ok()).and_then(|t| t.elapsed().ok()).is_some_and(|a| a.as_secs() < 360 * 60);
-        if !fresh && std::fs::write(&st, b"").is_ok() {
+        if !fresh && crate::nf::write(&st, b"").is_ok() {
             let mut c = std::process::Command::new("git");
             c.arg("-C").arg(p(&repo)).args(["fetch", "-q", "--no-recurse-submodules", "origin"]);
             if env("GIT_SSH_COMMAND").is_empty() && git_out(&repo, &["config", "core.sshCommand"]).is_none_or(|x| x.is_empty()) {
@@ -676,7 +676,7 @@ fn said_nudge(json: bool, kit: &Kit, sh: &Sh, h: &Here, hin: &[u8]) -> bool {
         if let Some(w) = asks_in(&m).or_else(|| last_asks(&m)) {
             r = cat(&["是這句：「".as_bytes(), &crate::sh::office_cut(w.trim().as_bytes(), 150), "」。".as_bytes(), &r]);
         }
-        if let Some((q, a)) = just_answered(&std::fs::read(kit.conf.join("decisions.log")).unwrap_or_default(), sh.now() as f64, &h.htab, &said_about(&m)) {
+        if let Some((q, a)) = just_answered(&crate::nf::read(kit.conf.join("decisions.log")).unwrap_or_default(), sh.now() as f64, &h.htab, &said_about(&m)) {
             r = cat(&["你掛的「".as_bytes(), &q, "」他剛答了：「".as_bytes(), &a, "」，不用再掛，照答案接著做、改寫那句。不是同一件才照下面做。".as_bytes(), &r]);
         }
     }
@@ -962,7 +962,7 @@ fn transcript(hin: &[u8]) -> Option<B> {
 /// shortcut: the channels in byte order, as bash's glob has them in the C locale and on a Mac; another locale may sort - differently
 fn chan_left(kit: &Kit, h: &Here) -> Vec<B> {
     let d = kit.conf.join("notes/channels");
-    let mut names: Vec<B> = std::fs::read_dir(&d)
+    let mut names: Vec<B> = crate::nf::read_dir(&d)
         .map(|r| r.filter_map(|e| e.ok()).map(|e| e.file_name().into_encoded_bytes()).filter_map(|n| n.strip_suffix(b".tsv").map(|x| x.to_vec())).collect())
         .unwrap_or_default();
     names.sort_by(|a, b| cat(&[a, b".tsv"]).cmp(&cat(&[b, b".tsv"])));
@@ -972,7 +972,7 @@ fn chan_left(kit: &Kit, h: &Here) -> Vec<B> {
         if !valid_name(&ch) || !f.is_file() {
             continue;
         }
-        let data = std::fs::read(&f).unwrap_or_default();
+        let data = crate::nf::read(&f).unwrap_or_default();
         let key = |x: &[u8]| crate::awk::key(x);
         let mut said: Vec<(&[u8], &[u8], &[u8], &[u8])> = Vec::new(); // say|reply: kind, agent, tab, text
         let mut an = std::collections::HashSet::new();

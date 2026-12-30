@@ -11,7 +11,7 @@ fn state_put(st: &Path, k: &[u8], n: &[u8], v: Option<&[u8]>) -> bool {
     if v.is_none() && !st.is_file() {
         return true;
     }
-    let d = std::fs::read(st).unwrap_or_default();
+    let d = crate::nf::read(st).unwrap_or_default();
     let mut o = B::new();
     for l in lines(&d) {
         let f: Vec<&[u8]> = l.split(|&c| c == b'\t').collect();
@@ -25,7 +25,7 @@ fn state_put(st: &Path, k: &[u8], n: &[u8], v: Option<&[u8]>) -> bool {
         o.extend_from_slice(&cat(&[k, b"\t", n, b"\t", v, b"\n"]));
     }
     let t = st.with_extension(format!("tsv.{}", std::process::id()));
-    std::fs::write(&t, &o).is_ok() && crate::os::private(&t) && std::fs::rename(&t, st).is_ok()
+    crate::nf::write(&t, &o).is_ok() && crate::os::private(&t) && crate::nf::rename(&t, st).is_ok()
 }
 
 const USE: &str = "用法：kit hold rule|skill|mcp|plugin <名字> [--off]";
@@ -70,8 +70,8 @@ pub fn main(args: &[B]) -> i32 {
         }
         cat(&["kit：".as_bytes(), k, b" ", n, " 不再固定，kit sync 會換成來源最新的\n".as_bytes()])
     } else {
-        let _ = std::fs::create_dir_all(&kit.conf);
-        if !st.exists() && std::fs::write(&st, b"").is_err() {
+        let _ = crate::nf::create_dir_all(&kit.conf);
+        if !st.exists() && crate::nf::write(&st, b"").is_err() {
             return no_write();
         }
         let now = Sh::new(kit.conf.clone()).now().to_string();

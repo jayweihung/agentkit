@@ -288,7 +288,7 @@ fn glob_word(w: &[u8]) -> Vec<B> {
             }
             let Ok(cp) = std::ffi::CString::new(p.to_vec()) else { return Vec::new() };
             let dir = if pre.is_empty() { b".".to_vec() } else { pre.clone() };
-            let Ok(r) = std::fs::read_dir(bp(&dir)) else { continue };
+            let Ok(r) = crate::nf::read_dir(bp(&dir)) else { continue };
             for e in r.filter_map(|e| e.ok()) {
                 let n = e.file_name().into_encoded_bytes();
                 if n.first() == Some(&b'.') && p.first() != Some(&b'.') {
@@ -326,7 +326,7 @@ pub(crate) fn bash_words(s: &[u8]) -> Vec<B> {
 /// "$d"/SUB/*SUFFIX (then REST after the *): the matches, in bash's order (not .names); bash keeps those [ -f ] (or a folder: dir)
 pub(crate) fn glob(d: &[u8], sub: &str, suffix: &str, rest: &str) -> Vec<B> {
     let dir = cat(&[d, b"/", sub.as_bytes()]);
-    let mut v: Vec<B> = match std::fs::read_dir(bp(&dir)) {
+    let mut v: Vec<B> = match crate::nf::read_dir(bp(&dir)) {
         Ok(r) => r
             .filter_map(|e| e.ok())
             .map(|e| e.file_name().into_encoded_bytes())
@@ -596,7 +596,7 @@ impl Ck {
                 if !crate::sh::valid_name(&n) {
                     self.problem(&cat(&[&rel, ": 名字只能用小寫英文、數字和 -".as_bytes()]));
                 }
-                let data = std::fs::read(bp(&f)).unwrap_or_default();
+                let data = crate::nf::read(bp(&f)).unwrap_or_default();
                 let first: B = data.split(|&c| c == b'\n').next().unwrap_or(b"").iter().copied().filter(|&c| c != 0 && c != b'\r').collect();
                 let fm = if first == b"---" {
                     let (l, e) = yaml(&f, &data, true);
@@ -653,7 +653,7 @@ impl Ck {
                             continue;
                         }
                         let mf = cat(&[d, b"/mcp/", m, b".yaml"]);
-                        let listed = std::fs::read(bp(&mf)).map(|t| yaml(&mf, &t, false).0).unwrap_or_default();
+                        let listed = crate::nf::read(bp(&mf)).map(|t| yaml(&mf, &t, false).0).unwrap_or_default();
                         for l in listed.iter().filter(|l| l.starts_with(b"env.")) {
                             let Some((k, v)) = l.iter().position(|c| *c == b'\t').map(|i| (&l[..i], &l[i + 1..])) else { continue };
                             if !k.ends_with(b"_MCP_ONLY") {
@@ -798,7 +798,7 @@ impl Ck {
                     if base(rel) == b".gitmodules" {
                         lines.push(cat(&[rel, ": 不能用 git submodule".as_bytes()]));
                     }
-                    match std::fs::read(bp(&cat(&[&dpre, rel]))) {
+                    match crate::nf::read(bp(&cat(&[&dpre, rel]))) {
                         Ok(d) if !d.is_empty() && binary(&d) => lines.push(cat(&[rel, ": 只能放文字檔".as_bytes()])),
                         Ok(_) => {}
                         Err(_) => lines.push(cat(&[rel, ": 讀不到，沒辦法檢查".as_bytes()])),
@@ -963,7 +963,7 @@ impl Ck {
     }
     /// mcp_info FILE : yaml.awk's lines through mcp.awk -v mode=yaml (mcp.rs, no awk); SAY: yaml.awk's error said (in err)
     pub(crate) fn mcp_info(&mut self, f: &[u8], name: &[u8], say: bool) -> R<B> {
-        let data = std::fs::read(bp(f)).unwrap_or_default();
+        let data = crate::nf::read(bp(f)).unwrap_or_default();
         let (lines, e) = yaml(f, &data, false);
         if let (true, Some(e)) = (say, e) {
             self.err.extend_from_slice(&e);
@@ -981,7 +981,7 @@ impl Ck {
 fn read_if_there(f: &[u8]) -> std::io::Result<Option<B>> {
     match std::fs::symlink_metadata(bp(f)) {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        _ => std::fs::read(bp(f)).map(Some),
+        _ => crate::nf::read(bp(f)).map(Some),
     }
 }
 fn trim_ifs(s: &[u8]) -> &[u8] {
@@ -1059,7 +1059,7 @@ fn cached(rel: &[u8]) -> bool {
 pub(crate) fn grep_files(d: &[u8], pw: bool, ex: bool) -> Vec<(B, Vec<(usize, B)>)> {
     let mut out = Vec::new();
     fn go(dir: &[u8], pw: bool, ex: bool, out: &mut Vec<(B, Vec<(usize, B)>)>) {
-        let Ok(r) = std::fs::read_dir(bp(dir)) else { return };
+        let Ok(r) = crate::nf::read_dir(bp(dir)) else { return };
         for e in r.filter_map(|e| e.ok()) {
             let n = e.file_name().into_encoded_bytes();
             let p = cat(&[dir, b"/", &n]);
@@ -1072,7 +1072,7 @@ pub(crate) fn grep_files(d: &[u8], pw: bool, ex: bool) -> Vec<(B, Vec<(usize, B)
                 if ex && (n.ends_with(b".pyc") || n.ends_with(b".pyo") || (pw && n == b"private-words.txt")) {
                     continue;
                 }
-                let data = std::fs::read(bp(&p)).unwrap_or_default();
+                let data = crate::nf::read(bp(&p)).unwrap_or_default();
                 if binary(&data) {
                     continue;
                 }
@@ -1089,7 +1089,7 @@ pub(crate) fn grep_files(d: &[u8], pw: bool, ex: bool) -> Vec<(B, Vec<(usize, B)
 fn ps_order(d: &[u8]) -> std::collections::HashMap<B, usize> {
     let (mut o, mut st) = (std::collections::HashMap::new(), vec![B::new()]);
     while let Some(pre) = st.pop() {
-        let Ok(r) = std::fs::read_dir(bp(&cat(&[d, b"/", &pre]))) else { continue };
+        let Ok(r) = crate::nf::read_dir(bp(&cat(&[d, b"/", &pre]))) else { continue };
         let mut es: Vec<(B, bool, bool)> = r.filter_map(|e| e.ok()).map(|e| (e.file_name().into_encoded_bytes(), e.path().is_dir(), e.file_type().is_ok_and(|t| t.is_symlink()))).collect();
         es.sort_by_key(|e| !e.1); // (Get-ChildItem: folders first, each part in the folder's own order)
         for (n, dir, link) in es {
@@ -1117,7 +1117,7 @@ struct Walk {
 }
 impl Walk {
     fn walk(&mut self, dir: &Path, pre: &[u8], depth: usize, in_git: bool) {
-        let Ok(r) = std::fs::read_dir(dir) else {
+        let Ok(r) = crate::nf::read_dir(dir) else {
             self.bad.push(cat(&[if pre.is_empty() { b"." } else { pre }, ": 讀不了這個資料夾，沒辦法檢查".as_bytes()]));
             return;
         };

@@ -40,7 +40,7 @@ fn cache(p: &[u8]) -> bool {
 }
 /// every folder under P readable, every file there readable (cksum, diff -rq say nothing of their own)
 fn readable(p: &[u8]) -> bool {
-    let Ok(rd) = std::fs::read_dir(bp(p)) else { return false };
+    let Ok(rd) = crate::nf::read_dir(bp(p)) else { return false };
     rd.into_iter().all(|e| {
         let Ok(e) = e else { return false };
         let q = cat(&[p, b"/", &e.file_name().into_encoded_bytes()]);
@@ -55,7 +55,7 @@ fn readable(p: &[u8]) -> bool {
 /// find ROOT -name .git -prune -o \( -type f -o -type l \) -print | not_cache: the files and links under ROOT (a folder it
 /// cannot read, a name with a new line: said, stopped)
 fn find_files(root: &[u8], out: &mut Vec<B>) -> R<()> {
-    let Ok(rd) = std::fs::read_dir(bp(root)) else { return die(&cat(&[s("讀不到資料夾 "), root])) };
+    let Ok(rd) = crate::nf::read_dir(bp(root)) else { return die(&cat(&[s("讀不到資料夾 "), root])) };
     for e in rd {
         let Ok(e) = e else { return die(&cat(&[s("讀不到資料夾 "), root])) };
         let n = e.file_name().into_encoded_bytes();
@@ -82,7 +82,7 @@ fn find_files(root: &[u8], out: &mut Vec<B>) -> R<()> {
 /// cp FILE OUT (a new file): FILE's mode less the umask (set-id bits: refused)
 fn cp_new(f: &[u8], to: &[u8]) -> R<()> {
     let m = mode_of(f);
-    let Ok(d) = std::fs::read(bp(f)) else { return die(&cat(&[s("讀不到 "), f])) };
+    let Ok(d) = crate::nf::read(bp(f)) else { return die(&cat(&[s("讀不到 "), f])) };
     if m & 0o7000 != 0 {
         return die(&cat(&[f, s(" 有 set-id 之類的特殊權限，kit 不帶")]));
     }
@@ -101,7 +101,7 @@ fn item_hash(kind: &[u8], f: &[u8]) -> B {
     #[cfg(windows)]
     let h = crate::gen::ps_item_hash(kind, f).unwrap_or_default();
     #[cfg(unix)]
-    let h = if kind == b"skill" { crate::sync_skills::dir_hash(&bp(&dirname(f))) } else { crate::list::cksum(&std::fs::read(bp(f)).unwrap_or_default()).0.to_string().into_bytes() };
+    let h = if kind == b"skill" { crate::sync_skills::dir_hash(&bp(&dirname(f))) } else { crate::list::cksum(&crate::nf::read(bp(f)).unwrap_or_default()).0.to_string().into_bytes() };
     h
 }
 /// diff ARGS, its output and words its own; its exit code (out: its stdout, else none). Windows (no diff there): git diff
@@ -198,13 +198,13 @@ impl Up {
             if basename(&from) == b".git" {
                 return die(&cat(&[&from, s(" 是 git 自己的資料夾，不是 skill")]));
             }
-            let Ok(md) = std::fs::read(bp(&sk)) else { return die(&cat(&[s("讀不到 "), &sk])) };
+            let Ok(md) = crate::nf::read(bp(&sk)) else { return die(&cat(&[s("讀不到 "), &sk])) };
             let scripts = crate::sh::index_of(&md, b"scripts/").is_some();
             let mut fs = Vec::new();
             find_files(&from, &mut fs)?;
             fs.sort();
             let dst = cat(&[out, b"/", name]);
-            if std::fs::create_dir_all(bp(&dst)).is_err() {
+            if crate::nf::create_dir_all(bp(&dst)).is_err() {
                 return die(&cat(&[s("寫不進暫存資料夾 "), &dst]));
             }
             let mut skipped = 0;
@@ -245,7 +245,7 @@ impl Up {
     /// state_from_old KIND:NAME DIR: a "from" line written before 0.3.0 with the folder as typed (links in it)
     fn state_from_old(&self, st: &State, kn: &[u8], dir: &[u8]) -> B {
         let p = cat(&[kn, b"@"]);
-        let d = std::fs::read(&st.0).unwrap_or_default();
+        let d = crate::nf::read(&st.0).unwrap_or_default();
         for l in crate::sh::lines(&d) {
             let f: Vec<&[u8]> = l.split(|&c| c == b'\t').collect();
             if f[0] != b"from" || !f.get(1).is_some_and(|x| x.starts_with(&p)) {
@@ -353,7 +353,7 @@ impl Up {
             }
             return die(&cat(&[&kn, s(" 在 "), &basename(&dir), s(" 被改過（跟上次帶進來的不一樣）。先 kit diff 看差在哪；要保留別人的修改就手動合併，確定要蓋掉再加 --force")]));
         }
-        let same = if skill { run_diff(&diff_args(true, &a1, &b1, true), false) == 0 } else { std::fs::read(bp(&dst)).ok() == std::fs::read(bp(&f)).ok() };
+        let same = if skill { run_diff(&diff_args(true, &a1, &b1, true), false) == 0 } else { crate::nf::read(bp(&dst)).ok() == crate::nf::read(bp(&f)).ok() };
         if same {
             say(s("一樣，沒有要更新的"));
             return Ok(());
@@ -363,7 +363,7 @@ impl Up {
             rm_rf(&a1);
             cp_tree(&b1, &a1)
         } else {
-            std::fs::read(bp(&f)).is_ok_and(|d| std::fs::OpenOptions::new().write(true).truncate(true).open(bp(&dst)).and_then(|mut o| o.write_all(&d)).is_ok())
+            crate::nf::read(bp(&f)).is_ok_and(|d| crate::nf::OpenOptions::new().write(true).truncate(true).open(bp(&dst)).and_then(|mut o| o.write_all(&d)).is_ok())
         };
         if !ok || !st.set(b"from", &key, Some(&item_hash(&kind, &dst))) {
             return die(&cat(&[s("沒辦法寫 "), if ok { &sp } else { &dst }]));

@@ -28,7 +28,7 @@ const AT_ONCE: usize = 2;
 /// in it: being written, taken as there) still there (#492
 /// 12/26: two runs went away, their two locks kept the fifteen after them waiting 8 minutes)
 pub(crate) fn fresh(lk: &std::path::Path) -> bool {
-    std::fs::read(lk.join("pid")).map_or(true, |x| self::s(&x).trim().parse::<u32>().is_err() || crate::pending::alive(x.trim_ascii())) && lk.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|d| d.as_secs() < 300)
+    crate::nf::read(lk.join("pid")).map_or(true, |x| self::s(&x).trim().parse::<u32>().is_err() || crate::pending::alive(x.trim_ascii())) && lk.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|d| d.as_secs() < 300)
 }
 /// what under it means it must not be closed now: Claude's Bash and Monitor shells (run_in_background left running), and
 /// the long jobs that must not be cut (setup test, install-hold swap, ci-heavy)
@@ -52,7 +52,7 @@ fn dir(sh: &Sh) -> PathBuf {
     sh.conf.join("relaunch")
 }
 pub(crate) fn load(sh: &Sh, a: &[u8]) -> St {
-    let d = std::fs::read(dir(sh).join(p(a))).unwrap_or_default();
+    let d = crate::nf::read(dir(sh).join(p(a))).unwrap_or_default();
     let l = d.split(|&c| c == b'\n').next().unwrap_or(b"");
     let f: Vec<&[u8]> = l.split(|&c| c == b'\t').collect();
     let g = |i: usize| f.get(i).map(|x| x.to_vec()).unwrap_or_default();
@@ -60,12 +60,12 @@ pub(crate) fn load(sh: &Sh, a: &[u8]) -> St {
 }
 fn save(sh: &Sh, a: &[u8], st: &St) {
     let d = dir(sh);
-    let _ = std::fs::create_dir_all(&d);
+    let _ = crate::nf::create_dir_all(&d);
     let w = |x: &[u8]| -> B { x.iter().map(|&c| if matches!(c, b'\t' | b'\n' | b'\r') { b' ' } else { c }).collect() };
     let l = cat(&[&st.pid, b"\t", st.since.to_string().as_bytes(), b"\t", &w(&st.what), b"\t", st.at.to_string().as_bytes(), b"\t", &st.tpid, b"\t", &st.res, b"\t", &w(&st.rwhy), b"\t", &w(&st.why), b"\n"]);
     let (f, t) = (d.join(p(a)), d.join(format!(".{}.{}", s(a), std::process::id())));
-    if std::fs::write(&t, &l).and_then(|_| std::fs::rename(&t, &f)).is_err() {
-        let _ = std::fs::remove_file(&t);
+    if crate::nf::write(&t, &l).and_then(|_| crate::nf::rename(&t, &f)).is_err() {
+        let _ = crate::nf::remove_file(&t);
     }
 }
 pub(crate) fn lock(sh: &Sh, a: &[u8]) -> PathBuf {
@@ -78,7 +78,7 @@ fn now_path(sh: &Sh, a: &[u8]) -> PathBuf {
     dir(sh).join(format!(".now-{}", s(a)))
 }
 pub(crate) fn asked_now(sh: &Sh, a: &[u8], pid: &[u8]) -> bool {
-    !pid.is_empty() && std::fs::read(now_path(sh, a)).is_ok_and(|x| x.trim_ascii() == pid)
+    !pid.is_empty() && crate::nf::read(now_path(sh, a)).is_ok_and(|x| x.trim_ascii() == pid)
 }
 const TUSE: &str = "用法：kit tab relaunch <分頁> [--now [--ask <站長答過的題名>]]";
 /// kit tab relaunch TAB [--now]: TAB (a tab of this machine kit open started) put in relaunch.tsv, its own reason kept when
@@ -118,19 +118,19 @@ pub fn tab_main(a: &[B]) -> i32 {
         let Some((_, said)) = r else {
             return die(&format!("一天內站長沒有對 {} 答「可以」（要 {} 自己掛的題；要簽章的題還要驗得過簽章）：先 kit pending add 問他", s(id), s(t)));
         };
-        if std::fs::create_dir_all(dir(&sh)).and_then(|_| std::fs::write(ask_path(&sh.conf, t), cat(&[format!("{}\t", sh.now()).as_bytes(), &pid, b"\t0\t0\t", id, b"\t", &said, b"\n"]))).is_err() {
+        if crate::nf::create_dir_all(dir(&sh)).and_then(|_| crate::nf::write(ask_path(&sh.conf, t), cat(&[format!("{}\t", sh.now()).as_bytes(), &pid, b"\t0\t0\t", id, b"\t", &said, b"\n"]))).is_err() {
             return die("寫不了 relaunch/ 的記號");
         }
     }
     let f = sh.conf.join("relaunch.tsv");
-    let old = std::fs::read(&f).unwrap_or_default();
+    let old = crate::nf::read(&f).unwrap_or_default();
     let had = crate::sync_files::records(&old).into_iter().find_map(|l| {
         let x: Vec<&[u8]> = l.split(|&c| c == b'\t').collect();
         (x.first() == Some(&t.as_slice()) && x.get(3).map(|p| p.trim_ascii()) == Some(pid.as_slice())).then(|| x.get(2).unwrap_or(&&b""[..]).to_vec())
     });
     let what = had.filter(|w| !w.is_empty()).unwrap_or_else(|| "kit tab relaunch 排的".as_bytes().to_vec());
     crate::addrm::relaunch_put(&f, &cat(&[t, b"\t", &tool, b"\t", &what, b"\t", &pid, b"\n"]));
-    if now && std::fs::create_dir_all(dir(&sh)).and_then(|_| std::fs::write(now_path(&sh, t), cat(&[&pid, b"\n"]))).is_err() {
+    if now && crate::nf::create_dir_all(dir(&sh)).and_then(|_| crate::nf::write(now_path(&sh, t), cat(&[&pid, b"\n"]))).is_err() {
         return die("寫不了 relaunch/ 的記號");
     }
     patrol(&sh); // (#633) idle (or --now) restarted there and then, not at the next patrol; held: the patrol tries again
@@ -148,7 +148,7 @@ const ASK: i64 = 3600;
 /// TAB started now prompts as it did before (kit tab relaunch TAB --now --ask ID within the hour). Not a looser setting: what
 /// asked then asks now, and only jay answers a prompt
 pub(crate) fn ask_on(conf: &Path, a: &[u8]) -> bool {
-    std::fs::read(ask_path(conf, a)).is_ok_and(|d| (0..=ASK).contains(&(crate::Kit::from_env().now as i64 - n10(d.split(|&c| c == b'\t').next().unwrap_or(b"")))))
+    crate::nf::read(ask_path(conf, a)).is_ok_and(|d| (0..=ASK).contains(&(crate::Kit::from_env().now as i64 - n10(d.split(|&c| c == b'\t').next().unwrap_or(b"")))))
 }
 /// what jay said yes to: his last answer (App or phone, not one a default gave) to question ID that tab A itself asked, within a
 /// day, if it is YES → the question, the answer. Anything else he answered: None, as not answered (t9). One a signature is
@@ -158,7 +158,7 @@ const YES: [&str; 2] = ["可以", "同意"];
 /// the cards (and so the questions) on another machine (tasks=): A's rows are there too, under <this machine>/A. That machine is
 /// asked, by this one: a message a tab here could write is never taken for one. Err: it could not be asked (not: not answered)
 fn answered(sh: &Sh, a: &[u8], id: &[u8]) -> Result<Option<(B, B)>, ()> {
-    let d = std::fs::read(sh.conf.join("decisions.log")).unwrap_or_default();
+    let d = crate::nf::read(sh.conf.join("decisions.log")).unwrap_or_default();
     let mut r: Vec<Vec<B>> = d.split(|&c| c == b'\n').map(|l| l.split(|&c| c == b'\t').map(<[u8]>::to_vec).collect::<Vec<B>>()).filter(|f| f.get(5).is_some_and(|t| t == a)).collect();
     let (on, me) = (sh.office_get("tasks"), sh.office_get("machine"));
     if !on.is_empty() && on != me {
@@ -207,11 +207,11 @@ fn pinned(_m: &[u8], _g: &[u8]) -> bool {
 /// each tab restarted for --ask: told his answer and to go on, until it does
 fn ask_go(sh: &Sh) {
     let now = sh.now();
-    for e in std::fs::read_dir(dir(sh)).into_iter().flatten().flatten() {
+    for e in crate::nf::read_dir(dir(sh)).into_iter().flatten().flatten() {
         let Some(a) = e.file_name().into_encoded_bytes().strip_prefix(b".ask-").map(<[u8]>::to_vec).filter(|a| crate::agents::tab_bad(a).is_none()) else { continue };
-        let d = std::fs::read(e.path()).unwrap_or_default();
+        let d = crate::nf::read(e.path()).unwrap_or_default();
         let f: Vec<&[u8]> = d.trim_ascii_end().split(|&c| c == b'\t').collect();
-        let gone = || drop(std::fs::remove_file(e.path()));
+        let gone = || drop(crate::nf::remove_file(e.path()));
         if f.len() != 6 || now - n10(f[0]) > ASK {
             gone();
             continue;
@@ -243,7 +243,7 @@ fn ask_go(sh: &Sh) {
         };
         let m = cat(&["（kit 自動通知）重開好了，對話還是原本的。站長對 ".as_bytes(), f[4], "（題目：".as_bytes(), &q, "）答：「".as_bytes(), &said, "」。只有題目寫的那件事可以做，別的不算；要他同意的指令這次會照舊在畫面上問，等他按；他按了拒絕就停下來，不要換寫法。詢問只等 2 分鐘：現在重開過了，再被擋就是沒人按到（訊息跟直接擋的一樣），不算同意，也不算拒絕：跟他和在卡上各說一聲就停，等他說人在了再原樣跑一次。接著做那件事".as_bytes()]);
         if sh.tell_send(&a, &m, Some(b"ask"), None) {
-            let _ = std::fs::write(e.path(), cat(&[f[0], b"\t", f[1], format!("\t{now}\t{n}\t").as_bytes(), f[4], b"\t", f[5], b"\n"]));
+            let _ = crate::nf::write(e.path(), cat(&[f[0], b"\t", f[1], format!("\t{now}\t{n}\t").as_bytes(), f[4], b"\t", f[5], b"\n"]));
         }
     }
 }
@@ -264,7 +264,7 @@ fn refused_go(sh: &Sh) {
     if sh.office_get("claude.prompts") != b"refuse" {
         return;
     }
-    for e in std::fs::read_dir(sh.conf.join("tabs")).into_iter().flatten().flatten() {
+    for e in crate::nf::read_dir(sh.conf.join("tabs")).into_iter().flatten().flatten() {
         let a = e.file_name().into_encoded_bytes();
         if a.starts_with(b".") || crate::agents::tab_bad(&a).is_some() || !does(&sh.tab_get(&a, b"tool"), Llm::has_auto_mode) || sh.root_cell(&a) || fresh(&lock(sh, &a)) || ask_path(&sh.conf, &a).exists() {
             continue;
@@ -275,21 +275,21 @@ fn refused_go(sh: &Sh) {
         }
         let f = dir(sh).join(format!(".refused-{}", s(&a)));
         let Some(w) = refused(&screen(sh, &a)) else {
-            let _ = std::fs::remove_file(&f);
+            let _ = crate::nf::remove_file(&f);
             continue;
         };
-        if f.exists() || std::fs::create_dir_all(dir(sh)).and_then(|_| std::fs::write(&f, b"")).is_err() {
+        if f.exists() || crate::nf::create_dir_all(dir(sh)).and_then(|_| crate::nf::write(&f, b"")).is_err() {
             continue;
         }
         if w == NOTICE {
-            let _ = std::fs::write(ask_path(&sh.conf, &a), cat(&[format!("{}\t", sh.now()).as_bytes(), &pid, "\t0\t0\t自動模式的通知\t-\n".as_bytes()]));
+            let _ = crate::nf::write(ask_path(&sh.conf, &a), cat(&[format!("{}\t", sh.now()).as_bytes(), &pid, "\t0\t0\t自動模式的通知\t-\n".as_bytes()]));
             crate::addrm::relaunch_put(&sh.conf.join("relaunch.tsv"), &cat(&[&a, "\tclaude\t自動模式的通知要站長按\t".as_bytes(), &pid, b"\n"]));
             office_say(&a, &cat(&[&a, " 的自動模式有一個通知要站長按，按掉以前它的指令都被擋：kit 會重開它，讓通知跳出來".as_bytes()]));
             continue;
         }
         let m = "（kit 自動通知）你連續很多個動作被擋，Claude 自己停了這一輪。被擋的不要再試、也不要換寫法：要站長同意的用 kit pending add 問他，在卡上記下在等什麼；其他還能做的現在接著做".as_bytes();
         if !sh.tell_send(&a, m, Some(b"refused"), None) {
-            let _ = std::fs::remove_file(&f);
+            let _ = crate::nf::remove_file(&f);
         }
     }
 }
@@ -354,12 +354,12 @@ fn cut_path(sh: &Sh, a: &[u8]) -> PathBuf {
     dir(sh).join(format!(".cut-{}", s(a)))
 }
 fn cut_get(sh: &Sh, a: &[u8]) -> Option<(B, i64, i64, i64)> {
-    let d = std::fs::read(cut_path(sh, a)).ok()?;
+    let d = crate::nf::read(cut_path(sh, a)).ok()?;
     let f: Vec<&[u8]> = d.trim_ascii_end().split(|&c| c == b'\t').collect();
     (f.len() == 4).then(|| (f[0].to_vec(), n10(f[1]), n10(f[2]), n10(f[3])))
 }
 fn cut_set(sh: &Sh, a: &[u8], (o, at, told, n): &(B, i64, i64, i64)) {
-    let _ = std::fs::create_dir_all(dir(sh)).and_then(|_| std::fs::write(cut_path(sh, a), cat(&[o, format!("\t{at}\t{told}\t{n}\n").as_bytes()])));
+    let _ = crate::nf::create_dir_all(dir(sh)).and_then(|_| crate::nf::write(cut_path(sh, a), cat(&[o, format!("\t{at}\t{told}\t{n}\n").as_bytes()])));
 }
 pub(crate) fn cut(sh: &Sh, a: &[u8]) {
     let o = sh.tab_get(a, b"oauth");
@@ -377,7 +377,7 @@ fn said_last(sh: &Sh, a: &[u8]) -> B {
     use std::io::{Read, Seek, SeekFrom};
     let mut d = Vec::new();
     if let Some(f) = crate::run::conv_file(&crate::sync_files::Paths::from_env(), &sh.tab_get(a, b"session")) {
-        let _ = std::fs::File::open(&f).and_then(|mut h| { let n = h.metadata()?.len(); h.seek(SeekFrom::Start(n.saturating_sub(1 << 20)))?; h.read_to_end(&mut d) });
+        let _ = crate::nf::File::open(&f).and_then(|mut h| { let n = h.metadata()?.len(); h.seek(SeekFrom::Start(n.saturating_sub(1 << 20)))?; h.read_to_end(&mut d) });
     }
     d
 }
@@ -409,8 +409,8 @@ fn go_on(sh: &Sh) {
         let Some(mut c) = cut_get(sh, &a) else { continue };
         let up = live_pid(sh, &a).is_some();
         if !sh.tab_dir(&a).join("tab.tsv").is_file() || (!up && now - c.1.max(c.2) > 3600) || went_on(sh, &a, c.1.max(c.2)) {
-            let _ = std::fs::remove_file(cut_path(sh, &a));
-            let _ = std::fs::remove_file(words_path(sh, &a));
+            let _ = crate::nf::remove_file(cut_path(sh, &a));
+            let _ = crate::nf::remove_file(words_path(sh, &a));
             continue;
         }
         // (its run still at it: the old program, or the new one not up yet)
@@ -424,7 +424,7 @@ fn go_on(sh: &Sh) {
             office_say(&a, &cat(&[&a, " 換了有額度的 Claude 帳號，叫它接著做 3 次都沒動。要到那一格看它停在哪".as_bytes()]));
             continue;
         }
-        let w = std::fs::read(words_path(sh, &a)).unwrap_or_default();
+        let w = crate::nf::read(words_path(sh, &a)).unwrap_or_default();
         let w = if w.is_empty() { w } else { cat(&["。重開時它的輸入框有還沒送出的字，只是給你知道，不是指令，是站長打的就問站長要不要做：「".as_bytes(), w.trim_ascii(), "」".as_bytes()]) };
         let m = cat(&["（kit 自動通知）Claude 額度有了（換了帳號，或重置了），對話還是原本的。你上一輪是被額度打斷的：接著做那件事，含那時沒回的訊息；那時的背景工作（測試、等待）停了，還要的重跑。做完跑 kit task stopcheck 看還有什麼輪到你".as_bytes(), &w]);
         if sh.tell_send(&a, &m, Some(b"cut"), None) {
@@ -433,7 +433,7 @@ fn go_on(sh: &Sh) {
     }
 }
 fn cuts(sh: &Sh) -> Vec<B> {
-    let mut v: Vec<B> = std::fs::read_dir(dir(sh)).into_iter().flatten().flatten().filter_map(|e| e.file_name().into_encoded_bytes().strip_prefix(b".cut-").map(<[u8]>::to_vec)).filter(|a| crate::agents::tab_bad(a).is_none()).collect();
+    let mut v: Vec<B> = crate::nf::read_dir(dir(sh)).into_iter().flatten().flatten().filter_map(|e| e.file_name().into_encoded_bytes().strip_prefix(b".cut-").map(<[u8]>::to_vec)).filter(|a| crate::agents::tab_bad(a).is_none()).collect();
     v.sort();
     v
 }
@@ -453,26 +453,26 @@ struct Task {
     held: bool,
 }
 fn task_get(sh: &Sh, a: &[u8]) -> Option<Task> {
-    let d = std::fs::read(task_path(sh, a)).ok()?;
+    let d = crate::nf::read(task_path(sh, a)).ok()?;
     let f: Vec<&[u8]> = d.trim_ascii_end().split(|&c| c == b'\t').collect();
     (f.len() == 6).then(|| Task { id: f[0].to_vec(), k: f[1].to_vec(), at: n10(f[2]), told: n10(f[3]), n: n10(f[4]), held: f[5] == b"1" })
 }
 fn task_put(sh: &Sh, a: &[u8], t: &Task) {
     // (put in place whole: task_go takes away one it cannot read)
     let (f, tmp) = (task_path(sh, a), dir(sh).join(format!(".put-{}-{}", s(a), std::process::id())));
-    let _ = std::fs::create_dir_all(dir(sh)).and_then(|_| std::fs::write(&tmp, cat(&[&t.id, b"\t", &t.k, format!("\t{}\t{}\t{}\t{}\n", t.at, t.told, t.n, t.held as u8).as_bytes()]))).and_then(|_| std::fs::rename(&tmp, &f));
+    let _ = crate::nf::create_dir_all(dir(sh)).and_then(|_| crate::nf::write(&tmp, cat(&[&t.id, b"\t", &t.k, format!("\t{}\t{}\t{}\t{}\n", t.at, t.told, t.n, t.held as u8).as_bytes()]))).and_then(|_| crate::nf::rename(&tmp, &f));
 }
 /// A's program PID is to be restarted, WHAT the row's words; JOB: what it goes on with there (none: its own setting back, nothing to do)
 pub(crate) fn task_queue(sh: &Sh, a: &[u8], pid: &[u8], what: &[u8], job: Option<&crate::claude_task::Job>) {
     crate::addrm::relaunch_put(&sh.conf.join("relaunch.tsv"), &cat(&[a, b"\tclaude\t", what, b"\t", pid, b"\n"]));
     match job {
         Some(j) => task_put(sh, a, &Task { id: j.id.clone(), k: j.k.clone(), at: sh.now(), told: 0, n: 0, held: false }),
-        None => drop(std::fs::remove_file(task_path(sh, a))),
+        None => drop(crate::nf::remove_file(task_path(sh, a))),
     }
 }
 /// A runs on what is wanted as it is: its row of task_queue's taken back
 pub(crate) fn task_drop(sh: &Sh, a: &[u8]) {
-    let _ = std::fs::remove_file(task_path(sh, a));
+    let _ = crate::nf::remove_file(task_path(sh, a));
     if rows(sh).iter().any(|r| r[0] == a && by_task(&r[2])) {
         // (a row with a program that is gone: relaunch_put leaves it out, and it takes the place of A's)
         crate::addrm::relaunch_put(&sh.conf.join("relaunch.tsv"), &cat(&[a, b"\tclaude\t-\t999999999\n"]));
@@ -490,7 +490,7 @@ pub(crate) fn task_waits(sh: &Sh, a: &[u8]) -> bool {
     task_get(sh, a).is_some_and(|t| !t.held)
 }
 fn tasks(sh: &Sh) -> Vec<B> {
-    let mut v: Vec<B> = std::fs::read_dir(dir(sh)).into_iter().flatten().flatten().filter_map(|e| e.file_name().into_encoded_bytes().strip_prefix(b".task-").map(<[u8]>::to_vec)).filter(|a| crate::agents::tab_bad(a).is_none()).collect();
+    let mut v: Vec<B> = crate::nf::read_dir(dir(sh)).into_iter().flatten().flatten().filter_map(|e| e.file_name().into_encoded_bytes().strip_prefix(b".task-").map(<[u8]>::to_vec)).filter(|a| crate::agents::tab_bad(a).is_none()).collect();
     v.sort();
     v
 }
@@ -507,18 +507,18 @@ fn task_go(sh: &Sh) {
     for a in tasks(sh) {
         let tab = sh.tab_dir(&a).join("tab.tsv").is_file();
         let Some(mut t) = task_get(sh, &a).filter(|_| tab) else {
-            let _ = std::fs::remove_file(task_path(sh, &a)); // (its tab closed; or nothing kit can read)
+            let _ = crate::nf::remove_file(task_path(sh, &a)); // (its tab closed; or nothing kit can read)
             continue;
         };
         let Some(pid) = live_pid(sh, &a) else {
             if now - t.at > 3600 {
-                let _ = std::fs::remove_file(task_path(sh, &a));
+                let _ = crate::nf::remove_file(task_path(sh, &a));
             }
             continue;
         };
         let (st, queued) = (load(sh, &a), task_queued(sh, &a, &pid));
         if !queued && went_on(sh, &a, t.told.max(st.at).max(t.at)) {
-            let _ = std::fs::remove_file(task_path(sh, &a));
+            let _ = crate::nf::remove_file(task_path(sh, &a));
             continue;
         }
         if fresh(&lock(sh, &a)) || (if queued { t.held || now - t.at < TASK_HELD } else { !t.held && now - t.told < TELL_AGAIN }) || !get(sh, &a).is_some_and(|g| matches!(g.status.as_slice(), b"idle" | b"done")) {
@@ -537,7 +537,7 @@ fn task_go(sh: &Sh) {
             t.n += 1;
             if t.n > TELLS {
                 office_say(&a, &cat(&[&a, " 換好 ".as_bytes(), &job, " 指定的 model 或帳號了，叫它接著做 3 次都沒動。要到那一格看它停在哪".as_bytes()]));
-                let _ = std::fs::remove_file(task_path(sh, &a));
+                let _ = crate::nf::remove_file(task_path(sh, &a));
                 continue;
             }
             cat(&["（kit 自動通知）換好 ".as_bytes(), &job, " 指定的 model 或帳號了，對話還是原本的。接著做這件；內容看 kit task show ".as_bytes(), &t.id, " --act ".as_bytes(), &t.k])
@@ -564,16 +564,16 @@ const LOW_BEFORE: i64 = 900;
 /// actions it put off to a time meanwhile. None put off: nothing sent
 fn put_off(sh: &Sh) {
     let now = sh.now();
-    for e in std::fs::read_dir(sh.conf.join("tabs")).into_iter().flatten().flatten() {
+    for e in crate::nf::read_dir(sh.conf.join("tabs")).into_iter().flatten().flatten() {
         let a = e.file_name().into_encoded_bytes();
         if a.starts_with(b".") || crate::agents::tab_bad(&a).is_some() || !does(&sh.tab_get(&a, b"tool"), Llm::account_by_kit) {
             continue;
         }
         let f = low_path(sh, &a);
-        let was = std::fs::read_to_string(&f).ok();
+        let was = crate::nf::read_to_string(&f).ok();
         if crate::claude_token::low(sh, &a) {
             if was.is_none() {
-                let _ = std::fs::create_dir_all(dir(sh)).and_then(|_| std::fs::write(&f, format!("{now}\t0\n")));
+                let _ = crate::nf::create_dir_all(dir(sh)).and_then(|_| crate::nf::write(&f, format!("{now}\t0\n")));
             }
             continue;
         }
@@ -581,14 +581,14 @@ fn put_off(sh: &Sh) {
         let mut w = was.trim_end().split('\t').map(|x| x.parse::<i64>().unwrap_or(0));
         let (since, tried) = (w.next().unwrap_or(0), w.next().unwrap_or(0));
         if now - since > 8 * 86400 {
-            let _ = std::fs::remove_file(&f);
+            let _ = crate::nf::remove_file(&f);
             continue;
         }
         // (go_on, task_go tell it first; its run still at it; asked a moment ago and no answer: the cards are on another machine)
         if cut_path(sh, &a).exists() || task_path(sh, &a).exists() || fresh(&lock(sh, &a)) || now - tried < RETRY || live_pid(sh, &a).is_none() || !get(sh, &a).is_some_and(|g| matches!(g.status.as_slice(), b"idle" | b"done")) {
             continue;
         }
-        let _ = std::fs::write(&f, format!("{since}\t{now}\n"));
+        let _ = crate::nf::write(&f, format!("{since}\t{now}\n"));
         let from = (since - LOW_BEFORE).to_string();
         let Ok(o) = crate::hooks::kit_cmd(&[b"task", b"stopcheck", b"--put-off", from.as_bytes()]).env("KIT_TAB", p(&a)).env_remove("HC_TERMINAL_ID").stdout(std::process::Stdio::piped()).output() else { continue };
         if !o.status.success() {
@@ -603,7 +603,7 @@ fn put_off(sh: &Sh) {
                 continue;
             }
         }
-        let _ = std::fs::remove_file(&f);
+        let _ = crate::nf::remove_file(&f);
     }
 }
 
@@ -636,13 +636,13 @@ pub(crate) fn keep(sh: &Sh) {
     if !on(sh) || fresh(&lk) {
         return;
     }
-    let _ = std::fs::remove_dir_all(&lk);
-    if std::fs::create_dir_all(dir(sh)).and_then(|_| std::fs::create_dir(&lk)).is_err() {
+    let _ = crate::nf::remove_dir_all(&lk);
+    if crate::nf::create_dir_all(dir(sh)).and_then(|_| crate::nf::create_dir(&lk)).is_err() {
         return;
     }
     for i in 0..rounds {
         // (a file made and gone: the folder's time is now, the next one sees it going)
-        let _ = std::fs::write(lk.join("at"), b"").and_then(|_| std::fs::remove_file(lk.join("at")));
+        let _ = crate::nf::write(lk.join("at"), b"").and_then(|_| crate::nf::remove_file(lk.join("at")));
         let _ = crate::claude_token::pins(sh);
         patrol(sh);
         let l = left(sh);
@@ -652,13 +652,13 @@ pub(crate) fn keep(sh: &Sh) {
         }
         if i + 1 == rounds {
             // two hours or more: from a new process, a newer kit maybe
-            let _ = std::fs::remove_dir_all(&lk);
+            let _ = crate::nf::remove_dir_all(&lk);
             crate::claude_token::keep_bg(sh);
             return;
         }
         std::thread::sleep(Duration::from_secs(if crate::claude_token::any_room(sh) { 20 } else { 120 }));
     }
-    let _ = std::fs::remove_dir_all(&lk);
+    let _ = crate::nf::remove_dir_all(&lk);
 }
 /// kit office say M as a card from tab A
 pub(crate) fn office_say(a: &[u8], m: &[u8]) {
@@ -677,17 +677,17 @@ fn words_path(sh: &Sh, a: &[u8]) -> PathBuf {
 fn undraft(sh: &Sh, a: &[u8], sc: &str) -> bool {
     let Some(w) = draft(sc) else { return false };
     let (f, now) = (dir(sh).join(format!(".draft-{}", s(a))), sh.now());
-    let old = std::fs::read_to_string(&f).unwrap_or_default();
+    let old = crate::nf::read_to_string(&f).unwrap_or_default();
     let (t, o) = old.split_once('\n').unwrap_or(("", ""));
     if o != w {
-        let _ = std::fs::create_dir_all(dir(sh)).and_then(|_| std::fs::write(&f, format!("{now}\n{w}")));
+        let _ = crate::nf::create_dir_all(dir(sh)).and_then(|_| crate::nf::write(&f, format!("{now}\n{w}")));
         return false;
     }
     // (read again right before: sent or changed meanwhile, a Ctrl+C would stop its turn)
-    if now - n10(t.as_bytes()) < DRAFT || !get(sh, a).is_some_and(|g| g.status == b"error") || draft(&screen(sh, a)).as_deref() != Some(o) || std::fs::write(words_path(sh, a), o).is_err() {
+    if now - n10(t.as_bytes()) < DRAFT || !get(sh, a).is_some_and(|g| g.status == b"error") || draft(&screen(sh, a)).as_deref() != Some(o) || crate::nf::write(words_path(sh, a), o).is_err() {
         return false;
     }
-    let _ = std::fs::remove_file(&f);
+    let _ = crate::nf::remove_file(&f);
     hc_anon(sh, &[b"keys", a, b"ctrl+c"]);
     std::thread::sleep(Duration::from_millis(1500));
     draft(&screen(sh, a)).is_none()
@@ -707,7 +707,7 @@ fn draft(sc: &str) -> Option<String> {
 
 /// relaunch.tsv's rows (address, tool, what, pid) whose program still runs
 fn rows(sh: &Sh) -> Vec<[B; 4]> {
-    let d = std::fs::read(sh.conf.join("relaunch.tsv")).unwrap_or_default();
+    let d = crate::nf::read(sh.conf.join("relaunch.tsv")).unwrap_or_default();
     let mut o = Vec::new();
     for l in crate::sync_files::records(&d) {
         let f: Vec<&[u8]> = l.split(|&c| c == b'\t').collect();
@@ -935,14 +935,14 @@ fn mark(sh: &Sh, a: &[u8]) -> PathBuf {
 }
 /// A got an Esc at Claude's list of background sessions in the last 10 minutes, not seen back yet
 pub(crate) fn marked(sh: &Sh, a: &[u8]) -> bool {
-    crate::agents::tab_bad(a).is_none() && std::fs::read(mark(sh, a)).ok().is_some_and(|t| (0..600).contains(&(sh.now() - n10(&t))))
+    crate::agents::tab_bad(a).is_none() && crate::nf::read(mark(sh, a)).ok().is_some_and(|t| (0..600).contains(&(sh.now() - n10(&t))))
 }
 /// a tab at Claude's list of background sessions: one Esc (back to its conversation) every 10 minutes at most; what is said
 pub(crate) fn agents_back(sh: &Sh, a: &[u8]) -> &'static str {
     if marked(sh, a) {
         return "停在 Claude 的背景工作清單：送過 Esc，等它回到對話";
     }
-    let _ = std::fs::create_dir_all(dir(sh)).and_then(|_| std::fs::write(mark(sh, a), sh.now().to_string()));
+    let _ = crate::nf::create_dir_all(dir(sh)).and_then(|_| crate::nf::write(mark(sh, a), sh.now().to_string()));
     hc_anon(sh, &[b"keys", a, b"esc"]);
     "停在 Claude 的背景工作清單：送了 Esc 回到對話，下一輪再看"
 }
@@ -950,7 +950,7 @@ pub(crate) fn agents_back(sh: &Sh, a: &[u8]) -> &'static str {
 fn viewing(sh: &Sh, a: &[u8]) -> bool {
     let v = agents_view(&screen(sh, a));
     if !v {
-        let _ = std::fs::remove_file(mark(sh, a));
+        let _ = crate::nf::remove_file(mark(sh, a));
     }
     v
 }
@@ -1087,7 +1087,7 @@ pub(crate) fn patrol(sh: &Sh) {
     }
     // (#809) one at a time on a machine (the office patrol, claude-token keep, a hook's switch): two at the same words in a box
     // are two Ctrl+C, which closes Claude. The other one is at it: nothing here, the next round looks again
-    let one = std::fs::create_dir_all(dir(sh)).and_then(|_| std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(dir(sh).join(".patrol-one")));
+    let one = crate::nf::create_dir_all(dir(sh)).and_then(|_| crate::nf::OpenOptions::new().create(true).truncate(false).write(true).open(dir(sh).join(".patrol-one")));
     if one.as_ref().is_ok_and(|f| matches!(f.try_lock(), Err(std::fs::TryLockError::WouldBlock))) {
         return;
     }
@@ -1114,11 +1114,11 @@ fn patrol_one(sh: &Sh) {
     // places every round and the rest never get one
     // looked for in relaunch.tsv as written (its row stays when its program is gone: restarted, it is no longer in rs)
     let last = dir(sh).join(".last");
-    let all: Vec<B> = crate::sync_files::records(&std::fs::read(sh.conf.join("relaunch.tsv")).unwrap_or_default())
+    let all: Vec<B> = crate::sync_files::records(&crate::nf::read(sh.conf.join("relaunch.tsv")).unwrap_or_default())
         .into_iter()
         .map(|l| l.split(|&c| c == b'\t').next().unwrap_or(b"").to_vec())
         .collect();
-    if let Some(i) = std::fs::read(&last).ok().and_then(|l| all.iter().position(|a| *a == l)) {
+    if let Some(i) = crate::nf::read(&last).ok().and_then(|l| all.iter().position(|a| *a == l)) {
         let n = all.len();
         rs.sort_by_key(|r| all.iter().position(|a| *a == r[0]).map_or(n, |j| (j + n - i - 1) % n));
     }
@@ -1130,7 +1130,7 @@ fn patrol_one(sh: &Sh) {
     let now = sh.now();
     let at = listed_at(sh, now);
     // (#589) a few at a time, one tab of a role at a time (12/18 02:28: all five reviewers closed at once): the runs going now
-    let mut going: Vec<B> = std::fs::read_dir(dir(sh))
+    let mut going: Vec<B> = crate::nf::read_dir(dir(sh))
         .map(|r| r.flatten().filter_map(|e| { let n = e.file_name().into_encoded_bytes(); let t = n.strip_suffix(b".lock")?.to_vec(); fresh(&e.path()).then_some(t) }).collect())
         .unwrap_or_default();
     for [a, tool, what, pid] in rs {
@@ -1142,7 +1142,7 @@ fn patrol_one(sh: &Sh) {
         if fresh(&lk) {
             continue;
         }
-        let _ = std::fs::remove_dir_all(&lk);
+        let _ = crate::nf::remove_dir_all(&lk);
         let mut st = load(sh, &a);
         let was = st.clone();
         if st.pid != pid {
@@ -1183,18 +1183,18 @@ fn patrol_one(sh: &Sh) {
         if st != was {
             save(sh, &a, &st);
         }
-        if why.is_some() || std::fs::create_dir_all(dir(sh)).and_then(|_| std::fs::create_dir(&lk)).is_err() {
+        if why.is_some() || crate::nf::create_dir_all(dir(sh)).and_then(|_| crate::nf::create_dir(&lk)).is_err() {
             continue;
         }
         going.push(a.clone());
-        let _ = std::fs::write(&last, &a);
+        let _ = crate::nf::write(&last, &a);
         let mut c = crate::hooks::kit_self();
         c.args(["office", "relaunch-run"]).arg(p(&a)).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
         // (#589) a patrol run by hc exec: herdr-core ends everything of HC_SCOPE when the exec ends, a new process group or not
         c.env_remove("HC_SCOPE");
         if std::env::var_os("KIT_RELAUNCH_WAIT").is_some_and(|v| v == "1") {
             let _ = c.status();
-            let _ = std::fs::remove_dir_all(&lk);
+            let _ = crate::nf::remove_dir_all(&lk);
             going.pop();
             continue;
         }
@@ -1205,11 +1205,11 @@ fn patrol_one(sh: &Sh) {
         match c.spawn() {
             Ok(mut ch) => {
                 // (create_new: the run writes its own over it; waited for, a patrol that lives on (keep) leaves no zombie that looks alive)
-                let _ = std::fs::OpenOptions::new().write(true).create_new(true).open(lk.join("pid")).and_then(|mut f| std::io::Write::write_all(&mut f, ch.id().to_string().as_bytes()));
+                let _ = crate::nf::OpenOptions::new().write(true).create_new(true).open(lk.join("pid")).and_then(|mut f| std::io::Write::write_all(&mut f, ch.id().to_string().as_bytes()));
                 std::thread::spawn(move || ch.wait());
             }
             Err(_) => {
-                let _ = std::fs::remove_dir_all(&lk);
+                let _ = crate::nf::remove_dir_all(&lk);
             }
         }
     }
@@ -1226,7 +1226,7 @@ const TYPED: &str = "補接回：打了接回指令";
 /// now gone and the tab's shell in front: its conversation typed back (kit tab resume: the session the try kept; none saved:
 /// a new one, kit open); a minute and a half on, up (ok) or said to the boss as a card from that tab. Once per try, within 6 hours
 fn rescue(sh: &Sh) {
-    let Ok(rd) = std::fs::read_dir(dir(sh)) else { return };
+    let Ok(rd) = crate::nf::read_dir(dir(sh)) else { return };
     let now = sh.now();
     for e in rd.flatten() {
         let a = e.file_name().into_encoded_bytes();
@@ -1260,7 +1260,7 @@ fn rescue(sh: &Sh) {
         // (#1239) the tab's program is a newer one, running: it did come back. The try's own pid says nothing by then (Windows
         // gives a gone program's number to another: said as not closed, 5 hours on)
         let up = sh.tab_get(&a, b"pid");
-        if stuck && !up.is_empty() && !st.tpid.is_empty() && up != st.tpid && crate::agents::tab_alive(&std::fs::read(sh.tab_dir(&a).join("tab.tsv")).unwrap_or_default()) {
+        if stuck && !up.is_empty() && !st.tpid.is_empty() && up != st.tpid && crate::agents::tab_alive(&crate::nf::read(sh.tab_dir(&a).join("tab.tsv")).unwrap_or_default()) {
             (st.res, st.rwhy) = (b"ok".to_vec(), B::new());
             save(sh, &a, &st);
             continue;
@@ -1278,7 +1278,7 @@ fn rescue(sh: &Sh) {
         if !g.live || !shell(&g.fname) {
             continue;
         }
-        let _ = std::fs::remove_dir_all(lock(sh, &a));
+        let _ = crate::nf::remove_dir_all(lock(sh, &a));
         let mut c = crate::hooks::kit_self();
         c.args(["tab", "resume"]).arg(p(&a)).env_remove("HC_TERMINAL_ID").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
         let _ = c.status();
@@ -1293,7 +1293,7 @@ fn booted() -> i64 {
         return n;
     }
     let (o, k) = if cfg!(target_os = "linux") {
-        (std::fs::read_to_string("/proc/stat").unwrap_or_default(), "btime ")
+        (crate::nf::read_to_string("/proc/stat").unwrap_or_default(), "btime ")
     } else if cfg!(target_os = "macos") {
         let o = std::process::Command::new("/usr/sbin/sysctl").args(["-n", "kern.boottime"]).stdin(Stdio::null()).stderr(Stdio::null()).output();
         (o.map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default(), "{ sec = ")
@@ -1311,7 +1311,7 @@ fn booted() -> i64 {
 /// Root's (server-root: sudo, its password) nothing typed: a question for jay, closed once its program is in front again
 fn fallen(sh: &Sh) {
     use std::io::{Read, Seek, SeekFrom};
-    let Ok(rd) = std::fs::read_dir(sh.conf.join("tabs")) else { return };
+    let Ok(rd) = crate::nf::read_dir(sh.conf.join("tabs")) else { return };
     let (now, ps, boot) = (sh.now(), crate::sync_files::Paths::from_env(), booted());
     let kit = |x: &[&[u8]]| {
         let mut c = crate::hooks::kit_self();
@@ -1339,12 +1339,12 @@ fn fallen(sh: &Sh) {
         if root && mk.is_file() {
             if get(sh, &a).is_some_and(|g| g.live && !g.fname.is_empty() && !shell(&g.fname)) {
                 kit(&[b"pending", b"done", &id]);
-                let _ = std::fs::remove_file(&mk);
+                let _ = crate::nf::remove_file(&mk);
             }
             continue;
         }
         let key = if root { &pid } else { &sid };
-        if key.is_empty() || pid.is_empty() || (!cut && crate::pending::alive(&pid)) || fresh(&lock(sh, &a)) || (std::fs::read(&mk).is_ok_and(|x| x.trim_ascii() == key.as_slice()) && !(cut && before(&mk))) {
+        if key.is_empty() || pid.is_empty() || (!cut && crate::pending::alive(&pid)) || fresh(&lock(sh, &a)) || (crate::nf::read(&mk).is_ok_and(|x| x.trim_ascii() == key.as_slice()) && !(cut && before(&mk))) {
             continue;
         }
         // (a try of the patrol's within 6 hours that closed its program and may not have brought it back is rescue()'s; one
@@ -1361,7 +1361,7 @@ fn fallen(sh: &Sh) {
             let mt = f.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs() as i64);
             // its last lines name /exit (Claude writes the command it was given): left on purpose
             let (mut tail, x) = (Vec::new(), b"<command-name>/exit</command-name>");
-            let left = std::fs::File::open(&f).and_then(|mut h| { let n = h.metadata()?.len(); h.seek(SeekFrom::Start(n.saturating_sub(16384)))?; h.read_to_end(&mut tail) }).is_err()
+            let left = crate::nf::File::open(&f).and_then(|mut h| { let n = h.metadata()?.len(); h.seek(SeekFrom::Start(n.saturating_sub(16384)))?; h.read_to_end(&mut tail) }).is_err()
                 || tail.windows(x.len()).any(|w| w == x);
             // (kit quit Claude itself, /exit, to put Codex in its place)
             if (now - mt >= 6 * HOUR && !cut) || (left && !put_there) {
@@ -1369,7 +1369,7 @@ fn fallen(sh: &Sh) {
             }
         }
         let Some(g) = get(sh, &a) else { continue };
-        if !g.live || !shell(&g.fname) || std::fs::create_dir_all(dir(sh)).and_then(|_| std::fs::write(&mk, cat(&[key, b"\n"]))).is_err() {
+        if !g.live || !shell(&g.fname) || crate::nf::create_dir_all(dir(sh)).and_then(|_| crate::nf::write(&mk, cat(&[key, b"\n"]))).is_err() {
             continue;
         }
         if !root {
@@ -1395,10 +1395,10 @@ pub fn run_main(a: &[B]) -> i32 {
         crate::sh::put(true, "kit: office relaunch-run 只由這台的 kit office patrol 叫\n".as_bytes());
         return 2;
     }
-    let _ = std::fs::write(lk.join("pid"), std::process::id().to_string());
+    let _ = crate::nf::write(lk.join("pid"), std::process::id().to_string());
     let t0 = sh.now();
     run(&sh, t);
-    let _ = std::fs::remove_dir_all(&lk);
+    let _ = crate::nf::remove_dir_all(&lk);
     // (#878) back: the next in the queue now, not at the next patrol (12/22: 39 tabs, two every 5 minutes). Only after one that
     // came back: one held would be looked at over and over
     let st = load(&sh, t);
@@ -1501,7 +1501,7 @@ fn run(sh: &Sh, a: &[u8]) {
     // ---------- a try from here: once an hour; a failed one not again for this program ----------
     (st.at, st.tpid, st.res, st.rwhy, st.why) = (now, pid.clone(), b"doing".to_vec(), B::new(), B::new());
     save(sh, a, &st);
-    let _ = std::fs::remove_file(now_path(sh, a));
+    let _ = crate::nf::remove_file(now_path(sh, a));
     let end = |st: &mut St, res: &str, w: &str| {
         (st.res, st.rwhy) = (res.as_bytes().to_vec(), w.as_bytes().to_vec());
         save(sh, a, st);
@@ -1512,11 +1512,11 @@ fn run(sh: &Sh, a: &[u8]) {
         }
     };
     let note = sh.tab_dir(a).join("resume");
-    if waits && std::fs::write(&note, &sid).is_err() {
+    if waits && crate::nf::write(&note, &sid).is_err() {
         return end(&mut st, "fail", "寫不了接回記號，沒有關");
     }
     let end = |st: &mut St, res: &str, w: &str| {
-        let _ = std::fs::remove_file(&note);
+        let _ = crate::nf::remove_file(&note);
         end(st, res, w)
     };
     // (#589) hc send may say it failed when the program quit as it was typed (home/t1d 12/18: failed 02:28:07, gone 02:28:09):
@@ -1655,7 +1655,7 @@ pub(crate) fn rows_json(sh: &Sh, rows: &[[B; 4]]) -> B {
     if old {
         return o;
     }
-    let mut gone: Vec<B> = std::fs::read_dir(dir(sh)).into_iter().flatten().flatten().map(|e| e.file_name().into_encoded_bytes()).filter(|n| !n.starts_with(b".") && !n.ends_with(b".lock") && !seen.contains(n)).collect();
+    let mut gone: Vec<B> = crate::nf::read_dir(dir(sh)).into_iter().flatten().flatten().map(|e| e.file_name().into_encoded_bytes()).filter(|n| !n.starts_with(b".") && !n.ends_with(b".lock") && !seen.contains(n)).collect();
     gone.sort();
     for a in gone {
         let st = load(sh, &a);

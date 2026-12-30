@@ -81,7 +81,7 @@ fn wake(sh: &Sh, t: &[u8], no: &dyn Fn(i32, String) -> i32) -> i32 {
         Err(why) => return no(1, format!("{} 的角色檔 wake: {why}，沒叫", s(t))),
     };
     // one at a time: two /clear, the second would end the turn the first one started
-    let lk = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(sh.tab_dir(t).join(".wake"));
+    let lk = crate::nf::OpenOptions::new().create(true).truncate(false).write(true).open(sh.tab_dir(t).join(".wake"));
     let Ok(lk) = lk else { return no(1, format!("寫不了 {} 的分頁資料夾", s(t))) };
     if lk.try_lock().is_err() {
         return no(NOT_NOW, format!("正在叫醒 {}", s(t)));

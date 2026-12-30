@@ -126,7 +126,7 @@ fn plain(m: &fs::Metadata) -> bool {
 
 // Refuse links at open time, including a dangling lock pointing outside ctx.
 fn cache_file(path: &Path, lock: bool) -> io::Result<fs::File> {
-    let mut opts = fs::OpenOptions::new();
+    let mut opts = crate::nf::OpenOptions::new();
     opts.read(!lock).write(lock).create(lock);
     #[cfg(unix)]
     {
@@ -161,7 +161,7 @@ fn location(conf: &Path, name: &str, create: bool) -> Option<(PathBuf, String)> 
     }
     let dir = conf.join("ctx");
     if create {
-        match fs::create_dir(&dir) {
+        match crate::nf::create_dir(&dir) {
             Ok(()) => {}
             Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
             Err(_) => return None,
@@ -357,7 +357,7 @@ fn generation() -> Option<B> {
         use std::os::windows::fs::OpenOptionsExt;
         // FILE_READ_ATTRIBUTES only. Use this same handle for the file type,
         // length, id and times, even when the path is replaced mid-query.
-        fs::OpenOptions::new().access_mode(0x80).open(&path)
+        crate::nf::OpenOptions::new().access_mode(0x80).open(&path)
     };
     let file = match opened {
         Ok(f) => f,
@@ -499,7 +499,7 @@ pub(crate) fn room(conf: &Path) -> Result<(), String> {
 }
 pub(crate) fn status_json(sh: &Sh, worker: bool) -> B {
     let cells = || {
-        std::fs::read_dir(sh.conf.join("tabs"))
+        crate::nf::read_dir(sh.conf.join("tabs"))
             .into_iter()
             .flatten()
             .flatten()
@@ -563,22 +563,22 @@ mod tests {
     #[test]
     fn cache_write_failure_does_not_authorize_switching() {
         let dir = std::env::temp_dir().join(format!("kit-usage-conflict-{}", std::process::id()));
-        fs::create_dir(&dir).unwrap();
+        crate::nf::create_dir(&dir).unwrap();
         assert_eq!(cached(&dir, "quota", 0, || vec![1]), Some(vec![1]));
-        let file = fs::read_dir(dir.join("ctx"))
+        let file = crate::nf::read_dir(dir.join("ctx"))
             .unwrap()
             .flatten()
             .map(|e| e.path())
             .find(|p| p.extension().is_none())
             .unwrap();
         let result = cached(&dir, "quota", 0, || {
-            fs::remove_file(&file).unwrap();
-            fs::create_dir(&file).unwrap();
+            crate::nf::remove_file(&file).unwrap();
+            crate::nf::create_dir(&file).unwrap();
             vec![1]
         });
         assert_eq!(result, None);
         assert!(file.is_dir());
-        fs::remove_dir_all(dir).unwrap();
+        crate::nf::remove_dir_all(dir).unwrap();
     }
 
     #[cfg(unix)]
@@ -588,34 +588,34 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("kit-usage-links-{}", std::process::id()));
         let ctx = dir.join("ctx");
         let outside = dir.join("outside");
-        fs::create_dir(&dir).unwrap();
-        fs::create_dir(&outside).unwrap();
+        crate::nf::create_dir(&dir).unwrap();
+        crate::nf::create_dir(&outside).unwrap();
         let read = |ttl| cached(&dir, "quota", ttl, || vec![1]);
         symlink(&outside, &ctx).unwrap();
         assert_eq!(read(60), None);
-        assert_eq!(fs::read_dir(&outside).unwrap().count(), 0);
-        fs::remove_file(&ctx).unwrap();
+        assert_eq!(crate::nf::read_dir(&outside).unwrap().count(), 0);
+        crate::nf::remove_file(&ctx).unwrap();
         assert_eq!(read(60), Some(vec![1]));
-        let file = fs::read_dir(&ctx)
+        let file = crate::nf::read_dir(&ctx)
             .unwrap()
             .flatten()
             .map(|e| e.path())
             .find(|p| p.extension().is_none())
             .unwrap();
         let target = outside.join("record");
-        fs::write(&target, [7]).unwrap();
-        fs::remove_file(&file).unwrap();
+        crate::nf::write(&target, [7]).unwrap();
+        crate::nf::remove_file(&file).unwrap();
         symlink(&target, &file).unwrap();
         assert_eq!(read(60), None);
         assert_eq!(read(0), None);
-        assert_eq!(fs::read(&target).unwrap(), [7]);
-        fs::remove_file(&file).unwrap();
+        assert_eq!(crate::nf::read(&target).unwrap(), [7]);
+        crate::nf::remove_file(&file).unwrap();
         let lock = file.with_extension("lock");
-        fs::remove_file(&lock).unwrap();
+        crate::nf::remove_file(&lock).unwrap();
         symlink(outside.join("missing"), &lock).unwrap();
         assert_eq!(read(0), None);
         assert!(!outside.join("missing").exists());
-        fs::remove_dir_all(dir).unwrap();
+        crate::nf::remove_dir_all(dir).unwrap();
     }
 
     const INFO: &str = r#"{"id":2,"result":{"account":{"type":"chatgpt"},"workspaceRouting":{"chatgptAccountId":"workspace"},"userId":"user"}}"#;
@@ -635,7 +635,7 @@ mod tests {
     #[test]
     fn previous_login_cannot_supply_display_windows() {
         let dir = std::env::temp_dir().join(format!("kit-usage-account-{}", std::process::id()));
-        fs::create_dir(&dir).unwrap();
+        crate::nf::create_dir(&dir).unwrap();
         // A different user previously exhausted this same Codex home.
         cached(&dir, "quota", 0, || b"100 300 2000000000000\n".to_vec()).unwrap();
         let (account, user) = identity(&Doc::parse(INFO.as_bytes()).unwrap()).unwrap();
@@ -651,13 +651,13 @@ mod tests {
         assert!(latest(&dir, &account, &user, true, || None)
             .unwrap()
             .is_none());
-        fs::remove_dir_all(dir).unwrap();
+        crate::nf::remove_dir_all(dir).unwrap();
     }
 
     #[test]
     fn quota_needs_a_full_unexpired_account_window() {
         let dir = std::env::temp_dir().join(format!("kit-usage-rate-{}", std::process::id()));
-        fs::create_dir(&dir).unwrap();
+        crate::nf::create_dir(&dir).unwrap();
         let (account, user) = identity(&Doc::parse(INFO.as_bytes()).unwrap()).unwrap();
         let load = |s: &str| {
             latest(&dir, &account, &user, true, || {
@@ -673,15 +673,15 @@ mod tests {
         assert!(load(&RATE.replace("resetsAt", "missing")).is_none());
         assert!(load(&RATE.replace("workspace", "wrong")).is_none());
         assert!(load("{}").is_none());
-        fs::remove_dir_all(dir).unwrap();
+        crate::nf::remove_dir_all(dir).unwrap();
     }
 
     fn fake_codex(dir: &Path) -> PathBuf {
         let exe = dir.join(if cfg!(windows) { "codex.cmd" } else { "codex" });
         // Older servers can omit workspace routing without the capability.
-        fs::write(dir.join("basic"), "{\"id\":1,\"result\":{}}\n{\"id\":2,\"result\":{\"account\":{\"type\":\"chatgpt\"},\"userId\":\"user\"}}\n").unwrap();
+        crate::nf::write(dir.join("basic"), "{\"id\":1,\"result\":{}}\n{\"id\":2,\"result\":{\"account\":{\"type\":\"chatgpt\"},\"userId\":\"user\"}}\n").unwrap();
         #[cfg(windows)]
-        fs::write(
+        crate::nf::write(
             &exe,
             concat!(
                 "@echo off\r\nif not \"%*\"==\"app-server\" exit /b 1\r\n",
@@ -693,7 +693,7 @@ mod tests {
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
-            fs::write(
+            crate::nf::write(
                 &exe,
                 r#"#!/bin/sh
 [ "$*" = app-server ] || exit 1
@@ -707,7 +707,7 @@ while read -r msg; do :; done
 "#,
             )
             .unwrap();
-            fs::set_permissions(&exe, fs::Permissions::from_mode(0o700)).unwrap();
+            crate::nf::set_permissions(&exe, fs::Permissions::from_mode(0o700)).unwrap();
         }
         exe
     }
@@ -724,7 +724,7 @@ while read -r msg; do :; done
             r#"{"account":{"type":"chatgpt"},"userId":"user","workspaceRouting":null}"#,
             r#"{"account":{"type":"chatgpt"},"workspaceRouting":{"chatgptAccountId":"workspace"}}"#,
         ] {
-            fs::write(
+            crate::nf::write(
                 dir.join("reply"),
                 format!("{{\"id\":1,\"result\":{{}}}}\n{{\"id\":2,\"result\":{info}}}\n{rate}\n"),
             )
@@ -732,7 +732,7 @@ while read -r msg; do :; done
             let login = probe(&exe, &dir).expect("still logged in");
             assert_eq!(login, b"true");
         }
-        fs::remove_dir_all(dir).unwrap();
+        crate::nf::remove_dir_all(dir).unwrap();
     }
 
     #[test]
@@ -756,7 +756,7 @@ while read -r msg; do :; done
                 .env("CODEX_HOME", &dir)
                 .output()
                 .unwrap();
-            fs::remove_dir_all(dir).unwrap();
+            crate::nf::remove_dir_all(dir).unwrap();
             assert!(
                 output.status.success(),
                 "{}",
@@ -766,9 +766,9 @@ while read -r msg; do :; done
         };
         let dir = Path::new(&root);
         let sh = Sh::new(dir.to_owned());
-        fs::write(dir.join("machine.yaml"), "").unwrap();
-        fs::create_dir_all(dir.join("tabs/t4")).unwrap();
-        fs::write(
+        crate::nf::write(dir.join("machine.yaml"), "").unwrap();
+        crate::nf::create_dir_all(dir.join("tabs/t4")).unwrap();
+        crate::nf::write(
             dir.join("tabs/t4/tab.tsv"),
             format!("tool\tcodex\npid\t{}\n", std::process::id()),
         )
@@ -791,7 +791,7 @@ while read -r msg; do :; done
             (r#"{"id":2,"result":{}}"#, "", "null", false),
             (INFO, r#"{"id":3,"error":{"code":1}}"#, "true", false),
         ] {
-            fs::write(
+            crate::nf::write(
                 dir.join("reply"),
                 format!("{{\"id\":1,\"result\":{{}}}}\n{info}\n{rate}\n"),
             )
@@ -807,7 +807,7 @@ while read -r msg; do :; done
                 // At the phone's next 30s poll, return the last good account
                 // and let a second machine.exec do the refresh in its own Job.
                 let find = |prefix: &str| {
-                    fs::read_dir(dir.join("ctx"))
+                    crate::nf::read_dir(dir.join("ctx"))
                         .unwrap()
                         .flatten()
                         .find(|e| {
@@ -820,7 +820,7 @@ while read -r msg; do :; done
                 let files = [find("codex-login-"), find("codex-usage-")];
                 let age = |secs| {
                     for path in &files {
-                        fs::OpenOptions::new()
+                        crate::nf::OpenOptions::new()
                             .write(true)
                             .open(path)
                             .unwrap()
@@ -832,7 +832,7 @@ while read -r msg; do :; done
                 let old = status_json(&sh, false);
                 assert!(crate::sh::s(&old).contains(r#""pct":99"#));
                 assert!(crate::sh::s(&old).contains(r#""refresh":true"#));
-                let reply = fs::read_to_string(dir.join("reply")).unwrap();
+                let reply = crate::nf::read_to_string(dir.join("reply")).unwrap();
                 let current = || String::from_utf8(status_json(&sh, false)).unwrap();
                 let originals = || {
                     files
@@ -840,7 +840,7 @@ while read -r msg; do :; done
                         .map(|file| file.metadata().unwrap().modified().unwrap())
                 };
                 let stamps = originals();
-                fs::write(dir.join("reply"), "bad JSON\n").unwrap();
+                crate::nf::write(dir.join("reply"), "bad JSON\n").unwrap();
                 assert_eq!(refresh(), 0);
                 assert!(current().contains(r#""pct":99"#));
                 assert_eq!(
@@ -850,37 +850,37 @@ while read -r msg; do :; done
                 );
 
                 let failed_rate = reply.replace(&valid, r#"{"id":3,"error":{"code":1}}"#);
-                fs::write(dir.join("reply"), &failed_rate).unwrap();
+                crate::nf::write(dir.join("reply"), &failed_rate).unwrap();
                 assert_eq!(refresh(), 0);
                 assert!(current().contains(r#""pct":99"#));
                 assert_eq!(originals()[1], stamps[1]);
                 age(66);
                 check("null", false);
-                fs::write(dir.join("reply"), &reply).unwrap();
+                crate::nf::write(dir.join("reply"), &reply).unwrap();
                 assert_eq!(refresh(), 0);
                 check("true", true);
                 age(30);
                 // An explicit account conflict is not a transient transport error,
                 // even with a keychain-only login and an unexpired quota for A.
                 let other = reply.replace(&valid, &valid.replace("workspace", "other"));
-                fs::write(dir.join("reply"), other).unwrap();
+                crate::nf::write(dir.join("reply"), other).unwrap();
                 assert_eq!(refresh(), 0);
                 check("null", false);
                 age(30);
-                fs::write(dir.join("reply"), &failed_rate).unwrap();
+                crate::nf::write(dir.join("reply"), &failed_rate).unwrap();
                 assert_eq!(refresh(), 0);
                 check("true", false);
                 age(30);
-                fs::write(dir.join("reply"), reply.replace("99.9", "28")).unwrap();
+                crate::nf::write(dir.join("reply"), reply.replace("99.9", "28")).unwrap();
                 assert_eq!(refresh(), 0);
                 assert!(current().contains(r#""pct":28"#));
                 age(30);
                 let no_windows = r#"{"id":3,"result":{"accountId":"workspace","ordinaryUsageAllowed":true,"rateLimits":{"limitId":"codex","primary":null,"secondary":null}}}"#;
-                fs::write(dir.join("reply"), reply.replace(&valid, no_windows)).unwrap();
+                crate::nf::write(dir.join("reply"), reply.replace(&valid, no_windows)).unwrap();
                 assert_eq!(refresh(), 0);
                 check("true", false);
                 age(30);
-                fs::write(
+                crate::nf::write(
                     dir.join("reply"),
                     reply.replace(INFO, r#"{"id":2,"result":{"account":null}}"#),
                 )
@@ -888,12 +888,12 @@ while read -r msg; do :; done
                 assert_eq!(refresh(), 0);
                 check("false", false);
                 age(30);
-                fs::write(dir.join("reply"), reply.replace("99.9", "37")).unwrap();
+                crate::nf::write(dir.join("reply"), reply.replace("99.9", "37")).unwrap();
                 assert_eq!(refresh(), 0);
                 assert!(crate::sh::s(&status_json(&sh, false)).contains(r#""pct":37"#));
                 // A login change suppresses even a fresh, unexpired quota.
                 let changed = account_json(&sh, false, || {
-                    fs::File::create_new(dir.join("auth.json")).unwrap();
+                    crate::nf::File::create_new(dir.join("auth.json")).unwrap();
                     2
                 });
                 assert!(
@@ -913,30 +913,30 @@ while read -r msg; do :; done
                         #[cfg(unix)]
                         {
                             let target = dir.join("target");
-                            fs::rename(&path, &target).unwrap();
+                            crate::nf::rename(&path, &target).unwrap();
                             std::os::unix::fs::symlink(&target, &path).unwrap();
                             target
                         }
                     } else {
                         path.clone()
                     };
-                    fs::write(dir.join("reply"), &reply).unwrap();
+                    crate::nf::write(dir.join("reply"), &reply).unwrap();
                     assert_eq!(refresh(), 0);
                     check("true", true);
                     let replacement = dir.join("replacement");
-                    fs::File::create_new(&replacement)
+                    crate::nf::File::create_new(&replacement)
                         .unwrap()
                         .set_modified(target.metadata().unwrap().modified().unwrap())
                         .unwrap();
-                    fs::rename(&replacement, &target).unwrap();
+                    crate::nf::rename(&replacement, &target).unwrap();
                     check("null", false);
-                    fs::write(dir.join("reply"), &failed_rate).unwrap();
+                    crate::nf::write(dir.join("reply"), &failed_rate).unwrap();
                     assert_eq!(refresh(), 0);
                     check("true", false);
                 }
             }
-            for entry in fs::read_dir(dir.join("ctx")).unwrap().flatten() {
-                let file = fs::OpenOptions::new()
+            for entry in crate::nf::read_dir(dir.join("ctx")).unwrap().flatten() {
+                let file = crate::nf::OpenOptions::new()
                     .write(true)
                     .open(entry.path())
                     .unwrap();

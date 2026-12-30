@@ -205,7 +205,7 @@ fn json_get_leaf(leaves: &[(Vec<B>, B)], path: &[u8]) -> B {
 }
 /// setting_window MODEL : the window settings.json's autoCompactWindow sets for it (modelSettings.<model>, else the top one)
 pub(crate) fn setting_window(model: &[u8]) -> B {
-    let Ok(j) = std::fs::read(claude_dir().join("settings.json")) else { return B::new() };
+    let Ok(j) = crate::nf::read(claude_dir().join("settings.json")) else { return B::new() };
     let m = model.strip_suffix(b"[1m]").unwrap_or(model);
     let l = leaves(&j);
     let mut w = json_get_leaf(&l, &cat(&[b"modelSettings.", m, b".autoCompactWindow"]));
@@ -291,19 +291,19 @@ fn herdr_state(st: &str, top: &mut Top) {
         return;
     }
     let dev = crate::sh::p(&cat(&[b"/dev/", &t]));
-    if let Ok(mut f) = std::fs::OpenOptions::new().write(true).open(dev) {
+    if let Ok(mut f) = crate::nf::OpenOptions::new().write(true).open(dev) {
         use std::io::Write;
         let _ = write!(f, "\x1b]7501;state={st}:app=claude-code\x1b\\");
     }
 }
 /// mkdir -p DIR; printf ... > DIR/.NAME.$$ && mv -f it DIR/NAME (errors: nothing)
 fn put_file(dir: &Path, tmp: &str, name: &str, b: &[u8]) {
-    if std::fs::create_dir_all(dir).is_err() {
+    if crate::nf::create_dir_all(dir).is_err() {
         return;
     }
     let t = dir.join(tmp);
-    if std::fs::write(&t, b).is_ok() {
-        let _ = std::fs::rename(&t, dir.join(name));
+    if crate::nf::write(&t, b).is_ok() {
+        let _ = crate::nf::rename(&t, dir.join(name));
     }
 }
 
@@ -392,7 +392,7 @@ pub fn statusline_main() -> i32 {
     if !lim.is_empty() {
         put_file(&ctx, &format!(".claude-usage.{me}"), "claude-usage.json", &cat(&[&lim, b"\n"]));
     }
-    let st = std::fs::read(claude_dir().join("settings.json")).unwrap_or_default();
+    let st = crate::nf::read(claude_dir().join("settings.json")).unwrap_or_default();
     if index_of(&st, b"autoCompactWindow").is_some() {
         let sw = setting_window(&model);
         if !sw.is_empty() && sw != w && !u.is_empty() {
@@ -425,7 +425,7 @@ pub fn subagent_main() -> i32 {
         return 0;
     }
     let f = str_of(b"agent_transcript_path", &inp);
-    let (r, left): (&[u8], Vec<(B, B)>) = if f.is_empty() { (b"done", Vec::new()) } else { std::fs::read(p(&f)).map_or((&b"done"[..], Vec::new()), |d| sub_state(&d)) };
+    let (r, left): (&[u8], Vec<(B, B)>) = if f.is_empty() { (b"done", Vec::new()) } else { crate::nf::read(p(&f)).map_or((&b"done"[..], Vec::new()), |d| sub_state(&d)) };
     // (#152 action 76) handing back with a shell of its own still running in the background (not named in what it hands back):
     // not let go, told to stop it or say why it stays (no event: it is not done)
     if !left.is_empty() {
@@ -615,7 +615,7 @@ fn handoff_nums(inp: &[u8], ctx: &Path) -> Option<(i64, i64, i64)> {
     } else {
         let Some(cp) = claude_pid() else { return None };
         pid = cp.to_string().into_bytes();
-        let Ok(j) = std::fs::read(ctx.join(format!("claude-{cp}.json"))) else { return None };
+        let Ok(j) = crate::nf::read(ctx.join(format!("claude-{cp}.json"))) else { return None };
         let j = chomp(j);
         let uu = num_of(b"used", &j);
         let mut ww = setting_window(&str_of(b"model", &j));
@@ -635,18 +635,18 @@ fn handoff_mark(ctx: &Path, sid: &[u8], pid: &[u8], u: i64, w: i64, pct: i64) ->
     let mark = ctx.join(s(&cat(&[b"handoff-", if sid.is_empty() { pid } else { sid }])));
     let lvl = HANDOFF_AT.iter().filter(|&&a| pct >= a).last().copied().unwrap_or(0);
     if lvl == 0 {
-        let _ = std::fs::remove_file(&mark);
+        let _ = crate::nf::remove_file(&mark);
         return None;
     }
-    if let Ok(t) = std::fs::read(&mark) {
+    if let Ok(t) = crate::nf::read(&mark) {
         let t = s(&chomp(t));
         let t = if t.is_empty() { "0".to_string() } else { t };
         if t.trim().parse::<i64>().is_ok_and(|t| t >= lvl) {
             return None;
         }
     }
-    let _ = std::fs::create_dir_all(ctx);
-    if std::fs::write(&mark, format!("{lvl}\n")).is_err() {
+    let _ = crate::nf::create_dir_all(ctx);
+    if crate::nf::write(&mark, format!("{lvl}\n")).is_err() {
         return None;
     }
     old_marks(ctx, 7);
@@ -775,7 +775,7 @@ fn omp_scan(f: &Path, lim: u64) -> (&'static str, B, B, B, i64, i64) {
     use std::io::{Seek, SeekFrom};
     let (mut a, mut c, mut m) = (B::new(), B::new(), B::new());
     let (mut an, mut cn, mut tb, mut im) = (0usize, 0usize, 0i64, 0i64);
-    let Ok(mut h) = std::fs::File::open(f) else { return ("", a, c, m, 0, 0) };
+    let Ok(mut h) = crate::nf::File::open(f) else { return ("", a, c, m, 0, 0) };
     let size = h.metadata().map(|m| m.len()).unwrap_or(0);
     let cut = lim > 0 && size > lim;
     if cut {
@@ -928,7 +928,7 @@ fn omp_nums(f: &Path) -> (B, B, B) {
 }
 /// find DIR -name 'handoff-*' -mtime +DAYS -exec rm -f {} +
 fn old_marks(d: &Path, days: u64) {
-    let Ok(r) = std::fs::read_dir(d) else { return };
+    let Ok(r) = crate::nf::read_dir(d) else { return };
     let now = std::time::SystemTime::now();
     for e in r.flatten() {
         let Ok(m) = e.metadata() else { continue };
@@ -938,7 +938,7 @@ fn old_marks(d: &Path, days: u64) {
         }
         let age = m.modified().ok().and_then(|t| now.duration_since(t).ok()).map_or(0, |a| a.as_secs() / 86400);
         if e.file_name().as_encoded_bytes().starts_with(b"handoff-") && age > days {
-            let _ = std::fs::remove_file(e.path());
+            let _ = crate::nf::remove_file(e.path());
         }
     }
 }
@@ -946,7 +946,7 @@ fn old_marks(d: &Path, days: u64) {
 fn ctx_scan_last(f: &Path) -> B {
     use std::io::{Seek, SeekFrom};
     let lim: u64 = s(&env("KIT_CTX_TAIL")).parse().unwrap_or(8388608);
-    let Ok(mut h) = std::fs::File::open(f) else { return B::new() };
+    let Ok(mut h) = crate::nf::File::open(f) else { return B::new() };
     let size = h.metadata().map(|m| m.len()).unwrap_or(0);
     if lim > 0 && size > lim {
         let _ = h.seek(SeekFrom::Start(size - lim));
@@ -1265,14 +1265,14 @@ fn alive(p: &[u8]) -> bool {
 /// claude_parked PID : the worker of the background job a front end shows, else PID
 pub(crate) fn claude_parked(pid: &[u8]) -> B {
     let d = claude_dir().join("sessions");
-    let j = std::fs::read(d.join(format!("{}.json", s(pid)))).map(|x| str_of(b"parkedJobId", &chomp(x))).unwrap_or_default();
+    let j = crate::nf::read(d.join(format!("{}.json", s(pid)))).map(|x| str_of(b"parkedJobId", &chomp(x))).unwrap_or_default();
     if j.is_empty() || !j.iter().all(|c| c.is_ascii_alphanumeric() || *c == b'_' || *c == b'-') {
         return pid.to_vec();
     }
-    let mut fs: Vec<PathBuf> = std::fs::read_dir(&d).map(|r| r.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "json")).collect()).unwrap_or_default();
+    let mut fs: Vec<PathBuf> = crate::nf::read_dir(&d).map(|r| r.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "json")).collect()).unwrap_or_default();
     fs.sort();
     for f in fs {
-        let Ok(x) = std::fs::read(&f) else { continue };
+        let Ok(x) = crate::nf::read(&f) else { continue };
         let hit = x.split(|&c| c == b'\n').any(|l| (0..l.len()).any(|i| gkey_at(l, i, b"jobId").is_some_and(|q| l[q..].starts_with(&cat(&[b"\"", &j, b"\""])))));
         if !hit {
             continue;
@@ -1287,7 +1287,7 @@ pub(crate) fn claude_parked(pid: &[u8]) -> B {
 /// ctx_scan FILE (the last BYTES): its lines, and whether it was cut
 pub(crate) fn tail_lines(f: &Path, lim: u64) -> (B, bool) {
     use std::io::{Seek, SeekFrom};
-    let Ok(mut h) = std::fs::File::open(f) else { return (B::new(), false) };
+    let Ok(mut h) = crate::nf::File::open(f) else { return (B::new(), false) };
     let size = h.metadata().map(|m| m.len()).unwrap_or(0);
     let cut = lim > 0 && size > lim;
     if cut {
@@ -1498,7 +1498,7 @@ pub(crate) fn codex_rollout(dir: &[u8], pid: &[u8]) -> Option<PathBuf> {
     if digits(pid) {
         let fd = PathBuf::from(format!("/proc/{}/fd", s(pid)));
         let open: Vec<B> = if fd.is_dir() {
-            let mut v: Vec<PathBuf> = std::fs::read_dir(&fd).map(|r| r.flatten().map(|e| e.path()).collect()).unwrap_or_default();
+            let mut v: Vec<PathBuf> = crate::nf::read_dir(&fd).map(|r| r.flatten().map(|e| e.path()).collect()).unwrap_or_default();
             v.sort();
             v.iter().filter_map(|x| std::fs::read_link(x).ok()).map(|x| pb(&x)).collect()
         } else if in_path("lsof").is_some() {
@@ -1521,7 +1521,7 @@ pub(crate) fn codex_rollout(dir: &[u8], pid: &[u8]) -> Option<PathBuf> {
     let now = std::time::SystemTime::now();
     let mut stack = vec![sd];
     while let Some(d) = stack.pop() {
-        let Ok(r) = std::fs::read_dir(&d) else { continue };
+        let Ok(r) = crate::nf::read_dir(&d) else { continue };
         for e in r.flatten() {
             let Ok(ft) = e.file_type() else { continue };
             let path = e.path();
@@ -1596,7 +1596,7 @@ pub(crate) fn claude_record_in(conf: &Path, pid: &[u8]) -> Option<PathBuf> {
     }
     #[cfg(windows)]
     {
-        let any = std::fs::read_dir(&ctx).is_ok_and(|r| r.flatten().any(|e| e.file_name().to_string_lossy().starts_with("claude-") && e.file_name().to_string_lossy().ends_with(".json")));
+        let any = crate::nf::read_dir(&ctx).is_ok_and(|r| r.flatten().any(|e| e.file_name().to_string_lossy().starts_with("claude-") && e.file_name().to_string_lossy().ends_with(".json")));
         if !any {
             return None;
         }
@@ -1649,7 +1649,7 @@ fn sid_ok(x: &[u8]) -> bool {
 pub(crate) fn claude_session(pid: &[u8], dir: &[u8]) -> Option<(B, B, B)> {
     let (mut sid, mut cwd, mut tp) = (B::new(), B::new(), B::new());
     if let Some(f) = claude_record(pid) {
-        let j = std::fs::read(&f).unwrap_or_default();
+        let j = crate::nf::read(&f).unwrap_or_default();
         sid = str_of(b"session", &j);
         cwd = unjs(&str_of(b"cwd", &j));
         tp = unjs(&str_of(b"transcript", &j));
@@ -1657,7 +1657,7 @@ pub(crate) fn claude_session(pid: &[u8], dir: &[u8]) -> Option<(B, B, B)> {
     let cd = crate::ctx_detail::claude_home();
     let sf = p(&crate::ctx_detail::join(&crate::ctx_detail::join(&cd, b"sessions"), &cat(&[pid, b".json"])));
     if sid.is_empty() && sf.is_file() {
-        let j = std::fs::read(&sf).unwrap_or_default();
+        let j = crate::nf::read(&sf).unwrap_or_default();
         sid = str_of(b"sessionId", &j);
         cwd = unjs(&str_of(b"cwd", &j));
     }
@@ -1666,7 +1666,7 @@ pub(crate) fn claude_session(pid: &[u8], dir: &[u8]) -> Option<(B, B, B)> {
         sid.clear();
         cwd.clear();
         let mut w: Vec<(B, Vec<(B, B)>)> = Vec::new();
-        for (k, v) in crate::sh::leaves(&std::fs::read(&rf).unwrap_or_default()) {
+        for (k, v) in crate::sh::leaves(&crate::nf::read(&rf).unwrap_or_default()) {
             if k.len() != 3 || k[0] != b"workers" || ![&b"pid"[..], b"replPid", b"sessionId", b"cwd"].contains(&k[2].as_slice()) {
                 continue;
             }
@@ -1708,7 +1708,7 @@ pub(crate) fn claude_session(pid: &[u8], dir: &[u8]) -> Option<(B, B, B)> {
 }
 /// the newest *.jsonl right in D whose time OK takes
 pub(crate) fn newest_jsonl(d: &Path, ok: impl Fn(std::time::SystemTime) -> bool) -> Option<PathBuf> {
-    let mut v: Vec<(std::time::SystemTime, PathBuf)> = std::fs::read_dir(d)
+    let mut v: Vec<(std::time::SystemTime, PathBuf)> = crate::nf::read_dir(d)
         .ok()?
         .flatten()
         .filter(|e| e.file_name().as_encoded_bytes().ends_with(b".jsonl") && e.file_type().is_ok_and(|t| t.is_file()))
@@ -1805,7 +1805,7 @@ fn other_context(pid: &[u8], tool: &[u8], user: &[u8]) -> B {
     let kept = other_agent(pid, user).and_then(|q| {
         let f = d.join(format!("context-{}.json", s(&q)));
         let age = Sh::new(Kit::from_env().conf).now() - std::fs::metadata(&f).ok()?.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?.as_secs() as i64;
-        let mut j = std::fs::read(&f).ok().filter(|_| age <= 300)?;
+        let mut j = crate::nf::read(&f).ok().filter(|_| age <= 300)?;
         j.truncate(1048576);
         let j = chomp(j);
         (j.starts_with(b"{") && j.len() > 1 && j.ends_with(b"}")).then(|| cat(&[&j[..j.len() - 1], b", \"user\": ", &json_s(user), b", \"age\": ", age.to_string().as_bytes(), b"}\n"]))
@@ -1857,7 +1857,7 @@ pub fn context_main(args: &[B]) -> i32 {
     let dir = || if dir.is_empty() { proc_cwd(&pid) } else { dir.clone() };
     let ctx = Kit::from_env().conf.join("ctx");
     // the kept numbers (and details) of processes that are gone
-    let mut fs: Vec<PathBuf> = std::fs::read_dir(&ctx).map(|r| r.flatten().map(|e| e.path()).collect()).unwrap_or_default();
+    let mut fs: Vec<PathBuf> = crate::nf::read_dir(&ctx).map(|r| r.flatten().map(|e| e.path()).collect()).unwrap_or_default();
     fs.sort();
     for x in fs {
         let nm = x.file_name().map(|v| v.as_encoded_bytes().to_vec()).unwrap_or_default();
@@ -1866,7 +1866,7 @@ pub fn context_main(args: &[B]) -> i32 {
         if !x.is_file() || !digits(q) || q == pid.as_slice() || alive(q) {
             continue;
         }
-        let _ = std::fs::remove_file(&x);
+        let _ = crate::nf::remove_file(&x);
     }
     let pk = if crate::llm::does(&tool, Llm::parks_jobs) { claude_parked(&pid) } else { pid.clone() };
     if detail {
@@ -1986,7 +1986,7 @@ pub(crate) fn there(f: &Path) -> Result<Option<B>, ()> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(_) => Err(()),
         Ok(m) if m.is_dir() => Err(()),
-        Ok(_) => std::fs::read(f).map(Some).map_err(|_| ()),
+        Ok(_) => crate::nf::read(f).map(Some).map_err(|_| ()),
     }
 }
 /// kit codex-guard : what Codex hands over on stdin; tools.only and tools.deny, then sendcheck (hc send names the card)

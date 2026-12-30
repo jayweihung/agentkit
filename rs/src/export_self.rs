@@ -73,7 +73,7 @@ fn git(a: &[&[u8]]) -> (bool, B) {
 /// kit_repo: the clone kit was installed from (.repo), else the folder above KIT_LIB that has unix/install.sh and rs/Cargo.toml (kit-rs's source)
 fn kit_repo(lib: &[u8]) -> Option<B> {
     let ok = |d: &[u8]| is_file(&cat(&[d, b"/unix/install.sh"])) && is_file(&cat(&[d, b"/rs/Cargo.toml"]));
-    let d = std::fs::read(bp(&cat(&[lib, b"/.repo"]))).map(chomp).unwrap_or_default();
+    let d = crate::nf::read(bp(&cat(&[lib, b"/.repo"]))).map(chomp).unwrap_or_default();
     #[cfg(windows)]
     let d = d.strip_suffix(b"\r").map(<[u8]>::to_vec).unwrap_or(d); // (kit.ps1's Trim(): a .repo written with CR LF)
     if !d.is_empty() && ok(&d) {
@@ -120,15 +120,15 @@ const INSTALL_MD: &str = include_str!("export_install.md");
 #[cfg(unix)]
 fn cp(src: &[u8], dst: &[u8]) -> bool {
     use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
-    let Ok(d) = std::fs::read(bp(src)) else { return false };
+    let Ok(d) = crate::nf::read(bp(src)) else { return false };
     let mode = std::fs::metadata(bp(src)).map(|m| m.permissions().mode() & 0o777).unwrap_or(0o644);
-    std::fs::OpenOptions::new().write(true).create(true).truncate(true).mode(mode).open(bp(dst)).is_ok_and(|mut f| f.write_all(&d).is_ok())
+    crate::nf::OpenOptions::new().write(true).create(true).truncate(true).mode(mode).open(bp(dst)).is_ok_and(|mut f| f.write_all(&d).is_ok())
 }
 
 /// [IO.File]::Copy (Windows: no modes)
 #[cfg(windows)]
 fn cp(src: &[u8], dst: &[u8]) -> bool {
-    std::fs::copy(bp(src), bp(dst)).is_ok()
+    crate::nf::copy(bp(src), bp(dst)).is_ok()
 }
 /// $(cd DIR && pwd); Windows: kit.ps1's Full-Path (the folder from the current one, . and .. taken off); None: not a folder
 fn full_dir(d: &[u8]) -> Option<B> {
@@ -183,7 +183,7 @@ pub fn main(a: &[B]) -> i32 {
     }
     let op = bp(&out);
     if std::fs::symlink_metadata(&op).is_ok() {
-        let empty_dir = std::fs::symlink_metadata(&op).is_ok_and(|m| m.is_dir()) && std::fs::read_dir(&op).is_ok_and(|mut r| r.next().is_none());
+        let empty_dir = std::fs::symlink_metadata(&op).is_ok_and(|m| m.is_dir()) && crate::nf::read_dir(&op).is_ok_and(|mut r| r.next().is_none());
         if !empty_dir {
             return die(&cat(&[&out, " 已經存在而且不是空的；請給一個新的資料夾".as_bytes()]));
         }
@@ -196,12 +196,12 @@ pub fn main(a: &[B]) -> i32 {
         return die(b);
     }
     let made = std::fs::symlink_metadata(&op).is_err();
-    if std::fs::create_dir_all(&op).is_err() {
+    if crate::nf::create_dir_all(&op).is_err() {
         return die(&cat(&["沒辦法建立資料夾 ".as_bytes(), &out]));
     }
     let Some(out) = full_dir(&out).ok_or(&out).map_err(|o| cat(&["進不了資料夾 ".as_bytes(), o])).map_err(|m| die(&m)).ok() else {
         if made {
-            let _ = std::fs::remove_dir(&op); // (just made, empty: a path with a link and .. never takes more)
+            let _ = crate::nf::remove_dir(&op); // (just made, empty: a path with a link and .. never takes more)
         }
         return 1;
     };
@@ -237,19 +237,19 @@ pub fn main(a: &[B]) -> i32 {
             continue;
         }
         let dst = cat(&[&out, b"/", rel]);
-        if !(std::fs::create_dir_all(bp(&dirname(&dst))).is_ok() && cp(&f, &dst)) {
-            let _ = std::fs::remove_dir_all(bp(&out));
+        if !(crate::nf::create_dir_all(bp(&dirname(&dst))).is_ok() && cp(&f, &dst)) {
+            let _ = crate::nf::remove_dir_all(bp(&out));
             return die(&cat(&["沒辦法複製 ".as_bytes(), rel]));
         }
         #[cfg(unix)]
         if mode == b"100755" {
             use std::os::unix::fs::PermissionsExt;
-            let _ = std::fs::set_permissions(bp(&dst), std::fs::Permissions::from_mode(0o755));
+            let _ = crate::nf::set_permissions(bp(&dst), std::fs::Permissions::from_mode(0o755));
         }
     }
-    let _ = std::fs::write(bp(&cat(&[&out, b"/INSTALL.md"])), INSTALL_MD);
+    let _ = crate::nf::write(bp(&cat(&[&out, b"/INSTALL.md"])), INSTALL_MD);
     if !ver.is_empty() {
-        let _ = std::fs::write(bp(&cat(&[&out, b"/VERSION"])), cat(&[&ver, b"\n"]));
+        let _ = crate::nf::write(bp(&cat(&[&out, b"/VERSION"])), cat(&[&ver, b"\n"]));
     }
 
     // nothing that points back to GitHub or names private things; text files only
@@ -259,7 +259,7 @@ pub fn main(a: &[B]) -> i32 {
     // ( cd "$out" && find . -type f | sed 's#^\./##' | LC_ALL=C sort )
     let mut files: Vec<B> = Vec::new();
     fn walk(base: &[u8], rel: &[u8], out: &mut Vec<B>) {
-        let Ok(r) = std::fs::read_dir(bp(&cat(&[base, b"/", rel]))) else { return };
+        let Ok(r) = crate::nf::read_dir(bp(&cat(&[base, b"/", rel]))) else { return };
         for e in r.filter_map(|e| e.ok()) {
             let n = e.file_name().into_encoded_bytes();
             let r2 = if rel.is_empty() { n } else { cat(&[rel, b"/", &n]) };
@@ -279,7 +279,7 @@ pub fn main(a: &[B]) -> i32 {
             problem(&mut probs, cat(&[rel, ": 不能放執行檔或壓縮檔".as_bytes()]));
             continue;
         }
-        let d = std::fs::read(bp(&cat(&[&out, b"/", rel]))).unwrap_or_default();
+        let d = crate::nf::read(bp(&cat(&[&out, b"/", rel]))).unwrap_or_default();
         if !d.is_empty() && binary(&d) {
             problem(&mut probs, cat(&[rel, ": 只能放文字檔".as_bytes()]));
         }
@@ -315,11 +315,11 @@ pub fn main(a: &[B]) -> i32 {
     }
     let n = files.len();
     if !probs.is_empty() {
-        let _ = std::fs::remove_dir_all(bp(&out));
+        let _ = crate::nf::remove_dir_all(bp(&out));
         return die(&cat(&["匯出失敗：".as_bytes(), probs.len().to_string().as_bytes(), " 個問題，已刪掉 ".as_bytes(), &out, "。在 kit 的 repo 改好再匯出一次".as_bytes()]));
     }
     if ver.is_empty() {
-        ver = std::fs::read(bp(&cat(&[&out, b"/VERSION"]))).map(chomp).unwrap_or_default();
+        ver = crate::nf::read(bp(&cat(&[&out, b"/VERSION"]))).map(chomp).unwrap_or_default();
     }
     if ver.is_empty() {
         ver = "（沒有 VERSION）".as_bytes().to_vec();

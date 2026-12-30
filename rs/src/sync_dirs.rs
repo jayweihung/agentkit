@@ -31,7 +31,7 @@ pub(crate) fn odd_file(f: &[u8]) -> bool {
 /// DIR/.agentkit's lines (a CR at the end taken off) that start with one of PRE and have no blank after it (a link: none)
 fn marked(d: &[u8], pre: &[&[u8]]) -> Vec<B> {
     let f = crate::sh::join(d, b".agentkit");
-    let data = if odd_file(&f) { B::new() } else { std::fs::read(bp(&f)).unwrap_or_default() };
+    let data = if odd_file(&f) { B::new() } else { crate::nf::read(bp(&f)).unwrap_or_default() };
     let mut o: Vec<B> = Vec::new();
     for l in crate::sync_files::records(&data) {
         let l = l.strip_suffix(b"\r").unwrap_or(l);
@@ -128,10 +128,10 @@ fn exists(p: &[u8]) -> bool {
     std::fs::symlink_metadata(bp(p)).is_ok()
 }
 fn rm(p: &[u8]) {
-    let _ = std::fs::remove_file(bp(p));
+    let _ = crate::nf::remove_file(bp(p));
 }
 fn doc(f: &[u8]) -> Option<crate::json::Doc> {
-    crate::json::Doc::parse(&std::fs::read(bp(f)).ok()?).ok()
+    crate::json::Doc::parse(&crate::nf::read(bp(f)).ok()?).ok()
 }
 /// json_get FILE PATH [SEP] | tr -d blanks
 fn jget(f: &[u8], p: &[u8], sep: &[u8]) -> B {
@@ -164,7 +164,7 @@ pub(crate) fn drop_made(st: &State, f: &[u8]) {
     if st.get(b"made", f).is_empty() {
         return;
     }
-    if crate::check::is_file(f) && std::fs::read(bp(f)).is_ok_and(|d| d.iter().filter(|c| !b" \t\r\n".contains(c)).copied().collect::<B>() == b"{}") {
+    if crate::check::is_file(f) && crate::nf::read(bp(f)).is_ok_and(|d| d.iter().filter(|c| !b" \t\r\n".contains(c)).copied().collect::<B>() == b"{}") {
         rm(f);
         rm(&cat(&[f, b".kit-backup"]));
         st.del(b"made", f);
@@ -176,7 +176,7 @@ pub(crate) fn drop_made(st: &State, f: &[u8]) {
 /// json_strs FILE A.B : the strings in the array at A.B, as JSON text
 fn json_strs(f: &[u8], p: &[u8]) -> Vec<B> {
     let k: Vec<&[u8]> = p.split(|&c| c == b'.').collect();
-    let Ok(d) = std::fs::read(bp(f)) else { return Vec::new() };
+    let Ok(d) = crate::nf::read(bp(f)) else { return Vec::new() };
     crate::sh::leaves(&d).into_iter().filter(|(ks, v)| ks.len() == k.len() + 1 && ks.iter().zip(&k).all(|(a, b)| a == b) && v.first() == Some(&b'"')).map(|x| x.1).collect()
 }
 /// $names split as bash splits them (none glob: checked before)
@@ -398,14 +398,14 @@ fn plugin_copy(ck: &mut Ck, st: &State, conf: &[u8], n: &[u8]) -> R<bool> {
     if h == st.get(b"plugin", n) && bp(&dst).is_dir() {
         return Ok(true);
     }
-    let _ = std::fs::remove_dir_all(bp(&dst));
-    let ok = std::fs::create_dir_all(bp(&r)).is_ok() && crate::os::cp_r(&bp(&p), &bp(&dst)) && {
+    let _ = crate::nf::remove_dir_all(bp(&dst));
+    let ok = crate::nf::create_dir_all(bp(&r)).is_ok() && crate::os::cp_r(&bp(&p), &bp(&dst)) && {
         crate::os::drop_caches(&bp(&dst));
         true
     };
     if !ok {
         warn(&cat(&["沒辦法複製外掛 ".as_bytes(), n, " 到 ".as_bytes(), &r]));
-        let _ = std::fs::remove_dir_all(bp(&dst));
+        let _ = crate::nf::remove_dir_all(bp(&dst));
         return Ok(false);
     }
     st.set(b"plugin", n, Some(&h));
@@ -428,7 +428,7 @@ fn plugin_install(p: &Paths, t: Llm, n: &[u8], d: &[u8]) -> bool {
         }
         Llm::Omp => {
             let upd = std::process::Command::new("omp").args(["plugin", "marketplace", "update", "kit"]).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status().is_ok_and(|s| s.success());
-            (upd || rt(None, &[b"omp", b"plugin", b"marketplace", b"add", &r])) && std::fs::create_dir_all(bp(&crate::sh::join(d, b".omp"))).is_ok() && rt(Some(d), &[b"omp", b"plugin", b"install", &at, b"--scope", b"project", b"--force"])
+            (upd || rt(None, &[b"omp", b"plugin", b"marketplace", b"add", &r])) && crate::nf::create_dir_all(bp(&crate::sh::join(d, b".omp"))).is_ok() && rt(Some(d), &[b"omp", b"plugin", b"install", &at, b"--scope", b"project", b"--force"])
         }
         Llm::Codex => false, // (the whole account's only: folder_scope)
     }
@@ -509,9 +509,9 @@ fn dir_plugins(ck: &mut Ck, p: &Paths, st: &State, d: &[u8], want: &[B]) -> R<()
             prune_empty(&f, &[b"enabledPlugins"]);
             rm(&cat(&[&f, b".kit-backup"]));
             drop_made(st, &f);
-            let _ = std::fs::remove_dir(bp(&fdir));
+            let _ = crate::nf::remove_dir(bp(&fdir));
         } else if jget(&f, b"plugins", b"").len() <= 2 {
-            let _ = std::fs::remove_dir_all(bp(&fdir));
+            let _ = crate::nf::remove_dir_all(bp(&fdir));
             st.del(b"made", &f);
         }
     }
@@ -664,7 +664,7 @@ fn apply_dir(d: &[u8]) -> Result<(), &'static str> {
     if p.has_codex() || p.has_omp() || !st.list(&dk(d, b"skill.agents")).is_empty() {
         set_rules(&mut ck, &st, &p.conf, &am, &rules, false)?;
         crate::sync_skills::sync(&crate::sh::join(d, b".agents/skills"), &dk(d, b"skill.agents"), lines_in(&skills))?;
-    } else if std::fs::read(bp(&am)).is_ok_and(|x| crate::sh::index_of(&x, crate::sync_files::BEGIN_MARK).is_some()) {
+    } else if crate::nf::read(bp(&am)).is_ok_and(|x| crate::sh::index_of(&x, crate::sync_files::BEGIN_MARK).is_some()) {
         set_rules(&mut ck, &st, &p.conf, &am, &rules, false)?; // kit wrote it before (kit place --tool codex did)
     }
     let ct = crate::sh::join(d, b".codex/config.toml");
@@ -689,7 +689,7 @@ fn apply_dir(d: &[u8]) -> Result<(), &'static str> {
     }
     let _ = crate::sync_hooks::omp_hook_put(&crate::sh::join(d, b".omp/hooks/pre/kit.js"), b""); // the tool limits kit place put there go
     for x in [".claude/skills", ".agents/skills", ".claude", ".agents", ".codex", ".omp/hooks/pre", ".omp/hooks", ".omp"] {
-        let _ = std::fs::remove_dir(bp(&cat(&[d, b"/", x.as_bytes()])));
+        let _ = crate::nf::remove_dir(bp(&cat(&[d, b"/", x.as_bytes()])));
     }
     if !ck.err.is_empty() {
         let _ = std::io::stderr().lock().write_all(&ck.err);

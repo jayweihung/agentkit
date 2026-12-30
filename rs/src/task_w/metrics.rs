@@ -64,7 +64,7 @@ pub(crate) fn yesterday(mb: i64) -> B {
 
 /// task_ids : the cards' numbers, newest first
 fn task_ids(td: &std::path::Path) -> Vec<B> {
-    let mut v: Vec<B> = std::fs::read_dir(td)
+    let mut v: Vec<B> = crate::nf::read_dir(td)
         .map(|it| it.flatten().filter_map(|e| e.file_name().into_encoded_bytes().strip_suffix(b".tsv").map(|x| x.to_vec())).filter(|x| digits(x) && x[0] != b'0').collect())
         .unwrap_or_default();
     v.sort_by(|a, b| awk::num(b).partial_cmp(&awk::num(a)).unwrap_or(std::cmp::Ordering::Equal).then(b.cmp(a)));
@@ -112,7 +112,7 @@ fn metric_raw(sh: &Sh, mday: &[u8], mb: i64) -> B {
         }
     }
     // shortcut: a time field that is not a number is left out (awk would compare it as a string)
-    let d = std::fs::read(sh.conf.join("office-sends.tsv")).unwrap_or_default();
+    let d = crate::nf::read(sh.conf.join("office-sends.tsv")).unwrap_or_default();
     let (a, b) = ((mb - 86400) as f64, mb as f64);
     let mut ord: Vec<B> = Vec::new();
     let mut c: HashMap<(B, B), i64> = HashMap::new();
@@ -182,7 +182,7 @@ fn metric_cards(k: &crate::Kit, mb: i64) -> B {
     let (a, b) = ((mb - 86400) as f64, mb as f64);
     let mut o = B::new();
     for id in task_ids(&td) {
-        let d = std::fs::read(td.join(format!("{}.tsv", s(&id)))).unwrap_or_default();
+        let d = crate::nf::read(td.join(format!("{}.tsv", s(&id)))).unwrap_or_default();
         let rows: Vec<Vec<&[u8]>> = lines(&d).map(|l| l.split(|&c| c == b'\t').collect::<Vec<_>>()).filter(|f| f.len() >= 5 && digits(f[0])).collect();
         if rows.is_empty() {
             continue;
@@ -303,12 +303,12 @@ fn metric_rows(y: &[u8], items: &[u8]) -> B {
 pub(super) fn lock(f: &std::path::Path) -> bool {
     let l = PathBuf::from(format!("{}.lock", f.display()));
     if l.metadata().ok().and_then(|m| m.modified().ok()).and_then(|t| t.elapsed().ok()).is_some_and(|d| d.as_secs() > 600) {
-        let _ = std::fs::remove_dir(&l);
+        let _ = crate::nf::remove_dir(&l);
     }
-    std::fs::create_dir(&l).is_ok()
+    crate::nf::create_dir(&l).is_ok()
 }
 pub(super) fn unlock(f: &std::path::Path) {
-    let _ = std::fs::remove_dir(format!("{}.lock", f.display()));
+    let _ = crate::nf::remove_dir(format!("{}.lock", f.display()));
 }
 
 /// metrics_take (the cards' machine, once a day): yesterday's numbers into office-metrics.tsv, then metric_mend
@@ -322,7 +322,7 @@ pub(crate) fn metrics_take(r: &mut Run) {
     if mday.is_empty() {
         return;
     }
-    let old = std::fs::read(&f).unwrap_or_default();
+    let old = crate::nf::read(&f).unwrap_or_default();
     if lines(&old).any(|l| l.split(|&c| c == b'\t').next() == Some(&mday[..])) {
         return;
     }
@@ -371,7 +371,7 @@ pub(crate) fn metrics_take(r: &mut Run) {
     items.extend_from_slice(&metric_cards(&k, mb));
     let rows = metric_rows(&mday, &items);
     use std::io::Write as _;
-    if std::fs::OpenOptions::new().create(true).append(true).open(&f).and_then(|mut o| o.write_all(&rows)).is_err() {
+    if crate::nf::OpenOptions::new().create(true).append(true).open(&f).and_then(|mut o| o.write_all(&rows)).is_err() {
         r.warn(bb!("寫不進 ", pb(&f)));
     }
     unlock(&f);
@@ -392,7 +392,7 @@ fn metric_mend(r: &mut Run, tg: &[i64]) {
         return;
     }
     let ag = sh.office_get("improve_agent");
-    let d = std::fs::read(&f).unwrap_or_default();
+    let d = crate::nf::read(&f).unwrap_or_default();
     let mut ls: Vec<&[u8]> = lines(&d).collect();
     ls.sort_by(|a, b| a.split(|&c| c == b'\t').next().cmp(&b.split(|&c| c == b'\t').next()));
     for (mi, m) in METRICS.iter().enumerate() {
@@ -410,7 +410,7 @@ fn metric_mend(r: &mut Run, tg: &[i64]) {
         let p = |i: usize| pp[k - 1 - i];
         if k >= 2 && p(0) < t && p(1) < t {
             let pre = bb!(l, " 只有 ");
-            let card = std::fs::read(&cf).unwrap_or_default();
+            let card = crate::nf::read(&cf).unwrap_or_default();
             let (mut ka, mut open) = (0i64, HashSet::new());
             for x in lines(&card) {
                 let q: Vec<&[u8]> = x.split(|&c| c == b'\t').collect();
@@ -450,7 +450,7 @@ fn metric_mend(r: &mut Run, tg: &[i64]) {
 
 /// goal_conf : (key, max, owner, label) of each goal.<key>= line of office.conf (a key twice: the first; no label, a bad max: skipped)
 fn goal_conf(sh: &Sh) -> Vec<[B; 4]> {
-    let d = std::fs::read(sh.conf.join("office.conf")).unwrap_or_default();
+    let d = crate::nf::read(sh.conf.join("office.conf")).unwrap_or_default();
     let mut v: Vec<[B; 4]> = Vec::new();
     for l in lines(&d) {
         let l = l.strip_suffix(b"\r").unwrap_or(l);
@@ -496,7 +496,7 @@ fn goals_read(sh: &Sh, g: &[u8]) -> B {
             let home = std::env::var_os("HOME").map(|v| v.into_encoded_bytes()).unwrap_or_default();
             pt = bb!(home, "/", pt);
         }
-        std::fs::read(p(&pt)).unwrap_or_default()
+        crate::nf::read(p(&pt)).unwrap_or_default()
     } else if sh.hc_path().is_some() {
         sh.hc(&[b"file", b"read", b"--on", &m, &pt]).1
     } else {
@@ -546,7 +546,7 @@ fn goal_card(td: &std::path::Path, lb: &[u8]) -> B {
     task_ids(td)
         .into_iter()
         .find(|c| {
-            let d = std::fs::read(td.join(format!("{}.tsv", s(c)))).unwrap_or_default();
+            let d = crate::nf::read(td.join(format!("{}.tsv", s(c)))).unwrap_or_default();
             let f1 = |l: &[u8]| l.split(|&c| c == b'\t').map(|x| x.to_vec()).collect::<Vec<B>>();
             card_open(td, c)
                 && lines(&d).next().is_some_and(|l| { let f = f1(l); f.len() > 4 && f[1] == b"new" && f[4].starts_with(&pre) })
@@ -557,7 +557,7 @@ fn goal_card(td: &std::path::Path, lb: &[u8]) -> B {
 
 /// the card not done (its new line there, no done after it)
 fn card_open(td: &std::path::Path, c: &[u8]) -> bool {
-    let d = std::fs::read(td.join(format!("{}.tsv", s(c)))).unwrap_or_default();
+    let d = crate::nf::read(td.join(format!("{}.tsv", s(c)))).unwrap_or_default();
     let mut o = false;
     for l in lines(&d) {
         let f: Vec<&[u8]> = l.split(|&c| c == b'\t').collect();
@@ -579,7 +579,7 @@ pub(crate) fn goals_check(r: &mut Run) {
     }
     let f = sh.conf.join("office-goals.tsv");
     let now = { let k = env("KIT_NOW"); if k.is_empty() { sh.now() } else { n10(&k) } };
-    let old = std::fs::read(&f).unwrap_or_default();
+    let old = crate::nf::read(&f).unwrap_or_default();
     let at0 = lines(&old).find(|l| l.split(|&c| c == b'\t').next() == Some(b"at")).map(|l| awk::num(l.split(|&c| c == b'\t').nth(1).unwrap_or(b"")) as i64).unwrap_or(0);
     if now - at0 < 300 || !lock(&f) {
         return;
@@ -665,7 +665,7 @@ pub(crate) fn goals_check(r: &mut Run) {
         } else if a == "close" {
             // (#150, t1h on 54c1c7df) actions added to it not done yet: not closed with them (--all), said once on the card
             // which; closed once they are
-            let d = std::fs::read(r.td.join(format!("{}.tsv", s(&c)))).unwrap_or_default();
+            let d = crate::nf::read(r.td.join(format!("{}.tsv", s(&c)))).unwrap_or_default();
             let left: Vec<B> = crate::card::Card::from_bytes(&c, &d).open_acts(&crate::card::Ctx::new(now as f64)).into_iter().map(|x| bb!("#", n(x.0 as i64))).collect();
             if !left.is_empty() {
                 let w = bb!(lb, " 從 ", wait_hm(&s0), " 起 ≤ ", mx, "：目標達成，等行動 ", left.join("、".as_bytes()), " 做完 kit 就收卡");
@@ -686,8 +686,8 @@ pub(crate) fn goals_check(r: &mut Run) {
     }
     super::patrol::tell_once(r, "goal-owner", lost, "巡邏：這些目標的負責格不在了，超標開的卡會派給沒人的格：", "。請在 office.conf 改成現在負責的格（goal.<key>=<上限> <格> <名稱>）；一天提醒一次");
     let tmp = PathBuf::from(format!("{}.{}", f.display(), std::process::id()));
-    if std::fs::write(&tmp, &rows).and_then(|_| std::fs::rename(&tmp, &f)).is_err() {
-        let _ = std::fs::remove_file(&tmp);
+    if crate::nf::write(&tmp, &rows).and_then(|_| crate::nf::rename(&tmp, &f)).is_err() {
+        let _ = crate::nf::remove_file(&tmp);
         r.warn(bb!("寫不進 ", pb(&f)));
     }
     unlock(&f);
@@ -709,7 +709,7 @@ pub(crate) fn commit_repos(sh: &Sh) -> Vec<(B, B)> {
         let fresh = f.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|d| d.as_secs() < 1440 * 60);
         if !fresh {
             let k = crate::hooks::kit_exe();
-            let _ = std::fs::create_dir_all(sh.conf.join("cache"));
+            let _ = crate::nf::create_dir_all(sh.conf.join("cache"));
             let o = Command::new(&k).args(["channel", "list", "--json"]).stdin(Stdio::null()).stderr(Stdio::null()).output().map(|o| o.stdout).unwrap_or_default();
             let mut w = B::new();
             let mut i = 0;
@@ -725,11 +725,11 @@ pub(crate) fn commit_repos(sh: &Sh) -> Vec<(B, B)> {
                 i = st + e + 1;
             }
             let tmp = PathBuf::from(format!("{}.{}", f.display(), std::process::id()));
-            if std::fs::write(&tmp, &w).is_ok() {
-                let _ = std::fs::rename(&tmp, &f);
+            if crate::nf::write(&tmp, &w).is_ok() {
+                let _ = crate::nf::rename(&tmp, &f);
             }
         }
-        ls = lines(&std::fs::read(&f).unwrap_or_default()).map(|l| l.to_vec()).collect();
+        ls = lines(&crate::nf::read(&f).unwrap_or_default()).map(|l| l.to_vec()).collect();
     }
     let mut seen = HashSet::new();
     let mut v = Vec::new();
@@ -785,7 +785,7 @@ fn qm(x: &[u8]) -> B {
 /// metrics_show text|json|line DAYS : office-metrics.tsv for people, as JSON, or the morning report's line (yesterday's); its
 /// new line at the end gone
 pub(crate) fn metrics_show(r: &Run, mode: &str, days: i64) -> R<B> {
-    let d = std::fs::read(r.sh.conf.join("office-metrics.tsv")).unwrap_or_default();
+    let d = crate::nf::read(r.sh.conf.join("office-metrics.tsv")).unwrap_or_default();
     let (yd, _) = metric_day();
     let tg = metric_targets();
     struct Row {
@@ -957,7 +957,7 @@ pub(crate) fn metrics_show(r: &Run, mode: &str, days: i64) -> R<B> {
 /// goals_show text|json : the goal numbers last read (office-goals.tsv) for office.conf's goal.<key>= lines; text: its lines (each
 /// with its new line), JSON: the items
 pub(crate) fn goals_show(r: &Run, json: bool) -> B {
-    let d = std::fs::read(r.sh.conf.join("office-goals.tsv")).unwrap_or_default();
+    let d = crate::nf::read(r.sh.conf.join("office-goals.tsv")).unwrap_or_default();
     let mut at = B::new();
     let mut vv: HashMap<B, (B, B)> = HashMap::new();
     let mut got = false;

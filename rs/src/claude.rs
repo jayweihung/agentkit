@@ -68,7 +68,7 @@ pub(crate) fn hook_json(lib: &Path, args: &[u8], t: &[u8]) -> B {
 }
 /// json_get FILE PATH | tr -d CHARS ; nothing when the file is not there or not JSON to json.awk
 pub(crate) fn get_tr(f: &Path, p: &[u8], del: &[u8]) -> B {
-    let Ok(d) = std::fs::read(f) else { return B::new() };
+    let Ok(d) = crate::nf::read(f) else { return B::new() };
     let Ok(doc) = Doc::parse(&d) else { return B::new() };
     doc.get(p, b"").unwrap_or_default().into_iter().filter(|c| !del.contains(c)).collect()
 }
@@ -116,25 +116,25 @@ impl Edit {
         let mut new = false;
         if !self.f.is_file() {
             if let Some(p) = self.f.parent() {
-                let _ = std::fs::create_dir_all(p);
+                let _ = crate::nf::create_dir_all(p);
             }
-            if let Err(e) = std::fs::write(&self.f, b"{}\n") {
+            if let Err(e) = crate::nf::write(&self.f, b"{}\n") {
                 return self.fail(e);
             }
             new = true;
         }
         for _ in 0..5 {
-            let (snap, meta) = match std::fs::read(&self.f).and_then(|d| Ok((d, std::fs::metadata(&self.f)?))) {
+            let (snap, meta) = match crate::nf::read(&self.f).and_then(|d| Ok((d, std::fs::metadata(&self.f)?))) {
                 Ok(x) => x,
                 Err(e) => return self.fail(e),
             };
             let Some(out) = Self::result_sep(&snap, ops, sep) else { self.refuse(&snap, ops, sep) };
-            if std::fs::read(&self.f).ok().as_deref() == Some(&snap[..]) {
+            if crate::nf::read(&self.f).ok().as_deref() == Some(&snap[..]) {
                 let bk = PathBuf::from(format!("{}.kit-backup", self.f.display()));
                 if !new && std::fs::symlink_metadata(&bk).is_err() {
-                    if std::fs::write(&bk, &snap).is_ok() {
-                        let _ = std::fs::set_permissions(&bk, meta.permissions());
-                        if let (Ok(t), Ok(fh)) = (meta.modified(), std::fs::File::options().write(true).open(&bk)) {
+                    if crate::nf::write(&bk, &snap).is_ok() {
+                        let _ = crate::nf::set_permissions(&bk, meta.permissions());
+                        if let (Ok(t), Ok(fh)) = (meta.modified(), crate::nf::File::options().write(true).open(&bk)) {
                             let _ = fh.set_modified(t);
                         }
                     }
@@ -212,7 +212,7 @@ fn run() -> R<()> {
             }
         }
     }
-    let have: Vec<B> = match std::fs::read(&sf).ok().and_then(|d| Doc::parse(&d).ok()) {
+    let have: Vec<B> = match crate::nf::read(&sf).ok().and_then(|d| Doc::parse(&d).ok()) {
         Some(doc) => crate::sh::lines(&doc.leaves())
             .filter_map(|l| {
                 let f: Vec<&[u8]> = l.split(|&c| c == b'\t').collect();

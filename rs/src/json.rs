@@ -516,7 +516,7 @@ pub fn main(a: &[B]) -> i32 {
         }
     }
     let path = |b: &[u8]| std::path::PathBuf::from(unsafe { std::ffi::OsStr::from_encoded_bytes_unchecked(b) });
-    let d = file.and_then(|f| std::fs::read(path(&f)).ok()).unwrap_or_default();
+    let d = file.and_then(|f| crate::nf::read(path(&f)).ok()).unwrap_or_default();
     let fail = |m: String| {
         let _ = writeln!(std::io::stderr(), "json.awk: {m}");
         2
@@ -552,7 +552,7 @@ pub fn main(a: &[B]) -> i32 {
         };
     }
     if let Some(o) = ops.filter(|o| !o.is_empty()) {
-        let od = std::fs::read(path(&o)).unwrap_or_default();
+        let od = crate::nf::read(path(&o)).unwrap_or_default();
         if let Err(m) = doc.apply_ops(&od, &sep) {
             return fail(m);
         }

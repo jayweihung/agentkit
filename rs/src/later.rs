@@ -28,7 +28,7 @@ fn num(x: &[u8]) -> i64 {
 /// a file whole or not at all: another kit reads the folder
 fn write(f: &Path, d: &[u8]) -> bool {
     let t = f.with_file_name(format!(".{}.{}", f.file_name().unwrap_or_default().to_string_lossy().trim_start_matches('.'), std::process::id()));
-    std::fs::write(&t, d).is_ok() && std::fs::rename(&t, f).is_ok()
+    crate::nf::write(&t, d).is_ok() && crate::nf::rename(&t, f).is_ok()
 }
 
 /// TEXT kept for the cell TO under KEY (the same key: the newer one); false: it does not take them, send it
@@ -36,7 +36,7 @@ pub(crate) fn add(sh: &Sh, to: &[u8], text: &[u8], key: &[u8]) -> bool {
     let to = sh.addr_here(&sh.now_tab(to));
     let Some(d) = dir(sh, &to) else { return false };
     let now = sh.now();
-    if now - num(&std::fs::read(d.join(AT)).unwrap_or_default()) > READS || sh.root_cell(&to) || sh.management_redirect(&to).is_some() || sh.tab_gone(&to) {
+    if now - num(&crate::nf::read(d.join(AT)).unwrap_or_default()) > READS || sh.root_cell(&to) || sh.management_redirect(&to).is_some() || sh.tab_gone(&to) {
         return false;
     }
     let mut h = std::collections::hash_map::DefaultHasher::new();
@@ -48,13 +48,13 @@ pub(crate) fn add(sh: &Sh, to: &[u8], text: &[u8], key: &[u8]) -> bool {
 
 /// a cell's, oldest first, MOST bytes at most (one at least): (its file, when, the words)
 fn kept(d: &Path) -> Vec<(PathBuf, i64, B)> {
-    let mut v: Vec<_> = std::fs::read_dir(d)
+    let mut v: Vec<_> = crate::nf::read_dir(d)
         .into_iter()
         .flatten()
         .flatten()
         .filter(|e| !e.file_name().to_string_lossy().starts_with('.'))
         .filter_map(|e| {
-            let x = std::fs::read(e.path()).ok()?;
+            let x = crate::nf::read(e.path()).ok()?;
             let i = x.iter().position(|&c| c == b'\t')?;
             Some(((num(&x[..i]), e.metadata().and_then(|m| m.modified()).ok()), e.path(), x[i + 1..].to_vec()))
         })
@@ -74,14 +74,14 @@ fn kept(d: &Path) -> Vec<(PathBuf, i64, B)> {
 /// the cell TAB's, taken: it is at work, and is one that takes them from now on
 pub(crate) fn take(sh: &Sh, tab: &[u8]) -> Vec<B> {
     let Some(d) = dir(sh, &sh.addr_here(tab)) else { return Vec::new() };
-    let _ = std::fs::create_dir_all(&d);
+    let _ = crate::nf::create_dir_all(&d);
     write(&d.join(AT), sh.now().to_string().as_bytes());
-    kept(&d).into_iter().filter(|x| std::fs::remove_file(&x.0).is_ok()).map(|x| x.2).collect()
+    kept(&d).into_iter().filter(|x| crate::nf::remove_file(&x.0).is_ok()).map(|x| x.2).collect()
 }
 
 /// the patrol's: a cell whose oldest waited WAIT seconds (it did not work since) is sent them as one message
 pub(crate) fn overdue(sh: &Sh) {
-    for e in std::fs::read_dir(sh.conf.join("notes/later")).into_iter().flatten().flatten() {
+    for e in crate::nf::read_dir(sh.conf.join("notes/later")).into_iter().flatten().flatten() {
         let v = kept(&e.path());
         let Some(age) = v.first().map(|x| sh.now() - x.1).filter(|&a| a >= WAIT) else { continue };
         let tab = e.file_name().to_string_lossy().replace('~', "/").into_bytes();
@@ -89,7 +89,7 @@ pub(crate) fn overdue(sh: &Sh) {
         // (one that cannot be sent to: tried for a day; the cards have the words. Each its own key: the one before may still wait)
         if sh.tell_tier("digest", &tab, &m, Some(&cat(&[b"later:", &tab, b":", sh.now().to_string().as_bytes()])), None) || age > 86400 {
             for x in v {
-                let _ = std::fs::remove_file(x.0);
+                let _ = crate::nf::remove_file(x.0);
             }
         }
     }

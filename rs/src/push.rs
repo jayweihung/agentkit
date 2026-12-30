@@ -228,7 +228,7 @@ fn status(to: B, json: bool) -> i32 {
         n = r.rsplit(sep).next().unwrap_or(&r).to_vec();
     }
     let dir = k.conf.join("push");
-    let mut fs: Vec<B> = match std::fs::read_dir(&dir) {
+    let mut fs: Vec<B> = match crate::nf::read_dir(&dir) {
         Ok(r) => r
             .filter_map(|e| e.ok())
             .map(|e| e.file_name().into_encoded_bytes())
@@ -250,7 +250,7 @@ fn status(to: B, json: bool) -> i32 {
         if !n.is_empty() && name != n.as_slice() {
             continue;
         }
-        let d = std::fs::read(&p).unwrap_or_default();
+        let d = crate::nf::read(&p).unwrap_or_default();
         let l = d.split(|&c| c == b'\n').next().unwrap_or(b"");
         if !(l.len() >= 2 && l[0] == b'{' && l[l.len() - 1] == b'}') {
             continue;
@@ -330,7 +330,7 @@ pub(crate) fn collect_only_yaml(d: &[u8]) -> bool {
         return false;
     }
     let head = git(d, &["show", "HEAD:kit.yaml"]).map(|o| o.stdout).unwrap_or_default();
-    let now = std::fs::read(PathBuf::from(unsafe { std::ffi::OsStr::from_encoded_bytes_unchecked(&cat(&[d, b"/kit.yaml"])) })).unwrap_or_default();
+    let now = crate::nf::read(PathBuf::from(unsafe { std::ffi::OsStr::from_encoded_bytes_unchecked(&cat(&[d, b"/kit.yaml"])) })).unwrap_or_default();
     strip(&head) == strip(&now)
 }
 /// send_files (in D): the changed item files, and kit.yaml when only its collect_sources changed
@@ -379,7 +379,7 @@ fn auto_main(force: bool, json: bool, bg: bool) -> i32 {
     let log = bg.then(|| pst.join("auto.log"));
     let to_log = |l: &[u8]| -> bool {
         let Some(f) = &log else { return false };
-        let _ = std::fs::OpenOptions::new().create(true).append(true).open(f).and_then(|mut o| o.write_all(l));
+        let _ = crate::nf::OpenOptions::new().create(true).append(true).open(f).and_then(|mut o| o.write_all(l));
         true
     };
     let say = |m: &[u8]| {
@@ -417,9 +417,9 @@ fn auto_main(force: bool, json: bool, bg: bool) -> i32 {
         1
     };
     if let Some(f) = &log {
-        let _ = std::fs::create_dir_all(&pst);
+        let _ = crate::nf::create_dir_all(&pst);
         if std::fs::metadata(f).is_ok_and(|m| m.len() > 100000) {
-            let _ = std::fs::rename(f, pst.join("auto.log.old"));
+            let _ = crate::nf::rename(f, pst.join("auto.log.old"));
         }
         say(format!("== {}", crate::sh::date(&["+%Y-%m-%d %H:%M:%S"]).unwrap_or_default()).as_bytes());
     }
@@ -434,7 +434,7 @@ fn auto_main(force: bool, json: bool, bg: bool) -> i32 {
     if !k.conf.join("machine.yaml").is_file() {
         return die("not_init", "還沒設定：先打  kit init <網址或資料夾>".as_bytes());
     }
-    if std::fs::create_dir_all(&pst).and_then(|_| std::fs::write(&stamp, b"")).is_err() {
+    if crate::nf::create_dir_all(&pst).and_then(|_| crate::nf::write(&stamp, b"")).is_err() {
         return die("error", &cat(&["寫不進 ".as_bytes(), pst.as_os_str().as_encoded_bytes()]));
     }
     warn(&ck.err);
@@ -471,12 +471,12 @@ fn auto_main(force: bool, json: bool, bg: bool) -> i32 {
         let pj = pst.join(format!("{}.json", String::from_utf8_lossy(&n)));
         if let Some(f) = fresh {
             why = cat(&[f, " 10 分鐘內改過，可能還有人在改".as_bytes()]);
-        } else if pj.is_file() && push_live(&std::fs::read(&pj).unwrap_or_default(), None) {
+        } else if pj.is_file() && push_live(&crate::nf::read(&pj).unwrap_or_default(), None) {
             why = "已經在送了".as_bytes().to_vec();
         } else if k.conf.join("notes/pending").join(unsafe { std::ffi::OsStr::from_encoded_bytes_unchecked(&cat(&[b"allow-", &n])) }).is_file() {
             why = cat(&["等站長放行檔案（kit pending 的 allow-".as_bytes(), &n, "）".as_bytes()]);
         } else {
-            let o = td.as_ref().and_then(|_| std::fs::File::create(&tmp).ok()).and_then(|f| {
+            let o = td.as_ref().and_then(|_| crate::nf::File::create(&tmp).ok()).and_then(|f| {
                 let mut c = std::process::Command::new(&sh);
                 c.env_remove("KIT_RS_PID");
                 if cfg!(windows) {
@@ -485,7 +485,7 @@ fn auto_main(force: bool, json: bool, bg: bool) -> i32 {
                 c.args(["push", "--to"]).arg(&dp).arg("--json").stdin(std::process::Stdio::null()).stdout(f).status().ok()
             });
             let _ = o;
-            let t = td.as_ref().and_then(|_| std::fs::read(&tmp).ok()).unwrap_or_default();
+            let t = td.as_ref().and_then(|_| crate::nf::read(&tmp).ok()).unwrap_or_default();
             let g = |key: &[u8]| -> B { unq(json_get(&t, key).flatten().unwrap_or_default()) };
             let (code, msg) = (g(b"error.code"), g(b"error.message"));
             if t.is_empty() {
@@ -514,7 +514,7 @@ fn auto_main(force: bool, json: bool, bg: bool) -> i32 {
         a.extend_from_slice(&cat(&[if a.is_empty() { b"" } else { b", " }, b"{\"source\": ", &crate::sh::json_s(&n), b", \"result\": \"", res.as_bytes(), b"\", \"why\": ", &jn(&why), b", \"pr_url\": ", &jn(&pr), b"}"]));
     }
     if let Some(d) = td {
-        let _ = std::fs::remove_dir_all(d);
+        let _ = crate::nf::remove_dir_all(d);
     }
     if a.is_empty() && !json {
         say("kit push --auto：沒有要送的".as_bytes());

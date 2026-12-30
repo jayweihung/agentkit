@@ -118,7 +118,7 @@ pub(crate) fn put(p: &Paths, st: &State, ck: &mut Ck, f: &[u8], names: &[B], dir
     let r = crate::sh::join(&p.conf, b"plugins");
     let d = cat(&[&r, b"/", pn]);
     let mut body: Vec<(B, B)> = Vec::new();
-    let cur = std::fs::read(bp(f)).ok().filter(|_| is_file(f)).and_then(|x| crate::json::Doc::parse(&x).ok());
+    let cur = crate::nf::read(bp(f)).ok().filter(|_| is_file(f)).and_then(|x| crate::json::Doc::parse(&x).ok());
     for n in names {
         let Some(pth) = crate::sync_files::item_file_q(ck, st, &p.conf, b"mcp", n)? else { continue };
         let mut said = Vec::new();
@@ -134,7 +134,7 @@ pub(crate) fn put(p: &Paths, st: &State, ck: &mut Ck, f: &[u8], names: &[B], dir
         body.push((n.clone(), k));
     }
     let ip = crate::sh::join(&p.claude_dir, b"plugins/installed_plugins.json");
-    let on = std::fs::read(bp(&ip)).is_ok_and(|x| crate::sh::index_of(&x, &cat(&[b"\"", &at, b"\""])).is_some());
+    let on = crate::nf::read(bp(&ip)).is_ok_and(|x| crate::sh::index_of(&x, &cat(&[b"\"", &at, b"\""])).is_some());
     if body.is_empty() {
         if !on && st.list(kind).is_empty() && !is_dir(&d) {
             return Ok(true);
@@ -142,7 +142,7 @@ pub(crate) fn put(p: &Paths, st: &State, ck: &mut Ck, f: &[u8], names: &[B], dir
         if on && !crate::sync_plugins::run_tool(dir, &[b"claude", b"plugin", b"uninstall", &at, b"--scope", scope]) {
             return Ok(false);
         }
-        let _ = std::fs::remove_dir_all(bp(&d));
+        let _ = crate::nf::remove_dir_all(bp(&d));
         crate::sync_plugins::market(st, &r, &st.list(b"plugin"));
         for n in st.list(kind) {
             st.del(kind, &n);
@@ -151,7 +151,7 @@ pub(crate) fn put(p: &Paths, st: &State, ck: &mut Ck, f: &[u8], names: &[B], dir
             crate::sync_dirs::prune_empty(mf, &[b"enabledPlugins"]);
             crate::sync_dirs::drop_made(st, mf);
             if let Some(x) = bp(mf).parent() {
-                let _ = std::fs::remove_dir(x);
+                let _ = crate::nf::remove_dir(x);
             }
         }
         return Ok(true);
@@ -159,12 +159,12 @@ pub(crate) fn put(p: &Paths, st: &State, ck: &mut Ck, f: &[u8], names: &[B], dir
     let inner: Vec<B> = body.iter().map(|(n, k)| cat(&[b"\"", n, b"\":", k])).collect();
     let new = cat(&[b"{\"mcpServers\":{", &inner.join(&b','), b"}}"]);
     {
-        if std::fs::create_dir_all(bp(&crate::sh::join(&d, b".claude-plugin"))).is_err() || !crate::os::chmod(&bp(&d), 0o700) {
+        if crate::nf::create_dir_all(bp(&crate::sh::join(&d, b".claude-plugin"))).is_err() || !crate::os::chmod(&bp(&d), 0o700) {
             return Ok(false);
         }
     }
     let mj = crate::sh::join(&d, b".mcp.json");
-    if std::fs::read(bp(&mj)).map(chomp).ok().as_deref() != Some(&new[..]) {
+    if crate::nf::read(bp(&mj)).map(chomp).ok().as_deref() != Some(&new[..]) {
         let sum = crate::list::cksum(&new).0.to_string().into_bytes();
         let ok = crate::sync_files::put_whole(&bp(&mj), &cat(&[&new, b"\n"])).is_ok()
             && crate::sync_files::put_whole(&bp(&crate::sh::join(&d, b".claude-plugin/plugin.json")), &cat(&[b"{\"name\":\"", pn, b"\",\"version\":\"", &sum, b"\",\"description\":\"kit: MCP servers for Claude\"}\n"])).is_ok();
@@ -198,7 +198,7 @@ pub(crate) fn put(p: &Paths, st: &State, ck: &mut Ck, f: &[u8], names: &[B], dir
                 true
             };
         if !ok {
-            let _ = std::fs::remove_dir_all(bp(&d));
+            let _ = crate::nf::remove_dir_all(bp(&d));
             crate::sync_plugins::market(st, &r, &st.list(b"plugin"));
             return Ok(false);
         }

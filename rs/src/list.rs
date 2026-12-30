@@ -47,7 +47,7 @@ fn newer_in(p: &Path, t: (i64, i64)) -> bool {
     if mtime(&m) > t {
         return true;
     }
-    m.is_dir() && std::fs::read_dir(p).is_ok_and(|r| r.filter_map(|e| e.ok()).any(|e| newer_in(&e.path(), t)))
+    m.is_dir() && crate::nf::read_dir(p).is_ok_and(|r| r.filter_map(|e| e.ok()).any(|e| newer_in(&e.path(), t)))
 }
 
 /// list_cached's file: cache/list-<key>.json
@@ -74,7 +74,7 @@ fn cache_file(conf: &Path, here: &[B; 3]) -> PathBuf {
 fn h_now(conf: &Path) -> B {
     let mut h = B::new();
     for p in ["state.tsv", "machine.yaml", "blocked.tsv", "unsent.tsv"] {
-        h.extend(std::fs::read(conf.join(p)).unwrap_or_default());
+        h.extend(crate::nf::read(conf.join(p)).unwrap_or_default());
     }
     let (c, n) = cksum(&h);
     format!("{c} {n}").into_bytes()
@@ -88,7 +88,7 @@ fn hit(conf: &Path, here: &[B; 3], now: i64) -> Option<B> {
     let f = cache_file(conf, here);
     let unsent = conf.join("unsent.tsv");
     let fw = PathBuf::from(format!("{}.watch", f.display()));
-    let watch = std::fs::read(&fw).ok()?;
+    let watch = crate::nf::read(&fw).ok()?;
     let mut wl = watch.split(|&c| c == b'\n');
     if wl.next()? != h_now(conf) {
         return None;
@@ -114,7 +114,7 @@ fn hit(conf: &Path, here: &[B; 3], now: i64) -> Option<B> {
             return None;
         }
     }
-    let out = std::fs::read(&f).ok()?;
+    let out = crate::nf::read(&f).ok()?;
     if std::fs::metadata(&unsent).is_ok_and(|m| m.len() > 0) {
         unsent_step(&unsent, now * 1000)?;
     }
@@ -124,7 +124,7 @@ fn hit(conf: &Path, here: &[B; 3], now: i64) -> Option<B> {
 /// unsent_step NOW_MS OLD OLD (the hit's): the sources not sent reminded when due (hc doc set notice.kit-unsent), unsent.tsv
 /// written when that changed it; None (nothing done): a line bash would read in its own way
 fn unsent_step(f: &Path, now: i64) -> Option<()> {
-    let mut old = std::fs::read(f).ok()?;
+    let mut old = crate::nf::read(f).ok()?;
     while old.last() == Some(&b'\n') {
         old.pop();
     }
@@ -179,11 +179,11 @@ pub(crate) fn unsent_write(f: &Path, now: i64, old: &[u8], new: &[u8]) -> Option
     let was = if old.is_empty() { B::new() } else { cat(&[old, b"\n"]) };
     if out != was {
         if out.is_empty() {
-            let _ = std::fs::remove_file(f);
+            let _ = crate::nf::remove_file(f);
         } else {
             let t = PathBuf::from(format!("{}.{}", f.display(), std::process::id()));
-            if std::fs::write(&t, &out).and_then(|_| std::fs::rename(&t, f)).is_err() {
-                let _ = std::fs::remove_file(&t);
+            if crate::nf::write(&t, &out).and_then(|_| crate::nf::rename(&t, f)).is_err() {
+                let _ = crate::nf::remove_file(&t);
             }
         }
     }
@@ -259,21 +259,21 @@ fn miss(k: &crate::Kit, here: &[B; 3]) -> Result<B, i32> {
     if far() {
         return work_out(k, &f, here);
     }
-    let _ = std::fs::create_dir_all(k.conf.join("cache"));
+    let _ = crate::nf::create_dir_all(k.conf.join("cache"));
     let lock = PathBuf::from(format!("{}.lock", f.display()));
     let mut a = 0;
     loop {
-        match std::fs::create_dir(&lock) {
+        match crate::nf::create_dir(&lock) {
             Ok(()) => break,
             // (the cache folder not writable: no lock to wait for, worked out here and not kept)
             Err(e) if e.kind() != std::io::ErrorKind::AlreadyExists => return work_out(k, &f, here),
             Err(_) => {}
         }
-        let x = std::fs::read(lock.join("pid")).unwrap_or_default();
+        let x = crate::nf::read(lock.join("pid")).unwrap_or_default();
         let x = String::from_utf8_lossy(&x).trim().to_string();
         let gone = !x.is_empty() && !crate::list_os::alive(x.as_bytes());
         if a >= 300 || gone {
-            if std::fs::remove_dir_all(&lock).is_err() {
+            if crate::nf::remove_dir_all(&lock).is_err() {
                 return work_out(k, &f, here); // (a lock it cannot take away: not waited on for ever)
             }
             continue;
@@ -281,16 +281,16 @@ fn miss(k: &crate::Kit, here: &[B; 3]) -> Result<B, i32> {
         std::thread::sleep(std::time::Duration::from_secs(1));
         a += 1;
     }
-    let _ = std::fs::write(lock.join("pid"), format!("{}\n", std::process::id()));
+    let _ = crate::nf::write(lock.join("pid"), format!("{}\n", std::process::id()));
     if a > 0 {
-        let _ = std::fs::remove_dir_all(&lock); // (waited: worked out by the other one now, as a rule)
+        let _ = crate::nf::remove_dir_all(&lock); // (waited: worked out by the other one now, as a rule)
         if let Some(o) = hit(&k.conf, here, k.now as i64) {
             return Ok(o);
         }
         return work_out(k, &f, here);
     }
     let r = work_out(k, &f, here);
-    let _ = std::fs::remove_dir_all(&lock);
+    let _ = crate::nf::remove_dir_all(&lock);
     r
 }
 /// (LIST_LOCKED) cmd_list_json into F.<pid>, F.watch: what it read (r: a file or a folder and what is in it, 0: itself only),
@@ -298,10 +298,10 @@ fn miss(k: &crate::Kit, here: &[B; 3]) -> Result<B, i32> {
 fn work_out(k: &crate::Kit, f: &Path, here: &[B; 3]) -> Result<B, i32> {
     let t = PathBuf::from(format!("{}.{}", f.display(), std::process::id()));
     let at = PathBuf::from(format!("{}.at", t.display()));
-    let keep = !far() && std::fs::write(&at, b"").is_ok();
+    let keep = !far() && crate::nf::write(&at, b"").is_ok();
     let mut ck = crate::check::Ck::from_env();
     let Some(o) = crate::list_json::work(&mut ck, k.now as i64 * 1000, here) else {
-        let _ = std::fs::remove_file(&at);
+        let _ = crate::nf::remove_file(&at);
         return Err(if ck.src_dirs().is_err() {
             crate::task_w::refuse_code("check-odd")
         } else {
@@ -313,9 +313,9 @@ fn work_out(k: &crate::Kit, f: &Path, here: &[B; 3]) -> Result<B, i32> {
     if !keep {
         return Ok(o.json);
     }
-    if std::fs::write(&t, &o.json).is_err() {
-        let _ = std::fs::remove_file(&t);
-        let _ = std::fs::remove_file(&at);
+    if crate::nf::write(&t, &o.json).is_err() {
+        let _ = crate::nf::remove_file(&t);
+        let _ = crate::nf::remove_file(&at);
         return Err(1);
     }
     let conf = crate::sh::pb(&k.conf);
@@ -367,14 +367,14 @@ fn work_out(k: &crate::Kit, f: &Path, here: &[B; 3]) -> Result<B, i32> {
         }
     }
     let tw = PathBuf::from(format!("{}.watch", t.display()));
-    let _ = std::fs::write(&tw, &w);
+    let _ = crate::nf::write(&tw, &w);
     if let Ok(m) = std::fs::metadata(&at).and_then(|m| m.modified()) {
-        let _ = std::fs::File::options().write(true).open(&t).and_then(|x| x.set_modified(m));
+        let _ = crate::nf::File::options().write(true).open(&t).and_then(|x| x.set_modified(m));
     }
-    let _ = std::fs::rename(&tw, PathBuf::from(format!("{}.watch", f.display())));
-    let _ = std::fs::rename(&t, f);
-    let _ = std::fs::remove_file(&at);
-    Ok(std::fs::read(f).unwrap_or(o.json))
+    let _ = crate::nf::rename(&tw, PathBuf::from(format!("{}.watch", f.display())));
+    let _ = crate::nf::rename(&t, f);
+    let _ = crate::nf::remove_file(&at);
+    Ok(crate::nf::read(f).unwrap_or(o.json))
 }
 
 /// list_fields A,B : kit list --json (as cmd_list_json prints it: a block a line, an item a line) with only those blocks; items.F:
@@ -552,7 +552,7 @@ fn is_x(p: &Path) -> bool {
 /// mcp_npm_bin PKGDIR [BIN] : the file its package.json "bin" names (BIN, or its own name, or the only one)
 fn npm_bin(dir: &[u8], want: &[u8]) -> Option<B> {
     // (json.rs's leaves, as json.awk's -v leaves=1: not JSON, none)
-    let o = crate::json::Doc::parse(&std::fs::read(bp(&cat(&[dir, b"/package.json"]))).ok()?).ok()?.leaves();
+    let o = crate::json::Doc::parse(&crate::nf::read(bp(&cat(&[dir, b"/package.json"]))).ok()?).ok()?.leaves();
     let own = dir.rsplit(|&c| c == b'/').next().unwrap_or(dir);
     let (mut s, mut kv): (B, Vec<(B, B)>) = (B::new(), Vec::new());
     for l in crate::sh::lines(&o) {
@@ -598,7 +598,7 @@ pub(crate) fn installed_bin(conf: &Path, f: &[B]) -> Option<B> {
         return None;
     }
     let read = |x: &[u8]| {
-        let mut v = std::fs::read(bp(&cat(&[&st, x]))).unwrap_or_default();
+        let mut v = crate::nf::read(bp(&cat(&[&st, x]))).unwrap_or_default();
         while v.last() == Some(&b'\n') {
             v.pop();
         }

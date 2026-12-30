@@ -23,7 +23,7 @@ fn clean(x: &[u8]) -> B {
 }
 
 fn read(f: &std::path::Path) -> Vec<Vec<B>> {
-    let d = std::fs::read(f).unwrap_or_default();
+    let d = crate::nf::read(f).unwrap_or_default();
     lines(&d).map(|l| l.split(|&c| c == b'\t').map(|x| x.to_vec()).collect::<Vec<B>>()).filter(|r| r.len() == COLS && !r[0].is_empty() && r[0].iter().all(u8::is_ascii_digit)).collect()
 }
 
@@ -34,7 +34,7 @@ fn write(f: &std::path::Path, rows: &[Vec<B>]) -> bool {
         o.push(b'\n');
     }
     let t = f.with_extension(format!("tsv.{}", std::process::id()));
-    std::fs::write(&t, &o).is_ok() && std::fs::rename(&t, f).is_ok()
+    crate::nf::write(&t, &o).is_ok() && crate::nf::rename(&t, f).is_ok()
 }
 
 pub fn main(args: &[B]) -> i32 {

@@ -93,7 +93,7 @@ fn note_read(nd: &Path, key: &[u8]) -> Option<[B; 6]> {
     if !f.is_file() {
         return None;
     }
-    let d = std::fs::read(&f).ok()?;
+    let d = crate::nf::read(&f).ok()?;
     let ls: Vec<&[u8]> = lines(&d).collect();
     if digits(key) {
         let st = proc_start(key);
@@ -216,7 +216,7 @@ impl N {
         let hid = env("HC_TERMINAL_ID");
         let d = b.join(if b.join("main.js").is_file() { ".pages" } else { "pages" }).join(s(if tab_ok(&hid) { &hid } else { &self.htab }));
         let np = d.join("status.json");
-        if !force && np.is_file() && index_of(&std::fs::read(&np).unwrap_or_default(), b"\"by\": \"kit\"").is_none() {
+        if !force && np.is_file() && index_of(&crate::nf::read(&np).unwrap_or_default(), b"\"by\": \"kit\"").is_none() {
             return None;
         }
         // waiting: what this tab asked you, newest first
@@ -280,14 +280,14 @@ impl N {
         if ti.is_empty() {
             ti = if self.hagent.is_empty() { self.htab.clone() } else { self.hagent.clone() };
         }
-        std::fs::create_dir_all(&d).ok()?;
+        crate::nf::create_dir_all(&d).ok()?;
         let mut up = date(&["+%Y-%m-%dT%H:%M:%S%z"]).unwrap_or_default();
         if up.len() >= 2 {
             up.insert(up.len() - 2, ':');
         }
         let o = cat(&[b"{\"title\": ", &json_s(&ti), b", \"updated\": ", &json_s(up.as_bytes()), b", \"by\": \"kit\", \"waiting\": [", &w, b"], \"doing\": [", &dg, b"], \"todo\": [", &td, b"], \"done\": [", &dn, b"]}\n"]);
         let tmp = d.join("status.json.tmp");
-        (std::fs::write(&tmp, &o).is_ok() && std::fs::rename(&tmp, &np).is_ok()).then_some(np)
+        (crate::nf::write(&tmp, &o).is_ok() && crate::nf::rename(&tmp, &np).is_ok()).then_some(np)
     }
 
     /// kit task page's lines (the tab this runs in: KIT_TAB, HC_TERMINAL_ID, a parent's)
@@ -326,7 +326,7 @@ fn bg() -> bool {
             fn dup2(a: i32, b: i32) -> i32;
         }
         use std::os::fd::AsRawFd;
-        let Ok(nul) = std::fs::OpenOptions::new().read(true).write(true).open("/dev/null") else { return false };
+        let Ok(nul) = crate::nf::OpenOptions::new().read(true).write(true).open("/dev/null") else { return false };
         // (a single thread here: fork is safe; put flushed what this kit said)
         if unsafe { fork() } == 0 {
             for fd in 0..3 {
@@ -475,7 +475,7 @@ pub fn main(args: &[B]) -> i32 {
                 d = pwd();
             }
         }
-        let h = std::fs::read(st.nd.join("history.tsv")).unwrap_or_default();
+        let h = crate::nf::read(st.nd.join("history.tsv")).unwrap_or_default();
         let mut ls: Vec<&[u8]> = lines(&h)
             .filter(|l| {
                 let f: Vec<&[u8]> = l.split(|&c| c == b'\t').collect();
@@ -536,7 +536,7 @@ pub fn main(args: &[B]) -> i32 {
     let up = found || sess.is_some(); // (here_tab of this one, else of the pid's start environment)
     let say = |b: &[u8]| put(json, &cat(&[b, b"\n"])); // (--json: the words on stderr)
     if clear {
-        let _ = std::fs::remove_file(st.nd.join(s(&key)));
+        let _ = crate::nf::remove_file(st.nd.join(s(&key)));
         say("進度清掉了".as_bytes());
         return 0;
     }
@@ -629,23 +629,23 @@ pub fn main(args: &[B]) -> i32 {
                 st.hagent = st.sh.tab_get(t, b"agent");
             }
         }
-        let _ = std::fs::create_dir_all(&st.nd);
+        let _ = crate::nf::create_dir_all(&st.nd);
         let wr = st.nd.is_dir() && crate::sync_skills::writable(&pb(&st.nd)); // ([ -w ]; Windows: a file made there, the read-only attribute is not what stops it)
         let nw = || cat(&["寫不進 ".as_bytes(), &pb(&st.nd)]);
         if !wr {
             return die(json, "no-write", &cat(&[&nw(), "（Codex 的沙箱：kit sync 會把它加到 config.toml 的 writable_roots，Codex 要重開）".as_bytes()]));
         }
         // notes of processes that are gone (history keeps them); Codex threads: a week
-        if let Ok(r) = std::fs::read_dir(&st.nd) {
+        if let Ok(r) = crate::nf::read_dir(&st.nd) {
             let mut fs: Vec<(B, PathBuf)> = r.flatten().map(|e| (e.file_name().into_encoded_bytes(), e.path())).collect();
             fs.sort();
             for (nm, p) in fs {
                 if sess.is_none() && digits(&nm) && !live.contains(&num_key(&nm)) {
-                    let _ = std::fs::remove_file(&p);
+                    let _ = crate::nf::remove_file(&p);
                 } else if nm.starts_with(b"codex-") && p.is_file() {
                     let age = std::fs::metadata(&p).ok().and_then(|m| m.modified().ok()).and_then(|t| std::time::SystemTime::now().duration_since(t).ok()).map_or(0, |a| a.as_secs() / 86400);
                     if age > 7 {
-                        let _ = std::fs::remove_file(&p);
+                        let _ = crate::nf::remove_file(&p);
                     }
                 }
             }
@@ -655,25 +655,25 @@ pub fn main(args: &[B]) -> i32 {
         let body = cat(&[&ps, b"\n", &tool, b"\t", &st.htab, b"\t", &st.hagent, b"\n", &d, b"\n", &a, b"\n", &text, b"\n"]);
         let f = st.nd.join(s(&key));
         let tmp = st.nd.join(format!("{}.tmp", s(&key)));
-        if std::fs::write(&tmp, &body).is_err() || std::fs::rename(&tmp, &f).is_err() {
+        if crate::nf::write(&tmp, &body).is_err() || crate::nf::rename(&tmp, &f).is_err() {
             return die(json, "no-write", &nw());
         }
         let tu: B = text.iter().map(|&c| if c == b'\n' { US } else { c }).collect();
         let hf = st.nd.join("history.tsv");
         {
             use std::io::Write;
-            if let Ok(mut h) = std::fs::OpenOptions::new().create(true).append(true).open(&hf) {
+            if let Ok(mut h) = crate::nf::OpenOptions::new().create(true).append(true).open(&hf) {
                 let _ = h.write_all(&cat(&[&a, b"\t", &key, b"\t", &tool, b"\t", &d, b"\t", &tu, b"\t", &st.htab, b"\t", &st.hagent, b"\n"]));
             }
         }
-        let hd = std::fs::read(&hf).unwrap_or_default();
+        let hd = crate::nf::read(&hf).unwrap_or_default();
         let nl = hd.iter().filter(|&&c| c == b'\n').count();
         if nl > NOTE_KEEP + 100 {
             let ls: Vec<&[u8]> = lines(&hd).collect();
             let keep = ls[ls.len().saturating_sub(NOTE_KEEP)..].iter().map(|l| cat(&[l, b"\n"])).collect::<Vec<B>>().concat();
             let t = st.nd.join("history.tmp");
-            if std::fs::write(&t, &keep).is_ok() {
-                let _ = std::fs::rename(&t, &hf);
+            if crate::nf::write(&t, &keep).is_ok() {
+                let _ = crate::nf::rename(&t, &hf);
             }
         }
         // the task (--task, else the tab's) gets it too
@@ -684,7 +684,7 @@ pub fn main(args: &[B]) -> i32 {
         let mine = |c: &[u8]| lines(c).any(|l| l.split(|&b| b == b'\t').skip(2).take(2).any(|f| !f.is_empty() && (f == &st.hagent[..] || f == &st.htab[..])));
         // far: whether card N is there, and the tab on it, is known there (far_note, --if-mine for a bare one)
         let lead_ok = !lead.is_empty()
-            && if far { true } else { std::fs::read(st.kit.task_dir().join(format!("{}.tsv", s(&lead)))).is_ok_and(|c| !c.is_empty() && (chan || mine(&c))) };
+            && if far { true } else { crate::nf::read(st.kit.task_dir().join(format!("{}.tsv", s(&lead)))).is_ok_and(|c| !c.is_empty() && (chan || mine(&c))) };
         let given = tn_given.is_some();
         let mut tn: B = match tn_given {
             Some(t) => t,
@@ -722,7 +722,7 @@ pub fn main(args: &[B]) -> i32 {
             }
         } else if !tn.is_empty() {
             use std::io::Write;
-            if let Ok(mut c) = std::fs::OpenOptions::new().append(true).open(st.kit.task_dir().join(format!("{}.tsv", s(&tn)))) {
+            if let Ok(mut c) = crate::nf::OpenOptions::new().append(true).open(st.kit.task_dir().join(format!("{}.tsv", s(&tn)))) {
                 let _ = c.write_all(&cat(&[&a, b"\tnote\t", &st.hagent, b"\t", &st.htab, b"\t", &tu, b"\t\n"]));
             }
         }

@@ -93,7 +93,7 @@ fn named(x: &[u8], home: &[u8]) -> Option<B> {
 /// PATH, its * as what is there now
 fn found(x: &[u8]) -> Vec<B> {
     let Some(i) = x.windows(3).position(|w| w == b"/*/") else { return if p(x).exists() { vec![x.to_vec()] } else { vec![] } };
-    let dirs = std::fs::read_dir(p(&x[..i])).into_iter().flatten().flatten();
+    let dirs = crate::nf::read_dir(p(&x[..i])).into_iter().flatten().flatten();
     dirs.map(|e| pb(&e.path().join(p(&x[i + 3..])))).filter(|f| p(f).exists()).collect()
 }
 fn under(x: &[u8], dirs: &[B]) -> bool {
@@ -169,7 +169,7 @@ fn repos(dir: &Path, seen: &mut usize, deep: usize, v: &mut Vec<PathBuf>, links:
     if *seen > 200_000 {
         return false;
     }
-    let l: Vec<_> = std::fs::read_dir(dir).into_iter().flatten().flatten().collect();
+    let l: Vec<_> = crate::nf::read_dir(dir).into_iter().flatten().flatten().collect();
     links.extend(l.iter().filter(|e| e.file_type().is_ok_and(|t| t.is_symlink())).map(|e| e.path()).filter(|x| x.is_dir()));
     let l = l.into_iter().filter(|e| e.file_type().is_ok_and(|t| t.is_dir()));
     let not = |n: &std::ffi::OsStr| [".git", "node_modules", "target", ".build", "Pods"].iter().any(|x| n == *x) || n.as_encoded_bytes().starts_with(b".git.from-gpt"); // (aside()'s)
@@ -193,9 +193,9 @@ fn makes(d: &Path) -> PathBuf {
 /// has it: a blank there is part of the name, of another folder
 fn tree(d: &Path) -> Option<(PathBuf, PathBuf)> {
     let end = |x: &[u8]| x[..x.iter().rposition(|c| !b"\r\n".contains(c)).map_or(0, |i| i + 1)].to_vec();
-    let g = std::fs::read(d.join(".git")).ok()?;
+    let g = crate::nf::read(d.join(".git")).ok()?;
     let g = d.join(p(&end(g.strip_prefix(b"gitdir: ")?)));
-    let c = std::fs::read(g.join("commondir")).ok()?;
+    let c = crate::nf::read(g.join("commondir")).ok()?;
     let c = std::fs::canonicalize(g.join(p(&end(&c)))).ok()?;
     Some((g, c))
 }
@@ -297,8 +297,8 @@ fn inner_file(sh: &Sh, id: &[u8]) -> PathBuf {
 }
 pub(crate) fn forget(sh: &Sh, id: &[u8]) {
     let g = git_own(sh, id);
-    let _ = ["config", "ignore"].iter().try_for_each(|x| std::fs::remove_file(g.join(x))).and_then(|_| std::fs::remove_dir(&g));
-    let _ = std::fs::remove_file(inner_file(sh, id));
+    let _ = ["config", "ignore"].iter().try_for_each(|x| crate::nf::remove_file(g.join(x))).and_then(|_| crate::nf::remove_dir(&g));
+    let _ = crate::nf::remove_file(inner_file(sh, id));
 }
 /// F of each of L, some at once
 fn each<T: Send>(l: &[PathBuf], f: impl Fn(&Path) -> T + Sync) -> Vec<T> {
@@ -335,8 +335,8 @@ fn goes(l: &Path) -> B {
 }
 pub(crate) fn keep_inner(sh: &Sh, id: &[u8], role: &[u8], dir: &Path) -> Result<(), String> {
     let f = inner_file(sh, id);
-    let put = |l: &[PathBuf]| l.iter().filter(|f| f.symlink_metadata().is_err()).try_for_each(|f| std::fs::write(f, DOT)).map_err(|e| format!("放不了 commondir：{e}"));
-    if let Ok(l) = std::fs::read(&f) {
+    let put = |l: &[PathBuf]| l.iter().filter(|f| f.symlink_metadata().is_err()).try_for_each(|f| crate::nf::write(f, DOT)).map_err(|e| format!("放不了 commondir：{e}"));
+    if let Ok(l) = crate::nf::read(&f) {
         // (not gone over since the last time: what came then is not there from before)
         return put(&l.split(|&c| c == 0).filter_map(|x| x.strip_prefix(b"+")).map(|x| p(x).to_path_buf()).filter(|f| f.parent().is_some_and(Path::is_dir)).collect::<Vec<_>>());
     }
@@ -358,10 +358,10 @@ pub(crate) fn keep_inner(sh: &Sh, id: &[u8], role: &[u8], dir: &Path) -> Result<
         add(&mut l, pb(&makes(d)));
         common(d).into_iter().for_each(|c| add(&mut l, cat(&[b"@", &pb(&c)])));
     }
-    let dots: Vec<PathBuf> = l.iter().filter(|_| LINUX).filter_map(|x| x.strip_prefix(b"@")).map(|c| p(c).join("commondir")).filter(|f| f.parent().is_some_and(Path::is_dir) && (f.symlink_metadata().is_err() || std::fs::read(f).is_ok_and(|d| d == DOT))).collect();
+    let dots: Vec<PathBuf> = l.iter().filter(|_| LINUX).filter_map(|x| x.strip_prefix(b"@")).map(|c| p(c).join("commondir")).filter(|f| f.parent().is_some_and(Path::is_dir) && (f.symlink_metadata().is_err() || crate::nf::read(f).is_ok_and(|d| d == DOT))).collect();
     dots.iter().for_each(|f| add(&mut l, cat(&[b"+", &pb(f)])));
     let l = l.iter().flat_map(|x| cat(&[x, b"\0"])).collect::<B>();
-    std::fs::create_dir_all(f.parent().unwrap_or(&f)).and_then(|_| std::fs::write(f, l)).map_err(|e| e.to_string())?;
+    crate::nf::create_dir_all(f.parent().unwrap_or(&f)).and_then(|_| crate::nf::write(f, l)).map_err(|e| e.to_string())?;
     // (the list first: what is made here is taken away by it)
     put(&dots)
 }
@@ -369,7 +369,7 @@ pub(crate) fn keep_inner(sh: &Sh, id: &[u8], role: &[u8], dir: &Path) -> Result<
 fn aside(g: &Path) -> Result<String, String> {
     let n = g.file_name().unwrap_or_default().to_string_lossy();
     let to = (0..).map(|i| g.with_file_name(if i == 0 { format!("{n}.from-gpt") } else { format!("{n}.from-gpt-{i}") })).find(|t| t.symlink_metadata().is_err()).unwrap_or_default();
-    match std::fs::rename(g, &to) {
+    match crate::nf::rename(g, &to) {
         Ok(()) => Ok(format!("{} 改名成 {}", g.display(), to.display())),
         Err(e) => Err(format!("{} 改不了名（{e}）：先不要在這個 repo 跑 git", g.display())),
     }
@@ -379,7 +379,7 @@ fn aside(g: &Path) -> Result<String, String> {
 /// settings are that repo's. What GPT can write says nothing of whether to (kit's list alone: there from "go" until this is done)
 pub(crate) fn drop_inner(sh: &Sh, id: &[u8]) -> Vec<String> {
     let f = inner_file(sh, id);
-    let Ok(l) = std::fs::read(&f) else { return vec![] };
+    let Ok(l) = crate::nf::read(&f) else { return vec![] };
     let l: Vec<&[u8]> = l.split(|&c| c == 0).filter(|x| !x.is_empty()).collect();
     let of = |k: &[u8]| l.iter().filter_map(|x| x.strip_prefix(k)).map(|x| p(x).to_path_buf()).collect::<Vec<PathBuf>>();
     let (tops, part, repo, blind) = (of(b"="), of(b"?"), of(b"@"), of(b"!"));
@@ -459,15 +459,15 @@ pub(crate) fn drop_inner(sh: &Sh, id: &[u8]) -> Vec<String> {
         }
     }
     // (another cell where GPT is, in the same repo: it stays for that one, whose own list has it too)
-    let others: Vec<B> = std::fs::read_dir(f.parent().unwrap_or(&f)).into_iter().flatten().flatten().map(|e| e.path()).filter(|x| *x != f).filter_map(|x| std::fs::read(x).ok()).collect();
+    let others: Vec<B> = crate::nf::read_dir(f.parent().unwrap_or(&f)).into_iter().flatten().flatten().map(|e| e.path()).filter(|x| *x != f).filter_map(|x| crate::nf::read(x).ok()).collect();
     let theirs = |x: &Path| others.iter().any(|o| o.split(|&c| c == 0).any(|l| l.strip_prefix(b"+").is_some_and(|l| l == pb(x))));
     for x in of(b"+") {
-        if !theirs(&x) && std::fs::read(&x).is_ok_and(|d| d == DOT) {
-            let _ = std::fs::remove_file(x);
+        if !theirs(&x) && crate::nf::read(&x).is_ok_and(|d| d == DOT) {
+            let _ = crate::nf::remove_file(x);
         }
     }
     if !bad.get() {
-        let _ = std::fs::remove_file(f);
+        let _ = crate::nf::remove_file(f);
     }
     said
 }
@@ -489,10 +489,10 @@ fn git(dir: &Path) -> Result<Vec<B>, String> {
     v.extend(["hooks", "config", "modules", "commondir"].map(|x| common.join(x)));
     // (config.worktree: git reads it only when the repo's settings say so, and those are shut. gitdir: no program is run from it)
     let each: &[&str] = if ask(&["config", "--get", "extensions.worktreeConfig"]).is_some() { &["commondir", "config.worktree"] } else { &["commondir"] };
-    let trees = std::fs::read_dir(common.join("worktrees")).into_iter().flatten().flatten().map(|e| e.path());
+    let trees = crate::nf::read_dir(common.join("worktrees")).into_iter().flatten().flatten().map(|e| e.path());
     v.extend(trees.chain([own.clone()]).filter(|t| t != common).flat_map(|t| each.iter().map(move |x| t.join(x))));
     // (a worktree's submodules are its own)
-    let trees = std::fs::read_dir(common.join("worktrees")).into_iter().flatten().flatten().map(|e| e.path().join("modules"));
+    let trees = crate::nf::read_dir(common.join("worktrees")).into_iter().flatten().flatten().map(|e| e.path().join("modules"));
     v.extend(trees.chain([own.join("modules")]).filter(|m| m.is_dir()));
     if each.len() > 1 {
         v.push(common.join("config.worktree"));
@@ -518,7 +518,7 @@ fn git(dir: &Path) -> Result<Vec<B>, String> {
 /// .pages), written all the same
 fn mods(mods: &Path, dir: &Path) -> (Vec<B>, Vec<B>) {
     let own = project(dir).pop().filter(|d| d.join(".git").exists()).and_then(|d| std::fs::canonicalize(d).ok());
-    let real = std::fs::read_dir(mods).into_iter().flatten().flatten().filter_map(|e| std::fs::canonicalize(e.path()).ok());
+    let real = crate::nf::read_dir(mods).into_iter().flatten().flatten().filter_map(|e| std::fs::canonicalize(e.path()).ok());
     let mut still: Vec<PathBuf> = real.filter(|r| !r.starts_with(mods) && !own.as_ref().is_some_and(|o| r.starts_with(o))).collect();
     still.sort();
     let pages = still.iter().map(|r| r.join(".pages")).filter(|d| d.is_dir()).map(|d: PathBuf| pb(&d)).collect();
@@ -526,14 +526,14 @@ fn mods(mods: &Path, dir: &Path) -> (Vec<B>, Vec<B>) {
 }
 /// where the links in folder D (or D itself, a link) go
 fn links(d: &Path) -> Vec<PathBuf> {
-    let inside = std::fs::read_dir(d).into_iter().flatten().flatten().map(|e| e.path());
+    let inside = crate::nf::read_dir(d).into_iter().flatten().flatten().map(|e| e.path());
     inside.chain([d.to_path_buf()]).filter(|x| x.is_symlink()).filter_map(|x| std::fs::canonicalize(x).ok()).collect()
 }
 /// what launchd, systemd or cron starts by itself for this account that is under HOME: programs and the scripts they are given
 fn timed(home: &Path) -> Vec<PathBuf> {
     let read = |d: &str, ext: &str| -> Vec<(PathBuf, B)> {
-        let files = std::fs::read_dir(home.join(d)).into_iter().flatten().flatten().map(|e| e.path());
-        files.filter(|f| f.extension().is_some_and(|e| e == ext)).filter_map(|f| std::fs::read(&f).ok().map(|d| (f, d))).collect()
+        let files = crate::nf::read_dir(home.join(d)).into_iter().flatten().flatten().map(|e| e.path());
+        files.filter(|f| f.extension().is_some_and(|e| e == ext)).filter_map(|f| crate::nf::read(&f).ok().map(|d| (f, d))).collect()
     };
     let out = |c: &mut Command| c.stdin(Stdio::null()).stderr(Stdio::null()).output().map(|o| o.stdout).unwrap_or_default();
     let mut words: Vec<B> = Vec::new();
@@ -611,7 +611,7 @@ fn works(sh: &Sh, role: &[u8]) -> Result<(Vec<PathBuf>, Vec<PathBuf>), String> {
 /// what a program outside starts with. Err: not read, or a line that cannot be said
 pub(crate) fn here(sh: &Sh, id: &[u8], role: &[u8], dir: &Path) -> Result<Fence, String> {
     let conf = &sh.conf;
-    let Ok(l) = std::fs::read(conf.join("ctx").join("required-deny.txt")) else { return Err("讀不到共用禁止清單（ctx/required-deny.txt）".into()) };
+    let Ok(l) = crate::nf::read(conf.join("ctx").join("required-deny.txt")) else { return Err("讀不到共用禁止清單（ctx/required-deny.txt）".into()) };
     let rules: Vec<B> = lines(&l).map(|l| l.trim_ascii().to_vec()).filter(|l| !l.is_empty()).collect();
     if rules.is_empty() {
         return Err("共用禁止清單是空的，不確定要擋什麼".into());
@@ -666,7 +666,7 @@ pub(crate) fn here(sh: &Sh, id: &[u8], role: &[u8], dir: &Path) -> Result<Fence,
     // (every tab's folder, what a cell is next opened with and as whom: read only, but this one's own)
     let mut open = vec![sh.tab_dir(id), conf.join("notes"), crate::agents::memory_of(conf, role)];
     for d in &open {
-        std::fs::create_dir_all(d).map_err(|e| format!("{}：{e}，不換", d.display()))?;
+        crate::nf::create_dir_all(d).map_err(|e| format!("{}：{e}，不換", d.display()))?;
     }
     if tops.iter().any(|t| dir.starts_with(t)) {
         let top = dir.ancestors().find(|d| is_repo(d)).unwrap_or(dir);
@@ -868,8 +868,8 @@ impl Fence {
         if !core.is_dir() {
             return Err(format!("沒有 {}：這格會連不上 Herdr，不換", core.display()));
         }
-        let own: std::collections::HashSet<B> = std::fs::read_dir("/proc").into_iter().flatten().flatten().filter(|e| e.file_name().as_encoded_bytes().iter().all(u8::is_ascii_digit)).flat_map(|e| std::fs::read_dir(e.path().join("fd")).into_iter().flatten().flatten()).filter_map(|e| pb(&std::fs::read_link(e.path()).ok()?).strip_prefix(b"socket:[")?.strip_suffix(b"]").map(<[u8]>::to_vec)).collect();
-        let l = std::fs::read("/proc/net/unix").map_err(|e| format!("讀不到這台在聽的 socket：{e}"))?;
+        let own: std::collections::HashSet<B> = crate::nf::read_dir("/proc").into_iter().flatten().flatten().filter(|e| e.file_name().as_encoded_bytes().iter().all(u8::is_ascii_digit)).flat_map(|e| crate::nf::read_dir(e.path().join("fd")).into_iter().flatten().flatten()).filter_map(|e| pb(&std::fs::read_link(e.path()).ok()?).strip_prefix(b"socket:[")?.strip_suffix(b"]").map(<[u8]>::to_vec)).collect();
+        let l = crate::nf::read("/proc/net/unix").map_err(|e| format!("讀不到這台在聽的 socket：{e}"))?;
         let all = sockets(&l, &own, opens)?;
         let shut = [PathBuf::from(format!("/run/user/{}", uid())), run];
         for d in &shut {
@@ -967,13 +967,13 @@ impl Fence {
         let xdg = std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).filter(|d| d.is_absolute()).unwrap_or_else(|| home.join(".config")).join("git");
         let his = git_in(&home, &["config", "--global", "--type=path", "--get", "core.excludesFile"]).map(|o| p(o.trim_ascii_end()).to_path_buf()).unwrap_or_else(|| xdg.join("ignore"));
         let his = std::fs::canonicalize(his).ok().filter(|f| f.metadata().is_ok_and(|m| m.is_file() && m.len() < 1 << 20) && ![&self.shut, &self.open, &self.base].iter().any(|v| under(&pb(f), v)));
-        let mut l = his.and_then(|f| std::fs::read(f).ok()).unwrap_or_default();
+        let mut l = his.and_then(|f| crate::nf::read(f).ok()).unwrap_or_default();
         l.push(b'\n');
         self.holes.iter().for_each(|x| l.extend(cat(&[x, b"\n"])));
         let q = |f: &Path| s(&pb(f)).replace('\\', "\\\\").replace('"', "\\\"");
-        std::fs::create_dir_all(&d)?;
-        std::fs::write(d.join("ignore"), l)?;
-        std::fs::write(d.join("config"), format!("[include]\n\tpath = \"{}\"\n\tpath = \"{}\"\n[core]\n\texcludesFile = \"{}\"\n", q(&xdg.join("config")), q(&home.join(".gitconfig")), q(&d.join("ignore"))))
+        crate::nf::create_dir_all(&d)?;
+        crate::nf::write(d.join("ignore"), l)?;
+        crate::nf::write(d.join("config"), format!("[include]\n\tpath = \"{}\"\n\tpath = \"{}\"\n[core]\n\texcludesFile = \"{}\"\n", q(&xdg.join("config")), q(&home.join(".gitconfig")), q(&d.join("ignore"))))
     }
     /// the profile as arguments of codex and of codex sandbox alike. A path that is a link is named with where it goes too
     fn profile(&self, more: &[B], none: &[B]) -> Vec<B> {
@@ -1006,7 +1006,7 @@ impl Fence {
             v.push(b"-c".to_vec());
             v.push(x.into_bytes());
         }
-        v.extend(others_off(&std::fs::read(crate::rest::codex_home().join("config.toml")).unwrap_or_default(), &list(sh, "fence.mcp"))?);
+        v.extend(others_off(&crate::nf::read(crate::rest::codex_home().join("config.toml")).unwrap_or_default(), &list(sh, "fence.mcp"))?);
         Ok(v)
     }
     /// asked of CODEX itself, with those arguments, in DIR: the servers it would open are let, none is a project's own .codex's
@@ -1054,7 +1054,7 @@ impl Fence {
     /// the same commands by name, first on the cell's PATH (gate()): Codex's rules look at a command's first words only, so
     /// bash -c "…" gets by them (12/30, tried with the real one). A script per name: refused, or the real one run
     fn put_gate(&self, dir: &Path) -> std::io::Result<()> {
-        std::fs::create_dir_all(dir)?;
+        crate::nf::create_dir_all(dir)?;
         let path = std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()).filter(|d| d != dir).collect::<Vec<_>>();
         let mut names: Vec<&B> = self.never.iter().filter_map(|w| w.first()).filter(|n| n.iter().all(|c| c.is_ascii_alphanumeric() || b"_-.".contains(c))).collect();
         names.sort();
@@ -1079,11 +1079,11 @@ impl Fence {
                 None => b"exit 127\n".to_vec(),
             });
             let (f, tmp) = (dir.join(p(n)), dir.join(format!(".{}.{}", s(n), std::process::id())));
-            if std::fs::read(&f).ok().as_deref() != Some(&t) {
-                std::fs::write(&tmp, &t)?;
+            if crate::nf::read(&f).ok().as_deref() != Some(&t) {
+                crate::nf::write(&tmp, &t)?;
                 #[cfg(unix)]
-                std::fs::set_permissions(&tmp, std::os::unix::fs::PermissionsExt::from_mode(0o755))?;
-                std::fs::rename(&tmp, &f)?;
+                crate::nf::set_permissions(&tmp, std::os::unix::fs::PermissionsExt::from_mode(0o755))?;
+                crate::nf::rename(&tmp, &f)?;
             }
         }
         Ok(())
@@ -1092,10 +1092,10 @@ impl Fence {
         let d = crate::rest::codex_home().join("rules");
         let f = d.join("kit.rules");
         let t = self.rules();
-        if std::fs::read(&f).ok().as_deref() != Some(&t) {
-            std::fs::create_dir_all(&d)?;
+        if crate::nf::read(&f).ok().as_deref() != Some(&t) {
+            crate::nf::create_dir_all(&d)?;
             let tmp = d.join(format!(".kit.rules.{}", std::process::id()));
-            std::fs::write(&tmp, &t).and_then(|_| std::fs::rename(&tmp, &f))?;
+            crate::nf::write(&tmp, &t).and_then(|_| crate::nf::rename(&tmp, &f))?;
         }
         Ok(f)
     }
@@ -1105,15 +1105,15 @@ impl Fence {
         if !HOLDS {
             return Err("這個平台的沙箱還沒驗過，不換 GPT".into());
         }
-        let own = std::fs::read(crate::rest::codex_home().join("config.toml")).unwrap_or_default();
+        let own = crate::nf::read(crate::rest::codex_home().join("config.toml")).unwrap_or_default();
         if lines(&own).take_while(|l| !l.trim_ascii().starts_with(b"[")).any(|l| l.trim_ascii().starts_with(b"sandbox_mode")) {
             return Err("這個帳號的 Codex 設定寫了 sandbox_mode，會蓋過 kit 的禁讀設定，不換".into());
         }
         let io = |e: std::io::Error| format!("沙箱測試準備不了：{e}");
         let (key, ok) = (dir.join("fence-key"), dir.join("fence-ok"));
         let none = dir.join("fence-none"); // (read only and not there: may it be made?)
-        let _ = (std::fs::remove_file(&ok), std::fs::remove_file(&none));
-        std::fs::write(&key, "kit-fence-test\n").map_err(io)?;
+        let _ = (crate::nf::remove_file(&ok), crate::nf::remove_file(&none));
+        crate::nf::write(&key, "kit-fence-test\n").map_err(io)?;
         // (the core's socket is reached and one beside it, in the same folder, is not)
         #[cfg(unix)]
         let socks = match &self.core {
@@ -1132,16 +1132,16 @@ impl Fence {
         let r = self.tried(codex, &key, &ok, &none, &knock);
         #[cfg(unix)]
         if let Some((v, l)) = socks {
-            v.iter().for_each(|f| drop(std::fs::remove_file(f)));
+            v.iter().for_each(|f| drop(crate::nf::remove_file(f)));
             let came: Vec<bool> = l.map_err(io)?.iter().map(|l| l.accept().is_ok()).collect();
             if r.is_ok() && came != [true, false] {
                 return Err(if came[1] { "沙箱裡連得到外面程式的 socket，不換" } else { "沙箱裡連不到 Herdr，不換" }.into());
             }
         }
         let made = none.exists();
-        let wrote = std::fs::read(&ok).is_ok_and(|x| x == b"ok\n");
-        let _ = (std::fs::remove_file(&key), std::fs::remove_file(&ok));
-        let _ = std::fs::remove_file(&none);
+        let wrote = crate::nf::read(&ok).is_ok_and(|x| x == b"ok\n");
+        let _ = (crate::nf::remove_file(&key), crate::nf::remove_file(&ok));
+        let _ = crate::nf::remove_file(&none);
         r?;
         if made {
             return Err("沙箱沒擋住新建只准讀的檔，不換".into());
@@ -1258,8 +1258,8 @@ mod t {
     #[test]
     fn a_path_with_a_link_on_it() {
         let d = std::env::temp_dir().join(format!("kit-held-{}", std::process::id()));
-        std::fs::create_dir_all(d.join("shut")).unwrap();
-        std::fs::create_dir_all(d.join("real/x")).unwrap();
+        crate::nf::create_dir_all(d.join("shut")).unwrap();
+        crate::nf::create_dir_all(d.join("real/x")).unwrap();
         let d = std::fs::canonicalize(d).unwrap();
         for l in ["shut/l", "l"] {
             std::os::unix::fs::symlink(d.join("real"), d.join(l)).unwrap();
@@ -1270,14 +1270,14 @@ mod t {
         assert_eq!(held(&d.join("l/x"), &w), Err(d.join("l")));
         assert_eq!(held(&d.join("l/x"), &|_| false), Ok(d.join("real/x")));
         assert_eq!(held(&d.join("shut/gone"), &w), Err(d.join("shut/gone")));
-        std::fs::remove_dir_all(&d).unwrap();
+        crate::nf::remove_dir_all(&d).unwrap();
     }
     #[cfg(unix)]
     #[test]
     fn a_mods_real_folder_is_read_only_but_in_its_own_repo() {
         let d = std::env::temp_dir().join(format!("kit-mods-{}", std::process::id()));
         for x in ["m", "r/.git", "r/a/.pages", "r/in", "q"] {
-            std::fs::create_dir_all(d.join(x)).unwrap();
+            crate::nf::create_dir_all(d.join(x)).unwrap();
         }
         let d = std::fs::canonicalize(d).unwrap();
         std::os::unix::fs::symlink(d.join("r/a"), d.join("m/a")).unwrap();
@@ -1285,22 +1285,22 @@ mod t {
         assert_eq!(mods(&d.join("m"), &d.join("q")), (vec![a.clone()], vec![pb(&d.join("r/a/.pages")).to_vec()]), "a cell elsewhere");
         assert_eq!(mods(&d.join("m"), &d.join("r/in")), (vec![], vec![]), "its own repo's");
         assert_eq!(mods(&d.join("m"), &d).0, vec![a], "a folder above that is no repo");
-        std::fs::remove_dir_all(&d).unwrap();
+        crate::nf::remove_dir_all(&d).unwrap();
     }
     #[cfg(unix)]
     #[test]
     fn what_starts_by_itself_is_read_only() {
         let h = std::env::temp_dir().join(format!("kit-timed-{}", std::process::id()));
         for x in ["Library/LaunchAgents", ".config/systemd/user", "A b/app", "jobs", "logs", "w/repo", "bin"] {
-            std::fs::create_dir_all(h.join(x)).unwrap();
+            crate::nf::create_dir_all(h.join(x)).unwrap();
         }
         let h = std::fs::canonicalize(h).unwrap();
         for x in ["A b/app/run.py", "jobs/a.sh", "jobs/b", "logs/x.log", "w/repo/own.sh", "top.sh", "bin/x"] {
-            std::fs::write(h.join(x), "").unwrap();
+            crate::nf::write(h.join(x), "").unwrap();
         }
         let q = h.display();
-        std::fs::write(h.join("Library/LaunchAgents/a.plist"), format!("<key>ProgramArguments</key><array><string>/bin/sh</string><string>{q}/A b/app/run.py</string><string>cd /; ~/jobs/a.sh &gt;&gt;{q}/logs/x.log</string></array><key>StandardOutPath</key><string>{q}/logs/x.log</string>")).unwrap();
-        std::fs::write(h.join(".config/systemd/user/b.service"), "[Service]\nExecStart=/bin/bash %h/jobs/b\nExecStop=%h/top.sh\nWorkingDirectory=%h/w\nExecStartPre=%h/w/repo/own.sh\n").unwrap();
+        crate::nf::write(h.join("Library/LaunchAgents/a.plist"), format!("<key>ProgramArguments</key><array><string>/bin/sh</string><string>{q}/A b/app/run.py</string><string>cd /; ~/jobs/a.sh &gt;&gt;{q}/logs/x.log</string></array><key>StandardOutPath</key><string>{q}/logs/x.log</string>")).unwrap();
+        crate::nf::write(h.join(".config/systemd/user/b.service"), "[Service]\nExecStart=/bin/bash %h/jobs/b\nExecStop=%h/top.sh\nWorkingDirectory=%h/w\nExecStartPre=%h/w/repo/own.sh\n").unwrap();
         let v = timed(&h);
         for x in ["A b/app/run.py", "jobs/a.sh", "jobs/b", "top.sh", "w/repo/own.sh"] {
             assert!(v.contains(&h.join(x)), "{x}: {v:?}");
@@ -1315,14 +1315,14 @@ mod t {
         assert_eq!(at("w"), None);
         std::os::unix::fs::symlink(h.join("jobs/b"), h.join("bin/l")).unwrap();
         assert_eq!(links(&h.join("bin")), [h.join("jobs/b")]);
-        std::fs::remove_dir_all(&h).unwrap();
+        crate::nf::remove_dir_all(&h).unwrap();
     }
     #[cfg(unix)]
     #[test]
     fn what_git_runs_a_program_from_is_read_only() {
         let d = std::env::temp_dir().join(format!("kit-git-{}", std::process::id()));
-        std::fs::create_dir_all(d.join("r/sub")).unwrap();
-        std::fs::create_dir_all(d.join("no")).unwrap();
+        crate::nf::create_dir_all(d.join("r/sub")).unwrap();
+        crate::nf::create_dir_all(d.join("no")).unwrap();
         let d = std::fs::canonicalize(d).unwrap();
         let g = |at: &str, a: &[&str]| {
             let o = Command::new("git").current_dir(d.join(at)).args(["-c", "user.name=t", "-c", "user.email=t@example.invalid"]).args(a).output().unwrap();
@@ -1331,7 +1331,7 @@ mod t {
         g("r", &["init", "-q"]);
         g("r", &["commit", "-q", "--allow-empty", "-m", "a"]);
         g("r", &["worktree", "add", "-q", "../w", "-b", "w"]);
-        std::fs::write(d.join("more"), "[a]\nb = 1\n").unwrap();
+        crate::nf::write(d.join("more"), "[a]\nb = 1\n").unwrap();
         g("r", &["config", "include.path", d.join("more").to_str().unwrap()]);
         g("r", &["config", "core.hooksPath", "my-hooks"]);
         let has = |at: &str| git(&d.join(at)).unwrap().iter().map(|x| s(x).replace(&format!("{}/", d.display()), "")).collect::<Vec<_>>();
@@ -1349,7 +1349,7 @@ mod t {
         // a repo inside it: one that was there is locked and stays, one that came later is put aside
         let sh = Sh::new(d.join("conf"));
         for x in ["r/old", "r/new"] {
-            std::fs::create_dir_all(d.join(x)).unwrap();
+            crate::nf::create_dir_all(d.join(x)).unwrap();
             g(x, &["init", "-q"]);
             g(x, &["commit", "-q", "--allow-empty", "-m", "a"]);
             g("r", &["add", &x[2..]]);
@@ -1358,15 +1358,15 @@ mod t {
                 assert!(has("r").contains(&"r/old/.git".to_string()));
             }
         }
-        std::fs::create_dir_all(d.join("r/new/.git.from-gpt")).unwrap();
+        crate::nf::create_dir_all(d.join("r/new/.git.from-gpt")).unwrap();
         // (another repo, by a link where one in the index was; and by .. in an index written by hand)
         for x in ["out", "r/lnk"] {
-            std::fs::create_dir_all(d.join(x)).unwrap();
+            crate::nf::create_dir_all(d.join(x)).unwrap();
             g(x, &["init", "-q"]);
             g(x, &["commit", "-q", "--allow-empty", "-m", "a"]);
         }
         g("r", &["add", "lnk"]);
-        std::fs::rename(d.join("r/lnk"), d.join("was-lnk")).unwrap();
+        crate::nf::rename(d.join("r/lnk"), d.join("was-lnk")).unwrap();
         std::os::unix::fs::symlink(d.join("out"), d.join("r/lnk")).unwrap();
         keep_inner(&sh, b"t1", b"x", &d.join("r")).unwrap(); // (a list still there is not written over)
         let said = drop_inner(&sh, b"t1");
@@ -1379,26 +1379,26 @@ mod t {
         let h = String::from_utf8(git_in(&d.join("out"), &["rev-parse", "HEAD"]).unwrap()).unwrap();
         g("r", &["update-index", "--add", "--cacheinfo", &format!("160000,{},xx/out", h.trim())]);
         let i = d.join("r/.git/index");
-        let mut b = std::fs::read(&i).unwrap();
+        let mut b = crate::nf::read(&i).unwrap();
         let at = b.windows(6).position(|w| w == b"xx/out").unwrap();
         b[at..at + 2].copy_from_slice(b"..");
         let n = b.len();
         b[n - 20..].fill(0);
-        std::fs::write(&i, b).unwrap();
+        crate::nf::write(&i, b).unwrap();
         assert!(matches!(inner(&d.join("r")), Some(Err(_))));
         let said = drop_inner(&sh, b"t1");
         assert!(said.len() == 2 && d.join("out/.git").is_dir() && d.join("r/.git/index.from-gpt").is_file() && matches!(inner(&d.join("r")), Some(Ok(_))), "{said:?}");
         keep_inner(&sh, b"t1", b"x", &d.join("r")).unwrap();
-        std::fs::write(&i, "no index").unwrap();
+        crate::nf::write(&i, "no index").unwrap();
         assert!(drop_inner(&sh, b"t1")[0].contains("index") && inner_file(&sh, b"t1").exists(), "said, and looked at again");
-        std::fs::remove_file(&i).unwrap();
+        crate::nf::remove_file(&i).unwrap();
         // where its role works, not the cell's folder: one in no index too; a worktree of a repo that was there stays, one that
         // says so and has its settings elsewhere does not
         forget(&sh, b"t1");
         for x in ["src/k/crates", "src/k/old", "cell", "conf"] {
-            std::fs::create_dir_all(d.join(x)).unwrap();
+            crate::nf::create_dir_all(d.join(x)).unwrap();
         }
-        std::fs::write(d.join("conf/office.conf"), format!("fence.repos={0}/src\nfence.work.x={0}/src/k\n", d.display())).unwrap();
+        crate::nf::write(d.join("conf/office.conf"), format!("fence.repos={0}/src\nfence.work.x={0}/src/k\n", d.display())).unwrap();
         let sh = Sh::new(d.join("conf")); // (it reads office.conf once)
         for x in ["src/k", "src/k/old"] {
             g(x, &["init", "-q"]);
@@ -1408,8 +1408,8 @@ mod t {
         g("src/k/crates", &["init", "-q"]);
         g("src/k", &["worktree", "add", "-q", "../../cell/wt", "-b", "wt"]);
         g("src/k", &["worktree", "add", "-q", "../../cell/bad", "-b", "bad"]);
-        std::fs::write(d.join("src/k/.git/worktrees/bad/commondir"), pb(&d.join("out/.git"))).unwrap();
-        std::fs::create_dir_all(d.join("cell/1/2/3/4/5/6")).unwrap();
+        crate::nf::write(d.join("src/k/.git/worktrees/bad/commondir"), pb(&d.join("out/.git"))).unwrap();
+        crate::nf::create_dir_all(d.join("cell/1/2/3/4/5/6")).unwrap();
         g("cell/1/2/3/4/5/6", &["init", "-q", "--bare", "b.git"]);
         let said = drop_inner(&sh, b"t1").join("\n");
         let there = |x: &str| d.join(x).symlink_metadata().is_ok();
@@ -1423,16 +1423,16 @@ mod t {
             g("src/k", &["worktree", "add", "-q", &format!("../../cell/{x}"), "-b", x]);
         }
         let wt = d.join("src/k/.git/worktrees");
-        std::fs::write(d.join("cell/s1/.git"), cat(&[b"gitdir: ", &pb(&wt.join("s1 ")), b"\n"])).unwrap();
-        std::fs::write(wt.join("s2/commondir"), "../.. \n").unwrap();
+        crate::nf::write(d.join("cell/s1/.git"), cat(&[b"gitdir: ", &pb(&wt.join("s1 ")), b"\n"])).unwrap();
+        crate::nf::write(wt.join("s2/commondir"), "../.. \n").unwrap();
         let deep = format!("cell/ok/{}", (1..15).map(|i| i.to_string()).collect::<Vec<_>>().join("/"));
         for x in ["cell/ok/target/x", &deep] {
-            std::fs::create_dir_all(d.join(x)).unwrap();
+            crate::nf::create_dir_all(d.join(x)).unwrap();
             g(x, &["init", "-q"]);
             g(x, &["commit", "-q", "--allow-empty", "-m", "a"]);
         }
         g("src/k", &["worktree", "add", "-q", "../../cell/ok/target/w", "-b", "tw"]);
-        std::fs::create_dir_all(d.join("cell/ok/target/w/Pods/y")).unwrap();
+        crate::nf::create_dir_all(d.join("cell/ok/target/w/Pods/y")).unwrap();
         g("cell/ok/target/w/Pods/y", &["init", "-q"]);
         g("cell/ok/target/w/Pods/y", &["commit", "-q", "--allow-empty", "-m", "a"]);
         g("cell/ok/target/w", &["add", "-f", "Pods/y"]);
@@ -1441,31 +1441,31 @@ mod t {
         }
         g("cell/up", &["update-index", "--add", "--cacheinfo", &format!("160000,{},xx/out", h.trim())]);
         let i = wt.join("up/index");
-        let mut b = std::fs::read(&i).unwrap();
+        let mut b = crate::nf::read(&i).unwrap();
         let at = b.windows(6).position(|w| w == b"xx/out").unwrap();
         b[at..at + 2].copy_from_slice(b"..");
         let n = b.len();
         b[n - 20..].fill(0);
-        std::fs::write(&i, b).unwrap();
+        crate::nf::write(&i, b).unwrap();
         let said = drop_inner(&sh, b"t1").join("\n");
         let left_: Vec<&str> = ["cell/s1/.git", "cell/s2/.git", "cell/ok/target/x/.git", &format!("{deep}/.git"), "cell/ok/target/w/Pods/y/.git"].into_iter().filter(|x| there(x)).map(|x| x.to_string().leak() as &str).collect();
         assert!(left_.is_empty(), "{left_:?}\n{said}");
         assert!(["cell/ok/.git", "cell/ok/target/w/.git", "cell/up/.git", "cell/wt/.git", "src/k/.git/worktrees/up/index.from-gpt"].iter().all(|x| there(x)), "{said}");
         // (what git takes for a repo and one looking for a plain one would not; a link there to a repo somewhere else)
         let ln = |to: &str, at: &str| std::os::unix::fs::symlink(d.join(to), d.join(at)).unwrap();
-        std::fs::create_dir_all(d.join("cell/l")).unwrap();
+        crate::nf::create_dir_all(d.join("cell/l")).unwrap();
         ln("out", "cell/l/was");
         ln("out", "cell/l/moved");
         keep_inner(&sh, b"t1", b"x", &d.join("cell")).unwrap();
         for x in ["cell/a1/objects", "cell/a1/refs/heads", "cell/a2", "away/in"] {
-            std::fs::create_dir_all(d.join(x)).unwrap();
+            crate::nf::create_dir_all(d.join(x)).unwrap();
         }
         std::os::unix::fs::symlink("refs/heads/none", d.join("cell/a1/HEAD")).unwrap();
         for x in ["HEAD", "objects", "refs"] {
-            std::fs::write(d.join("cell/a2").join(x), "ref: refs/heads/main\n").unwrap();
+            crate::nf::write(d.join("cell/a2").join(x), "ref: refs/heads/main\n").unwrap();
         }
         g("away", &["init", "-q"]);
-        std::fs::remove_file(d.join("cell/l/moved")).unwrap();
+        crate::nf::remove_file(d.join("cell/l/moved")).unwrap();
         for (to, at) in [("away", "cell/l/new"), ("away/in", "cell/l/below"), ("away", "cell/l/moved"), ("away", "cell/l/node_modules"), ("src/k", "cell/l/own"), ("conf", "cell/l/none")] {
             ln(to, at);
         }
@@ -1475,7 +1475,7 @@ mod t {
         assert!(["cell/l/was", "cell/l/own", "cell/l/none", "cell/l/node_modules", "cell/a1/HEAD.from-gpt", "cell/l/new.from-gpt"].iter().all(|x| there(x)) && said.contains("l/node_modules 是 GPT 開的連結") && !said.contains("l/was") && !said.contains("l/own"), "{said}");
         // (what git would run out of the folder itself)
         let (o, h) = (d.join("o"), d.clone());
-        std::fs::create_dir_all(&o).unwrap();
+        crate::nf::create_dir_all(&o).unwrap();
         g("o", &["init", "-q"]);
         let own = [o.clone()];
         let ask = |k: &str, v: &str| {
@@ -1493,11 +1493,11 @@ mod t {
         }
         assert_eq!(ask("core.sshCommand", "ssh -F ~/.config/k"), Ok(vec![h.join(".config/k")]));
         // (a worktree's own submodules)
-        std::fs::create_dir_all(d.join("r/.git/worktrees/w/modules/s")).unwrap();
+        crate::nf::create_dir_all(d.join("r/.git/worktrees/w/modules/s")).unwrap();
         assert_eq!((miss("w", &["r/.git/worktrees/w/modules"]), miss("r", &["r/.git/worktrees/w/modules"])), (vec![], vec![]));
         // the repos in a cell's folder: found 4 down, not in a build's; a bare one, and a cell in it
-        std::fs::create_dir_all(d.join("c/1/2/3/4/5")).unwrap();
-        std::fs::create_dir_all(d.join("c/target/x")).unwrap();
+        crate::nf::create_dir_all(d.join("c/1/2/3/4/5")).unwrap();
+        crate::nf::create_dir_all(d.join("c/target/x")).unwrap();
         for x in ["c/1", "c/1/2/3/4", "c/1/2/3/4/5", "c/target/x"] {
             g(x, &["init", "-q"]);
         }
@@ -1511,14 +1511,14 @@ mod t {
         // a worktree left alone: only a worktree, only an old one
         assert_eq!((left(&d.join("w")), left(&d.join("r"))), (None, None));
         for x in ["HEAD", "index", "logs/HEAD"] {
-            let f = std::fs::File::options().append(true).open(d.join("r/.git/worktrees/w").join(x)).unwrap();
+            let f = crate::nf::File::options().append(true).open(d.join("r/.git/worktrees/w").join(x)).unwrap();
             f.set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(3 * 86400)).unwrap();
         }
         assert_eq!(left(&d.join("w")), Some(d.join("r/.git/worktrees/w")));
         assert_eq!((real(&d.join("c/link/x/y")), real(&d.join("c/link"))), (Some(d.join("r/x/y")), Some(d.join("r"))));
-        std::fs::write(d.join("no/.git"), "gitdir: /nowhere\n").unwrap();
+        crate::nf::write(d.join("no/.git"), "gitdir: /nowhere\n").unwrap();
         assert!(git(&d.join("no")).is_err(), "a .git git cannot read");
-        std::fs::remove_dir_all(&d).unwrap();
+        crate::nf::remove_dir_all(&d).unwrap();
     }
     /// a line it cannot say is no line left out
     #[test]

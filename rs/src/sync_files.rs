@@ -169,7 +169,7 @@ pub(crate) fn block_text(d: &[u8], b: &[u8], e: &[u8], body: &[u8], top: bool) -
 }
 /// what replace_block will do with FILE: None (nothing: no file and no block), Some(Err(warning)), Some(Ok(new bytes))
 pub(crate) fn block_plan(f: &[u8], b: &[u8], e: &[u8], body: &[u8], top: bool) -> Option<Result<B, B>> {
-    let d = match std::fs::read(bp(f)) {
+    let d = match crate::nf::read(bp(f)) {
         Ok(d) if is_file(f) => d,
         _ if body.is_empty() => return None,
         _ => B::new(),
@@ -203,13 +203,13 @@ pub(crate) fn clear_copies(dir: &Path) {
         let m = std::fs::symlink_metadata(p).ok()?;
         let mut t = m.modified().ok()?;
         if m.is_dir() {
-            for e in std::fs::read_dir(p).ok()?.flatten() {
+            for e in crate::nf::read_dir(p).ok()?.flatten() {
                 t = t.max(newest(&e.path())?);
             }
         }
         Some(t)
     }
-    let Ok(rd) = std::fs::read_dir(dir) else { return };
+    let Ok(rd) = crate::nf::read_dir(dir) else { return };
     for e in rd.flatten() {
         let n = e.file_name().into_encoded_bytes();
         let Some(i) = n.windows(7).rposition(|w| w == b".kit-rs") else { continue };
@@ -217,7 +217,7 @@ pub(crate) fn clear_copies(dir: &Path) {
         let old = newest(&e.path()).and_then(|t| t.elapsed().ok()).is_some_and(|a| a.as_secs() > 60);
         if n.first() == Some(&b'.') && i > 1 && n.len() > i + 7 && n[i + 7..].iter().all(u8::is_ascii_digit) && old {
             let p = e.path();
-            let _ = if std::fs::symlink_metadata(&p).is_ok_and(|m| m.is_dir()) { std::fs::remove_dir_all(&p) } else { std::fs::remove_file(&p) };
+            let _ = if std::fs::symlink_metadata(&p).is_ok_and(|m| m.is_dir()) { crate::nf::remove_dir_all(&p) } else { crate::nf::remove_file(&p) };
         }
     }
 }
@@ -227,11 +227,11 @@ pub(crate) fn clear_tmp(f: &Path, mid: &[u8]) {
     let (Some(d), Some(b)) = (f.parent(), f.file_name()) else { return };
     let pre = cat(&[b.as_encoded_bytes(), mid]);
     let d = if d.as_os_str().is_empty() { Path::new(".") } else { d };
-    let Ok(rd) = std::fs::read_dir(d) else { return };
+    let Ok(rd) = crate::nf::read_dir(d) else { return };
     for e in rd.flatten() {
         let n = e.file_name().into_encoded_bytes();
         if n.len() > pre.len() && n.starts_with(&pre) && n[pre.len()..].iter().all(u8::is_ascii_digit) && e.file_type().is_ok_and(|t| t.is_file()) && stale(&e) {
-            let _ = std::fs::remove_file(e.path());
+            let _ = crate::nf::remove_file(e.path());
         }
     }
 }
@@ -249,12 +249,12 @@ pub(crate) fn put_whole(p: &Path, data: &[u8]) -> std::io::Result<()> {
     let rp = file_real(p);
     clear_tmp(&rp, b".kit.rs");
     let t = PathBuf::from(format!("{}.kit.rs{}", rp.display(), std::process::id()));
-    std::fs::write(&t, data)?;
+    crate::nf::write(&t, data)?;
     if let Ok(m) = std::fs::metadata(&rp) {
-        let _ = std::fs::set_permissions(&t, m.permissions());
+        let _ = crate::nf::set_permissions(&t, m.permissions());
     }
-    std::fs::rename(&t, &rp).inspect_err(|_| {
-        let _ = std::fs::remove_file(&t);
+    crate::nf::rename(&t, &rp).inspect_err(|_| {
+        let _ = crate::nf::remove_file(&t);
     })?;
     wrote();
     Ok(())
@@ -285,7 +285,7 @@ pub(crate) fn wrote() {
 /// put_whole. Err: it could not.
 pub(crate) fn block_write(f: &[u8], new: &[u8]) -> R<()> {
     let p = bp(f);
-    let old = std::fs::read(&p).ok();
+    let old = crate::nf::read(&p).ok();
     if old.as_deref() == Some(new) {
         return Ok(());
     }
@@ -294,12 +294,12 @@ pub(crate) fn block_write(f: &[u8], new: &[u8]) -> R<()> {
     }
     let link = std::fs::symlink_metadata(&p).is_ok_and(|m| m.file_type().is_symlink());
     if new.is_empty() && !link {
-        let _ = std::fs::remove_file(&p);
+        let _ = crate::nf::remove_file(&p);
         wrote();
         return Ok(());
     }
     if let Some(d) = file_real(&p).parent() {
-        std::fs::create_dir_all(d).map_err(|_| "not-written")?;
+        crate::nf::create_dir_all(d).map_err(|_| "not-written")?;
     }
     put_whole(&p, new).map_err(|_| "not-written") // (block_put says it; uninstall, sync_blocks: their own)
 }
@@ -335,7 +335,7 @@ pub(crate) fn approvals_broken(machine: &[u8], approvals: &[u8]) -> bool {
 }
 /// machine.yaml has a KEY: line (indented, quoted, a space before the colon, UTF-16) whether or not yget read its value
 pub(crate) fn key_broken(machine: &[u8], key: &[u8]) -> bool {
-    std::fs::read(bp(machine)).is_ok_and(|d| {
+    crate::nf::read(bp(machine)).is_ok_and(|d| {
             let d: B = d.into_iter().filter(|&c| c != 0).collect();
             d.split(|&c| c == b'\n').any(|l| {
                 let l = &l[l.iter().position(|c| c.is_ascii_alphanumeric() || *c == b'#').unwrap_or(l.len())..];
@@ -357,7 +357,7 @@ pub(crate) fn cant_write(f: &[u8]) {
 
 /// toml_user FILE : FILE without kit's blocks (what the user wrote), lines
 pub(crate) fn toml_user(f: &[u8]) -> Vec<B> {
-    let d = std::fs::read(bp(f)).unwrap_or_default();
+    let d = crate::nf::read(bp(f)).unwrap_or_default();
     let mut s = false;
     let mut o = Vec::new();
     for l in records(&d) {
@@ -410,9 +410,9 @@ pub(crate) fn store_copy(st: &State, conf: &[u8], k: &[u8], n: &[u8], p: Option<
     if !is_file(&s) || takes(st, k, n) {
         let sp = bp(&s);
         let tmp = PathBuf::from(format!("{}.{}", sp.display(), std::process::id()));
-        let ok = sp.parent().is_some_and(|d| std::fs::create_dir_all(d).is_ok()) && std::fs::copy(bp(&p), &tmp).is_ok() && std::fs::rename(&tmp, &sp).is_ok();
+        let ok = sp.parent().is_some_and(|d| crate::nf::create_dir_all(d).is_ok()) && crate::nf::copy(bp(&p), &tmp).is_ok() && crate::nf::rename(&tmp, &sp).is_ok();
         if !ok {
-            let _ = std::fs::remove_file(&tmp);
+            let _ = crate::nf::remove_file(&tmp);
             if !quiet {
                 // (bash: mkdir's or cp's words too)
                 use std::io::Write;
@@ -442,7 +442,7 @@ pub(crate) fn py_hint(ck: &mut Ck, conf: &[u8], skills: &[B]) -> R<B> {
             use crate::os::PermissionsExt;
             m.permissions().mode() & 0o111 != 0
         });
-        let same = || std::fs::read(bp(&req)).ok().is_some_and(|a| std::fs::read(bp(&cat(&[&st, b"/.kit-src/requirements.txt"]))).ok() == Some(a));
+        let same = || crate::nf::read(bp(&req)).ok().is_some_and(|a| crate::nf::read(bp(&cat(&[&st, b"/.kit-src/requirements.txt"]))).ok() == Some(a));
         if is_file(&req) && py && same() {
             return Ok("- skill 資料夾裡有 `.venv`（kit 裝的 Python 套件）時，執行那個 skill 的 Python 程式要用它自己的 python：`<skill 資料夾>/.venv/bin/python`（Windows：`<skill 資料夾>\\.venv\\Scripts\\python.exe`），不要另外 pip install。\n".as_bytes().to_vec());
         }
@@ -471,7 +471,7 @@ pub(crate) fn rules_body(ck: &mut Ck, st: &State, conf: &[u8], rules: &[B], impo
             }
             o.extend_from_slice(&cat(&[b"@", &e, b"\n"]));
         } else {
-            let d = std::fs::read(bp(&p)).unwrap_or_default();
+            let d = crate::nf::read(bp(&p)).unwrap_or_default();
             o.extend_from_slice(&cat(&[b"<!-- rule: ", n, b" -->\n", &d]));
             if !d.is_empty() && d.last() != Some(&b'\n') {
                 o.push(b'\n');

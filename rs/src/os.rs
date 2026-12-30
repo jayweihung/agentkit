@@ -20,7 +20,7 @@ pub(crate) const NOFOLLOW_NONBLOCK: i32 = if cfg!(any(target_arch = "arm", targe
 /// chmod MODE PATH (Windows: no modes, nothing done)
 #[cfg(unix)]
 pub fn chmod(f: &std::path::Path, mode: u32) -> bool {
-    std::fs::set_permissions(f, std::fs::Permissions::from_mode(mode)).is_ok()
+    crate::nf::set_permissions(f, std::fs::Permissions::from_mode(mode)).is_ok()
 }
 #[cfg(windows)]
 pub fn chmod(_: &std::path::Path, _: u32) -> bool {
@@ -80,7 +80,7 @@ pub fn stderr_stdio() -> std::io::Result<std::process::Stdio> {
 /// chmod 600 FILE
 #[cfg(unix)]
 pub fn private(f: &std::path::Path) -> bool {
-    std::fs::set_permissions(f, std::fs::Permissions::from_mode(0o600)).is_ok()
+    crate::nf::set_permissions(f, std::fs::Permissions::from_mode(0o600)).is_ok()
 }
 
 #[cfg(windows)]
@@ -587,7 +587,7 @@ pub fn hushed(f: impl FnOnce()) {
         let _ = std::io::stderr().lock().flush();
     };
     fl();
-    let Ok(nul) = std::fs::OpenOptions::new().write(true).open(if cfg!(windows) { "NUL" } else { "/dev/null" }) else { return f() };
+    let Ok(nul) = crate::nf::OpenOptions::new().write(true).open(if cfg!(windows) { "NUL" } else { "/dev/null" }) else { return f() };
     #[cfg(unix)]
     unsafe {
         use std::os::fd::AsRawFd;
@@ -644,11 +644,11 @@ mod tests {
     #[test]
     fn temp_folders_are_new_and_private() {
         let (a, b) = (super::mktemp_d("kit-ostest").unwrap(), super::mktemp_d("kit-ostest").unwrap());
-        assert!(a != b && a.starts_with(super::tmp()) && std::fs::read_dir(&a).unwrap().next().is_none());
+        assert!(a != b && a.starts_with(super::tmp()) && crate::nf::read_dir(&a).unwrap().next().is_none());
         #[cfg(unix)]
         assert_eq!(super::PermissionsExt::mode(&std::fs::metadata(&a).unwrap().permissions()) & 0o777, 0o700);
         for d in [a, b] {
-            std::fs::remove_dir(d).unwrap();
+            crate::nf::remove_dir(d).unwrap();
         }
     }
     /// (#601) the StopFailure hook's kit claude-token hit: started with no window, on its own (a missing program: false)
@@ -661,7 +661,7 @@ mod tests {
         assert!(super::spawn_detached(&cmd, &format!("/c echo x> \"{}\"", f.display())));
         assert!((0..100).any(|_| f.is_file() || { std::thread::sleep(std::time::Duration::from_millis(100)); false }));
         assert!(!super::spawn_detached(&d.join("none.exe"), ""));
-        let _ = std::fs::remove_dir_all(d);
+        let _ = crate::nf::remove_dir_all(d);
     }
 }
 
@@ -677,14 +677,14 @@ pub fn cp_r(from: &std::path::Path, to: &std::path::Path) -> bool {
     }
     fn walk(a: &std::path::Path, b: &std::path::Path) -> std::io::Result<()> {
         if std::fs::metadata(a)?.is_dir() {
-            std::fs::create_dir(b)?;
-            for e in std::fs::read_dir(a)? {
+            crate::nf::create_dir(b)?;
+            for e in crate::nf::read_dir(a)? {
                 let e = e?;
                 walk(&e.path(), &b.join(e.file_name()))?;
             }
             Ok(())
         } else {
-            std::fs::copy(a, b).map(|_| ())
+            crate::nf::copy(a, b).map(|_| ())
         }
     }
     walk(from, to).is_ok()
@@ -700,12 +700,12 @@ pub fn drop_caches(d: &std::path::Path) {
         let _ = std::process::Command::new("chmod").args(["-R", "go-w"]).arg(d).stdin(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status();
         return;
     }
-    let Ok(rd) = std::fs::read_dir(d) else { return };
+    let Ok(rd) = crate::nf::read_dir(d) else { return };
     for e in rd.flatten() {
         let p = e.path();
         let Ok(m) = std::fs::symlink_metadata(&p) else { continue };
         if is_cache(e.file_name().as_encoded_bytes()) {
-            let _ = if m.is_dir() && !m.file_type().is_symlink() { std::fs::remove_dir_all(&p) } else { std::fs::remove_file(&p).or_else(|_| std::fs::remove_dir(&p)) };
+            let _ = if m.is_dir() && !m.file_type().is_symlink() { crate::nf::remove_dir_all(&p) } else { crate::nf::remove_file(&p).or_else(|_| crate::nf::remove_dir(&p)) };
         } else if m.is_dir() && !m.file_type().is_symlink() {
             drop_caches(&p);
         }
@@ -715,10 +715,10 @@ pub fn drop_caches(d: &std::path::Path) {
 pub fn rm_rf(x: &std::path::Path) {
     match std::fs::symlink_metadata(x) {
         Ok(m) if m.is_dir() => {
-            let _ = std::fs::remove_dir_all(x);
+            let _ = crate::nf::remove_dir_all(x);
         }
         Ok(_) => {
-            let _ = std::fs::remove_file(x).or_else(|_| std::fs::remove_dir(x));
+            let _ = crate::nf::remove_file(x).or_else(|_| crate::nf::remove_dir(x));
         }
         Err(_) => {}
     }
@@ -728,14 +728,14 @@ pub fn mv(a: &std::path::Path, b: &std::path::Path) -> bool {
     if cfg!(unix) {
         return ran(std::process::Command::new("mv").arg(a).arg(b));
     }
-    std::fs::rename(a, b).is_ok()
+    crate::nf::rename(a, b).is_ok()
 }
 /// mkdir -p D (its own words on Unix)
 pub fn mkdir_p(d: &std::path::Path) -> bool {
     if cfg!(unix) {
         return ran(std::process::Command::new("mkdir").arg("-p").arg(d));
     }
-    std::fs::create_dir_all(d).is_ok()
+    crate::nf::create_dir_all(d).is_ok()
 }
 /// "$@" 2>&1 (DIR: run there; no stdin): did it end 0, and both streams in one (Unix: sh's, as they come; Windows: the program
 /// PATH and PATHEXT find, a .cmd too, its stdout then its stderr)

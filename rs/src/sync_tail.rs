@@ -62,7 +62,7 @@ fn repo_names(k: &crate::Kit, sh: &crate::sh::Sh) -> R<Vec<B>> {
         if !fresh {
             chan_repos_ask(&f);
         }
-        std::fs::read(&f).unwrap_or_default()
+        crate::nf::read(&f).unwrap_or_default()
     };
     let mut seen: Vec<B> = Vec::new();
     for l in records(&raw) {
@@ -76,7 +76,7 @@ fn repo_names(k: &crate::Kit, sh: &crate::sh::Sh) -> R<Vec<B>> {
 /// "$0" channel list --json | grep -o '"repos": \[[^]]*\]' | sed … | grep -o '"[^"]*"' | tr -d '"' > F.$$ && mv -f F.$$ F
 fn chan_repos_ask(f: &std::path::Path) {
     if let Some(d) = f.parent() {
-        let _ = std::fs::create_dir_all(d);
+        let _ = crate::nf::create_dir_all(d);
     }
     // (Windows: this kit-rs, whose kit channel list it is there)
     let sh = crate::hooks::kit_exe().into_encoded_bytes();
@@ -101,8 +101,8 @@ fn chan_repos_ask(f: &std::path::Path) {
         }
     }
     let t = std::path::PathBuf::from(format!("{}.{}", f.display(), std::process::id()));
-    if std::fs::write(&t, &o).is_ok() {
-        let _ = std::fs::rename(&t, f);
+    if crate::nf::write(&t, &o).is_ok() {
+        let _ = crate::nf::rename(&t, f);
     }
 }
 
@@ -129,7 +129,7 @@ fn hooks_put(p: &Paths, names: &[B]) {
                 }
             };
             let h = j(&hd, b"commit-msg");
-            let now = std::fs::read(bp(&h)).ok();
+            let now = crate::nf::read(bp(&h)).ok();
             // kit's own already: an older kit's put over (the one before kit stays in .pre-kit), quietly
             let ours = now.as_ref().is_some_and(|x| crate::sh::lines(x).any(|l| l.starts_with(b"# kit: commit-msg")));
             if ours && (cfg!(windows) || now.as_ref().is_some_and(|x| x.as_slice() == cat(&[COMMIT_HOOK, b"\n"]).as_slice())) {
@@ -140,13 +140,13 @@ fn hooks_put(p: &Paths, names: &[B]) {
                 let _ = std::io::stderr().lock().write_all(&cat(&[b"kit: ", &d, "：commit-msg 鉤子在 git 裡（".as_bytes(), &h, "），kit 不動它：在裡面加一行 kit task check-commit \"$1\"\n".as_bytes()]));
                 continue;
             }
-            if std::fs::create_dir_all(bp(&hd)).is_err() {
+            if crate::nf::create_dir_all(bp(&hd)).is_err() {
                 continue;
             }
-            if exists && !ours && std::fs::rename(bp(&h), bp(&cat(&[&h, b".pre-kit"]))).is_err() {
+            if exists && !ours && crate::nf::rename(bp(&h), bp(&cat(&[&h, b".pre-kit"]))).is_err() {
                 continue;
             }
-            let ok = std::fs::write(bp(&h), cat(&[COMMIT_HOOK, b"\n"])).is_ok() && (cfg!(windows) || Command::new("chmod").arg("+x").arg(bp(&h)).stdin(Stdio::null()).status().is_ok_and(|s| s.success()));
+            let ok = crate::nf::write(bp(&h), cat(&[COMMIT_HOOK, b"\n"])).is_ok() && (cfg!(windows) || Command::new("chmod").arg("+x").arg(bp(&h)).stdin(Stdio::null()).status().is_ok_and(|s| s.success()));
             if ok && !ours {
                 say(&cat(&["kit：".as_bytes(), r, " 的 commit 要對到任務卡（commit-msg 鉤子：".as_bytes(), &h, "）".as_bytes()]));
             }
@@ -162,13 +162,13 @@ pub(crate) fn seen_all(st: &State, avail: &[B]) {
     if cfg!(windows) {
         // (kit.ps1's Seen-All: only the ones not seen yet, each added at the end)
         for i in avail {
-            if !crate::sh::lines(&std::fs::read(&st.0).unwrap_or_default()).any(|l| l.split(|&c| c == b'\t').take(2).eq([&b"seen"[..], i].into_iter())) {
+            if !crate::sh::lines(&crate::nf::read(&st.0).unwrap_or_default()).any(|l| l.split(|&c| c == b'\t').take(2).eq([&b"seen"[..], i].into_iter())) {
                 st.set(b"seen", i, Some(b"1"));
             }
         }
         return;
     }
-    let d = std::fs::read(&st.0).unwrap_or_default();
+    let d = crate::nf::read(&st.0).unwrap_or_default();
     let mut o = B::new();
     for l in crate::sh::lines(&d) {
         let f: Vec<&[u8]> = l.split(|&c| c == b'\t').collect();
@@ -183,11 +183,11 @@ pub(crate) fn seen_all(st: &State, avail: &[B]) {
         }
     }
     if let Some(dd) = st.0.parent() {
-        let _ = std::fs::create_dir_all(dd);
+        let _ = crate::nf::create_dir_all(dd);
     }
     crate::sync_files::clear_tmp(&st.0, b".rs");
     let t = std::path::PathBuf::from(format!("{}.rs{}", st.0.display(), std::process::id()));
-    if std::fs::write(&t, &o).and_then(|_| std::fs::rename(&t, &st.0)).is_ok() {
+    if crate::nf::write(&t, &o).and_then(|_| crate::nf::rename(&t, &st.0)).is_ok() {
         crate::sync_files::wrote(); // (else as bash's state_set: left for next time)
     }
 }
@@ -223,7 +223,7 @@ fn run() -> R<()> {
     };
     hooks_put(&p, &names);
     if sh.office_get("relaunch") != b"ask" {
-        let _ = std::fs::remove_file(k.conf.join("notes/pending/relaunch"));
+        let _ = crate::nf::remove_file(k.conf.join("notes/pending/relaunch"));
     }
     warn(&e1);
     let new: Vec<&B> = avail.iter().filter(|i| st.get(b"seen", i).is_empty()).collect();

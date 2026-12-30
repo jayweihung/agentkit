@@ -34,7 +34,7 @@ pub(crate) fn die(json: bool, code: &str, m: &[u8]) -> i32 {
 
 /// fm_of FILE : yaml.awk's frontmatter lines, and whether it read them all (its exit 0)
 pub(crate) fn fm_of(f: &[u8]) -> (Vec<B>, bool) {
-    match std::fs::read(bp(f)) {
+    match crate::nf::read(bp(f)) {
         Ok(d) => {
             let (l, e) = yaml(f, &d, true);
             (l, e.is_none())
@@ -102,7 +102,7 @@ fn tab_folder_win(dir: &[u8]) -> B {
 }
 /// dir_lines DIR : its .agentkit's (not:)kind:name lines, each once
 fn dir_lines(d: &[u8], marks: bool) -> Vec<B> {
-    let Ok(x) = std::fs::read(bp(&cat(&[d, b"/.agentkit"]))) else { return Vec::new() };
+    let Ok(x) = crate::nf::read(bp(&cat(&[d, b"/.agentkit"]))) else { return Vec::new() };
     let mut v: Vec<B> = Vec::new();
     for l in lines(&x) {
         let l = l.strip_suffix(b"\r").unwrap_or(l);
@@ -256,8 +256,8 @@ pub fn tab_main(sub: &[u8], a: &[B]) -> i32 {
             let mut n = 0;
             for id in ids {
                 let t = tabs.join(bp(id));
-                let d = std::fs::read(t.join("tab.tsv"));
-                if t.is_dir() && std::fs::remove_dir_all(&t).is_ok() {
+                let d = crate::nf::read(t.join("tab.tsv"));
+                if t.is_dir() && crate::nf::remove_dir_all(&t).is_ok() {
                     d.iter().for_each(|d| sh0.tab_was(id, d));
                     crate::run::untrust_cell(id);
                     crate::swap::closed(&sh0, id);
@@ -270,16 +270,16 @@ pub fn tab_main(sub: &[u8], a: &[B]) -> i32 {
         }
         b"keep" => {
             // every other tab whose tool no longer runs goes
-            let mut v: Vec<B> = std::fs::read_dir(&tabs).map(|r| r.flatten().map(|e| e.file_name().into_encoded_bytes()).filter(|x| !x.starts_with(b".")).collect()).unwrap_or_default();
+            let mut v: Vec<B> = crate::nf::read_dir(&tabs).map(|r| r.flatten().map(|e| e.file_name().into_encoded_bytes()).filter(|x| !x.starts_with(b".")).collect()).unwrap_or_default();
             v.sort();
             let mut n = 0;
             for id in v {
                 let t = tabs.join(bp(&id));
-                let d = std::fs::read(t.join("tab.tsv"));
+                let d = crate::nf::read(t.join("tab.tsv"));
                 if !t.is_dir() || ids.iter().any(|x| **x == id) || d.as_ref().is_ok_and(|d| tab_alive(d)) {
                     continue;
                 }
-                if std::fs::remove_dir_all(&t).is_ok() {
+                if crate::nf::remove_dir_all(&t).is_ok() {
                     d.iter().for_each(|d| sh0.tab_was(&id, d));
                     crate::run::untrust_cell(&id);
                     crate::swap::closed(&sh0, &id);
@@ -298,7 +298,7 @@ pub fn tab_main(sub: &[u8], a: &[B]) -> i32 {
     // (#386: one that ended: the tab its agent runs in now, whose "tab" says which: CI's notices ask so)
     let id = &sh0.now_tab(ids[0]);
     let td = tabs.join(bp(id));
-    let Ok(d) = std::fs::read(td.join("tab.tsv")) else {
+    let Ok(d) = crate::nf::read(td.join("tab.tsv")) else {
         if td.join("tab.tsv").is_file() {
             return die(json, "error", &cat(&["讀不到 ".as_bytes(), &sh::pb(&td.join("tab.tsv"))]));
         }
@@ -380,18 +380,18 @@ pub fn tab_main(sub: &[u8], a: &[B]) -> i32 {
 pub(crate) fn claude_sid(conf: &Path, pid: i64, dir: &[u8]) -> Option<B> {
     let cd = crate::hooks::claude_dir();
     let (mut sid, mut cwd) = (B::new(), B::new());
-    if let Some(j) = crate::hooks::claude_record_in(conf, pid.to_string().as_bytes()).and_then(|f| std::fs::read(f).ok()) {
+    if let Some(j) = crate::hooks::claude_record_in(conf, pid.to_string().as_bytes()).and_then(|f| crate::nf::read(f).ok()) {
         sid = crate::hooks::str_of(b"session", &j);
         cwd = crate::hooks::unjs(&crate::hooks::str_of(b"cwd", &j));
     }
     if sid.is_empty() {
-        if let Ok(j) = std::fs::read(cd.join(format!("sessions/{pid}.json"))) {
+        if let Ok(j) = crate::nf::read(cd.join(format!("sessions/{pid}.json"))) {
             sid = crate::hooks::str_of(b"sessionId", &j);
             cwd = crate::hooks::unjs(&crate::hooks::str_of(b"cwd", &j));
         }
     }
     if sid.is_empty() {
-        if let Ok(j) = std::fs::read(cd.join("daemon/roster.json")) {
+        if let Ok(j) = crate::nf::read(cd.join("daemon/roster.json")) {
             let mut w: std::collections::BTreeMap<B, [B; 4]> = std::collections::BTreeMap::new();
             for (k, v) in sh::leaves(&j) {
                 if k.len() == 3 && k[0] == b"workers" {
@@ -420,7 +420,7 @@ pub(crate) fn claude_sid(conf: &Path, pid: i64, dir: &[u8]) -> Option<B> {
             let secs = match p.len() { 4 => p[0] * 86400 + p[1] * 3600 + p[2] * 60 + p[3], 3 => p[0] * 3600 + p[1] * 60 + p[2], 2 => p[0] * 60 + p[1], _ => 0 };
             let mins = secs / 60 + 2;
             let mut best: Option<(std::time::SystemTime, B)> = None;
-            for x in std::fs::read_dir(&d).into_iter().flatten().flatten() {
+            for x in crate::nf::read_dir(&d).into_iter().flatten().flatten() {
                 let nm = x.file_name().into_encoded_bytes();
                 let Ok(m) = x.metadata() else { continue };
                 let Ok(t) = m.modified() else { continue };
@@ -441,11 +441,11 @@ pub(crate) fn claude_sid(conf: &Path, pid: i64, dir: &[u8]) -> Option<B> {
 
 /// cp -Rn SRC/. DST/ : what DST does not have yet (its own kept)
 fn copy_n(src: &Path, dst: &Path) {
-    for e in std::fs::read_dir(src).into_iter().flatten().flatten() {
+    for e in crate::nf::read_dir(src).into_iter().flatten().flatten() {
         let (s, d) = (e.path(), dst.join(e.file_name()));
         let Ok(ft) = e.file_type() else { continue };
         if ft.is_dir() {
-            if !d.exists() && std::fs::create_dir(&d).is_err() {
+            if !d.exists() && crate::nf::create_dir(&d).is_err() {
                 continue;
             }
             if d.is_dir() {
@@ -459,7 +459,7 @@ fn copy_n(src: &Path, dst: &Path) {
                 }
                 continue;
             }
-            let _ = std::fs::copy(&s, &d);
+            let _ = crate::nf::copy(&s, &d);
         }
     }
 }
@@ -477,7 +477,7 @@ pub(crate) fn locked_roles() -> Vec<B> {
         if f.is_empty() {
             continue;
         }
-        for l in lines(&std::fs::read(bp(&f)).unwrap_or_default()) {
+        for l in lines(&crate::nf::read(bp(&f)).unwrap_or_default()) {
             let mut w = l.split(|c| c.is_ascii_whitespace()).filter(|x| !x.is_empty());
             if let (Some(a), Some(b)) = (w.next(), w.next()) {
                 if !a.starts_with(b"#") {
@@ -491,13 +491,13 @@ pub(crate) fn locked_roles() -> Vec<B> {
 /// every file under A is under B too, the same bytes (a link: the same target): only then is A safe to drop (copy_n keeps B's
 /// own where both have one, t1h on 4bb21d39: a same-named file with other contents would be lost)
 fn covered(a: &Path, b: &Path) -> bool {
-    let Ok(rd) = std::fs::read_dir(a) else { return false };
+    let Ok(rd) = crate::nf::read_dir(a) else { return false };
     rd.flatten().all(|e| {
         let (s, d) = (e.path(), b.join(e.file_name()));
         match e.file_type() {
             Ok(t) if t.is_dir() => covered(&s, &d),
             Ok(t) if t.is_symlink() => std::fs::read_link(&s).ok().is_some_and(|x| std::fs::read_link(&d).ok() == Some(x)),
-            Ok(_) => std::fs::symlink_metadata(&d).is_ok_and(|m| m.is_file()) && std::fs::read(&s).ok().is_some_and(|x| std::fs::read(&d).ok() == Some(x)),
+            Ok(_) => std::fs::symlink_metadata(&d).is_ok_and(|m| m.is_file()) && crate::nf::read(&s).ok().is_some_and(|x| crate::nf::read(&d).ok() == Some(x)),
             Err(_) => false,
         }
     })
@@ -543,23 +543,23 @@ pub(crate) fn follow_was(conf: &Path) -> Vec<(B, B, B)> {
         if !mo.is_dir() {
             continue;
         }
-        if !mn.exists() && std::fs::rename(&mo, &mn).is_ok() {
+        if !mn.exists() && crate::nf::rename(&mo, &mn).is_ok() {
             continue;
         }
         if mn.is_dir() {
             copy_n(&mo, &mn);
             if covered(&mo, &mn) {
-                let _ = std::fs::remove_dir_all(&mo);
+                let _ = crate::nf::remove_dir_all(&mo);
             } else {
                 put(true, &cat(&["kit: 記憶 ".as_bytes(), &sh::pb(&mo), " 有跟 ".as_bytes(), &sh::pb(&mn), " 同名、內容不同的檔：新的留著，舊資料夾也留著沒刪，自己看過再合\n".as_bytes()]));
             }
         }
     }
     let sh0 = sh::Sh::new(conf.to_path_buf());
-    let Ok(rd) = std::fs::read_dir(conf.join("tabs")) else { return moved };
+    let Ok(rd) = crate::nf::read_dir(conf.join("tabs")) else { return moved };
     for e in rd.flatten() {
         let id = e.file_name().into_encoded_bytes();
-        let Ok(d) = std::fs::read(e.path().join("tab.tsv")) else { continue };
+        let Ok(d) = crate::nf::read(e.path().join("tab.tsv")) else { continue };
         let (ag, m) = (tget(&d, b"agent"), tget(&d, b"memory"));
         for (o, n) in &map {
             if m == sh::pb(&mem.join(bp(o))) {
@@ -572,7 +572,7 @@ pub(crate) fn follow_was(conf: &Path) -> Vec<(B, B, B)> {
     }
     // (#150) a tab that ended on an old name (tabs/.was): its agent's tab now takes what is still sent to it (Sh::moves)
     let wf = conf.join("tabs/.was");
-    if let Ok(d) = std::fs::read(&wf) {
+    if let Ok(d) = crate::nf::read(&wf) {
         let o: B = lines(&d)
             .flat_map(|l| match l.iter().position(|&c| c == b'\t') {
                 Some(i) => sh::cat(&[&l[..=i], map.iter().find(|x| x.0 == l[i + 1..]).map_or(&l[i + 1..], |x| &x.1[..]), b"\n"]),
@@ -580,7 +580,7 @@ pub(crate) fn follow_was(conf: &Path) -> Vec<(B, B, B)> {
             })
             .collect();
         if o != d {
-            let _ = std::fs::write(&wf, o);
+            let _ = crate::nf::write(&wf, o);
         }
     }
     moved
@@ -647,18 +647,18 @@ pub fn tab_bind_main(a: &[B]) -> i32 {
     }
     let sh0 = sh::Sh::new(k.conf.clone());
     let t = sh0.tab_dir(&id);
-    if std::fs::create_dir_all(&t).is_err() {
+    if crate::nf::create_dir_all(&t).is_err() {
         return die(false, "error", &cat(&["沒辦法建立 ".as_bytes(), &sh::pb(&t)]));
     }
     if !t.join("tab.tsv").is_file() {
-        let _ = std::fs::write(t.join("tab.tsv"), format!("agent\t\nmade\t{}\n", sh0.now()));
+        let _ = crate::nf::write(t.join("tab.tsv"), format!("agent\t\nmade\t{}\n", sh0.now()));
     }
     sh0.tab_set(&id, b"agent", ag);
     for (key, v) in &sets {
         sh0.tab_set(&id, key, v);
     }
     let m = memory_of(&k.conf, ag);
-    if std::fs::create_dir_all(&m).is_err() {
+    if crate::nf::create_dir_all(&m).is_err() {
         return die(false, "error", &cat(&["沒辦法建立 ".as_bytes(), &sh::pb(&m)]));
     }
     if t.join("memory").is_dir() {
@@ -689,13 +689,13 @@ fn resume_count(f: &[u8], now: i64) -> i64 {
 /// (#348 action 2) the patrol: each tab with a resume-fail whose agent runs again (live) counts from 0 (the file gone)
 #[cfg_attr(not(unix), allow(dead_code))] // (the patrol is unix's)
 pub(crate) fn resume_fail_clear(sh0: &crate::sh::Sh) {
-    let Ok(rd) = std::fs::read_dir(sh0.conf.join("tabs")) else { return };
+    let Ok(rd) = crate::nf::read_dir(sh0.conf.join("tabs")) else { return };
     for e in rd.flatten() {
         let f = e.path().join("resume-fail");
         let id = e.file_name();
         let Some(id) = id.to_str() else { continue };
         if f.is_file() && crate::office::tab_states(&[id]).ends_with(b"\tlive\n") {
-            let _ = std::fs::remove_file(&f);
+            let _ = crate::nf::remove_file(&f);
         }
     }
 }
@@ -728,7 +728,7 @@ pub fn tab_resume_main(a: &[B]) -> i32 {
     }
     let sh0 = sh::Sh::new(k.conf.clone());
     let t = sh0.tab_dir(id);
-    let d = std::fs::read(t.join("tab.tsv")).unwrap_or_default();
+    let d = crate::nf::read(t.join("tab.tsv")).unwrap_or_default();
     let (tool, mut sid) = (tget(&d, b"tool"), tget(&d, b"session"));
     if !t.join("tab.tsv").is_file() {
         return die(json, "no_tab", &cat(&["沒有分頁 ".as_bytes(), id, "（kit open --tab 開過、還沒清掉的才有）".as_bytes()]));
@@ -774,7 +774,7 @@ pub fn tab_resume_main(a: &[B]) -> i32 {
     let ff = t.join("resume-fail");
     let st = crate::office::tab_states(&[&sh::s(id)]);
     if st.ends_with(b"\tlive\n") {
-        let _ = std::fs::remove_file(&ff);
+        let _ = crate::nf::remove_file(&ff);
         return die(json, "live", &cat(&["分頁 ".as_bytes(), id, " 的 agent 還在跑：不用接回".as_bytes()]));
     }
     if st.ends_with(b"\tgone\n") {
@@ -817,14 +817,14 @@ pub fn tab_resume_main(a: &[B]) -> i32 {
     // resume-fail: "<times typed>\t<when last>"; typed over RESUME_ROW seconds ago: not in a row (a kit update, a restart:
     // each resume that worked counts from 0 again; the patrol also takes it away when it sees the tab live, resume_fail_clear)
     let now = sh0.now();
-    let nf = if nb { resume_count(&std::fs::read(&ff).unwrap_or_default(), now) } else { 0 };
+    let nf = if nb { resume_count(&crate::nf::read(&ff).unwrap_or_default(), now) } else { 0 };
     if nf >= 3 {
         let (ob, ok) = sh0.boss();
         if nf == 3 && ok {
             let to = sh0.agent_tab(&ob).unwrap_or_else(|| ob.clone());
             let m = cat(&["[接回] 分頁 ".as_bytes(), id, " 連續接回 3 次都沒接上（Claude 開起來又掉回 shell），kit 不再自動接回：請看那格（hc read ".as_bytes(), id, "）處理；那格的 agent 跑起來後 kit 重新算".as_bytes()]);
             if sh0.tell_tier("digest", &to, &m, Some(&cat(&[b"resume:", id])), None) {
-                let _ = std::fs::write(&ff, format!("4\t{now}\n"));
+                let _ = crate::nf::write(&ff, format!("4\t{now}\n"));
             }
         }
         return die(json, "stuck", &cat(&["分頁 ".as_bytes(), id, " 連續接回 3 次都沒接上：不再打字，交給主管 ".as_bytes(), &ob]));
@@ -835,7 +835,7 @@ pub fn tab_resume_main(a: &[B]) -> i32 {
         c.stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status().is_ok_and(|s| s.success())
     };
     if sent && nb {
-        let _ = std::fs::write(&ff, format!("{}\t{now}\n", nf + 1));
+        let _ = crate::nf::write(&ff, format!("{}\t{now}\n", nf + 1));
     }
     if !sent {
         return die(json, "unreachable", &cat(&["打不進分頁 ".as_bytes(), id, "（hc send 失敗）：自己在那一格打 ".as_bytes(), &line]));
@@ -877,7 +877,7 @@ fn git_state(d: &[u8], f: &[u8]) -> B {
 }
 /// fm_body FILE : the lines after the frontmatter (CR taken off), its new lines at the end gone
 fn fm_body(f: &[u8]) -> B {
-    let d = std::fs::read(bp(f)).unwrap_or_default();
+    let d = crate::nf::read(bp(f)).unwrap_or_default();
     let (mut c, mut o) = (0, B::new());
     for l in lines(&d) {
         let l = l.strip_suffix(b"\r").unwrap_or(l);
@@ -996,7 +996,7 @@ pub(crate) fn lock_mark(l: &Path) {
                 drop(unsafe { std::ffi::CString::from_raw(old) });
             }
         }
-        let _ = std::fs::write(&m, format!("{}\n", std::process::id()));
+        let _ = crate::nf::write(&m, format!("{}\n", std::process::id()));
     }
     #[cfg(not(unix))]
     let _ = l;
@@ -1011,7 +1011,7 @@ pub(crate) fn lock_dead(l: &Path) -> bool {
             fn kill(p: i32, s: i32) -> i32;
         }
         let m = l.with_file_name("sync.lock.rs");
-        let pid = |f: &Path| std::fs::read_to_string(f).ok().and_then(|x| x.trim().parse::<i32>().ok()).filter(|&p| p > 1);
+        let pid = |f: &Path| crate::nf::read_to_string(f).ok().and_then(|x| x.trim().parse::<i32>().ok()).filter(|&p| p > 1);
         let Some(p) = pid(&m) else { return false };
         // (EPERM: running, as another user)
         if unsafe { kill(p, 0) } == 0 || std::io::Error::last_os_error().raw_os_error() == Some(1) {
@@ -1021,20 +1021,20 @@ pub(crate) fn lock_dead(l: &Path) -> bool {
         // a mark older than the lock is not its holder's (left by a kit before this rule): it goes, the lock stays
         let mt = |f: &Path| f.metadata().and_then(|x| x.modified()).ok();
         if mt(&m).zip(mt(l)).is_some_and(|(a, b)| a < b) {
-            if std::fs::rename(&m, &t).is_ok() {
-                let _ = std::fs::remove_file(&t);
+            if crate::nf::rename(&m, &t).is_ok() {
+                let _ = crate::nf::remove_file(&t);
             }
             return false;
         }
-        if std::fs::rename(&m, &t).is_err() {
+        if crate::nf::rename(&m, &t).is_err() {
             return false;
         }
         if pid(&t) != Some(p) {
-            let _ = std::fs::rename(&t, &m);
+            let _ = crate::nf::rename(&t, &m);
             return false;
         }
-        let _ = std::fs::remove_file(&t);
-        std::fs::remove_dir(l).is_ok()
+        let _ = crate::nf::remove_file(&t);
+        crate::nf::remove_dir(l).is_ok()
     }
     #[cfg(not(unix))]
     {
@@ -1049,7 +1049,7 @@ pub(crate) fn lock_stale(l: &Path, old: bool) -> bool {
     #[cfg(unix)]
     {
         // takers queue on the lock's folder itself: no file of its own left (a queue file removed would let two lock different ones)
-        let Ok(f) = std::fs::File::open(l.parent().unwrap_or(Path::new("."))) else { return false };
+        let Ok(f) = crate::nf::File::open(l.parent().unwrap_or(Path::new("."))) else { return false };
         if f.try_lock().is_err() {
             return false;
         }
@@ -1067,8 +1067,8 @@ fn stale_gone(l: &Path, old: bool) -> bool {
     }
     let age = l.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).map_or(0, |d| d.as_secs());
     old && age > 600 && (age > 3600 || !mark_live(l)) && {
-        let _ = std::fs::remove_file(l.with_file_name("sync.lock.rs"));
-        std::fs::remove_dir(l).is_ok()
+        let _ = crate::nf::remove_file(l.with_file_name("sync.lock.rs"));
+        crate::nf::remove_dir(l).is_ok()
     }
 }
 /// mark_live LOCK : its sync.lock.rs names a running process
@@ -1078,7 +1078,7 @@ fn mark_live(l: &Path) -> bool {
         extern "C" {
             fn kill(p: i32, s: i32) -> i32;
         }
-        let p = std::fs::read_to_string(l.with_file_name("sync.lock.rs")).ok().and_then(|x| x.trim().parse::<i32>().ok()).filter(|&p| p > 1);
+        let p = crate::nf::read_to_string(l.with_file_name("sync.lock.rs")).ok().and_then(|x| x.trim().parse::<i32>().ok()).filter(|&p| p > 1);
         p.is_some_and(|p| unsafe { kill(p, 0) } == 0 || std::io::Error::last_os_error().raw_os_error() == Some(1))
     }
     #[cfg(not(unix))]
@@ -1093,13 +1093,13 @@ pub(crate) fn lock_free(l: &Path) {
     let_go(l)
 }
 pub(crate) fn take_lock(conf: &Path) -> Result<Option<PathBuf>, i32> {
-    if !env("KIT_LOCKED").is_empty() || std::fs::create_dir_all(conf).is_err() {
+    if !env("KIT_LOCKED").is_empty() || crate::nf::create_dir_all(conf).is_err() {
         return Ok(None);
     }
     let l = conf.join("sync.lock");
     let max: i64 = sh::s(&env("KIT_LOCK_WAIT")).parse().unwrap_or(60);
     let mut i = 0;
-    while std::fs::create_dir(&l).is_err() {
+    while crate::nf::create_dir(&l).is_err() {
         let old = l.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|d| d.as_secs() > 600);
         if lock_stale(&l, old) {
             continue;
@@ -1135,8 +1135,8 @@ pub(crate) fn let_go(l: &Path) {
     if !m.is_null() {
         drop(unsafe { std::ffi::CString::from_raw(m) });
     }
-    let _ = std::fs::remove_file(l.with_file_name("sync.lock.rs"));
-    let _ = std::fs::remove_dir(l);
+    let _ = crate::nf::remove_file(l.with_file_name("sync.lock.rs"));
+    let _ = crate::nf::remove_dir(l);
 }
 // ---- the lock given back when kit-rs is stopped (Ctrl-C, kill) or panics (panic = "abort": no Drop then), as bash's on_exit
 static HELD: std::sync::atomic::AtomicPtr<std::ffi::c_char> = std::sync::atomic::AtomicPtr::new(std::ptr::null_mut());
@@ -1173,12 +1173,12 @@ pub(crate) fn hold(l: &Path) {
             let m = MARK.swap(std::ptr::null_mut(), std::sync::atomic::Ordering::SeqCst);
             if !m.is_null() {
                 let c = unsafe { std::ffi::CString::from_raw(m) };
-                let _ = std::fs::remove_file(sh::p(c.as_bytes()));
+                let _ = crate::nf::remove_file(sh::p(c.as_bytes()));
             }
             let p = HELD.swap(std::ptr::null_mut(), std::sync::atomic::Ordering::SeqCst);
             if !p.is_null() {
                 let c = unsafe { std::ffi::CString::from_raw(p) };
-                let _ = std::fs::remove_dir(sh::p(c.as_bytes()));
+                let _ = crate::nf::remove_dir(sh::p(c.as_bytes()));
             }
             prev(i)
         }));
@@ -1278,7 +1278,7 @@ fn agent_run(k: &crate::Kit, a: &[B]) -> i32 {
             }
             say(&cat(&["agent ".as_bytes(), n, "：刪掉了 ".as_bytes(), &f, "（還沒送出：打  kit push --to ".as_bytes(), &base(&d), "；送出前要拿回來：git -C ".as_bytes(), &d, b" checkout HEAD -- agents/", n, ".md）".as_bytes()]));
         } else {
-            if std::fs::remove_file(bp(&f)).is_err() && is_file(&f) {
+            if crate::nf::remove_file(bp(&f)).is_err() && is_file(&f) {
                 return die(false, "error", &cat(&["沒刪掉 ".as_bytes(), &f]));
             }
             say(&cat(&["agent ".as_bytes(), n, "：刪掉了 ".as_bytes(), &f, "（還沒送出過，git 裡沒有）".as_bytes()]));
@@ -1324,7 +1324,7 @@ fn agent_run(k: &crate::Kit, a: &[B]) -> i32 {
             }
             c.status().is_ok_and(|s| s.success())
         };
-        let moved = if git(&[b"ls-files", b"--error-unmatch", &rel], true) { git(&[b"mv", b"--", &rel, &nrel], false) } else { std::fs::rename(bp(&f), bp(&nf)).is_ok() };
+        let moved = if git(&[b"ls-files", b"--error-unmatch", &rel], true) { git(&[b"mv", b"--", &rel, &nrel], false) } else { crate::nf::rename(bp(&f), bp(&nf)).is_ok() };
         if !moved {
             return die(false, "error", &cat(&["沒改成 ".as_bytes(), &f, " → ".as_bytes(), &nf]));
         }
@@ -1362,7 +1362,7 @@ fn agent_run(k: &crate::Kit, a: &[B]) -> i32 {
     };
     let Ok(f) = ck.find_item(b"agent", n) else { return die(false, "bad_yaml", &ck.bad()) };
     let Some(f) = f.map(win) else { return die(false, "error", &cat(&["找不到 agent ".as_bytes(), n, "（打 kit list 看有哪些）".as_bytes()])) };
-    let data = std::fs::read(bp(&f)).unwrap_or_default();
+    let data = crate::nf::read(bp(&f)).unwrap_or_default();
     let l1 = data.split(|&c| c == b'\n').next().unwrap_or(b"");
     if l1.iter().filter(|&&c| c != b'\r').copied().collect::<B>() != b"---" {
         return die(false, "error", &cat(&[&f, " 沒有開頭的 --- 區塊".as_bytes()]));
@@ -1420,7 +1420,7 @@ fn fm_set_list(f: &[u8], key: &[u8], v: &[u8]) -> std::io::Result<()> {
 }
 /// fm_set FILE KEY VAL : KEY: VAL in the file's frontmatter, as fm_set_list
 fn fm_set(f: &[u8], key: &[u8], val: &[u8]) -> std::io::Result<()> {
-    let d = std::fs::read(bp(f))?;
+    let d = crate::nf::read(bp(f))?;
     let kc = cat(&[key, b":"]);
     let (mut o, mut eol, mut infm, mut skip, mut done, mut held) = (B::new(), B::new(), false, false, false, B::new());
     let blank_c = |l: &[u8]| {
@@ -1478,15 +1478,15 @@ fn fm_set(f: &[u8], key: &[u8], val: &[u8]) -> std::io::Result<()> {
     let tmp = dir.join(format!("{}.kit.{}", sh::s(f).rsplit('/').next().unwrap_or("x"), std::process::id()));
     {
         use std::io::Write;
-        let mut op = std::fs::OpenOptions::new();
+        let mut op = crate::nf::OpenOptions::new();
         op.write(true).create_new(true);
         #[cfg(unix)]
         std::os::unix::fs::OpenOptionsExt::mode(&mut op, 0o600);
         let mut w = op.open(&tmp)?;
         w.write_all(&o)?;
     }
-    std::fs::rename(&tmp, bp(f)).inspect_err(|_| {
-        let _ = std::fs::remove_file(&tmp);
+    crate::nf::rename(&tmp, bp(f)).inspect_err(|_| {
+        let _ = crate::nf::remove_file(&tmp);
     })
 }
 
@@ -1503,52 +1503,52 @@ mod lock_t {
     }
     fn age(f: &std::path::Path, s: u64) {
         let t = SystemTime::now() - Duration::from_secs(s);
-        std::fs::File::open(f).unwrap().set_modified(t).unwrap();
+        crate::nf::File::open(f).unwrap().set_modified(t).unwrap();
     }
     #[test]
     fn stale_lock_taken_with_its_mark_first() {
         let d = crate::os::mktemp_d("kit-lock-t").unwrap();
         let (l, m) = (d.join("sync.lock"), d.join("sync.lock.rs"));
         // old lock, dead holder's mark (t1h on 6405f9c): taken, the mark with it; the next taker's fresh lock (no mark yet) is not
-        std::fs::create_dir(&l).unwrap();
-        std::fs::write(&m, format!("{}\n", dead())).unwrap();
+        crate::nf::create_dir(&l).unwrap();
+        crate::nf::write(&m, format!("{}\n", dead())).unwrap();
         age(&l, 1200);
         age(&m, 1190);
         assert!(lock_stale(&l, true));
         assert!(!l.exists() && !m.exists());
-        std::fs::create_dir(&l).unwrap();
+        crate::nf::create_dir(&l).unwrap();
         assert!(!lock_stale(&l, false));
         assert!(l.is_dir());
         // a dead mark older than the lock is not its holder's: the mark goes, the lock stays
-        std::fs::write(&m, format!("{}\n", dead())).unwrap();
+        crate::nf::write(&m, format!("{}\n", dead())).unwrap();
         age(&m, 60);
         assert!(!lock_stale(&l, false));
         assert!(l.is_dir() && !m.exists());
         // a dead holder's mark, newer than the lock: taken
-        std::fs::write(&m, format!("{}\n", dead())).unwrap();
+        crate::nf::write(&m, format!("{}\n", dead())).unwrap();
         assert!(lock_stale(&l, false));
         assert!(!l.exists() && !m.exists());
         // old, but a live kit's mark: kept
-        std::fs::create_dir(&l).unwrap();
-        std::fs::write(&m, format!("{}\n", std::process::id())).unwrap();
+        crate::nf::create_dir(&l).unwrap();
+        crate::nf::write(&m, format!("{}\n", std::process::id())).unwrap();
         age(&l, 1200);
         assert!(!lock_stale(&l, true));
         assert!(l.is_dir() && m.is_file());
         // old, no mark (a kit before marks, Windows): taken
-        std::fs::remove_file(&m).unwrap();
+        crate::nf::remove_file(&m).unwrap();
         assert!(lock_stale(&l, true));
         assert!(!l.exists());
         // over an hour, its mark's pid alive (taken by another program after a reboot): taken anyway
-        std::fs::create_dir(&l).unwrap();
-        std::fs::write(&m, format!("{}\n", std::process::id())).unwrap();
+        crate::nf::create_dir(&l).unwrap();
+        crate::nf::write(&m, format!("{}\n", std::process::id())).unwrap();
         age(&l, 4000);
         assert!(lock_stale(&l, true));
         assert!(!l.exists() && !m.exists());
         // old but just made again (the caller's OLD from before another took it, t1h on 848f6d3): kept
-        std::fs::create_dir(&l).unwrap();
+        crate::nf::create_dir(&l).unwrap();
         assert!(!lock_stale(&l, true));
         assert!(l.is_dir());
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = crate::nf::remove_dir_all(&d);
     }
     #[test]
     fn many_takers_one_holder() {
@@ -1556,9 +1556,9 @@ mod lock_t {
         let d = crate::os::mktemp_d("kit-lock-m").unwrap();
         let l = d.join("sync.lock");
         for _ in 0..30 {
-            let _ = std::fs::remove_dir(&l);
-            std::fs::create_dir(&l).unwrap();
-            std::fs::write(d.join("sync.lock.rs"), format!("{}\n", dead())).unwrap();
+            let _ = crate::nf::remove_dir(&l);
+            crate::nf::create_dir(&l).unwrap();
+            crate::nf::write(d.join("sync.lock.rs"), format!("{}\n", dead())).unwrap();
             age(&l, 1200);
             let go = std::sync::Arc::new(std::sync::Barrier::new(16));
             let won: usize = (0..16)
@@ -1567,7 +1567,7 @@ mod lock_t {
                     std::thread::spawn(move || {
                         go.wait();
                         lock_stale(&l, true);
-                        std::fs::create_dir(&l).is_ok() as usize
+                        crate::nf::create_dir(&l).is_ok() as usize
                     })
                 })
                 .collect::<Vec<_>>()
@@ -1576,6 +1576,6 @@ mod lock_t {
                 .sum();
             assert_eq!(won, 1);
         }
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = crate::nf::remove_dir_all(&d);
     }
 }

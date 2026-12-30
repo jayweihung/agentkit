@@ -84,7 +84,7 @@ fn logs(hin: &[u8]) -> Option<B> {
         }
         cat(&[f.strip_suffix(b".jsonl")?, b"/subagents/agent-", &id, b".jsonl"])
     };
-    std::fs::read(std::path::Path::new(std::ffi::OsStr::from_bytes(&f))).ok()
+    crate::nf::read(std::path::Path::new(std::ffi::OsStr::from_bytes(&f))).ok()
 }
 /// why the web_page call HIN waits: LOG has no WebFetch of its page yet. Let through: a PDF (WebFetch reads no words there), the next
 /// part of a page (offset), a record that cannot be read, and a second call for the page (a subagent may have no WebFetch)

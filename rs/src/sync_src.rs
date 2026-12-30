@@ -135,7 +135,7 @@ impl Src {
         #[cfg(windows)]
         if self.json {
             if let Some(f) = std::env::var_os("KIT_RS_JSONERR").filter(|v| !v.is_empty()) {
-                let _ = std::fs::write(f, cat(&[b"{\"error\": {\"code\": ", &json_s(code.as_bytes()), b", \"message\": ", &json_s(m), b"}}\n"]));
+                let _ = crate::nf::write(f, cat(&[b"{\"error\": {\"code\": ", &json_s(code.as_bytes()), b", \"message\": ", &json_s(m), b"}}\n"]));
             }
         }
         #[cfg(unix)]
@@ -193,7 +193,7 @@ impl Src {
             Err::Show => Stdio::inherit(),
             Err::Keep => Stdio::piped(),
         });
-        match stdin.and_then(|p| std::fs::File::open(p).ok()) {
+        match stdin.and_then(|p| crate::nf::File::open(p).ok()) {
             Some(f) => c.stdin(f),
             None => c.stdin(Stdio::inherit()),
         };
@@ -289,7 +289,7 @@ impl Src {
                     self.warn("沒辦法更新核准紀錄（沒網路？）".as_bytes());
                 }
             } else {
-                let _ = std::fs::create_dir_all(bp(&self.src));
+                let _ = crate::nf::create_dir_all(bp(&self.src));
                 if !self.git_safe(&[b"clone", b"-q", b"--no-recurse-submodules", &self.approvals, &d], Err::Show).0 {
                     self.warn(&cat(&["沒辦法 clone 核准紀錄 ".as_bytes(), &self.approvals]));
                     return None;
@@ -356,7 +356,7 @@ impl Src {
                 self.warn(&cat(&["沒辦法更新 ".as_bytes(), &n, "（沒網路？）".as_bytes()]));
             }
         } else {
-            let _ = std::fs::create_dir_all(bp(&self.src));
+            let _ = crate::nf::create_dir_all(bp(&self.src));
             if !self.git_safe(&[b"clone", b"-q", b"--no-checkout", b"--no-recurse-submodules", s, d], Err::Show).0 {
                 let _ = self.die("error", &cat(&["沒辦法 clone ".as_bytes(), s]));
             }
@@ -438,7 +438,7 @@ impl Src {
                 self.err(&git_err(&e));
             }
         } else {
-            let _ = std::fs::create_dir_all(bp(&self.src));
+            let _ = crate::nf::create_dir_all(bp(&self.src));
             let (ok, e) = self.git_safe(&[b"clone", b"--quiet", b"--no-recurse-submodules", s, &d], Err::Keep);
             if !ok {
                 self.warn(&cat(&["沒辦法 clone ".as_bytes(), &url_safe(s), "，git 說：".as_bytes()]));
@@ -581,7 +581,7 @@ fn yaml_val(lines: &[B], key: &[u8]) -> B {
 /// machine.yaml's self_update_approvals and self_update_signers (none: empty); Err(KEY): a line of KEY there whose value kit
 /// cannot read (indented, quoted, UTF-16): never rewritten then (the line would be lost, self-update unsigned from then on)
 pub(crate) fn self_update_kept(machine: &[u8]) -> Result<[B; 2], &'static [u8]> {
-    let data = std::fs::read(bp(machine)).unwrap_or_default();
+    let data = crate::nf::read(bp(machine)).unwrap_or_default();
     let (lines, _) = crate::check::yaml(machine, &data, false);
     let mut out: [B; 2] = Default::default();
     for (i, k) in SELF_UPDATE_KEYS.iter().enumerate() {
@@ -624,12 +624,12 @@ pub(crate) fn write_machine(conf: &[u8], machine: &[u8], src: &[B], added: &[B],
             return false;
         }
     }
-    let _ = std::fs::create_dir_all(bp(conf));
+    let _ = crate::nf::create_dir_all(bp(conf));
     let t = bp(&cat(&[machine, format!(".rs{}", std::process::id()).as_bytes()]));
-    if std::fs::write(&t, &o).is_ok() && std::fs::rename(&t, bp(machine)).is_ok() {
+    if crate::nf::write(&t, &o).is_ok() && crate::nf::rename(&t, bp(machine)).is_ok() {
         return true;
     }
-    let _ = std::fs::remove_file(&t);
+    let _ = crate::nf::remove_file(&t);
     false
 }
 
@@ -698,18 +698,18 @@ mod t {
     #[test]
     fn keeps_self_update() {
         let d = std::env::temp_dir().join(format!("kit-rs-wm-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d);
-        std::fs::create_dir_all(&d).unwrap();
+        let _ = crate::nf::remove_dir_all(&d);
+        crate::nf::create_dir_all(&d).unwrap();
         let conf = crate::sh::pb(&d);
         let m = crate::sh::join(&conf, b"machine.yaml");
-        let read = || String::from_utf8(std::fs::read(bp(&m)).unwrap()).unwrap();
+        let read = || String::from_utf8(crate::nf::read(bp(&m)).unwrap()).unwrap();
         let src = [b"/s/team".to_vec()];
         // none: as before, no line of them
-        std::fs::write(bp(&m), "sources:\n  - /s/team\n").unwrap();
+        crate::nf::write(bp(&m), "sources:\n  - /s/team\n").unwrap();
         assert!(write_machine(&conf, &m, &src, &[], &[], b"", b""));
         assert!(!read().contains("self_update"), "{}", read());
         // kit add, then kit rm: both lines still there, the values as they were (a quoted one, a comment after one)
-        std::fs::write(bp(&m), "sources:\n  - /s/team\nself_update_approvals: \"/a/appr\"\nself_update_signers: /a/signers   # the key\n").unwrap();
+        crate::nf::write(bp(&m), "sources:\n  - /s/team\nself_update_approvals: \"/a/appr\"\nself_update_signers: /a/signers   # the key\n").unwrap();
         assert!(write_machine(&conf, &m, &src, &[b"rule:r1".to_vec()], &[], b"", b""));
         assert!(write_machine(&conf, &m, &src, &[], &[b"rule:r1".to_vec()], b"", b""));
         let x = read();
@@ -723,16 +723,16 @@ mod t {
         // a line kit cannot read (indented, quoted): Err, not written, the file as it was
         for (y, k) in [("x:\n  self_update_approvals: /a/appr\nself_update_signers: /a/s\n", &b"self_update_approvals"[..]), ("self_update_approvals: /a/appr\n'self_update_signers': /a/s\n", b"self_update_signers")] {
             let y = format!("sources:\n  - /s/team\n{y}");
-            std::fs::write(bp(&m), &y).unwrap();
+            crate::nf::write(bp(&m), &y).unwrap();
             assert_eq!(self_update_kept(&m), Err(k));
             assert!(!write_machine(&conf, &m, &src, &[], &[], b"", b""));
             assert_eq!(read(), y);
         }
         // a value that would not read back the same (a list of two): not written
         let y = "sources:\n  - /s/team\nself_update_approvals: [/a, /b]\nself_update_signers: /a/s\n";
-        std::fs::write(bp(&m), y).unwrap();
+        crate::nf::write(bp(&m), y).unwrap();
         assert!(!write_machine(&conf, &m, &src, &[], &[], b"", b""));
         assert_eq!(read(), y);
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = crate::nf::remove_dir_all(&d);
     }
 }

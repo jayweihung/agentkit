@@ -418,7 +418,7 @@ fn page_title(x: &[u8]) -> B {
 pub fn html_title(f: &std::path::Path) -> Option<B> {
     use std::io::Read;
     let mut b = Vec::new();
-    std::fs::File::open(f).ok()?.take(65536).read_to_end(&mut b).ok()?;
+    crate::nf::File::open(f).ok()?.take(65536).read_to_end(&mut b).ok()?;
     let lo = b.to_ascii_lowercase();
     let i = crate::sh::index_of(&lo, b"<title")?;
     let s = i + lo[i..].iter().position(|&c| c == b'>')? + 1;
@@ -3366,13 +3366,13 @@ mod t {
     #[test]
     fn design() {
         let d = std::env::temp_dir().join(format!("kit-design-{}", std::process::id()));
-        std::fs::create_dir_all(&d).unwrap();
+        crate::nf::create_dir_all(&d).unwrap();
         let f = d.join("a.html");
-        std::fs::write(&f, "<HTML><Title id=x>\n 架構\n  v2 </title>").unwrap();
+        crate::nf::write(&f, "<HTML><Title id=x>\n 架構\n  v2 </title>").unwrap();
         assert_eq!(html_title(&f).as_deref(), Some("架構 v2".as_bytes()));
-        std::fs::write(&f, "<p>no title</p>").unwrap();
+        crate::nf::write(&f, "<p>no title</p>").unwrap();
         assert_eq!(html_title(&f), None);
-        std::fs::write(&f, "<title>稿</title>").unwrap();
+        crate::nf::write(&f, "<title>稿</title>").unwrap();
         let kept = f.to_string_lossy();
         let c = Card::from_bytes(b"1", format!("1\tnew\tdev\tt2\t卡\tweb\n2\tpage\tdev\tt2\t/x/old.html\t\t{kept}\n3\tpage\tdev\tt2\t/y/b.html\tfar1\n").as_bytes());
         let g = c.design().unwrap();
@@ -3381,7 +3381,7 @@ mod t {
         let g = c.design().unwrap();
         assert_eq!((g.title, g.path, g.machine), ("稿".as_bytes().to_vec(), kept.as_bytes().to_vec(), B::new()));
         assert!(Card::from_bytes(b"1", b"1\tnew\tdev\tt2\tc\tweb\n").design().is_none());
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = crate::nf::remove_dir_all(&d);
         // no page: asked when more than 3 cells are given its actions (its taker alone doesn't count) or 8 actions; its first taker
         let mut l = "1\tnew\tdev\tt2\t卡\tweb\n1\ttake\tdev\tt2\t\t\n".to_string();
         for a in ["a", "b", "c"] {

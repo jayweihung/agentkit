@@ -74,7 +74,7 @@ fn tools(log: &[u8]) -> Vec<(B, B)> {
 
 /// LOG from its last summary on, read from its end: a conversation can be a gigabyte long
 fn since_summary(log: &std::path::Path) -> std::io::Result<B> {
-    let mut f = std::fs::File::open(log)?;
+    let mut f = crate::nf::File::open(log)?;
     let len = f.metadata()?.len();
     let mut n = 32u64 << 20;
     loop {
@@ -110,7 +110,7 @@ fn conf(name: &[u8]) -> Option<Vec<B>> {
     let mut ck = Ck::from_env();
     let dirs = ck.src_dirs_pub().unwrap_or_default();
     let f = dirs.iter().map(|d| [d, &b"/mcp/"[..], name, b".yaml"].concat()).find(|f| sh::p(f).is_file())?;
-    Some(yaml(&f, &std::fs::read(sh::p(&f)).ok()?, false).0)
+    Some(yaml(&f, &crate::nf::read(sh::p(&f)).ok()?, false).0)
 }
 
 /// kit show mcp NAME [--pid PID [--tool TOOL] [--dir DIR]] [--json]: always JSON

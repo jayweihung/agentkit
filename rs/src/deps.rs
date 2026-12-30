@@ -33,7 +33,7 @@ fn exists(p: &[u8]) -> bool {
 }
 /// cmp -s A B
 fn same(a: &[u8], b: &[u8]) -> bool {
-    matches!((std::fs::read(bp(a)), std::fs::read(bp(b))), (Ok(x), Ok(y)) if x == y)
+    matches!((crate::nf::read(bp(a)), crate::nf::read(bp(b))), (Ok(x), Ok(y)) if x == y)
 }
 #[cfg(unix)]
 fn strip_nl(mut v: B) -> B {
@@ -100,7 +100,7 @@ fn spec_ok(v: &[u8]) -> bool {
 }
 /// npm_registry : the registry in your own ~/.npmrc (an https URL, ending in /), if you set one
 fn npm_registry() -> B {
-    let Ok(d) = std::fs::read(bp(&cat(&[&env("HOME"), b"/.npmrc"]))) else { return B::new() };
+    let Ok(d) = crate::nf::read(bp(&cat(&[&env("HOME"), b"/.npmrc"]))) else { return B::new() };
     let ws = |c: &u8| *c == b' ' || *c == b'\t';
     let mut r: Option<B> = None;
     for l in lines(&d) {
@@ -145,7 +145,7 @@ fn npm_registry() -> B {
 }
 /// json.awk -v leaves=1 FILE: its lines; None: it cannot read it
 fn leaves(f: &[u8]) -> Option<B> {
-    let d = std::fs::read(bp(f)).ok()?;
+    let d = crate::nf::read(bp(f)).ok()?;
     crate::json::Doc::parse(&d).ok().map(|x| x.leaves())
 }
 /// npm_bad SKILLDIR : why kit does not install its npm packages (the first reason; empty: fine)
@@ -331,7 +331,7 @@ pub(crate) fn pkgs_need(d: &[u8]) -> bool {
     if !is_file(&cat(&[d, b"/package.json"])) || is_dir(&cat(&[d, b"/node_modules"])) {
         return false;
     }
-    let v = std::fs::read(bp(&cat(&[d, b"/package.json"]))).ok().and_then(|x| crate::json::Doc::parse(&x).ok()).and_then(|x| x.get(b"dependencies", b"")).unwrap_or_default();
+    let v = crate::nf::read(bp(&cat(&[d, b"/package.json"]))).ok().and_then(|x| crate::json::Doc::parse(&x).ok()).and_then(|x| x.get(b"dependencies", b"")).unwrap_or_default();
     let v: B = v.into_iter().filter(|c| !b" \t\r\n".contains(c)).collect();
     !v.is_empty() && v != b"{}"
 }
@@ -346,7 +346,7 @@ pub(crate) fn pypkgs_need(d: &[u8]) -> Option<bool> {
     if is_dir(&v) && !std::fs::symlink_metadata(bp(&v)).is_ok_and(|m| m.file_type().is_symlink()) {
         return Some(false);
     }
-    let t = std::fs::read(bp(&f)).unwrap_or_default();
+    let t = crate::nf::read(bp(&f)).unwrap_or_default();
     if t.contains(&0) || std::str::from_utf8(&t).is_err() {
         return None;
     }
@@ -385,18 +385,18 @@ fn shell(a: &[B]) -> bool {
     {
         let last = bp(a.last().map_or(&b""[..], |x| &x[..]));
         let ok = match a[0].as_slice() {
-            b"mkdir" => std::fs::create_dir_all(&last).map(|_| ()),
+            b"mkdir" => crate::nf::create_dir_all(&last).map(|_| ()),
             b"rm" => match std::fs::symlink_metadata(&last) {
-                Ok(m) if m.is_dir() => std::fs::remove_dir_all(&last),
-                Ok(_) => std::fs::remove_file(&last),
+                Ok(m) if m.is_dir() => crate::nf::remove_dir_all(&last),
+                Ok(_) => crate::nf::remove_file(&last),
                 Err(_) => Ok(()),
             },
             b"cp" => {
                 let src = bp(&a[1]);
                 let dst = if a[2].ends_with(b"/") { last.join(src.file_name().unwrap_or_default()) } else { last };
-                std::fs::copy(&src, &dst).map(|_| ())
+                crate::nf::copy(&src, &dst).map(|_| ())
             }
-            b"mv" => std::fs::rename(bp(&a[1]), &last),
+            b"mv" => crate::nf::rename(bp(&a[1]), &last),
             _ => return run(a, None),
         };
         if let Err(e) = &ok {
@@ -420,7 +420,7 @@ fn mktemp_win(t: &[u8]) -> Option<B> {
             d.push(AL[(x % AL.len() as u64) as usize]);
             x /= AL.len() as u64;
         }
-        std::fs::create_dir(bp(&d)).is_ok().then_some(d)
+        crate::nf::create_dir(bp(&d)).is_ok().then_some(d)
     })
 }
 /// a name or file kit cannot read: the source's own words (find_item's) said, Ok(3) (main says it, exit 1)
@@ -491,7 +491,7 @@ impl D {
         }
         if let Some(l) = self.lock.take() {
             if keep_lock {
-                let _ = std::fs::remove_file(l.with_file_name("sync.lock.rs")); // (unix/kit's now: it lets it go)
+                let _ = crate::nf::remove_file(l.with_file_name("sync.lock.rs")); // (unix/kit's now: it lets it go)
             } else {
                 crate::agents::lock_free(&l);
             }
@@ -540,7 +540,7 @@ impl D {
     }
     /// install_pip SKILLDIR STORE
     fn install_pip(&mut self, d: &[u8], s: &[u8]) -> R<()> {
-        let bad = py_reqs_bad(&std::fs::read(bp(&cat(&[d, b"/requirements.txt"]))).unwrap_or_default());
+        let bad = py_reqs_bad(&crate::nf::read(bp(&cat(&[d, b"/requirements.txt"]))).unwrap_or_default());
         if !bad.is_empty() {
             return self.die(&cat(&["requirements.txt 有 kit 不接受的寫法（只能寫套件名和版本）：第 ".as_bytes(), &bad]));
         }
@@ -751,10 +751,10 @@ impl D {
             };
             if kind == b"npm" {
                 let pj = cat(&[b"{\"name\": \"kit-mcp-", n, b"\", \"private\": true, \"dependencies\": {", &js(pkg), b": ", &js(ver), b"}}\n"]);
-                let _ = std::fs::write(bp(&cat(&[&stage, b"/package.json"])), pj);
+                let _ = crate::nf::write(bp(&cat(&[&stage, b"/package.json"])), pj);
                 self.install_npm(&stage, &s)?;
             } else {
-                let _ = std::fs::write(bp(&cat(&[&stage, b"/requirements.txt"])), cat(&[pkg, b"==", ver, b"\n"]));
+                let _ = crate::nf::write(bp(&cat(&[&stage, b"/requirements.txt"])), cat(&[pkg, b"==", ver, b"\n"]));
                 self.install_pip(&stage, &s)?;
             }
             self.sh(&[b"rm", b"-rf", &stage])?;
@@ -778,13 +778,13 @@ impl D {
 /// take_lock : one kit at a time changes state.tsv and the tools' files: $KIT_CONF/sync.lock (one older than 10 minutes:
 /// left by a kit that was killed), waited for KIT_LOCK_WAIT seconds (60); Err: busy (said, 1) or a signal (130)
 fn take_lock(conf: &Path) -> Result<Option<PathBuf>, i32> {
-    if !env("KIT_LOCKED").is_empty() || std::fs::create_dir_all(conf).is_err() {
+    if !env("KIT_LOCKED").is_empty() || crate::nf::create_dir_all(conf).is_err() {
         return Ok(None);
     }
     let l = conf.join("sync.lock");
     let max: u64 = crate::sh::s(&env("KIT_LOCK_WAIT")).parse().unwrap_or(60);
     let mut i = 0;
-    while std::fs::create_dir(&l).is_err() {
+    while crate::nf::create_dir(&l).is_err() {
         let old = l.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|d| d.as_secs() > 600);
         if crate::agents::lock_stale(&l, old) {
             continue;

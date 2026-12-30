@@ -124,10 +124,10 @@ fn log_of(sh: &Sh, t: &[u8]) -> Option<PathBuf> {
     }
     let d = crate::sh::p(&crate::ctx_detail::claude_home()).join("projects");
     let f = format!("{}.jsonl", s(&ses));
-    std::fs::read_dir(d).ok()?.flatten().map(|e| e.path().join(&f)).find(|p| p.is_file())
+    crate::nf::read_dir(d).ok()?.flatten().map(|e| e.path().join(&f)).find(|p| p.is_file())
 }
 fn read(f: &Path, at: u64, n: u64) -> std::io::Result<B> {
-    let mut h = std::fs::File::open(f)?;
+    let mut h = crate::nf::File::open(f)?;
     h.seek(SeekFrom::Start(at))?;
     let mut b = B::new();
     h.take(n).read_to_end(&mut b)?;
@@ -238,14 +238,14 @@ mod tests {
         assert_eq!(show, [((320, 240), None, "image/gif"), ((1400, 901), Some("one.png"), "image/png")]);
 
         let f = std::env::temp_dir().join(format!("kit-pics-{}", std::process::id()));
-        std::fs::write(&f, &log).unwrap();
+        crate::nf::write(&f, &log).unwrap();
         let ask = |id: String| one(&f, id.as_bytes()).map(|b| s(&b));
         let whole = ask(format!("{}.{}", v[0].at, v[0].len));
         // part of a picture, other words of the record, past its end, not an id
         let none = [format!("{}.{}", v[0].at, v[0].len - 1), format!("{}.{}", v[0].at + 1, v[0].len - 1), "20.5".into(), "0.4".into(), "9999999.4".into(), "1.18446744073709551615".into(), "x".into()].map(ask);
         // a pdf and other words, asked for by the very place they are at
         let not_pics = ["JVBERi0x", "SECRETtoken12345"].map(|w| ask(format!("{}.{}", log.find(&format!("\"data\":\"{w}")).unwrap() + 8, w.len())));
-        std::fs::remove_file(&f).unwrap();
+        crate::nf::remove_file(&f).unwrap();
         assert_eq!(not_pics, [None, None]);
         assert_eq!(whole.as_deref(), Some(gif));
         assert_eq!(none, [const { None }; 7]);

@@ -14,7 +14,7 @@ fn env(k: &str) -> B {
 }
 /// $(cat FILE): its bytes, the new lines at the end off; none when it is not there
 fn cat_file(f: &Path) -> Option<B> {
-    std::fs::read(f).ok().map(chomp)
+    crate::nf::read(f).ok().map(chomp)
 }
 fn chomp(mut b: B) -> B {
     while b.last() == Some(&b'\n') {
@@ -120,7 +120,7 @@ pub(crate) fn url_safe(u: &[u8]) -> B {
 
 /// yaml.awk F's lines and what it said on stderr: check.rs's yaml.awk in Rust (kit.ps1's Yaml-Lines reads the same lines)
 fn yaml_of(f: &Path) -> (B, B) {
-    let (l, e) = crate::check::yaml(&pb(f), &std::fs::read(f).unwrap_or_default(), false);
+    let (l, e) = crate::check::yaml(&pb(f), &crate::nf::read(f).unwrap_or_default(), false);
     (l.iter().flat_map(|x| [&x[..], b"\n"].concat()).collect(), e.unwrap_or_default())
 }
 /// yget machine.yaml KEY (yaml.awk's lines): its values, a line each, and what it said on stderr
@@ -207,7 +207,7 @@ impl St {
     /// chan_list json: each channel office.conf names or a card has, in channel.order= then by name
     fn channels(&self) -> B {
         let (ob, _) = self.sh.boss();
-        let conf = std::fs::read(self.kit.conf.join("office.conf")).unwrap_or_default();
+        let conf = crate::nf::read(self.kit.conf.join("office.conf")).unwrap_or_default();
         // chan_conf: "name TAB repos TAB agents TAB lead" (a key twice: the first), sorted
         let mut seen: Vec<(B, B)> = Vec::new();
         let mut vals: Vec<((B, B), B)> = Vec::new();
@@ -372,7 +372,7 @@ impl St {
 
     /// relaunch_json: the agents to start again (relaunch.tsv, their program still there); none inside hold=
     fn relaunch(&self, held: bool) -> B {
-        let d = std::fs::read(self.kit.conf.join("relaunch.tsv")).unwrap_or_default(); // (none: still the failed tries, rows_json)
+        let d = crate::nf::read(self.kit.conf.join("relaunch.tsv")).unwrap_or_default(); // (none: still the failed tries, rows_json)
         if held {
             return B::new();
         }
@@ -455,7 +455,7 @@ impl St {
 
     /// compact_json: the 自動壓縮 states of the last 30 minutes
     fn compact(&self) -> B {
-        let Ok(d) = std::fs::read(self.kit.conf.join("compact.tsv")) else { return B::new() };
+        let Ok(d) = crate::nf::read(self.kit.conf.join("compact.tsv")) else { return B::new() };
         let mut o = B::new();
         for l in lines(&d) {
             let f: Vec<&[u8]> = l.split(|&c| c == b'\t').collect();
@@ -494,7 +494,7 @@ impl St {
                 (w.len() == 2 && w[0][0] != b'#' && w[0] != b"serial:").then(|| l.to_vec())
             }).collect()),
             None => {
-                let d = std::fs::read(&f).unwrap_or_default();
+                let d = crate::nf::read(&f).unwrap_or_default();
                 let d: Vec<B> = lines(&d).map(|l| l.strip_suffix(b"\r").unwrap_or(l).to_vec()).collect();
                 (field(&d.join(&b'\n'), b"serial:"), Vec::new())
             }
@@ -630,7 +630,7 @@ impl St {
             o.extend_from_slice(if first { b"]" } else { b"\n  ]" });
         }
         if self.want("answered") {
-            let log = std::fs::read(self.kit.conf.join("decisions.log")).unwrap_or_default();
+            let log = crate::nf::read(self.kit.conf.join("decisions.log")).unwrap_or_default();
             o.extend_from_slice(&cat(&[b",\n  \"answered\": [", &crate::pending::answered(&log, self.now as f64, None), b"]"]));
         }
         if self.want("relaunch") {
@@ -718,26 +718,26 @@ pub(crate) fn json_uint(n: &[u8]) -> B {
 /// approvals_sig_ok FILE : FILE.sig a good signature of FILE (CR taken out of both) by SIGNERS; the bytes that were checked
 /// ($(cat): its new lines at the end off). kit sync's (sync_src.rs) and a plugin signed here (sync_plugins.rs) too: one check
 pub(crate) fn sig_ok(f: &Path, signers: &[u8]) -> Option<B> {
-    let nocr = |x: &Path| std::fs::read(x).ok().map(|d| d.into_iter().filter(|&c| c != b'\r').collect::<B>());
+    let nocr = |x: &Path| crate::nf::read(x).ok().map(|d| d.into_iter().filter(|&c| c != b'\r').collect::<B>());
     let (a, b) = (nocr(f)?, nocr(&f.with_file_name("approved.txt.sig"))?);
     let t = crate::os::mktemp_d("kit-appr")?;
     let (tf, ts) = (t.join("f"), t.join("f.sig"));
     let sg = p(signers);
     let mut ok = None;
-    if cfg!(windows) && std::fs::write(&tf, &a).is_ok() && std::fs::write(&ts, &b).is_ok() {
+    if cfg!(windows) && crate::nf::write(&tf, &a).is_ok() && crate::nf::write(&ts, &b).is_ok() {
         ok = win_sig_ok(&tf, &ts, &sg).then(|| chomp(a.clone()));
-    } else if !cfg!(windows) && std::fs::write(&tf, &a).is_ok() && std::fs::write(&ts, b).is_ok() {
+    } else if !cfg!(windows) && crate::nf::write(&tf, &a).is_ok() && crate::nf::write(&ts, b).is_ok() {
         let pr = Command::new("ssh-keygen").args(["-Y", "find-principals", "-s"]).arg(&ts).arg("-f").arg(&sg).stdin(Stdio::null()).stderr(Stdio::null()).output().map(|o| o.stdout).unwrap_or_default();
         let pr = pr.split(|&c| c == b'\n').next().unwrap_or(b"").to_vec();
         if !pr.is_empty() {
             let v = Command::new("ssh-keygen").args(["-Y", "verify", "-f"]).arg(&sg).arg("-I").arg(p(&pr)).args(["-n", "agentkit", "-s"]).arg(&ts)
-                .stdin(std::fs::File::open(&tf).map(Stdio::from).unwrap_or(Stdio::null())).stdout(Stdio::null()).stderr(Stdio::null()).status();
+                .stdin(crate::nf::File::open(&tf).map(Stdio::from).unwrap_or(Stdio::null())).stdout(Stdio::null()).stderr(Stdio::null()).status();
             if v.is_ok_and(|x| x.success()) {
                 ok = Some(chomp(a));
             }
         }
     }
-    let _ = std::fs::remove_dir_all(&t);
+    let _ = crate::nf::remove_dir_all(&t);
     ok
 }
 /// (Windows) kit.ps1's Approvals-SigOk on the copies without CR: each principal ssh-keygen finds (else each one the signers file
@@ -749,7 +749,7 @@ fn win_sig_ok(tf: &Path, ts: &Path, signers: &Path) -> bool {
         let (c, out) = ssh_keygen(&[b"-Y", b"find-principals", b"-s", &sg, b"-f", &sp], None);
         let mut ps: Vec<B> = if c == 0 { out.split(|&c| c == b'\n').map(|x| x.trim_ascii().to_vec()).filter(|x| !x.is_empty()).take(1).collect() } else { Vec::new() };
         if ps.is_empty() {
-            for l in std::fs::read(signers).unwrap_or_default().split(|&c| c == b'\n') {
+            for l in crate::nf::read(signers).unwrap_or_default().split(|&c| c == b'\n') {
                 let l = l.trim_ascii();
                 if l.is_empty() || l.starts_with(b"#") {
                     continue;

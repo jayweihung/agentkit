@@ -59,14 +59,14 @@ fn file(sh: &Sh) -> PathBuf {
 fn write(sh: &Sh, f: &[&[u8]]) -> bool {
     use std::io::Write as _;
     let l = bb!(n(sh.now()), "\t", f.join(&b'\t'), "\n");
-    let _ = std::fs::create_dir_all(sh.conf.join("notes"));
-    std::fs::OpenOptions::new().create(true).append(true).open(file(sh)).and_then(|mut o| o.write_all(&l)).is_ok()
+    let _ = crate::nf::create_dir_all(sh.conf.join("notes"));
+    crate::nf::OpenOptions::new().create(true).append(true).open(file(sh)).and_then(|mut o| o.write_all(&l)).is_ok()
 }
 
 /// every notice sent, the oldest first; a line not whole, or one to last over a day: left out
 fn read(sh: &Sh) -> Vec<Note> {
     let mut v: Vec<Note> = Vec::new();
-    for l in lines(&std::fs::read(file(sh)).unwrap_or_default()) {
+    for l in lines(&crate::nf::read(file(sh)).unwrap_or_default()) {
         let f: Vec<&[u8]> = l.split(|&c| c == b'\t').collect();
         let num = |i: usize| Some(fd(&f, i)).filter(|x| digits(x) && x.len() < 12).map(n10);
         let (Some(at), Some(id)) = (num(0), num(2)) else { continue };

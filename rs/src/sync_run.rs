@@ -142,7 +142,7 @@ fn run(raw: &[B], hook: bool, held: bool) -> i32 {
 struct Gone(B);
 impl Drop for Gone {
     fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(p(&self.0));
+        let _ = crate::nf::remove_dir_all(p(&self.0));
     }
 }
 
@@ -162,9 +162,9 @@ fn cmd_sync(parts: &Parts, conf: &[u8], machine: &[u8], dry: bool, expect: Optio
         // dry_sources: the sources brought up to date in a copy, so the clones and machine.yaml stay as they are
         let Some(t) = crate::os::mktemp_d("kit-dry").map(|d| d.into_os_string().into_encoded_bytes()) else { return die(json, "error", "沒辦法開暫存資料夾".as_bytes()) };
         _dry_dir = Some(Gone(t.clone()));
-        let _ = std::fs::create_dir_all(p(&cat(&[&t, b"/src"])));
+        let _ = crate::nf::create_dir_all(p(&cat(&[&t, b"/src"])));
         // (Windows: no cp; kit.ps1's Copy-Item -Recurse)
-        let cp = |from: &[u8], to: &[u8], a: &str| if cfg!(windows) { if a == "-p" { std::fs::copy(p(from), p(to)).is_ok() } else { crate::os::cp_r(&p(from), &p(to)) } } else { Command::new("cp").arg(a).arg(p(from)).arg(p(to)).status().is_ok_and(|s| s.success()) };
+        let cp = |from: &[u8], to: &[u8], a: &str| if cfg!(windows) { if a == "-p" { crate::nf::copy(p(from), p(to)).is_ok() } else { crate::os::cp_r(&p(from), &p(to)) } } else { Command::new("cp").arg(a).arg(p(from)).arg(p(to)).status().is_ok_and(|s| s.success()) };
         for s in ck.yget(machine, b"sources") {
             if !is_url(&s) {
                 continue;
@@ -191,10 +191,10 @@ fn cmd_sync(parts: &Parts, conf: &[u8], machine: &[u8], dry: bool, expect: Optio
     let je = if cfg!(windows) && json { crate::os::mktemp_d("kit-json").map(|d| crate::sh::pb(&d.join("err"))) } else { None };
     let f = parts.run(&[b"sync-fetch"], &[("KIT_INIT", b""), ("JSON_OUT", jo), ("KIT_RS_SRC", &src), ("KIT_RS_MACHINE", &mach), ("KIT_RS_APPROVALS", &ap), ("KIT_RS_SIGNERS", &sg), ("KIT_RS_JSONERR", je.as_deref().unwrap_or(b""))], None, false);
     if let Some(e) = &je {
-        if let Ok(d) = std::fs::read(p(e)) {
+        if let Ok(d) = crate::nf::read(p(e)) {
             crate::sh::put(false, &d);
         }
-        let _ = std::fs::remove_dir_all(p(e).parent().unwrap_or(&p(e)));
+        let _ = crate::nf::remove_dir_all(p(e).parent().unwrap_or(&p(e)));
     }
     match f {
         Ok(_) => {}
@@ -259,17 +259,17 @@ pub(crate) fn apply_dirs(parts: &Parts, conf: &[u8]) -> Result<(), i32> {
 /// dirs_set DIR rm : DIR off the list of folders kit keeps up to date (the list gone when nothing is left)
 fn dirs_rm(json: bool, conf: &[u8], d: &[u8]) -> Result<(), i32> {
     let l = cat(&[conf, b"/dirs"]);
-    let _ = std::fs::create_dir_all(p(conf));
-    let old = std::fs::read(p(&l)).unwrap_or_default();
+    let _ = crate::nf::create_dir_all(p(conf));
+    let old = crate::nf::read(p(&l)).unwrap_or_default();
     let o: B = records(&old).into_iter().filter(|x| *x != d).flat_map(|x| cat(&[x, b"\n"])).collect();
     if o.is_empty() {
-        let _ = std::fs::remove_file(p(&l));
+        let _ = crate::nf::remove_file(p(&l));
         return Ok(());
     }
     let t = cat(&[&l, format!(".rs{}", std::process::id()).as_bytes()]);
-    if std::fs::write(p(&t), &o).is_ok() && std::fs::rename(p(&t), p(&l)).is_ok() {
+    if crate::nf::write(p(&t), &o).is_ok() && crate::nf::rename(p(&t), p(&l)).is_ok() {
         return Ok(());
     }
-    let _ = std::fs::remove_file(p(&t));
+    let _ = crate::nf::remove_file(p(&t));
     Err(die(json, "error", &cat(&["沒辦法寫 ".as_bytes(), &l])))
 }

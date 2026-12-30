@@ -1,5 +1,4 @@
 //! Atomic records for provider state.
-use std::fs;
 use std::path::Path;
 
 fn linked(path: &Path) -> bool {
@@ -34,7 +33,7 @@ pub(crate) fn write_record(dir: &Path, name: &str, data: &[u8]) -> bool {
         return false;
     }
     let tmp = dir.join(format!(".{name}.{}", std::process::id()));
-    let mut opt = fs::OpenOptions::new();
+    let mut opt = crate::nf::OpenOptions::new();
     opt.create_new(true).write(true);
     #[cfg(unix)]
     std::os::unix::fs::OpenOptionsExt::mode(&mut opt, 0o600);
@@ -43,9 +42,9 @@ pub(crate) fn write_record(dir: &Path, name: &str, data: &[u8]) -> bool {
     };
     let ok = file.write_all(data).is_ok();
     drop(file);
-    if ok && !linked(&dest) && fs::rename(&tmp, &dest).is_ok() {
+    if ok && !linked(&dest) && crate::nf::rename(&tmp, &dest).is_ok() {
         return true;
     }
-    let _ = fs::remove_file(tmp);
+    let _ = crate::nf::remove_file(tmp);
     false
 }

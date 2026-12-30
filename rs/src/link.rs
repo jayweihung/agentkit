@@ -168,21 +168,21 @@ fn unask() {
 /// secret/link, made (700)
 fn mkdir() -> std::io::Result<PathBuf> {
     let d = dir();
-    std::fs::create_dir_all(&d)?;
+    crate::nf::create_dir_all(&d)?;
     #[cfg(unix)]
-    std::fs::set_permissions(&d, std::os::unix::fs::PermissionsExt::from_mode(0o700))?;
+    crate::nf::set_permissions(&d, std::os::unix::fs::PermissionsExt::from_mode(0o700))?;
     Ok(d)
 }
 /// write F (600 from its making, through a temporary file renamed)
 fn keep(f: &Path, b: &[u8]) -> bool {
     let t = f.with_extension(format!("{}.tmp", std::process::id()));
-    let _ = std::fs::remove_file(&t);
-    let mut o = std::fs::OpenOptions::new();
+    let _ = crate::nf::remove_file(&t);
+    let mut o = crate::nf::OpenOptions::new();
     o.write(true).create_new(true);
     #[cfg(unix)]
     std::os::unix::fs::OpenOptionsExt::mode(&mut o, 0o600);
-    let ok = mkdir().is_ok() && o.open(&t).and_then(|mut w| std::io::Write::write_all(&mut w, b)).and_then(|_| std::fs::rename(&t, f)).is_ok();
-    let _ = std::fs::remove_file(&t);
+    let ok = mkdir().is_ok() && o.open(&t).and_then(|mut w| std::io::Write::write_all(&mut w, b)).and_then(|_| crate::nf::rename(&t, f)).is_ok();
+    let _ = crate::nf::remove_file(&t);
     ok
 }
 
@@ -208,10 +208,10 @@ fn fp() -> Option<String> {
 fn sign(k: &Path, msg: &[u8]) -> Result<String, String> {
     let f = mkdir().map_err(|e| e.to_string())?.join(format!("msg.{}", std::process::id()));
     let sf = f.with_extension(format!("{}.sig", std::process::id())); // (ssh-keygen writes FILE.sig)
-    let ok = std::fs::write(&f, msg).is_ok()
+    let ok = crate::nf::write(&f, msg).is_ok()
         && Command::new("ssh-keygen").args(["-q", "-Y", "sign", "-n", NS, "-f"]).arg(k).arg(&f).stdin(Stdio::null()).stdout(Stdio::null()).status().is_ok_and(|s| s.success());
-    let sig = std::fs::read_to_string(&sf).unwrap_or_default();
-    let _ = (std::fs::remove_file(&f), std::fs::remove_file(&sf));
+    let sig = crate::nf::read_to_string(&sf).unwrap_or_default();
+    let _ = (crate::nf::remove_file(&f), crate::nf::remove_file(&sf));
     let b: String = sig.lines().filter(|l| !l.starts_with("-----")).collect();
     if !ok || b.is_empty() {
         return Err("ssh-keygen 簽不了".into());
@@ -298,12 +298,12 @@ fn poll(site: &str, path: &str, body: Option<&str>, id: &str, mut every: i64) ->
 fn machine(site: &str, what: &str) -> Result<(String, bool), String> {
     let f = dir().join(format!("{}.id", host(site)));
     let rf = f.with_extension("reg");
-    let read = |f: &Path| std::fs::read_to_string(f).ok().map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
+    let read = |f: &Path| crate::nf::read_to_string(f).ok().map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
     if let Some(id) = read(&f) {
         return Ok((id, true));
     }
     // (several links asked at once, one per MCP: one registers, the others wait and read its id)
-    let lk = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(mkdir().map_err(|e| e.to_string())?.join(format!("{}.lock", host(site)))).map_err(|e| e.to_string())?;
+    let lk = crate::nf::OpenOptions::new().create(true).truncate(false).write(true).open(mkdir().map_err(|e| e.to_string())?.join(format!("{}.lock", host(site)))).map_err(|e| e.to_string())?;
     lk.lock().map_err(|e| e.to_string())?;
     // (.reg before .id: approved() keeps .id then drops .reg without this lock, so .reg gone means .id is there)
     if let Some(reg) = read(&rf) {
@@ -313,7 +313,7 @@ fn machine(site: &str, what: &str) -> Result<(String, bool), String> {
         return Ok((id, true));
     }
     let k = key()?;
-    let pubk = std::fs::read_to_string(k.with_extension("pub")).map_err(|e| e.to_string())?.trim().to_string();
+    let pubk = crate::nf::read_to_string(k.with_extension("pub")).map_err(|e| e.to_string())?.trim().to_string();
     let sig = sign(&k, format!("register\n{pubk}").as_bytes())?;
     let body = format!("{{\"pubkey\":{},\"sig\":{}}}", json(&pubk), json(&sig));
     let (end, open_end) = (now() + wait(), now() + OPEN_WAIT);
@@ -344,7 +344,7 @@ fn approved(site: &str, reg: &str) -> Result<String, String> {
     let Some(id) = id else {
         return Err(match d {
             Ok(d) => {
-                let _ = std::fs::remove_file(f.with_extension("reg"));
+                let _ = crate::nf::remove_file(f.with_extension("reg"));
                 format!("登記沒成：{}", jv(&d, "status").or_else(|| err(&d)).unwrap_or_default())
             }
             Err(e) => e,
@@ -353,7 +353,7 @@ fn approved(site: &str, reg: &str) -> Result<String, String> {
     if !keep(&f, format!("{id}\n").as_bytes()) {
         return Err("存不了機器 id".into());
     }
-    let _ = std::fs::remove_file(f.with_extension("reg"));
+    let _ = crate::nf::remove_file(f.with_extension("reg"));
     Ok(id)
 }
 fn json(s: &str) -> String {
@@ -375,7 +375,7 @@ fn store(name: &str, d: &crate::json::Doc) -> Result<String, String> {
 /// (#829) the scopes of SC NAME's kept pair was not given (the role's yaml asks more since: 12/21 editor-fin's link had no
 /// knowledge:write and its first save failed); empty: none missing, or not known (no pair, or kept before the site's scope was)
 fn short(name: &str, sc: &[String]) -> Vec<String> {
-    let d = std::fs::read(dir().join(format!("{name}.json"))).ok().and_then(|b| crate::json::Doc::parse(&b).ok());
+    let d = crate::nf::read(dir().join(format!("{name}.json"))).ok().and_then(|b| crate::json::Doc::parse(&b).ok());
     let Some(have) = d.and_then(|d| jv(&d, "scope")) else { return Vec::new() };
     sc.iter().filter(|x| !have.split_whitespace().any(|h| h == x.as_str())).cloned().collect()
 }
@@ -385,7 +385,7 @@ fn link(name: &str) -> Result<(), String> {
     let (s, sc) = (site(name)?, scopes(name)?);
     // (one at a time per name: a cell's headers_helper and a loop asked together sent two links for one name, 12/19; the second
     // waits, then finds the pair kept)
-    let lk = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(mkdir().map_err(|e| e.to_string())?.join(format!("{name}.linking"))).map_err(|e| e.to_string())?;
+    let lk = crate::nf::OpenOptions::new().create(true).truncate(false).write(true).open(mkdir().map_err(|e| e.to_string())?.join(format!("{name}.linking"))).map_err(|e| e.to_string())?;
     lk.lock().map_err(|e| e.to_string())?;
     let growing = dir().join(format!("{name}.json")).is_file();
     if growing {
@@ -417,7 +417,7 @@ fn link(name: &str) -> Result<(), String> {
     let (code, d) = call(&s, "/api/v1/auth/links", Some(&format!("{{\"scopes\":[{}]}}", sc.iter().map(|x| json(x)).collect::<Vec<_>>().join(","))), Some(&id))?;
     let Some(dc) = jv(&d, "device_code") else {
         if !ok && code == 401 {
-            let _ = std::fs::remove_file(dir().join(format!("{}.reg", host(&s)))); // (the registration expired or denied: anew next time)
+            let _ = crate::nf::remove_file(dir().join(format!("{}.reg", host(&s)))); // (the registration expired or denied: anew next time)
         }
         // (400: the site gives no tier with just these scopes; asked again it says the same)
         return Err(no(code == 400, format!("網站不收連結請求（HTTP {code}）：{}", err(&d).unwrap_or_default())));
@@ -431,12 +431,12 @@ fn link(name: &str) -> Result<(), String> {
     }
     let d = poll(&s, "/api/v1/auth/links/token", Some(&format!("{{\"device_code\":{}}}", json(&dc))), &id, jv(&d, "interval").and_then(|x| x.parse().ok()).unwrap_or(5)).map_err(|e| no(false, e))?;
     store(name, &d).map_err(|e| no(matches!(err(&d).as_deref(), Some("access_denied" | "revoked")), e))?;
-    let _ = std::fs::remove_file(stopped(name)); // (asked by hand after jay stopped it: going again)
+    let _ = crate::nf::remove_file(stopped(name)); // (asked by hand after jay stopped it: going again)
     let m = short(name, &sc);
     if !m.is_empty() {
         return Err(no(true, format!("{name} 連上了，但網站給的少了 {}", m.join(", "))));
     }
-    let _ = std::fs::remove_file(declined(name));
+    let _ = crate::nf::remove_file(declined(name));
     say(&format!("{name} 連上了"));
     Ok(())
 }
@@ -453,7 +453,7 @@ fn set(sc: &[String]) -> String {
 }
 /// header may ask SC for NAME by itself: not refused for this same set, and not waited for in vain within a day
 fn may_ask(name: &str, sc: &[String]) -> bool {
-    let d = std::fs::read_to_string(declined(name)).unwrap_or_default();
+    let d = crate::nf::read_to_string(declined(name)).unwrap_or_default();
     let v: Vec<&str> = d.trim_end().split('\t').collect();
     match v[..] {
         [s, k, t] if s == set(sc) => k != "refused" && now() - t.parse::<i64>().unwrap_or(0) >= 86400,
@@ -477,7 +477,7 @@ fn asked() -> PathBuf {
 }
 /// (#1303) the hand-over's link is gone (its 30 days up): asked of him again by itself, once a day; never set up: not asked
 pub(crate) fn again() {
-    let at = std::fs::read_to_string(asked()).ok().and_then(|x| x.trim().parse::<i64>().ok());
+    let at = crate::nf::read_to_string(asked()).ok().and_then(|x| x.trim().parse::<i64>().ok());
     if at.is_some_and(|t| now() - t >= 86400) && !is_stopped(HAND) {
         asking(HAND);
     }
@@ -495,9 +495,9 @@ pub(crate) fn token(name: &str, bad: Option<&str>) -> Result<Option<String>, Str
     if !f.is_file() {
         return Ok(None);
     }
-    let lk = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(dir().join(format!("{name}.lock"))).map_err(|e| e.to_string())?;
+    let lk = crate::nf::OpenOptions::new().create(true).truncate(false).write(true).open(dir().join(format!("{name}.lock"))).map_err(|e| e.to_string())?;
     lk.lock().map_err(|e| e.to_string())?; // (one refresh for every cell: a second one waits, then reads the new pair)
-    let d = crate::json::Doc::parse(&std::fs::read(&f).map_err(|e| e.to_string())?).map_err(|_| "token 檔壞了".to_string())?;
+    let d = crate::json::Doc::parse(&crate::nf::read(&f).map_err(|e| e.to_string())?).map_err(|_| "token 檔壞了".to_string())?;
     let exp = jv(&d, "expires_at").and_then(|x| x.parse::<i64>().ok()).unwrap_or(0);
     let have = jv(&d, "access_token");
     if exp - now() > EARLY && (bad.is_none() || have.as_deref() != bad) {
@@ -505,7 +505,7 @@ pub(crate) fn token(name: &str, bad: Option<&str>) -> Result<Option<String>, Str
     }
     let s = site(name)?;
     // (only an approved machine refreshes: registering here would ask jay again for a pair it cannot renew)
-    let id = std::fs::read_to_string(dir().join(format!("{}.id", host(&s)))).ok().map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).ok_or(format!("這台的機器號（{}.id）不見了，換不了 token：請把它找回來", host(&s)))?;
+    let id = crate::nf::read_to_string(dir().join(format!("{}.id", host(&s)))).ok().map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).ok_or(format!("這台的機器號（{}.id）不見了，換不了 token：請把它找回來", host(&s)))?;
     let r = jv(&d, "refresh_token").unwrap_or_default();
     let (code, nd) = call(&s, "/api/v1/auth/links/refresh", Some(&format!("{{\"refresh_token\":{}}}", json(&r))), Some(&id))?;
     if jv(&nd, "access_token").is_some() {
@@ -517,11 +517,11 @@ pub(crate) fn token(name: &str, bad: Option<&str>) -> Result<Option<String>, Str
             if !stop(name) {
                 return Err(format!("{}（{} 寫不進去）", stopped_say(name), stopped(name).display()));
             }
-            let _ = std::fs::remove_file(&f);
+            let _ = crate::nf::remove_file(&f);
             return Err(stopped_say(name));
         }
         Some("invalid_grant" | "expired_token") => {
-            let _ = std::fs::remove_file(&f); // (its 30 days are up: asked again, from the start)
+            let _ = crate::nf::remove_file(&f); // (its 30 days are up: asked again, from the start)
             return Ok(None);
         }
         _ => {}
@@ -531,7 +531,7 @@ pub(crate) fn token(name: &str, bad: Option<&str>) -> Result<Option<String>, Str
 
 /// kit link NAME started in the background, unless one is asking already (NAME.asking held)
 fn asking(name: &str) {
-    let busy = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(mkdir().unwrap_or_else(|_| dir()).join(format!("{name}.asking"))).map(|f| f.try_lock().is_err()).unwrap_or(true);
+    let busy = crate::nf::OpenOptions::new().create(true).truncate(false).write(true).open(mkdir().unwrap_or_else(|_| dir()).join(format!("{name}.asking"))).map(|f| f.try_lock().is_err()).unwrap_or(true);
     if !busy {
         let me = std::env::current_exe().map(|x| x.into_os_string()).unwrap_or_else(|_| "kit".into());
         let _ = Command::new(me).args(["link", name, "--asking"]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn();
@@ -572,14 +572,14 @@ fn header(name: &str) -> i32 {
 }
 
 fn status() -> i32 {
-    let Ok(rd) = std::fs::read_dir(dir()) else {
+    let Ok(rd) = crate::nf::read_dir(dir()) else {
         say("這台還沒有連結");
         return 0;
     };
     let mut v: Vec<String> = rd.flatten().filter_map(|e| e.file_name().to_str()?.strip_suffix(".json").map(str::to_string)).collect();
     v.sort();
     for n in &v {
-        let d = std::fs::read(dir().join(format!("{n}.json"))).ok().and_then(|b| crate::json::Doc::parse(&b).ok());
+        let d = crate::nf::read(dir().join(format!("{n}.json"))).ok().and_then(|b| crate::json::Doc::parse(&b).ok());
         let left = d.and_then(|d| jv(&d, "expires_at")).and_then(|x| x.parse::<i64>().ok()).map_or(0, |e| e - now());
         put(false, format!("{n}\t{}\n", if left > 0 { format!("access 還有 {} 分", left / 60) } else { "access 到期，下次用時換".into() }).as_bytes());
     }
@@ -602,7 +602,7 @@ pub fn main(a: &[B]) -> i32 {
         ["header", n] if ok(n) => header(n),
         [n] | [n, "--asking"] if ok(n) && n != "header" => {
             // (--asking: started by header; held so a second cell does not ask again while this one waits)
-            let _hold = (a.len() == 2).then(|| std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(mkdir().unwrap_or_else(|_| dir()).join(format!("{n}.asking"))).ok().filter(|f| f.try_lock().is_ok())).flatten();
+            let _hold = (a.len() == 2).then(|| crate::nf::OpenOptions::new().create(true).truncate(false).write(true).open(mkdir().unwrap_or_else(|_| dir()).join(format!("{n}.asking"))).ok().filter(|f| f.try_lock().is_ok())).flatten();
             if a.len() == 2 && (_hold.is_none() || stopped(n).is_file()) {
                 return 0;
             }

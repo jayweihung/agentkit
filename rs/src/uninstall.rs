@@ -36,7 +36,7 @@ fn warn(m: &[u8]) {
 
 /// a file's lines as bash's while read -r reads them (the last one only with its new line), IFS TAB, 3 fields
 fn tsv(f: &[u8]) -> Vec<Vec<B>> {
-    let d = std::fs::read(bp(f)).unwrap_or_default();
+    let d = crate::nf::read(bp(f)).unwrap_or_default();
     let mut s = &d[..];
     let mut v = Vec::new();
     while let Some(i) = s.iter().position(|&c| c == b'\n') {
@@ -53,8 +53,8 @@ fn nf(l: &[u8]) -> bool {
 fn can_make(dir: Option<&Path>) -> bool {
     let Some(d) = dir.filter(|d| d.is_dir()) else { return true };
     let t = d.join(format!(".kit-rs-try{}", std::process::id()));
-    let ok = std::fs::OpenOptions::new().write(true).create_new(true).open(&t).is_ok();
-    let _ = std::fs::remove_file(&t);
+    let ok = crate::nf::OpenOptions::new().write(true).create_new(true).open(&t).is_ok();
+    let _ = crate::nf::remove_file(&t);
     ok
 }
 /// FILE (a file there) can be read and rewritten as bash does: read, a file made next to it, and next to the one its link
@@ -66,13 +66,13 @@ fn rewritable(f: &[u8]) -> bool {
     let p = bp(f);
     let r = file_real(&p);
     let link = std::fs::symlink_metadata(&p).is_ok_and(|m| m.file_type().is_symlink());
-    std::fs::read(&p).is_ok() && can_make(p.parent()) && can_make(r.parent()) && (!link || std::fs::OpenOptions::new().append(true).open(&r).is_ok())
+    crate::nf::read(&p).is_ok() && can_make(p.parent()) && can_make(r.parent()) && (!link || crate::nf::OpenOptions::new().append(true).open(&r).is_ok())
 }
 
 /// the folders kit add --dir registered (dirs_registered: lines with something on them, once each)
 fn dirs(conf: &[u8]) -> (B, Vec<B>) {
     let f = cat(&[conf, b"/dirs"]);
-    let d = if is_file(&f) { std::fs::read(bp(&f)).unwrap_or_default() } else { B::new() };
+    let d = if is_file(&f) { crate::nf::read(bp(&f)).unwrap_or_default() } else { B::new() };
     let mut r: Vec<B> = Vec::new();
     for l in records(&d) {
         if nf(l) && !r.iter().any(|x| x == l) {
@@ -103,7 +103,7 @@ fn ops(p: &Paths) -> (B, B) {
 }
 /// OPS on F as json_edit would do them: F there, json.awk takes them, and F can be rewritten
 fn edit_ok(f: &[u8], ops: &[u8]) -> bool {
-    let d = if is_file(f) { std::fs::read(bp(f)).ok() } else { Some(b"{}\n".to_vec()) };
+    let d = if is_file(f) { crate::nf::read(bp(f)).ok() } else { Some(b"{}\n".to_vec()) };
     d.is_some_and(|d| Edit::result(&d, ops).is_some()) && rewritable(f)
 }
 
@@ -116,7 +116,7 @@ fn cannot(p: &Paths, me: bool) -> Result<(), B> {
     if d.contains(&0) || std::str::from_utf8(&d).is_err() {
         return no(&[conf, "/dirs（有自己東西的資料夾清單）讀不懂".as_bytes()]);
     }
-    let sd = std::fs::read(&st.0).unwrap_or_default(); // (none: not set up; what kit can tell by itself taken out)
+    let sd = crate::nf::read(&st.0).unwrap_or_default(); // (none: not set up; what kit can tell by itself taken out)
     if sd.contains(&0) {
         return no(&[conf, "/state.tsv 裡有 NUL，讀不懂".as_bytes()]);
     }
@@ -240,7 +240,7 @@ fn run(p: &Paths, me: bool) -> i32 {
                 kept.push(r);
                 continue;
             }
-            let _ = std::fs::remove_file(bp(&cat(&[r, b"/.agentkit"])));
+            let _ = crate::nf::remove_file(bp(&cat(&[r, b"/.agentkit"])));
             if !part(&[b"sync-dir", r]) {
                 warn(&cat(&["資料夾 ".as_bytes(), r, " 裡 kit 放的東西沒有全部拿掉".as_bytes()]));
                 kept.push(r);
@@ -250,14 +250,14 @@ fn run(p: &Paths, me: bool) -> i32 {
         let dl = bp(&cat(&[conf, b"/dirs"]));
         let rest: B = records(&d).iter().filter(|l| !nf(l) || kept.iter().any(|k| k[..] == l[..])).flat_map(|l| cat(&[l, b"\n"])).collect();
         if rest.is_empty() {
-            let _ = std::fs::remove_file(&dl);
+            let _ = crate::nf::remove_file(&dl);
         } else {
             // (mktemp's file, mv'd: only you can read it)
             use crate::os::OpenOptionsExt;
             let t = bp(&cat(&[conf, format!("/dirs.rs{}", std::process::id()).as_bytes()]));
-            let ok = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&t).and_then(|mut h| h.write_all(&rest)).and_then(|_| std::fs::rename(&t, &dl));
+            let ok = crate::nf::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&t).and_then(|mut h| h.write_all(&rest)).and_then(|_| crate::nf::rename(&t, &dl));
             if ok.is_err() {
-                let _ = std::fs::remove_file(&t);
+                let _ = crate::nf::remove_file(&t);
             }
         }
     }
@@ -267,14 +267,14 @@ fn run(p: &Paths, me: bool) -> i32 {
     // codex_block "": what Codex added in kit's block moved out of it first
     let cfg = cat(&[&p.codex_dir, b"/config.toml"]);
     let lastf = cat(&[conf, b"/codex-block.toml"]);
-    let last = std::fs::read(bp(&lastf)).ok().filter(|_| is_file(&lastf));
+    let last = crate::nf::read(bp(&lastf)).ok().filter(|_| is_file(&lastf));
     if let Some(n) = crate::sync_codex::keep(&cfg, last.as_deref(), b"") {
         if block_write(&cfg, &n).is_ok() && crate::sync_files::env("QUIET").is_empty() {
             say("kit：Codex 自己加在 kit 那段裡的設定（例如信任資料夾）搬到那段外面了，kit 更新時不會再洗掉".as_bytes());
         }
     }
     if block(&cfg, TOML_BEGIN, TOML_END, false) {
-        let _ = std::fs::remove_file(bp(&lastf));
+        let _ = crate::nf::remove_file(bp(&lastf));
     } else {
         left = true;
     }
@@ -312,7 +312,7 @@ fn run(p: &Paths, me: bool) -> i32 {
         }
         if st.list(b"plugin").concat().is_empty() {
             let rp = bp(&r);
-            let _ = if std::fs::symlink_metadata(&rp).is_ok_and(|m| m.is_dir()) { std::fs::remove_dir_all(&rp) } else { std::fs::remove_file(&rp) };
+            let _ = if std::fs::symlink_metadata(&rp).is_ok_and(|m| m.is_dir()) { crate::nf::remove_dir_all(&rp) } else { crate::nf::remove_file(&rp) };
         }
     }
     // settings.json: kit's deny rules, hooks, statusLine and compact; omp's compact; Codex's hooks.json
@@ -341,15 +341,15 @@ fn run(p: &Paths, me: bool) -> i32 {
         crate::sync_blocks::drop_made(&st, &hf);
     }
     let oh = cat(&[&p.omp_dir, b"/hooks/pre/kit.js"]);
-    if is_file(&oh) && std::fs::read(bp(&oh)).is_ok_and(|x| x.split(|&c| c == b'\n').next() == Some(crate::sync_hooks::OMP_HOOK_HEAD)) {
-        let _ = std::fs::remove_file(bp(&oh));
+    if is_file(&oh) && crate::nf::read(bp(&oh)).is_ok_and(|x| x.split(|&c| c == b'\n').next() == Some(crate::sync_hooks::OMP_HOOK_HEAD)) {
+        let _ = crate::nf::remove_file(bp(&oh));
     }
     if left {
         warn("有的檔案 kit 沒辦法改（看上面），其他的已經拿掉；修好後再打一次  kit uninstall".as_bytes());
         return 1;
     }
     for x in [&b"state.tsv"[..], b"machine.yaml", b"blocked.tsv"] {
-        let _ = std::fs::remove_file(bp(&cat(&[conf, b"/", x])));
+        let _ = crate::nf::remove_file(bp(&cat(&[conf, b"/", x])));
     }
     for x in [&b"deps"[..], b"pydeps", b"mcp-deps", b"placed", b"ctx"] {
         rm_rf(&cat(&[conf, b"/", x]));
@@ -361,7 +361,7 @@ fn run(p: &Paths, me: bool) -> i32 {
     if me {
         #[cfg(unix)]
         {
-            let _ = std::fs::remove_file(bp(&cat(&[&p.home, b"/.local/bin/kit"])));
+            let _ = crate::nf::remove_file(bp(&cat(&[&p.home, b"/.local/bin/kit"])));
             rm_rf(&cat(&[&p.home, b"/.local/share/agentkit"]));
         }
         #[cfg(windows)]
@@ -403,8 +403,8 @@ fn self_win() {
 fn rm_rf(x: &[u8]) {
     let p = bp(x);
     let _ = match std::fs::symlink_metadata(&p) {
-        Ok(m) if m.is_dir() => std::fs::remove_dir_all(&p),
-        Ok(_) => std::fs::remove_file(&p),
+        Ok(m) if m.is_dir() => crate::nf::remove_dir_all(&p),
+        Ok(_) => crate::nf::remove_file(&p),
         Err(_) => Ok(()),
     };
 }

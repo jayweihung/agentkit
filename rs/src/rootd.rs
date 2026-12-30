@@ -205,7 +205,7 @@ mod sys {
 fn read_own(f: &[u8]) -> i32 {
     use std::io::{Read, Seek, SeekFrom, Write};
     use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
-    let Ok(mut h) = std::fs::OpenOptions::new().read(true).custom_flags(crate::os::NOFOLLOW_NONBLOCK).open(p(f)) else { return 1 };
+    let Ok(mut h) = crate::nf::OpenOptions::new().read(true).custom_flags(crate::os::NOFOLLOW_NONBLOCK).open(p(f)) else { return 1 };
     let Ok(m) = h.metadata() else { return 1 };
     if !m.is_file() || m.uid() != unsafe { sys::getuid() } {
         return 1;
@@ -286,7 +286,7 @@ fn now() -> i64 {
 #[cfg(unix)]
 fn append(f: &Path, l: &[u8]) -> bool {
     use std::io::Write;
-    std::fs::OpenOptions::new().append(true).create(true).open(f).and_then(|mut o| o.write_all(l).and_then(|_| o.sync_all())).is_ok()
+    crate::nf::OpenOptions::new().append(true).create(true).open(f).and_then(|mut o| o.write_all(l).and_then(|_| o.sync_all())).is_ok()
 }
 
 /// root's file and folder, neither writable by group or others
@@ -315,7 +315,7 @@ fn run(r: &Run) -> i32 {
         put(true, format!("kit rootd：{PUB}、{STATE}、{LOGD} 要是 root 的、別人寫不了，什麼都沒跑\n").as_bytes());
         return 1;
     }
-    let keys = std::fs::read(PUB).unwrap_or_default();
+    let keys = crate::nf::read(PUB).unwrap_or_default();
     let keys: Vec<B> = keys.split(|&c| c == b'\n').map(|k| k.iter().copied().filter(|&c| !matches!(c, b' ' | b'\r' | 0)).collect::<B>()).filter(|k| !k.is_empty()).collect();
     let host = std::process::Command::new("/bin/hostname").arg("-s").output().map(|o| o.stdout.trim_ascii().to_vec()).unwrap_or_default();
     let Some(log) = r.read(&[&r.home[..], b"/.config/agentkit/decisions.log"].concat()) else { return 0 };
@@ -326,7 +326,7 @@ fn run(r: &Run) -> i32 {
     let signed = |msg: &[u8], sig: &[u8]| keys.iter().any(|k| crate::pend_ans::dec_check(msg, sig, k) == 0);
     let mut bad = 0;
     for l in crate::sh::lines(&log) {
-        let used = std::fs::read(&used_f).unwrap_or_default();
+        let used = crate::nf::read(&used_f).unwrap_or_default();
         let seen = |h: &str| crate::sh::lines(&used).any(|u| u.split(|&c| c == b' ').nth(1) == Some(h.as_bytes()));
         let (msg, sig, id, card, what) = match line(l, now, &host) {
             Ok(None) => continue,
@@ -381,20 +381,20 @@ fn run(r: &Run) -> i32 {
             return 1;
         }
         let dir = st.join("run").join(&h[..16]);
-        let _ = std::fs::remove_dir_all(&dir);
+        let _ = crate::nf::remove_dir_all(&dir);
         if std::fs::DirBuilder::new().recursive(true).mode(0o700).create(&dir).is_err() {
             r.tell(&card, &format!("{ids} 沒跑：開不了暫存目錄"));
             continue;
         }
         let sf = dir.join("script");
-        let w = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o500).open(&sf).and_then(|mut o| std::io::Write::write_all(&mut o, &d));
+        let w = crate::nf::OpenOptions::new().write(true).create_new(true).mode(0o500).open(&sf).and_then(|mut o| std::io::Write::write_all(&mut o, &d));
         let of = dir.join("out");
-        let out = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&of);
+        let out = crate::nf::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&of);
         let (Ok(()), Ok(out)) = (w, out) else {
             r.tell(&card, &format!("{ids} 沒跑：寫不了暫存檔"));
             continue;
         };
-        let _ = std::fs::set_permissions(&sf, std::fs::Permissions::from_mode(0o500));
+        let _ = crate::nf::set_permissions(&sf, std::fs::Permissions::from_mode(0o500));
         let err = out.try_clone();
         // its own process group: past the limit, what it started stops with it
         let ch = std::os::unix::process::CommandExt::process_group(&mut std::process::Command::new("/bin/sh"), 0)
@@ -426,18 +426,18 @@ fn run(r: &Run) -> i32 {
         };
         // (its output may say what only jay should read: root's and jay's group's, t10v on b35f41d)
         let lf = lg.join(format!("{ids}.log"));
-        let _ = std::fs::remove_file(&lf);
-        if let Ok(mut o) = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&lf) {
+        let _ = crate::nf::remove_file(&lf);
+        if let Ok(mut o) = crate::nf::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&lf) {
             let _ = std::os::unix::fs::chown(&lf, Some(0), Some(r.gid));
-            let _ = std::fs::set_permissions(&lf, std::fs::Permissions::from_mode(0o640));
-            let _ = std::io::Write::write_all(&mut o, &clean(&std::fs::read(&of).unwrap_or_default()));
+            let _ = crate::nf::set_permissions(&lf, std::fs::Permissions::from_mode(0o640));
+            let _ = std::io::Write::write_all(&mut o, &clean(&crate::nf::read(&of).unwrap_or_default()));
         }
-        let _ = std::fs::remove_dir_all(&dir);
+        let _ = crate::nf::remove_dir_all(&dir);
         r.tell(&card, &format!("{ids} 跑了，{res}：{}（sha256 {}，jay 指紋簽的；輸出 {}）", String::from_utf8_lossy(&q.path), &q.sha[..16], lf.display()));
     }
     let bf = st.join("unsigned");
-    if std::fs::read(&bf).unwrap_or_default() != bad.to_string().as_bytes() {
-        let _ = std::fs::write(&bf, bad.to_string());
+    if crate::nf::read(&bf).unwrap_or_default() != bad.to_string().as_bytes() {
+        let _ = crate::nf::write(&bf, bad.to_string());
         if bad > 0 {
             let _ = append(&lg.join("rootd.log"), format!("{now} 略過 {bad} 行簽章對不上的（root-mac-，10 分鐘內）\n").as_bytes());
         }

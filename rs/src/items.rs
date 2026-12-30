@@ -142,7 +142,7 @@ impl State {
         State(conf.join("state.tsv"))
     }
     fn rows(&self) -> B {
-        std::fs::read(&self.0).unwrap_or_default()
+        crate::nf::read(&self.0).unwrap_or_default()
     }
     /// state_get KIND NAME : the first such line's value (its third field)
     pub fn get(&self, k: &[u8], n: &[u8]) -> B {
@@ -166,7 +166,7 @@ impl State {
     /// state_set KIND NAME [VALUE] (None: the line out, as state_set with two words), state_del: nothing when there is no file
     pub fn set(&self, k: &[u8], n: &[u8], v: Option<&[u8]>) -> bool {
         if let Some(d) = self.0.parent() {
-            let _ = std::fs::create_dir_all(d);
+            let _ = crate::nf::create_dir_all(d);
         }
         let d = self.rows();
         let mut o = B::new();
@@ -187,7 +187,7 @@ impl State {
     pub fn put(&self, o: &[u8]) -> bool {
         crate::sync_files::clear_tmp(&self.0, b".rs");
         let t = PathBuf::from(format!("{}.rs{}", self.0.display(), std::process::id()));
-        let ok = std::fs::write(&t, o).is_ok() && std::fs::rename(&t, &self.0).is_ok();
+        let ok = crate::nf::write(&t, o).is_ok() && crate::nf::rename(&t, &self.0).is_ok();
         if ok {
             crate::sync_files::wrote();
         }
@@ -208,7 +208,7 @@ pub fn kit_version(lib: &Option<PathBuf>) -> B {
     };
     if let Some(l) = &win {
         for p in [l.join("VERSION"), l.join("../VERSION")] {
-            if let Ok(v) = std::fs::read(&p) {
+            if let Ok(v) = crate::nf::read(&p) {
                 return v.trim_ascii().to_vec();
             }
         }
@@ -216,7 +216,7 @@ pub fn kit_version(lib: &Option<PathBuf>) -> B {
     }
     let Some(l) = lib else { return b"dev".to_vec() };
     for p in [l.join("VERSION"), l.join("../VERSION")] {
-        if let Ok(mut v) = std::fs::read(&p) {
+        if let Ok(mut v) = crate::nf::read(&p) {
             while v.last() == Some(&b'\n') || (cfg!(windows) && v.last().is_some_and(|c| c.is_ascii_whitespace())) {
                 v.pop(); // (Windows: kit.ps1's .Trim(), a CR LF file's CR too)
             }

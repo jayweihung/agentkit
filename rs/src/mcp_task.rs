@@ -71,7 +71,7 @@ fn puts(tab: &[u8]) -> Result<Vec<std::fs::DirEntry>, String> {
         return Err("這一格看不到 hc put 寄來的檔（不在 Herdr 裡，或在 Windows）：請對方附在卡上（kit task say N --page <檔>），再帶卡號讀".into());
     };
     let d = d.join("herdr-core").join(ses).join("files").join(String::from_utf8_lossy(tab).as_ref());
-    Ok(std::fs::read_dir(&d).into_iter().flatten().flatten().filter(|e| e.file_type().is_ok_and(|t| t.is_file())).collect())
+    Ok(crate::nf::read_dir(&d).into_iter().flatten().flatten().filter(|e| e.file_type().is_ok_and(|t| t.is_file())).collect())
 }
 /// when hc put F there (seconds)
 fn put_at(f: &std::fs::DirEntry) -> i64 {
@@ -81,7 +81,7 @@ fn put_at(f: &std::fs::DirEntry) -> i64 {
 fn put_here(tab: &[u8], name: &str) -> Result<(B, i64), String> {
     match puts(tab)?.into_iter().find(|e| e.file_name() == name) {
         Some(f) if f.metadata().is_ok_and(|m| m.len() > FILE_MAX) => Err(format!("{name} 超過 2 MB，不讀")),
-        Some(f) => std::fs::read(f.path()).map(|b| (b, put_at(&f))).map_err(|e| format!("讀不了 {name}：{e}")),
+        Some(f) => crate::nf::read(f.path()).map(|b| (b, put_at(&f))).map_err(|e| format!("讀不了 {name}：{e}")),
         None => Err(format!("沒有人用 hc put 寄過叫「{name}」的檔給你（不寫 name 就列出寄來的）。附在卡上的要帶卡號（task）；只有路徑、沒附也沒寄的，請給路徑的那格附上（kit task say N --page <檔>）")),
     }
 }
@@ -724,24 +724,24 @@ mod t {
         assert!(at(&far, "t9") == "desk/t9" && at(&far, "box/t9") == "box/t9" && at(&near, "t9") == "t9");
         // (security on a04343c9) from afar the bare tab is the cards' machine's before the approvers' list is asked; that list unread: none
         let dir = std::env::temp_dir().join(format!("kit-back-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join("roles"), "desk/t9 security herdr\n").unwrap();
+        crate::nf::create_dir_all(&dir).unwrap();
+        crate::nf::write(dir.join("roles"), "desk/t9 security herdr\n").unwrap();
         let back = |list: &str, me: &[super::B], t: &str| {
-            std::fs::write(dir.join("office.conf"), format!("machine=box\ntasks=desk\napprovers={}\n", dir.join(list).display())).unwrap();
+            crate::nf::write(dir.join("office.conf"), format!("machine=box\ntasks=desk\napprovers={}\n", dir.join(list).display())).unwrap();
             super::take_back(&crate::sh::Sh::new(dir.clone()), me, t.into(), "")
         };
         let got = [back("roles", &far, "t9"), back("roles", &far, "t8"), back("gone", &far, "t8")];
-        let _ = std::fs::remove_dir_all(&dir);
+        let _ = crate::nf::remove_dir_all(&dir);
         assert_eq!(got, [None, Some("desk/t8".to_string()), None]);
         // (security on cc1040df) a role's name from afar: the tab is this machine's, said so on the card; <machine>/<role>: the
         // tab that machine's role runs in, none known: empty, never the name itself
         let dir = std::env::temp_dir().join(format!("kit-name-{}", std::process::id()));
-        std::fs::create_dir_all(dir.join("tabs/t6")).unwrap();
-        std::fs::write(dir.join("office.conf"), "machine=box\ntasks=desk\n").unwrap();
-        std::fs::write(dir.join("tabs/t6/tab.tsv"), "agent\tlibrarian\n").unwrap();
-        std::fs::write(dir.join("tabs/.far"), "mac/t4\tscout\trun\n").unwrap();
+        crate::nf::create_dir_all(dir.join("tabs/t6")).unwrap();
+        crate::nf::write(dir.join("office.conf"), "machine=box\ntasks=desk\n").unwrap();
+        crate::nf::write(dir.join("tabs/t6/tab.tsv"), "agent\tlibrarian\n").unwrap();
+        crate::nf::write(dir.join("tabs/.far"), "mac/t4\tscout\trun\n").unwrap();
         let got = ["librarian", "box/librarian", "mac/scout", "mac/critic", "mac/t9", "mac/t9-x"].map(|n| super::by_role(&crate::sh::Sh::new(dir.clone()), &far, n.into()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let _ = crate::nf::remove_dir_all(&dir);
         assert_eq!(got, ["home/t6", "home/t6", "mac/t4", "", "mac/t9", ""]);
         assert!(!super::mine(&far, b"laptop/t25") && !super::mine(&near, b"laptop/t25") && !super::mine(&near, b"t2"));
     }

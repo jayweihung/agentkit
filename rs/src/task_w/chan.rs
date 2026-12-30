@@ -163,7 +163,7 @@ fn chan_cmd(r: &mut Run, sub: &[u8], args: &[B]) -> R<()> {
                 (b"say", b"--file") => {
                     let f = next.unwrap_or_default();
                     let m = std::fs::metadata(p(&f));
-                    if args.get(i).is_none() || !m.is_ok_and(|m| m.is_file()) || std::fs::File::open(p(&f)).is_err() {
+                    if args.get(i).is_none() || !m.is_ok_and(|m| m.is_file()) || crate::nf::File::open(p(&f)).is_err() {
                         return die("not_found", bb!("沒有這個檔（或讀不了）：", f));
                     }
                     if f.iter().any(|&c| c == 0x1f || c == b'\t' || c == b'\n') {
@@ -686,9 +686,9 @@ fn chan_put(r: &Run, nm: &[u8], rp: &[u8], ag: &[u8], ld: &[u8]) -> R<()> {
 /// office.conf with channel NM's KEYS lines out (NM empty: channel.KEY, #599's channel.order=), NEW at its end
 fn conf_put(r: &Run, nm: &[u8], new: &[u8], keys: &[&[u8]]) -> R<()> {
     let f = r.sh.conf.join("office.conf");
-    let _ = std::fs::create_dir_all(&r.sh.conf);
+    let _ = crate::nf::create_dir_all(&r.sh.conf);
     let mut o = B::new();
-    if let Ok(d) = std::fs::read(&f) {
+    if let Ok(d) = crate::nf::read(&f) {
         let pf = if nm.is_empty() { b"channel.".to_vec() } else { bb!("channel.", nm, ".") };
         for l in lines(&d) {
             let x = l.strip_suffix(b"\r").unwrap_or(l);
@@ -700,8 +700,8 @@ fn conf_put(r: &Run, nm: &[u8], new: &[u8], keys: &[&[u8]]) -> R<()> {
     }
     o.extend_from_slice(new);
     let tmp = PathBuf::from(format!("{}.{}", f.display(), std::process::id()));
-    if std::fs::write(&tmp, &o).and_then(|_| std::fs::rename(&tmp, &f)).is_err() {
-        let _ = std::fs::remove_file(&tmp);
+    if crate::nf::write(&tmp, &o).and_then(|_| crate::nf::rename(&tmp, &f)).is_err() {
+        let _ = crate::nf::remove_file(&tmp);
         return die("no-write", bb!("寫不進 ", pb(&f)));
     }
     Ok(())

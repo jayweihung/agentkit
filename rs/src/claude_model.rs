@@ -19,7 +19,7 @@ fn fam(m: &[u8]) -> Option<(&'static str, Vec<u32>)> {
 
 /// the model the Claude of PID runs on, as its status line last said; empty: not said yet
 fn live(conf: &Path, pid: &[u8]) -> B {
-    crate::hooks::str_of(b"model", &crate::hooks::claude_record_in(conf, pid).and_then(|f| std::fs::read(f).ok()).unwrap_or_default())
+    crate::hooks::str_of(b"model", &crate::hooks::claude_record_in(conf, pid).and_then(|f| crate::nf::read(f).ok()).unwrap_or_default())
 }
 
 /// the family the Claude of PID runs on; None: not said yet
@@ -67,7 +67,7 @@ pub(crate) fn resume_args(rest: &[B], own: &[u8]) -> Vec<B> {
 
 /// this machine's running Claude tabs: (tab, pid, model it runs on), by name
 fn tabs(sh: &Sh) -> Vec<(B, B, B)> {
-    let mut v: Vec<(B, B, B)> = std::fs::read_dir(sh.conf.join("tabs"))
+    let mut v: Vec<(B, B, B)> = crate::nf::read_dir(sh.conf.join("tabs"))
         .map(|r| r.flatten().map(|e| e.file_name().into_encoded_bytes()).filter(|i| !i.starts_with(b".") && crate::agents::tab_bad(i).is_none()).collect::<Vec<_>>())
         .unwrap_or_default()
         .into_iter()
@@ -117,7 +117,7 @@ pub(crate) fn follow(sh: &Sh) {
 pub(crate) fn list(sh: &Sh) -> i32 {
     let v = tabs(sh);
     let old = behind(&v);
-    let q = std::fs::read(sh.conf.join("relaunch.tsv")).unwrap_or_default();
+    let q = crate::nf::read(sh.conf.join("relaunch.tsv")).unwrap_or_default();
     for (t, pid, m) in &v {
         let mut l = cat(&[t, "：".as_bytes(), if m.is_empty() { "還沒說是哪個型號".as_bytes() } else { m }]);
         if let Some((_, _, to)) = old.iter().find(|x| x.0 == *t) {
@@ -154,14 +154,14 @@ mod tests {
     #[test]
     fn under_the_tabs_pid() {
         let d = crate::os::mktemp_d("kit-livetest").unwrap();
-        std::fs::create_dir_all(d.join("ctx")).unwrap();
+        crate::nf::create_dir_all(d.join("ctx")).unwrap();
         let mut ch = std::process::Command::new("ping").args(["-n", "30", "127.0.0.1"]).stdout(std::process::Stdio::null()).spawn().unwrap();
-        std::fs::write(d.join(format!("ctx/claude-{}.json", ch.id())), r#"{"session": "0123abcd-1", "model": "claude-opus-5-6"}"#).unwrap();
+        crate::nf::write(d.join(format!("ctx/claude-{}.json", ch.id())), r#"{"session": "0123abcd-1", "model": "claude-opus-5-6"}"#).unwrap();
         let me = std::process::id();
         let got = (live(&d, me.to_string().as_bytes()), crate::agents::claude_sid(&d, me as i64, b""));
         let _ = ch.kill();
         let _ = ch.wait();
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = crate::nf::remove_dir_all(&d);
         assert_eq!(got, (b"claude-opus-5-6".to_vec(), Some(b"0123abcd-1".to_vec())));
     }
     #[test]

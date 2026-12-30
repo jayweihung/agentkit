@@ -368,7 +368,7 @@ impl<'a> Run<'a> {
         }
         // shortcut: awk's for (k in K) order is its own; here the order they were set (a card has one or two keys)
         let (mut pm, mut cm): (Vec<(B, B)>, Vec<(B, B)>) = (Vec::new(), Vec::new());
-        let e = std::fs::read(&ev).unwrap_or_default();
+        let e = crate::nf::read(&ev).unwrap_or_default();
         for l in lines(&e) {
             let f: Vec<&[u8]> = l.split(|&c| c == b'\t').collect();
             for k in &ks {
@@ -882,7 +882,7 @@ impl<'a> Run<'a> {
             }
         }
         let ev = self.td.join("events.tsv");
-        if std::fs::create_dir_all(&self.td).is_err() || !self.td.is_dir() {
+        if crate::nf::create_dir_all(&self.td).is_err() || !self.td.is_dir() {
             return die("no-write", bb!("寫不進 ", pb(&self.td)));
         }
         let mut l = bb!(n(self.sh.now()), "\t", kd, "\t", wkey, "\t", rs, "\t", note, "\t", self.hagent, "\t", self.htab);
@@ -893,18 +893,18 @@ impl<'a> Run<'a> {
         l.push(b'\n');
         {
             use std::io::Write as _;
-            if !std::fs::OpenOptions::new().append(true).create(true).open(&ev).and_then(|mut f| f.write_all(&l)).is_ok() {
+            if !crate::nf::OpenOptions::new().append(true).create(true).open(&ev).and_then(|mut f| f.write_all(&l)).is_ok() {
                 return die("no-write", bb!("寫不進 ", pb(&ev)));
             }
         }
         // kept: the newest 4000
-        let e = std::fs::read(&ev).unwrap_or_default();
+        let e = crate::nf::read(&ev).unwrap_or_default();
         if e.iter().filter(|&&c| c == b'\n').count() > 5000 {
             let nl: Vec<usize> = e.iter().enumerate().filter(|(_, &c)| c == b'\n').map(|(i, _)| i).collect();
             let from = if e.last() == Some(&b'\n') { nl[nl.len() - 4001] + 1 } else { nl[nl.len() - 4000] + 1 };
             let tmp = self.td.join("events.tmp");
-            if std::fs::write(&tmp, &e[from..]).is_ok() {
-                let _ = std::fs::rename(&tmp, &ev);
+            if crate::nf::write(&tmp, &e[from..]).is_ok() {
+                let _ = crate::nf::rename(&tmp, &ev);
             }
         }
         // (#1203) a review that fails what was passed: the pass stands no more, on every card that keeps it (whose list lets this cell
@@ -1125,7 +1125,7 @@ impl<'a> Run<'a> {
                 // not an action whose review has not come (#1150); (#150, t1h on 273ad38e) another machine's CI (HC_PEER_CI: any tab of
                 // a ci_from machine can say green): nor one waiting on an answer
                 let far = std::env::var_os("HC_PEER_CI").is_some();
-                let cd = std::fs::read(self.td.join(format!("{}.tsv", s(&t)))).unwrap_or_default();
+                let cd = crate::nf::read(self.td.join(format!("{}.tsv", s(&t)))).unwrap_or_default();
                 let hold: &[&[u8]] = if far { &[b"review", b"ask", b"act"] } else { &[b"review"] };
                 for k in a.split(|&c| c == b',').filter(|k| !k.is_empty()) {
                     if crate::card::Card::from_bytes(&t, &cd).act_waits(n10(k) as i64, hold) {

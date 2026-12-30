@@ -19,7 +19,7 @@ pub fn version_api() -> (B, B) {
     let lib = ps_lib().unwrap_or_default();
     #[cfg(not(windows))]
     let lib = crate::status::kit_lib();
-    let mut v = std::fs::read(lib.join("VERSION")).or_else(|_| std::fs::read(lib.join("../VERSION"))).unwrap_or_else(|_| b"dev".to_vec());
+    let mut v = crate::nf::read(lib.join("VERSION")).or_else(|_| crate::nf::read(lib.join("../VERSION"))).unwrap_or_else(|_| b"dev".to_vec());
     #[cfg(windows)]
     v.retain(|&c| c != b'\r'); // (kit.ps1's .Trim(): a CR LF file's CR too)
     while v.last() == Some(&b'\n') {
@@ -58,7 +58,7 @@ pub fn list_main(a: &[&str]) -> i32 {
         return crate::agents::die(json, "not_init", "還沒設定：先打  kit init <網址或資料夾>".as_bytes());
     }
     let (ver, api) = if json { version_api() } else { (B::new(), B::new()) };
-    let mut ids: Vec<B> = std::fs::read_dir(k.conf.join("tabs"))
+    let mut ids: Vec<B> = crate::nf::read_dir(k.conf.join("tabs"))
         .map(|r| r.filter_map(|e| e.ok()).filter(|e| e.path().is_dir()).map(|e| e.file_name().into_encoded_bytes()).filter(|n| !n.starts_with(b".")).collect())
         .unwrap_or_default();
     ids.sort();
@@ -68,7 +68,7 @@ pub fn list_main(a: &[&str]) -> i32 {
         if !f.is_file() {
             continue;
         }
-        let d = std::fs::read(&f).unwrap_or_default();
+        let d = crate::nf::read(&f).unwrap_or_default();
         let n = lines(&d).filter(|l| l.split(|&c| c == b'\t').next() == Some(b"item")).count();
         let live = crate::agents::tab_alive(&d);
         if json {

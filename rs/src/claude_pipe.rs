@@ -78,8 +78,8 @@ fn kept(conf: &Path, name: &str) -> PathBuf {
 }
 fn keep(conf: &Path, name: &str, t: &str) {
     let f = kept(conf, name);
-    let _ = std::fs::create_dir_all(f.parent().unwrap_or(conf));
-    let _ = std::fs::write(f, t);
+    let _ = crate::nf::create_dir_all(f.parent().unwrap_or(conf));
+    let _ = crate::nf::write(f, t);
 }
 /// PROG's version reads its login from a pipe: asked once a version, kept in pipe-ok ("<the program, its size and time>\t<1|0>").
 /// No answer: no, and asked again the next time
@@ -90,7 +90,7 @@ fn knows(sh: &Sh, prog: &Path) -> bool {
     let Ok(m) = f.metadata() else { return false };
     let at = m.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs());
     let key = format!("{} {} {at}", f.display(), m.len());
-    let read = |n: &str| std::fs::read_to_string(kept(&sh.conf, n)).unwrap_or_default();
+    let read = |n: &str| crate::nf::read_to_string(kept(&sh.conf, n)).unwrap_or_default();
     if let Some((_, r)) = read("pipe-ok").trim_end().rsplit_once('\t').filter(|x| x.0 == key) {
         return r == "1";
     }
@@ -118,16 +118,16 @@ pub(crate) fn note_env(sh: &Sh, id: Option<&[u8]>) {
 }
 /// kit open's first step, whatever it opens: what this pid ran before (the cell's kit runs itself again when Claude ends) is over
 pub(crate) fn forget(conf: &Path) {
-    let _ = std::fs::remove_file(kept(conf, &format!("env-login/{}", std::process::id())));
+    let _ = crate::nf::remove_file(kept(conf, &format!("env-login/{}", std::process::id())));
 }
 /// the tabs of those still running; the ended ones' files go
 fn by_env(conf: &Path) -> Vec<B> {
     let mut v = Vec::new();
-    for e in std::fs::read_dir(kept(conf, "env-login")).into_iter().flatten().flatten() {
+    for e in crate::nf::read_dir(kept(conf, "env-login")).into_iter().flatten().flatten() {
         if crate::pending::alive(&e.file_name().into_encoded_bytes()) {
-            v.push(std::fs::read(e.path()).unwrap_or_default());
+            v.push(crate::nf::read(e.path()).unwrap_or_default());
         } else {
-            let _ = std::fs::remove_file(e.path());
+            let _ = crate::nf::remove_file(e.path());
         }
     }
     v
@@ -137,8 +137,8 @@ fn by_env(conf: &Path) -> Vec<B> {
 fn ask(conf: &Path, f: &Path) -> Option<bool> {
     // (this account's own folder, not /tmp: nobody else can have made it first)
     let d = kept(conf, &format!("ask-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&d);
-    std::fs::create_dir_all(&d).ok()?;
+    let _ = crate::nf::remove_dir_all(&d);
+    crate::nf::create_dir_all(&d).ok()?;
     let mut c = Command::new(f);
     c.args(["auth", "status"]).env_clear().env("HOME", &d).env("CLAUDE_CONFIG_DIR", &d).env("TMPDIR", &d).env("PATH", std::env::var_os("PATH").unwrap_or_default());
     c.current_dir(&d).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
@@ -157,7 +157,7 @@ fn ask(conf: &Path, f: &Path) -> Option<bool> {
         let o: String = s(&o.stdout).split_whitespace().collect();
         Some(o.contains("\"loggedIn\":true") && o.contains("\"oauth_token\""))
     });
-    let _ = std::fs::remove_dir_all(&d);
+    let _ = crate::nf::remove_dir_all(&d);
     r
 }
 /// said once a version, on office.conf's claude_token.card
@@ -175,7 +175,7 @@ fn tell(sh: &Sh, what: &str) {
 /// the tabs here whose Claude, running now, has a login of kit's in its environment: as noted when it was opened (a GPT cell
 /// cannot write that), and the ones an earlier kit opened, as their tab says. "-": one in no tab
 pub(crate) fn in_env(sh: &Sh) -> Vec<B> {
-    let mut v: Vec<B> = std::fs::read_dir(sh.conf.join("tabs")).into_iter().flatten().flatten().map(|e| e.file_name().into_encoded_bytes()).filter(|i| crate::agents::tab_bad(i).is_none()).collect();
+    let mut v: Vec<B> = crate::nf::read_dir(sh.conf.join("tabs")).into_iter().flatten().flatten().map(|e| e.file_name().into_encoded_bytes()).filter(|i| crate::agents::tab_bad(i).is_none()).collect();
     v.retain(|id| {
         does(&sh.tab_get(id, b"tool"), Llm::account_by_kit) && !sh.tab_get(id, b"oauth").is_empty() && sh.tab_get(id, b"oauth_pipe") != b"1" && Some(sh.tab_get(id, b"pid")).is_some_and(|p| !p.is_empty() && crate::pending::alive(&p))
     });
@@ -234,9 +234,9 @@ fn written(conf: &Path) -> (Vec<String>, usize) {
         if m.is_dir() || (m.is_symlink() && f == Path::new("/tmp")) {
             // (what a build or an install made is large and none of Claude's)
             let made = |n: &std::ffi::OsStr| ["target", "node_modules", ".git", "versions"].iter().any(|x| n == *x);
-            todo.extend(std::fs::read_dir(&f).into_iter().flatten().flatten().filter(|e| !made(&e.file_name())).map(|e| e.path()));
+            todo.extend(crate::nf::read_dir(&f).into_iter().flatten().flatten().filter(|e| !made(&e.file_name())).map(|e| e.path()));
         } else if m.is_file() && m.len() < 256 << 20 && m.modified().is_ok_and(|x| x > old) {
-            let Ok(d) = std::fs::read(&f) else { continue };
+            let Ok(d) = crate::nf::read(&f) else { continue };
             n += 1;
             if t.iter().any(|t| d.windows(t.len()).any(|w| w[0] == t[0] && w == &t[..])) {
                 found.push(f.display().to_string());

@@ -44,7 +44,7 @@ fn at(t: &Path) -> PathBuf {
     t.parent().and_then(Path::parent).unwrap_or(t).join("ctx/gpt-swap").join(t.file_name().unwrap_or_default())
 }
 pub(crate) fn mark(t: &Path) -> Option<Mark> {
-    let d = String::from_utf8(std::fs::read(at(t)).ok()?).ok()?;
+    let d = String::from_utf8(crate::nf::read(at(t)).ok()?).ok()?;
     let f: Vec<&str> = d.lines().next()?.split('\t').collect();
     let [step, from, to, sid, at, token, role, dir, why] = f[..] else { return None };
     let ok = ["go", "in", "back", "undo"].contains(&step) && Llm::of(from.as_bytes()).is_some() && Llm::of(to.as_bytes()).is_some() && uuid(sid) && token.bytes().all(|c| c.is_ascii_alphanumeric()) && !role.is_empty() && dir.starts_with('/');
@@ -53,7 +53,7 @@ pub(crate) fn mark(t: &Path) -> Option<Mark> {
 fn put(t: &Path, m: &Mark) -> bool {
     let f = at(t);
     let (Some(d), Some(n)) = (f.parent(), f.file_name().and_then(|n| n.to_str())) else { return false };
-    std::fs::create_dir_all(d).is_ok() && crate::provider::write_record(d, n, format!("{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n", m.step, m.from, m.to, m.sid, m.at, m.token, word(&m.role), m.dir, word(&m.why)).as_bytes())
+    crate::nf::create_dir_all(d).is_ok() && crate::provider::write_record(d, n, format!("{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n", m.step, m.from, m.to, m.sid, m.at, m.token, word(&m.role), m.dir, word(&m.why)).as_bytes())
 }
 /// a conversation's id as the programs write it: nothing an argument could be mistaken for
 fn uuid(x: &str) -> bool {
@@ -65,11 +65,11 @@ fn pid_file(sh: &Sh, id: &[u8]) -> PathBuf {
 }
 pub(crate) fn pid_put(sh: &Sh, id: &[u8], pid: u32) {
     let f = pid_file(sh, id);
-    let _ = std::fs::create_dir_all(f.parent().unwrap_or(&f)).and_then(|_| std::fs::write(f, format!("{pid} {}\n", std::process::id())));
+    let _ = crate::nf::create_dir_all(f.parent().unwrap_or(&f)).and_then(|_| crate::nf::write(f, format!("{pid} {}\n", std::process::id())));
 }
 /// that process, still under that kit open: what tab.tsv names could be any program of this account, and kit would end it
 fn pid_own(sh: &Sh, id: &[u8]) -> Option<B> {
-    let l = std::fs::read_to_string(pid_file(sh, id)).ok()?;
+    let l = crate::nf::read_to_string(pid_file(sh, id)).ok()?;
     let (pid, kit) = l.trim().split_once(' ')?;
     (crate::relaunch::parent(pid.parse().ok()?)? == kit.parse::<i64>().ok()?).then(|| pid.as_bytes().to_vec())
 }
@@ -138,7 +138,7 @@ fn unq(v: &[u8]) -> String {
 fn said(f: &Path) -> Vec<(bool, String)> {
     use std::io::{Read, Seek, SeekFrom};
     let mut d = Vec::new();
-    let _ = std::fs::File::open(f).and_then(|mut h| {
+    let _ = crate::nf::File::open(f).and_then(|mut h| {
         let n = h.metadata()?.len();
         h.seek(SeekFrom::Start(n.saturating_sub(2 << 20)))?;
         h.read_to_end(&mut d)
@@ -248,14 +248,14 @@ fn with_token(dir: &Path, token: &str, at: i64) -> Option<PathBuf> {
     use std::io::{Read, Seek, SeekFrom};
     let mut q = vec![(dir.to_path_buf(), 0)];
     while let Some((d, n)) = q.pop() {
-        for e in std::fs::read_dir(&d).into_iter().flatten().flatten() {
+        for e in crate::nf::read_dir(&d).into_iter().flatten().flatten() {
             let (f, Ok(ty)) = (e.path(), e.file_type()) else { continue };
             if ty.is_dir() && n < 3 {
                 q.push((f, n + 1));
             } else if ty.is_file() && f.extension().is_some_and(|x| x == "jsonl") {
                 let new = e.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).is_some_and(|d| d.as_secs() as i64 >= at - 2);
                 let mut b = Vec::new();
-                let read = |b: &mut Vec<u8>| std::fs::File::open(&f).and_then(|mut h| {
+                let read = |b: &mut Vec<u8>| crate::nf::File::open(&f).and_then(|mut h| {
                     let n = h.metadata()?.len();
                     h.seek(SeekFrom::Start(n.saturating_sub(4 << 20)))?;
                     h.read_to_end(b)
@@ -288,7 +288,7 @@ pub(crate) fn opening(sh: &Sh, id: &[u8], tool: Llm) -> Result<Option<Vec<B>>, S
         let l = crate::fence::drop_inner(sh, id);
         if !l.is_empty() {
             let f = t.join("handoff.md");
-            let mut h = std::fs::read(&f).unwrap_or_default();
+            let mut h = crate::nf::read(&f).unwrap_or_default();
             h.extend_from_slice(format!("\n## GPT 另外開的 repo\n在它裡面或外層跑 git，會跑到它設定裡寫的程式，所以先把它的 .git 改名（沒有刪）。看過內容、確定要留再改回來；寫「沒有動」的照那行說的：\n{}", l.iter().map(|x| format!("- {x}\n")).collect::<String>()).as_bytes());
             crate::provider::write_record(&t, "handoff.md", &h);
             log(sh, id, &format!("GPT 另外開的 repo：{}", l.join("；")));
@@ -354,7 +354,7 @@ pub(crate) fn opening(sh: &Sh, id: &[u8], tool: Llm) -> Result<Option<Vec<B>>, S
 }
 fn done(t: &Path) {
     for f in [at(t), t.join("handoff.md")] {
-        let _ = std::fs::remove_file(f);
+        let _ = crate::nf::remove_file(f);
     }
 }
 /// tab ID is closed: another of its name is not in the middle of a swap, and what GPT made is put aside as on the way back
@@ -364,8 +364,8 @@ pub(crate) fn closed(sh: &Sh, id: &[u8]) {
         log(sh, id, &format!("分頁關了，GPT 另外開的 repo：{}", l.join("；")));
         eprintln!("kit: GPT 另外開的 repo，先看過再用 git：{}", l.join("；"));
     }
-    let _ = std::fs::remove_file(at(&sh.tab_dir(id)));
-    let _ = std::fs::remove_file(pid_file(sh, id));
+    let _ = crate::nf::remove_file(at(&sh.tab_dir(id)));
+    let _ = crate::nf::remove_file(pid_file(sh, id));
     crate::fence::forget(sh, id);
 }
 /// TOOL, which kit open waited for in tab ID, is gone: what is opened there next (None: nothing, the tab goes as ever)
@@ -402,14 +402,14 @@ fn token() -> String {
 }
 fn log(sh: &Sh, a: &[u8], m: &str) {
     let l = format!("{}\t{}\t{}\n", sh.now(), s(a), word(m));
-    let _ = std::fs::OpenOptions::new().create(true).append(true).open(sh.conf.join("swap.log")).and_then(|mut f| std::io::Write::write_all(&mut f, l.as_bytes()));
+    let _ = crate::nf::OpenOptions::new().create(true).append(true).open(sh.conf.join("swap.log")).and_then(|mut f| std::io::Write::write_all(&mut f, l.as_bytes()));
 }
 fn fail_file(sh: &Sh) -> PathBuf {
     sh.conf.join("relaunch").join(".swap-fail")
 }
 /// a swap that did not work: said on a card from that cell, and no other by itself on this machine for an hour
 fn failed(sh: &Sh, a: &[u8], why: &str) {
-    let _ = std::fs::create_dir_all(sh.conf.join("relaunch")).and_then(|_| std::fs::write(fail_file(sh), sh.now().to_string()));
+    let _ = crate::nf::create_dir_all(sh.conf.join("relaunch")).and_then(|_| crate::nf::write(fail_file(sh), sh.now().to_string()));
     log(sh, a, &format!("沒換成：{why}"));
     crate::relaunch::office_say(a, &cat(&[a, " 換程式沒成功：".as_bytes(), why.as_bytes(), "。已經用原本的對話開回來；一小時內這台不再自己換".as_bytes()]));
 }
@@ -570,7 +570,7 @@ fn settled(sh: &Sh, a: &[u8], m: &Mark, to: Llm) -> Result<String, String> {
     if m.step == "go" {
         put(&t, &Mark { step: "in".into(), at: sh.now(), ..m.clone() });
     } else {
-        let _ = std::fs::remove_file(at(&t)); // (its handover stays to be read: tidy)
+        let _ = crate::nf::remove_file(at(&t)); // (its handover stays to be read: tidy)
     }
     sh.tab_set(a, b"swapped", sh.now().to_string().as_bytes());
     let did = format!("換成 {}：{}", to.said(), m.why);
@@ -585,13 +585,13 @@ fn roles(sh: &Sh) -> Vec<B> {
 }
 /// the patrol's: swaps left half way looked at again, then the ones to start
 pub(crate) fn patrol(sh: &Sh) {
-    let tabs: Vec<B> = std::fs::read_dir(sh.conf.join("tabs")).into_iter().flatten().flatten().map(|e| e.file_name().into_encoded_bytes()).filter(|a| !a.starts_with(b".") && crate::agents::tab_bad(a).is_none()).collect();
+    let tabs: Vec<B> = crate::nf::read_dir(sh.conf.join("tabs")).into_iter().flatten().flatten().map(|e| e.file_name().into_encoded_bytes()).filter(|a| !a.starts_with(b".") && crate::agents::tab_bad(a).is_none()).collect();
     for a in &tabs {
         tidy(sh, a);
     }
     let roles = roles(sh);
     let now = sh.now();
-    if std::fs::read_to_string(fail_file(sh)).ok().and_then(|x| x.trim().parse::<i64>().ok()).is_some_and(|x| now - x < REST) {
+    if crate::nf::read_to_string(fail_file(sh)).ok().and_then(|x| x.trim().parse::<i64>().ok()).is_some_and(|x| now - x < REST) {
         return;
     }
     let free = crate::claude_token::any_room(sh);
@@ -620,8 +620,8 @@ pub(crate) fn patrol(sh: &Sh) {
 /// kit office swap-run in the background, A's lock taken (KIT_RELAUNCH_WAIT=1: waited for, the tests)
 fn start(sh: &Sh, a: &[u8], to: &str, why: &str) -> bool {
     let lk = crate::relaunch::lock(sh, a);
-    let _ = std::fs::remove_dir_all(&lk);
-    if std::fs::create_dir_all(sh.conf.join("relaunch")).and_then(|_| std::fs::create_dir(&lk)).is_err() {
+    let _ = crate::nf::remove_dir_all(&lk);
+    if crate::nf::create_dir_all(sh.conf.join("relaunch")).and_then(|_| crate::nf::create_dir(&lk)).is_err() {
         return false;
     }
     let mut c = crate::hooks::kit_self();
@@ -635,12 +635,12 @@ fn start(sh: &Sh, a: &[u8], to: &str, why: &str) -> bool {
     std::os::unix::process::CommandExt::process_group(&mut c, 0);
     match c.spawn() {
         Ok(mut ch) => {
-            let _ = std::fs::write(lk.join("pid"), ch.id().to_string());
+            let _ = crate::nf::write(lk.join("pid"), ch.id().to_string());
             std::thread::spawn(move || ch.wait());
             true
         }
         Err(_) => {
-            let _ = std::fs::remove_dir_all(&lk);
+            let _ = crate::nf::remove_dir_all(&lk);
             false
         }
     }
@@ -651,13 +651,13 @@ fn tidy(sh: &Sh, a: &[u8]) {
     let now = sh.now();
     let Some(m) = mark(&t) else {
         if now - n10(&sh.tab_get(a, b"swapped")) > REST / 2 {
-            let _ = std::fs::remove_file(t.join("handoff.md"));
+            let _ = crate::nf::remove_file(t.join("handoff.md"));
         }
         return;
     };
     if m.step == "in" {
         if now - m.at > REST / 2 {
-            let _ = std::fs::remove_file(t.join("handoff.md"));
+            let _ = crate::nf::remove_file(t.join("handoff.md"));
         }
         return;
     }
@@ -692,12 +692,12 @@ pub fn run_main(a: &[B]) -> i32 {
         crate::sh::put(true, "kit: office swap-run 只由這台的 kit office patrol 叫\n".as_bytes());
         return 2;
     };
-    let _ = std::fs::write(lk.join("pid"), std::process::id().to_string());
+    let _ = crate::nf::write(lk.join("pid"), std::process::id().to_string());
     let r = go(&sh, t, to, &s(why));
     if let Err(e) = &r {
         log(&sh, t, &format!("沒換：{e}"));
     }
-    let _ = std::fs::remove_dir_all(&lk);
+    let _ = crate::nf::remove_dir_all(&lk);
     i32::from(r.is_err())
 }
 /// kit tab use TAB claude|codex [--check]: jay's own, from a shell of this machine; an agent's cell cannot move itself or another
@@ -758,15 +758,15 @@ pub fn use_main(a: &[B]) -> i32 {
         say("這格正在重開或正在換，等一下再試");
         return 1;
     }
-    let _ = std::fs::remove_dir_all(&lk);
-    if std::fs::create_dir_all(sh.conf.join("relaunch")).and_then(|_| std::fs::create_dir(&lk)).is_err() {
+    let _ = crate::nf::remove_dir_all(&lk);
+    if crate::nf::create_dir_all(sh.conf.join("relaunch")).and_then(|_| crate::nf::create_dir(&lk)).is_err() {
         say("上不了鎖，沒有換");
         return 1;
     }
-    let _ = std::fs::write(lk.join("pid"), std::process::id().to_string());
+    let _ = crate::nf::write(lk.join("pid"), std::process::id().to_string());
     let why = if cell { format!("{} 要換", std::env::var("KIT_TAB").unwrap_or_default()) } else { "站長要換".into() };
     let r = go(&sh, t, to, &why);
-    let _ = std::fs::remove_dir_all(&lk);
+    let _ = crate::nf::remove_dir_all(&lk);
     match r {
         Ok(m) => {
             crate::sh::put(false, format!("{} {m}\n", s(t)).as_bytes());
@@ -795,7 +795,7 @@ mod t {
             put(&d, &x);
             assert_eq!(mark(&d), None, "{x:?}");
         }
-        std::fs::remove_dir_all(dir).unwrap();
+        crate::nf::remove_dir_all(dir).unwrap();
     }
     /// what is handed on: words said, no tool's input or output, no reminder
     #[test]

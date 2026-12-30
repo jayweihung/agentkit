@@ -104,7 +104,7 @@ fn hc_send(r: &Run, t: &[u8], m: &[u8], id: &[u8]) -> (bool, B) {
 
 /// rm -f
 fn rm_f(f: &Path) -> std::io::Result<()> {
-    match std::fs::remove_file(f) {
+    match crate::nf::remove_file(f) {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
         x => x,
     }
@@ -114,7 +114,7 @@ fn decisions(r: &Run) -> B {
 }
 fn append(f: &[u8], l: &[u8]) -> bool {
     use std::io::Write as _;
-    std::fs::OpenOptions::new().append(true).create(true).open(p(f)).and_then(|mut o| o.write_all(l)).is_ok()
+    crate::nf::OpenOptions::new().append(true).create(true).open(p(f)).and_then(|mut o| o.write_all(l)).is_ok()
 }
 
 fn undo(r: &mut Run, a: &[B]) -> R<()> {
@@ -152,7 +152,7 @@ fn undo(r: &mut Run, a: &[B]) -> R<()> {
     if !f.is_file() {
         return die("not_found", bb!("沒有剛回答的 ", id, "（只有回答後 ", n(PEND_UNDO), " 秒內能收回）"));
     }
-    let d = std::fs::read(&f).unwrap_or_default();
+    let d = crate::nf::read(&f).unwrap_or_default();
     let mut ls = d.split(|&c| c == b'\n');
     let (at, text) = (ls.next().unwrap_or_default().to_vec(), ls.next().unwrap_or_default().to_vec());
     let at = if digits(&at) { n10(&at) } else { 0 };
@@ -169,7 +169,7 @@ fn undo(r: &mut Run, a: &[B]) -> R<()> {
         None => b"",
     };
     let tmp = r.pd.join(p(&bb!(id, ".tmp")));
-    if std::fs::write(&tmp, rest).and_then(|_| std::fs::rename(&tmp, &item)).and_then(|_| rm_f(&f)).is_err() {
+    if crate::nf::write(&tmp, rest).and_then(|_| crate::nf::rename(&tmp, &item)).and_then(|_| rm_f(&f)).is_err() {
         return die("no-write", bb!("寫不進 ", r.pd.as_os_str().as_encoded_bytes()));
     }
     let _ = rm_f(&r.pd.join(p(&bb!(".tell-", id)))); // (not told yet: not told later)
@@ -296,7 +296,7 @@ fn answer(r: &mut Run, sm: bool, a: &[B]) -> R<()> {
     }
     r.here_tab()?; // where it was answered from: kept with it
     // (#259) his 通過 on a card's 驗收 closes the card; its open actions not his go to a new card: unix/kit's pend_accept
-    let acc = on && text == "通過".as_bytes() && pi.what.starts_with("驗收".as_bytes()) && !card_done(&std::fs::read(&r.tf).unwrap_or_default());
+    let acc = on && text == "通過".as_bytes() && pi.what.starts_with("驗收".as_bytes()) && !card_done(&crate::nf::read(&r.tf).unwrap_or_default());
     if !sig.is_empty() {
         sig_check(r, &msg, &sig, &at)?; // (refused before anything is kept, #177)
     }
@@ -329,7 +329,7 @@ fn answer(r: &mut Run, sm: bool, a: &[B]) -> R<()> {
         };
         // (t1h on d37e76c3) not kept on the card: the question back, not lost in .taking- with its ask: never woken
         if let Err(e) = r.add(b"answer", &text, &id, None, mark) {
-            let _ = std::fs::rename(&mine, r.pd.join(p(&id)));
+            let _ = crate::nf::rename(&mine, r.pd.join(p(&id)));
             return Err(e);
         }
         if pfrom == b"auto" {
@@ -337,12 +337,12 @@ fn answer(r: &mut Run, sm: bool, a: &[B]) -> R<()> {
             let _ = r.notice(&bb!(id, " 沒人按，時間到照預設答「", text, "」"), b"");
         }
     }
-    let _ = std::fs::create_dir_all(&r.sh.conf);
+    let _ = crate::nf::create_dir_all(&r.sh.conf);
     let mut l = bb!(at, "\t", id, "\t", pi.what, "\t", text, "\t", host, "\t", pi.tab, "\t", pi.agent);
     l.extend_from_slice(&if sig.is_empty() { b"\t\t".to_vec() } else { bb!("\t", tn, "\t", sig) });
     l.extend_from_slice(&bb!("\t", pfrom, "\t", r.htab, "\n"));
     if !append(&decisions(r), &l) {
-        let _ = std::fs::rename(&mine, r.pd.join(p(&id))); // (not answered: the question back)
+        let _ = crate::nf::rename(&mine, r.pd.join(p(&id))); // (not answered: the question back)
         return die("no-write", bb!("寫不進 ", decisions(r)));
     }
     // the words for the one who asked, kept until sent: this ended half way (#1149: his phone's 30 s): the patrol's tell_left
@@ -354,21 +354,21 @@ fn answer(r: &mut Run, sm: bool, a: &[B]) -> R<()> {
     let (told, tell) = (r.pd.join(p(&bb!(".tell-", id))), bb!(tag, " ", pi.what, "：", text));
     let to_tell = !pi.tab.is_empty() && r.sh.hc_path().is_some();
     if to_tell {
-        let _ = std::fs::write(&told, bb!(pi.tab, "\n", tell, "\n"));
+        let _ = crate::nf::write(&told, bb!(pi.tab, "\n", tell, "\n"));
     }
     let mut undo_at: Option<i64> = None; // kept PEND_UNDO seconds to take back (a signed one: not)
     let ad = r.pd.join(".answered");
-    if sig.is_empty() && std::fs::create_dir_all(&ad).is_ok() {
+    if sig.is_empty() && crate::nf::create_dir_all(&ad).is_ok() {
         let now = std::time::SystemTime::now();
-        for e in std::fs::read_dir(&ad).into_iter().flatten().flatten() {
+        for e in crate::nf::read_dir(&ad).into_iter().flatten().flatten() {
             // find -type f -mmin +5 -exec rm -f
             let old = e.metadata().ok().filter(|m| m.is_file()).and_then(|m| m.modified().ok()).and_then(|t| now.duration_since(t).ok()).is_some_and(|d| d.as_secs() > 300);
             if old {
-                let _ = std::fs::remove_file(e.path());
+                let _ = crate::nf::remove_file(e.path());
             }
         }
-        let d = std::fs::read(&mine);
-        if std::fs::write(ad.join(p(&id)), bb!(at, "\n", text, "\n", d.as_deref().unwrap_or_default())).is_ok() && d.is_ok() {
+        let d = crate::nf::read(&mine);
+        if crate::nf::write(ad.join(p(&id)), bb!(at, "\n", text, "\n", d.as_deref().unwrap_or_default())).is_ok() && d.is_ok() {
             undo_at = Some(n10(&at) + PEND_UNDO);
         }
     }
@@ -406,14 +406,14 @@ fn answer(r: &mut Run, sm: bool, a: &[B]) -> R<()> {
 
 /// the answers whose sender was ended before the one who asked was told (.tell-ID, over a minute old): sent now, once each
 pub(crate) fn tell_left(r: &Run) {
-    for e in std::fs::read_dir(&r.pd).into_iter().flatten().flatten() {
+    for e in crate::nf::read_dir(&r.pd).into_iter().flatten().flatten() {
         let n = e.file_name().into_encoded_bytes();
         let Some(id) = n.strip_prefix(b".tell-".as_slice()) else { continue };
         let old = e.metadata().ok().and_then(|m| m.modified().ok()).and_then(|t| t.elapsed().ok()).is_some_and(|d| d.as_secs() > 60);
-        let d = std::fs::read(e.path()).unwrap_or_default();
+        let d = crate::nf::read(e.path()).unwrap_or_default();
         let mut l = lines(&d);
         let (Some(to), Some(m)) = (l.next(), l.next()) else { continue };
-        if old && std::fs::remove_file(e.path()).is_ok() {
+        if old && crate::nf::remove_file(e.path()).is_ok() {
             let ok = r.sh.tell_send(to, m, Some(&bb!("answer:", id)), None);
             r.say(bb!(id, " 的回答上次沒送到 ", to, if ok { "：補送了" } else { "：補送也沒送到（回答已經記下了）" }));
         }
@@ -434,7 +434,7 @@ fn tell_card(r: &Run, pi: &Item, id: &[u8], text: &[u8], pfrom: &[u8]) {
     // each open action's owner (act: its extra after the first |; give: its new owner), in awk's order of the numbers (gawk: ascending)
     let mut o: std::collections::BTreeMap<i64, B> = Default::default();
     let mut k = 0i64;
-    for f in card_lines(&std::fs::read(&r.tf).unwrap_or_default()) {
+    for f in card_lines(&crate::nf::read(&r.tf).unwrap_or_default()) {
         let x = fld(&f, 5);
         match f[1] {
             b"act" => {
@@ -649,7 +649,7 @@ fn accept(r: &mut Run, id: &[u8], pfrom: &[u8]) -> R<()> {
     // (#1012) no one pressed: not said to be his
     let by = if pfrom == b"auto" { "沒人按，照預設通過" } else { "站長驗收通過" };
     let (o, of) = (r.tn.clone(), r.tf.clone());
-    let d = std::fs::read(&of).unwrap_or_default();
+    let d = crate::nf::read(&of).unwrap_or_default();
     let (mut x, acc) = moves(&d, id);
     // (#956) a rule of the card's still on: it stays open, its actions on it
     let every = !crate::task_w::every::live(&d).is_empty();
@@ -824,21 +824,21 @@ pub(crate) fn pend_check(r: &Run, pi: &Item) -> Result<(), B> {
     let f = r.pd.join(p(&pi.id));
     let res = |st: &[u8], why: &[u8]| {
         // pend_checkres : its checkres line replaced (the item gone: nothing)
-        let Ok(d) = std::fs::read(&f) else { return };
+        let Ok(d) = crate::nf::read(&f) else { return };
         let mut o = B::new();
         for l in lines(&d).filter(|l| !l.starts_with(b"\tcheckres\t")) {
             o.extend_from_slice(&bb!(l, "\n"));
         }
         o.extend_from_slice(&bb!("\tcheckres\t", st, "\t", n(r.sh.now()), "000\t", why, "\n"));
         let t = p(&bb!(f.as_os_str().as_encoded_bytes(), ".tmp"));
-        if std::fs::write(&t, &o).and_then(|_| std::fs::rename(&t, &f)).is_err() {
-            let _ = std::fs::remove_file(&t);
+        if crate::nf::write(&t, &o).and_then(|_| crate::nf::rename(&t, &f)).is_err() {
+            let _ = crate::nf::remove_file(&t);
         }
     };
     res(b"running", b"");
     let tmp = crate::os::tmp();
     let of = tmp.join(format!("kit-check.{}.{}", std::process::id(), r.sh.now()));
-    let Ok(out) = std::fs::OpenOptions::new().write(true).create_new(true).open(&of) else { return Err(B::new()) };
+    let Ok(out) = crate::nf::OpenOptions::new().write(true).create_new(true).open(&of) else { return Err(B::new()) };
     let home = PathBuf::from(std::env::var_os("HOME").unwrap_or_default());
     let dir = if pi.dir.is_empty() { home.clone() } else { p(&pi.dir) };
     let dir = if dir.is_dir() { dir } else { home };
@@ -886,8 +886,8 @@ pub(crate) fn pend_check(r: &Run, pi: &Item) -> Result<(), B> {
             127
         }
     };
-    let d: B = std::fs::read(&of).unwrap_or_default().into_iter().filter(|&c| c != b'\r').collect();
-    let _ = std::fs::remove_file(&of);
+    let d: B = crate::nf::read(&of).unwrap_or_default().into_iter().filter(|&c| c != b'\r').collect();
+    let _ = crate::nf::remove_file(&of);
     let last = d.split(|&c| c == b'\n').filter(|l| l.iter().any(|&c| c != b' ' && c != b'\t')).last().unwrap_or_default();
     let mut why = cut200(&last.iter().map(|&c| if c == b'\t' { b' ' } else { c }).collect::<B>());
     if rc == 143 {
@@ -959,7 +959,7 @@ fn sig_check(r: &Run, msg: &[u8], sig: &[u8], at: &[u8]) -> R<()> {
         return die("stale-sig", "簽章的時間跟現在差超過 10 分鐘，不收（同一個簽章不能再用）：請重新按指紋簽".into());
     }
     // (not readable: none of its keys, as bash's read of it was; why said first)
-    let keys = std::fs::read(f).unwrap_or_else(|e| {
+    let keys = crate::nf::read(f).unwrap_or_else(|e| {
         put(true, &bb!("kit: ", SIGN_PUB_PINNED, ": ", e.to_string(), "\n"));
         B::new()
     });
@@ -995,7 +995,7 @@ pub(crate) fn pinned_good(msg: &[u8], sig: &[u8]) -> bool {
     if sig.is_empty() || !(f.is_file() && !pending::writable(f) && root(f) && !pending::writable(dir) && root(dir)) {
         return false;
     }
-    let keys = std::fs::read(f).unwrap_or_default();
+    let keys = crate::nf::read(f).unwrap_or_default();
     keys.split(|&c| c == b'\n').map(|k| k.iter().copied().filter(|&c| !matches!(c, b' ' | b'\r' | 0)).collect::<B>()).filter(|k| !k.is_empty()).any(|k| dec_check(msg, sig, &k) == 0)
 }
 
@@ -1033,10 +1033,10 @@ pub(crate) fn dec_check(msg: &[u8], sig: &[u8], key: &[u8]) -> i32 {
     der.extend_from_slice(&pipe(&o, &[b"base64", b"-d", b"-A"], &bb!(key, "\n")).1);
     let pem = bb!("-----BEGIN PUBLIC KEY-----\n", pipe(&o, &[b"base64"], &der).1, "-----END PUBLIC KEY-----\n");
     let sg = pipe(&o, &[b"base64", b"-d", b"-A"], &bb!(sig, "\n")).1;
-    let _ = std::fs::write(d.join("der"), &der);
-    let _ = std::fs::write(d.join("pem"), &pem);
-    let _ = std::fs::write(d.join("sig"), &sg);
-    let _ = std::fs::write(d.join("msg"), msg);
+    let _ = crate::nf::write(d.join("der"), &der);
+    let _ = crate::nf::write(d.join("pem"), &pem);
+    let _ = crate::nf::write(d.join("sig"), &sg);
+    let _ = crate::nf::write(d.join("msg"), msg);
     let ok = Command::new(&o)
         .args(["dgst", "-sha256", "-verify"])
         .arg(d.join("pem"))
@@ -1048,7 +1048,7 @@ pub(crate) fn dec_check(msg: &[u8], sig: &[u8], key: &[u8]) -> i32 {
         .stderr(Stdio::null())
         .status()
         .is_ok_and(|s| s.success());
-    let _ = std::fs::remove_dir_all(&d);
+    let _ = crate::nf::remove_dir_all(&d);
     if ok {
         0
     } else {
@@ -1060,8 +1060,8 @@ pub(crate) fn dec_check(msg: &[u8], sig: &[u8], key: &[u8]) -> i32 {
 /// question just taken would look left half answered to a patrol, put back and answered twice; t10v on 76653122)
 pub(crate) fn take(pd: &std::path::Path, id: &[u8]) -> Option<std::path::PathBuf> {
     let mine = pd.join(p(&bb!(".taking-", id)));
-    std::fs::rename(pd.join(p(id)), &mine).ok()?;
-    let _ = std::fs::File::options().write(true).open(&mine).and_then(|f| f.set_modified(std::time::SystemTime::now()));
+    crate::nf::rename(pd.join(p(id)), &mine).ok()?;
+    let _ = crate::nf::File::options().write(true).open(&mine).and_then(|f| f.set_modified(std::time::SystemTime::now()));
     Some(mine)
 }
 

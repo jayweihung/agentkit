@@ -957,7 +957,7 @@ fn files_rows(tool: &[u8], log: &Path, used: bool, mcps: &[B]) -> Vec<B> {
         }
         i += 1;
         let main = f == log;
-        let Ok(data) = std::fs::read(&f) else { continue };
+        let Ok(data) = crate::nf::read(&f) else { continue };
         let (body, cut): (&[u8], bool) = if !used && tail > 0 && data.len() as u64 > tail { (&data[data.len() - tail as usize..], true) } else { (&data[..], false) };
         let mut sc = Scan { fi: i, main, used, r: 0, tn: 0, t: B::new(), last: B::new(), touched: false, rows: &mut rows, mcps };
         let lines: Vec<&[u8]> = sh::lines(body).collect();

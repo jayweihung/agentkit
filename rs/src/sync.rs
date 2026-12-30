@@ -52,7 +52,7 @@ fn transcript_check() {
     }
     let cd = env("CLAUDE_CONFIG_DIR");
     let cd = if cd.is_empty() { [env("HOME"), b"/.claude".to_vec()].concat() } else { cd };
-    let st = std::fs::read(Path::new(&String::from_utf8_lossy(&cd).into_owned()).join("settings.json")).unwrap_or_default();
+    let st = crate::nf::read(Path::new(&String::from_utf8_lossy(&cd).into_owned()).join("settings.json")).unwrap_or_default();
     if st.windows(16).any(|w| w == b"transcript-check") {
         return;
     }
@@ -130,7 +130,7 @@ fn herdr_idle() {
         return;
     }
     let dev = format!("/dev/{}", String::from_utf8_lossy(&t));
-    if let Ok(mut f) = std::fs::OpenOptions::new().append(true).open(&dev) {
+    if let Ok(mut f) = crate::nf::OpenOptions::new().append(true).open(&dev) {
         use std::io::Write;
         let _ = f.write_all(b"\x1b]7501;state=idle:app=claude-code\x1b\\");
     }
@@ -273,16 +273,16 @@ fn start_bg(k: &crate::Kit) {
     if lock.is_dir() {
         crate::agents::lock_stale(&lock, older_10min(&lock, k.now));
     }
-    if std::fs::create_dir(&lock).is_err() {
+    if crate::nf::create_dir(&lock).is_err() {
         return;
     }
-    let _ = std::fs::OpenOptions::new().create(true).append(true).open(k.conf.join("last-sync")).and_then(|f| f.set_modified(std::time::SystemTime::now()));
+    let _ = crate::nf::OpenOptions::new().create(true).append(true).open(k.conf.join("last-sync")).and_then(|f| f.set_modified(std::time::SystemTime::now()));
     if std::fs::metadata(&log).is_ok_and(|m| m.is_file() && m.len() > 100000) {
-        let _ = std::fs::rename(&log, k.conf.join("sync.log.old"));
+        let _ = crate::nf::rename(&log, k.conf.join("sync.log.old"));
     }
     // (Windows: this kit-rs again, on its own: Claude's hook does not wait for it; its words as they are, LF, as kit.ps1's Sync-Bg)
     let sh = Some(crate::hooks::kit_exe());
-    let started = sh.zip(std::fs::OpenOptions::new().create(true).append(true).open(&log).ok()).is_some_and(|(sh, mut f)| {
+    let started = sh.zip(crate::nf::OpenOptions::new().create(true).append(true).open(&log).ok()).is_some_and(|(sh, mut f)| {
         use std::io::Write;
         let d = crate::sh::date(&["+%Y-%m-%d %H:%M:%S"]).unwrap_or_default();
         let _ = f.write_all(&[b"== ".as_slice(), d.trim_end().as_bytes(), b"\n"].concat());
@@ -300,7 +300,7 @@ fn start_bg(k: &crate::Kit) {
         c.spawn().is_ok()
     });
     if !started {
-        let _ = std::fs::remove_dir(&lock);
+        let _ = crate::nf::remove_dir(&lock);
     }
 }
 

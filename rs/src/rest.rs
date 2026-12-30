@@ -60,7 +60,7 @@ pub fn main(a: &[B]) -> i32 {
             // kit VERSION (the commit kit self-update installed, its first 7; a kit run from its clone: none)
             let l = crate::status::kit_lib();
             let v = crate::items::kit_version(&Some(l.clone()));
-            let r = std::fs::read(l.join(".rev")).map(|r| r.trim_ascii().to_vec()).unwrap_or_default();
+            let r = crate::nf::read(l.join(".rev")).map(|r| r.trim_ascii().to_vec()).unwrap_or_default();
             // then this kit-rs's own commit (#422: built in, not read from a file; a self-update that swapped only half of kit
             // shows two commits, said)
             let k = env!("KIT_COMMIT").as_bytes();
@@ -91,9 +91,9 @@ fn compact(a: &[B]) -> i32 {
     }
     let ad = &a[0];
     let c = conf();
-    let _ = std::fs::create_dir_all(&c);
+    let _ = crate::nf::create_dir_all(&c);
     let f = c.join("compact.tsv");
-    let old = match std::fs::read(&f) {
+    let old = match crate::nf::read(&f) {
         Ok(d) => d,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
         Err(_) => return die(false, "error", &format!("讀不到 {}", f.display())),
@@ -114,8 +114,8 @@ fn compact(a: &[B]) -> i32 {
         o.extend_from_slice(&cat(&[ad, b"\t", &a[1], b"\t", n.to_string().as_bytes(), b"\n"]));
     }
     let tmp = c.join(format!("compact.tsv.{}", std::process::id()));
-    if std::fs::write(&tmp, &o).is_err() || std::fs::rename(&tmp, &f).is_err() {
-        let _ = std::fs::remove_file(&tmp);
+    if crate::nf::write(&tmp, &o).is_err() || crate::nf::rename(&tmp, &f).is_err() {
+        let _ = crate::nf::remove_file(&tmp);
         return die(false, "no-write", &format!("寫不進 {}", f.display()));
     }
     0
@@ -124,7 +124,7 @@ fn compact(a: &[B]) -> i32 {
 /// kit ci-template [FILE] : the Gitea Actions workflow, printed or written to FILE (one there already: replaced)
 fn ci_template(a: &[B]) -> i32 {
     let l = crate::status::kit_lib();
-    let Some(d) = ["templates/gitea-kit-check.yaml", "../templates/gitea-kit-check.yaml"].iter().find_map(|x| std::fs::read(l.join(x)).ok()) else {
+    let Some(d) = ["templates/gitea-kit-check.yaml", "../templates/gitea-kit-check.yaml"].iter().find_map(|x| crate::nf::read(l.join(x)).ok()) else {
         let i = if cfg!(windows) { "windows\\install.ps1" } else { "unix/install.sh" };
         return die(false, "error", &format!("找不到範本 gitea-kit-check.yaml（請重跑 {i}）"));
     };
@@ -143,7 +143,7 @@ fn ci_template(a: &[B]) -> i32 {
     }
     // (Windows: a \ too, as kit.ps1's Split-Path)
     let up = if cfg!(windows) { p(to).parent().filter(|x| !x.as_os_str().is_empty()).map_or(PathBuf::from("."), Path::to_path_buf) } else { p(&dirname(to)) };
-    if std::fs::create_dir_all(up).and_then(|_| std::fs::write(p(to), &d)).is_err() {
+    if crate::nf::create_dir_all(up).and_then(|_| crate::nf::write(p(to), &d)).is_err() {
         return die(false, "no-write", &format!("寫不進 {}", s(to)));
     }
     say(&cat(&["已寫到 ".as_bytes(), to]));
@@ -170,7 +170,7 @@ fn dirname(x: &[u8]) -> B {
 
 /// FILE's first line; None: no such file
 fn first_line(f: &Path) -> Option<B> {
-    let d = std::fs::read(f).ok()?;
+    let d = crate::nf::read(f).ok()?;
     Some(d.split(|&c| c == b'\n').next().unwrap_or(b"").to_vec())
 }
 fn braces(c: Option<B>) -> B {
@@ -226,20 +226,20 @@ fn old(f: &Path, secs: u64) -> bool {
 fn omp_refresh(ctx: &Path, f: &Path) {
     let lock = ctx.join("omp-usage.lock");
     if lock.is_dir() && old(&lock, 120) {
-        let _ = std::fs::remove_dir_all(&lock);
+        let _ = crate::nf::remove_dir_all(&lock);
     }
-    let _ = std::fs::create_dir_all(ctx);
-    if std::fs::create_dir(&lock).is_err() {
+    let _ = crate::nf::create_dir_all(ctx);
+    if crate::nf::create_dir(&lock).is_err() {
         return;
     }
     let raw = Command::new("omp").args(["usage", "--json"]).stdin(Stdio::null()).stderr(Stdio::null()).output().ok().filter(|o| o.status.success());
     // (no answer: the old numbers kept, asked again in 5 minutes all the same)
-    let d = raw.and_then(|o| omp_parse(&o.stdout)).or_else(|| std::fs::read(f).ok()).unwrap_or_default();
+    let d = raw.and_then(|o| omp_parse(&o.stdout)).or_else(|| crate::nf::read(f).ok()).unwrap_or_default();
     let t = lock.join("out");
-    if std::fs::write(&t, &d).is_ok() {
-        let _ = std::fs::rename(&t, f);
+    if crate::nf::write(&t, &d).is_ok() {
+        let _ = crate::nf::rename(&t, f);
     }
-    let _ = std::fs::remove_dir_all(&lock);
+    let _ = crate::nf::remove_dir_all(&lock);
 }
 /// omp usage --json -> {"<provider>": {"at": …, "windows": […]}, …}: numbers only, no e-mail or account (None: it has none)
 fn omp_parse(j: &[u8]) -> Option<B> {
@@ -289,7 +289,7 @@ fn newest_rollout(d: &Path, now: i64) -> Option<PathBuf> {
     let mut best: Option<((i64, i64), PathBuf)> = None;
     let mut st = vec![d.to_path_buf()];
     while let Some(x) = st.pop() {
-        for e in std::fs::read_dir(&x).into_iter().flatten().flatten() {
+        for e in crate::nf::read_dir(&x).into_iter().flatten().flatten() {
             let Ok(m) = std::fs::symlink_metadata(e.path()) else { continue };
             if m.is_dir() {
                 st.push(e.path());
@@ -309,7 +309,7 @@ fn newest_rollout(d: &Path, now: i64) -> Option<PathBuf> {
 /// primary and secondary windows. Empty: none.
 fn codex_usage(f: &Path) -> Option<B> {
     use std::io::{Read, Seek, SeekFrom};
-    let mut h = std::fs::File::open(f).ok()?;
+    let mut h = crate::nf::File::open(f).ok()?;
     let size = h.metadata().ok()?.len();
     let n = 1048576u64;
     if size > n {
@@ -410,14 +410,14 @@ fn decisions(a: &[B]) -> i32 {
     }
     put(true, &warn);
     if let Some(f) = pub_.strip_prefix(b"@") {
-        let Ok(mut d) = std::fs::read(p(f)) else { return die(json, "not_found", &format!("讀不到 {}", s(f))) };
+        let Ok(mut d) = crate::nf::read(p(f)) else { return die(json, "not_found", &format!("讀不到 {}", s(f))) };
         d.retain(|&c| c != b' ' && c != b'\r');
         pub_ = d;
     }
     let log = conf().join("decisions.log");
     let mut rows: Vec<Vec<B>> = Vec::new();
     if log.is_file() {
-        let Ok(d) = std::fs::read(&log) else { return die(json, "not_found", &format!("讀不到 {}", log.display())) };
+        let Ok(d) = crate::nf::read(&log) else { return die(json, "not_found", &format!("讀不到 {}", log.display())) };
         for l in lines(&d) {
             let f: Vec<&[u8]> = if l.is_empty() { Vec::new() } else { l.split(|&c| c == b'\t').collect() };
             // (#961) a signature with no task: signed too, never left out unsaid
@@ -629,10 +629,10 @@ fn dec_check_unix(msg: &[u8], sig: &[u8], key: &[u8]) -> i32 {
     let pem = cat(&[b"-----BEGIN PUBLIC KEY-----\n", &pipe("openssl", &[b"base64"], &der).0.unwrap_or_default(), b"-----END PUBLIC KEY-----\n"]);
     let sg = pipe("openssl", &[b"base64", b"-d", b"-A"], &cat(&[sig, b"\n"])).0.unwrap_or_default();
     let (pp, sp, mp) = (d.join("pem"), d.join("sig"), d.join("msg"));
-    let _ = std::fs::write(d.join("der"), &der);
-    let _ = std::fs::write(&pp, &pem);
-    let _ = std::fs::write(&sp, &sg);
-    let _ = std::fs::write(&mp, msg);
+    let _ = crate::nf::write(d.join("der"), &der);
+    let _ = crate::nf::write(&pp, &pem);
+    let _ = crate::nf::write(&sp, &sg);
+    let _ = crate::nf::write(&mp, msg);
     let r = Command::new("openssl")
         .args(["dgst", "-sha256", "-verify"])
         .arg(&pp)
@@ -644,7 +644,7 @@ fn dec_check_unix(msg: &[u8], sig: &[u8], key: &[u8]) -> i32 {
         .stderr(Stdio::null())
         .status()
         .is_ok_and(|s| s.success());
-    let _ = std::fs::remove_dir_all(&d);
+    let _ = crate::nf::remove_dir_all(&d);
     if r {
         0
     } else {

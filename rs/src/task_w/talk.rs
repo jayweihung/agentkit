@@ -181,7 +181,7 @@ fn see(sh: &Sh, task: &[u8], at: &[u8], id: bool, sel: Option<String>) -> B {
                 Run::new(sh, true, true).task_far(&w, None).unwrap_or_default()
             } else {
                 let td = sh.conf.join("notes/tasks").join(format!("{}.tsv", s(task)));
-                std::fs::read(td).map(|d| Card::from_bytes(task, &d).seen(said_by(sh))).unwrap_or_default()
+                crate::nf::read(td).map(|d| Card::from_bytes(task, &d).seen(said_by(sh))).unwrap_or_default()
             };
             let j = j.trim_ascii();
             if j.starts_with(b"{\"no\": ") && j.ends_with(b"}") {
@@ -299,7 +299,7 @@ struct Tmp(Option<PathBuf>);
 impl Drop for Tmp {
     fn drop(&mut self) {
         if let Some(d) = &self.0 {
-            let _ = std::fs::remove_dir_all(d);
+            let _ = crate::nf::remove_dir_all(d);
         }
     }
 }

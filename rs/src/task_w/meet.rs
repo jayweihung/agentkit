@@ -118,7 +118,7 @@ impl<'a> Run<'a> {
             return none();
         }
         let x = self.td.join(format!("{}.shots", s(&self.tn))).join(p(&p2));
-        let Ok(b) = std::fs::read(&x).map_err(|_| ()).and_then(|b| if x.is_file() { Ok(b) } else { Err(()) }) else {
+        let Ok(b) = crate::nf::read(&x).map_err(|_| ()).and_then(|b| if x.is_file() { Ok(b) } else { Err(()) }) else {
             return die("not_found", bb!("截圖的檔不見了：", pb(&x)));
         };
         if sm == b"path" {
@@ -145,7 +145,7 @@ impl<'a> Run<'a> {
                 let (x, ok) = fields(l);
                 ok && x[1] == b"page" && last_part(fd(&x, 6)) == n.as_slice()
             });
-            return match std::fs::read(&f) {
+            return match crate::nf::read(&f) {
                 Ok(b) if on && f.symlink_metadata().is_ok_and(|m| m.is_file()) => {
                     put(false, if sm == b"cat" { b } else { bb!(pb(&f), "\n") }.as_slice());
                     Ok(())
@@ -160,7 +160,7 @@ impl<'a> Run<'a> {
         match sm {
             b"cat" => {
                 let f = p(&d.path);
-                match std::fs::read(&f) {
+                match crate::nf::read(&f) {
                     Ok(b) if d.url.is_empty() && d.machine.is_empty() && f.is_file() => put(false, &b),
                     _ => return die("not_found", bb!("任務 #", self.tn, " 的設計稿沒有存在放卡那台：", at)),
                 }
@@ -447,7 +447,7 @@ impl<'a> Run<'a> {
         let sf = self.sh.conf.join("notes").join("summoned.tsv");
         let now = self.sh.now();
         // shortcut: a tab closed by hand stays counted for 2 h (no ask to Herdr whether it is still there), enough for a meeting
-        let open = lines(&std::fs::read(&sf).unwrap_or_default()).filter(|l| l.split(|&c| c == b'\t').nth(4).and_then(|x| s(x).parse::<i64>().ok()).is_some_and(|at| now - at < 7200)).count();
+        let open = lines(&crate::nf::read(&sf).unwrap_or_default()).filter(|l| l.split(|&c| c == b'\t').nth(4).and_then(|x| s(x).parse::<i64>().ok()).is_some_and(|at| now - at < 7200)).count();
         if open >= 3 {
             self.warn(bb!("沒開 ", g, "：kit 開會叫進來的分頁已經有 3 個還開著"));
             return None;
@@ -455,20 +455,20 @@ impl<'a> Run<'a> {
         let bot = crate::agents::fm_val(&crate::agents::fm_of(&f).0, b"bot").into_iter().next().unwrap_or_default();
         let icon = if bot.is_empty() { b"null".to_vec() } else { json_s(&bb!("data/kit/bots/v2/", bot.split(|&c| c == b' ').collect::<Vec<_>>().join(&b'-'), ".icon.svg")) };
         let dir = PathBuf::from(std::env::var_os("HOME")?).join("agents").join(s(g));
-        std::fs::create_dir_all(&dir).ok()?;
+        crate::nf::create_dir_all(&dir).ok()?;
         let a = bb!("{\"name\": ", json_s(g), ", \"folder\": ", json_s(dir.to_string_lossy().as_bytes()), ", \"argv\": [\"kit\", \"open\", \"claude\", \"--agent\", ", json_s(g), ", \"--tab-env\", \"HC_TERMINAL_ID\"], \"task\": ", json_s(msg), ", \"focus\": false, \"icon\": ", icon, "}");
         let o = crate::sh::cmd_out(&app.to_string_lossy(), &["do", "tab.new", &s(&a)])?;
         let get = |k: &[u8]| crate::push::json_get(&o, k).flatten().map(|v| v.strip_prefix(b"\"").and_then(|v| v.strip_suffix(b"\"")).unwrap_or(&v).to_vec()).filter(|v| !v.is_empty());
         let (tab, t) = (get(b"tab")?, get(b"terminal")?);
-        let _ = std::fs::create_dir_all(sf.parent()?);
-        let _ = std::fs::OpenOptions::new().create(true).append(true).open(&sf).and_then(|mut w| std::io::Write::write_all(&mut w, &bb!(tab, "\t", t, "\t", g, "\t", self.tn, "\t", n(now), "\n")));
+        let _ = crate::nf::create_dir_all(sf.parent()?);
+        let _ = crate::nf::OpenOptions::new().create(true).append(true).open(&sf).and_then(|mut w| std::io::Write::write_all(&mut w, &bb!(tab, "\t", t, "\t", g, "\t", self.tn, "\t", n(now), "\n")));
         Some(t)
     }
     /// (#570) meeting closed, its members EX: a tab summon opened for one of them on this card closed (herdr-app do tab.close)
     /// when that agent has no action left open on any card; its line dropped either way (one given work stays open)
     fn unsummon(&self, ex: &[u8]) {
         let sf = self.sh.conf.join("notes").join("summoned.tsv");
-        let Ok(d) = std::fs::read(&sf) else { return };
+        let Ok(d) = crate::nf::read(&sf) else { return };
         let mem: Vec<&[u8]> = ex.split(|&c| c == b',').collect();
         let (mut keep, mut hit) = (B::new(), false);
         let mut acts = None;
@@ -487,7 +487,7 @@ impl<'a> Run<'a> {
             }
         }
         if hit {
-            let _ = std::fs::write(&sf, keep);
+            let _ = crate::nf::write(&sf, keep);
         }
     }
 
@@ -497,7 +497,7 @@ impl<'a> Run<'a> {
     }
     /// CHAN_AWK's messages (say and reply lines) of channel CH: (kind, agent, tab, text) each
     pub(super) fn chan_msgs(&self, ch: &[u8]) -> Vec<(B, B, B, B)> {
-        let d = std::fs::read(self.chan_file(ch)).unwrap_or_default();
+        let d = crate::nf::read(self.chan_file(ch)).unwrap_or_default();
         lines(&d)
             .filter_map(|l| {
                 let (f, ok) = fields(l);
@@ -518,7 +518,7 @@ impl<'a> Run<'a> {
     }
     /// a line on channel CH's log (task_add there, as this tab)
     pub(super) fn chan_add(&mut self, ch: &[u8], kind: &[u8], text: &[u8], extra: &[u8]) -> R<()> {
-        let _ = std::fs::create_dir_all(self.sh.conf.join("notes/channels"));
+        let _ = crate::nf::create_dir_all(self.sh.conf.join("notes/channels"));
         let cf = self.chan_file(ch);
         let tf = std::mem::replace(&mut self.tf, cf);
         let r = self.add(kind, text, extra, None, b"");
@@ -547,7 +547,7 @@ impl<'a> Run<'a> {
         if ch.is_empty() {
             return;
         }
-        let d = std::fs::read(self.chan_file(ch)).unwrap_or_default();
+        let d = crate::nf::read(self.chan_file(ch)).unwrap_or_default();
         let pfx = bb!("[#", ch, " #", tn, "] 開工：");
         let (mut c, mut k) = (0usize, 0usize);
         for l in lines(&d) {

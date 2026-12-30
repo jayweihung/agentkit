@@ -154,7 +154,7 @@ pub fn main(a: &[B]) -> i32 {
         key = st.get(b"sign", b"key");
     }
     let f = cat(&[&dir, b"/approved.txt"]);
-    let old = std::fs::read(bp(&f)).unwrap_or_default();
+    let old = crate::nf::read(bp(&f)).unwrap_or_default();
     let names: Vec<Option<B>> = repos.iter().map(|r| cd_pwd(r).map(|p| basename(&p))).collect();
     // what it cannot take: said before anything is written
     if let Some(x) = repos.iter().chain([&key, &dir]).find(|r| r.first() == Some(&b'-')) {
@@ -217,8 +217,8 @@ pub fn main(a: &[B]) -> i32 {
     }
     if !yes {
         // printf '\n核准上面這些版本？[y/N] ' > /dev/tty && read -r a < /dev/tty (its errors not said)
-        let asked = std::fs::OpenOptions::new().write(true).open("/dev/tty").is_ok_and(|mut t| t.write_all("\n核准上面這些版本？[y/N] ".as_bytes()).is_ok());
-        let ans = asked.then(|| std::fs::File::open("/dev/tty").ok()).flatten().and_then(|mut t| {
+        let asked = crate::nf::OpenOptions::new().write(true).open("/dev/tty").is_ok_and(|mut t| t.write_all("\n核准上面這些版本？[y/N] ".as_bytes()).is_ok());
+        let ans = asked.then(|| crate::nf::File::open("/dev/tty").ok()).flatten().and_then(|mut t| {
             let mut l = B::new();
             let mut c = [0u8; 1];
             loop {
@@ -243,10 +243,10 @@ pub fn main(a: &[B]) -> i32 {
         o.extend_from_slice(l);
         o.push(b'\n');
     }
-    if std::fs::write(bp(&f), &o).is_err() {
+    if crate::nf::write(bp(&f), &o).is_err() {
         return die(&cat(&["沒辦法寫 ".as_bytes(), &f, "，沒有簽章也沒有 commit".as_bytes()])); // (not the old list signed again)
     }
-    let _ = std::fs::remove_file(bp(&cat(&[&f, b".sig"])));
+    let _ = crate::nf::remove_file(bp(&cat(&[&f, b".sig"])));
     if !run("ssh-keygen", &[b"-Y", b"sign", b"-q", b"-f", &key, b"-n", b"agentkit", &f], true) {
         return die("簽章失敗".as_bytes());
     }

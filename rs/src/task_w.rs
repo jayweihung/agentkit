@@ -72,7 +72,7 @@ fn in_cell(sh: &Sh) -> bool {
 /// F, made at its first use, locked until it is dropped; none: ten seconds went by, or it cannot be written
 fn lock_file(f: &std::path::Path) -> Option<std::fs::File> {
     // (write, not append: Windows locks no file opened only to add to)
-    let f = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(f).ok()?;
+    let f = crate::nf::OpenOptions::new().create(true).truncate(false).write(true).open(f).ok()?;
     for _ in 0..100 {
         match f.try_lock() {
             Ok(()) => return Some(f),
@@ -856,11 +856,11 @@ pub fn recheck_main(args: &[B]) -> i32 {
     // whose end is past (that loop died) does not count. A single check (no --for) takes none
     let lock = r.pd.join(crate::sh::p(&bb!(".recheck-", id)));
     if sec > 0 {
-        if std::fs::read(&lock).is_ok_and(|v| digits(&v) && n10(&v) > sh.now()) {
+        if crate::nf::read(&lock).is_ok_and(|v| digits(&v) && n10(&v) > sh.now()) {
             put(false, &bb!(id, " 已經有一支在重查\n"));
             return 0;
         }
-        let _ = std::fs::write(&lock, end.to_string());
+        let _ = crate::nf::write(&lock, end.to_string());
     }
     let rc = loop {
         // (#433) one he signs: its check run and its progress (check_result) kept, never answered: he still signs it himself
@@ -890,7 +890,7 @@ pub fn recheck_main(args: &[B]) -> i32 {
         }
     };
     if sec > 0 {
-        let _ = std::fs::remove_file(&lock);
+        let _ = crate::nf::remove_file(&lock);
     }
     rc
 }
@@ -1115,7 +1115,7 @@ impl<'a> Run<'a> {
         }
         // (the tab before anything goes)
         self.here_tab()?;
-        if std::fs::remove_file(&f).is_err() {
+        if crate::nf::remove_file(&f).is_err() {
             return die("no-write", bb!("寫不進 ", self.pd.as_os_str().as_encoded_bytes()));
         }
         self.say(bb!("拿掉了：", id));
@@ -1149,7 +1149,7 @@ impl<'a> Run<'a> {
         if link || !crate::rootd::path_ok(&path, &home) {
             return die("usage", bb!("--root 要是家目錄底下的一般檔（不是連結，路徑沒有控制字元）：", root));
         }
-        let d = std::fs::read(p(&path)).map_err(|e| Stop::Die("usage", bb!("讀不到 ", root, "：", e.to_string())))?;
+        let d = crate::nf::read(p(&path)).map_err(|e| Stop::Die("usage", bb!("讀不到 ", root, "：", e.to_string())))?;
         if d.len() as u64 > crate::rootd::MAX {
             return tl("--root 的腳本最多 1 MiB");
         }
@@ -1170,7 +1170,7 @@ impl<'a> Run<'a> {
             return die("usage", bb!("--root 的腳本第 ", (n + 1).to_string(), " 行有 $變數 後面緊接中文：Mac 的 bash 3.2 會把中文當成變數名（unbound variable），改寫成 ${變數}"));
         }
         let sha = crate::rootd::hex(&crate::sha::sha256(&d));
-        let r = std::fs::read(p(rv)).map_err(|e| Stop::Die("usage", bb!("讀不到審查紀錄 ", rv, "：", e.to_string())))?;
+        let r = crate::nf::read(p(rv)).map_err(|e| Stop::Die("usage", bb!("讀不到審查紀錄 ", rv, "：", e.to_string())))?;
         if !lines(&r).next().is_some_and(|l| l.starts_with(format!("給過 {sha}").as_bytes())) {
             return die("usage", bb!("審查紀錄 ", rv, " 第一行要是「給過 ", sha, "」（這支腳本現在的 sha256）：先送審，給過再掛"));
         }
@@ -1639,7 +1639,7 @@ impl<'a> Run<'a> {
                 why = self.wy.clone();
             }
         }
-        let _ = std::fs::create_dir_all(&self.pd);
+        let _ = crate::nf::create_dir_all(&self.pd);
         let w = std::fs::metadata(&self.pd).is_ok_and(|m| m.is_dir()) && crate::pending::writable(&self.pd);
         if !w {
             return die("no-write", bb!("寫不進 ", pb(&self.pd)));
@@ -1648,7 +1648,7 @@ impl<'a> Run<'a> {
         let items = crate::pending::read_all(&self.pd);
         for x in crate::pending::ids(&self.pd) {
             if !items.iter().any(|p| p.id == x) {
-                let _ = std::fs::remove_file(self.pd.join(p(&x)));
+                let _ = crate::nf::remove_file(self.pd.join(p(&x)));
             }
         }
         let lab: B = match index_of(&text, "：".as_bytes()) {
@@ -1794,7 +1794,7 @@ impl<'a> Run<'a> {
         }
         let f = self.pd.join(p(&id));
         let tmp = self.pd.join(p(&bb!(id, ".tmp")));
-        if std::fs::write(&tmp, &o).is_err() || std::fs::rename(&tmp, &f).is_err() {
+        if crate::nf::write(&tmp, &o).is_err() || crate::nf::rename(&tmp, &f).is_err() {
             return die("no-write", bb!("寫不進 ", pb(&self.pd)));
         }
         if !auto.is_empty() {
@@ -1859,7 +1859,7 @@ impl<'a> Run<'a> {
         let items = crate::pending::read_all(&self.pd);
         let Some(x) = items.iter().find(|x| x.id == o) else { return Ok((0, B::new())) };
         let (ot, ow) = (x.tab.clone(), x.what.clone());
-        if std::fs::remove_file(self.pd.join(p(o))).is_err() {
+        if crate::nf::remove_file(self.pd.join(p(o))).is_err() {
             return Ok((0, B::new()));
         }
         let mut k = 0;
@@ -2070,7 +2070,7 @@ impl<'a> Run<'a> {
         Card::from_bytes(&self.tn, &self.data())
     }
     fn data(&self) -> B {
-        self.sh.moved(std::fs::read(&self.tf).unwrap_or_default())
+        self.sh.moved(crate::nf::read(&self.tf).unwrap_or_default())
     }
     /// task_cards tabs : the channel, (tab, agent) of each that has it
     pub(crate) fn tabs(&self) -> (B, Vec<(B, B)>) {
@@ -2287,7 +2287,7 @@ impl<'a> Run<'a> {
             l.extend_from_slice(&bb!("\t", proof));
         }
         l.push(b'\n');
-        let ok = std::fs::OpenOptions::new().append(true).create(true).open(&self.tf).and_then(|mut f| f.write_all(&l)).is_ok();
+        let ok = crate::nf::OpenOptions::new().append(true).create(true).open(&self.tf).and_then(|mut f| f.write_all(&l)).is_ok();
         if !ok {
             return die("no-write", bb!("寫不進 ", pb(&self.tf)));
         }
@@ -2470,7 +2470,7 @@ impl<'a> Run<'a> {
     /// Only for TO a role that has words of its own there (another role: asked for something else than the book), and not when one of
     /// the words is TO's
     fn topic_or_die(&self, to: &[u8], tx: &[u8]) -> R<B> {
-        let d = std::fs::read(self.sh.conf.join("topics.tsv")).unwrap_or_default();
+        let d = crate::nf::read(self.sh.conf.join("topics.tsv")).unwrap_or_default();
         if d.is_empty() {
             return Ok(B::new());
         }
@@ -2686,7 +2686,7 @@ impl<'a> Run<'a> {
             if f.starts_with(b"~/") {
                 f = bb!(env("HOME"), "/", &f[2..]);
             }
-            (std::fs::read(p(&f)).ok(), f)
+            (crate::nf::read(p(&f)).ok(), f)
         };
         let Some(d) = d.filter(|d| !d.is_empty()) else {
             return die("not_found", bb!("讀不到審查紀錄：", v, "（這台的檔，或 機器:/完整路徑）；沒記"));
@@ -2784,7 +2784,7 @@ impl<'a> Run<'a> {
                     self.warn(bb!("--page 超過 2 MB，沒在卡上存一份，只記路徑：", x));
                     return B::new();
                 }
-                Ok(m) if m.is_file() => std::fs::read(&f).unwrap_or_default(),
+                Ok(m) if m.is_file() => crate::nf::read(&f).unwrap_or_default(),
                 _ => return B::new(),
             }
         } else {
@@ -2796,8 +2796,8 @@ impl<'a> Run<'a> {
         let d = self.td.join(format!("{}.pages", s(&self.tn)));
         let (dst, tmp) = (d.join(p(nm)), d.join(format!(".page.{}", std::process::id())));
         // (a new name over the old: one who reads it never gets half of it)
-        if std::fs::create_dir_all(&d).is_err() || std::fs::write(&tmp, &b).is_err() || std::fs::rename(&tmp, &dst).is_err() {
-            let _ = std::fs::remove_file(&tmp);
+        if crate::nf::create_dir_all(&d).is_err() || crate::nf::write(&tmp, &b).is_err() || crate::nf::rename(&tmp, &dst).is_err() {
+            let _ = crate::nf::remove_file(&tmp);
             self.warn(bb!("--page 沒存到卡上（寫不進 ", pb(&d), "），只記路徑：", x));
             return B::new();
         }
@@ -2813,13 +2813,13 @@ impl<'a> Run<'a> {
             self.shn += 1;
             let (d, b) = self.shin.as_ref().unwrap();
             let dn = d.join(self.shn.to_string());
-            if std::fs::create_dir_all(&dn).is_err() {
+            if crate::nf::create_dir_all(&dn).is_err() {
                 return nw();
             }
             let f = dn.join(p(&shot_base(v)));
             let l = b.split(|&c| c == b'\n').nth(self.shn - 1).unwrap_or(b"");
             match meet::unb64(l) {
-                Some(x) if std::fs::write(&f, &x).is_ok() => {}
+                Some(x) if crate::nf::write(&f, &x).is_ok() => {}
                 _ => return die("usage", bb!("--shot 收到的圖壞了：", last_part(v))),
             }
             pth = pb(&f);
@@ -2828,7 +2828,7 @@ impl<'a> Run<'a> {
             pth = bb!(pwd(), "/", pth);
         }
         let f = p(&pth);
-        if !f.is_file() || std::fs::File::open(&f).is_err() {
+        if !f.is_file() || crate::nf::File::open(&f).is_err() {
             return die("not_found", bb!("沒有這個檔（或讀不了）：", v, "（--shot 給截圖檔）"));
         }
         if pth.contains(&b'\t') || pth.contains(&b'\n') {
@@ -2845,7 +2845,7 @@ impl<'a> Run<'a> {
             use std::io::Read;
             let mut b = vec![0u8; 12];
             let mut k = 0;
-            if let Ok(mut fh) = std::fs::File::open(&f) {
+            if let Ok(mut fh) = crate::nf::File::open(&f) {
                 while k < 12 {
                     match fh.read(&mut b[k..]) {
                         Ok(0) | Err(_) => break,
@@ -2892,7 +2892,7 @@ impl<'a> Run<'a> {
             return Ok(v);
         }
         let d = self.td.join(format!("{}.shots", s(&self.tn)));
-        if std::fs::create_dir_all(&d).is_err() {
+        if crate::nf::create_dir_all(&d).is_err() {
             return die("no-write", bb!("寫不進 ", pb(&d)));
         }
         for (sp, base) in std::iter::zip(self.shots.clone(), self.shb.clone()) {
@@ -2902,7 +2902,7 @@ impl<'a> Run<'a> {
             }
             let b = bb!(n(t), "-", k, "-", base);
             let dst = d.join(p(&b));
-            if std::fs::copy(p(&sp), &dst).is_err() {
+            if crate::nf::copy(p(&sp), &dst).is_err() {
                 return die("no-write", bb!("寫不進 ", pb(&d), "/", b));
             }
             let sz = dst.metadata().map(|m| m.len()).unwrap_or(0);
@@ -2910,7 +2910,7 @@ impl<'a> Run<'a> {
             v.push((b, bb!(kk, "|", n(sz))));
         }
         if let Some((d, _)) = self.shin.take() {
-            let _ = std::fs::remove_dir_all(d);
+            let _ = crate::nf::remove_dir_all(d);
         }
         Ok(v)
     }
@@ -3041,7 +3041,7 @@ impl<'a> Run<'a> {
             let (kd, y) = (&x[..c], if c < x.len() { &x[c + 1..] } else { &x[..0] });
             k2 == kd && if matches!(kd, b"ci" | b"scratch" | b"review") { crate::awk::sha_hit(kd, y, k3) } else { k3 == y }
         };
-        let e = std::fs::read(&ev).unwrap_or_default();
+        let e = crate::nf::read(&ev).unwrap_or_default();
         let mut o = Vec::new();
         let mut seen = std::collections::HashSet::new();
         for l in lines(&e) {
@@ -3141,8 +3141,8 @@ impl<'a> Run<'a> {
         if self.hc_here() && self.sh.tab_gone(t) {
             // (#150) the supervisor told already that TAB ended, by the patrol (#437, notes/stuck/cell-moved) or for this card
             // (that notice on it): not told again for each wake
-            let told = std::fs::read(self.sh.conf.join("notes/stuck/cell-moved")).unwrap_or_default();
-            if lines(&told).any(|l| l == bb!(self.sh.addr_here(t), "\t-")) || index_of(&std::fs::read(&self.tf).unwrap_or_default(), &bb!("\t沒送到 ", t, "（那格結束了）")).is_some() {
+            let told = crate::nf::read(self.sh.conf.join("notes/stuck/cell-moved")).unwrap_or_default();
+            if lines(&told).any(|l| l == bb!(self.sh.addr_here(t), "\t-")) || index_of(&crate::nf::read(&self.tf).unwrap_or_default(), &bb!("\t沒送到 ", t, "（那格結束了）")).is_some() {
                 return Ok(());
             }
             let m = bb!("沒送到 ", t, "：那格結束了，沒有別格接它的 agent。請改派（kit task act ", self.tn, " <行動> --agent <格>）或轉給人。原文：", msg);
@@ -3603,7 +3603,7 @@ impl<'a> Run<'a> {
         }
         // (#693) a recurring rule's round with nothing in it has nothing to point at: a proof that starts 「沒有…」 is enough, or
         // the tool it asked and that it had nothing; one that did something shows it
-        let round = (["沒有", "沒事"].iter().any(|w| self.pf.trim_ascii_start().starts_with(w.as_bytes())) || came_empty(&self.pf)) && su == b"act" && digits(&self.p1) && digits(&self.p2) && round_by(&std::fs::read(self.td.join(format!("{}.tsv", n10(&self.p1)))).unwrap_or_default(), n10(&self.p2)).is_some();
+        let round = (["沒有", "沒事"].iter().any(|w| self.pf.trim_ascii_start().starts_with(w.as_bytes())) || came_empty(&self.pf)) && su == b"act" && digits(&self.p1) && digits(&self.p2) && round_by(&crate::nf::read(self.td.join(format!("{}.tsv", n10(&self.p1)))).unwrap_or_default(), n10(&self.p2)).is_some();
         if !self.pf.is_empty() && (!round || blank(&self.pf)) {
             self.proof_ev()?;
         }
@@ -3611,7 +3611,7 @@ impl<'a> Run<'a> {
             if let Some(x) = self.wt.strip_prefix(b"review:") {
                 if x.is_empty() || !x.iter().all(u8::is_ascii_hexdigit) {
                     // (#275) a file sent for review: its whole sha256, read here (file_hash)
-                    let fh = std::fs::metadata(p(x)).ok().filter(|m| m.is_file()).and_then(|_| std::fs::File::open(p(x)).ok());
+                    let fh = std::fs::metadata(p(x)).ok().filter(|m| m.is_file()).and_then(|_| crate::nf::File::open(p(x)).ok());
                     let h = match fh {
                         Some(fh) => sha256_of(fh),
                         None => {
@@ -3777,7 +3777,7 @@ impl<'a> Run<'a> {
         let pl: B = self.pf.iter().map(|&c| if c == b'\t' || c == b'\n' { b' ' } else { c }).collect();
         let l: B = bb!(n(self.sh.now()), "\t", tn, "\t", tab, "\t", if auto { "autodone：" } else { "" }, m, "\t", pl, "\n").into_iter().filter(|&c| c != b'\r').collect();
         use std::io::Write as _;
-        let _ = std::fs::OpenOptions::new().append(true).create(true).open(self.td.join("proof-warn.tsv")).and_then(|mut f| f.write_all(&l));
+        let _ = crate::nf::OpenOptions::new().append(true).create(true).open(self.td.join("proof-warn.tsv")).and_then(|mut f| f.write_all(&l));
         if auto {
             return Ok(());
         }
@@ -3790,7 +3790,7 @@ impl<'a> Run<'a> {
             return false;
         }
         let me = self.sh.here_tab().0;
-        let d = std::fs::read(self.td.join(format!("{}.tsv", n10(&self.p1)))).unwrap_or_default();
+        let d = crate::nf::read(self.td.join(format!("{}.tsv", n10(&self.p1)))).unwrap_or_default();
         let ls: Vec<Vec<&[u8]>> = lines(&d).map(|l| l.split(|&c| c == b'\t').collect()).collect();
         let Some(i) = ls.iter().enumerate().filter(|(_, f)| fd(f, 1) == b"act").nth((n10(&self.p2) - 1).max(0) as usize).map(|x| x.0) else { return false };
         !me.is_empty() && ls[i..].iter().any(|f| fd(f, 1) == b"reply" && fd(f, 3) == me.as_slice())
@@ -3906,7 +3906,7 @@ impl<'a> Run<'a> {
     /// proof_att T : T names a file attached to this card (a --page's file name, a --shot's; with or without its extension, 5 or
     /// more characters; #79)
     fn proof_att(&self, t: &[u8]) -> bool {
-        let d = std::fs::read(self.td.join(format!("{}.tsv", n10(&self.p1)))).unwrap_or_default();
+        let d = crate::nf::read(self.td.join(format!("{}.tsv", n10(&self.p1)))).unwrap_or_default();
         let hit = lines(&d).any(|l| {
             let f: Vec<&[u8]> = l.split(|&c| c == b'\t').collect();
             let x = fd(&f, 4);
@@ -3968,7 +3968,7 @@ impl<'a> Run<'a> {
         }
         // [^[:space:]/()]+\.html? : a page's file name in some tab's folder
         let dir = PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".config/herdr-app/mods/agent-page/.pages");
-        let tabs: Vec<PathBuf> = std::fs::read_dir(&dir).map(|r| r.filter_map(|e| e.ok()).map(|e| e.path()).filter(|x| x.is_dir()).collect()).unwrap_or_default();
+        let tabs: Vec<PathBuf> = crate::nf::read_dir(&dir).map(|r| r.filter_map(|e| e.ok()).map(|e| e.path()).filter(|x| x.is_dir()).collect()).unwrap_or_default();
         for run in t.split(|&c| is_space(c) || b"/()".contains(&c)) {
             if let Some(q) = (1..run.len()).rev().find(|&q| run[q..].starts_with(b".htm")) {
                 let e = if run.get(q + 4) == Some(&b'l') { q + 5 } else { q + 4 };
@@ -3979,7 +3979,7 @@ impl<'a> Run<'a> {
         }
         // [A-Za-z0-9][A-Za-z0-9._-]{2,} : an answered question's id
         let ws: Vec<&[u8]> = pf.split(|&c| !pw(c)).filter_map(|r| r.iter().position(u8::is_ascii_alphanumeric).map(|s| &r[s..])).filter(|w| w.len() >= 3).collect();
-        let d = std::fs::read(self.sh.conf.join("decisions.log")).unwrap_or_default();
+        let d = crate::nf::read(self.sh.conf.join("decisions.log")).unwrap_or_default();
         !ws.is_empty() && lines(&d).any(|l| l.split(|&c| c == b'\t').nth(1).is_some_and(|x| ws.contains(&x)))
     }
     /// task_proof : TPF, TPFULL (a commit CI here knows red or running: said)
@@ -3987,7 +3987,7 @@ impl<'a> Run<'a> {
         self.proof_blank()?;
         let e = self.td.join("events.tsv");
         if e.is_file() {
-            let ev = std::fs::read(&e).unwrap_or_default();
+            let ev = crate::nf::read(&e).unwrap_or_default();
             let (mut g, mut b) = (false, B::new());
             for sh in said_green(&self.pf) {
                 // its state now, from the newest word on it (ci or scratch): a rerun after red is running; after green, still green
@@ -4048,7 +4048,7 @@ impl<'a> Run<'a> {
             }
         }
         if self.mine {
-            let c = std::fs::read(&self.tf).unwrap_or_default();
+            let c = crate::nf::read(&self.tf).unwrap_or_default();
             let on = lines(&c).any(|l| l.split(|&b| b == b'\t').skip(2).take(2).any(|f| !f.is_empty() && (f == &self.hagent[..] || f == &self.htab[..])));
             if !on {
                 return die("not_found", bb!("這格不在任務 #", self.tn, " 上"));
@@ -4145,7 +4145,7 @@ impl<'a> Run<'a> {
             }
         }
         if let Some((d, _)) = self.shin.take() {
-            let _ = std::fs::remove_dir_all(d);
+            let _ = crate::nf::remove_dir_all(d);
         }
         if kx == b"reply" {
             self.ask_met(&tx, &to, held);
@@ -4494,12 +4494,12 @@ impl<'a> Run<'a> {
             }
         }
         let mut out: Vec<B> = Vec::new();
-        let mut subs: Vec<PathBuf> = std::fs::read_dir(&dir).map(|r| r.filter_map(|e| e.ok()).filter(|e| !e.file_name().as_encoded_bytes().starts_with(b".")).map(|e| e.path()).collect()).unwrap_or_default();
+        let mut subs: Vec<PathBuf> = crate::nf::read_dir(&dir).map(|r| r.filter_map(|e| e.ok()).filter(|e| !e.file_name().as_encoded_bytes().starts_with(b".")).map(|e| e.path()).collect()).unwrap_or_default();
         subs.sort();
         for nm in names {
             let mut hits: Vec<B> = Vec::new();
             for d in &subs {
-                let Ok(r) = std::fs::read_dir(d) else { continue };
+                let Ok(r) = crate::nf::read_dir(d) else { continue };
                 for e in r.filter_map(|e| e.ok()) {
                     let f = e.file_name().into_encoded_bytes();
                     if f.starts_with(b".") {
@@ -4525,11 +4525,11 @@ impl<'a> Run<'a> {
     }
     /// ask_near NAME : the questions, agents and tabs here whose name is near it, the 3 nearest, 、 between
     fn ask_near(&self, k: &[u8]) -> B {
-        let mut c: Vec<B> = std::fs::read_dir(&self.pd)
+        let mut c: Vec<B> = crate::nf::read_dir(&self.pd)
             .map(|r| r.filter_map(|e| e.ok()).filter(|e| e.path().is_file()).map(|e| e.file_name().into_encoded_bytes()).filter(|f| !f.starts_with(b".") && !f.ends_with(b".tmp")).collect())
             .unwrap_or_default();
         c.extend(self.sh.ask_agents().split(|&c| c == b' ').map(|x| x.to_vec()));
-        c.extend(std::fs::read_dir(self.sh.conf.join("tabs")).map(|r| r.filter_map(|e| e.ok()).map(|e| e.file_name().into_encoded_bytes()).filter(|f| !f.starts_with(b".")).collect::<Vec<_>>()).unwrap_or_default());
+        c.extend(crate::nf::read_dir(self.sh.conf.join("tabs")).map(|r| r.filter_map(|e| e.ok()).map(|e| e.file_name().into_encoded_bytes()).filter(|f| !f.starts_with(b".")).collect::<Vec<_>>()).unwrap_or_default());
         let mut seen = std::collections::HashSet::new();
         let mut v: Vec<(i64, B)> = Vec::new();
         for x in c {
@@ -4889,7 +4889,7 @@ impl<'a> Run<'a> {
         if self.sh.addr_here(&bb!(m, "/x")) != b"x" {
             return None;
         }
-        let fh = std::fs::metadata(p(path)).ok().filter(|m| m.is_file()).and_then(|_| std::fs::File::open(p(path)).ok())?;
+        let fh = std::fs::metadata(p(path)).ok().filter(|m| m.is_file()).and_then(|_| crate::nf::File::open(p(path)).ok())?;
         let h = sha256_of(fh);
         let now = &h[..h.len().min(64)];
         if now.len() != 64 || now == k {
@@ -5046,14 +5046,14 @@ impl<'a> Run<'a> {
         };
         let mine = self.sh.this_machine();
         let d = if m.is_empty() || m == mine.as_slice() {
-            std::fs::read(std::path::Path::new(&*s(f))).ok()
+            crate::nf::read(std::path::Path::new(&*s(f))).ok()
         } else {
             let (ok, out, _) = self.sh.hc(&[b"file", b"read", b"--on", m, f]);
             if ok && !out.is_empty() {
                 self.sh.keep_approvers(&out);
                 Some(out)
             } else {
-                std::fs::read(&copy).ok()
+                crate::nf::read(&copy).ok()
             }
         };
         let Some(d) = d else {
@@ -5199,7 +5199,7 @@ impl<'a> Run<'a> {
                 let h = self.wkey.iter().position(|&c| c == b'#').unwrap_or(0);
                 let (x, y) = (self.wkey[..h].to_vec(), self.wkey[h + 1..].to_vec());
                 let f = self.td.join(format!("{}.tsv", s(&x)));
-                let c = lines(&std::fs::read(&f).unwrap_or_default()).filter(|l| {
+                let c = lines(&crate::nf::read(&f).unwrap_or_default()).filter(|l| {
                     let (f, ok) = fields(l);
                     ok && f[1] == b"act"
                 }).count() as i64;
@@ -5331,7 +5331,7 @@ impl<'a> Run<'a> {
             return;
         }
         // (#648) 暫停派工: a tab the patrol found at its usage limit (notes/stuck/limit-cards, only the patrol writes it)
-        if let Some(c) = lines(&std::fs::read(self.sh.conf.join("notes/stuck/limit-cards")).unwrap_or_default()).find_map(|l| l.split(|&c| c == b'\t').collect::<Vec<_>>().split_first().filter(|(t, _)| t.to_vec() == self.sh.addr_here(to)).map(|(_, c)| c.first().map(|c| c.to_vec()).unwrap_or_default())) {
+        if let Some(c) = lines(&crate::nf::read(self.sh.conf.join("notes/stuck/limit-cards")).unwrap_or_default()).find_map(|l| l.split(|&c| c == b'\t').collect::<Vec<_>>().split_first().filter(|(t, _)| t.to_vec() == self.sh.addr_here(to)).map(|(_, c)| c.first().map(|c| c.to_vec()).unwrap_or_default())) {
             self.warn(bb!("提醒：", to, " 停在 Claude 用量上限（任務 #", c, "，暫停派工）：記下了，但它換帳號或額度回來前不會動；急的改派給別格"));
         }
         let no = crate::Kit::from_env().open_acts().iter().filter(|x| cell_same(if x.2 .0.is_empty() { &x.2 .1 } else { &x.2 .0 }, to)).count();
@@ -5614,11 +5614,11 @@ impl<'a> Run<'a> {
         let mk = self.td.join(format!("{}.many", s(&self.tn)));
         let said_today = || {
             let d = crate::sh::date(&["+%Y-%m-%d"]).map(|x| x.trim_end().as_bytes().to_vec()).unwrap_or_default();
-            let was = std::fs::read(&mk).unwrap_or_default();
+            let was = crate::nf::read(&mk).unwrap_or_default();
             if !d.is_empty() && was.trim_ascii() == d.as_slice() {
                 return true;
             }
-            let _ = std::fs::write(&mk, cat(&[&d, b"\n"]));
+            let _ = crate::nf::write(&mk, cat(&[&d, b"\n"]));
             false
         };
         if as_bash() && no > many || !as_bash() && no == many + 1 && !said_today() {
@@ -5751,7 +5751,7 @@ impl<'a> Run<'a> {
             // (t10v on b21eed5) not a review it opened: one given to a reviewer (office.conf reviewer=, reviewer.backup=, the approvers'
             // list, a role's name) or with 審 in it; marking it done wakes what waits on act:#N as if the reviewer had
             // its words as opened: data() has --text's in place of them
-            let raw = std::fs::read(&self.tf).unwrap_or_default();
+            let raw = crate::nf::read(&self.tf).unwrap_or_default();
             let t0 = lines(&raw).filter(|l| { let (f, ok) = fields(l); ok && f[1] == b"act" }).nth(k as usize - 1).map(|l| fields(l).0[4].to_vec()).unwrap_or_default();
             // 送審／等審／審過後 are the writer's own steps, not a review (t10v on d2a5448; #918)
             let ask = |t: &[u8]| s(t).replace("送審", "").replace("等審", "").replace("審過後", "").contains("審");
@@ -6249,7 +6249,7 @@ impl<'a> Run<'a> {
     /// lost). The lock is a file made at its first use; the system lets it go when this kit ends
     fn once_lock(&self) -> R<std::fs::File> {
         let nd = || die("no-write", bb!("寫不進 ", pb(&self.td)));
-        if std::fs::create_dir_all(&self.td).is_err() {
+        if crate::nf::create_dir_all(&self.td).is_err() {
             return nd();
         }
         match lock_file(&self.td.join(".once.lock")) {
@@ -6326,10 +6326,10 @@ impl<'a> Run<'a> {
     /// task_make TITLE CHANNEL AGENT TAB : the new line as theirs (WHO), CHANNEL as it is
     pub(crate) fn task_make_as(&mut self, tx: &[u8], tc: &[u8], who: Option<(&[u8], &[u8])>) -> R<()> {
         let nd = || die::<()>("no-write", bb!("寫不進 ", pb(&self.td)));
-        if std::fs::create_dir_all(&self.td).is_err() {
+        if crate::nf::create_dir_all(&self.td).is_err() {
             return nd();
         }
-        let mut n0: i64 = std::fs::read_dir(&self.td)
+        let mut n0: i64 = crate::nf::read_dir(&self.td)
             .map(|r| {
                 r.filter_map(|e| e.ok())
                     .filter_map(|e| {
@@ -6345,7 +6345,7 @@ impl<'a> Run<'a> {
         let mut tries = 0;
         loop {
             let f = self.td.join(format!("{n0}.tsv"));
-            if std::fs::OpenOptions::new().write(true).create_new(true).open(&f).is_ok() {
+            if crate::nf::OpenOptions::new().write(true).create_new(true).open(&f).is_ok() {
                 break;
             }
             tries += 1;
@@ -6399,7 +6399,7 @@ impl<'a> Run<'a> {
     }
     /// chan_conf : (name, repos, agents) of each channel office.conf names (a key twice: the first)
     fn chan_conf(&self) -> Vec<(B, B, B)> {
-        let d = std::fs::read(self.sh.conf.join("office.conf")).unwrap_or_default();
+        let d = crate::nf::read(self.sh.conf.join("office.conf")).unwrap_or_default();
         let mut v: Vec<(B, B, B, [bool; 2])> = Vec::new();
         for l in lines(&d) {
             let l = l.strip_suffix(b"\r").unwrap_or(l);
@@ -6472,8 +6472,8 @@ impl<'a> Run<'a> {
         }
         let d = self.sh.tab_dir(tab);
         let f = d.join("tab.tsv");
-        let ok = std::fs::create_dir_all(&d).is_ok() && (f.is_file() || std::fs::write(&f, bb!("agent\t\nmade\t", n(self.sh.now()), "\n")).is_ok()) && {
-            match std::fs::read(&f) {
+        let ok = crate::nf::create_dir_all(&d).is_ok() && (f.is_file() || crate::nf::write(&f, bb!("agent\t\nmade\t", n(self.sh.now()), "\n")).is_ok()) && {
+            match crate::nf::read(&f) {
                 Ok(x) => {
                     let mut o = B::new();
                     let mut done = false;
@@ -6491,7 +6491,7 @@ impl<'a> Run<'a> {
                         o.extend_from_slice(&bb!("task\t", v, "\n"));
                     }
                     let tmp = d.join(format!("tab.tsv.{}", std::process::id()));
-                    std::fs::write(&tmp, &o).is_ok() && std::fs::rename(&tmp, &f).is_ok()
+                    crate::nf::write(&tmp, &o).is_ok() && crate::nf::rename(&tmp, &f).is_ok()
                 }
                 Err(_) => false,
             }
@@ -6791,7 +6791,7 @@ impl<'a> Run<'a> {
             if !so.fr.is_empty() {
                 return die("usage", "--file 不能跟 --from 一起".into());
             }
-            let fh = std::fs::metadata(p(&so.ff)).ok().filter(|m| m.is_file()).and_then(|_| std::fs::File::open(p(&so.ff)).ok());
+            let fh = std::fs::metadata(p(&so.ff)).ok().filter(|m| m.is_file()).and_then(|_| crate::nf::File::open(p(&so.ff)).ok());
             let Some(fh) = fh else { return die("not_found", bb!("沒有這個檔（或讀不了）：", so.ff)) };
             let h = sha256_of(fh);
             p3 = bb!("file:", &h[..h.len().min(8)]);
@@ -7244,7 +7244,7 @@ impl<'a> Run<'a> {
             // that action done before this wait: met now (its drop: drop)
             let h = self.wkey.iter().position(|&c| c == b'#').unwrap_or(0);
             let (c, kk) = (self.wkey[..h].to_vec(), crate::awk::num(&self.wkey[h + 1..]));
-            let d = std::fs::read(self.td.join(format!("{}.tsv", s(&c)))).unwrap_or_default();
+            let d = crate::nf::read(self.td.join(format!("{}.tsv", s(&c)))).unwrap_or_default();
             let r = lines(&d).find_map(|l| {
                 let (f, ok) = fields(l);
                 (ok && f[1] == b"actdone" && crate::awk::num(fd(&f, 5)) == kk).then(|| (if fd(&f, 6).starts_with("不做：".as_bytes()) { "drop" } else { "done" }, f[0].to_vec()))
@@ -7266,7 +7266,7 @@ impl<'a> Run<'a> {
         if !matches!(self.wkind.as_slice(), b"ci" | b"scratch" | b"review") || self.wkey.starts_with(b"pr/") || !ev.is_file() {
             return Ok(());
         }
-        let e = std::fs::read(&ev).unwrap_or_default();
+        let e = crate::nf::read(&ev).unwrap_or_default();
         let (mut r, mut t, mut old) = (B::new(), B::new(), false);
         // (#1150 action 35) a review said on another card was checked for that card's channel: checked for this one's too
         let o: Vec<(i64, B, B, B)> = if self.wkind == b"review" { self.task_open().into_iter().filter(|x| x.2.starts_with(b"review:")).collect() } else { Vec::new() };

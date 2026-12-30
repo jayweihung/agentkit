@@ -19,7 +19,7 @@ const KS: &[u8] = b"\x1c";
 
 fn glob_skills(dir: &[u8]) -> Vec<(B, B)> {
     // DIR/*/SKILL.md that are files: (the skill's folder, its name), sorted as the shell does (bytes)
-    let mut v: Vec<B> = std::fs::read_dir(bp(dir)).map(|r| r.flatten().map(|e| e.file_name().into_encoded_bytes()).filter(|n| n.first() != Some(&b'.')).collect()).unwrap_or_default();
+    let mut v: Vec<B> = crate::nf::read_dir(bp(dir)).map(|r| r.flatten().map(|e| e.file_name().into_encoded_bytes()).filter(|n| n.first() != Some(&b'.')).collect()).unwrap_or_default();
     v.sort();
     let j = crate::sh::join;
     v.into_iter().filter(|n| is_file(&j(&j(dir, n), b"SKILL.md"))).map(|n| (j(dir, &n), n)).collect()
@@ -39,7 +39,7 @@ fn doc(f: &[u8]) -> Option<Doc> {
     if !is_file(f) {
         return None;
     }
-    std::fs::read(bp(f)).ok().and_then(|d| Doc::parse(&d).ok())
+    crate::nf::read(bp(f)).ok().and_then(|d| Doc::parse(&d).ok())
 }
 /// json_keys FILE PATH (keys joined by TAB)
 fn keys(f: &[u8], path: &[u8]) -> Vec<B> {
@@ -51,7 +51,7 @@ fn jget(f: &[u8], path: &[u8], sep: &[u8]) -> B {
 }
 /// toml_mcp_names FILE
 pub(crate) fn toml_mcp_names(f: &[u8]) -> Vec<B> {
-    let d = std::fs::read(bp(f)).unwrap_or_default();
+    let d = crate::nf::read(bp(f)).unwrap_or_default();
     let mut s = false;
     let mut o = Vec::new();
     for l in records(&d) {
@@ -83,7 +83,7 @@ pub(crate) fn toml_mcp_names(f: &[u8]) -> Vec<B> {
 }
 /// toml_tables FILE PREFIX
 fn toml_tables(f: &[u8], p: &[u8]) -> Vec<B> {
-    let d = std::fs::read(bp(f)).unwrap_or_default();
+    let d = crate::nf::read(bp(f)).unwrap_or_default();
     let mut s = false;
     let mut o = Vec::new();
     let pre = cat(&[b"[", p, b"."]);
@@ -143,7 +143,7 @@ fn lead(l: &[u8]) -> &[u8] {
 #[allow(unused_assignments)]
 /// toml_enabled FILE TABLE [VALUE] : read (None: no such table; Some(value or none)), or the file with it set (None: no such table)
 fn toml_enabled(f: &[u8], t: &[u8], set: Option<&[u8]>) -> Option<B> {
-    let d = std::fs::read(bp(f)).ok().filter(|_| is_file(f))?;
+    let d = crate::nf::read(bp(f)).ok().filter(|_| is_file(f))?;
     let want = norm(&cat(&[b"[", t, b"]"]));
     let v = set.unwrap_or(b"");
     let (mut intab, mut kb, mut did, mut found) = (false, false, false, false);
@@ -455,7 +455,7 @@ fn block_dirs(p: &Paths, conf: &[u8]) -> Vec<B> {
             _ => v.push(hd),
         }
     }
-    let bl = std::fs::read(bp(&cat(&[conf, b"/blocked.tsv"]))).unwrap_or_default();
+    let bl = crate::nf::read(bp(&cat(&[conf, b"/blocked.tsv"]))).unwrap_or_default();
     for l in records(&bl) {
         let f: Vec<&[u8]> = l.split(|&c| c == b'\t').collect();
         if f.len() >= 5 && f[4] != b"-" {
@@ -500,7 +500,7 @@ fn scan(p: &Paths, st: &State) -> Vec<[B; 8]> {
     let org = strip(jget(&p.claude_json, b"oauthAccount.organizationUuid", b""));
     let typ = strip(jget(&p.claude_json, b"oauthAccount.organizationType", b""));
     let sy = crate::sh::join(&p.claude_dir, b"skills/synced");
-    let mut sd: Vec<B> = std::fs::read_dir(bp(&sy)).map(|r| r.flatten().map(|e| e.file_name().into_encoded_bytes()).filter(|n| n.first() != Some(&b'.')).collect()).unwrap_or_default();
+    let mut sd: Vec<B> = crate::nf::read_dir(bp(&sy)).map(|r| r.flatten().map(|e| e.file_name().into_encoded_bytes()).filter(|n| n.first() != Some(&b'.')).collect()).unwrap_or_default();
     sd.sort();
     for b in sd {
         let d = crate::sh::join(&sy, &b);
@@ -716,7 +716,7 @@ fn scan(p: &Paths, st: &State) -> Vec<[B; 8]> {
 }
 /// plugin_kits TOOL
 pub(crate) fn plugin_kits(st: &State, t: &[u8]) -> Vec<B> {
-    let d = std::fs::read(&st.0).unwrap_or_default();
+    let d = crate::nf::read(&st.0).unwrap_or_default();
     let tk = cat(&[b"plugin.", t]);
     let mut o: Vec<B> = Vec::new();
     for l in records(&d) {
@@ -895,7 +895,7 @@ impl W<'_> {
                         self.st.set(b"made", g, Some(b"1"));
                     }
                     let v = cat(&[b"skill:", n]);
-                    let d = std::fs::read(bp(g)).unwrap_or_default();
+                    let d = crate::nf::read(bp(g)).unwrap_or_default();
                     let Some(x) = yaml_list_add(&d, b"disabledExtensions", &v) else {
                         let _ = std::io::stderr().lock().write_all(&cat(&["kit: 看不懂 ".as_bytes(), g, " 的 disabledExtensions，請自己把 ".as_bytes(), &v, " 加進去\n".as_bytes()]));
                         return Ok(false);
@@ -903,7 +903,7 @@ impl W<'_> {
                     // tmp + rename as bash's yaml_list_add: a crash mid-write never leaves a list with the block gone
                     crate::sync_files::clear_tmp(&bp(g), b".tmp.");
                     let tmp = bp(&cat(&[g, format!(".tmp.{}", std::process::id()).as_bytes()]));
-                    let put = std::fs::write(&tmp, &x).and_then(|_| std::fs::rename(&tmp, bp(g))).is_ok();
+                    let put = crate::nf::write(&tmp, &x).and_then(|_| crate::nf::rename(&tmp, bp(g))).is_ok();
                     if put {
                         crate::sync_files::wrote();
                     }
@@ -968,17 +968,17 @@ impl W<'_> {
             }
             (Some(Llm::Omp), b"skill") => {
                 if pv != b"has" && is_file(g) {
-                    let d = std::fs::read(bp(g)).unwrap_or_default();
+                    let d = crate::nf::read(bp(g)).unwrap_or_default();
                     let n2 = yaml_list_rm(&d, b"disabledExtensions", &cat(&[b"skill:", n]));
                     crate::sync_files::clear_tmp(&bp(g), b".tmp.");
                     let tmp = bp(&cat(&[g, format!(".tmp.{}", std::process::id()).as_bytes()]));
-                    if std::fs::write(&tmp, &n2).is_ok() && std::fs::rename(&tmp, bp(g)).is_ok() {
+                    if crate::nf::write(&tmp, &n2).is_ok() && crate::nf::rename(&tmp, bp(g)).is_ok() {
                         crate::sync_files::wrote();
                     }
                 }
                 let empty = std::fs::metadata(bp(g)).map(|m| m.len() == 0).unwrap_or(true);
                 if empty && !self.st.get(b"made", g).is_empty() {
-                    let _ = std::fs::remove_file(bp(g));
+                    let _ = crate::nf::remove_file(bp(g));
                     self.st.del(b"made", g);
                 }
             }
@@ -1003,7 +1003,7 @@ impl W<'_> {
         }
         if g.ends_with(b"/.claude/settings.local.json") || (cfg!(windows) && g.ends_with(b"\\.claude\\settings.local.json")) {
             if !is_file(g) {
-                let _ = std::fs::remove_dir(bp(&g[..g.len() - b"/settings.local.json".len()]));
+                let _ = crate::nf::remove_dir(bp(&g[..g.len() - b"/settings.local.json".len()]));
             }
         }
         Ok(true)
@@ -1011,7 +1011,7 @@ impl W<'_> {
 }
 /// still_there PATH NAME
 fn still_there(p: &[u8], n: &[u8]) -> bool {
-    p.is_empty() || is_dir(p) || (is_file(p) && std::fs::read(bp(p)).is_ok_and(|d| crate::sh::index_of(&d, n).is_some()))
+    p.is_empty() || is_dir(p) || (is_file(p) && crate::nf::read(bp(p)).is_ok_and(|d| crate::sh::index_of(&d, n).is_some()))
 }
 
 /// kit-rs sync-blocks (KIT_PLAN: block_plan's rows)
@@ -1054,7 +1054,7 @@ pub(crate) fn read_tab(l: &[u8], n: usize) -> Vec<B> {
 
 /// blocked.tsv's rows (read -r, IFS TAB, 8 fields)
 fn old_rows(bf: &[u8]) -> Vec<Vec<B>> {
-    let old_s = chomp(std::fs::read(bp(bf)).unwrap_or_default());
+    let old_s = chomp(crate::nf::read(bp(bf)).unwrap_or_default());
     if old_s.is_empty() { Vec::new() } else { old_s.split(|&c| c == b'\n').map(|l| read_tab(l, 8)).collect() }
 }
 /// what bash would do its own way, on PLAN's rows and blocked.tsv's: a settings file json.awk cannot read, a yaml with an
@@ -1067,7 +1067,7 @@ fn odd(plan: &[Vec<B>], old: &[Vec<B>], ck: &mut Ck) -> R<()> {
         }
         if r[1] == b"skill" && does(&r[0], Llm::blocks_in_yaml) {
             ck.yget(&g, b"disabledExtensions");
-            let d = std::fs::read(bp(&g)).unwrap_or_default();
+            let d = crate::nf::read(bp(&g)).unwrap_or_default();
             if is_file(&g) && yaml_list_add(&d, b"disabledExtensions", b"x").is_none() {
                 return Err(C);
             }
@@ -1087,9 +1087,9 @@ pub(crate) fn drop_made(st: &State, g: &[u8]) {
     if st.get(b"made", g).is_empty() {
         return;
     }
-    if is_file(g) && std::fs::read(bp(g)).map(|d| d.into_iter().filter(|c| !b" \t\r\n".contains(c)).collect::<B>() == b"{}").unwrap_or(false) {
-        let _ = std::fs::remove_file(bp(g));
-        let _ = std::fs::remove_file(bp(&cat(&[g, b".kit-backup"])));
+    if is_file(g) && crate::nf::read(bp(g)).map(|d| d.into_iter().filter(|c| !b" \t\r\n".contains(c)).collect::<B>() == b"{}").unwrap_or(false) {
+        let _ = crate::nf::remove_file(bp(g));
+        let _ = crate::nf::remove_file(bp(&cat(&[g, b".kit-backup"])));
         st.del(b"made", g);
     }
     if !is_file(g) {
@@ -1107,7 +1107,7 @@ fn sync_run() -> R<()> {
     // (a settings JSON json.awk cannot read: json_edit's words and stop, Edit's; a list kit cannot add to: said, that row
     // kept for next time, as bash's subshell; a yaml error: said, after)
     let ck = Ck::from_env();
-    let _ = std::fs::create_dir_all(bp(&p.conf));
+    let _ = crate::nf::create_dir_all(bp(&p.conf));
     let mut w = W { st: &st, ck };
     let has = |t: &[u8], k: &[u8], n: &[u8], g: &[u8]| plan.iter().any(|r| r[0] == t && r[1] == k && r[2] == n && r.get(6).map(|x| &x[..]) == Some(g));
     let mut out = B::new();
@@ -1119,7 +1119,7 @@ fn sync_run() -> R<()> {
         crate::sync_files::clear_tmp(&bp(&bf), b".rs");
         let t = bp(&cat(&[&bf, format!(".rs{}", std::process::id()).as_bytes()]));
         let d: B = cur.iter().flat_map(|l| cat(&[l, b"\n"])).collect();
-        if std::fs::write(&t, &d).and_then(|_| std::fs::rename(&t, bp(&bf))).is_ok() {
+        if crate::nf::write(&t, &d).and_then(|_| crate::nf::rename(&t, bp(&bf))).is_ok() {
             crate::sync_files::wrote();
         }
     };
@@ -1172,14 +1172,14 @@ fn sync_run() -> R<()> {
         out.extend_from_slice(&cat(&[&r[..7].join(&b'\t'), b"\t", &v, b"\n"]));
     }
     if out.is_empty() {
-        let _ = std::fs::remove_file(bp(&bf));
+        let _ = crate::nf::remove_file(bp(&bf));
     } else {
         crate::sync_files::clear_tmp(&bp(&bf), b".rs");
         let t = bp(&cat(&[&bf, format!(".rs{}", std::process::id()).as_bytes()]));
-        match std::fs::write(&t, &out).and_then(|_| std::fs::rename(&t, bp(&bf))) {
+        match crate::nf::write(&t, &out).and_then(|_| crate::nf::rename(&t, bp(&bf))) {
             Ok(()) => crate::sync_files::wrote(),
             Err(e) => {
-                let _ = std::fs::remove_file(&t);
+                let _ = crate::nf::remove_file(&t);
                 let _ = writeln!(std::io::stderr(), "kit: 寫不進 {}：{e}", String::from_utf8_lossy(&bf));
             }
         }
@@ -1217,11 +1217,11 @@ mod t {
     #[test]
     fn toml_enabled() {
         let f = std::env::temp_dir().join(format!("kit-te-{}", std::process::id()));
-        std::fs::write(&f, "[mcp_servers.a]\ncommand = \"x\"\n\n[other]\n").unwrap();
+        crate::nf::write(&f, "[mcp_servers.a]\ncommand = \"x\"\n\n[other]\n").unwrap();
         let fb = f.as_os_str().as_encoded_bytes().to_vec();
         assert_eq!(super::toml_enabled(&fb, b"mcp_servers.a", None).unwrap(), b"none");
         assert_eq!(super::toml_enabled(&fb, b"mcp_servers.a", Some(b"false")).unwrap(), b"[mcp_servers.a]\ncommand = \"x\"\nenabled = false\n\n[other]\n");
         assert!(super::toml_enabled(&fb, b"mcp_servers.b", None).is_none());
-        let _ = std::fs::remove_file(&f);
+        let _ = crate::nf::remove_file(&f);
     }
 }

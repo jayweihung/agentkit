@@ -75,7 +75,7 @@ fn pend_expire(sh: &Sh, r: &Run, direct: bool) -> i32 {
     }
     crate::pend_ans::tell_left(r);
     for p in crate::pending::read_all(&pd) {
-        let raw = std::fs::read(pd.join(s(&p.id))).unwrap_or_default();
+        let raw = crate::nf::read(pd.join(s(&p.id))).unwrap_or_default();
         if !lines(&raw).any(|l| l.starts_with(b"\tauto\t")) || p.def.is_empty() {
             continue;
         }
@@ -96,11 +96,11 @@ fn pend_expire(sh: &Sh, r: &Run, direct: bool) -> i32 {
 /// when [crate::pend_ans::take] took it), unless the question is there again already
 fn put_back(pd: &std::path::Path) -> Vec<B> {
     let mut o = Vec::new();
-    for e in std::fs::read_dir(pd).into_iter().flatten().flatten() {
+    for e in crate::nf::read_dir(pd).into_iter().flatten().flatten() {
         let n = e.file_name().into_encoded_bytes();
         let Some(id) = n.strip_prefix(b".taking-".as_slice()) else { continue };
         let old = e.metadata().ok().and_then(|m| m.modified().ok()).and_then(|t| t.elapsed().ok()).is_some_and(|d| d.as_secs() > 600);
-        if old && !id.is_empty() && !pd.join(s(id)).exists() && std::fs::rename(e.path(), pd.join(s(id))).is_ok() {
+        if old && !id.is_empty() && !pd.join(s(id)).exists() && crate::nf::rename(e.path(), pd.join(s(id))).is_ok() {
             o.push(id.to_vec());
         }
     }
@@ -192,7 +192,7 @@ fn part<'a>(sh: &'a Sh, r: &mut Run<'a>, name: &[u8], a1: &[u8], inp: Option<&[u
             // the questions with a --check (not --sign) last checked PEND_CHECK_SEC ago: run; passed: answered 做好了 from check
             let sec = num_env("KIT_PEND_CHECK_SEC", 300);
             for p in crate::pending::read_all(&r.pd.clone()) {
-                let raw = std::fs::read(r.pd.join(s(&p.id))).unwrap_or_default();
+                let raw = crate::nf::read(r.pd.join(s(&p.id))).unwrap_or_default();
                 if !lines(&raw).any(|l| l.starts_with(b"\tcheck\t")) || p.sign || p.check.is_empty() {
                     continue;
                 }
@@ -282,7 +282,7 @@ fn pr_state(j: &[u8], sha: &[u8]) -> Option<PrChecks> {
 /// failed or took 20 seconds: next round), then kit event ci KEY ok|fail as anyone sends it; the head moved: stale (who waits
 /// woken, the wait kept), once a head
 fn pr_checks(r: &Run) -> i32 {
-    let ev = std::fs::read(r.td.join("events.tsv")).unwrap_or_default();
+    let ev = crate::nf::read(r.td.join("events.tsv")).unwrap_or_default();
     let mut got: std::collections::HashMap<B, Option<B>> = Default::default();
     for k in crate::Kit::from_env().open_waits(b"ci", b"pr/") {
         let Some((repo, pn, sha)) = pr_key(&k) else { continue };
@@ -393,7 +393,7 @@ fn on_stale(r: &Run, w: Vec<crate::card::OnWait>) {
         return;
     }
     let f = r.td.join("on-stale.tsv");
-    let old = std::fs::read(&f).unwrap_or_default();
+    let old = crate::nf::read(&f).unwrap_or_default();
     let old: Vec<&[u8]> = lines(&old).collect();
     let (now, age) = (r.sh.now() as f64, num_env("KIT_ON_STALE", 86400) as f64);
     let id = |x: &crate::card::OnWait| bb!(x.id, ":", x.j.to_string(), ":", x.key);
@@ -415,11 +415,11 @@ fn on_stale(r: &Run, w: Vec<crate::card::OnWait>) {
     }
     let o: B = keep.iter().flat_map(|k| bb!(k, "\n")).collect();
     if o.is_empty() {
-        let _ = std::fs::remove_file(&f); // (nothing told: no file left among the cards)
+        let _ = crate::nf::remove_file(&f); // (nothing told: no file left among the cards)
         return;
     }
-    let _ = std::fs::create_dir_all(&r.td);
-    let _ = std::fs::write(&f, o);
+    let _ = crate::nf::create_dir_all(&r.td);
+    let _ = crate::nf::write(&f, o);
 }
 
 /// (#365 action 10) a done action whose question to jay is still on his list, no open action waiting for it: the cell told once
@@ -473,7 +473,7 @@ fn ask_card_done(r: &Run, k: &crate::Kit) {
         if awk::num(&p.at) > awk::num(at) {
             continue;
         }
-        if p.sign || crate::pending::needs_sign(&p.id) || w.contains(&p.id) || std::fs::remove_file(r.pd.join(s(&p.id))).is_err() {
+        if p.sign || crate::pending::needs_sign(&p.id) || w.contains(&p.id) || crate::nf::remove_file(r.pd.join(s(&p.id))).is_err() {
             continue;
         }
         let m = bb!("巡邏：卡已做完，題 ", p.id, " 收掉（不用再答）");
@@ -517,7 +517,7 @@ pub(crate) fn tell_once(r: &Run, name: &str, v: Vec<(B, B, (B, B))>, head: &str,
         return;
     }
     let f = r.sh.conf.join("notes/stuck").join(name);
-    let old = std::fs::read(&f).unwrap_or_default();
+    let old = crate::nf::read(&f).unwrap_or_default();
     let old: Vec<&[u8]> = lines(&old).collect();
     let mut keep: Vec<B> = v.iter().map(|x| x.0.clone()).filter(|k| old.contains(&&k[..])).collect();
     let mut by: std::collections::BTreeMap<B, Vec<&(B, B, (B, B))>> = Default::default();
@@ -535,11 +535,11 @@ pub(crate) fn tell_once(r: &Run, name: &str, v: Vec<(B, B, (B, B))>, head: &str,
         }
     }
     if keep.is_empty() {
-        let _ = std::fs::remove_file(&f);
+        let _ = crate::nf::remove_file(&f);
         return;
     }
-    let _ = std::fs::create_dir_all(r.sh.conf.join("notes/stuck"));
-    let _ = std::fs::write(&f, keep.iter().flat_map(|k| bb!(k, "\n")).collect::<B>());
+    let _ = crate::nf::create_dir_all(r.sh.conf.join("notes/stuck"));
+    let _ = crate::nf::write(&f, keep.iter().flat_map(|k| bb!(k, "\n")).collect::<B>());
 }
 
 /// kit ARGS on machine M, SECS at most; Windows' kit is kit.cmd, which hc does not start as kit (spawn_failed) and a machine that
@@ -596,8 +596,8 @@ fn far_read(r: &Run) {
     }
     let o: B = v.iter().flat_map(|x| bb!(x.0, "\t", x.1, "\t", x.2, "\n")).collect();
     let n = sh.conf.join(format!("tabs/.far.{}", std::process::id()));
-    if std::fs::write(&n, o).is_ok() {
-        let _ = std::fs::rename(&n, &f);
+    if crate::nf::write(&n, o).is_ok() {
+        let _ = crate::nf::rename(&n, &f);
     }
 }
 
@@ -614,7 +614,7 @@ fn far_cards(sh: &Sh, m: &[u8], j: &[u8]) {
         }
     }
     let f = sh.conf.join("tabs/.far-cards");
-    let old = std::fs::read(&f).unwrap_or_default();
+    let old = crate::nf::read(&f).unwrap_or_default();
     let mine = bb!(m, "\t");
     let mut keep: Vec<B> = lines(&old).filter(|l| !l.starts_with(&mine)).map(|l| l.to_vec()).collect();
     for [id, st, ti] in t.into_values() {
@@ -637,7 +637,7 @@ fn far_cards(sh: &Sh, m: &[u8], j: &[u8]) {
         }
         keep.push(l);
     }
-    let _ = std::fs::write(&f, keep.iter().flat_map(|l| bb!(l, "\n")).collect::<B>());
+    let _ = crate::nf::write(&f, keep.iter().flat_map(|l| bb!(l, "\n")).collect::<B>());
 }
 
 /// (#633) kit office due [--at EPOCH]: what the patrol does when a time comes, alone: a --wait time: come (met, the cell
@@ -695,9 +695,9 @@ fn kept(conf: &std::path::Path) -> Option<B> {
     let f = conf.join("patrol.json");
     let own = !env("KIT_PATROL_ROUND").is_empty(); // the round started below: it asks, it does not look
     let age = old(&f).filter(|&a| !own && keep > 0 && a < 3600)?;
-    let b = std::fs::read(&f).ok().filter(|b| b.ends_with(b"}\n"))?;
+    let b = crate::nf::read(&f).ok().filter(|b| b.ends_with(b"}\n"))?;
     let run = conf.join("patrol.run"); // a round started here and not over: not one more (120 s: one that died)
-    if age >= keep && old(&run).is_none_or(|a| a >= 120) && std::fs::write(&run, b"").is_ok() {
+    if age >= keep && old(&run).is_none_or(|a| a >= 120) && crate::nf::write(&run, b"").is_ok() {
         let mut c = crate::hooks::kit_self();
         c.args(["office", "patrol", "--json"]).env("KIT_PATROL_ROUND", "1");
         detached(&mut c);
@@ -710,10 +710,10 @@ fn keep(conf: &std::path::Path, j: &[u8]) {
         return;
     }
     let n = conf.join(format!("patrol.json.{}", std::process::id()));
-    if std::fs::write(&n, j).is_ok() {
-        let _ = std::fs::rename(&n, conf.join("patrol.json"));
+    if crate::nf::write(&n, j).is_ok() {
+        let _ = crate::nf::rename(&n, conf.join("patrol.json"));
     }
-    let _ = std::fs::remove_file(conf.join("patrol.run"));
+    let _ = crate::nf::remove_file(conf.join("patrol.run"));
 }
 
 pub fn patrol_main(args: &[B]) -> i32 {
@@ -799,7 +799,7 @@ pub fn patrol_main(args: &[B]) -> i32 {
         // window's own layout, from another repo, still had it for hours): a card for the kit/Herdr agent, once a pair
         let miss = layout_mods_missing(&super::mods::herdr_home());
         let said = sh.conf.join("notes/layout-mods");
-        let old = std::fs::read(&said).unwrap_or_default();
+        let old = crate::nf::read(&said).unwrap_or_default();
         let now: Vec<B> = miss.iter().map(|(f, m)| bb!(f, "\t", m)).collect();
         let mut keep: Vec<B> = Vec::new(); // said before or said now: a card that failed to open is tried on the next patrol (t1h)
         for ((f, m), l) in miss.iter().zip(&now) {
@@ -816,7 +816,7 @@ pub fn patrol_main(args: &[B]) -> i32 {
             }
         }
         // what's missing now: fixed and broken again says it again
-        let _ = if keep.is_empty() { std::fs::remove_file(&said) } else { std::fs::write(&said, keep.iter().map(|l| bb!(l, "\n")).collect::<Vec<B>>().concat()) };
+        let _ = if keep.is_empty() { crate::nf::remove_file(&said) } else { crate::nf::write(&said, keep.iter().map(|l| bb!(l, "\n")).collect::<Vec<B>>().concat()) };
         // (#570 action 63, t10v) a tools.only cell Claude gave more tools than its agent allows: a card for security, once a set
         for (id, ag, x) in crate::run::tools_beyond_here(&sh, crate::list_os::alive) {
             let m = bb!("格 ", id, "（", ag, "）的角色檔有 tools.only，Claude 卻多拿到這些工具：", x, "。看是哪來的（Claude Code 自己加的、帳號或資料夾層的 MCP），在 kit 開格的參數擋掉");
@@ -1084,7 +1084,7 @@ pub fn patrol_main(args: &[B]) -> i32 {
         let m = sh.office_get("patrol_nudge");
         let stamp = sh.conf.join("notes/tasks/.patrol-nudge");
         let due = digits(&m) && n10(&m) > 0 && sh.office_get("tasks").is_empty() && !stamp.metadata().and_then(|x| x.modified()).is_ok_and(|t| t.elapsed().is_ok_and(|d| d.as_secs() < (n10(&m) as u64).saturating_mul(60)));
-        if !due || std::fs::write(&stamp, b"").is_err() {
+        if !due || crate::nf::write(&stamp, b"").is_err() {
             return 0;
         }
     }
@@ -1193,8 +1193,8 @@ fn msg_of(o: &[u8]) -> B {
 /// (ALIVE: given the tab's tab.tsv, is its program still the one kit started)
 fn dir_gone(tabs: &std::path::Path, alive: impl Fn(&[u8]) -> bool) -> Vec<(B, B)> {
     let mut v = Vec::new();
-    for e in std::fs::read_dir(tabs).into_iter().flatten().flatten() {
-        let Ok(t) = std::fs::read(e.path().join("tab.tsv")) else { continue };
+    for e in crate::nf::read_dir(tabs).into_iter().flatten().flatten() {
+        let Ok(t) = crate::nf::read(e.path().join("tab.tsv")) else { continue };
         let get = |k: &[u8]| lines(&t).find_map(|l| l.strip_prefix(k)?.strip_prefix(b"\t").map(|x| x.to_vec())).unwrap_or_default();
         let (d, pid) = (get(b"dir"), get(b"pid"));
         if d.is_empty() || pid.is_empty() || pid == b"0" || p(&d).exists() || !alive(&t) {
@@ -1222,7 +1222,7 @@ fn df_parse(o: &[u8]) -> Option<(u64, u64)> {
 /// hidden folder (.ci: CI's own builds) or node_modules, with nothing built in them since BEFORE (the newest of the folder,
 /// its folders and their deps)
 fn stale_targets(dir: &std::path::Path, depth: usize, before: std::time::SystemTime, out: &mut Vec<PathBuf>) {
-    let Ok(rd) = std::fs::read_dir(dir) else { return };
+    let Ok(rd) = crate::nf::read_dir(dir) else { return };
     for e in rd.flatten() {
         let n = e.file_name();
         let nb = n.as_encoded_bytes();
@@ -1230,11 +1230,11 @@ fn stale_targets(dir: &std::path::Path, depth: usize, before: std::time::SystemT
             continue;
         }
         let d = e.path();
-        if std::fs::read(d.join("CACHEDIR.TAG")).is_ok_and(|t| t.windows(5).any(|w| w == b"cargo")) {
+        if crate::nf::read(d.join("CACHEDIR.TAG")).is_ok_and(|t| t.windows(5).any(|w| w == b"cargo")) {
             let mt = |x: &std::path::Path| std::fs::metadata(x).and_then(|m| m.modified()).ok();
             let mut newest = mt(&d);
-            for c in std::fs::read_dir(&d).into_iter().flatten().flatten().map(|c| c.path()).filter(|c| c.is_dir()) {
-                let deeper: Vec<PathBuf> = std::fs::read_dir(&c).into_iter().flatten().flatten().map(|x| x.path()).filter(|x| x.is_dir()).collect();
+            for c in crate::nf::read_dir(&d).into_iter().flatten().flatten().map(|c| c.path()).filter(|c| c.is_dir()) {
+                let deeper: Vec<PathBuf> = crate::nf::read_dir(&c).into_iter().flatten().flatten().map(|x| x.path()).filter(|x| x.is_dir()).collect();
                 for x in [c.clone(), c.join("deps")].into_iter().chain(deeper.iter().flat_map(|x| [x.clone(), x.join("deps")])) {
                     newest = newest.max(mt(&x));
                 }
@@ -1267,12 +1267,12 @@ fn disk_upkeep(sh: &Sh) {
     let days = num_env("KIT_DISK_STALE_DAYS", 3).max(1) as u64;
     let before = std::time::SystemTime::now() - std::time::Duration::from_secs(days * 86400);
     let mut roots = vec![home.join("src"), home.join("agents"), home.join(".cache"), home.join(".claude/jobs")];
-    roots.extend(std::fs::read_dir(&home).into_iter().flatten().flatten().map(|e| e.path()).filter(|x| x.file_name().is_some_and(|n| n.as_encoded_bytes().ends_with(b"-dev"))));
+    roots.extend(crate::nf::read_dir(&home).into_iter().flatten().flatten().map(|e| e.path()).filter(|x| x.file_name().is_some_and(|n| n.as_encoded_bytes().ends_with(b"-dev"))));
     let mut ts = Vec::new();
     for r in &roots {
         stale_targets(r, 3, before, &mut ts);
     }
-    let gone: Vec<B> = ts.iter().filter(|t| std::fs::remove_dir_all(t).is_ok()).map(|t| t.strip_prefix(&home).unwrap_or(t).to_string_lossy().as_bytes().to_vec()).collect();
+    let gone: Vec<B> = ts.iter().filter(|t| crate::nf::remove_dir_all(t).is_ok()).map(|t| t.strip_prefix(&home).unwrap_or(t).to_string_lossy().as_bytes().to_vec()).collect();
     let (a1, _) = df().unwrap_or((a0, size));
     let gb = |k: u64| format!("{:.0} GB", k as f64 / 1048576.0);
     let left = format!("{}%（{}）", a1 * 100 / size, gb(a1));
@@ -1293,12 +1293,12 @@ fn disk_upkeep(sh: &Sh) {
     eprintln!("{}", String::from_utf8_lossy(&m));
     let said = sh.conf.join("notes/disk-low");
     let day = (sh.now() / 86400).to_string();
-    if std::fs::read(&said).is_ok_and(|d| d == day.as_bytes()) {
+    if crate::nf::read(&said).is_ok_and(|d| d == day.as_bytes()) {
         return;
     }
     if let Ok(k) = std::env::current_exe() {
         if std::process::Command::new(k).env("KIT_AUTODONE", "1").args(["task", "new"]).arg(p(&m)).args(["--channel", "herdr", "--to", "herdr-kit-architecture"]).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status().is_ok_and(|x| x.success()) {
-            let _ = std::fs::write(&said, day);
+            let _ = crate::nf::write(&said, day);
         }
     }
 }
@@ -1315,7 +1315,7 @@ fn tab_names(sh: &Sh) {
     let app = app.to_string_lossy();
     let Some(d) = crate::sh::cmd_out(&app, &["ls"]).and_then(|o| crate::json::Doc::parse(&o).ok()) else { return };
     let role = |t: &[u8]| {
-        let f = std::fs::read(sh.conf.join("tabs").join(p(t)).join("tab.tsv")).ok()?;
+        let f = crate::nf::read(sh.conf.join("tabs").join(p(t)).join("tab.tsv")).ok()?;
         let a = lines(&f).find_map(|l| l.strip_prefix(b"agent\t")).and_then(|a| a.split(|&c| c == b'\t').next()).filter(|a| !a.is_empty())?.to_vec();
         crate::agents::tab_alive(&f).then_some(a)
     };
@@ -1376,14 +1376,14 @@ fn tab_renames(lv: &[u8], role: impl Fn(&[u8]) -> Option<B>) -> Vec<(B, B)> {
 /// before any inline props) with no mods/<mod>/main.js there. Once a mod a file
 fn layout_mods_missing(home: &std::path::Path) -> Vec<(B, B)> {
     let mut v = Vec::new();
-    let mut fs: Vec<_> = std::fs::read_dir(home.join("layouts")).into_iter().flatten().flatten().collect();
+    let mut fs: Vec<_> = crate::nf::read_dir(home.join("layouts")).into_iter().flatten().flatten().collect();
     fs.sort_by_key(|e| e.file_name());
     for e in fs {
         let f = e.file_name().into_encoded_bytes();
         if !f.ends_with(b".json") {
             continue;
         }
-        let Ok(j) = std::fs::read(e.path()) else { continue };
+        let Ok(j) = crate::nf::read(e.path()) else { continue };
         let mut seen: Vec<B> = Vec::new();
         for (k, val) in crate::sh::leaves(&j) {
             if k.len() < 2 || k[k.len() - 2] != b"content" || k[k.len() - 1] != b"mod" {
@@ -1545,8 +1545,8 @@ fn ask_at(sh: &Sh, tab: &[u8], min: i64) {
     if !r.pd.join(s(&id)).is_file() && ask_stuck(&mut r, &id, &a, fd(&f, 1), fd(&f, 6), true, min) {
         // (the patrol's marker: asked, so it is closed from here once the cell moves on, wherever the question lives)
         let d = r.sh.conf.join("notes/stuck");
-        if std::fs::create_dir_all(&d).is_ok() {
-            let _ = std::fs::write(d.join(s(&id)), bb!(n(r.sh.now() - min * 60), "\nasked\n"));
+        if crate::nf::create_dir_all(&d).is_ok() {
+            let _ = crate::nf::write(d.join(s(&id)), bb!(n(r.sh.now() - min * 60), "\nasked\n"));
         }
     }
 }
@@ -1558,7 +1558,7 @@ fn start_stuck(r: &mut Run, ls: &[u8]) -> i32 {
     }
     let d = r.sh.conf.join("notes/stuck");
     let now = r.sh.now();
-    if std::fs::create_dir_all(&d).is_err() {
+    if crate::nf::create_dir_all(&d).is_err() {
         return 0;
     }
     let mut all = B::new();
@@ -1568,7 +1568,7 @@ fn start_stuck(r: &mut Run, ls: &[u8]) -> i32 {
             all.extend_from_slice(&bb!(fd(&f, 0), "\t", fd(&f, 1), "\t", fd(&f, 5), "\t", fd(&f, 6), "\t", awk::fmt(awk::num(fd(&f, 4))), "\n"));
         }
     }
-    if std::fs::write(d.join(".all"), &all).is_err() {
+    if crate::nf::write(d.join(".all"), &all).is_err() {
         return 0;
     }
     let mut nw = B::new();
@@ -1586,7 +1586,7 @@ fn start_stuck(r: &mut Run, ls: &[u8]) -> i32 {
         let a = if fd(&f, 0).contains(&b'/') || fd(&f, 0).is_empty() { fd(&f, 0).to_vec() } else { bb!(m, "/", fd(&f, 0)) };
         nw.extend_from_slice(&bb!(a, "\t", fd(&f, 1), "\t", fd(&f, 2), "\t", fd(&f, 3), "\t", k, "\n"));
     }
-    let _ = std::fs::write(d.join(".now"), &nw);
+    let _ = crate::nf::write(d.join(".now"), &nw);
     let (smin, pmin) = (num_env("KIT_STUCK_MIN", 3), num_env("KIT_PROMPT_MIN", 10));
     let idof = |l: &[u8]| -> B {
         let f: Vec<&[u8]> = l.split(|&c| c == b'\t').collect();
@@ -1601,24 +1601,24 @@ fn start_stuck(r: &mut Run, ls: &[u8]) -> i32 {
         let id = idof(l);
         let fp = d.join(s(&id));
         if !fp.is_file() {
-            let _ = std::fs::write(&fp, bb!(n(now), "\n"));
+            let _ = crate::nf::write(&fp, bb!(n(now), "\n"));
             continue;
         }
-        let raw = std::fs::read(&fp).unwrap_or_default();
+        let raw = crate::nf::read(&fp).unwrap_or_default();
         let t = raw.split(|&c| c == b'\n').next().unwrap_or_default();
         let t = if digits(t) { n10(t) } else { now };
         if now - t < if mid { pmin } else { smin } * 60 || asked(&raw) || r.pd.join(s(&id)).is_file() {
             continue;
         }
         if ask_stuck(r, &id, a, g, c, mid, (now - t) / 60) {
-            let _ = std::fs::write(&fp, bb!(n(t), "\nasked\n"));
+            let _ = crate::nf::write(&fp, bb!(n(t), "\nasked\n"));
         }
     }
     let keep: Vec<B> = lines(&nw).map(idof).collect();
     // (#633) and the questions with no file here: a hook asked them before this patrol saw the cell
     let ours = |x: &B| x.starts_with(b"stuck-") || x.starts_with(b"prompt-");
-    let mut names: Vec<B> = std::fs::read_dir(&d).map(|it| it.flatten().map(|e| e.file_name().into_encoded_bytes()).filter(ours).collect()).unwrap_or_default();
-    names.extend(std::fs::read_dir(&r.pd).map(|it| it.flatten().filter(|e| e.path().is_file()).map(|e| e.file_name().into_encoded_bytes()).filter(ours).collect::<Vec<B>>()).unwrap_or_default());
+    let mut names: Vec<B> = crate::nf::read_dir(&d).map(|it| it.flatten().map(|e| e.file_name().into_encoded_bytes()).filter(ours).collect()).unwrap_or_default();
+    names.extend(crate::nf::read_dir(&r.pd).map(|it| it.flatten().filter(|e| e.path().is_file()).map(|e| e.file_name().into_encoded_bytes()).filter(ours).collect::<Vec<B>>()).unwrap_or_default());
     names.sort();
     names.dedup();
     for id in names {
@@ -1626,8 +1626,8 @@ fn start_stuck(r: &mut Run, ls: &[u8]) -> i32 {
         if keep.contains(&id) {
             continue;
         }
-        let was = asked(&std::fs::read(&fp).unwrap_or_default());
-        let _ = std::fs::remove_file(&fp);
+        let was = asked(&crate::nf::read(&fp).unwrap_or_default());
+        let _ = crate::nf::remove_file(&fp);
         // (#492 12/18) asked from another machine, the question is kept on the cards' one (pending done goes there), not in
         // r.pd: home's prompt-t2 stayed 2 hours after t2 moved on
         if was || r.pd.join(s(&id)).is_file() {
@@ -1646,7 +1646,7 @@ fn held_stuck(r: &mut Run, ls: &[u8]) -> i32 {
         return 0;
     }
     let d = r.sh.conf.join("notes/stuck");
-    if std::fs::create_dir_all(&d).is_err() {
+    if crate::nf::create_dir_all(&d).is_err() {
         return 0;
     }
     let min = num_env("KIT_HELD_MIN", 60);
@@ -1699,12 +1699,12 @@ fn held_stuck(r: &mut Run, ls: &[u8]) -> i32 {
             let sc: B = r.sh.hc(&[b"read", t]).1.into_iter().filter(|c| !c.is_ascii_digit()).collect();
             let h = crate::sha::hash16(&sc);
             let sf = d.join(s(&bb!("still-", name)));
-            let prev = std::fs::read(&sf).unwrap_or_default();
+            let prev = crate::nf::read(&sf).unwrap_or_default();
             let mut pl = lines(&prev);
             let since = match (pl.next(), pl.next()) {
                 (Some(x), Some(t0)) if x == h.as_bytes() && digits(t0) => n10(t0),
                 _ => {
-                    let _ = std::fs::write(&sf, bb!(h, "\n", n(r.sh.now()), "\n"));
+                    let _ = crate::nf::write(&sf, bb!(h, "\n", n(r.sh.now()), "\n"));
                     continue;
                 }
             };
@@ -1735,13 +1735,13 @@ fn held_stuck(r: &mut Run, ls: &[u8]) -> i32 {
             r.warn(bb!("沒掛成 ", id, " 的題（", a, " 的訊息扣住了）"));
             continue;
         }
-        let _ = std::fs::write(&fp, bb!(n(r.sh.now()), "\nasked\n"));
+        let _ = crate::nf::write(&fp, bb!(n(r.sh.now()), "\nasked\n"));
     }
     // (gone: the messages went in, or the cell moved on)
-    let names: Vec<B> = std::fs::read_dir(&d).map(|it| it.flatten().map(|e| e.file_name().into_encoded_bytes()).filter(|x| x.starts_with(b"held-") || x.starts_with(b"menu-")).collect()).unwrap_or_default();
+    let names: Vec<B> = crate::nf::read_dir(&d).map(|it| it.flatten().map(|e| e.file_name().into_encoded_bytes()).filter(|x| x.starts_with(b"held-") || x.starts_with(b"menu-")).collect()).unwrap_or_default();
     for id in names {
         if !keep.contains(&id) {
-            let _ = std::fs::remove_file(d.join(s(&id)));
+            let _ = crate::nf::remove_file(d.join(s(&id)));
             if id.starts_with(b"menu-") {
                 continue; // (said on the channel, no question of jay's)
             }
@@ -1770,7 +1770,7 @@ fn menu_held(r: &mut Run, t: &[u8], min: i64) -> Option<B> {
         if r.kit_sub(&[b"office", b"say", &w, b"--tab", &a], &[("QUIET", b"1")], false, true) != 0 {
             return None;
         }
-        let _ = std::fs::write(&mk, bb!(n(r.sh.now()), "\n"));
+        let _ = crate::nf::write(&mk, bb!(n(r.sh.now()), "\n"));
     }
     Some(id)
 }
@@ -1791,12 +1791,12 @@ fn shell_held(r: &mut Run, t: &[u8], min: i64) {
     }
     let name: B = t.iter().map(|&c| if c.is_ascii_alphanumeric() || b"._-".contains(&c) { c } else { b'-' }).collect();
     let mk = r.sh.conf.join("notes/stuck").join(s(&bb!("shell-", name)));
-    let was = std::fs::read(&mk).map(|d| n10(d.trim_ascii())).unwrap_or(0);
+    let was = crate::nf::read(&mk).map(|d| n10(d.trim_ascii())).unwrap_or(0);
     if !(0..1800).contains(&(r.sh.now() - was)) {
-        let _ = std::fs::write(&mk, bb!(n(r.sh.now()), "\n"));
+        let _ = crate::nf::write(&mk, bb!(n(r.sh.now()), "\n"));
         return;
     }
-    let _ = std::fs::remove_file(&mk);
+    let _ = crate::nf::remove_file(&mk);
     let mut by: std::collections::BTreeMap<i64, Vec<(B, B)>> = Default::default();
     for i in 1..1000 {
         let k = get(&bb!("queued\t", n(i), "\tkey"));
@@ -1833,7 +1833,7 @@ fn start_limit(r: &mut Run, ls: &[u8]) -> i32 {
         return 0;
     }
     let d = r.sh.conf.join("notes/stuck");
-    if std::fs::create_dir_all(&d).is_err() {
+    if crate::nf::create_dir_all(&d).is_err() {
         return 0;
     }
     let (mut l, mut rs) = (B::new(), B::new());
@@ -1866,7 +1866,7 @@ fn start_limit(r: &mut Run, ls: &[u8]) -> i32 {
         }
     }
     let lf = d.join("limit");
-    let old = std::fs::read(&lf).unwrap_or_default();
+    let old = crate::nf::read(&lf).unwrap_or_default();
     let mut o: &[u8] = &old;
     while o.last() == Some(&b'\n') {
         o = &o[..o.len() - 1];
@@ -1874,7 +1874,7 @@ fn start_limit(r: &mut Run, ls: &[u8]) -> i32 {
     if l == o {
         return 0;
     }
-    let _ = std::fs::write(&lf, &l);
+    let _ = crate::nf::write(&lf, &l);
     if r.pd.join("limit").is_file() {
         r.kit_sub(&[b"pending", b"done", b"limit"], &[("QUIET", b"1")], false, true);
     }
@@ -1924,7 +1924,7 @@ fn limit_screen(t: &[u8]) -> Option<B> {
 /// (暫停派工), written only here
 fn limit_cards(r: &mut Run, held: &[(B, Vec<B>)]) {
     let f = r.sh.conf.join("notes/stuck/limit-cards");
-    let old = std::fs::read(&f).unwrap_or_default();
+    let old = crate::nf::read(&f).unwrap_or_default();
     let mut nw = B::new();
     for l in lines(&old) {
         let (t, c) = match l.iter().position(|&c| c == b'\t') { Some(i) => (&l[..i], &l[i + 1..]), None => continue };
@@ -1946,8 +1946,8 @@ fn limit_cards(r: &mut Run, held: &[(B, Vec<B>)]) {
         nw.extend_from_slice(&bb!(t, "\t", r.tn, "\n"));
         r.say(bb!("開了任務 #", r.tn, "：", t, " 限流（", cs, "）"));
     }
-    if nw != old && std::fs::create_dir_all(f.parent().unwrap()).is_ok() {
-        let _ = std::fs::write(&f, &nw);
+    if nw != old && crate::nf::create_dir_all(f.parent().unwrap()).is_ok() {
+        let _ = crate::nf::write(&f, &nw);
     }
 }
 
@@ -2053,7 +2053,7 @@ fn tz_off(z: Option<&[u8]>) -> i64 {
 
 /// the tabs and agents on card ID (take, from; off: no longer)
 fn card_on(r: &Run, id: &[u8]) -> Vec<B> {
-    let d = std::fs::read(r.td.join(format!("{}.tsv", s(id)))).unwrap_or_default();
+    let d = crate::nf::read(r.td.join(format!("{}.tsv", s(id)))).unwrap_or_default();
     let mut on: Vec<B> = Vec::new();
     for l in lines(&d) {
         let f: Vec<&[u8]> = l.split(|&c| c == b'\t').collect();
@@ -2092,7 +2092,7 @@ fn usage(r: &mut Run, ls: &[u8]) -> (Vec<(B, B)>, Vec<B>) {
     let scr = crate::office::hc_reads(r.sh, &rd.iter().map(|x| x.0.clone()).collect::<Vec<_>>());
     let d = r.sh.conf.join("notes/stuck");
     let uf = d.join("usage");
-    let old = std::fs::read(&uf).unwrap_or_default();
+    let old = crate::nf::read(&uf).unwrap_or_default();
     let (mut st, mut lim, mut until, mut acct) = (B::new(), Vec::new(), 0i64, Vec::new());
     for (i, x) in rd.iter().enumerate() {
         if let Some(sc) = scr.get(i).cloned().flatten() {
@@ -2129,21 +2129,21 @@ fn usage(r: &mut Run, ls: &[u8]) -> (Vec<(B, B)>, Vec<B>) {
             lim.push((x.0.clone(), rt));
         }
     }
-    if st != old && (!st.is_empty() || uf.exists()) && std::fs::create_dir_all(&d).is_ok() {
-        let _ = std::fs::write(&uf, &st);
+    if st != old && (!st.is_empty() || uf.exists()) && crate::nf::create_dir_all(&d).is_ok() {
+        let _ = crate::nf::write(&uf, &st);
     }
     // the office: stalled, or back (hc listing no agent: not known, as it was)
     if ags.is_empty() {
         return (lim, acct);
     }
     let (cf, hf) = (r.sh.conf.join("stall.now"), r.sh.conf.join("stall.tsv"));
-    let cur = std::fs::read(&cf).ok();
+    let cur = crate::nf::read(&cf).ok();
     let on = lim.len() * 2 > ags.len();
     let hm = |t: i64| crate::sh::date_at(t, "+%m/%d %H:%M").map(|v| v.into_bytes()).unwrap_or_else(|| n(t));
     let mach = r.sh.this_machine();
     if on && cur.is_none() {
         let cells = lim.iter().map(|x| x.0.clone()).collect::<Vec<_>>().join("、".as_bytes());
-        if std::fs::write(&cf, bb!(n(now), "\t", n(until), "\t", cells, "\n")).is_err() {
+        if crate::nf::write(&cf, bb!(n(now), "\t", n(until), "\t", cells, "\n")).is_err() {
             return (lim, acct);
         }
         let body = bb!(hm(now), " 起 ", n(lim.len()), "/", n(ags.len()), " 格停在 Claude 用量上限，預計 ", hm(until), " 恢復（", mach, " 看到）：", cells);
@@ -2154,16 +2154,16 @@ fn usage(r: &mut Run, ls: &[u8]) -> (Vec<(B, B)>, Vec<B>) {
         let f: Vec<&[u8]> = lines(&c).next().unwrap_or(b"").split(|&c| c == b'\t').collect();
         let from = if digits(fd(&f, 0)) { fd(&f, 0).to_vec() } else { n(now) };
         // once a stall: its stall.tsv line first, then told
-        let hist = std::fs::read(&hf).unwrap_or_default();
+        let hist = crate::nf::read(&hf).unwrap_or_default();
         let told = lines(&hist).any(|l| l.starts_with(&bb!(from, "\t")));
         if !told {
             use std::io::Write as _;
-            let ok = std::fs::OpenOptions::new().append(true).create(true).open(&hf).and_then(|mut h| h.write_all(&bb!(from, "\t", n(now), "\n"))).is_ok();
+            let ok = crate::nf::OpenOptions::new().append(true).create(true).open(&hf).and_then(|mut h| h.write_all(&bb!(from, "\t", n(now), "\n"))).is_ok();
             if !ok {
                 return (lim, acct);
             }
         }
-        let _ = std::fs::remove_file(&cf);
+        let _ = crate::nf::remove_file(&cf);
         if told {
             return (lim, acct);
         }
@@ -2232,10 +2232,10 @@ fn root_down(r: &mut Run) {
         return;
     }
     let d = r.sh.conf.join("notes/stuck");
-    if std::fs::create_dir_all(&d).is_err() {
+    if crate::nf::create_dir_all(&d).is_err() {
         return;
     }
-    let js = std::fs::read(at("KIT_ROOT_STATE", "/run/root-claude/state.json")).unwrap_or_default();
+    let js = crate::nf::read(at("KIT_ROOT_STATE", "/run/root-claude/state.json")).unwrap_or_default();
     let j = |k: &[u8]| {
         let v = crate::hook::json_at(&js, &[k]);
         if v.starts_with(b"\"") { crate::hook::json_unq(&v) } else { v }
@@ -2303,10 +2303,10 @@ fn root_down(r: &mut Run) {
         let id = bb!(pre, k);
         keep.push(id.clone());
         let fp = d.join(s(&id));
-        let raw = std::fs::read(&fp).unwrap_or_default();
+        let raw = crate::nf::read(&fp).unwrap_or_default();
         let seen = raw.split(|&c| c == b'\n').next().filter(|t| digits(t)).map(n10);
         if seen.is_none() {
-            let _ = std::fs::write(&fp, bb!(n(now), "\n"));
+            let _ = crate::nf::write(&fp, bb!(n(now), "\n"));
         }
         let t = if since > 0 { since } else { seen.unwrap_or(now) };
         let min = if step == ask { num_env("KIT_ROOT_BACK_MIN", 20) } else { num_env("KIT_STUCK_MIN", 3) };
@@ -2325,13 +2325,13 @@ fn root_down(r: &mut Run) {
             r.warn(bb!("沒掛成 ", id, " 的題（", a, " 停住了）"));
             continue;
         }
-        let _ = std::fs::write(&fp, bb!(n(t), "\nasked\n"));
+        let _ = crate::nf::write(&fp, bb!(n(t), "\nasked\n"));
     }
-    let names: Vec<B> = std::fs::read_dir(&d).map(|it| it.flatten().map(|e| e.file_name().into_encoded_bytes()).filter(|x| x.starts_with(b"rootcell-")).collect()).unwrap_or_default();
+    let names: Vec<B> = crate::nf::read_dir(&d).map(|it| it.flatten().map(|e| e.file_name().into_encoded_bytes()).filter(|x| x.starts_with(b"rootcell-")).collect()).unwrap_or_default();
     for id in names.into_iter().filter(|x| !keep.iter().any(|k| k == x || k.ends_with(b"-") && x.starts_with(k))) {
         let fp = d.join(s(&id));
-        let was = asked(&std::fs::read(&fp).unwrap_or_default());
-        let _ = std::fs::remove_file(&fp);
+        let was = asked(&crate::nf::read(&fp).unwrap_or_default());
+        let _ = crate::nf::remove_file(&fp);
         if was {
             r.kit_sub(&[b"pending", b"done", &id], &[("QUIET", b"1")], false, true);
         }
@@ -2470,7 +2470,7 @@ fn review_fallback(r: &mut Run) -> i32 {
         return 0;
     }
     let d = r.sh.conf.join("notes/stuck");
-    if std::fs::create_dir_all(&d).is_err() {
+    if crate::nf::create_dir_all(&d).is_err() {
         return 0;
     }
     let (f, m, now) = (d.join("review-stuck"), d.join("review-moved"), r.sh.now());
@@ -2490,13 +2490,13 @@ fn review_fallback(r: &mut Run) -> i32 {
     }
     let env: [(&str, &[u8]); 4] = [("QUIET", b"1"), ("KIT_TAB", b""), ("HC_TERMINAL_ID", b""), ("KIT_TAB_PARENTS", b"0")];
     if st != b"blocked" && crate::office::tab_states(&[&s(&t)]).ends_with(b"\tlive\n") {
-        let _ = std::fs::remove_file(&f);
-        let md = std::fs::read(&m).unwrap_or_default();
+        let _ = crate::nf::remove_file(&f);
+        let md = crate::nf::read(&m).unwrap_or_default();
         if md.is_empty() {
             return 0;
         }
         let rows = moved_rows(&md, &rv, &bk);
-        let _ = std::fs::remove_file(&m);
+        let _ = crate::nf::remove_file(&m);
         let (mut went, mut back, mut left) = (Vec::<B>::new(), Vec::<B>::new(), Vec::<B>::new());
         let mut told: Vec<(B, B)> = Vec::new(); // (backup, what went back from it)
         for (c, k, from, to) in rows {
@@ -2544,17 +2544,17 @@ fn review_fallback(r: &mut Run) -> i32 {
         return 0;
     }
     if !f.is_file() {
-        let _ = std::fs::write(&f, bb!(n(now), "\n"));
+        let _ = crate::nf::write(&f, bb!(n(now), "\n"));
         return 0;
     }
-    let x = std::fs::read(&f).unwrap_or_default();
+    let x = crate::nf::read(&f).unwrap_or_default();
     let x = x.strip_suffix(b"\n").unwrap_or(&x);
     let x = if digits(x) { n10(x) } else { now };
     let rmin = review_min(r.sh);
     if now - x < rmin * 60 {
         return 0;
     }
-    let mut ids: Vec<i64> = std::fs::read_dir(&r.td).map(|it| it.flatten().filter_map(|e| {
+    let mut ids: Vec<i64> = crate::nf::read_dir(&r.td).map(|it| it.flatten().filter_map(|e| {
         let nm = e.file_name().into_encoded_bytes();
         let id = nm.strip_suffix(b".tsv")?.to_vec();
         (digits(&id) && id[0] != b'0').then(|| n10(&id))
@@ -2577,7 +2577,7 @@ fn review_fallback(r: &mut Run) -> i32 {
             {
                 use std::io::Write as _;
                 // whose it was kept, so only what kit moved goes back, and to that very name
-                if let Ok(mut h) = std::fs::OpenOptions::new().append(true).create(true).open(&m) {
+                if let Ok(mut h) = crate::nf::OpenOptions::new().append(true).create(true).open(&m) {
                     let _ = h.write_all(&bb!(nb, "\t", kb, "\t", w, "\t", bk, "\n"));
                 }
             }
@@ -2597,7 +2597,7 @@ fn cell_moved(r: &mut Run, only: &[u8]) -> i32 {
     if !sh.office_get("tasks").is_empty() || !r.hc_here() {
         return 0;
     }
-    let mut ids: Vec<i64> = std::fs::read_dir(&r.td).map(|it| it.flatten().filter_map(|e| {
+    let mut ids: Vec<i64> = crate::nf::read_dir(&r.td).map(|it| it.flatten().filter_map(|e| {
         let nm = e.file_name().into_encoded_bytes();
         let id = nm.strip_suffix(b".tsv")?.to_vec();
         (digits(&id) && id[0] != b'0').then(|| n10(&id))
@@ -2613,7 +2613,7 @@ fn cell_moved(r: &mut Run, only: &[u8]) -> i32 {
     let mut uses: Vec<(B, B, B, Option<B>)> = Vec::new();
     for id in ids {
         let c = n(id);
-        let raw = std::fs::read(r.td.join(format!("{id}.tsv"))).unwrap_or_default();
+        let raw = crate::nf::read(r.td.join(format!("{id}.tsv"))).unwrap_or_default();
         let Some(o) = open_owners(&raw) else { continue };
         for (k, w) in o {
             if let Some(a) = cell(&w) {
@@ -2637,7 +2637,7 @@ fn cell_moved(r: &mut Run, only: &[u8]) -> i32 {
         }
     }
     let cf = sh.conf.join("office.conf");
-    let conf = std::fs::read(&cf).unwrap_or_default();
+    let conf = crate::nf::read(&cf).unwrap_or_default();
     let chan_of = |l: &[u8]| -> Option<(B, Vec<B>)> {
         let l = l.strip_suffix(b"\r").unwrap_or(l);
         let x = l.strip_prefix(b"channel.")?;
@@ -2675,11 +2675,11 @@ fn cell_moved(r: &mut Run, only: &[u8]) -> i32 {
     let sf = sh.conf.join("notes/stuck/cell-moved");
     if gone.is_empty() {
         if only.is_empty() {
-            let _ = std::fs::remove_file(&sf); // (one back: told again if it goes again)
+            let _ = crate::nf::remove_file(&sf); // (one back: told again if it goes again)
         }
         return 0;
     }
-    let seen = std::fs::read(&sf).unwrap_or_default();
+    let seen = crate::nf::read(&sf).unwrap_or_default();
     let by: &str = if only.is_empty() { "巡邏：" } else { "開格時：" };
     let env: [(&str, &[u8]); 4] = [("QUIET", b"1"), ("KIT_TAB", b""), ("HC_TERMINAL_ID", b""), ("KIT_TAB_PARENTS", b"0")];
     let (ob, bok) = sh.boss();
@@ -2730,7 +2730,7 @@ fn cell_moved(r: &mut Run, only: &[u8]) -> i32 {
     // the channels' members: the old cell's place taken by the new one (office.conf read again: what another kit wrote since kept;
     // a link not replaced by a file)
     let link = std::fs::symlink_metadata(&cf).is_ok_and(|m| m.file_type().is_symlink());
-    let conf = if link { B::new() } else { std::fs::read(&cf).unwrap_or_default() };
+    let conf = if link { B::new() } else { crate::nf::read(&cf).unwrap_or_default() };
     let mut o = B::new();
     let mut ch = false;
     for l in lines(&conf) {
@@ -2761,8 +2761,8 @@ fn cell_moved(r: &mut Run, only: &[u8]) -> i32 {
     }
     if ch {
         let tmp = sh.conf.join(format!("office.conf.{}", std::process::id()));
-        if std::fs::write(&tmp, &o).and_then(|_| std::fs::rename(&tmp, &cf)).is_err() {
-            let _ = std::fs::remove_file(&tmp);
+        if crate::nf::write(&tmp, &o).and_then(|_| crate::nf::rename(&tmp, &cf)).is_err() {
+            let _ = crate::nf::remove_file(&tmp);
             r.warn("頻道成員沒改到：寫不進 office.conf".into());
         }
     }
@@ -2770,8 +2770,8 @@ fn cell_moved(r: &mut Run, only: &[u8]) -> i32 {
         // (only some cells looked at: the others the patrol noted kept)
         kept = bb!(seen, lines(&kept).filter(|l| !lines(&seen).any(|x| x == *l)).map(|l| bb!(l, "\n")).collect::<Vec<B>>().concat());
     }
-    if std::fs::create_dir_all(sh.conf.join("notes/stuck")).is_ok() {
-        let _ = std::fs::write(&sf, kept);
+    if crate::nf::create_dir_all(sh.conf.join("notes/stuck")).is_ok() {
+        let _ = crate::nf::write(&sf, kept);
     }
     0
 }
@@ -2795,9 +2795,9 @@ fn assigned(r: &mut Run, as_: &[u8]) -> B {
     }).collect();
     let nl = r.td.join(".notlive");
     if !nl.is_file() {
-        let _ = std::fs::write(&nl, b"");
+        let _ = crate::nf::write(&nl, b"");
     }
-    let old = std::fs::read(&nl).unwrap_or_default();
+    let old = crate::nf::read(&nl).unwrap_or_default();
     let now = r.sh.now();
     let mut ls: Vec<(B, B, B)> = Vec::new();
     let mut seen: Vec<&B> = Vec::new();
@@ -2824,8 +2824,8 @@ fn assigned(r: &mut Run, as_: &[u8]) -> B {
         }
     }
     let tmp = r.td.join(".notlive.tmp");
-    if std::fs::write(&tmp, &body).is_ok() {
-        let _ = std::fs::rename(&tmp, &nl);
+    if crate::nf::write(&tmp, &body).is_ok() {
+        let _ = crate::nf::rename(&tmp, &nl);
     }
     let mut o = B::new();
     for x in &rows {
@@ -2865,7 +2865,7 @@ fn pend_howto(r: &mut Run) -> i32 {
     }
     let d = r.sh.conf.join("notes/stuck");
     let now = r.sh.now();
-    if std::fs::create_dir_all(&d).is_err() {
+    if crate::nf::create_dir_all(&d).is_err() {
         return 0;
     }
     for p in crate::pending::read_all(&r.pd) {
@@ -2877,7 +2877,7 @@ fn pend_howto(r: &mut Run) -> i32 {
             continue;
         }
         let f = d.join(format!("howto-{}", s(&p.id)));
-        let t0 = std::fs::read(&f).unwrap_or_default();
+        let t0 = crate::nf::read(&f).unwrap_or_default();
         let t0 = t0.strip_suffix(b"\n").unwrap_or(&t0);
         let t0 = if digits(t0) { n10(t0) } else { 0 };
         if now - t0 < 86400 {
@@ -2895,15 +2895,15 @@ fn pend_howto(r: &mut Run) -> i32 {
         if !r.sh.tell_tier("digest", &t, &bb!("題目 ", id, "『", w, "』站長不知道怎麼做：補一個按了就打開的連結或步驟（kit pending add --id ", id, " … --step/--open），不用他做了就 kit pending done ", id), Some(&bb!("pend:howto:", id)), Some("86400")) {
             continue;
         }
-        let _ = std::fs::write(&f, bb!(n(now), "\n"));
+        let _ = crate::nf::write(&f, bb!(n(now), "\n"));
         r.say(bb!("題目 ", id, " 沒寫怎麼做：提醒了 ", t));
     }
-    if let Ok(it) = std::fs::read_dir(&d) {
+    if let Ok(it) = crate::nf::read_dir(&d) {
         for e in it.flatten() {
             let nm = e.file_name().into_encoded_bytes();
             if let Some(id) = nm.strip_prefix(b"howto-") {
                 if e.path().is_file() && !r.pd.join(s(id)).is_file() {
-                    let _ = std::fs::remove_file(e.path());
+                    let _ = crate::nf::remove_file(e.path());
                 }
             }
         }
@@ -2992,7 +2992,7 @@ fn rca(r: &mut Run, out: &[u8]) -> i32 {
     let now = r.sh.now();
     let (age, min) = (num_env("KIT_RCA_AGE", 14400), num_env("KIT_RCA_MIN", 3));
     let rf = r.td.join("rca.tsv");
-    let rd0 = std::fs::read(&rf).unwrap_or_default();
+    let rd0 = crate::nf::read(&rf).unwrap_or_default();
     let rcards: Vec<&[u8]> = lines(&rd0).map(|l| l.split(|&c| c == b'\t').nth(1).unwrap_or(b"")).collect();
     let wname = |w: &[u8]| -> B {
         match w {
@@ -3023,7 +3023,7 @@ fn rca(r: &mut Run, out: &[u8]) -> i32 {
         let k = ch_of
             .entry(id.to_vec())
             .or_insert_with(|| {
-                let d = std::fs::read(r.td.join(format!("{}.tsv", s(id)))).unwrap_or_default();
+                let d = crate::nf::read(r.td.join(format!("{}.tsv", s(id)))).unwrap_or_default();
 let c = lines(&d).next().unwrap_or(b"").split(|&c| c == b'\t').nth(5).unwrap_or(b"").to_vec();
                 c
             })
@@ -3063,10 +3063,10 @@ let c = lines(&d).next().unwrap_or(b"").split(|&c| c == b'\t').nth(5).unwrap_or(
     }
     rows.sort_by(|a, b| bb!(a.0, [US], n(a.1), [US], a.2, [US], a.3, [US], a.4).cmp(&bb!(b.0, [US], n(b.1), [US], b.2, [US], b.3, [US], b.4)));
     for (k, cnt, ids, z, old) in rows {
-        let rl = std::fs::read(&rf).unwrap_or_default();
+        let rl = crate::nf::read(&rf).unwrap_or_default();
         let last = lines(&rl).filter(|l| l.split(|&c| c == b'\t').next() == Some(&k[..])).last().map(|l| l.split(|&c| c == b'\t').nth(1).unwrap_or(b"").to_vec());
         if let Some(c) = last.filter(|c| !c.is_empty()) {
-            let d = std::fs::read(r.td.join(format!("{}.tsv", s(&c)))).unwrap_or_default();
+            let d = crate::nf::read(r.td.join(format!("{}.tsv", s(&c)))).unwrap_or_default();
             let mut x = B::new();
             for l in lines(&d) {
                 let f: Vec<&[u8]> = l.split(|&c| c == b'\t').collect();
@@ -3089,7 +3089,7 @@ let c = lines(&d).next().unwrap_or(b"").split(|&c| c == b'\t').nth(5).unwrap_or(
         }
         {
             use std::io::Write as _;
-            if let Ok(mut f) = std::fs::OpenOptions::new().append(true).create(true).open(&rf) {
+            if let Ok(mut f) = crate::nf::OpenOptions::new().append(true).create(true).open(&rf) {
                 let _ = f.write_all(&bb!(k, "\t", r.tn, "\t", n(now), "\n"));
             }
         }
@@ -3137,7 +3137,7 @@ fn held(r: &mut Run, hd: &[u8]) -> i32 {
     let f = r.td.join("held.tsv");
     let rows: Vec<Vec<&[u8]>> = lines(hd).filter(|l| !l.is_empty()).map(|l| l.split(|&c| c == US).collect()).collect();
     if f.exists() {
-        let d = std::fs::read(&f).unwrap_or_default();
+        let d = crate::nf::read(&f).unwrap_or_default();
         let mut o = B::new();
         for l in lines(&d) {
             let k = l.split(|&c| c == b'\t').next().unwrap_or(b"");
@@ -3146,8 +3146,8 @@ fn held(r: &mut Run, hd: &[u8]) -> i32 {
             }
         }
         let tmp = r.td.join("held.tsv.tmp");
-        if std::fs::write(&tmp, &o).is_ok() {
-            let _ = std::fs::rename(&tmp, &f);
+        if crate::nf::write(&tmp, &o).is_ok() {
+            let _ = crate::nf::rename(&tmp, &f);
         }
     }
     let mut ow: Vec<B> = rows.iter().map(|x| fd(x, 3).to_vec()).collect();
@@ -3166,7 +3166,7 @@ fn held(r: &mut Run, hd: &[u8]) -> i32 {
         if now - sm < hold {
             continue;
         }
-        let d = std::fs::read(&f).unwrap_or_default();
+        let d = crate::nf::read(&f).unwrap_or_default();
         let (mut lt, mut c) = (0i64, 0i64);
         for x in lines(&d) {
             let p: Vec<&[u8]> = x.split(|&c| c == b'\t').collect();
@@ -3190,10 +3190,10 @@ fn held(r: &mut Run, hd: &[u8]) -> i32 {
         if cnt > 5 {
             x.extend_from_slice(&bb!("；還有 ", n(cnt - 5), " 項"));
         }
-        let _ = std::fs::create_dir_all(&r.td);
+        let _ = crate::nf::create_dir_all(&r.td);
         {
             use std::io::Write as _;
-            if let Ok(mut h) = std::fs::OpenOptions::new().append(true).create(true).open(&f) {
+            if let Ok(mut h) = crate::nf::OpenOptions::new().append(true).create(true).open(&f) {
                 let _ = h.write_all(&bb!(o, "\t", n(now), "\t", n(c + 1), "\n"));
             }
         }
@@ -3218,7 +3218,7 @@ fn chan_scan(r: &Run, idle: i64) -> B {
     let dc = crate::office::scan("done").unwrap_or_default();
     let dc = dc.strip_suffix(b"\n").unwrap_or(&dc).to_vec();
     let cd = r.sh.conf.join("notes/channels");
-    let mut names: Vec<B> = std::fs::read_dir(&cd)
+    let mut names: Vec<B> = crate::nf::read_dir(&cd)
         .map(|it| it.filter_map(|e| e.ok()).filter_map(|e| e.file_name().into_encoded_bytes().strip_suffix(b".tsv").map(|x| x.to_vec())).collect())
         .unwrap_or_default();
     // shortcut: bash's glob sorts by the locale's collation; bytes here (names are a-z 0-9 -: the same but for - in en_US)
@@ -3231,7 +3231,7 @@ fn chan_scan(r: &Run, idle: i64) -> B {
         if !f.is_file() || !valid_name(&ch) {
             continue;
         }
-        let d = std::fs::read(&f).unwrap_or_default();
+        let d = crate::nf::read(&f).unwrap_or_default();
         let (mut nn, mut nl, mut an): (std::collections::HashMap<String, i64>, std::collections::HashMap<String, f64>, std::collections::HashSet<String>) = Default::default();
         let mut m: Vec<Vec<&[u8]>> = Vec::new();
         for l in lines(&d) {
@@ -3283,7 +3283,7 @@ fn said_on_card(r: &Run, x: &[&[u8]]) -> bool {
     if no == b"-" || fd(x, 3).is_empty() {
         return false;
     }
-    let d = std::fs::read(r.td.join(format!("{}.tsv", s(&no)))).unwrap_or_default();
+    let d = crate::nf::read(r.td.join(format!("{}.tsv", s(&no)))).unwrap_or_default();
     let on = lines(&d).into_iter().any(|l| {
         let y: Vec<&[u8]> = l.split(|&c| c == b'\t').collect();
         let who = match fd(&y, 1) {
@@ -3349,7 +3349,7 @@ fn nudge(r: &mut Run, idle: i64, out: &[u8]) -> i32 {
             last = 0;
             continue;
         }
-        if stop.as_ref().is_some_and(|x| x.holds(r.sh, id, &std::fs::read(r.td.join(format!("{}.tsv", s(id)))).unwrap_or_default(), if my.contains(&b',') || my.contains(&b'|') { b"" } else { my })) {
+        if stop.as_ref().is_some_and(|x| x.holds(r.sh, id, &crate::nf::read(r.td.join(format!("{}.tsv", s(id)))).unwrap_or_default(), if my.contains(&b',') || my.contains(&b'|') { b"" } else { my })) {
             last = 0;
             continue;
         }
@@ -3422,18 +3422,18 @@ mod t {
     #[test]
     fn layout_mods() {
         let d = std::env::temp_dir().join(format!("kit-layout-mods-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = crate::nf::remove_dir_all(&d);
         for m in ["kit", "toast"] {
-            std::fs::create_dir_all(d.join("mods").join(m)).unwrap();
-            std::fs::write(d.join("mods").join(m).join("main.js"), "").unwrap();
+            crate::nf::create_dir_all(d.join("mods").join(m)).unwrap();
+            crate::nf::write(d.join("mods").join(m).join("main.js"), "").unwrap();
         }
-        std::fs::create_dir_all(d.join("mods/trend/.view")).unwrap(); // a folder left without its main.js still counts as gone
-        std::fs::create_dir_all(d.join("layouts")).unwrap();
-        std::fs::write(d.join("layouts/a.json"), r#"{"id":"root","children":[{"id":"k","content":{"mod":"kit"}},{"id":"t","content":{"mod":"trend","props":{"role":"toggle"}}},{"id":"p","children":[{"id":"t2","content":{"mod":"trend"}}]},{"content":{"mod":"toast{\"title\":\"x\"}"}}]}"#).unwrap();
-        std::fs::write(d.join("layouts/b.json"), r#"{"id":"root","content":{"mod":"kit"}}"#).unwrap();
-        std::fs::write(d.join("layouts/c.json.bak"), r#"{"content":{"mod":"gone"}}"#).unwrap();
+        crate::nf::create_dir_all(d.join("mods/trend/.view")).unwrap(); // a folder left without its main.js still counts as gone
+        crate::nf::create_dir_all(d.join("layouts")).unwrap();
+        crate::nf::write(d.join("layouts/a.json"), r#"{"id":"root","children":[{"id":"k","content":{"mod":"kit"}},{"id":"t","content":{"mod":"trend","props":{"role":"toggle"}}},{"id":"p","children":[{"id":"t2","content":{"mod":"trend"}}]},{"content":{"mod":"toast{\"title\":\"x\"}"}}]}"#).unwrap();
+        crate::nf::write(d.join("layouts/b.json"), r#"{"id":"root","content":{"mod":"kit"}}"#).unwrap();
+        crate::nf::write(d.join("layouts/c.json.bak"), r#"{"content":{"mod":"gone"}}"#).unwrap();
         assert_eq!(super::layout_mods_missing(&d), vec![(b"a.json".to_vec(), b"trend".to_vec())]);
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = crate::nf::remove_dir_all(&d);
     }
 
     #[test]
@@ -3463,14 +3463,14 @@ mod t {
         assert_eq!(super::df_parse(o), Some((1048576, 482797652)));
         assert_eq!(super::df_parse(b"Filesystem 1024-blocks\n"), None);
         let d = std::env::temp_dir().join(format!("kit-disk-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = crate::nf::remove_dir_all(&d);
         let tag = b"Signature: 8a477f597d28d172789f06886806bc55\n# This file is a cache directory tag created by cargo.\n";
         for t in ["a/target", "b-wt/x/target", ".ci/c/target", "e/target"] {
-            std::fs::create_dir_all(d.join(t).join("debug/deps")).unwrap();
-            std::fs::write(d.join(t).join("CACHEDIR.TAG"), tag).unwrap();
+            crate::nf::create_dir_all(d.join(t).join("debug/deps")).unwrap();
+            crate::nf::write(d.join(t).join("CACHEDIR.TAG"), tag).unwrap();
         }
-        std::fs::create_dir_all(d.join("f/target/debug")).unwrap();
-        std::fs::write(d.join("f/target/CACHEDIR.TAG"), b"Signature: 8a477f597d28d172789f06886806bc55\n").unwrap();
+        crate::nf::create_dir_all(d.join("f/target/debug")).unwrap();
+        crate::nf::write(d.join("f/target/CACHEDIR.TAG"), b"Signature: 8a477f597d28d172789f06886806bc55\n").unwrap();
         let later = std::time::SystemTime::now() + std::time::Duration::from_secs(60);
         let mut v = Vec::new();
         super::stale_targets(&d, 3, later, &mut v);
@@ -3479,7 +3479,7 @@ mod t {
         let mut v = Vec::new();
         super::stale_targets(&d, 3, std::time::SystemTime::now() - std::time::Duration::from_secs(3600), &mut v);
         assert!(v.is_empty());
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = crate::nf::remove_dir_all(&d);
     }
 
     #[test]
@@ -3506,34 +3506,34 @@ mod t {
     #[test]
     fn a_running_cells_deleted_folder_is_made_again() {
         let d = std::env::temp_dir().join(format!("kit-gone-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = crate::nf::remove_dir_all(&d);
         for (t, pid) in [("t1", "11"), ("t2", "22")] {
-            std::fs::create_dir_all(d.join("tabs").join(t)).unwrap();
-            std::fs::write(d.join("tabs").join(t).join("tab.tsv"), format!("agent\treviewer\ndir\t{}\npid\t{pid}\n", d.join(format!("w{t}")).display())).unwrap();
+            crate::nf::create_dir_all(d.join("tabs").join(t)).unwrap();
+            crate::nf::write(d.join("tabs").join(t).join("tab.tsv"), format!("agent\treviewer\ndir\t{}\npid\t{pid}\n", d.join(format!("w{t}")).display())).unwrap();
         }
         let got = dir_gone(&d.join("tabs"), |t| t.ends_with(b"pid\t11\n"));
         assert_eq!(got.len(), 1);
         assert_eq!(got[0].0, b"t1".to_vec());
         assert!(d.join("wt1").is_dir() && !d.join("wt2").exists());
         assert!(dir_gone(&d.join("tabs"), |_| true).iter().all(|x| x.0 == b"t2".to_vec()));
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = crate::nf::remove_dir_all(&d);
     }
     #[test]
     fn an_old_question_just_taken_is_not_put_back() {
         // (t10v on 76653122) asked 20 minutes ago, taken now: a patrol running then leaves it to the one answering;
         // one left half answered 20 minutes ago goes back
         let d = std::env::temp_dir().join(format!("kit-take-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d);
-        std::fs::create_dir_all(&d).unwrap();
+        let _ = crate::nf::remove_dir_all(&d);
+        crate::nf::create_dir_all(&d).unwrap();
         let ago = std::time::SystemTime::now() - std::time::Duration::from_secs(1200);
         for q in ["q1", ".taking-q2"] {
-            std::fs::write(d.join(q), "x\n").unwrap();
-            std::fs::File::options().write(true).open(d.join(q)).unwrap().set_modified(ago).unwrap();
+            crate::nf::write(d.join(q), "x\n").unwrap();
+            crate::nf::File::options().write(true).open(d.join(q)).unwrap().set_modified(ago).unwrap();
         }
         assert!(crate::pend_ans::take(&d, b"q1").is_some());
         assert_eq!(put_back(&d), vec![b"q2".to_vec()]);
         assert!(d.join(".taking-q1").exists() && !d.join("q1").exists() && d.join("q2").exists());
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = crate::nf::remove_dir_all(&d);
     }
     #[test]
     fn review_moved() {
@@ -3600,16 +3600,16 @@ mod t {
         // three cards of one channel, long ago, each only waiting on jay or held: no root-cause card, nothing kept
         let d = crate::os::mktemp_d("kit-rca-test").unwrap();
         let td = d.join("notes/tasks");
-        std::fs::create_dir_all(&td).unwrap();
+        crate::nf::create_dir_all(&td).unwrap();
         for n in 1..=3 {
-            std::fs::write(td.join(format!("{n}.tsv")), format!("1\tnew\t\t\t卡 {n}\tqt-app\n1\ttake\tdev\tt7\t\t\n")).unwrap();
+            crate::nf::write(td.join(format!("{n}.tsv")), format!("1\tnew\t\t\t卡 {n}\tqt-app\n1\ttake\tdev\tt7\t\t\n")).unwrap();
         }
         let sh = Sh::new(d.clone());
         let mut r = Run::new(&sh, true, true);
         let out = "1\x1fjaywait\x1f1\x1f要你決定\n2\x1fheld\x1f1\x1f停著\n3\x1fjaywait\x1f1\x1f要你按\n";
         assert_eq!(rca(&mut r, out.as_bytes()), 0);
         assert!(!td.join("rca.tsv").exists() && !td.join("4.tsv").exists());
-        std::fs::remove_dir_all(&d).unwrap();
+        crate::nf::remove_dir_all(&d).unwrap();
     }
 }
 

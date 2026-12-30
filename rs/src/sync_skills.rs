@@ -41,9 +41,9 @@ pub(crate) fn writable(d: &[u8]) -> bool {
 #[cfg(not(unix))]
 pub(crate) fn writable(d: &[u8]) -> bool {
     let f = bp(d).join(format!(".kit-w{}-{}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |t| t.subsec_nanos())));
-    let ok = std::fs::OpenOptions::new().write(true).create_new(true).open(&f).is_ok();
+    let ok = crate::nf::OpenOptions::new().write(true).create_new(true).open(&f).is_ok();
     if ok {
-        let _ = std::fs::remove_file(&f);
+        let _ = crate::nf::remove_file(&f);
     }
     ok
 }
@@ -55,7 +55,7 @@ pub fn dir_hash(d: &Path) -> B {
         return ps_dir_hash(d).unwrap_or_else(|| crate::sha::hash16(b"").into_bytes());
     }
     fn walk(d: &Path, rel: &[u8], out: &mut Vec<B>) {
-        let Ok(rd) = std::fs::read_dir(d) else { return };
+        let Ok(rd) = crate::nf::read_dir(d) else { return };
         for e in rd.flatten() {
             let Ok(t) = e.file_type() else { continue };
             let name = e.file_name().into_encoded_bytes();
@@ -79,7 +79,7 @@ pub fn dir_hash(d: &Path) -> B {
     let mut all = B::new();
     for f in fs {
         let p = d.join(bp(&f[2..]));
-        let data = std::fs::read(&p).unwrap_or_default();
+        let data = crate::nf::read(&p).unwrap_or_default();
         let (c, n) = crate::list::cksum(&data);
         all.extend_from_slice(&cat(&[&f, b" ", c.to_string().as_bytes(), b" ", n.to_string().as_bytes(), b"\n"]));
     }
@@ -93,7 +93,7 @@ pub fn ps_dir_hash(d: &Path) -> Option<B> {
     let mut lines: Vec<String> = Vec::new();
     let mut stack = vec![d.to_path_buf()];
     while let Some(x) = stack.pop() {
-        for e in std::fs::read_dir(&x).ok()?.flatten() {
+        for e in crate::nf::read_dir(&x).ok()?.flatten() {
             let m = std::fs::symlink_metadata(e.path()).ok()?;
             let n = e.file_name().to_string_lossy().into_owned();
             if m.file_type().is_symlink() || reparse(&m) || crate::os::is_cache(n.as_bytes()) {
@@ -109,7 +109,7 @@ pub fn ps_dir_hash(d: &Path) -> Option<B> {
                 continue;
             }
             let rel = e.path().strip_prefix(d).ok()?.to_string_lossy().replace('\\', "/");
-            lines.push(format!("{rel} {}", dashed(&sha256(&std::fs::read(e.path()).ok()?))));
+            lines.push(format!("{rel} {}", dashed(&sha256(&crate::nf::read(e.path()).ok()?))));
         }
     }
     lines.sort();
@@ -200,18 +200,18 @@ fn backup(conf: &Path, dst: &Path, n: &[u8]) -> Option<PathBuf> {
     for x in ["node_modules", ".venv"] {
         let l = dst.join(x);
         if std::fs::symlink_metadata(&l).is_ok_and(|m| m.file_type().is_symlink()) {
-            let _ = std::fs::remove_file(&l);
+            let _ = crate::nf::remove_file(&l);
         }
     }
-    (std::fs::create_dir_all(&d).is_ok() && crate::os::mv(dst, &b)).then_some(b)
+    (crate::nf::create_dir_all(&d).is_ok() && crate::os::mv(dst, &b)).then_some(b)
 }
 /// link_deps NAME DST : the packages kit installed for the skill, linked into its copy
 pub(crate) fn link_deps(conf: &Path, n: &[u8], dst: &Path) {
-    let same = |a: &Path, b: &Path| matches!((std::fs::read(a), std::fs::read(b)), (Ok(x), Ok(y)) if x == y);
+    let same = |a: &Path, b: &Path| matches!((crate::nf::read(a), crate::nf::read(b)), (Ok(x), Ok(y)) if x == y);
     let free = |l: &Path| !(l.exists() && !std::fs::symlink_metadata(l).is_ok_and(|m| m.file_type().is_symlink()));
     let link = |to: &Path, l: &Path| {
         if std::fs::symlink_metadata(l).is_ok_and(|m| m.file_type().is_symlink()) {
-            let _ = std::fs::remove_file(l);
+            let _ = crate::nf::remove_file(l);
         }
         let _ = crate::os::symlink(to, l);
     };
@@ -246,7 +246,7 @@ fn copy_deps(l: &Path, target: &Path) {
             if !m.is_file() {
                 return; // the skill brings its own
             }
-            if std::fs::read(&m).is_ok_and(|x| norm(&String::from_utf8_lossy(&x)) == norm(&want)) {
+            if crate::nf::read(&m).is_ok_and(|x| norm(&String::from_utf8_lossy(&x)) == norm(&want)) {
                 return;
             }
             rm_rf(l);
@@ -258,7 +258,7 @@ fn copy_deps(l: &Path, target: &Path) {
     t.push(".kit-tmp");
     let t = PathBuf::from(t);
     rm_rf(&t);
-    if !(crate::os::cp_r(target, &t) && std::fs::write(t.join(".kit-copy"), &want).is_ok() && std::fs::rename(&t, l).is_ok()) {
+    if !(crate::os::cp_r(target, &t) && crate::nf::write(t.join(".kit-copy"), &want).is_ok() && crate::nf::rename(&t, l).is_ok()) {
         rm_rf(&t);
         use std::io::Write;
         let _ = std::io::stderr().lock().write_all(format!("kit: 沒辦法複製套件到 {}\n", l.to_string_lossy()).as_bytes());
@@ -294,7 +294,7 @@ pub(crate) fn sync(dir: &[u8], kind: &[u8], mut si: B) -> R<()> {
     let lines: Vec<B> = si.split(|&c| c == b'\n').map(|x| x.to_vec()).collect();
     let names = crate::check::bash_words(&si);
     let rows = plan(&mut ck, &st, dir, kind, &names, &lines)?;
-    if !si.is_empty() && std::fs::create_dir_all(bp(dir)).is_err() {
+    if !si.is_empty() && crate::nf::create_dir_all(bp(dir)).is_err() {
         crate::os::mkdir_p(&bp(dir)); // (its own words, as bash's)
     }
     // a folder kit cannot write in: cp straight to the skill's folder, as bash (its words name that folder)
@@ -377,7 +377,7 @@ pub(crate) fn sync(dir: &[u8], kind: &[u8], mut si: B) -> R<()> {
                     let copied = crate::os::cp_r(&bp(&p), &tmp) && {
                         drop_caches(&tmp);
                         rm_rf(&dst);
-                        std::fs::rename(&tmp, &dst).is_ok()
+                        crate::nf::rename(&tmp, &dst).is_ok()
                     };
                     if !copied {
                         warn(&cat(&["沒辦法複製 skill ".as_bytes(), &n, " 到 ".as_bytes(), d]));

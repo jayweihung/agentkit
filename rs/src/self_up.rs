@@ -29,7 +29,7 @@ fn chomp(mut v: B) -> B {
 }
 /// $(cat FILE 2>/dev/null): None when cat fails
 fn read(p: &[u8]) -> Option<B> {
-    std::fs::read(bp(p)).ok().map(chomp)
+    crate::nf::read(bp(p)).ok().map(chomp)
 }
 /// ${V:0:12}: characters in a UTF-8 locale (bash's), else bytes
 fn cut12(v: &[u8]) -> &[u8] {
@@ -138,8 +138,8 @@ fn result(kind: &str, why: &[u8]) {
     ]);
     let d = conf.join("state");
     let (f, t) = (d.join("self-update.json"), d.join(format!("self-update.json.{}", std::process::id())));
-    if std::fs::create_dir_all(&d).is_ok() && std::fs::write(&t, &o).is_ok() && std::fs::rename(&t, &f).is_err() {
-        let _ = std::fs::remove_file(&t);
+    if crate::nf::create_dir_all(&d).is_ok() && crate::nf::write(&t, &o).is_ok() && crate::nf::rename(&t, &f).is_err() {
+        let _ = crate::nf::remove_file(&t);
     }
 }
 
@@ -152,11 +152,11 @@ fn prev_rs(lib: &[u8]) -> PathBuf {
 }
 /// (Windows) the kit-rs.exe that self-updates moved aside, kit-rs.old*.exe: those nothing runs now removed (a running one stays)
 fn clear_old(lib: &[u8]) {
-    let Ok(rd) = std::fs::read_dir(bp(lib)) else { return };
+    let Ok(rd) = crate::nf::read_dir(bp(lib)) else { return };
     for e in rd.flatten() {
         let n = e.file_name().into_encoded_bytes();
         if n.starts_with(b"kit-rs.old") && n.ends_with(b".exe") {
-            let _ = std::fs::remove_file(e.path());
+            let _ = crate::nf::remove_file(e.path());
         }
     }
 }
@@ -166,26 +166,26 @@ fn ours(n: &[u8]) -> bool {
 }
 fn cp_r(from: &std::path::Path, to: &std::path::Path) -> std::io::Result<()> {
     if from.is_dir() {
-        std::fs::create_dir_all(to)?;
-        for e in std::fs::read_dir(from)? {
+        crate::nf::create_dir_all(to)?;
+        for e in crate::nf::read_dir(from)? {
             let e = e?;
             cp_r(&e.path(), &to.join(e.file_name()))?;
         }
         Ok(())
     } else {
-        std::fs::copy(from, to).map(|_| ())
+        crate::nf::copy(from, to).map(|_| ())
     }
 }
 fn rm(p: &std::path::Path) {
-    let _ = if std::fs::symlink_metadata(p).is_ok_and(|m| m.is_dir()) { std::fs::remove_dir_all(p) } else { std::fs::remove_file(p) };
+    let _ = if std::fs::symlink_metadata(p).is_ok_and(|m| m.is_dir()) { crate::nf::remove_dir_all(p) } else { crate::nf::remove_file(p) };
 }
 /// kit's folder as it is now kept (<lib>/.prev, kit-rs.prev); Err: not kept (then nothing is changed)
 fn keep_prev(lib: &[u8]) -> std::io::Result<()> {
     let l = bp(lib);
     let tmp = l.join(".prev.tmp");
     rm(&tmp);
-    std::fs::create_dir_all(&tmp)?;
-    for e in std::fs::read_dir(&l)? {
+    crate::nf::create_dir_all(&tmp)?;
+    for e in crate::nf::read_dir(&l)? {
         let e = e?;
         let n = e.file_name();
         if ours(n.as_encoded_bytes()) {
@@ -196,19 +196,19 @@ fn keep_prev(lib: &[u8]) -> std::io::Result<()> {
     if kr.is_file() {
         // (a copy: the one running is read, never moved; Windows lets a running .exe be read)
         let t = l.join(if cfg!(windows) { "kit-rs.prev.tmp.exe" } else { "kit-rs.prev.tmp" });
-        std::fs::copy(&kr, &t)?;
-        std::fs::rename(&t, &pr)?;
+        crate::nf::copy(&kr, &t)?;
+        crate::nf::rename(&t, &pr)?;
     } else {
         rm(&pr);
     }
     rm(&l.join(".prev"));
-    std::fs::rename(&tmp, l.join(".prev"))
+    crate::nf::rename(&tmp, l.join(".prev"))
 }
 /// kit's folder's own files put back as .prev has them (those the new version added: gone); .rev last
 fn back_lib(lib: &[u8]) -> bool {
     let (l, p) = (bp(lib), bp(lib).join(".prev"));
-    let Ok(kept) = std::fs::read_dir(&p).map(|r| r.flatten().map(|e| e.file_name()).collect::<Vec<_>>()) else { return false };
-    for e in std::fs::read_dir(&l).into_iter().flatten().flatten() {
+    let Ok(kept) = crate::nf::read_dir(&p).map(|r| r.flatten().map(|e| e.file_name()).collect::<Vec<_>>()) else { return false };
+    for e in crate::nf::read_dir(&l).into_iter().flatten().flatten() {
         let n = e.file_name();
         if ours(n.as_encoded_bytes()) && !kept.contains(&n) {
             rm(&e.path());
@@ -230,23 +230,23 @@ fn back_rs(lib: &[u8]) -> bool {
         return false;
     }
     let t = bp(&crate::sh::join(lib, &if cfg!(windows) { format!("kit-rs.back.{}.exe", std::process::id()).into_bytes() } else { b"kit-rs.back".to_vec() }));
-    if std::fs::copy(&pr, &t).is_err() {
-        let _ = std::fs::remove_file(&t);
+    if crate::nf::copy(&pr, &t).is_err() {
+        let _ = crate::nf::remove_file(&t);
         return false;
     }
     // (Windows: the new one is not running (it was only asked), but a virus scan may hold it a moment: tried 5 times)
     for i in 0..5 {
         if cfg!(windows) {
-            let _ = std::fs::remove_file(&kr);
+            let _ = crate::nf::remove_file(&kr);
         }
-        if std::fs::rename(&t, &kr).is_ok() {
+        if crate::nf::rename(&t, &kr).is_ok() {
             return true;
         }
         if i < 4 {
             std::thread::sleep(std::time::Duration::from_secs(1));
         }
     }
-    let _ = std::fs::remove_file(&t);
+    let _ = crate::nf::remove_file(&t);
     false
 }
 /// kit's files put back from .prev (back_lib), then die: WHY, and the version kit is now
@@ -366,8 +366,8 @@ impl Up {
         };
         let base = bp(&j(&cache, b"agentkit/kit-rs-build"));
         let (src, tgt) = (base.join("src"), base.join("target"));
-        let _ = std::fs::remove_dir_all(&src);
-        if let Err(e) = std::fs::create_dir_all(&src) {
+        let _ = crate::nf::remove_dir_all(&src);
+        if let Err(e) = crate::nf::create_dir_all(&src) {
             return Err(cat(&["建不了 ".as_bytes(), src.as_os_str().as_encoded_bytes(), "（".as_bytes(), e.to_string().as_bytes(), "）".as_bytes()]));
         }
         say(&cat(&["kit：這台自己編 kit-rs（".as_bytes(), cut12(c1), "；第一次要幾分鐘）".as_bytes()]));
@@ -388,8 +388,8 @@ impl Up {
             Ok(s) if !s.success() => return Err(format!("cargo build 沒成功（結束碼 {}，上面是它說的）", s.code().map_or("?".into(), |c| c.to_string())).into_bytes()),
             Ok(_) => {}
         }
-        let _ = std::fs::remove_dir_all(&src);
-        if let Err(e) = std::fs::copy(tgt.join("release").join(if cfg!(windows) { "kit-rs.exe" } else { "kit-rs" }), bp(t)) {
+        let _ = crate::nf::remove_dir_all(&src);
+        if let Err(e) = crate::nf::copy(tgt.join("release").join(if cfg!(windows) { "kit-rs.exe" } else { "kit-rs" }), bp(t)) {
             return Err(cat(&["編好的 kit-rs 拿不到（".as_bytes(), e.to_string().as_bytes(), "）".as_bytes()]));
         }
         crate::os::chmod(&bp(t), 0o755);
@@ -476,7 +476,7 @@ impl Up {
         }
         if why.is_empty() {
             // git cat-file blob kit-rs:F > T (T made even when git fails, as the shell's > does; closed before it runs)
-            let ok = std::fs::File::create(bp(&t)).is_ok_and(|o| {
+            let ok = crate::nf::File::create(bp(&t)).is_ok_and(|o| {
                 let mut cmd = Command::new("git");
                 cmd.arg(bp(&gd)).args(["cat-file", "blob"]).arg(bp(&cat(&[b"kit-rs:", &f]))).stdin(Stdio::inherit()).stdout(o).stderr(Stdio::null());
                 cmd.status().is_ok_and(|s| s.success())
@@ -492,7 +492,7 @@ impl Up {
                 if i > 0 {
                     std::thread::sleep(std::time::Duration::from_secs(1));
                 }
-                let Ok(d) = std::fs::read(bp(&t)) else {
+                let Ok(d) = crate::nf::read(bp(&t)) else {
                     last = cat(&["讀不了 ".as_bytes(), &t]);
                     continue;
                 };
@@ -546,7 +546,7 @@ impl Up {
     fn put(&self, c1: &[u8], check: bool, t: &[u8], kr: &[u8], mut why: B, done: B) -> Result<(), B> {
         let j = crate::sh::join;
         if check {
-            let _ = std::fs::remove_file(bp(&t));
+            let _ = crate::nf::remove_file(bp(&t));
             return if why.is_empty() { Ok(()) } else { Err(why) };
         }
         let st = crate::items::State::from_conf(&crate::Kit::from_env().conf);
@@ -558,13 +558,13 @@ impl Up {
             let old = bp(&j(&self.lib, format!("kit-rs.old.{}.{}.exe", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs())).as_bytes()));
             why = "kit-rs.exe 正在用，換不掉（下次 kit self-update 再放）".as_bytes().to_vec();
             for i in 0..5 {
-                let aside = !bp(&kr).exists() || std::fs::rename(bp(&kr), &old).is_ok();
-                if aside && std::fs::rename(bp(&t), bp(&kr)).is_ok() {
+                let aside = !bp(&kr).exists() || crate::nf::rename(bp(&kr), &old).is_ok();
+                if aside && crate::nf::rename(bp(&t), bp(&kr)).is_ok() {
                     why.clear();
                     break;
                 }
                 if aside && old.exists() && !bp(&kr).exists() {
-                    let _ = std::fs::rename(&old, bp(&kr));
+                    let _ = crate::nf::rename(&old, bp(&kr));
                 }
                 if i < 4 {
                     std::thread::sleep(std::time::Duration::from_secs(1));
@@ -573,13 +573,13 @@ impl Up {
         }
         if why.is_empty() {
             if !cfg!(windows) {
-                let _ = std::fs::rename(bp(&t), bp(&kr));
+                let _ = crate::nf::rename(bp(&t), bp(&kr));
             }
             st.set(b"rs", b"why", None);
             say(&done);
             Ok(())
         } else {
-            let _ = std::fs::remove_file(bp(&t)); // (the kit-rs there kept: an older kit-rs still runs, none does not)
+            let _ = crate::nf::remove_file(bp(&t)); // (the kit-rs there kept: an older kit-rs still runs, none does not)
             // (Windows: this version's own lib\install.ps1 with the clone and the commit: the clone's may be older, self-update never moves it)
             let repo = read(&cat(&[&self.lib, b"/.repo"])).map(|v| v.trim_ascii().to_vec()).unwrap_or_default();
             let win_fix = cat(&["）：kit 沒有它不能用，跑  powershell -NoProfile -ExecutionPolicy Bypass -File \"".as_bytes(), &crate::sh::join(&self.lib, b"install.ps1"), b"\" -Repo \"", &repo, b"\" -Rev ", c1, "  裝回來".as_bytes()]);
@@ -615,14 +615,14 @@ fn is_exec(p: &[u8]) -> bool {
 
 /// file_hash PATH 64 (sha256sum, else shasum -a 256; one it cannot read: die_c not_found)
 fn file_hash(p: &[u8]) -> B {
-    let f = match std::fs::File::open(bp(p)) {
+    let f = match crate::nf::File::open(bp(p)) {
         Ok(f) if bp(p).is_file() => f,
         _ => die(&cat(&["沒有這個檔（或讀不了）：".as_bytes(), p])),
     };
     if cfg!(windows) {
         // (no sha256sum there: kit.ps1's SHA256, lower case)
         drop(f);
-        let d = std::fs::read(bp(p)).unwrap_or_else(|_| die(&cat(&["沒有這個檔（或讀不了）：".as_bytes(), p])));
+        let d = crate::nf::read(bp(p)).unwrap_or_else(|_| die(&cat(&["沒有這個檔（或讀不了）：".as_bytes(), p])));
         return crate::sha::sha256(&d).iter().map(|b| format!("{b:02x}")).collect::<String>().into_bytes();
     }
     let (c, a): (&str, &[&str]) = if crate::sh::in_path("sha256sum").is_some() { ("sha256sum", &[]) } else { ("shasum", &["-a", "256"]) };
@@ -675,8 +675,8 @@ pub fn main() -> i32 {
     if !appr.is_empty() && (!old.iter().all(u8::is_ascii_digit) || old.len() > 18) {
         return odd();
     }
-    let rev_file = std::fs::read(bp(&cat(&[&lib, b"/.rev"]))).ok();
-    let repo_file = std::fs::read(bp(&cat(&[&lib, b"/.repo"]))).ok();
+    let rev_file = crate::nf::read(bp(&cat(&[&lib, b"/.rev"]))).ok();
+    let repo_file = crate::nf::read(bp(&cat(&[&lib, b"/.repo"]))).ok();
     if [&rev_file, &repo_file].iter().any(|x| x.as_ref().is_some_and(|d| d.contains(&0))) || rev_file.as_ref().is_some_and(|d| !d.is_ascii()) {
         return odd();
     }
@@ -812,7 +812,7 @@ pub fn main() -> i32 {
     if !rev.is_empty() {
         let s = run(b"git", &[b"-C", &repo, b"show", &cat(&[&rev, b":", inst.replace('\\', "/").as_bytes()])], false).1;
         let knows = crate::sh::index_of(&s, if cfg!(windows) { b"[string]$Repo" } else { b"--repo)" }).is_some();
-        if knows && std::fs::write(bp(&own), cat(&[&s, b"\n"])).is_ok() {
+        if knows && crate::nf::write(bp(&own), cat(&[&s, b"\n"])).is_ok() {
             ins = own.clone();
         }
     }
@@ -824,11 +824,11 @@ pub fn main() -> i32 {
         a.extend_from_slice(&[if cfg!(windows) { &b"-Repo"[..] } else { b"--repo" }, &repo]);
     }
     let ok = Command::new(if cfg!(windows) { "powershell" } else { "sh" }).args(a.iter().map(|x| bp(x))).status().is_ok_and(|s| s.success());
-    let _ = std::fs::remove_file(bp(&own));
+    let _ = crate::nf::remove_file(bp(&own));
     if !ok {
         back(&lib, whole, "重新安裝失敗".as_bytes());
     }
-    let now = std::fs::read(bp(&cat(&[&lib, b"/.rev"]))).ok().map(|x| if cfg!(windows) { x.trim_ascii().to_vec() } else { chomp(x) }).unwrap_or_default();
+    let now = crate::nf::read(bp(&cat(&[&lib, b"/.rev"]))).ok().map(|x| if cfg!(windows) { x.trim_ascii().to_vec() } else { chomp(x) }).unwrap_or_default();
     if !rev.is_empty() && now != rev {
         let r = if cfg!(windows) { "-Rev" } else { "--rev" };
         back(&lib, whole, &cat(&[&repo, format!(" 的 {inst} 太舊，不認得 {r}（裝的不是 ").as_bytes(), &up, format!("）；請到 clone 裡 git pull 後重跑 {inst}").as_bytes()]));

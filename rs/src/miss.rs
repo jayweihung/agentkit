@@ -90,16 +90,16 @@ pub(crate) fn not_listed(t: &[u8]) {
 /// one line of source-miss.tsv: TIME TAB AGENT WHAT WHY, TIME "" now WHAT WHY as it is told on, then TIME "" "" WHAT WHY, or
 /// TIME "" failed WHAT WHY where it could not be
 fn rows(sh: &Sh) -> Vec<Vec<B>> {
-    let d = std::fs::read(sh.conf.join("source-miss.tsv")).unwrap_or_default();
+    let d = crate::nf::read(sh.conf.join("source-miss.tsv")).unwrap_or_default();
     d.split(|&c| c == b'\n').map(|l| l.split(|&c| c == b'\t').map(<[u8]>::to_vec).collect::<Vec<B>>()).filter(|f| f.len() == 5).collect()
 }
 fn add(sh: &Sh, f: [&[u8]; 4]) {
     let p = sh.conf.join("source-miss.tsv");
     if std::fs::metadata(&p).is_ok_and(|m| m.len() > 200_000) {
-        let _ = std::fs::rename(&p, sh.conf.join("source-miss.old.tsv"));
+        let _ = crate::nf::rename(&p, sh.conf.join("source-miss.old.tsv"));
     }
     let l = cat(&[sh.now().to_string().as_bytes(), b"\t", &f.map(line).join(&b'\t'), b"\n"]);
-    if let Ok(mut o) = std::fs::OpenOptions::new().create(true).append(true).open(p) {
+    if let Ok(mut o) = crate::nf::OpenOptions::new().create(true).append(true).open(p) {
         let _ = o.write_all(&l);
     }
 }

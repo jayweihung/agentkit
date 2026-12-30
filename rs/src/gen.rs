@@ -60,7 +60,7 @@ const DESC_ZH: &[u8] = b"descriptions-zh.txt";
 
 /// item_desc KIND FILE : the description (as $(item_desc …) has it); None: a file it cannot read
 pub(crate) fn item_desc(k: &[u8], f: &[u8]) -> Option<B> {
-    let d = std::fs::read(bp(f)).unwrap_or_default();
+    let d = crate::nf::read(bp(f)).unwrap_or_default();
     match k {
         b"rule" => {
             // grep -m 1 '^# ' | sed 's/^# *//' | tr -d '\r'
@@ -145,7 +145,7 @@ fn desc_zh(d: &[u8], i: &[u8], t: &[u8]) -> B {
     if t.is_empty() {
         return B::new();
     }
-    let Ok(data) = std::fs::read(bp(&cat(&[d, b"/", DESC_ZH]))) else { return B::new() };
+    let Ok(data) = crate::nf::read(bp(&cat(&[d, b"/", DESC_ZH]))) else { return B::new() };
     let key = cat(&[i, b"\t"]);
     let data: B = data.into_iter().filter(|&c| c != b'\r').collect();
     let Some(r) = data.split(|&c| c == b'\n').find_map(|l| l.strip_prefix(&key[..])) else { return B::new() };
@@ -214,7 +214,7 @@ pub fn describe_main(a: &[B]) -> i32 {
     let mut ls: Vec<B> = Vec::new();
     match std::fs::symlink_metadata(bp(&f)).and_then(|_| std::fs::metadata(bp(&f))) {
         Ok(m) if m.is_file() => {
-            let Ok(old) = std::fs::read(bp(&f)) else { return die(&cat(&["讀不到 ".as_bytes(), &f])) };
+            let Ok(old) = crate::nf::read(bp(&f)) else { return die(&cat(&["讀不到 ".as_bytes(), &f])) };
             let key = cat(&[k, b":", n]);
             for l in sh::lines(&old) {
                 if l.split(|&c| c == b'\t').next().unwrap_or(b"") != &key[..] {
@@ -233,12 +233,12 @@ pub fn describe_main(a: &[B]) -> i32 {
         o.push(b'\n');
     }
     let unwritten = || die(&cat(&["寫不進 ".as_bytes(), &f]));
-    if std::fs::write(bp(&tmp), &o).is_err() {
-        let _ = std::fs::remove_file(bp(&tmp));
+    if crate::nf::write(bp(&tmp), &o).is_err() {
+        let _ = crate::nf::remove_file(bp(&tmp));
         return unwritten();
     }
-    if std::fs::rename(bp(&tmp), bp(&f)).is_err() {
-        let _ = std::fs::remove_file(bp(&tmp));
+    if crate::nf::rename(bp(&tmp), bp(&f)).is_err() {
+        let _ = crate::nf::remove_file(bp(&tmp));
         return unwritten();
     }
     say(&cat(&[
@@ -395,8 +395,8 @@ pub fn new_main(a: &[B]) -> i32 {
         ]),
     };
     let parent = &dst[..dst.iter().rposition(|&c| c == b'/').unwrap_or(0)];
-    if std::fs::create_dir_all(bp(parent)).is_err() || std::fs::write(bp(&dst), &body).is_err() {
-        let _ = std::fs::remove_file(bp(&dst));
+    if crate::nf::create_dir_all(bp(parent)).is_err() || crate::nf::write(bp(&dst), &body).is_err() {
+        let _ = crate::nf::remove_file(bp(&dst));
         return die(&cat(&["沒辦法寫 ".as_bytes(), &win(&dst)]));
     }
     say(&cat(&["已建立 ".as_bytes(), dst.strip_prefix(&cat(&[&dir, b"/"])[..]).unwrap_or(&dst), "（在 ".as_bytes(), base(&dir), "），打開它寫內容".as_bytes()]));
@@ -598,7 +598,7 @@ fn mcp_new_config(ck: &mut Ck, name: &[u8], config: &[u8], to: &[u8], look: bool
     // new and 0700, never one already there: the paste may hold a token
     let Some(tmp) = crate::os::mktemp_d("kit-mcp") else { return die_j(json, "no-write", "開不了暫存資料夾".as_bytes(), b"") };
     let r = mcp_new_in(ck, &tmp, name, config, to, json);
-    let _ = std::fs::remove_dir_all(&tmp);
+    let _ = crate::nf::remove_dir_all(&tmp);
     r
 }
 fn mcp_new_in(ck: &mut Ck, tmp: &std::path::Path, name: &[u8], config: &[u8], to: &[u8], json: bool) -> i32 {
@@ -612,7 +612,7 @@ fn mcp_new_in(ck: &mut Ck, tmp: &std::path::Path, name: &[u8], config: &[u8], to
         if !is_file(config) {
             return die_j(json, "usage", &cat(&["找不到 ".as_bytes(), config]), b"");
         }
-        match std::fs::read(bp(config)) {
+        match crate::nf::read(bp(config)) {
             Ok(d) => d,
             Err(_) => return die_j(json, "not_found", &cat(&["讀不到 ".as_bytes(), config]), b""),
         }
@@ -738,8 +738,8 @@ fn mcp_new_in(ck: &mut Ck, tmp: &std::path::Path, name: &[u8], config: &[u8], to
     }
     let parent = &dst[..dst.iter().rposition(|&c| c == b'/').unwrap_or(0)];
     let body: B = ys.iter().flat_map(|y| cat(&[y, b"\n"])).collect();
-    if std::fs::create_dir_all(bp(parent)).is_err() || std::fs::write(bp(&dst), &body).is_err() {
-        let _ = std::fs::remove_file(bp(&dst));
+    if crate::nf::create_dir_all(bp(parent)).is_err() || crate::nf::write(bp(&dst), &body).is_err() {
+        let _ = crate::nf::remove_file(bp(&dst));
         return die(&cat(&["沒辦法寫 ".as_bytes(), &win(&dst)]));
     }
     say(&cat(&["已建立 ".as_bytes(), dst.strip_prefix(&cat(&[&dir, b"/"])[..]).unwrap_or(&dst), "（在 ".as_bytes(), base(&dir), "）".as_bytes()]));
@@ -784,7 +784,7 @@ fn cache(p: &[u8]) -> bool {
 }
 /// find DIR (-name .git -prune: GIT) -type f|l : the paths below DIR, DIR's own words first; None: one bash reads its way (a new line)
 fn find_files(d: &[u8], git: bool, links: bool, out: &mut Vec<B>) -> Option<()> {
-    let r = std::fs::read_dir(bp(d)).ok()?;
+    let r = crate::nf::read_dir(bp(d)).ok()?;
     for e in r.flatten() {
         let n = e.file_name().into_encoded_bytes();
         if n.contains(&b'\n') {
@@ -812,7 +812,7 @@ fn dir_hash(d: &[u8]) -> Option<B> {
     rel.sort();
     let mut all = B::new();
     for r in rel {
-        let data = std::fs::read(bp(&cat(&[d, &r[1..]]))).ok()?;
+        let data = crate::nf::read(bp(&cat(&[d, &r[1..]]))).ok()?;
         let (c, n) = crate::list::cksum(&data);
         all.extend_from_slice(&cat(&[&r, b" ", c.to_string().as_bytes(), b" ", n.to_string().as_bytes(), b"\n"]));
     }
@@ -823,7 +823,7 @@ fn dir_hash(d: &[u8]) -> Option<B> {
 #[cfg(windows)]
 pub(crate) fn ps_item_hash(kind: &[u8], dst: &[u8]) -> Option<B> {
     if kind != b"skill" {
-        return std::fs::read(bp(dst)).ok().map(|d| crate::sha::hash16(&d).into_bytes());
+        return crate::nf::read(bp(dst)).ok().map(|d| crate::sha::hash16(&d).into_bytes());
     }
     crate::sync_skills::ps_dir_hash(&bp(&dst[..dst.len() - b"/SKILL.md".len()]))
 }
@@ -858,7 +858,7 @@ fn new_from(ck: &mut Ck, kind: &[u8], name: &[u8], from0: &[u8], dir: &[u8], dst
         if !isdir || !is_file(&cat(&[&from, b"/SKILL.md"])) {
             return die(&cat(&[&from, " 要是有 SKILL.md 的資料夾".as_bytes()]));
         }
-        let scripts = std::fs::read(bp(&cat(&[&from, b"/SKILL.md"]))).is_ok_and(|d| sh::index_of(&d, b"scripts/").is_some());
+        let scripts = crate::nf::read(bp(&cat(&[&from, b"/SKILL.md"]))).is_ok_and(|d| sh::index_of(&d, b"scripts/").is_some());
         let mut fs = Vec::new();
         if find_files(&from, true, true, &mut fs).is_none() {
             return die(&cat(&[&from, " 裡有讀不了的資料夾，或名字有換行的檔".as_bytes()]));
@@ -890,7 +890,7 @@ fn new_from(ck: &mut Ck, kind: &[u8], name: &[u8], from0: &[u8], dir: &[u8], dst
                 skipped += 1;
                 continue;
             }
-            let Ok(data) = std::fs::read(bp(&f)) else { return die(&cat(&["讀不到 ".as_bytes(), &f])) };
+            let Ok(data) = crate::nf::read(bp(&f)) else { return die(&cat(&["讀不到 ".as_bytes(), &f])) };
             put.push((rel, data));
         }
         if skipped > 0 {
@@ -906,29 +906,29 @@ fn new_from(ck: &mut Ck, kind: &[u8], name: &[u8], from0: &[u8], dir: &[u8], dst
         if !f.ends_with(&cat(&[b".", ext])) {
             return die(&cat(&[&f, " 要是 .".as_bytes(), ext, " 檔".as_bytes()]));
         }
-        let Ok(data) = std::fs::read(bp(&f)) else { return die(&cat(&["讀不到 ".as_bytes(), &f])) };
+        let Ok(data) = crate::nf::read(bp(&f)) else { return die(&cat(&["讀不到 ".as_bytes(), &f])) };
         put.push((B::new(), data));
     }
     put_err(&warned);
     // put_item: the skill's folder replaced by what was taken, or the file
     let ok = if kind == b"skill" {
         let sd = &dst[..dst.len() - b"/SKILL.md".len()];
-        let _ = std::fs::remove_dir_all(bp(sd));
-        std::fs::create_dir_all(bp(sd)).is_ok()
+        let _ = crate::nf::remove_dir_all(bp(sd));
+        crate::nf::create_dir_all(bp(sd)).is_ok()
             && put.iter().all(|(rel, data)| {
                 let p = cat(&[sd, b"/", rel]);
                 let parent = &p[..p.iter().rposition(|&c| c == b'/').unwrap_or(0)];
-                std::fs::create_dir_all(bp(parent)).is_ok() && std::fs::write(bp(&p), data).is_ok()
+                crate::nf::create_dir_all(bp(parent)).is_ok() && crate::nf::write(bp(&p), data).is_ok()
             })
     } else {
         let parent = &dst[..dst.iter().rposition(|&c| c == b'/').unwrap_or(0)];
-        std::fs::create_dir_all(bp(parent)).is_ok() && std::fs::write(bp(dst), &put[0].1).is_ok()
+        crate::nf::create_dir_all(bp(parent)).is_ok() && crate::nf::write(bp(dst), &put[0].1).is_ok()
     };
     if !ok {
         return die(&cat(&["沒辦法寫 ".as_bytes(), &win(dst)])); // shortcut: bash's cp says its own words here (a folder it cannot write), rare
     }
     #[cfg(unix)]
-    let h = if kind == b"skill" { dir_hash(&dst[..dst.len() - b"/SKILL.md".len()]) } else { std::fs::read(bp(dst)).ok().map(|d| crate::list::cksum(&d).0.to_string().into_bytes()) };
+    let h = if kind == b"skill" { dir_hash(&dst[..dst.len() - b"/SKILL.md".len()]) } else { crate::nf::read(bp(dst)).ok().map(|d| crate::list::cksum(&d).0.to_string().into_bytes()) };
     #[cfg(windows)]
     let h = ps_item_hash(kind, dst); // (kit.ps1's kit update reads it)
     let st = crate::items::State::from_conf(&crate::Kit::from_env().conf);
@@ -1170,7 +1170,7 @@ pub(crate) fn tool_cache(ck: &mut Ck) -> Option<(Vec<Tc>, Vec<B>)> {
     let mut names: Vec<B> = Vec::new();
     for d in srcs.iter().chain(own.iter()) {
         let dir = if own.contains(d) { d.clone() } else { cat(&[d, b"/tools"]) };
-        let mut fs: Vec<B> = match std::fs::read_dir(bp(&dir)) {
+        let mut fs: Vec<B> = match crate::nf::read_dir(bp(&dir)) {
             Ok(r) => r.filter_map(|e| e.ok()).map(|e| e.file_name().into_encoded_bytes()).filter(|n| n.first() != Some(&b'.') && n.ends_with(b".yaml")).collect(),
             Err(_) => Vec::new(),
         };
@@ -1193,7 +1193,7 @@ pub(crate) fn tool_cache(ck: &mut Ck) -> Option<(Vec<Tc>, Vec<B>)> {
         // tool_file: kit's own first, else the first source's
         let f = own.iter().map(|d| cat(&[d, b"/", &n, b".yaml"])).chain(srcs.iter().map(|d| cat(&[d, b"/tools/", &n, b".yaml"]))).find(|f| is_file(f));
         let Some(f) = f else { continue };
-        let data = std::fs::read(bp(&f)).unwrap_or_default();
+        let data = crate::nf::read(bp(&f)).unwrap_or_default();
         let (ly, e) = yaml(&f, &data, false);
         if let Some(e) = e {
             skipped.push(cat(&["跳過 ".as_bytes(), &n, "，它的 yaml 寫壞了：".as_bytes(), sh::lines(&e).next().unwrap_or(b"")]));
@@ -1591,7 +1591,7 @@ pub fn outdated_main(a: &[B]) -> i32 {
     let Some(tmp) = crate::os::mktemp_d("kit-outd") else { return die_j(json, "error", "沒辦法建暫存資料夾（暫存的地方滿了，或不能寫？）".as_bytes(), b"") };
     let mut o = Outd { ck, tmp: tmp.clone(), shas: std::collections::HashMap::new(), ssh };
     let r = if json { outdated_json(&mut o, one) } else { outdated_text(&mut o, &one.unwrap_or_default()) };
-    let _ = std::fs::remove_dir_all(&tmp);
+    let _ = crate::nf::remove_dir_all(&tmp);
     r
 }
 fn short12(s: &[u8]) -> &[u8] {
@@ -1609,7 +1609,7 @@ fn outdated_text(o: &mut Outd, dir: &[u8]) -> i32 {
         say(&cat(&[base(dir), " 沒有 third_party.lock（還沒用 kit collect 收過東西）".as_bytes()]));
         return 0;
     }
-    let rows = lock_rows(&std::fs::read(bp(&lf)).unwrap_or_default());
+    let rows = lock_rows(&crate::nf::read(bp(&lf)).unwrap_or_default());
     let (mut out, mut err) = (B::new(), B::new());
     let mut new = 0;
     for f in rows {
@@ -1666,7 +1666,7 @@ fn outdated_json(o: &mut Outd, one: Option<B>) -> i32 {
         if d.is_empty() || !is_file(&cat(&[&d, b"/third_party.lock"])) || !is_maintainer(&mut o.ck, &d) {
             continue;
         }
-        let rows = lock_rows(&std::fs::read(bp(&cat(&[&d, b"/third_party.lock"]))).unwrap_or_default());
+        let rows = lock_rows(&crate::nf::read(bp(&cat(&[&d, b"/third_party.lock"]))).unwrap_or_default());
         for f in rows {
             let (n, url, path, r, sha) = (&f[0], &f[1], &f[2], &f[3], &f[4]);
             if n.is_empty() || n[0] == b'#' {
@@ -1753,10 +1753,10 @@ fn rm_rf(p: &[u8]) {
     let q = bp(p);
     match std::fs::symlink_metadata(&q) {
         Ok(m) if m.is_dir() => {
-            let _ = std::fs::remove_dir_all(&q);
+            let _ = crate::nf::remove_dir_all(&q);
         }
         Ok(_) => {
-            let _ = std::fs::remove_file(&q);
+            let _ = crate::nf::remove_file(&q);
         }
         Err(_) => {}
     }
@@ -1791,7 +1791,7 @@ fn outdated_diff(name: &[u8], to: &[u8], file: &[u8], json: bool) -> i32 {
         if x.is_empty() || !is_file(&lf) {
             continue;
         }
-        let t = std::fs::read(bp(&lf)).unwrap_or_default();
+        let t = crate::nf::read(bp(&lf)).unwrap_or_default();
         if t.contains(&0) {
             return die_j(json, "bad_lock", &cat(&[&lf, " 裡有 NUL 位元組（不是文字檔？）：kit 讀不懂，修好再試".as_bytes()]), b"");
         }
@@ -1828,7 +1828,7 @@ fn outdated_diff(name: &[u8], to: &[u8], file: &[u8], json: bool) -> i32 {
     let c = cat(&[&sh::pb(&conf), b"/cache/outdated"]);
     let g = cat(&[&c, b"/", crate::list::cksum(&url).0.to_string().as_bytes()]);
     let tnow = std::time::SystemTime::now();
-    if let Ok(r) = std::fs::read_dir(bp(&c)) {
+    if let Ok(r) = crate::nf::read_dir(bp(&c)) {
         // find C -mindepth 1 -maxdepth 1 -mmin +COLLECT_KEEP -exec rm -rf {} +
         for e in r.filter_map(|e| e.ok()) {
             if std::fs::symlink_metadata(e.path()).and_then(|m| m.modified()).is_ok_and(|t| tnow.duration_since(t).is_ok_and(|x| x.as_secs_f64() > 3600.0)) {
@@ -1849,7 +1849,7 @@ fn outdated_diff(name: &[u8], to: &[u8], file: &[u8], json: bool) -> i32 {
     let quiet = |a: &[&str]| Command::new("git").args(a).stderr(Stdio::inherit()).stdout(Stdio::null()).status().is_ok_and(|s| s.success());
     if !bp(&g).is_dir() {
         let gx = gs.to_str().map(|s| s.to_owned());
-        let made = std::fs::create_dir_all(bp(&c)).is_ok()
+        let made = crate::nf::create_dir_all(bp(&c)).is_ok()
             && gx.as_deref().is_some_and(|gx| {
                 quiet(&["init", "-q", "--bare", gx])
                     && Command::new("git").arg("-C").arg(gx).args(["remote", "add", "origin"]).arg(bp(&url)).status().is_ok_and(|s| s.success())
@@ -1863,7 +1863,7 @@ fn outdated_diff(name: &[u8], to: &[u8], file: &[u8], json: bool) -> i32 {
             return die_j(json, "error", &cat(&["沒辦法在 ".as_bytes(), &c, " 開暫存的 repo".as_bytes()]), b"");
         }
     }
-    let _ = std::fs::File::open(bp(&g)).and_then(|x| x.set_times(std::fs::FileTimes::new().set_modified(tnow).set_accessed(tnow)));
+    let _ = crate::nf::File::open(bp(&g)).and_then(|x| x.set_times(std::fs::FileTimes::new().set_modified(tnow).set_accessed(tnow)));
     let cm = |x: &[u8]| -> std::ffi::OsString { bp(&cat(&[x, b"^{commit}"])).into_os_string() };
     let has = |x: &[u8]| ok(run(false, &["-C".as_ref(), gs, "cat-file".as_ref(), "-e".as_ref(), &cm(x)]));
     let date = |x: &[u8], f: &str| run(false, &["-C".as_ref(), gs, "log".as_ref(), "-1".as_ref(), f.as_ref(), bp(x).as_os_str()]).map(|x| chomp(x.stdout)).unwrap_or_default();

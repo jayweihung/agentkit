@@ -77,7 +77,7 @@ pub(crate) fn chmod_gw(p: &[u8]) {
 pub(crate) fn market(st: &State, r: &[u8], names: &[B]) -> bool {
     let mut c: Vec<B> = Vec::new();
     let mut ds: Vec<B> = vec![crate::sh::join(r, b"kit-mcp")];
-    let mut more: Vec<B> = std::fs::read_dir(bp(r))
+    let mut more: Vec<B> = crate::nf::read_dir(bp(r))
         .map(|rd| rd.flatten().map(|e| e.file_name().into_encoded_bytes()).filter(|n| n.starts_with(b"kit-mcp-")).map(|n| cat(&[r, b"/", &n])).collect())
         .unwrap_or_default();
     more.sort();
@@ -95,7 +95,7 @@ pub(crate) fn market(st: &State, r: &[u8], names: &[B]) -> bool {
         c.push(cat(&[b"{\"name\":\"", n, b"\",\"source\":\"./", n, b"\"", &v, b"}"]));
         a.push(cat(&[b"{\"name\":\"", n, b"\",\"source\":{\"source\":\"local\",\"path\":\"./", n, b"\"},\"policy\":{\"installation\":\"AVAILABLE\",\"authentication\":\"ON_INSTALL\"},\"category\":\"Productivity\"}"]));
     }
-    if std::fs::create_dir_all(bp(&crate::sh::join(r, b".claude-plugin"))).is_err() || std::fs::create_dir_all(bp(&crate::sh::join(r, b".agents/plugins"))).is_err() {
+    if crate::nf::create_dir_all(bp(&crate::sh::join(r, b".claude-plugin"))).is_err() || crate::nf::create_dir_all(bp(&crate::sh::join(r, b".agents/plugins"))).is_err() {
         return false;
     }
     crate::sync_files::put_whole(&bp(&crate::sh::join(r, b".claude-plugin/marketplace.json")), &cat(&[b"{\"name\":\"kit\",\"owner\":{\"name\":\"kit\"},\"plugins\":[", &c.join(&b','), b"]}\n"])).is_ok()
@@ -181,20 +181,20 @@ fn run() -> R<()> {
         // say it is the source's)
         crate::sync_files::clear_copies(&bp(&r)); // (a crash's: an older run's pid)
         let tmp = cat(&[&r, b"/.", n, format!(".kit-rs{}", std::process::id()).as_bytes()]);
-        let ok = std::fs::create_dir_all(bp(&r)).is_ok()
+        let ok = crate::nf::create_dir_all(bp(&r)).is_ok()
             && {
-                let _ = std::fs::remove_dir_all(bp(&tmp));
+                let _ = crate::nf::remove_dir_all(bp(&tmp));
                 crate::os::cp_r(&bp(d), &bp(&tmp))
             }
             && {
                 crate::os::drop_caches(&bp(&tmp));
-                let _ = std::fs::remove_dir_all(bp(&dst));
-                std::fs::rename(bp(&tmp), bp(&dst)).is_ok()
+                let _ = crate::nf::remove_dir_all(bp(&dst));
+                crate::nf::rename(bp(&tmp), bp(&dst)).is_ok()
             };
         if !ok {
             warn(&cat(&["沒辦法複製外掛 ".as_bytes(), n, " 到 ".as_bytes(), &r]));
-            let _ = std::fs::remove_dir_all(bp(&tmp));
-            let _ = std::fs::remove_dir_all(bp(&dst));
+            let _ = crate::nf::remove_dir_all(bp(&tmp));
+            let _ = crate::nf::remove_dir_all(bp(&dst));
             continue;
         }
         st.set(b"plugin", n, Some(h));
@@ -270,7 +270,7 @@ fn run() -> R<()> {
     if p.has_codex() {
         let cfg = crate::sh::join(&p.codex_dir, b"config.toml");
         let lastf = crate::sh::join(&p.conf, b"codex-block.toml");
-        let last = std::fs::read(bp(&lastf)).ok().filter(|_| crate::check::is_file(&lastf));
+        let last = crate::nf::read(bp(&lastf)).ok().filter(|_| crate::check::is_file(&lastf));
         let new = chomp(last.clone().unwrap_or_default());
         if let Some(n) = crate::sync_codex::keep(&cfg, last.as_deref(), &new) {
             let _ = crate::sync_files::block_write(&cfg, &n); // (written already: a failure here is left for next time, never a 3)
@@ -285,9 +285,9 @@ fn run() -> R<()> {
             continue;
         }
         if Llm::ALL.iter().all(|t| st.get(&cat(&[b"plugin.", t.bytes()]), &n).is_empty()) {
-            let _ = std::fs::remove_dir_all(bp(&cat(&[&r, b"/", &n])));
+            let _ = crate::nf::remove_dir_all(bp(&cat(&[&r, b"/", &n])));
             st.del(b"plugin", &n);
-            let _ = std::fs::remove_file(bp(&cat(&[&p.conf, b"/notes/pending/codex-hooks-", &n])));
+            let _ = crate::nf::remove_file(bp(&cat(&[&p.conf, b"/notes/pending/codex-hooks-", &n])));
         }
     }
     market(&st, &r, &st.list(b"plugin"));
@@ -356,21 +356,21 @@ fn signed_here(st: &State, name: &[u8]) -> Option<B> {
     if !(crate::check::is_file(&f) && crate::check::is_file(&cat(&[&f, b".sig"])) && !k.is_empty() && crate::check::is_file(&kp)) {
         return None;
     }
-    let pubk = std::fs::read(bp(&kp)).ok()?;
+    let pubk = crate::nf::read(bp(&kp)).ok()?;
     let t = crate::sh::pb(&crate::os::mktemp_d("kit-signer")?);
     let s = crate::sh::join(&t, b"s");
     // (Windows: the key's CR off, as kit.ps1's TrimEnd; checked as status.rs checks a list: CR off, ssh-keygen through cmd)
     let pubk = if cfg!(windows) { pubk.trim_ascii_end().to_vec() } else { chomp(pubk) };
-    let ok = std::fs::write(bp(&s), cat(&[b"me namespaces=\"agentkit\" ", &pubk, b"\n"])).is_ok()
-        && if cfg!(windows) { crate::status::sig_ok(&bp(&f), &s).is_some() } else { std::fs::File::open(bp(&f)).is_ok_and(|fi| {
+    let ok = crate::nf::write(bp(&s), cat(&[b"me namespaces=\"agentkit\" ", &pubk, b"\n"])).is_ok()
+        && if cfg!(windows) { crate::status::sig_ok(&bp(&f), &s).is_some() } else { crate::nf::File::open(bp(&f)).is_ok_and(|fi| {
             Command::new("ssh-keygen").args([os(b"-Y"), os(b"verify"), os(b"-f"), os(&s), os(b"-I"), os(b"me"), os(b"-n"), os(b"agentkit"), os(b"-s"), os(&cat(&[&f, b".sig"]))]).stdin(fi).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|x| x.success())
         }) };
-    let _ = std::fs::remove_dir_all(bp(&t));
+    let _ = crate::nf::remove_dir_all(bp(&t));
     if !ok {
         return None;
     }
     // awk -v n=NAME 'NF == 2 && $1 == n { print $2; exit }' (the file read again, as bash does)
-    let d = std::fs::read(bp(&f)).ok()?;
+    let d = crate::nf::read(bp(&f)).ok()?;
     let sha = d.split(|&c| c == b'\n').map(|l| if cfg!(windows) { l.strip_suffix(b"\r").unwrap_or(l) } else { l }).find_map(|l| {
         let x: Vec<&[u8]> = l.split(|c| b" \t".contains(c)).filter(|w| !w.is_empty()).collect();
         (x.len() == 2 && x[0] == name).then(|| x[1].to_vec())
@@ -489,7 +489,7 @@ fn codex_trust(ck: &mut Ck, st: &State, p: &Paths, r: &[u8], n: &[u8], said_: &[
     }
     let w = codex_hooks_trusted(&p.home, &|a| untrusted(n, a));
     if !w.is_empty() && untrusted(n, &w).is_empty() {
-        let _ = std::fs::remove_file(bp(&cat(&[&p.conf, b"/notes/pending/", &id])));
+        let _ = crate::nf::remove_file(bp(&cat(&[&p.conf, b"/notes/pending/", &id])));
         say(&cat(&["  外掛 ".as_bytes(), n, " 的 hook：Codex 已信任（簽過的版本）".as_bytes()]));
         return;
     }

@@ -29,7 +29,7 @@ fn chomp(mut v: B) -> B {
 }
 /// lines of yaml.awk's output for FILE, and its error (bash says it at each read)
 pub(crate) fn yl(f: &[u8]) -> (Vec<B>, Option<B>) {
-    let data = std::fs::read(bp(f)).unwrap_or_default();
+    let data = crate::nf::read(bp(f)).unwrap_or_default();
     yaml(f, &data, false)
 }
 pub(crate) fn yget(l: &[B], key: &[u8]) -> Vec<B> {
@@ -246,7 +246,7 @@ pub(crate) fn sync(f: &[u8], kind: &[u8], si: &[u8]) -> R<()> {
     }
     let lines: Vec<&[u8]> = si.split(|&c| c == b'\n').collect();
     let fp = bp(f);
-    let cur: Option<crate::json::Doc> = std::fs::read(&fp).ok().and_then(|d| crate::json::Doc::parse(&d).ok());
+    let cur: Option<crate::json::Doc> = crate::nf::read(&fp).ok().and_then(|d| crate::json::Doc::parse(&d).ok());
     let mut out: Vec<(bool, B)> = Vec::new();
     let say = |o: &mut Vec<(bool, B)>, m: B| {
         if !quiet {
@@ -272,18 +272,18 @@ pub(crate) fn sync(f: &[u8], kind: &[u8], si: &[u8]) -> R<()> {
         if !is_file(&s) || takes {
             let sp = bp(&s);
             let tmp = PathBuf::from(format!("{}.{}", sp.display(), std::process::id()));
-            let ok = sp.parent().is_some_and(|d| std::fs::create_dir_all(d).is_ok()) && std::fs::copy(bp(&p), &tmp).is_ok() && std::fs::rename(&tmp, &sp).is_ok();
+            let ok = sp.parent().is_some_and(|d| crate::nf::create_dir_all(d).is_ok()) && crate::nf::copy(bp(&p), &tmp).is_ok() && crate::nf::rename(&tmp, &sp).is_ok();
             if !ok {
-                let _ = std::fs::remove_file(&tmp);
+                let _ = crate::nf::remove_file(&tmp);
                 // (mkdir's and cp's own words, as bash's: said now, in order)
                 say_out(&mut out);
                 let ok = |c: &mut std::process::Command| c.stdin(std::process::Stdio::null()).status().is_ok_and(|x| x.success());
                 if let Some(d) = sp.parent().filter(|_| cfg!(unix)) {
                     if ok(std::process::Command::new("mkdir").arg("-p").arg(d)) && ok(std::process::Command::new("cp").arg(bp(&p)).arg(&tmp)) {
-                        let _ = std::fs::rename(&tmp, &sp);
+                        let _ = crate::nf::rename(&tmp, &sp);
                     }
                 }
-                let _ = std::fs::remove_file(&tmp);
+                let _ = crate::nf::remove_file(&tmp);
                 let to = if cfg!(windows) { crate::sh::join(cb, b"store/mcp") } else { cat(&[cb, b"/store"]) }; // (kit.ps1: the kind's folder)
                 out.push((true, cat(&["kit: 沒辦法複製 mcp ".as_bytes(), n, " 到 ".as_bytes(), &to, b"\n"])));
                 if !is_file(&s) {
@@ -324,7 +324,7 @@ pub(crate) fn sync(f: &[u8], kind: &[u8], si: &[u8]) -> R<()> {
         st.set(b"skipped", key, Some(b"1"));
     }
     if !ops.is_empty() {
-        let d = std::fs::read(&fp).unwrap_or_else(|_| b"{}\n".to_vec());
+        let d = crate::nf::read(&fp).unwrap_or_else(|_| b"{}\n".to_vec());
         if Edit::result(&d, &ops).is_none() {
             ed.refuse(&d, &ops, b"");
         }

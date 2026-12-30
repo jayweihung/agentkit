@@ -534,15 +534,15 @@ fn ask_rule(sh: &Sh, hin: &[u8], cmd: &[u8]) -> Option<B> {
     let d = sh.conf.join("asks");
     let f = d.join(p(&id));
     if !zsh_only(cmd) || needs_yes(cmd) {
-        let _ = std::fs::remove_file(&f); // (no longer in a row)
+        let _ = crate::nf::remove_file(&f); // (no longer in a row)
         return None;
     }
-    let n = std::fs::read(&f).map_or(0, |x| x.len());
+    let n = crate::nf::read(&f).map_or(0, |x| x.len());
     if n >= 2 {
         return None;
     }
-    std::fs::create_dir_all(&d).ok()?;
-    std::fs::write(&f, &b"xx"[..n + 1]).ok()?;
+    crate::nf::create_dir_all(&d).ok()?;
+    crate::nf::write(&f, &b"xx"[..n + 1]).ok()?;
     let (htab, _) = sh.here_tab();
     log_line(&sh.conf.join("asks.tsv"), &cat(&[sh.now().to_string().as_bytes(), b"\t", &htab, b"\tzsh\n"]));
     Some("這個指令用了只有 zsh 才懂的寫法（${(f)x}、${${x#a}%b} 這類），Claude 的檢查看不懂，會停下來問站長、整格卡住（#1120）。同一件事換成 bash 也懂的寫法再跑：一行一個的清單用 printf '%s\\n' \"$x\" | while IFS= read -r f; do [ -n \"$f\" ] || continue; …; done；套兩層的分兩次寫 a=${x#*:}; a=${a%:*}。其他部分不要改。這是寫法的問題，不是同意你做：改一次還是被問或被擋，就停下來，不要再換寫法".as_bytes().to_vec())
@@ -1134,18 +1134,18 @@ fn send_log(sh: &Sh, htab: &[u8], k: &[u8]) {
 /// line L added to F, the newest 4000 kept
 pub(crate) fn log_line(f: &std::path::Path, l: &[u8]) {
     use std::io::Write;
-    if std::fs::OpenOptions::new().append(true).create(true).open(f).and_then(|mut o| o.write_all(l)).is_err() {
+    if crate::nf::OpenOptions::new().append(true).create(true).open(f).and_then(|mut o| o.write_all(l)).is_err() {
         return;
     }
-    let d = std::fs::read(f).unwrap_or_default();
+    let d = crate::nf::read(f).unwrap_or_default();
     let nl = d.iter().filter(|&&c| c == b'\n').count();
     if nl > 5000 {
         // tail -n 4000: the last 4000 lines (one with no new line at the end counted too)
         let body = d.strip_suffix(b"\n").unwrap_or(&d);
         let st = body.iter().enumerate().rev().filter(|x| *x.1 == b'\n').nth(3999).map_or(0, |x| x.0 + 1);
         let t = f.with_extension(format!("tsv.{}", std::process::id()));
-        if std::fs::write(&t, &d[st..]).is_ok() {
-            let _ = std::fs::rename(&t, f);
+        if crate::nf::write(&t, &d[st..]).is_ok() {
+            let _ = crate::nf::rename(&t, f);
         }
     }
 }
@@ -1195,7 +1195,7 @@ fn send_dup(kit: &Kit, sh: &Sh, cmd: &[u8], htab: &[u8], hagent: &[u8]) -> B {
         let same = |x: &[u8], y: &[u8]| x == y || (x.len() > y.len() && x.ends_with(y) && x[x.len() - y.len() - 1] == b'/') || (y.len() > x.len() && y.ends_with(x) && y[y.len() - x.len() - 1] == b'/');
         let mc = cut(&mv);
         let now = sh.now() as f64;
-        let d = std::fs::read(&f).unwrap_or_default();
+        let d = crate::nf::read(&f).unwrap_or_default();
         let hit = lines(&d).any(|l| {
             let x: Vec<&[u8]> = l.split(|&c| c == b'\t').collect();
             x.len() >= 6
@@ -1231,7 +1231,7 @@ pub fn check_commit_main(args: &[B]) -> i32 {
     if f.is_empty() || !fp.is_file() {
         return die(use_.as_bytes());
     }
-    let d = std::fs::read(&fp).unwrap_or_default();
+    let d = crate::nf::read(&fp).unwrap_or_default();
     if env("KIT_CI") == b"1" {
         // anyone can set it: each use kept, kit-ci.log (time, tab, user@host, repo, subject)
         use std::io::Write;
@@ -1249,7 +1249,7 @@ pub fn check_commit_main(args: &[B]) -> i32 {
             })
             .unwrap_or_default();
         let l = cat(&[sh.now().to_string().as_bytes(), b"\t", &tab, b"\t", &cmd_out("id", &["-un"]).unwrap_or_default(), b"@", &host, b"\t", &top, b"\t", &subj, b"\n"]);
-        let _ = std::fs::OpenOptions::new().append(true).create(true).open(kit.conf.join("kit-ci.log")).and_then(|mut o| o.write_all(&l));
+        let _ = crate::nf::OpenOptions::new().append(true).create(true).open(kit.conf.join("kit-ci.log")).and_then(|mut o| o.write_all(&l));
         return 0;
     }
     let tl = task_line(&d);

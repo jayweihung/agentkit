@@ -148,7 +148,7 @@ pub(super) fn files(sh: &Sh, att: &[Att], id: &str, from: &str, dir: &std::path:
         let Some((_, zh)) = KINDS.iter().find(|x| x.0 == a.kind) else { return bad("是不認得的一種") };
         let save = |ext: &str, b: &[u8]| -> Result<PathBuf, No> {
             let f = dir.join(format!("{tag}.{ext}"));
-            let ok = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&f).and_then(|mut w| w.write_all(b)).is_ok();
+            let ok = crate::nf::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&f).and_then(|mut w| w.write_all(b)).is_ok();
             if ok { Ok(f) } else { no("no-write", "寫不進暫存資料夾，沒有送") }
         };
         let mut name = format!("{zh}「{title}」");
@@ -390,7 +390,7 @@ pub(super) fn tell(sh: &Sh, d: &[u8]) -> Result<B, No> {
         });
         r
     })();
-    let _ = std::fs::remove_dir_all(&dir);
+    let _ = crate::nf::remove_dir_all(&dir);
     r.map(|()| bb!("{\"sent\": true, \"to\": ", json_s(&to), "}\n"))
 }
 
@@ -457,7 +457,7 @@ struct Told {
     backs: usize,
 }
 fn told(f: &std::path::Path) -> Option<Told> {
-    let d = std::fs::read(f).ok()?;
+    let d = crate::nf::read(f).ok()?;
     let mut o: Option<Told> = None;
     for l in lines(&d) {
         let c: Vec<&[u8]> = l.split(|&c| c == b'\t').collect();
@@ -473,7 +473,7 @@ fn told(f: &std::path::Path) -> Option<Told> {
 pub(super) fn note(f: &std::path::Path, l: &[u8]) -> bool {
     use crate::os::OpenOptionsExt as _;
     use std::io::Write as _;
-    std::fs::OpenOptions::new().append(true).create(true).mode(0o600).open(f).and_then(|mut w| w.write_all(&bb!(l, "\n"))).is_ok()
+    crate::nf::OpenOptions::new().append(true).create(true).mode(0o600).open(f).and_then(|mut w| w.write_all(&bb!(l, "\n"))).is_ok()
 }
 /// TAB has card C: on it, or an action on it is its
 fn has_card(sh: &Sh, c: &Card, tab: &[u8]) -> bool {
@@ -485,7 +485,7 @@ fn tag(sh: &Sh, n: &[u8], tab: &[u8]) -> Option<B> {
     if !digits(n) {
         return None;
     }
-    let c = Card::from_bytes(n, &std::fs::read(sh.conf.join("notes/tasks").join(format!("{}.tsv", s(n)))).ok()?);
+    let c = Card::from_bytes(n, &crate::nf::read(sh.conf.join("notes/tasks").join(format!("{}.tsv", s(n)))).ok()?);
     let ch = c.chan()?.0.to_vec();
     (!c.private() && !c.title_done().1 && has_card(sh, &c, tab)).then(|| if ch.is_empty() { bb!("[#", n, "]") } else { bb!("[#", ch, " #", n, "]") })
 }
@@ -497,7 +497,7 @@ fn book(sh: &Sh, a: &[B]) -> Result<B, No> {
     let Some(id) = v.get(1).filter(|x| id_ok(x)) else { return no("usage", "用法：kit talk reply <編號> \"一句話\"") };
     let f = d.join(format!("{}.tsv", s(id)));
     let now = sh.now();
-    if std::fs::create_dir_all(d.join("out")).is_err() {
+    if crate::nf::create_dir_all(d.join("out")).is_err() {
         return no("no-write", bb!("寫不進 ", crate::sh::pb(&d)));
     }
     let Some(_lk) = lock_file(&d.join(".lock")) else { return no("busy", "另一個 kit 正在記，等了 10 秒還沒好：再試一次") };
@@ -523,7 +523,7 @@ fn book(sh: &Sh, a: &[B]) -> Result<B, No> {
         [b"end", _, how, from, say] if matches!(*how, b"sent" | b"unsure" | b"no") => {
             let Some(t) = told(&f).filter(|t| t.end.is_empty()) else { return no("not_found", "沒有這一次") };
             if *how == b"no" {
-                let _ = std::fs::remove_file(&f);
+                let _ = crate::nf::remove_file(&f);
                 return Ok(B::new());
             }
             note(&f, &bb!(n(now), "\tend\t", how));
@@ -554,7 +554,7 @@ fn book(sh: &Sh, a: &[B]) -> Result<B, No> {
             let x = if own { short(say).to_string() } else { outside(say, BACK_MAX) };
             let k = (t.backs + 1).to_string();
             let o = d.join("out").join(format!("{}-{k}.txt", s(id)));
-            let _ = std::fs::remove_file(&o);
+            let _ = crate::nf::remove_file(&o);
             if !note(&o, x.as_bytes()) || !note(&f, &bb!(n(now), "\treply\t", k)) {
                 return no("no-write", bb!("寫不進 ", crate::sh::pb(&d)));
             }
@@ -570,10 +570,10 @@ pub(super) fn short(say: &str) -> &'static str {
 /// words not sent on after a day go; a record of a month
 fn old(d: &std::path::Path, now: i64) {
     for (d, ext, keep) in [(d.join("out"), "txt", DAY), (d.to_path_buf(), "tsv", 30 * DAY)] {
-        for e in std::fs::read_dir(d).into_iter().flatten().flatten() {
+        for e in crate::nf::read_dir(d).into_iter().flatten().flatten() {
             let at = e.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(now, |t| t.as_secs() as i64);
             if e.path().extension().is_some_and(|x| x == ext) && now - at > keep {
-                let _ = std::fs::remove_file(e.path());
+                let _ = crate::nf::remove_file(e.path());
             }
         }
     }
