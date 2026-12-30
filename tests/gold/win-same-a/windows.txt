@@ -820,7 +820,7 @@ rc 0
 -- out
 {
   "kit": "@VER@",
-  "api": "1.76",
+  "api": "1.77",
   "user": "@U@",
   "at": T,
   "self": null,
@@ -855,7 +855,7 @@ rc 0
 -- out
 {
   "kit": "@VER@",
-  "api": "1.76",
+  "api": "1.77",
   "user": "@U@",
   "at": T,
   "approvals": null,
@@ -875,7 +875,7 @@ rc 0
 -- out
 {
   "kit": "@VER@",
-  "api": "1.76",
+  "api": "1.77",
   "user": "@U@",
   "at": T,
   "self": null,
@@ -893,7 +893,7 @@ rc 0
 -- out
 {
   "kit": "@VER@",
-  "api": "1.76",
+  "api": "1.77",
   "user": "@U@",
   "at": T,
   "self": null,
@@ -910,7 +910,7 @@ rc 0
 -- out
 {
   "kit": "@VER@",
-  "api": "1.76",
+  "api": "1.77",
   "user": "@U@",
   "at": T,
   "self": null,
@@ -956,7 +956,7 @@ rc 0
 -- out
 {
   "kit": "@VER@",
-  "api": "1.76",
+  "api": "1.77",
   "user": "@U@",
   "at": T,
   "self": null,
@@ -991,7 +991,7 @@ rc 0
 -- out
 {
   "kit": "@VER@",
-  "api": "1.76",
+  "api": "1.77",
   "user": "@U@",
   "at": T,
   "self": null,
@@ -1026,7 +1026,7 @@ rc 0
 -- out
 {
   "kit": "@VER@",
-  "api": "1.76",
+  "api": "1.77",
   "user": "@U@",
   "at": T,
   "self": null,
@@ -1061,7 +1061,7 @@ rc 0
 -- out
 {
   "kit": "@VER@",
-  "api": "1.76",
+  "api": "1.77",
   "user": "@U@",
   "at": T,
   "hold": "00:00-23:59 1-7",
@@ -1078,7 +1078,7 @@ rc 0
 -- out
 {
   "kit": "@VER@",
-  "api": "1.76",
+  "api": "1.77",
   "user": "@U@",
   "at": T,
   "hold": "soon",
@@ -1095,7 +1095,7 @@ rc 0
 -- out
 {
   "kit": "@VER@",
-  "api": "1.76",
+  "api": "1.77",
   "user": "@U@",
   "at": T,
   "hold": null,
@@ -1108,7 +1108,7 @@ rc 0
 -- after
 
 
-@@gold same: usage: status 445
+@@gold same: usage: status 463
 rc 1
 -- out
 {"error": {"code": "usage", "message": "用法：kit status --json [--fields self,approvals,pending,tasks,office,channels,sources,answered,relaunch,compact,cells] [--lite] [--since-hash 上次的 hash] [--with patrol,mine] [--gzip]"}}
@@ -1130,7 +1130,7 @@ kit: --fields 後面要接區塊
 -- after
 
 
-@@gold same: usage: status --json --bogus 445
+@@gold same: usage: status --json --bogus 463
 rc 1
 -- out
 {"error": {"code": "usage", "message": "用法：kit status --json [--fields self,approvals,pending,tasks,office,channels,sources,answered,relaunch,compact,cells] [--lite] [--since-hash 上次的 hash] [--with patrol,mine] [--gzip]"}}
