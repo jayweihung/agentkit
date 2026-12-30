@@ -24,6 +24,7 @@ pub mod rootd;
 pub mod link;
 pub mod collect;
 pub mod list;
+pub mod llm;
 pub mod list_json;
 pub mod list_os;
 pub mod hold;

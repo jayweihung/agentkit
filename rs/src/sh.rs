@@ -936,14 +936,7 @@ pub fn agent_pid(me: i64) -> Option<(i64, &'static str)> {
     let t = ps_table();
     let top = std::env::var("KIT_PROC_TOP").ok().and_then(|v| v.parse::<i64>().ok()).unwrap_or(0);
     let up = |p: i64| sh_top(p).or_else(|| t.iter().find(|x| x.0 == p).map(|x| x.1));
-    let tool = |x: &[u8]| -> Option<&'static str> {
-        match x {
-            b"claude" | b"claude.exe" | b"claude.js" | b"cli.js" => Some("claude"),
-            b"codex" | b"codex.exe" | b"codex.js" => Some("codex"),
-            b"omp" | b"omp.exe" => Some("omp"),
-            _ => None,
-        }
-    };
+    let tool = |x: &[u8]| crate::llm::Llm::of_word(x).map(|l| l.name());
     let mut p = if me == top { 0 } else { up(me).unwrap_or(0) }; // (ME the top itself, Windows' kit_pid in a test: nothing above it looked at)
     for _ in 0..12 {
         if p <= 1 {
@@ -1162,7 +1155,7 @@ pub fn far_tab(s: &[u8]) -> bool {
 /// command -v NAME
 pub fn in_path(n: &str) -> Option<PathBuf> {
     #[cfg(windows)]
-    if n == "codex" {
+    if crate::llm::does(n.as_bytes(), crate::llm::Llm::found_in_npm) {
         // Existing Herdr processes can predate the npm user PATH entry.
         return in_path_app(n, false).or_else(|| {
             let base = PathBuf::from(std::env::var_os("APPDATA")?);

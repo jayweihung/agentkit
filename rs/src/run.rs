@@ -9,6 +9,7 @@
 use crate::agents::{fm_of, fm_val};
 use crate::check::Ck;
 use crate::items::State;
+use crate::llm::{does, Llm};
 use crate::os::OsStrExt;
 use crate::sh::{cat, lines, p, pb, put, B};
 use std::path::{Path, PathBuf};
@@ -88,11 +89,11 @@ fn allow_die(t: &[u8], why: &str) -> i32 {
     die(&cat(&["tools.allow 不收 ".as_bytes(), t, "：".as_bytes(), why.as_bytes()]))
 }
 /// (#643) tools.seen_urls: refused when it could not hold (seen.rs, bad), or with a tool that asks kit nothing before a call
-fn seen_die(tool: &str, l: &L) -> Option<i32> {
+fn seen_die(tool: Llm, l: &L) -> Option<i32> {
     if let Some((t, why)) = crate::seen::bad(&l.seen, &l.only, &l.mcp.iter().map(|(n, _)| n.as_slice()).collect::<Vec<_>>()) {
         return Some(die(&cat(&["tools.seen_urls 不收 ".as_bytes(), &t, "：".as_bytes(), why.as_bytes()])));
     }
-    let on = tool != "claude" && crate::seen::names(&l.seen).next().is_some();
+    let on = !tool.asks_before_calls() && crate::seen::names(&l.seen).next().is_some();
     on.then(|| die("tools.seen_urls 只有 Claude 做得到：這個角色用 Claude 開".as_bytes()))
 }
 fn only_die(t: &[u8]) -> i32 {
@@ -490,6 +491,16 @@ fn only_env(c: &mut std::process::Command, only: &[u8]) {
         c.env("KIT_ONLY", os(only));
     }
 }
+/// tools.only and tools.deny in the environment of TOOL's program, for the hook of kit's it runs
+fn limits_env(c: &mut std::process::Command, tool: Llm, l: &L) {
+    match tool {
+        Llm::Claude => only_env(c, &l.only),
+        Llm::Codex => {
+            c.env("KIT_CODEX_ONLY", os(&l.only)).env("KIT_CODEX_DENY", os(&chomp(l.deny.join(&b'\n'))));
+        }
+        Llm::Omp => {}
+    }
+}
 /// (#831) ,"hooks":… for --settings: of each MCP server with a tool in tools.only, only the tools listed there run (Claude asks kit
 /// mcp-only-hook before each call), so a tool the server adds later is denied without a line in tools.deny. A server with none
 /// listed keeps all its tools but tools.deny's, as before. One matcher per server: no | or ^ for the cmd.exe an npm Claude runs in.
@@ -568,7 +579,7 @@ pub fn mcp_only_main(listed: &[B]) -> i32 {
     0
 }
 /// launch_args TOOL OUT SKDIR : the tool's arguments; the files they need in OUT
-fn launch_args(tool: &str, out: &[u8], skdir: &[u8], l: &L, conf: &Path, lib: &Path) -> Option<Vec<B>> {
+fn launch_args(tool: Llm, out: &[u8], skdir: &[u8], l: &L, conf: &Path, lib: &Path) -> Option<Vec<B>> {
     let _ = std::fs::create_dir_all(p(out));
     let _ = std::fs::create_dir_all(p(skdir));
     let mut pr = B::new();
@@ -583,7 +594,7 @@ fn launch_args(tool: &str, out: &[u8], skdir: &[u8], l: &L, conf: &Path, lib: &P
     if !l.body.is_empty() {
         pr.extend_from_slice(&fm_body(&l.body));
     }
-    if tool == "codex" && !l.skills.is_empty() {
+    if tool.skills_in_prompt() && !l.skills.is_empty() {
         pr.extend_from_slice("\n## Skills\nSkills you have. Before doing a task one of them covers, read its SKILL.md and follow it.\n".as_bytes());
         for n in &l.skills {
             let d = if cfg!(windows) { cat(&[&crate::sh::join(skdir, n), b"\\"]) } else { cat(&[skdir, b"/", n, b"/"]) };
@@ -599,7 +610,7 @@ fn launch_args(tool: &str, out: &[u8], skdir: &[u8], l: &L, conf: &Path, lib: &P
     std::fs::write(p(&prf), &pr).ok()?;
     let mut la: Vec<B> = Vec::new();
     let mut mcps = B::new();
-    if tool != "codex" {
+    if tool.mcp_by_file() {
         // Claude: --mcp-config; omp: a plugin folder's .mcp.json
         let mut said: Vec<(bool, B)> = Vec::new();
         for (n, f) in &l.mcp {
@@ -617,7 +628,7 @@ fn launch_args(tool: &str, out: &[u8], skdir: &[u8], l: &L, conf: &Path, lib: &P
         std::fs::write(p(&cat(&[out, b"/mcp.json"])), cat(&[b"{\"mcpServers\":{", &mcps, b"}}\n"])).ok()?;
     }
     match tool {
-        "claude" => {
+        Llm::Claude => {
             let sk = skdir.strip_suffix(b"/.claude/skills").or_else(|| skdir.strip_suffix(b"\\.claude\\skills").filter(|_| cfg!(windows))).unwrap_or(skdir);
             la.extend([b"--add-dir".to_vec(), sk.to_vec(), b"--append-system-prompt-file".to_vec(), prf.clone(), b"--mcp-config".to_vec(), cat(&[out, b"/mcp.json"])]);
             if !l.only.is_empty() {
@@ -675,7 +686,7 @@ fn launch_args(tool: &str, out: &[u8], skdir: &[u8], l: &L, conf: &Path, lib: &P
             let dp: &[u8] = if l.refuse.is_some() { b"\"denyInsteadOfPrompting\":true," } else { b"" };
             la.extend([b"--settings".to_vec(), cat(&[b"{\"promptSuggestionEnabled\":false,\"disableAgentView\":true", &mem, &hk, b",\"permissions\":{", dp, b"\"deny\":[\"Read(~/.config/agentkit/secret/**)\"]}}"])]);
         }
-        "codex" => {
+        Llm::Codex => {
             la.extend([b"-c".to_vec(), cat(&[b"developer_instructions=", &arg_toml(&if cfg!(windows) { pr.clone() } else { chomp(pr) })])]);
             let st = State::from_conf(conf);
             let mut o = crate::sync_codex::Out::new(State::from_conf(conf));
@@ -715,7 +726,7 @@ fn launch_args(tool: &str, out: &[u8], skdir: &[u8], l: &L, conf: &Path, lib: &P
             }
             codex_limits_warn(&l.only, &l.deny);
         }
-        _ => {
+        Llm::Omp => {
             std::fs::write(p(&cat(&[out, b"/omp.yml"])), cat(&[b"skills:\n  customDirectories:\n    - ", &toml_str(skdir), b"\n"])).ok()?;
             la.extend([b"--config".to_vec(), cat(&[out, b"/omp.yml"]), b"--append-system-prompt".to_vec(), prf.clone()]);
             if !l.only.is_empty() {
@@ -824,8 +835,8 @@ fn tool_cmd(path: &Path, args: &[B]) -> Command {
     c.env_remove("KIT_RS_LIB").env_remove("KIT_RS_PID");
     c
 }
-fn print_dry(tool: &str, args: &[B], last: &[u8]) {
-    let mut o = cat(&[tool.as_bytes(), b"\n"]);
+fn print_dry(tool: Llm, args: &[B], last: &[u8]) {
+    let mut o = cat(&[tool.bytes(), b"\n"]);
     for x in args {
         o.extend_from_slice(x);
         o.push(b'\n');
@@ -856,7 +867,7 @@ pub fn main(cmd: &[u8], a: &[B]) -> i32 {
             return die(NOT_INIT.as_bytes());
         }
         let name = a[0].clone();
-        let (mut tool, mut i) = (b"claude".to_vec(), 1);
+        let (mut tool, mut i) = (Llm::DEFAULT.bytes().to_vec(), 1);
         if a.get(1).is_some_and(|x| x == b"--tool") {
             tool = a.get(2).cloned().unwrap_or_default();
             if a.len() < 3 {
@@ -864,7 +875,7 @@ pub fn main(cmd: &[u8], a: &[B]) -> i32 {
             }
             i = 3;
         }
-        let Some(tool) = tool_name(&tool) else { return die("--tool 只能是 claude、codex 或 omp".as_bytes()) };
+        let Some(tool) = Llm::of(&tool) else { return die("--tool 只能是 claude、codex 或 omp".as_bytes()) };
         if bad_name(&name) {
             return bad_name_die(&name);
         }
@@ -877,7 +888,7 @@ pub fn main(cmd: &[u8], a: &[B]) -> i32 {
         return open_temp(&k, tool, &name, &a[i..]);
     }
     let use_ = "用法：kit open claude|codex|omp [--agent <名字>] [--tab <分頁> | --tab-env <變數>] [--] [工具的參數...]".as_bytes();
-    let Some(tool) = a.first().and_then(|t| tool_name(t)) else { return die(use_) };
+    let Some(tool) = a.first().and_then(|t| Llm::of(t)) else { return die(use_) };
     let (mut agent, mut id, mut i) = (B::new(), B::new(), 1);
     while i < a.len() {
         match a[i].as_slice() {
@@ -928,14 +939,6 @@ pub fn main(cmd: &[u8], a: &[B]) -> i32 {
         return open_temp(&k, tool, &agent, &a[i..]);
     }
     open_tab(&k, tool, &agent, &id, &a[i..])
-}
-fn tool_name(t: &[u8]) -> Option<&'static str> {
-    match t {
-        b"claude" => Some("claude"),
-        b"codex" => Some("codex"),
-        b"omp" => Some("omp"),
-        _ => None,
-    }
 }
 /// the agent's file and frontmatter, what it lists; None: a source line kit cannot read
 struct Agent {
@@ -998,7 +1001,7 @@ pub(crate) fn tools_beyond_here(sh: &crate::sh::Sh, alive: impl Fn(&[u8]) -> boo
         let t = e.file_name().into_encoded_bytes();
         let g = |k: &[u8]| sh.tab_get(&t, k);
         let (ag, pid) = (g(b"agent"), g(b"pid"));
-        if g(b"tool") != b"claude" || ag.is_empty() || pid.is_empty() || !alive(&pid) {
+        if !does(&g(b"tool"), Llm::logs_tools) || ag.is_empty() || pid.is_empty() || !alive(&pid) {
             continue;
         }
         let Some(Some(a)) = agent_of(&mut ck, &ag) else { continue };
@@ -1021,12 +1024,12 @@ fn lib() -> PathBuf {
     crate::status::kit_lib()
 }
 /// a tool on PATH
-fn tool_path(tool: &str) -> Option<PathBuf> {
-    crate::sh::in_path(tool)
+fn tool_path(tool: Llm) -> Option<PathBuf> {
+    crate::sh::in_path(tool.name())
 }
 
 /// open_temp TOOL AGENT ARGS : the tool in a folder of its own, gone when it ends (kit run; kit open without a tab)
-fn open_temp(k: &crate::Kit, tool: &str, name: &[u8], rest: &[B]) -> i32 {
+fn open_temp(k: &crate::Kit, tool: Llm, name: &[u8], rest: &[B]) -> i32 {
     let conf = &k.conf;
     let mut ck = Ck::from_env();
     let f = if name.is_empty() { None } else {
@@ -1052,7 +1055,7 @@ fn open_temp(k: &crate::Kit, tool: &str, name: &[u8], rest: &[B]) -> i32 {
     put(true, &std::mem::take(&mut ck.err)); // (a source's yaml error: said, the tool opened all the same)
     // (#432) Claude's folder (its skills, given with --add-dir) in the folder it opens in, which Claude trusts already: no
     // "Adding a new directory" to answer. The home folder, or one kit cannot write in: TMPDIR's, as before
-    let here = std::env::current_dir().ok().filter(|h| tool == "claude" && !same_dir(&pb(h), &home()));
+    let here = std::env::current_dir().ok().filter(|h| tool.asks_at_start() && !same_dir(&pb(h), &home()));
     // the folders of runs that were killed (their kit is gone); not a link, not another account's (as bash, #291)
     for (base, pre) in [(pb(&crate::os::tmp()), &b"kit-run."[..]), (here.as_deref().map(pb).unwrap_or_default(), b".kit-run.")] {
         let Ok(rd) = std::fs::read_dir(p(&base)) else { continue };
@@ -1105,7 +1108,8 @@ fn open_temp(k: &crate::Kit, tool: &str, name: &[u8], rest: &[B]) -> i32 {
     }
     // (Windows: \ between its parts, as kit.ps1's Join-Path: the skill paths it puts in the prompt and omp.yml)
     let sb = skr.as_deref().unwrap_or(&tmp);
-    let skdir = if cfg!(windows) { crate::sh::join(sb, if tool == "claude" { b".claude\\skills" } else { b"skills" }) } else { cat(&[sb, if tool == "claude" { &b"/.claude/skills"[..] } else { b"/skills" }]) };
+    let sub = tool.skills_sub();
+    let skdir = if cfg!(windows) { crate::sh::join(sb, sub.replace('/', "\\").as_bytes()) } else { cat(&[sb, b"/", sub.as_bytes()]) };
     let _ = std::fs::create_dir_all(p(&skdir));
     if let Some(ag) = &ag {
         for kd in [&b"skill"[..], b"rule", b"mcp", b"plugin"] {
@@ -1173,13 +1177,10 @@ fn open_temp(k: &crate::Kit, tool: &str, name: &[u8], rest: &[B]) -> i32 {
     let Some(tp) = tp else { return no_tool(tool) };
     let mut c = tool_cmd(&tp, &args);
     c.env("_", &tp); // (bash sets it for a command it runs; not for exec)
-    if tool == "claude" {
+    if tool.account_by_kit() {
         crate::claude_token::give(&mut c, conf, None); // (#601)
-        only_env(&mut c, &l.only);
     }
-    if tool == "codex" {
-        c.env("KIT_CODEX_ONLY", os(&l.only)).env("KIT_CODEX_DENY", os(&chomp(l.deny.join(&b'\n'))));
-    }
+    limits_env(&mut c, tool, &l);
     // (unix/kit's exec counted SHLVL down; bash running the tool as a child has it one up)
     if let Some(n) = std::str::from_utf8(&env("SHLVL")).ok().and_then(|s| s.parse::<i64>().ok()) {
         c.env("SHLVL", (n + 1).to_string());
@@ -1189,7 +1190,7 @@ fn open_temp(k: &crate::Kit, tool: &str, name: &[u8], rest: &[B]) -> i32 {
         Ok(s) => s.code().unwrap_or_else(|| 128 + crate::os::ExitStatusExt::signal(&s).unwrap_or(0)),
         Err(e) => {
             if cfg!(windows) {
-                warn(&cat(&[tool.as_bytes(), b": ", e.to_string().as_bytes()]));
+                warn(&cat(&[tool.bytes(), b": ", e.to_string().as_bytes()]));
             }
             127
         }
@@ -1208,7 +1209,7 @@ fn open_temp(k: &crate::Kit, tool: &str, name: &[u8], rest: &[B]) -> i32 {
 /// (#437) kit open --agent NAME / kit run NAME in a Herdr terminal (HC_TERMINAL_ID), no tab given: the tab noted as NAME's (kit tab
 /// list, so the patrol where the cards are sees it: what was given to NAME's old cell follows it here); marked temp, so kit open
 /// --tab makes it whole later; one kit has for another agent left as it is
-fn note_tab(k: &crate::Kit, name: &[u8], tool: &str) {
+fn note_tab(k: &crate::Kit, name: &[u8], tool: Llm) {
     let id = env("HC_TERMINAL_ID");
     let sh = crate::sh::Sh::new(k.conf.clone());
     let d = sh.tab_dir(&id);
@@ -1223,7 +1224,7 @@ fn note_tab(k: &crate::Kit, name: &[u8], tool: &str) {
     } else if sh.tab_get(&id, b"agent") != name {
         return;
     }
-    sh.tab_set(&id, b"tool", tool.as_bytes());
+    sh.tab_set(&id, b"tool", tool.bytes());
     sh.tab_set(&id, b"dir", &std::env::current_dir().map(|d| pb(&d)).unwrap_or_default());
     sh.tab_set(&id, b"pid", std::process::id().to_string().as_bytes());
     role_label(&sh, name);
@@ -1248,11 +1249,11 @@ fn alive(pid: i32) -> bool {
     return pid > 0 && crate::os::proc_alive(pid as u32);
 }
 /// the tool not on PATH
-fn no_tool(tool: &str) -> i32 {
-    die(&cat(&["找不到 ".as_bytes(), tool.as_bytes(), "：PATH 上沒有它（裝好再開一個新的終端機）".as_bytes()]))
+fn no_tool(tool: Llm) -> i32 {
+    die(&cat(&["找不到 ".as_bytes(), tool.bytes(), "：PATH 上沒有它（裝好再開一個新的終端機）".as_bytes()]))
 }
 /// kit open TOOL --tab ID : the tab's own (made from its agent, its agent's part taken again on every open), then the tool in this process
-fn open_tab(k: &crate::Kit, tool: &str, agent: &[u8], id: &[u8], rest: &[B]) -> i32 {
+fn open_tab(k: &crate::Kit, tool: Llm, agent: &[u8], id: &[u8], rest: &[B]) -> i32 {
     let conf = &k.conf;
     // (a dry run needs no tool: looked for only to start it)
     let tp = tool_path(tool);
@@ -1340,7 +1341,7 @@ fn open_tab(k: &crate::Kit, tool: &str, agent: &[u8], id: &[u8], rest: &[B]) -> 
             return back();
         }
     }
-    sh.tab_set(id, b"tool", tool.as_bytes());
+    sh.tab_set(id, b"tool", tool.bytes());
     sh.tab_set(id, b"dir", &here);
     sh.tab_set(id, b"pid", std::process::id().to_string().as_bytes()); // (Windows: its start with it, tab_set)
     role_label(&sh, &sh.tab_get(id, b"agent"));
@@ -1416,10 +1417,12 @@ fn open_tab(k: &crate::Kit, tool: &str, agent: &[u8], id: &[u8], rest: &[B]) -> 
         }
         l.body = am;
     }
-    if tool == "claude" {
+    if tool.keeps_memory() {
         let m = sh.tab_get(id, b"memory");
         l.mem = if m.is_empty() { cat(&[&t, b"/memory"]) } else { m };
         let _ = std::fs::create_dir_all(p(&l.mem));
+    }
+    if tool.asks_at_start() {
         // (#601) the tab's folder kit made (--add-dir, the memory): a session taken on with --fork-session (another login)
         // stops at "Adding a new directory" for it (win-build 12/18) unless Claude trusts it
         crate::sync_dirs::open_trust(&t);
@@ -1429,13 +1432,13 @@ fn open_tab(k: &crate::Kit, tool: &str, agent: &[u8], id: &[u8], rest: &[B]) -> 
     // office.conf claude.prompts=refuse only: in Manual mode (kit cannot see the account's default) it would refuse every command.
     // Prompts as before for an hour after jay's answer (ask_on), and in a mode the caller names
     let named = rest.iter().any(|a| a.starts_with(b"--permission-mode") || a == b"--dangerously-skip-permissions");
-    l.refuse = (tool == "claude" && !named && sh.office_get("claude.prompts") == b"refuse" && !crate::relaunch::ask_on(conf, id)).then(|| id.to_vec());
+    l.refuse = (tool.has_auto_mode() && !named && sh.office_get("claude.prompts") == b"refuse" && !crate::relaunch::ask_on(conf, id)).then(|| id.to_vec());
     rm_rf(&p(&cat(&[&t, b"/run"])));
     let Some(la) = launch_args(tool, &cat(&[&t, b"/run"]), &cat(&[&t, b"/.claude/skills"]), &l, conf, &lib()) else { return back() };
     // (#601) the tab's own model (kit tab claude --model), before the caller's words
-    let mut own = if tool == "claude" { crate::claude_token::model_args(&sh, id) } else { vec![] };
+    let mut own = if tool.model_by_kit() { crate::claude_token::model_args(&sh, id) } else { vec![] };
     // (#878) none: the resumed conversation's family, its newest (Claude goes on with the model it had)
-    if tool == "claude" && own.is_empty() {
+    if tool.model_by_kit() && own.is_empty() {
         own = crate::claude_model::resume_args(rest);
     }
     let args: Vec<B> = la.into_iter().chain(own).chain(fresh_if_other(tool, &here, rest, conf, Some((&sh, id)))).collect();
@@ -1448,20 +1451,17 @@ fn open_tab(k: &crate::Kit, tool: &str, agent: &[u8], id: &[u8], rest: &[B]) -> 
     let Some(tp) = tp else { return no_tool(tool) };
     let mut c = tool_cmd(&tp, &args);
     c.env("KIT_TAB", os(id));
-    if tool == "claude" {
+    if tool.account_by_kit() {
         crate::claude_token::give(&mut c, conf, Some((&sh, id))); // (#601)
-        only_env(&mut c, &l.only);
     }
-    if tool == "codex" {
-        c.env("KIT_CODEX_ONLY", os(&l.only)).env("KIT_CODEX_DENY", os(&chomp(l.deny.join(&b'\n'))));
-    }
+    limits_env(&mut c, tool, &l);
     // (#509) a tab whose program is kit open itself (the Agents panel's), no shell under it: kit stays and waits for
     // claude, so the patrol's restart (/exit after it left TAB/resume) comes back in the same tab; from a shell: exec
     #[cfg(unix)]
     let itself = !crate::relaunch::shell(&crate::sync::comm(crate::os::parent_id() as i64));
     #[cfg(windows)]
     let itself = !env(WAITED).is_empty() || crate::relaunch::kit_itself(&sh, id);
-    if tool == "claude" && itself {
+    if tool.reopened_by_kit() && itself {
         return wait_claude(&sh, id, &t, c, mk);
     }
     if !sh.tab_get(id, b"waits").is_empty() {
@@ -1473,7 +1473,7 @@ fn open_tab(k: &crate::Kit, tool: &str, agent: &[u8], id: &[u8], rest: &[B]) -> 
         let _ = mk;
         traps(0); // (SIG_DFL: the tool's own)
         let e = c.exec();
-        warn(&cat(&[b"exec: ", tool.as_bytes(), b": ", e.to_string().as_bytes()]));
+        warn(&cat(&[b"exec: ", tool.bytes(), b": ", e.to_string().as_bytes()]));
         127
     }
     #[cfg(windows)]
@@ -1483,7 +1483,7 @@ fn open_tab(k: &crate::Kit, tool: &str, agent: &[u8], id: &[u8], rest: &[B]) -> 
         let rc = match c.status() {
             Ok(s) => s.code().unwrap_or(1),
             Err(e) => {
-                warn(&cat(&[tool.as_bytes(), b": ", e.to_string().as_bytes()]));
+                warn(&cat(&[tool.bytes(), b": ", e.to_string().as_bytes()]));
                 127
             }
         };
@@ -1587,17 +1587,14 @@ fn same_dir(a: &[u8], b: &[u8]) -> bool {
 }
 /// (#296) the tool's own arguments go back to a conversation it had (Claude, omp: -r, --resume, -c, --continue; omp's
 /// --session; Codex: resume)
-fn resumes(tool: &str, rest: &[B]) -> bool {
-    rest.iter().any(|x| match tool {
-        "codex" => x == b"resume",
-        _ => matches!(x.as_slice(), b"-r" | b"--resume" | b"-c" | b"--continue") || x.starts_with(b"--resume=") || (tool == "omp" && (x == b"--session" || x.starts_with(b"--session="))),
-    })
+fn resumes(tool: Llm, rest: &[B]) -> bool {
+    rest.iter().any(|x| tool.resume_arg(x))
 }
 /// (#436) Claude sent back (-c, --continue, -r ID, --resume ID) to a conversation another account had (its last
 /// session-owner line; the login changed since) stops at "This session belongs to another account", which only a person
 /// answers: those arguments dropped (a new conversation), said. Else REST as it is
-fn fresh_if_other(tool: &str, here: &[u8], rest: &[B], conf: &Path, tab: Option<(&crate::sh::Sh, &[u8])>) -> Vec<B> {
-    if tool != "claude" || !resumes(tool, rest) {
+fn fresh_if_other(tool: Llm, here: &[u8], rest: &[B], conf: &Path, tab: Option<(&crate::sh::Sh, &[u8])>) -> Vec<B> {
+    if !tool.convs_by_account() || !resumes(tool, rest) {
         return rest.to_vec();
     }
     let ps = crate::sync_files::Paths::from_env();
@@ -1756,7 +1753,7 @@ fn taken_by(sh: &crate::sh::Sh, id: &[u8], here: &[u8]) -> Option<B> {
         same_dir(&sh.tab_get(x, b"dir"), here) && crate::agents::tab_alive(&d)
     })
 }
-fn home_move(tool: &str, id: &[u8], here: &[u8], kept: &[u8], rest: &[B], taken: Option<&[u8]>) -> Result<Option<(B, B)>, B> {
+fn home_move(tool: Llm, id: &[u8], here: &[u8], kept: &[u8], rest: &[B], taken: Option<&[u8]>) -> Result<Option<(B, B)>, B> {
     let home = home();
     if !same_dir(here, &home) && taken.is_none() {
         return Ok(None);

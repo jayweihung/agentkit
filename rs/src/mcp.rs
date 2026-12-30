@@ -3,6 +3,7 @@
 //! paste: the paste's modes (json, cmd, toml) and -v pin, for kit new mcp --config on Windows (elsewhere gen.rs runs mcp.awk;
 //! tests: the same lines as it, for many made-up pastes).
 use crate::card::B;
+use crate::llm::Llm;
 use std::collections::{HashMap, HashSet};
 
 fn cat(a: &[&[u8]]) -> B {
@@ -1027,20 +1028,22 @@ impl Paste {
             prog = &prog[..prog.len() - 4];
         }
         let prog = prog.to_vec();
-        if (prog != b"claude" && prog != b"codex") || self.tk(p + 1) != b"mcp" {
+        // (omp has no mcp add)
+        let add: Option<fn(&mut Self, usize)> = match Llm::of(&prog) {
+            Some(Llm::Claude) => Some(Self::claude_add),
+            Some(Llm::Codex) => Some(Self::codex_add),
+            Some(Llm::Omp) | None => None,
+        };
+        let Some(add) = add.filter(|_| self.tk(p + 1) == b"mcp") else {
             return self.fail("bad_config", "看不懂貼上的內容：只接受 JSON、Codex 的 config.toml、claude mcp add 或 codex mcp add".as_bytes());
-        }
+        };
         if self.tk(p + 2) == b"add-json" {
             return self.fail("bad_config", "claude mcp add-json：請直接貼它的 JSON（存成檔案）".as_bytes());
         }
         if self.tk(p + 2) != b"add" {
             return self.fail("bad_config", &cat(&["只接受 ".as_bytes(), &prog, " mcp add".as_bytes()]));
         }
-        if prog == b"claude" {
-            self.claude_add(p + 3)
-        } else {
-            self.codex_add(p + 3)
-        }
+        add(self, p + 3)
     }
     /// opt T: the option, its value (--x=v), whether it had one
     fn opt(t: &[u8]) -> (B, B, bool) {

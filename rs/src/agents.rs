@@ -3,6 +3,7 @@
 //! cannot read is said, exit 1).
 
 use crate::check::{is_file, real_dir, yaml, Ck};
+use crate::llm::{does, Llm};
 use crate::sh::{self, json_s, lines, put, B};
 use std::path::{Path, PathBuf};
 
@@ -355,7 +356,7 @@ pub fn tab_main(sub: &[u8], a: &[B]) -> i32 {
     }
     let mut out = B::new();
     for [kd, nm, from] in &items {
-        let restart = !(tool == b"claude" && kd == b"skill");
+        let restart = !(kd == b"skill" && does(&tool, Llm::reads_new_skills));
         if !out.is_empty() {
             out.push(b',');
         }
@@ -629,7 +630,7 @@ pub fn tab_bind_main(a: &[B]) -> i32 {
         sets.push((b"tool", tool.as_bytes().to_vec()));
         sets.push((b"pid", pid.to_string().into_bytes()));
         sets.push((b"dir", cwd.clone()));
-        if tool == "claude" {
+        if does(tool.as_bytes(), Llm::session_kept) {
             if let Some(x) = claude_sid(&k.conf, pid, &cwd) {
                 sets.push((b"session", x));
             }
@@ -726,7 +727,7 @@ pub fn tab_resume_main(a: &[B]) -> i32 {
     if !t.join("tab.tsv").is_file() {
         return die(json, "no_tab", &cat(&["沒有分頁 ".as_bytes(), id, "（kit open --tab 開過、還沒清掉的才有）".as_bytes()]));
     }
-    if !tool.is_empty() && tool != b"claude" && !(claude && tool == b"codex" && crate::run::conv_file(&crate::sync_files::Paths::from_env(), &sid).is_some()) {
+    if !tool.is_empty() && !does(&tool, Llm::reopened_by_kit) && !(claude && does(&tool, Llm::stands_in) && crate::run::conv_file(&crate::sync_files::Paths::from_env(), &sid).is_some()) {
         return die(json, "no_session", &cat(&["分頁 ".as_bytes(), id, " 上次開的是 ".as_bytes(), &tool, "，kit 只接回 Claude 的對話：自己在那一格打 kit open ".as_bytes(), &tool, " --tab-env HC_TERMINAL_ID，再用 ".as_bytes(), &tool, " 自己的方式接回".as_bytes()]));
     }
     let ok = |x: &[u8]| !x.is_empty() && x.iter().all(|c| c.is_ascii_alphanumeric() || *c == b'_' || *c == b'-');
