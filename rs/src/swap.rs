@@ -178,12 +178,14 @@ fn handoff(sh: &Sh, a: &[u8], m: &Mark, old: Option<&Path>) -> String {
     )
 }
 /// tab A's Claude does nothing now: stopped, asking nothing, no subagent, nothing of its own running. True: it is at its limit
-fn quiet(sh: &Sh, a: &[u8]) -> Result<(crate::relaunch::G, bool), String> {
+/// (WAS: seen so a moment ago, its menu closed since: what it left running still counts for nothing)
+fn quiet(sh: &Sh, a: &[u8], was: bool) -> Result<(crate::relaunch::G, bool), String> {
     use crate::relaunch as r;
     let g = r::get(sh, a).filter(|g| g.live && !g.fname.is_empty() && !r::shell(&g.fname)).ok_or("這格的程式不在前面")?;
     let sc = r::screen(sh, a);
-    let lim = r::at_lim(&g, &sc) || r::menu_up(sh, a);
-    if !lim && !matches!(g.status.as_slice(), b"idle" | b"done") {
+    let seen = r::at_lim(&g, &sc) || r::menu_up(sh, a);
+    let lim = seen || was;
+    if !seen && !matches!(g.status.as_slice(), b"idle" | b"done") && !(was && g.status == b"error") {
         return Err("等它停下來".into());
     }
     if r::asks_leave(sh, a) {
@@ -349,7 +351,7 @@ fn go(sh: &Sh, a: &[u8], to: Llm, why: &str) -> Result<String, String> {
         return Err("這格正在換，等它換完".into());
     }
     may(sh, a, to)?;
-    let (_, lim) = quiet(sh, a)?;
+    let (_, lim) = quiet(sh, a, false)?;
     if lim {
         r::unmenu(sh, a);
     }
@@ -362,7 +364,7 @@ fn go(sh: &Sh, a: &[u8], to: Llm, why: &str) -> Result<String, String> {
     let old = crate::run::conv_file(&crate::sync_files::Paths::from_env(), sid.as_bytes()).filter(|_| uuid(&sid)).ok_or("找不到它的對話，換過去就接不回來，不換")?;
     ready(sh, &t, &p(&sh.tab_get(a, b"dir")))?;
     // (that took seconds: a word may have come, a question may stand there, /exit would be typed into it)
-    let (g, lim) = quiet(sh, a)?;
+    let (g, lim) = quiet(sh, a, lim)?;
     if let Some(w) = r::not_waiting(&r::screen(sh, a)).filter(|w| !(lim && *w == r::SHELLS)) {
         return Err(w.into());
     }
