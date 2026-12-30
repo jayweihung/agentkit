@@ -12,6 +12,8 @@ use crate::sh::{cat, p, put, Sh, B};
 use std::path::{Path, PathBuf};
 
 pub const ENV: &str = "CLAUDE_CODE_OAUTH_TOKEN";
+/// the number of the open file Claude reads its login from instead
+pub const FD_ENV: &str = "CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR";
 const SLOTS: [u32; 3] = [1, 2, 3];
 /// days after which the patrol asks for a new one (a 90-day change, t10v ⑥)
 pub(crate) const OLD_DAYS: i64 = 80;
@@ -83,7 +85,10 @@ fn pick_next(have: &[u32], cur: Option<u32>, full: impl Fn(u32) -> bool, key: im
 #[cfg(unix)]
 extern "C" {
     fn geteuid() -> u32;
+    fn fcntl(fd: i32, cmd: i32, ...) -> i32;
 }
+#[cfg(unix)]
+const F_SETFD: i32 = 2; // (macOS and Linux)
 /// the slot and token kit open gives this time: the tab's own account when its file is here, else the one in use; root: none
 fn pick(conf: &Path, tab: Option<(&Sh, &[u8])>) -> Option<(u32, B)> {
     #[cfg(unix)]
@@ -120,6 +125,36 @@ pub(crate) fn on_slot(sh: &Sh, id: &[u8]) -> Option<u32> {
 pub(crate) fn any_room(sh: &Sh) -> bool {
     have(&sh.conf).into_iter().any(|n| !spent(&sh.conf, n, sh.now()))
 }
+/// (#1362) the tabs whose Claude gets its login through a pipe, read once and then empty, not in its environment, which any
+/// program of this account reads for as long as it runs: office.conf's claude_token.pipe=, tabs or roles, or * (not said in
+/// Claude's own help: a new version may drop it, so a tab is on the list only after it was tried)
+#[cfg(unix)]
+fn by_pipe(sh: &Sh, id: &[u8]) -> bool {
+    let role = sh.tab_get(id, b"agent");
+    sh.office_get("claude_token.pipe").split(|&c| c == b',').map(|x| x.trim_ascii()).any(|x| !x.is_empty() && (x == b"*" || x == id || x == role))
+}
+/// T into a pipe whose reading end only C's program gets, its number in FD_ENV; false: no pipe
+#[cfg(unix)]
+fn pipe(c: &mut std::process::Command, t: &[u8]) -> bool {
+    use std::io::Write;
+    use std::os::fd::AsRawFd;
+    use std::os::unix::process::CommandExt;
+    let Ok((r, mut w)) = std::io::pipe() else { return false };
+    if w.write_all(t).is_err() {
+        return false;
+    }
+    drop(w); // (its end: whoever reads gets the token, then nothing)
+    let n = r.as_raw_fd();
+    c.env(FD_ENV, n.to_string());
+    // (closed in every other program kit starts; R goes with C, so kit's own end closes when C is dropped)
+    unsafe {
+        c.pre_exec(move || match fcntl(r.as_raw_fd(), F_SETFD, 0) {
+            -1 => Err(std::io::Error::last_os_error()),
+            _ => Ok(()),
+        });
+    }
+    true
+}
 /// kit open's Claude (C): the slot picked put in its environment, the tab (sh, id) noted with its number (oauth, the patrol's);
 /// none here, or root: none, and none noted
 pub(crate) fn give(c: &mut std::process::Command, conf: &Path, tab: Option<(&Sh, &[u8])>) {
@@ -135,9 +170,18 @@ pub(crate) fn give(c: &mut std::process::Command, conf: &Path, tab: Option<(&Sh,
         }
     }
     let got = pick(conf, tab);
-    c.env_remove(ENV);
+    c.env_remove(ENV).env_remove(FD_ENV);
     if let Some((_, t)) = &got {
-        c.env(ENV, p(t));
+        #[cfg(unix)]
+        let piped = tab.is_some_and(|(sh, id)| by_pipe(sh, id)) && pipe(c, t);
+        #[cfg(not(unix))]
+        let piped = false;
+        if !piped {
+            c.env(ENV, p(t));
+        }
+        if let Some((sh, id)) = tab {
+            sh.tab_set(id, b"oauth_pipe", if piped { b"1" } else { b"" });
+        }
     }
     if let Some((sh, id)) = tab {
         sh.tab_set(id, b"oauth", got.map(|g| g.0.to_string()).unwrap_or_default().as_bytes());

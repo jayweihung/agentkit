@@ -21,7 +21,8 @@ case "$1" in
         printf '\033[32m✓ Long-lived authentication token created successfully!\033[0m\r\n\r\nYour OAuth token (valid for 1 year):\r\n\r\n\033[1m%s\033[0m\r\n\r\nStore this token securely.\r\n' "$(cat "$FB/next-token")"
         exit 0;;
 esac
-case "$*" in *--settings*) printf '%s\n' "$@" > "$FB/args"; printf '%s' "${CLAUDE_CODE_OAUTH_TOKEN-unset}" > "$FB/env"; exit 7;; esac
+case "$*" in *--settings*) printf '%s\n' "$@" > "$FB/args"; printf '%s' "${CLAUDE_CODE_OAUTH_TOKEN-unset}" > "$FB/env"
+    n=${CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR-}; if [ -n "$n" ]; then { cat; printf '|'; cat; } < "/dev/fd/$n" > "$FB/fd"; else printf unset > "$FB/fd"; fi; exit 7;; esac
 exit 0
 "##;
 const SSH: &str = r##"#!/bin/sh
@@ -280,6 +281,25 @@ pub fn run(t: &mut Ctx) {
         o.rc == 0 && o.has("模型 sonnet") && ar.contains("--model\nsonnet\n") && en == TOK,
         &[&o, &ar, &en],
     );
+    // (#1362) a tab on office.conf's claude_token.pipe: the login comes through a pipe, read once, and is in no environment
+    #[cfg(unix)]
+    {
+        let cf = conf.join("office.conf");
+        let was = t.read(&cf);
+        t.w(&cf, format!("{was}\nclaude_token.pipe=t9, t1\n"));
+        t.kit(&["open", "claude", "--tab", "t1"]);
+        let (en, fd) = (t.read(fb.join("env")), t.read(fb.join("fd")));
+        let noted = t.read(conf.join("tabs/t1/tab.tsv")).contains("oauth_pipe\t1");
+        t.w(&cf, format!("{was}\nclaude_token.pipe=t9\n"));
+        t.kit(&["open", "claude", "--tab", "t1"]);
+        let (e2, f2) = (t.read(fb.join("env")), t.read(fb.join("fd")));
+        t.check(
+            "claude_token.pipe: the tab's login through a pipe, empty once read, none in its environment, noted; a tab not listed: as before",
+            en == "unset" && fd == format!("{TOK}|") && noted && e2 == TOK && f2 == "unset" && !t.read(conf.join("tabs/t1/tab.tsv")).contains("oauth_pipe\t1"),
+            &[&en, &fd, &e2, &f2],
+        );
+        t.w(&cf, was);
+    }
     let o = t.kit(&["tab", "claude", "t1", "--account", "3"]);
     t.check("kit tab claude --account 3 (no slot 3 here): refused, nothing changed", o.rc != 0 && o.has("沒有第 3 份") && t.read(conf.join("tabs/t1/tab.tsv")).contains("claude.account\t1"), &[&o]);
     let o = t.kit(&["tab", "claude", "t1", "--model", "gpt"]);

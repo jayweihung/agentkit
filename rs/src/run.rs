@@ -1531,6 +1531,7 @@ fn wait_claude(sh: &crate::sh::Sh, id: &[u8], t: &[u8], tool: Llm, mut c: Comman
             return 127;
         }
     };
+    drop(c); // (what it was given to read is its alone)
     sh.tab_set(id, b"pid", ch.id().to_string().as_bytes());
     sh.tab_set(id, b"waits", b"1");
     let rc = match ch.wait() {
