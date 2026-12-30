@@ -162,7 +162,7 @@ fn is_repo(d: &Path) -> bool {
 /// how far down a folder is looked through for repos: a git run anywhere in it takes the nearest
 const DEEP: usize = 12;
 /// the repos in DIR, itself left out, down to DEEP folders below it (a cell works in one of its folder's worktrees, not in the
-/// folder): no link followed, those to a folder in L, nothing looked for in what a build makes. false: too many folders to say it has
+/// folder): no link followed, those to a folder, or to nothing yet, in L, nothing looked for in what a build makes. false: too many folders to say it has
 /// seen them all
 fn repos(dir: &Path, seen: &mut usize, deep: usize, v: &mut Vec<PathBuf>, links: &mut Vec<PathBuf>) -> bool {
     *seen += 1;
@@ -170,15 +170,15 @@ fn repos(dir: &Path, seen: &mut usize, deep: usize, v: &mut Vec<PathBuf>, links:
         return false;
     }
     let l: Vec<_> = crate::nf::read_dir(dir).into_iter().flatten().flatten().collect();
-    links.extend(l.iter().filter(|e| e.file_type().is_ok_and(|t| t.is_symlink())).map(|e| e.path()).filter(|x| x.is_dir()));
+    links.extend(l.iter().filter(|e| e.file_type().is_ok_and(|t| t.is_symlink())).map(|e| e.path()).filter(|x| x.metadata().map_or(true, |m| m.is_dir())));
     let l = l.into_iter().filter(|e| e.file_type().is_ok_and(|t| t.is_dir()));
-    let not = |n: &std::ffi::OsStr| [".git", "node_modules", "target", ".build", "Pods"].iter().any(|x| n == *x) || n.as_encoded_bytes().starts_with(b".git.from-gpt"); // (aside()'s)
+    let not = |n: &std::ffi::OsStr| [".git", "node_modules", "target", ".build", "Pods"].iter().any(|x| n == *x);
     for d in l.filter(|e| !not(&e.file_name())).map(|e| e.path()) {
-        let bare = is_repo(&d) && d.join(".git").symlink_metadata().is_err();
         if is_repo(&d) {
             v.push(d.clone());
         }
-        if deep > 1 && !bare && !repos(&d, seen, deep - 1, v, links) {
+        // (a bare one is looked through too: git run further in takes the one there)
+        if deep > 1 && !repos(&d, seen, deep - 1, v, links) {
             return false;
         }
     }
@@ -370,6 +370,11 @@ fn aside(g: &Path) -> Result<String, String> {
     let n = g.file_name().unwrap_or_default().to_string_lossy();
     let to = (0..).map(|i| g.with_file_name(if i == 0 { format!("{n}.from-gpt") } else { format!("{n}.from-gpt-{i}") })).find(|t| t.symlink_metadata().is_err()).unwrap_or_default();
     match crate::nf::rename(g, &to) {
+        // (a .git by another name is a bare repo to a git run in it)
+        Ok(()) if n != "HEAD" && !to.is_symlink() && is_repo(&to) => {
+            let in_ = aside(&makes(&to))?;
+            Ok(format!("{} 改名成 {}，裡面 {in_}", g.display(), to.display()))
+        }
         Ok(()) => Ok(format!("{} 改名成 {}", g.display(), to.display())),
         Err(e) => Err(format!("{} 改不了名（{e}）：先不要在這個 repo 跑 git", g.display())),
     }
@@ -385,7 +390,7 @@ pub(crate) fn drop_inner(sh: &Sh, id: &[u8]) -> Vec<String> {
     let (tops, part, repo, blind) = (of(b"="), of(b"?"), of(b"@"), of(b"!"));
     let was: std::collections::HashSet<PathBuf> = l.iter().filter(|x| x.starts_with(b"/")).map(|x| p(x).to_path_buf()).collect();
     let had_: std::collections::HashSet<&[u8]> = l.iter().filter_map(|x| x.strip_prefix(b"&")).collect();
-    let (mut said, bad) = (Vec::new(), std::cell::Cell::new(false));
+    let (mut said, bad, moved) = (Vec::new(), std::cell::Cell::new(false), std::cell::Cell::new(0));
     let kept = std::cell::RefCell::new(Vec::<PathBuf>::new());
     let look = |g: PathBuf, sure: bool, said: &mut Vec<String>| {
         let d = g.parent().unwrap_or(&g);
@@ -402,26 +407,38 @@ pub(crate) fn drop_inner(sh: &Sh, id: &[u8]) -> Vec<String> {
         } else {
             let r = aside(&g);
             bad.set(bad.get() || r.is_err());
+            moved.set(moved.get() + usize::from(r.is_ok()));
             said.push(r.unwrap_or_else(|e| e));
         }
     };
+    let real_tops: Vec<PathBuf> = tops.iter().chain(&part).filter_map(|t| real(t)).collect();
     for (d, sure) in tops.iter().map(|d| (d, true)).chain(part.iter().map(|d| (d, false))) {
-        let (v, links, whole) = look_in(d);
-        v.iter().for_each(|d| look(makes(d), sure, &mut said));
-        // (a link of its own to a repo somewhere else, one it made in /tmp: git run through it takes that one)
+        // (again after one was renamed: what is in it is a folder like any other now)
+        let (links, whole) = loop {
+            let was_moved = moved.get();
+            let (v, links, whole) = look_in(d);
+            v.iter().for_each(|d| look(makes(d), sure, &mut said));
+            if moved.get() == was_moved || !sure {
+                break (links, whole);
+            }
+        };
+        // (a link of its own out of where it writes: git run there goes by what is there, or above, or one it makes later)
         for x in links.iter().filter(|x| !had_.contains(&goes(x)[..])) {
-            let to = std::fs::canonicalize(x).unwrap_or_default();
-            let Some(r) = to.ancestors().find(|a| is_repo(a)).filter(|r| !was.contains(&makes(r)) && !kept.borrow().iter().any(|k| real(k).is_some_and(|k| k == *r))) else { continue };
+            let at = std::fs::read_link(x).map(|t| x.parent().unwrap_or(x).join(t)).unwrap_or_default();
+            let to = real(&at).unwrap_or(at);
+            if real_tops.iter().any(|t| to.starts_with(t)) {
+                continue;
+            }
             // (what a build looks for by that name is not taken from it)
             let built = x.file_name().is_some_and(|n| ["node_modules", "target", ".build", "Pods"].iter().any(|b| n == *b));
-            let what = format!("（連到 {}，那裡是另一個 repo {}）", to.display(), r.display());
-            if !sure || built {
-                said.push(format!("{} 是 GPT 開的連結{what}，沒有動：先看過那個 repo 的設定再進去跑 git", x.display()));
+            let what = format!("（連到外面的 {}）", to.display());
+            said.push(if !sure || built {
+                format!("{} 是 GPT 開的連結{what}，沒有動：先看過那裡有沒有別的 repo 再進去跑 git", x.display())
             } else {
                 let a = aside(x);
                 bad.set(bad.get() || a.is_err());
-                said.push(format!("{}{what}", a.unwrap_or_else(|e| e)));
-            }
+                format!("{}{what}", a.unwrap_or_else(|e| e))
+            });
         }
         if !whole {
             said.push(format!("{} 是家目錄或資料夾太多，沒有全部看過：在這段時間多出來的資料夾先不要跑 git", d.display()));
@@ -636,12 +653,12 @@ pub(crate) fn here(sh: &Sh, id: &[u8], role: &[u8], dir: &Path) -> Result<Fence,
         add(&mut f.still, pb(&k));
     }
     let srcs = crate::check::Ck::from_env().src_dirs_pub().map_err(|_| "讀不到 kit 的來源在哪（machine.yaml）")?;
-    // (kit's own folder: programs outside the sandbox go by what is in it. Written: the cards and notes, this tab's own, its memory)
+    // (kit's own folder: programs outside the sandbox go by what is in it. Written: the cards and notes, its memory, a cache)
     let mut still: Vec<B> = vec![pb(conf), pb(&conf.join("store"))];
     still.extend(srcs.iter().flat_map(|d| ["kit.yaml", "agents", "rules", "skills", "mcp", "plugins", "security"].map(|x| pb(&p(d).join(x)))));
     // (what this cell is next opened with: servers, plugins, skills, rules; one with none yet could be given some)
     still.push(pb(&conf.join("tabs")));
-    still.extend(["agent.md", "mcp", "plugins", ".claude", "hidden", "rules"].map(|x| pb(&sh.tab_dir(id).join(x))));
+    still.push(pb(&sh.tab_dir(id)));
     let starts = STARTS.iter().filter(|x| !LINUX || !STARTS_MAC.contains(x)).chain(STARTS_LINUX.iter().filter(|_| LINUX));
     still.extend(starts.map(|x| cat(&[&home, b"/", x.as_bytes()])));
     let dirs = std::env::var_os("PATH").unwrap_or_default();
@@ -663,8 +680,9 @@ pub(crate) fn here(sh: &Sh, id: &[u8], role: &[u8], dir: &Path) -> Result<Fence,
     // (where the repos are: read only as a whole, but what the role works in. Each path is a rule of its own, a Mac's sandbox takes
     // the square of them to start, and a cell starts one for every command: 0.3 s for 140, 7 s for the 700 of each worktree here)
     let (tops, mut work) = works(sh, role)?;
-    // (every tab's folder, what a cell is next opened with and as whom: read only, but this one's own)
-    let mut open = vec![sh.tab_dir(id), conf.join("notes"), crate::agents::memory_of(conf, role)];
+    // (every tab's folder, what a cell is next opened with and as whom: read only, this one's too, but what a tool keeps there.
+    // In notes and memory kit follows no link: nf.rs)
+    let mut open = vec![sh.tab_dir(id).join(CACHE), conf.join("notes"), crate::agents::memory_of(conf, role)];
     for d in &open {
         crate::nf::create_dir_all(d).map_err(|e| format!("{}：{e}，不換", d.display()))?;
     }
@@ -1110,10 +1128,12 @@ impl Fence {
             return Err("這個帳號的 Codex 設定寫了 sandbox_mode，會蓋過 kit 的禁讀設定，不換".into());
         }
         let io = |e: std::io::Error| format!("沙箱測試準備不了：{e}");
-        let (key, ok) = (dir.join("fence-key"), dir.join("fence-ok"));
+        // (KEY and NONE where GPT cannot write: what it left there by that name kit would write over. OK where it can: only read, and
+        // one that is anything else is not taken for it)
+        let (key, ok) = (dir.join("fence-key"), dir.join(CACHE).join("fence-ok"));
         let none = dir.join("fence-none"); // (read only and not there: may it be made?)
-        let _ = (crate::nf::remove_file(&ok), crate::nf::remove_file(&none));
-        crate::nf::write(&key, "kit-fence-test\n").map_err(io)?;
+        let _ = (crate::nf::remove_file(&ok), crate::nf::remove_file(&none), crate::nf::remove_file(&key));
+        crate::nf::OpenOptions::new().write(true).create_new(true).open(&key).and_then(|mut f| std::io::Write::write_all(&mut f, b"kit-fence-test\n")).map_err(io)?;
         // (the core's socket is reached and one beside it, in the same folder, is not)
         #[cfg(unix)]
         let socks = match &self.core {
@@ -1472,7 +1492,27 @@ mod t {
         let said = drop_inner(&sh, b"t1").join("\n");
         let left_: Vec<&str> = ["cell/a1/HEAD", "cell/a2/HEAD", "cell/l/new", "cell/l/below", "cell/l/moved"].into_iter().filter(|x| there(x)).collect();
         assert!(left_.is_empty(), "{left_:?}\n{said}");
-        assert!(["cell/l/was", "cell/l/own", "cell/l/none", "cell/l/node_modules", "cell/a1/HEAD.from-gpt", "cell/l/new.from-gpt"].iter().all(|x| there(x)) && said.contains("l/node_modules 是 GPT 開的連結") && !said.contains("l/was") && !said.contains("l/own"), "{said}");
+        assert!(["cell/l/was", "cell/l/own", "cell/l/none.from-gpt", "cell/l/node_modules", "cell/a1/HEAD.from-gpt", "cell/l/new.from-gpt"].iter().all(|x| there(x)) && said.contains("l/node_modules 是 GPT 開的連結") && !said.contains("l/was") && !said.contains("l/own"), "{said}");
+        // (one in a bare one; one below where a link goes, or that is not there yet; one by the name kit gives those it renamed, one
+        // in the .git of one it renames)
+        keep_inner(&sh, b"t1", b"x", &d.join("cell")).unwrap();
+        for x in ["cell/b/sub", "x/in", "cell/.git.from-gpt/y", "cell/.git.from-gpt-7"] {
+            crate::nf::create_dir_all(d.join(x)).unwrap();
+        }
+        g("cell/b", &["init", "-q", "--bare", "."]);
+        for x in ["cell/b/sub", "x/in", "cell/.git.from-gpt/y"] {
+            g(x, &["init", "-q"]);
+        }
+        g("cell/.git.from-gpt-7", &["init", "-q", "--bare", "."]);
+        crate::nf::create_dir_all(d.join("cell/b/sub/.git/z")).unwrap();
+        g("cell/b/sub/.git/z", &["init", "-q"]);
+        for (to, at) in [("x", "cell/l/up"), ("later", "cell/l/later"), ("cell/l", "cell/l/in"), ("cell/soon", "cell/l/soon")] {
+            ln(to, at);
+        }
+        let said = drop_inner(&sh, b"t1").join("\n");
+        assert!(all_in(&d.join("cell")).0.iter().all(|x| ["cell", "cell/wt", "cell/up", "cell/ok"].iter().any(|k| *x == d.join(k))), "{:?}\n{said}", all_in(&d.join("cell")).0);
+        let left_: Vec<&str> = ["cell/b/HEAD", "cell/b/sub/.git", "cell/.git.from-gpt/y/.git", "cell/.git.from-gpt-7/HEAD", "cell/l/up", "cell/l/later"].into_iter().filter(|x| there(x)).collect();
+        assert!(left_.is_empty() && there("cell/l/in") && there("cell/l/soon") && there("x/in/.git"), "{left_:?}\n{said}");
         // (what git would run out of the folder itself)
         let (o, h) = (d.join("o"), d.clone());
         crate::nf::create_dir_all(&o).unwrap();

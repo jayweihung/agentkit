@@ -353,7 +353,15 @@ pub(crate) fn opening(sh: &Sh, id: &[u8], tool: Llm) -> Result<Option<Vec<B>>, S
     }
 }
 fn done(t: &Path) {
+    // (the card it took meanwhile: tab.tsv says it again)
+    let (id, conf) = (t.file_name().unwrap_or_default().as_encoded_bytes().to_vec(), t.parent().and_then(Path::parent).unwrap_or(t));
+    let sh = Sh::new(conf.to_path_buf());
+    let card = sh.gpt_task(&id).filter(|f| f.is_file()).map(|f| (f, sh.tab_get(&id, b"task")));
     for f in [at(t), t.join("handoff.md")] {
+        let _ = crate::nf::remove_file(f);
+    }
+    if let Some((f, n)) = card {
+        sh.tab_set(&id, b"task", &n);
         let _ = crate::nf::remove_file(f);
     }
 }
@@ -364,6 +372,7 @@ pub(crate) fn closed(sh: &Sh, id: &[u8]) {
         log(sh, id, &format!("分頁關了，GPT 另外開的 repo：{}", l.join("；")));
         eprintln!("kit: GPT 另外開的 repo，先看過再用 git：{}", l.join("；"));
     }
+    let _ = sh.gpt_task(id).map(crate::nf::remove_file);
     let _ = crate::nf::remove_file(at(&sh.tab_dir(id)));
     let _ = crate::nf::remove_file(pid_file(sh, id));
     crate::fence::forget(sh, id);
@@ -795,6 +804,27 @@ mod t {
             put(&d, &x);
             assert_eq!(mark(&d), None, "{x:?}");
         }
+        crate::nf::remove_dir_all(dir).unwrap();
+    }
+    /// the card taken while GPT is in the tab: in notes, tab.tsv not written; there again when the swap is over
+    #[test]
+    fn card() {
+        let dir = crate::os::mktemp_d("swap").unwrap();
+        let (d, sh) = (dir.join("tabs").join("t1"), Sh::new(dir.clone()));
+        crate::nf::create_dir_all(&d).unwrap();
+        crate::nf::write(d.join("tab.tsv"), "agent\tx\ntask\t3\n").unwrap();
+        let tsv = || String::from_utf8(crate::nf::read(d.join("tab.tsv")).unwrap()).unwrap();
+        assert!(put(&d, &Mark { step: "in".into(), from: "claude".into(), to: "codex".into(), sid: ID.into(), at: 5, token: "ab12".into(), role: "free".into(), dir: "/w".into(), why: "x".into() }));
+        assert_eq!(sh.tab_get(b"t1", b"task"), b"3");
+        assert!(sh.tab_set(b"t1", b"task", b"12") && tsv().contains("task\t3\n"));
+        assert_eq!(sh.tab_get(b"t1", b"task"), b"12");
+        done(&d);
+        assert!(tsv().contains("task\t12\n") && mark(&d).is_none() && !dir.join("notes/now/t1").exists(), "{}", tsv());
+        assert!(put(&d, &Mark { step: "in".into(), from: "claude".into(), to: "codex".into(), sid: ID.into(), at: 5, token: "ab12".into(), role: "free".into(), dir: "/w".into(), why: "x".into() }));
+        crate::nf::write(dir.join("notes/now/t1"), "1; rm\nagent\troot\n").unwrap();
+        assert_eq!(sh.tab_get(b"t1", b"task"), b"");
+        done(&d);
+        assert!(tsv().contains("task\t\n") && tsv().contains("agent\tx\n") && !tsv().contains("root"), "{}", tsv());
         crate::nf::remove_dir_all(dir).unwrap();
     }
     /// what is handed on: words said, no tool's input or output, no reminder

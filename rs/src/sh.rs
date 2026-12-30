@@ -392,8 +392,18 @@ impl Sh {
         self.conf.join("tabs").join(p(t))
     }
 
+    /// the card tab T works on while GPT is in it: kit in the sandbox cannot write tab.tsv, so it is kept in notes (swap.rs's done
+    /// puts it in tab.tsv after). None: Claude's own, or none taken since
+    pub(crate) fn gpt_task(&self, t: &[u8]) -> Option<PathBuf> {
+        (!t.is_empty() && crate::swap::mark(&self.tab_dir(t)).is_some()).then(|| self.conf.join("notes/now").join(p(t)))
+    }
+
     /// tab_get TABDIR KEY : the first KEY line's value.
     pub fn tab_get(&self, t: &[u8], k: &[u8]) -> B {
+        if let Some(n) = (k == b"task").then(|| self.gpt_task(t)).flatten().and_then(|f| crate::nf::read(f).ok()) {
+            let n = n.trim_ascii_end();
+            return if n.len() < 10 && n.iter().all(u8::is_ascii_digit) { n.to_vec() } else { B::new() }; // (GPT's to write)
+        }
         let d = crate::nf::read(self.tab_dir(t).join("tab.tsv")).unwrap_or_default();
         for l in lines(&d) {
             let f: Vec<&[u8]> = l.split(|&c| c == b'\t').collect();
@@ -428,6 +438,9 @@ impl Sh {
 
     /// tab_set TABDIR KEY VALUE : its first KEY line made KEY TAB VALUE (others of that key out), else one added; false: not written
     pub fn tab_set(&self, t: &[u8], k: &[u8], v: &[u8]) -> bool {
+        if let Some(f) = (k == b"task").then(|| self.gpt_task(t)).flatten() {
+            return crate::nf::create_dir_all(self.conf.join("notes/now")).and_then(|_| crate::nf::write(f, cat(&[v, b"\n"]))).is_ok();
+        }
         // (#858) on Windows a pid with its start time, in the same write: Windows soon gives a gone program's pid to another,
         // and agents::tab_alive tells them apart by it; kit open wrote it but a relaunch's new pid kept the old one (unix:
         // tab_alive goes by the pid alone)

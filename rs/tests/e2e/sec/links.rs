@@ -1,0 +1,157 @@
+//! (#1362) kit outside a sandbox writes and reads in folders a GPT in its sandbox writes too (conf/notes, the pages cells show): a
+//! link GPT leaves there under any name kit uses, for a file or a folder, is not followed (rs/src/nf.rs). Every file and folder an
+//! ordinary day of kit leaves is made a link in turn, and the same day gone through again. Unix only (Windows has no such sandbox).
+use crate::ctx::Ctx;
+use std::path::{Path, PathBuf};
+
+fn all(d: &Path, v: &mut Vec<PathBuf>) {
+    let mut l: Vec<PathBuf> = std::fs::read_dir(d).into_iter().flatten().flatten().map(|e| e.path()).collect();
+    l.sort();
+    for x in l {
+        v.push(x.clone());
+        if x.is_dir() && !x.is_symlink() {
+            all(&x, v);
+        }
+    }
+}
+fn copy(a: &Path, b: &Path) {
+    std::fs::create_dir_all(b).unwrap();
+    for e in std::fs::read_dir(a).unwrap().flatten() {
+        let to = b.join(e.file_name());
+        if e.file_type().unwrap().is_dir() {
+            copy(&e.path(), &to);
+        } else {
+            std::fs::copy(e.path(), to).unwrap();
+        }
+    }
+}
+
+pub fn run(t: &mut Ctx) {
+    if t.win() {
+        return t.skip("unix only (a link another program leaves)");
+    }
+    #[cfg(unix)]
+    links(t);
+}
+
+/// a day of kit in tab t7: what it said, all of it
+#[cfg(unix)]
+fn day(t: &Ctx) -> String {
+    let mut o = String::new();
+    let sha = "a".repeat(40);
+    for a in [
+        &["note", "甲\n乙"][..],
+        &["note", "丙"],
+        &["note", "--page", "丁"],
+        &["note"],
+        &["note", "--history"],
+        &["task", "new", "一張卡", "--channel", "herdr", "--goal", "a", "--bounds", "b", "--verify", "c", "--to", "t7"],
+        &["task", "act", "1", "做一件", "--agent", "t7"],
+        &["task", "act", "1", "等一件", "--agent", "t8", "--wait", "on:x"],
+        &["task", "say", "1", "說一句", "--page", "p.md"],
+        &["task", "say", "1", "一張圖", "--shot", "p.png"],
+        &["task", "design", "1", "--cat", "--page", "p.md"],
+        &["task", "take", "1"],
+        &["task", "show", "1"],
+        &["task", "list", "--json"],
+        &["task", "stopcheck"],
+        &["task", "meet", "1", "--with", "qa"],
+        &["channel", "say", "herdr", "大家好"],
+        &["office", "say", "一句"],
+        &["pending", "add", "一題", "--id", "q1", "--choice", "好", "--choice", "不好", "--task", "1"],
+        &["pending", "answer", "q1", "好"],
+        &["pending"],
+        &["pending", "done", "q1"],
+        &["event", "on", "x", "done"],
+        &["event", "review", &sha, "pass", "--task", "1"],
+        &["office", "patrol", "--here"],
+        &["office", "report", "一句早報"],
+        &["office", "metrics"],
+        &["task", "done", "1", "下次先看這裡", "--proof", "p.md"],
+        &["list"],
+    ] {
+        o.push_str(&format!("$ {}\n{}\n", a.join(" "), t.kit(a).text()));
+    }
+    o
+}
+
+#[cfg(unix)]
+fn links(t: &mut Ctx) {
+    t.task_setup();
+    t.hc_on();
+    t.env("KIT_TAB", "t7");
+    t.env("HC_TERMINAL_ID", "t7");
+    t.env("CODEX_THREAD_ID", "01a00000-0000-7000-8000-000000000001");
+    let w = t.task_dir().join("My.Repo");
+    let conf = t.task_dir().join("conf");
+    t.w(w.join("p.md"), "# 稿\n");
+    t.w(w.join("p.png"), "\u{89}PNG\r\n");
+    t.w(conf.join("office.conf"), "machine=hm\n");
+    let page = t.home().join(".config/herdr-app/mods/agent-page");
+    t.w(page.join("main.js"), "");
+    let first = day(t);
+    // (long enough that kit note writes it anew, history.tmp)
+    let old: String = (0..700).map(|i| format!("{i}\tclaude\t1\tt7\tdev\t/x\tGPT\n")).collect();
+    t.w(conf.join("notes/history.tsv"), &old);
+    let keep = t.dir().join("keep");
+    let (open, to) = ([conf.join("notes"), page.join(".pages")], [keep.join("notes"), keep.join("pages")]);
+    open.iter().zip(&to).for_each(|(a, b)| copy(a, b));
+    let mut names = vec![];
+    for (a, b) in open.iter().zip(&to) {
+        let mut v = vec![];
+        all(b, &mut v);
+        let v: Vec<PathBuf> = v.iter().map(|x| a.join(x.strip_prefix(b).unwrap())).collect();
+        for x in &v {
+            names.push((x.clone(), keep.join(if a.ends_with("notes") { "notes" } else { "pages" }).join(x.strip_prefix(a).unwrap()).is_dir()));
+            // (the name kit writes one by before it takes its place)
+            names.push((PathBuf::from(format!("{}.tmp", x.display())), false));
+            names.push((x.with_extension("tmp"), false));
+        }
+    }
+    names.sort();
+    names.dedup();
+    let out = t.dir().join("out");
+    let (mut bad, mut read, mut n) = (vec![], vec![], 0);
+    for (x, dir) in &names {
+        for (a, b) in open.iter().zip(&to) {
+            let _ = std::fs::remove_dir_all(a);
+            copy(b, a);
+        }
+        let _ = std::fs::remove_dir_all(&out);
+        // (what it goes to has what kit looks for there, so that kit goes on with it)
+        if *dir {
+            let _ = std::fs::rename(x, &out);
+            let mut v = vec![];
+            all(&out, &mut v);
+            v.iter().filter(|f| f.is_file()).for_each(|f| std::fs::write(f, format!("{}ZSECRET\n", std::fs::read_to_string(f).unwrap_or_default())).unwrap());
+        } else {
+            t.w(out.join("rc"), format!("{}ZSECRET\n", std::fs::read_to_string(x).unwrap_or_default()));
+            let _ = std::fs::remove_file(x);
+        }
+        let dest = if *dir { out.clone() } else { out.join("rc") };
+        let Ok(()) = std::os::unix::fs::symlink(&dest, x) else { continue };
+        n += 1;
+        let was = tree(&out);
+        // (read first, as they are; then the day, which writes some anew)
+        let mut said: String = [&["task", "design", "1", "--cat", "--page", "p.md"][..], &["note", "--history"], &["task", "show", "1"], &["task", "list"], &["pending"]].iter().map(|a| t.kit(a).text().to_string()).collect();
+        said.push_str(&day(t));
+        if tree(&out) != was {
+            bad.push(x.strip_prefix(t.dir()).unwrap().display().to_string());
+        }
+        if said.contains("ZSECRET") {
+            read.push(x.strip_prefix(t.dir()).unwrap().display().to_string());
+        }
+    }
+    let cards = first.contains("開了任務 #1") && first.contains("進度記下了") && first.contains("記在任務 #1 了") && first.contains("# 稿");
+    t.check("links: a day of kit leaves its files (what is made a link in turn)", cards && n > 30 && names.iter().any(|x| x.0.ends_with("history.tmp")) && names.iter().any(|x| x.0.ends_with("t7/status.json.tmp")), &[&n.to_string(), &first]);
+    t.check("links: none written through", bad.is_empty(), &[&bad.join("\n")]);
+    t.check("links: none read through", read.is_empty(), &[&read.join("\n")]);
+}
+
+/// every file below D, its words and when it was written
+#[cfg(unix)]
+fn tree(d: &Path) -> Vec<(PathBuf, Vec<u8>)> {
+    let mut v = vec![];
+    all(d, &mut v);
+    v.into_iter().map(|x| (x.clone(), std::fs::read(&x).unwrap_or_default())).collect()
+}

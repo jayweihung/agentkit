@@ -6472,7 +6472,7 @@ impl<'a> Run<'a> {
         }
         let d = self.sh.tab_dir(tab);
         let f = d.join("tab.tsv");
-        let ok = crate::nf::create_dir_all(&d).is_ok() && (f.is_file() || crate::nf::write(&f, bb!("agent\t\nmade\t", n(self.sh.now()), "\n")).is_ok()) && {
+        let ok = if self.sh.gpt_task(tab).is_some() { self.sh.tab_set(tab, b"task", v) } else { crate::nf::create_dir_all(&d).is_ok() && (f.is_file() || crate::nf::write(&f, bb!("agent\t\nmade\t", n(self.sh.now()), "\n")).is_ok()) && {
             match crate::nf::read(&f) {
                 Ok(x) => {
                     let mut o = B::new();
@@ -6495,7 +6495,7 @@ impl<'a> Run<'a> {
                 }
                 Err(_) => false,
             }
-        };
+        } };
         if !ok {
             self.warn(bb!("寫不進 ", pb(&d), "/tab.tsv"));
         }
