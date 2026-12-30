@@ -3,7 +3,7 @@
 //! other one and waits for it, and whatever that one does (never comes up, crashes, quits), the first one's conversation opens
 //! again in the same tab. What it needs to go on with is a handover kit writes itself (handoff).
 //!
-//! ctx/gpt-swap/TAB (one line: STEP FROM TO SID AT TOKEN ROLE WHY) says how far a swap is; every opener of a tab looks at it:
+//! ctx/gpt-swap/TAB (one line: STEP FROM TO SID AT TOKEN ROLE DIR WHY) says how far a swap is; every opener of a tab looks at it:
 //!   go    FROM is being ended, TO opened            (its opener going without a sign of TO: undo)
 //!   in    TO has read the handover: it is TO's cell
 //!   back  TO is being ended, FROM's conversation SID opened with a handover of its own
@@ -31,6 +31,8 @@ pub(crate) struct Mark {
     pub token: String,
     /// the cell's role as it left: its tab.tsv is GPT's to write
     pub role: String,
+    /// and its folder, as whole
+    pub dir: String,
     pub why: String,
 }
 fn word(x: &str) -> String {
@@ -44,14 +46,14 @@ fn at(t: &Path) -> PathBuf {
 pub(crate) fn mark(t: &Path) -> Option<Mark> {
     let d = String::from_utf8(std::fs::read(at(t)).ok()?).ok()?;
     let f: Vec<&str> = d.lines().next()?.split('\t').collect();
-    let [step, from, to, sid, at, token, role, why] = f[..] else { return None };
-    let ok = ["go", "in", "back", "undo"].contains(&step) && Llm::of(from.as_bytes()).is_some() && Llm::of(to.as_bytes()).is_some() && uuid(sid) && token.bytes().all(|c| c.is_ascii_alphanumeric()) && !role.is_empty();
-    ok.then(|| Mark { step: step.into(), from: from.into(), to: to.into(), sid: sid.into(), at: at.parse().unwrap_or(0), token: token.into(), role: role.into(), why: why.into() })
+    let [step, from, to, sid, at, token, role, dir, why] = f[..] else { return None };
+    let ok = ["go", "in", "back", "undo"].contains(&step) && Llm::of(from.as_bytes()).is_some() && Llm::of(to.as_bytes()).is_some() && uuid(sid) && token.bytes().all(|c| c.is_ascii_alphanumeric()) && !role.is_empty() && dir.starts_with('/');
+    ok.then(|| Mark { step: step.into(), from: from.into(), to: to.into(), sid: sid.into(), at: at.parse().unwrap_or(0), token: token.into(), role: role.into(), dir: dir.into(), why: why.into() })
 }
 fn put(t: &Path, m: &Mark) -> bool {
     let f = at(t);
     let (Some(d), Some(n)) = (f.parent(), f.file_name().and_then(|n| n.to_str())) else { return false };
-    std::fs::create_dir_all(d).is_ok() && crate::provider::write_record(d, n, format!("{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n", m.step, m.from, m.to, m.sid, m.at, m.token, word(&m.role), word(&m.why)).as_bytes())
+    std::fs::create_dir_all(d).is_ok() && crate::provider::write_record(d, n, format!("{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n", m.step, m.from, m.to, m.sid, m.at, m.token, word(&m.role), m.dir, word(&m.why)).as_bytes())
 }
 /// a conversation's id as the programs write it: nothing an argument could be mistaken for
 fn uuid(x: &str) -> bool {
@@ -178,7 +180,7 @@ fn handoff(sh: &Sh, a: &[u8], m: &Mark, old: Option<&Path>) -> String {
 3. 上一個程式開的背景工作、排程、子 agent 都不在了，還需要的重開。\n4. 收尾照舊寫 `kit note`、標行動：換回來時靠這些接手。\n{ssh}{repos}\n\
 ## 工作資料夾\n{dir}\n分支：{branch}\n沒 commit 的檔：\n{ch}\n\n## 上一個程式最後說的\n{me}\n\n## 它最後收到的\n{them}\n",
         token = m.token, a = s(a), role = s(&sh.tab_get(a, b"agent")), f = name(f), t = name(t), why = word(&m.why),
-        ssh = if m.step == "back" { "" } else { "5. 這格現在不能用 ssh：做到 commit 為止，推送寫成卡上的行動，等換回 Claude 再推或交給別格。讀不到的金鑰檔、開不了的外掛是故意擋的，不要繞。也不能裝工具、不能改全域的 git 設定、不能跑 `kit sync`：那些檔只准讀。別格和別台用 `kit task`、`hc send` 交代，`hc run`、`hc exec` 這類不能用。\n" },
+        ssh = if m.step == "back" { "5. target、node_modules、.build、Pods 這類資料夾和 12 層以下，GPT 有沒有另外開 repo 沒有找過：先不要在那裡面跑 git。\n" } else { "5. 這格現在不能用 ssh：做到 commit 為止，推送寫成卡上的行動，等換回 Claude 再推或交給別格。讀不到的金鑰檔、開不了的外掛是故意擋的，不要繞。也不能裝工具、不能改全域的 git 設定、不能跑 `kit sync`：那些檔只准讀。別格和別台用 `kit task`、`hc send` 交代，`hc run`、`hc exec` 這類不能用。\n" },
         repos = if m.step == "back" || sh.office_get("fence.repos").is_empty() { String::new() } else {
             let w = s(&sh.office_get(&format!("fence.work.{}", s(&sh.tab_get(a, b"agent")))));
             format!("6. {} 只准讀，裡面只有{}寫得進去（裡面兩天沒動的工作樹也只准讀，要接著做就從那個分支另開一個）。要開新的工作樹，開在那以外的資料夾（例如 ~/agents/{}）。要改別的 repo，在卡上交給管那個 repo 的格。\n", s(&sh.office_get("fence.repos")), if w.is_empty() { "現在這個工作資料夾的 repo ".into() } else { format!(" {w} 和現在這個工作資料夾的 repo ") }, s(a))
@@ -278,6 +280,13 @@ pub(crate) fn opening(sh: &Sh, id: &[u8], tool: Llm) -> Result<Option<Vec<B>>, S
             return Err(format!("這格的角色跟換過去時不一樣（換之前是 {}），改不回來", m.role));
         }
         eprintln!("kit: 這格的角色被改成「{}」，改回 {}", s(&role), m.role);
+    }
+    // (its folder too: opened in one it names, a program there would be run)
+    let real = |d: &Path| std::fs::canonicalize(d).unwrap_or_else(|_| d.to_path_buf());
+    let to = Path::new(&m.dir);
+    if std::env::current_dir().map_or(true, |d| real(&d) != real(to)) {
+        std::env::set_current_dir(to).map_err(|e| format!("回不到換過去時的資料夾 {}：{e}", m.dir))?;
+        log(sh, id, &format!("開在換過去時的資料夾 {}", m.dir));
     }
     let old = || vec![b"--resume".to_vec(), m.sid.clone().into_bytes()];
     match m.step.as_str() {
@@ -405,8 +414,11 @@ fn go(sh: &Sh, a: &[u8], to: Llm, why: &str) -> Result<String, String> {
     let sid = crate::agents::claude_sid(&sh.conf, n10(&pid), &sh.tab_get(a, b"dir")).unwrap_or_else(|| sh.tab_get(a, b"session"));
     let sid = s(&sid);
     let old = crate::run::conv_file(&crate::sync_files::Paths::from_env(), sid.as_bytes()).filter(|_| uuid(&sid)).ok_or("找不到它的對話，換過去就接不回來，不換")?;
-    let role = sh.tab_get(a, b"agent");
-    ready(sh, a, &role, &p(&sh.tab_get(a, b"dir")))?;
+    let (role, dir) = (sh.tab_get(a, b"agent"), sh.tab_get(a, b"dir"));
+    if std::str::from_utf8(&dir).map_or(true, |d| !d.starts_with('/') || d.chars().any(char::is_control)) {
+        return Err(format!("這格的資料夾寫不進記號，不換：{}", s(&dir)));
+    }
+    ready(sh, a, &role, &p(&dir))?;
     // (that took seconds: a word may have come, a question may stand there, /exit would be typed into it)
     let (g, lim) = quiet(sh, a, lim)?;
     if let Some(w) = r::not_waiting(&r::screen(sh, a)).filter(|w| !(lim && *w == r::SHELLS)) {
@@ -415,7 +427,7 @@ fn go(sh: &Sh, a: &[u8], to: Llm, why: &str) -> Result<String, String> {
     if sh.tab_get(a, b"pid") != pid {
         return Err("這格剛換了程式，下次再換".into());
     }
-    let m = Mark { step: "go".into(), from: from.name().into(), to: to.name().into(), sid, at: sh.now(), token: token(), role: s(&role), why: why.into() };
+    let m = Mark { step: "go".into(), from: from.name().into(), to: to.name().into(), sid, at: sh.now(), token: token(), role: s(&role), dir: s(&dir), why: why.into() };
     if !crate::provider::write_record(&t, "handoff.md", handoff(sh, a, &m, Some(&old)).as_bytes()) || !put(&t, &m) {
         done(&t);
         return Err("寫不了交接單，沒有換".into());
@@ -465,7 +477,7 @@ fn go(sh: &Sh, a: &[u8], to: Llm, why: &str) -> Result<String, String> {
 }
 /// the opening line typed into tab A's shell, in the folder it last ran in
 fn type_open(sh: &Sh, a: &[u8], tool: Llm) -> bool {
-    let dir = sh.tab_get(a, b"dir");
+    let dir = mark(&sh.tab_dir(a)).map_or_else(|| sh.tab_get(a, b"dir"), |m| m.dir.into_bytes());
     let q: B = dir.iter().flat_map(|&c| if c == b'\'' { b"'\\''".to_vec() } else { vec![c] }).collect();
     let line = cat(&[b"cd '", &q, b"' && kit open ", tool.bytes(), b" --tab-env HC_TERMINAL_ID"]);
     dir.starts_with(b"/") && p(&dir).is_dir() && r_send(sh, a, &line)
@@ -734,10 +746,10 @@ mod t {
     fn marks() {
         let dir = crate::os::mktemp_d("swap").unwrap();
         let d = dir.join("tabs").join("t1");
-        let m = Mark { step: "go".into(), from: "claude".into(), to: "codex".into(), sid: ID.into(), at: 5, token: "ab12".into(), role: "free".into(), why: "滿\t了\n".into() };
+        let m = Mark { step: "go".into(), from: "claude".into(), to: "codex".into(), sid: ID.into(), at: 5, token: "ab12".into(), role: "free".into(), dir: "/w".into(), why: "滿\t了\n".into() };
         assert!(put(&d, &m));
         assert_eq!(mark(&d), Some(Mark { why: "滿 了 ".into(), ..m.clone() }));
-        for x in [m.clone(), Mark { sid: "--dangerously".into(), ..m.clone() }, Mark { step: "x".into(), ..m.clone() }, Mark { to: "sh".into(), ..m.clone() }, Mark { token: "a/b".into(), ..m.clone() }, Mark { role: String::new(), ..m.clone() }].into_iter().skip(1) {
+        for x in [m.clone(), Mark { sid: "--dangerously".into(), ..m.clone() }, Mark { step: "x".into(), ..m.clone() }, Mark { to: "sh".into(), ..m.clone() }, Mark { token: "a/b".into(), ..m.clone() }, Mark { role: String::new(), ..m.clone() }, Mark { dir: "w".into(), ..m.clone() }].into_iter().skip(1) {
             put(&d, &x);
             assert_eq!(mark(&d), None, "{x:?}");
         }

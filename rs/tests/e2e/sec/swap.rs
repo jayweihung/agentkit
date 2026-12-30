@@ -353,8 +353,11 @@ fn flow(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
         let _ = std::fs::remove_file(&ran);
         // (its own tab.tsv is GPT's to write: the role it went with is the one it comes back as)
         put(t, x, "agent", "other");
+        let (dir, else_) = (key(t, x, "dir"), t.dir().join("elsewhere"));
+        std::fs::create_dir_all(&else_).unwrap();
+        put(t, x, "dir", &else_.display().to_string());
         let o = t.kit(&["tab", "use", x, "claude"]);
-        t.check(&format!("swap {x}: back: the role is the one it had"), key(t, x, "agent") == "free", &[&key(t, x, "agent"), &o]);
+        t.check(&format!("swap {x}: back: the role and the folder are the ones it had"), key(t, x, "agent") == "free" && key(t, x, "dir") == dir, &[&key(t, x, "agent"), &key(t, x, "dir"), &o]);
         git(&wk, &["status"]);
         t.check(&format!("swap {x}: back: a repo GPT made inside the cell's own is put aside before Claude is there, and said"),
             was && !ran.is_file() && !sub.join(".git").exists() && sub.join(".git.from-gpt/config").is_file() && t.read(tab(x).join("handoff.md")).contains(".git.from-gpt") && !conf.join("ctx/gpt-inner").join(x).exists(),

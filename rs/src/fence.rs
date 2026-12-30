@@ -169,12 +169,14 @@ fn makes(d: &Path) -> PathBuf {
     let g = d.join(".git");
     if g.symlink_metadata().is_ok() { g } else { d.join("HEAD") }
 }
-/// D a worktree: where its repo keeps it, and that repo's own folder. As its files say, no git run
+/// D a worktree: where its repo keeps it, and that repo's own folder. As its files say, no git run; only the line ends off, as git
+/// has it: a blank there is part of the name, of another folder
 fn tree(d: &Path) -> Option<(PathBuf, PathBuf)> {
+    let end = |x: &[u8]| x[..x.iter().rposition(|c| !b"\r\n".contains(c)).map_or(0, |i| i + 1)].to_vec();
     let g = std::fs::read(d.join(".git")).ok()?;
-    let g = d.join(p(g.strip_prefix(b"gitdir: ")?.trim_ascii_end()));
+    let g = d.join(p(&end(g.strip_prefix(b"gitdir: ")?)));
     let c = std::fs::read(g.join("commondir")).ok()?;
-    let c = std::fs::canonicalize(g.join(p(c.trim_ascii_end()))).ok()?;
+    let c = std::fs::canonicalize(g.join(p(&end(&c)))).ok()?;
     Some((g, c))
 }
 /// D a worktree whose HEAD, index and log are all two days old: where its repo keeps it
@@ -289,13 +291,17 @@ pub(crate) fn drop_inner(sh: &Sh, id: &[u8]) -> Vec<String> {
     let (tops, part, repo, blind) = (of(b"="), of(b"?"), of(b"@"), of(b"!"));
     let was: std::collections::HashSet<PathBuf> = l.iter().filter(|x| x.starts_with(b"/")).map(|x| p(x).to_path_buf()).collect();
     let (mut said, bad) = (Vec::new(), std::cell::Cell::new(false));
+    let kept = std::cell::RefCell::new(Vec::<PathBuf>::new());
     let look = |g: PathBuf, sure: bool, said: &mut Vec<String>| {
         let d = g.parent().unwrap_or(&g);
         if was.contains(g.as_path()) || !is_repo(d) {
             return;
         }
         if tree(d).is_some_and(|(t, c)| repo.contains(&c) && std::fs::canonicalize(&t).is_ok_and(|t| t.parent() == Some(&c.join("worktrees"))) && t.join("config.worktree").symlink_metadata().is_err()) {
-            said.push(format!("{} 是另外開的工作樹，沒有動", d.display()));
+            if !kept.borrow().iter().any(|k| k == d) {
+                said.push(format!("{} 是另外開的工作樹，沒有動", d.display()));
+                kept.borrow_mut().push(d.to_path_buf());
+            }
         } else if !sure {
             said.push(format!("{} 可能是另外開的 repo（這個資料夾太大，換過去時沒有全部看過），沒有動：先看過它的設定再在那裡跑 git", d.display()));
         } else {
@@ -311,18 +317,20 @@ pub(crate) fn drop_inner(sh: &Sh, id: &[u8]) -> Vec<String> {
             said.push(format!("{} 裡的資料夾太多，沒有全部看過：在沒看過的資料夾先不要跑 git", d.display()));
         }
     }
-    // (then those in the index of one that was there: wherever they are)
+    // (then those in the index of one that was there, or of a worktree that stays: wherever they are)
     let mut had: Vec<PathBuf> = was.iter().filter(|g| g.symlink_metadata().is_ok()).filter_map(|g| g.parent()).filter(|d| !blind.iter().any(|x| x == d)).map(Path::to_path_buf).collect();
     had.sort();
-    let got = each(&had, inner);
-    for (t, mut i) in had.iter().zip(got) {
+    let mut got: Vec<_> = had.iter().cloned().zip(each(&had, inner)).collect();
+    let mut n = 0;
+    while !got.is_empty() {
+        let (t, mut i) = got.remove(0);
         if let Some(Err(x)) = &i {
             // (that index is none of git's making: made again from the last commit, the files as they are)
             said.push(format!("{} 的 index 裡有一條指到外面（{}）", t.display(), x.display()));
-            let x = git_in(t, &["rev-parse", "--path-format=absolute", "--git-path", "index"]).and_then(|o| Some(p(lines(&o).next()?).to_path_buf()));
+            let x = git_in(&t, &["rev-parse", "--path-format=absolute", "--git-path", "index"]).and_then(|o| Some(p(lines(&o).next()?).to_path_buf()));
             said.push(x.map_or_else(|| "找不到它的 index 檔：先不要在這個 repo 跑 git".into(), |x| aside(&x).unwrap_or_else(|e| e)));
-            git_in(t, &["reset", "-q"]);
-            i = inner(t);
+            git_in(&t, &["reset", "-q"]);
+            i = inner(&t);
         }
         match i {
             Some(Ok(i)) => i.iter().for_each(|d| look(makes(d), true, &mut said)),
@@ -330,6 +338,11 @@ pub(crate) fn drop_inner(sh: &Sh, id: &[u8]) -> Vec<String> {
                 said.push(format!("看不了 {} 的 index：先不要在這裡跑 git status", t.display()));
                 bad.set(true); // (the list stays: looked at again next time)
             }
+        }
+        if got.is_empty() {
+            let more = kept.borrow()[n..].to_vec();
+            n += more.len();
+            got = more.iter().cloned().zip(each(&more, inner)).collect();
         }
     }
     if !bad.get() {
@@ -1038,6 +1051,41 @@ mod t {
         assert!(!there("src/k/crates/.git") && there("src/k/crates/.git.from-gpt") && !there("cell/bad/.git") && there("cell/1/2/3/4/5/6/b.git/HEAD.from-gpt"), "{said}");
         assert!(there("cell/wt/.git") && there("src/k/old/.git") && there("src/k/.git/HEAD") && said.lines().count() == 4 && said.contains("cell/wt 是另外開的工作樹"), "{said}");
         assert!(!inner_file(&sh, b"t1").exists());
+        // (a worktree made there that is not what it says: a blank at the end is a folder of its own to git, and not to a careless
+        // reader; what is in the index of one that stays is looked at too, wherever it is, and what that one keeps)
+        keep_inner(&sh, b"t1", b"x", &d.join("cell")).unwrap();
+        for x in ["s1", "s2", "ok", "up"] {
+            g("src/k", &["worktree", "add", "-q", &format!("../../cell/{x}"), "-b", x]);
+        }
+        let wt = d.join("src/k/.git/worktrees");
+        std::fs::write(d.join("cell/s1/.git"), cat(&[b"gitdir: ", &pb(&wt.join("s1 ")), b"\n"])).unwrap();
+        std::fs::write(wt.join("s2/commondir"), "../.. \n").unwrap();
+        let deep = format!("cell/ok/{}", (1..15).map(|i| i.to_string()).collect::<Vec<_>>().join("/"));
+        for x in ["cell/ok/target/x", &deep] {
+            std::fs::create_dir_all(d.join(x)).unwrap();
+            g(x, &["init", "-q"]);
+            g(x, &["commit", "-q", "--allow-empty", "-m", "a"]);
+        }
+        g("src/k", &["worktree", "add", "-q", "../../cell/ok/target/w", "-b", "tw"]);
+        std::fs::create_dir_all(d.join("cell/ok/target/w/Pods/y")).unwrap();
+        g("cell/ok/target/w/Pods/y", &["init", "-q"]);
+        g("cell/ok/target/w/Pods/y", &["commit", "-q", "--allow-empty", "-m", "a"]);
+        g("cell/ok/target/w", &["add", "-f", "Pods/y"]);
+        for x in ["target/x", "target/w", &deep["cell/ok/".len()..]] {
+            g("cell/ok", &["add", "-f", x]);
+        }
+        g("cell/up", &["update-index", "--add", "--cacheinfo", &format!("160000,{},xx/out", h.trim())]);
+        let i = wt.join("up/index");
+        let mut b = std::fs::read(&i).unwrap();
+        let at = b.windows(6).position(|w| w == b"xx/out").unwrap();
+        b[at..at + 2].copy_from_slice(b"..");
+        let n = b.len();
+        b[n - 20..].fill(0);
+        std::fs::write(&i, b).unwrap();
+        let said = drop_inner(&sh, b"t1").join("\n");
+        let left_: Vec<&str> = ["cell/s1/.git", "cell/s2/.git", "cell/ok/target/x/.git", &format!("{deep}/.git"), "cell/ok/target/w/Pods/y/.git"].into_iter().filter(|x| there(x)).map(|x| x.to_string().leak() as &str).collect();
+        assert!(left_.is_empty(), "{left_:?}\n{said}");
+        assert!(["cell/ok/.git", "cell/ok/target/w/.git", "cell/up/.git", "cell/wt/.git", "src/k/.git/worktrees/up/index.from-gpt"].iter().all(|x| there(x)), "{said}");
         // (a worktree's own submodules)
         std::fs::create_dir_all(d.join("r/.git/worktrees/w/modules/s")).unwrap();
         assert_eq!((miss("w", &["r/.git/worktrees/w/modules"]), miss("r", &["r/.git/worktrees/w/modules"])), (vec![], vec![]));
