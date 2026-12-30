@@ -1700,8 +1700,9 @@ impl<'a> Run<'a> {
             }
         }
         if !tk.is_empty() && !lab.is_empty() {
-            // one ask per card and label (#152)
-            for x in &items {
+            // one ask per card and label (#152); one he signs is a thing of its own (a root script's: its words before ： are
+            // all alike), and whoever asks waits for that id: the other's stands in its way for no reason (#1448, 12/30)
+            for x in items.iter().filter(|_| !sign && !crate::pending::needs_sign(&id)) {
                 if x.id != id && x.id != rpl && x.what.starts_with(&lab) && crate::pending::task_of(x, &cards).unwrap_or_default() == tk {
                     self.say(bb!("#", tk, " 已經有一題「", lab, "」", x.id, " 在等站長，沒有再掛一題（要等它就 --wait ask:", x.id, "；要換內容：kit pending done ", x.id, " 再掛）"));
                     return Ok(());

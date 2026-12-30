@@ -377,6 +377,15 @@ fn sh(t: &mut Ctx, x: &Tk) {
         pd.join("v1").is_file() && !pd.join("v2").exists() && o6.rc == 0 && o6.has("#3 已經有一題「驗收」v1") && pd.join("v3").is_file() && !pd.join("v4").exists() && o7.has("「要你按」v3") && pd.join("v5").is_file(),
         &[&o6, &o7],
     );
+    let two = ["sg1", "sg2"].map(|id| t.kit(&["pending", "add", "--keep", "--id", id, "--task", "3", "--sign", "--choice", "執行", &format!("要你簽：跑 {id}.sh")]));
+    t.check(
+        "pending add: two he signs on the same card, their words alike before ：, are both asked (#1448: the second was not, and its script waited)",
+        ["sg1", "sg2"].iter().all(|x| pd.join(x).is_file()) && two.iter().all(|o| o.rc == 0 && !o.has("已經有一題")),
+        &[&two[0], &two[1]],
+    );
+    for x in ["sg1", "sg2"] {
+        t.kit(&["pending", "done", x]);
+    }
     // (#703) a 驗收 says who ran it, where, and what: none, or one part with nothing after its colon, refused
     let h0 = t.kit(&["pending", "add", "--keep", "--id", "v6", "--task", "3", "驗收：沒寫怎麼驗"]);
     let h1 = t.kit(&["pending", "add", "--keep", "--id", "v6", "--task", "3", "驗收：跑了沒寫", "--how", "身分：t7；在哪：這台；跑了： "]);
