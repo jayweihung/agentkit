@@ -132,6 +132,40 @@ fn project(dir: &Path) -> Vec<&Path> {
     let n = dir.ancestors().position(|d| d.join(".git").exists()).unwrap_or(0);
     dir.ancestors().take(n + 1).collect()
 }
+/// what git runs a program from, for the repo DIR is in: its hooks and settings (core.fsmonitor, an alias, a filter), where a
+/// worktree says its repo is, and each file its settings are read from. The Claude that comes back runs git in no sandbox. Read
+/// only: commit, checkout -b, stash, rebase and worktree add write none of these (12/30, tried). A .git git cannot read: Err
+fn git(dir: &Path) -> Result<Vec<B>, String> {
+    let Some(top) = project(dir).pop().filter(|d| d.join(".git").exists()) else { return Ok(vec![]) };
+    let bad = || format!("看不懂這個資料夾的 .git，不換：{}", top.display());
+    let ask = |a: &[&str]| {
+        let mut c = Command::new("git");
+        for k in ["GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_CONFIG", "GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT"] {
+            c.env_remove(k);
+        }
+        c.arg("-C").arg(top).args(a).stdin(Stdio::null()).stderr(Stdio::null()).output().ok().filter(|o| o.status.success()).map(|o| o.stdout)
+    };
+    let d = ask(&["rev-parse", "--path-format=absolute", "--git-common-dir", "--git-dir"]).ok_or_else(bad)?;
+    let d: Vec<PathBuf> = lines(&d).map(|l| p(l).to_path_buf()).collect();
+    let [common, own] = &d[..] else { return Err(bad()) };
+    let mut v: Vec<PathBuf> = ["hooks", "config", "config.worktree", "modules"].map(|x| common.join(x)).into();
+    let trees = std::fs::read_dir(common.join("worktrees")).into_iter().flatten().flatten().map(|e| e.path());
+    v.extend(trees.chain([own.clone()]).filter(|t| t != common).flat_map(|t| ["commondir", "gitdir", "config.worktree"].map(|x| t.join(x))));
+    if top.join(".git").is_file() {
+        v.push(top.join(".git"));
+    }
+    // ("file:PATH" NUL "key\nvalue" NUL, each; a path that is not whole is from where git ran)
+    let l = ask(&["config", "--list", "--show-origin", "-z"]).ok_or_else(bad)?;
+    v.extend(l.split(|&c| c == 0).step_by(2).filter_map(|x| x.strip_prefix(b"file:")).map(|x| top.join(p(x))));
+    if let Some(h) = ask(&["config", "--type=path", "--get", "core.hooksPath"]) {
+        v.push(top.join(p(h.strip_suffix(b"\n").unwrap_or(&h))));
+    }
+    let mut o = Vec::new();
+    for x in v {
+        add(&mut o, pb(&x));
+    }
+    Ok(o)
+}
 /// the App loads a mod again as its files change, outside the sandbox, and MODS holds links: the folders they stand for, read
 /// only, but not those of the repo DIR is in (the cell's own work); and the pages cells show beside themselves (agent-page's
 /// .pages), written all the same
@@ -257,6 +291,7 @@ pub(crate) fn here(sh: &Sh, dir: &Path) -> Result<Fence, String> {
         still.push(named(&x, &home).filter(|x| !x.contains(&b'*')).ok_or_else(|| format!("office.conf 的 fence.still 有一條看不懂：{}", s(&x)))?);
     }
     still.extend(project(dir).iter().flat_map(|d| PROJECT.map(|x| pb(&d.join(x)))));
+    still.extend(git(dir)?);
     let (mods, pages) = mods(&p(&home).join(".config/herdr-app/mods"), dir);
     still.extend(mods);
     f.open = pages;
@@ -594,6 +629,34 @@ mod t {
         std::os::unix::fs::symlink(h.join("jobs/b"), h.join("bin/l")).unwrap();
         assert_eq!(links(&h.join("bin")), [h.join("jobs/b")]);
         std::fs::remove_dir_all(&h).unwrap();
+    }
+    #[cfg(unix)]
+    #[test]
+    fn what_git_runs_a_program_from_is_read_only() {
+        let d = std::env::temp_dir().join(format!("kit-git-{}", std::process::id()));
+        std::fs::create_dir_all(d.join("r/sub")).unwrap();
+        std::fs::create_dir_all(d.join("no")).unwrap();
+        let d = std::fs::canonicalize(d).unwrap();
+        let g = |at: &str, a: &[&str]| {
+            let o = Command::new("git").current_dir(d.join(at)).args(["-c", "user.name=t", "-c", "user.email=t@example.invalid"]).args(a).output().unwrap();
+            assert!(o.status.success(), "{a:?}: {}", s(&o.stderr));
+        };
+        g("r", &["init", "-q"]);
+        g("r", &["commit", "-q", "--allow-empty", "-m", "a"]);
+        g("r", &["worktree", "add", "-q", "../w", "-b", "w"]);
+        std::fs::write(d.join("more"), "[a]\nb = 1\n").unwrap();
+        g("r", &["config", "include.path", d.join("more").to_str().unwrap()]);
+        g("r", &["config", "core.hooksPath", "my-hooks"]);
+        let has = |at: &str| git(&d.join(at)).unwrap().iter().map(|x| s(x).replace(&format!("{}/", d.display()), "")).collect::<Vec<_>>();
+        let miss = |at: &str, w: &[&str]| w.iter().filter(|x| !has(at).contains(&x.to_string())).map(|x| x.to_string()).collect::<Vec<_>>();
+        let all = ["r/.git/hooks", "r/.git/config", "r/.git/config.worktree", "r/.git/modules", "r/.git/worktrees/w/commondir", "r/.git/worktrees/w/config.worktree", "more"];
+        assert_eq!(miss("r/sub", &all), [""; 0], "{:?}", has("r/sub"));
+        assert_eq!(miss("w", &all), [""; 0], "{:?}", has("w"));
+        assert_eq!((miss("r", &["r/my-hooks"]), miss("w", &["w/.git", "w/my-hooks"])), (vec![], vec![]));
+        assert!(git(&d.join("no")).unwrap().is_empty(), "no repo");
+        std::fs::write(d.join("no/.git"), "gitdir: /nowhere\n").unwrap();
+        assert!(git(&d.join("no")).is_err(), "a .git git cannot read");
+        std::fs::remove_dir_all(&d).unwrap();
     }
     /// a line it cannot say is no line left out
     #[test]

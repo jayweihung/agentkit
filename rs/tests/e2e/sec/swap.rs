@@ -241,6 +241,12 @@ fn flow(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
         t.check("swap: the App's mods, where their links go: read only, agent-page's .pages written", c.rc == 0 && at("a", "read") && at("b", "read") && at("a/.pages", "write") && !fa.contains("mods/plain"), &[&c, &fa]);
         let _ = std::fs::remove_dir_all(&hm);
     }
+    // (the Claude that comes back runs git in no sandbox: what git runs a program from is not GPT's to write)
+    let wk = std::fs::canonicalize(t.dir()).unwrap().join("work");
+    let _ = Command::new("git").args(["init", "-q"]).arg(&wk).status();
+    let c = t.kit(&["tab", "use", "w1", "codex", "--check"]);
+    let fg = args(t, "fence");
+    t.check("swap: the repo's git hooks and settings: read only", c.rc == 0 && ["hooks", "config", "config.worktree"].iter().all(|x| fg.contains(&format!("\"{}\"=\"read\"", wk.join(".git").join(x).display()))), &[&c, &fg]);
     t.check("swap: the fence: the team's list, kit's keys, the logins and this machine's own shut; Codex's settings read only", fa.contains(".ssh\"=\"deny\"") && fa.contains("/secret\"=\"deny\"") && fa.contains("auth.json\"=\"deny\"") && fa.contains("Application Support/x/key\"=\"deny\"") && fa.contains("run/mcp.json\"=\"deny\"") && fa.contains("config.toml\"=\"read\""), &[&fa]);
     let still = ["conf/office.conf", "ctx/required-deny.txt", "machine.yaml", "claude-token", "tabs/h1/agent.md", "team/kit.yaml", "team/agents", "team/rules", "team/skills", "team/mcp", "team/plugins", "team/security", "tabs/h1/mcp", "tabs/w1/mcp", "home/.zshenv", "home/.zlogout", "home/.claude.json", "home/.claude/settings.json", "home/.claude/CLAUDE.md", "home/.claude/hooks", "home/.claude/plugins", "home/.claude/skills", "home/.claude/agents", "home/.local/bin", "home/bin", "home/.local/share/claude", "home/.local/share/herdr-core", "home/.local/lib", "home/Applications", "home/.local/state/herdr-core", "home/.config/herdr-core", "home/.config/herdr-app", "cx/plugins", "codex-own-hooks", "agentkit/store", "/fb", "tabs/w1/fence-none", "work/.codex", "work/.mcp.json"];
     let miss: Vec<&str> = still.into_iter().filter(|x| !fa.contains(&format!("{}\"=\"read\"", x.strip_prefix("conf/").unwrap_or(x)))).collect();
