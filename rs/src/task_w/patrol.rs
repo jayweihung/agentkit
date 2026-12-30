@@ -5,6 +5,7 @@
 
 use super::*;
 use crate::awk;
+use crate::llm::{app_does, Llm};
 
 const US: u8 = 0x1f;
 
@@ -1554,7 +1555,7 @@ fn start_stuck(r: &mut Run, ls: &[u8]) -> i32 {
     let mut all = B::new();
     for l in lines(ls) {
         let f: Vec<&[u8]> = l.split(|&c| c == US).collect();
-        if fd(&f, 2) == b"live" && fd(&f, 3) == b"blocked" && matches!(fd(&f, 1), b"claude-code" | b"claude" | b"codex" | b"omp" | b"pi") {
+        if fd(&f, 2) == b"live" && fd(&f, 3) == b"blocked" && Llm::of_app(fd(&f, 1)).is_some() {
             all.extend_from_slice(&bb!(fd(&f, 0), "\t", fd(&f, 1), "\t", fd(&f, 5), "\t", fd(&f, 6), "\t", awk::fmt(awk::num(fd(&f, 4))), "\n"));
         }
     }
@@ -1567,7 +1568,7 @@ fn start_stuck(r: &mut Run, ls: &[u8]) -> i32 {
         let f: Vec<&[u8]> = l.splitn(5, |&c| c == b'\t').collect();
         // (#589 12/18) a prompt mid-talk (a permission to allow) too, after KIT_PROMPT_MIN: t6q5 waited 5 hours on one nobody saw
         // (#939) Claude's menu at its usage limit is no permission to allow: nobody has to press there (usage, the account switch)
-        if matches!(fd(&f, 1), b"claude-code" | b"claude") && crate::relaunch::menu_up(r.sh, fd(&f, 0)) {
+        if app_does(fd(&f, 1), Llm::screen_known) && crate::relaunch::menu_up(r.sh, fd(&f, 0)) {
             continue;
         }
         let k = if fd(&f, 4) == b"0" || msg_trust(&r.sh.hc(&[b"get", fd(&f, 0), b"--json"]).1) { "t" } else { "p" };
@@ -1653,7 +1654,7 @@ fn held_stuck(r: &mut Run, ls: &[u8]) -> i32 {
             shell_held(r, t, min);
             continue;
         }
-        if !t.is_empty() && fd(&f, 2) == b"live" && fd(&f, 3) == b"blocked" && matches!(fd(&f, 1), b"claude-code" | b"claude") {
+        if !t.is_empty() && fd(&f, 2) == b"live" && fd(&f, 3) == b"blocked" && app_does(fd(&f, 1), Llm::screen_known) {
             keep.extend(menu_held(r, t, min));
             continue;
         }
@@ -2073,12 +2074,12 @@ fn usage(r: &mut Run, ls: &[u8]) -> (Vec<(B, B)>, Vec<B>) {
     for x in lines(ls) {
         let f: Vec<&[u8]> = x.split(|&c| c == US).collect();
         let a = fd(&f, 0);
-        if a.is_empty() || !a.iter().all(|&c| c.is_ascii_alphanumeric() || b"._/-".contains(&c)) || fd(&f, 2) != b"live" || !matches!(fd(&f, 1), b"claude-code" | b"claude" | b"codex" | b"omp" | b"pi") {
+        if a.is_empty() || !a.iter().all(|&c| c.is_ascii_alphanumeric() || b"._/-".contains(&c)) || fd(&f, 2) != b"live" || Llm::of_app(fd(&f, 1)).is_none() {
             continue;
         }
         ags.push((a.to_vec(), fd(&f, 1).to_vec(), fd(&f, 3).to_vec(), fd(&f, 4).to_vec()));
     }
-    let rd: Vec<&(B, B, B, B)> = ags.iter().filter(|x| matches!(x.1.as_slice(), b"claude-code" | b"claude") && x.2 != b"working").collect();
+    let rd: Vec<&(B, B, B, B)> = ags.iter().filter(|x| app_does(&x.1, Llm::screen_known) && x.2 != b"working").collect();
     let scr = crate::office::hc_reads(r.sh, &rd.iter().map(|x| x.0.clone()).collect::<Vec<_>>());
     let d = r.sh.conf.join("notes/stuck");
     let uf = d.join("usage");

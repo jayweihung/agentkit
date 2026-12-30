@@ -3,6 +3,7 @@
 //! in the last 10 minutes): kit's lock taken, last-sync touched, and unix/kit's kit sync --hook-run started in the background
 //! (sync_run.rs: kit-rs's), its words in sync.log.
 use crate::card::B;
+use crate::llm::{does, Llm};
 use crate::sh::{cmd_out, proc_env, proc_ppid, Sh};
 use std::path::Path;
 
@@ -32,13 +33,13 @@ fn claude_above() -> Option<i64> {
     let mut c = B::new();
     while i < 6 && p > 1 {
         c = comm(p);
-        if c == b"claude" {
+        if does(&c, Llm::session_kept) {
             break;
         }
         p = proc_ppid(p);
         i += 1;
     }
-    (c == b"claude").then_some(p)
+    does(&c, Llm::session_kept).then_some(p)
 }
 
 const NO_TRANSCRIPT: &str = r#"{"systemMessage":"⚠ 這個 session 沒有在存對話紀錄：關掉之後 /resume 找不回來。請先叫它寫交接檔，再用會存檔的方式重開（env -u CLAUDE_CODE_CHILD_SESSION CLAUDE_CODE_FORCE_SESSION_PERSISTENCE=1 claude）。","hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":"WARNING: transcript saving is OFF for this session (the claude process was started with CLAUDE_CODE_CHILD_SESSION=1 and without CLAUDE_CODE_FORCE_SESSION_PERSISTENCE=1). If the user closes it, the conversation is lost and cannot be resumed. Tell the user this in your first reply (in Traditional Chinese), commit work often, and before the user closes it write a HANDOFF.md. Any Claude you launch yourself (in a new terminal or pane) must be started with: env -u CLAUDE_CODE_CHILD_SESSION CLAUDE_CODE_FORCE_SESSION_PERSISTENCE=1 claude ..."}}
@@ -175,7 +176,7 @@ fn tab_session(sh: &Sh) {
         return;
     }
     let q = sh.tab_get(&id, b"pid");
-    if q.is_empty() || sh.tab_get(&id, b"tool") != b"claude" {
+    if q.is_empty() || !does(&sh.tab_get(&id, b"tool"), Llm::session_kept) {
         return;
     }
     let Some(mut p) = claude_above() else { return };
@@ -187,7 +188,7 @@ fn tab_session(sh: &Sh) {
         if i.to_string().as_bytes() == q.as_slice() {
             break;
         }
-        if !(i > 1 && comm(i) == b"claude") {
+        if !(i > 1 && does(&comm(i), Llm::session_kept)) {
             return;
         }
         p = i;

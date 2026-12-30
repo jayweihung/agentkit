@@ -15,6 +15,7 @@
 //! default only claude-token's rows and the tabs kit open itself runs in (scope), the Kit mod in the window does the others
 //! (relaunch.patrol=on: all of them). Windows: the same code (hc, the processes under it from Toolhelp and their
 //! command lines, kit tab resume's PowerShell line).
+use crate::llm::{does, Llm};
 use crate::sh::{cat, json_s, leaves, n10, p, s, Sh, B};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
@@ -105,7 +106,7 @@ pub fn tab_main(a: &[B]) -> i32 {
         return die(&format!("{} 的程式不在了，不用重開", s(t)));
     };
     if let Some(id) = ask {
-        if tool != b"claude" || sh.root_cell(t) {
+        if !does(&tool, Llm::has_auto_mode) || sh.root_cell(t) {
             return die("--ask 只給這台 kit open 開的 Claude 格");
         }
         if cfg!(windows) && crate::pending::needs_sign(id) {
@@ -265,7 +266,7 @@ fn refused_go(sh: &Sh) {
     }
     for e in std::fs::read_dir(sh.conf.join("tabs")).into_iter().flatten().flatten() {
         let a = e.file_name().into_encoded_bytes();
-        if a.starts_with(b".") || crate::agents::tab_bad(&a).is_some() || sh.tab_get(&a, b"tool") != b"claude" || sh.root_cell(&a) || fresh(&lock(sh, &a)) || ask_path(&sh.conf, &a).exists() {
+        if a.starts_with(b".") || crate::agents::tab_bad(&a).is_some() || !does(&sh.tab_get(&a, b"tool"), Llm::has_auto_mode) || sh.root_cell(&a) || fresh(&lock(sh, &a)) || ask_path(&sh.conf, &a).exists() {
             continue;
         }
         let Some(pid) = live_pid(sh, &a) else { continue };
@@ -315,7 +316,7 @@ pub(crate) fn on(sh: &Sh) -> bool {
 /// relaunch.tsv's row A TOOL WHAT is this patrol's (a Claude in a tab of this machine kit open started), not the Kit mod's
 pub(crate) fn mine(sh: &Sh, a: &[u8], tool: &[u8], what: &[u8]) -> bool {
     let sc = scope(sh);
-    (sc == "on" || (sc == "token" && (what.starts_with(TOKEN.as_bytes()) || by_task(what) || sh.tab_get(a, b"waits") == b"1"))) && tool == b"claude" && crate::agents::tab_bad(a).is_none() && sh.tab_dir(a).join("tab.tsv").is_file()
+    (sc == "on" || (sc == "token" && (what.starts_with(TOKEN.as_bytes()) || by_task(what) || sh.tab_get(a, b"waits") == b"1"))) && does(tool, Llm::reopened_by_kit) && crate::agents::tab_bad(a).is_none() && sh.tab_dir(a).join("tab.tsv").is_file()
 }
 /// (#927) a row a card's setting made (claude_task.rs): the patrol's on a Mac too, not held back by the hour
 fn by_task(what: &[u8]) -> bool {
@@ -565,7 +566,7 @@ fn put_off(sh: &Sh) {
     let now = sh.now();
     for e in std::fs::read_dir(sh.conf.join("tabs")).into_iter().flatten().flatten() {
         let a = e.file_name().into_encoded_bytes();
-        if a.starts_with(b".") || crate::agents::tab_bad(&a).is_some() || sh.tab_get(&a, b"tool") != b"claude" {
+        if a.starts_with(b".") || crate::agents::tab_bad(&a).is_some() || !does(&sh.tab_get(&a, b"tool"), Llm::account_by_kit) {
             continue;
         }
         let f = low_path(sh, &a);
@@ -1310,14 +1311,15 @@ fn fallen(sh: &Sh) {
     for e in rd.flatten() {
         let a = e.file_name().into_encoded_bytes();
         let tool = sh.tab_get(&a, b"tool");
-        if crate::agents::tab_bad(&a).is_some() || (tool != b"claude" && tool != b"codex") {
+        let put_there = does(&tool, Llm::stands_in);
+        if crate::agents::tab_bad(&a).is_some() || !(does(&tool, Llm::reopened_by_kit) || put_there) {
             continue;
         }
         let before = |f: &std::path::Path| f.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).is_some_and(|d| (d.as_secs() as i64) < boot);
         // (its pid may be another program's by now)
         let cut = !sh.tab_get(&a, b"agent").is_empty() && before(&sh.tab_dir(&a).join("tab.tsv"));
         let root = sh.root_cell(&a) || sh.tab_get(&a, b"agent") == b"server-root";
-        if tool == b"codex" && (!cut || root) {
+        if put_there && (!cut || root) {
             continue;
         }
         let (sid, pid) = (sh.tab_get(&a, b"session"), sh.tab_get(&a, b"pid"));
@@ -1352,7 +1354,7 @@ fn fallen(sh: &Sh) {
             let left = std::fs::File::open(&f).and_then(|mut h| { let n = h.metadata()?.len(); h.seek(SeekFrom::Start(n.saturating_sub(16384)))?; h.read_to_end(&mut tail) }).is_err()
                 || tail.windows(x.len()).any(|w| w == x);
             // (kit quit Claude itself, /exit, to put Codex in its place)
-            if (now - mt >= 6 * HOUR && !cut) || (left && tool == b"claude") {
+            if (now - mt >= 6 * HOUR && !cut) || (left && !put_there) {
                 continue;
             }
         }
@@ -1362,7 +1364,7 @@ fn fallen(sh: &Sh) {
         }
         if !root {
             let v: [&[u8]; 4] = [b"tab", b"resume", &a, b"--claude"];
-            kit(&v[..if tool == b"codex" { 4 } else { 3 }]);
+            kit(&v[..if put_there { 4 } else { 3 }]);
             continue;
         }
         let t = cat(&["要你按：".as_bytes(), &full, " 的 root Claude 倒了：到那格打 sudo root-claude（會問密碼）".as_bytes()]);

@@ -487,7 +487,7 @@ pub(crate) fn status_json(sh: &Sh, worker: bool) -> B {
             .map(|e| e.file_name().into_encoded_bytes())
             .filter(|id| {
                 crate::agents::tab_bad(id).is_none()
-                    && sh.tab_get(id, b"tool") == b"codex"
+                    && crate::llm::does(&sh.tab_get(id, b"tool"), crate::llm::Llm::usage_from_cli)
                     && crate::pending::alive(&sh.tab_get(id, b"pid"))
             })
             .count()

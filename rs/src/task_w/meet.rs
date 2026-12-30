@@ -2,6 +2,7 @@
 //! opened at the taker's stopcheck, closed by its --agent, by meet --close, or ten minutes with no answer) with the channel's
 //! line for it (split_open, split_chan, chan_msg, chan_reply), kit task new --from-msg; the same lines, hc messages, words.
 
+use crate::llm::Llm;
 use super::*;
 
 /// base64 of B (as base64 | tr -d '\n')
@@ -315,7 +316,7 @@ impl<'a> Run<'a> {
         let (mut ask, mut not): (Vec<B>, Vec<B>) = (Vec::new(), Vec::new());
         for l in lines(&ls) {
             let f: Vec<&[u8]> = l.split(|&c| c == 0x1f).collect();
-            if !matches!(fd(&f, 1), b"claude-code" | b"claude" | b"codex" | b"omp") {
+            if Llm::of_told(fd(&f, 1)).is_none() {
                 continue;
             }
             let a = self.sh.addr_here(f[0]);

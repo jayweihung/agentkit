@@ -7,6 +7,7 @@
 //! (relaunch.tsv: the same conversation when its account is known the same, else carried on with --fork-session); it asks for a new one 80 days after setup.
 //! omp keeps logins of its own and moves between them itself: the patrol gives it each slot once (to_omp). Codex: none (not Claude). A token is never printed: its sha256's
 //! first 8 hex alone. kit itself drops the variable at its start (main.rs), so nothing kit runs (hc, ssh, git) carries it.
+use crate::llm::{does, Llm};
 use crate::sh::{cat, p, put, Sh, B};
 use std::path::{Path, PathBuf};
 
@@ -65,7 +66,7 @@ fn have(conf: &Path) -> Vec<u32> {
 /// opened, with a slot set up here that still has room; jay is not asked about it
 pub(crate) fn switches(sh: &Sh, tab: &[u8]) -> bool {
     let now = sh.now();
-    sh.tab_get(tab, b"tool") == b"claude" && have(&sh.conf).into_iter().any(|n| !spent(&sh.conf, n, now))
+    does(&sh.tab_get(tab, b"tool"), Llm::account_by_kit) && have(&sh.conf).into_iter().any(|n| !spent(&sh.conf, n, now))
 }
 /// the slot in use: claude-token/current when its file is here, else the first one here
 pub(crate) fn current(conf: &Path) -> Option<u32> {
@@ -1225,7 +1226,7 @@ fn restart(sh: &Sh, n: u32, hit: &[B]) -> String {
         }
         let (tool, o) = (sh.tab_get(&id, b"tool"), sh.tab_get(&id, b"oauth"));
         let want = if o.is_empty() { hit.contains(&id) || hit.is_empty() } else { o != ns.as_bytes() };
-        let pid = if tool == b"claude" && want && fixed(sh, &id).is_none() { crate::relaunch::live_pid(sh, &id) } else { None };
+        let pid = if does(&tool, Llm::account_by_kit) && want && fixed(sh, &id).is_none() { crate::relaunch::live_pid(sh, &id) } else { None };
         if let Some(pid) = pid {
             rows.extend_from_slice(&cat(&[&id, b"\tclaude\t", format!("Claude 換到第 {n} 份 token").as_bytes(), b"\t", &pid, b"\n"]));
             names.push(id);
@@ -1263,7 +1264,7 @@ pub(crate) fn pins(sh: &Sh) -> Option<String> {
         }
         let (tool, o) = (sh.tab_get(&id, b"tool"), sh.tab_get(&id, b"oauth"));
         let Some(f) = fixed(sh, &id).or_else(|| p(&o).to_str()?.parse().ok()) else { continue };
-        if tool != b"claude" || read(&sh.conf, f).is_none() {
+        if !does(&tool, Llm::account_by_kit) || read(&sh.conf, f).is_none() {
             continue;
         }
         let Some(pid) = crate::relaunch::live_pid(sh, &id) else { continue };
@@ -1350,7 +1351,7 @@ pub(crate) fn status_json(sh: &Sh) -> B {
     ids.sort();
     let mut first = true;
     for id in ids {
-        if sh.tab_get(&id, b"tool") != b"claude" {
+        if !does(&sh.tab_get(&id, b"tool"), Llm::account_by_kit) {
             continue;
         }
         let a = own(sh, &id).map_or("auto".into(), |n| n.to_string());
@@ -1433,7 +1434,7 @@ pub fn tab_main(a: &[B]) -> i32 {
     if (a0, &m0) != (a1, &m1) {
         let tool = sh.tab_get(id, b"tool");
         let what = format!("{} {}、{}", crate::relaunch::SET, a1.map_or("auto".into(), |n| format!("第 {n} 份")), String::from_utf8_lossy(&m1));
-        if let Some(pid) = if tool == b"claude" { crate::relaunch::live_pid(&sh, id) } else { None } {
+        if let Some(pid) = if does(&tool, Llm::account_by_kit) { crate::relaunch::live_pid(&sh, id) } else { None } {
             let q = queue(&sh, cat(&[id, b"\tclaude\t", what.as_bytes(), b"\t", &pid, b"\n"]), vec![id.clone()], &what);
             said = format!("{said}；{q}");
         } else {
@@ -1450,7 +1451,7 @@ pub fn tab_main(a: &[B]) -> i32 {
 pub(crate) fn turn(sh: &Sh, lim: &[(B, B)]) -> Option<String> {
     let cur = current(&sh.conf)?;
     let now = sh.now();
-    let (pinned, hit): (Vec<B>, Vec<B>) = lim.iter().map(|x| x.0.clone()).filter(|a| crate::agents::tab_bad(a).is_none() && sh.tab_get(a, b"tool") == b"claude").partition(|a| fixed(sh, a).is_some());
+    let (pinned, hit): (Vec<B>, Vec<B>) = lim.iter().map(|x| x.0.clone()).filter(|a| crate::agents::tab_bad(a).is_none() && does(&sh.tab_get(a, b"tool"), Llm::account_by_kit)).partition(|a| fixed(sh, a).is_some());
     for a in hit.iter().chain(&pinned) {
         crate::relaunch::cut(sh, a);
     }
@@ -1575,7 +1576,7 @@ pub(crate) fn keep_bg(sh: &Sh) {
 /// before run (tokens just sent here: a tab stopped already fires no hook again, and Windows has no patrol timer)
 fn hit_all(sh: &Sh) -> Option<String> {
     let tabs: Vec<B> = std::fs::read_dir(sh.conf.join("tabs")).into_iter().flatten().flatten().map(|e| e.file_name().into_encoded_bytes()).filter(|id| {
-        !id.starts_with(b".") && crate::agents::tab_bad(id).is_none() && sh.tab_get(id, b"tool") == b"claude" && crate::relaunch::live_pid(sh, id).is_some()
+        !id.starts_with(b".") && crate::agents::tab_bad(id).is_none() && does(&sh.tab_get(id, b"tool"), Llm::account_by_kit) && crate::relaunch::live_pid(sh, id).is_some()
     }).collect();
     let sc = crate::office::hc_reads(sh, &tabs);
     // (#601) at Claude's list of background sessions: back to its conversation, its limit seen at the next round

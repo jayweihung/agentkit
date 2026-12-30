@@ -6,6 +6,7 @@
 //! woken, as --fresh (#854: what it is to read would join the last one's words). Each call is a line in wake.tsv.
 
 use crate::card::B;
+use crate::llm::{does, Llm};
 use crate::sh::{cat, put, s, Sh};
 use std::time::{Duration, Instant};
 
@@ -71,7 +72,7 @@ pub fn tab_main(a: &[B]) -> i32 {
     c
 }
 fn wake(sh: &Sh, t: &[u8], no: &dyn Fn(i32, String) -> i32) -> i32 {
-    if sh.tab_get(t, b"tool") != b"claude" || sh.root_cell(t) {
+    if !does(&sh.tab_get(t, b"tool"), Llm::cleared_by_kit) || sh.root_cell(t) {
         return no(1, format!("{} 不是這台 kit open 開的 Claude 格", s(t)));
     }
     let words = match line(sh, t) {

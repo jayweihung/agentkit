@@ -4,6 +4,7 @@
 //! (tab.tsv claude.task), the tab restarted into it (relaunch.rs: idle only, the same conversation) and told to go on; nothing
 //! set: back to the tab's own. Each change reads the whole conversation again, so what the cell can do as it is now goes first.
 //! A reviewer's, security's and root's cell: only jay's own setting counts (who wrote the change must not choose its reviewer's model)
+use crate::llm::{does, Llm};
 use crate::sh::{cat, Sh, B};
 
 pub(crate) const MODELS: [&str; 3] = ["opus", "sonnet", "haiku"];
@@ -129,7 +130,7 @@ fn cannot(sh: &Sh, tab: &[u8], j: &Job) -> B {
     let tool = sh.tab_get(tab, b"tool");
     if j.want.none() {
         B::new()
-    } else if tool != b"claude" {
+    } else if !does(&tool, Llm::set_by_card) {
         cat(&["這格是 ".as_bytes(), if tool.is_empty() { b"?" } else { &tool }, "，不是 Claude".as_bytes()])
     } else if !crate::relaunch::on(sh) {
         "這台關掉了自動重開（office.conf 的 relaunch.patrol）".into()
@@ -160,7 +161,7 @@ pub(crate) fn able(sh: &Sh, tab: &[u8], jobs: Vec<Job>) -> Vec<Job> {
         return jobs;
     }
     say_cannot(sh, tab, &jobs);
-    let can = sh.tab_get(tab, b"tool") == b"claude" && crate::relaunch::on(sh);
+    let can = does(&sh.tab_get(tab, b"tool"), Llm::set_by_card) && crate::relaunch::on(sh);
     let l: Vec<Job> = jobs.into_iter().map(|mut j| {
         if !can {
             j.want = Want::default();
@@ -196,7 +197,7 @@ fn say_cannot(sh: &Sh, tab: &[u8], jobs: &[Job]) {
 /// the cell's stop: LEFT and JOBS as next; true: a restart into another setting is on its way (nothing else is asked of the cell
 /// now, it is told to go on there)
 pub(crate) fn at_stop(sh: &Sh, tab: &[u8], left: &[(B, B)], jobs: &[Job]) -> bool {
-    if (jobs.is_empty() && sh.tab_get(tab, b"claude.task").is_empty() && sh.tab_get(tab, b"claude.back").is_empty()) || sh.tab_get(tab, b"tool") != b"claude" || !crate::relaunch::on(sh) {
+    if (jobs.is_empty() && sh.tab_get(tab, b"claude.task").is_empty() && sh.tab_get(tab, b"claude.back").is_empty()) || !does(&sh.tab_get(tab, b"tool"), Llm::set_by_card) || !crate::relaunch::on(sh) {
         return false;
     }
     let Some(pid) = crate::relaunch::live_pid(sh, tab) else { return false };
@@ -336,7 +337,7 @@ pub(crate) fn at_prompt(sh: &Sh, tab: &[u8], prompt: &[u8]) -> B {
         }
         w.append(&mut x);
     }
-    if w.is_empty() || sh.tab_get(tab, b"tool") != b"claude" || !crate::relaunch::on(sh) {
+    if w.is_empty() || !does(&sh.tab_get(tab, b"tool"), Llm::set_by_card) || !crate::relaunch::on(sh) {
         return B::new();
     }
     w.iter_mut().filter(|w| !crate::claude_token::has(sh, &w.acc)).for_each(|w| w.acc.clear());

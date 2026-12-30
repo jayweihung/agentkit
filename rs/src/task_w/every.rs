@@ -7,6 +7,7 @@
 
 use super::*;
 use crate::card::Line;
+use crate::llm::{app_does, Llm};
 use super::ev::card_done;
 
 pub(crate) enum Spec {
@@ -375,7 +376,7 @@ impl Run<'_> {
     /// Claude, gone), so the round is not opened (#854, t10v: what it is to read would join the last round's words); said on the card
     fn every_clear(&mut self, r: i64, owner: &[u8]) -> bool {
         let why: &str = match self.cell(owner) {
-            Some([_, a, _]) if !matches!(a.as_slice(), b"claude-code" | b"claude") => "不是 Claude 格",
+            Some([_, a, _]) if !app_does(&a, Llm::cleared_by_kit) => "不是 Claude 格",
             Some([_, _, st]) if st == b"working" => "正在做事，不打斷",
             Some([_, _, st]) if !matches!(st.as_slice(), b"idle" | b"done") => "不是停在輸入框",
             // typed as is, not as this cell: in hc's <hc from=…> it is only words to Claude (12/19: nothing cleared)

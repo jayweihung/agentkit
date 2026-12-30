@@ -3,6 +3,7 @@
 //! resume_args: kit open --resume gives that conversation's family (--model opus: the newest Claude Code knows);
 //! follow: once one tab of this machine runs a newer one of a family, the tabs on an older one are queued to restart, once each;
 //! list: kit tab claude (no tab): each tab's model, and why one has not moved
+use crate::llm::{does, Llm};
 use crate::sh::{cat, index_of, put, Sh, B};
 use std::path::Path;
 
@@ -66,7 +67,7 @@ fn tabs(sh: &Sh) -> Vec<(B, B, B)> {
         .map(|r| r.flatten().map(|e| e.file_name().into_encoded_bytes()).filter(|i| !i.starts_with(b".") && crate::agents::tab_bad(i).is_none()).collect::<Vec<_>>())
         .unwrap_or_default()
         .into_iter()
-        .filter(|i| sh.tab_get(i, b"tool") == b"claude")
+        .filter(|i| does(&sh.tab_get(i, b"tool"), Llm::model_by_kit))
         .filter_map(|i| {
             let pid = sh.tab_get(&i, b"pid");
             let m = live(&sh.conf, &pid);

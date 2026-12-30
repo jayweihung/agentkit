@@ -7,6 +7,7 @@
 //! line that does not parse stops nothing.
 //! ponytail: one account can say it is the supervisor's cell; the notice shows the cell and is no one's consent
 
+use crate::llm::Llm;
 use super::*;
 
 const USE: &str = "用法：kit office all [--json]（現在有哪幾則、誰看到了）| kit office all \"一句話\" [--stop [--except 卡號,卡號]] [--until HH:MM] | kit office all --end 編號";
@@ -147,7 +148,7 @@ fn cells(sh: &Sh) -> Vec<(B, bool)> {
     for l in lines(&crate::office::hc_ls()) {
         let f: Vec<&[u8]> = l.split(|&c| c == 0x1f).collect();
         let a = sh.addr_here(f[0]);
-        if matches!(fd(&f, 1), b"claude-code" | b"claude" | b"codex" | b"omp") && fd(&f, 2) == b"live" && !sh.root_cell(&a) && !v.iter().any(|x| x.0 == a) {
+        if Llm::of_told(fd(&f, 1)).is_some() && fd(&f, 2) == b"live" && !sh.root_cell(&a) && !v.iter().any(|x| x.0 == a) {
             v.push((a, fd(&f, 3) == b"working"));
         }
     }

@@ -2,6 +2,7 @@
 //! small (some 320 dots wide), and that is all a phone showing the cell gets: it finds here the one that was tapped. Read from
 //! Claude's own record of the conversation; nothing is written.
 use crate::card::B;
+use crate::llm::{does, Llm};
 use crate::sh::{index_of, put, s, Sh};
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
@@ -118,7 +119,7 @@ fn find(x: &[u8], from: u64) -> Vec<Pic> {
 /// the record of the conversation TAB's Claude is in
 fn log_of(sh: &Sh, t: &[u8]) -> Option<PathBuf> {
     let ses = sh.tab_get(t, b"session");
-    if sh.tab_get(t, b"tool") != b"claude" || ses.is_empty() || !ses.iter().all(|c| c.is_ascii_alphanumeric() || *c == b'-') {
+    if !does(&sh.tab_get(t, b"tool"), Llm::session_kept) || ses.is_empty() || !ses.iter().all(|c| c.is_ascii_alphanumeric() || *c == b'-') {
         return None;
     }
     let d = crate::sh::p(&crate::ctx_detail::claude_home()).join("projects");
