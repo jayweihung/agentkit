@@ -83,7 +83,7 @@ const ITEMS: [&str; 4] = [
 ];
 const QUOTE: &str = "{\"kind\": \"skill\", \"name\": \"quote\", \"status\": \"unused\", \"new\": true, \"changed\": false, \"source\": \"team\", \"description\": \"中文 \\\"引號\\\" \\\\ 和\\ttab\", \"path\": ";
 const HEADED: &str = "{\"kind\": \"rule\", \"name\": \"headed\", \"status\": \"unused\", \"new\": true, \"changed\": false, \"source\": \"team\", \"description\": \"標題 one\", \"path\": ";
-const STATUS_USAGE: &str = "{\"error\": {\"code\": \"usage\", \"message\": \"用法：kit status --json [--fields self,approvals,pending,tasks,office,channels,sources,answered,relaunch,compact,cells] [--lite] [--since-hash 上次的 hash] [--with patrol,mine]\"}}";
+const STATUS_USAGE: &str = "{\"error\": {\"code\": \"usage\", \"message\": \"用法：kit status --json [--fields self,approvals,pending,tasks,office,channels,sources,answered,relaunch,compact,cells] [--lite] [--since-hash 上次的 hash] [--with patrol,mine] [--gzip]\"}}";
 
 fn unix(t: &mut Ctx) {
     let (d, team, home) = (t.dir(), PathBuf::from(t.team()), t.home());

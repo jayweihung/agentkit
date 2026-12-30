@@ -865,10 +865,11 @@ fn die_json(code: &str, m: &[u8]) -> i32 {
     put(false, &cat(&[b"{\"error\": {\"code\": ", &json_s(code.as_bytes()), b", \"message\": ", &json_s(m), b"}}\n"]));
     1
 }
-const USE: &str = "用法：kit status --json [--fields self,approvals,pending,tasks,office,channels,sources,answered,relaunch,compact,cells] [--lite] [--since-hash 上次的 hash] [--with patrol,mine]";
+const USE: &str = "用法：kit status --json [--fields self,approvals,pending,tasks,office,channels,sources,answered,relaunch,compact,cells] [--lite] [--since-hash 上次的 hash] [--with patrol,mine] [--gzip]";
 const BLOCKS: [&[u8]; 11] = [b"self", b"approvals", b"pending", b"tasks", b"office", b"channels", b"sources", b"answered", b"relaunch", b"compact", b"cells"];
-/// cmd_status's words: (lite, --fields, --with's, --since-hash), or its usage said (Err: exit code)
-fn args(args: &[B]) -> Result<(bool, Option<B>, Vec<B>, Option<B>), i32> {
+/// cmd_status's words: (lite, --fields, --with's, --since-hash, --gzip), or its usage said (Err: exit code)
+fn args(args: &[B]) -> Result<(bool, Option<B>, Vec<B>, Option<B>, bool), i32> {
+    let mut gz = false;
     let (mut js, mut lite, mut fl, mut wi, mut since) = (false, cfg!(unix) && !env("TASK_LITE").is_empty(), None::<B>, Vec::<B>::new(), None::<B>);
     let sep = |c: &u8| b", \t\n".contains(c);
     let mut i = 0;
@@ -882,6 +883,7 @@ fn args(args: &[B]) -> Result<(bool, Option<B>, Vec<B>, Option<B>), i32> {
                 fl = Some(args[i].clone());
             }
             b"--lite" => lite = true,
+            b"--gzip" => gz = true,
             b"--with" if !has => return Err(die_json("usage", "--with 後面要接 patrol、mine（用 , 隔開）".as_bytes())),
             b"--with" => {
                 i += 1;
@@ -911,7 +913,7 @@ fn args(args: &[B]) -> Result<(bool, Option<B>, Vec<B>, Option<B>), i32> {
             return Err(die_json("usage", &cat(&["--fields 沒有這一塊：".as_bytes(), x, "（有 self、approvals、pending、tasks、office、channels、sources、answered、relaunch、compact、cells）".as_bytes()])));
         }
     }
-    Ok((lite, fl, wi, since))
+    Ok((lite, fl, wi, since, gz))
 }
 
 pub fn main(a: &[B]) -> i32 {
@@ -928,11 +930,28 @@ pub fn main(a: &[B]) -> i32 {
     }
     crate::sh::json_out(false);
     match args(a) {
-        Ok((lite, fl, with, since)) => run(lite, fl, &with, since),
+        Ok((lite, fl, with, since, gz)) => run(lite, fl, &with, since, gz),
         Err(c) => c,
     }
 }
-fn run(lite: bool, fl: Option<B>, with: &[B], since: Option<B>) -> i32 {
+/// (#1451: a phone on a slow line, 1.2 MB each time a card changed) through gzip, a sixth; without gzip here, as it is: who
+/// reads tells by the first two bytes
+fn out(gz: bool, b: &[u8]) {
+    put(false, &if gz { gzip(b) } else { None }.unwrap_or_else(|| b.to_vec()));
+}
+fn gzip(b: &[u8]) -> Option<B> {
+    use std::io::Write;
+    let mut c = Command::new("gzip").args(["-c", "-n"]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().ok()?;
+    let mut i = c.stdin.take()?;
+    let r = std::thread::scope(|s| {
+        s.spawn(move || {
+            let _ = i.write_all(b);
+        });
+        c.wait_with_output()
+    });
+    r.ok().filter(|o| o.status.success() && o.stdout.starts_with(&[0x1f, 0x8b])).map(|o| o.stdout)
+}
+fn run(lite: bool, fl: Option<B>, with: &[B], since: Option<B>, gz: bool) -> i32 {
     let kit = Kit::from_env();
     let sh = Sh::new(kit.conf.clone());
     let lib = kit_lib();
@@ -940,7 +959,7 @@ fn run(lite: bool, fl: Option<B>, with: &[B], since: Option<B>) -> i32 {
     let st = St { kit, sh, lib, now, lite, fl, yaml: std::cell::OnceCell::new() };
     let o = st.build(with);
     match since {
-        None => put(false, &o),
+        None => out(gz, &o),
         Some(sh) => {
             let o = chomp(o);
             let mut h = B::new();
@@ -950,10 +969,10 @@ fn run(lite: bool, fl: Option<B>, with: &[B], since: Option<B>) -> i32 {
             }
             let h = str_hash(&h);
             if h == sh {
-                put(false, &cat(&[b"{\"same\": true, \"hash\": \"", &h, b"\"}\n"]));
+                out(gz, &cat(&[b"{\"same\": true, \"hash\": \"", &h, b"\"}\n"]));
             } else {
                 let body = o.strip_suffix(b"\n}").unwrap_or(&o);
-                put(false, &cat(&[body, b",\n  \"hash\": \"", &h, b"\"\n}\n"]));
+                out(gz, &cat(&[body, b",\n  \"hash\": \"", &h, b"\"\n}\n"]));
             }
         }
     }
@@ -994,6 +1013,20 @@ pub(crate) fn hold_now(sh: &Sh) -> (B, bool, bool) {
 #[cfg(test)]
 mod t {
     use super::*;
+    // (#1451) more than a pipe holds, there and back
+    #[cfg(unix)]
+    #[test]
+    fn gzip_there_and_back() {
+        use std::io::Write;
+        let b: B = (0..400_000u32).flat_map(|i| (i ^ (i >> 7)).to_le_bytes()).collect();
+        let z = gzip(&b).unwrap();
+        assert!(z.starts_with(&[0x1f, 0x8b]) && z.len() < b.len());
+        let mut c = Command::new("gzip").arg("-dc").stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
+        let mut i = c.stdin.take().unwrap();
+        let h = std::thread::spawn(move || i.write_all(&z).unwrap());
+        assert!(c.wait_with_output().unwrap().stdout == b);
+        h.join().unwrap();
+    }
     #[test]
     fn small() {
         assert!(is_url(b"https://x/y.git") && is_url(b"git@h:a/b") && is_url(b"h:a/b") && !is_url(b"/a/b") && !is_url(b"C:/x") && !is_url(b"a/b:c") && !is_url(b"~/x"));

@@ -2678,7 +2678,8 @@ impl Card {
             s(&mut o, "null");
         }
         s(&mut o, ", \"pages\": [");
-        if !hide {
+        // (#1451) status --lite: none (no list draws them, the card itself has them): 42% of what a phone read every 30 seconds
+        if !hide && !(c.lite && c.max != 0) {
             o.extend_from_slice(&self.pgs);
         }
         s(&mut o, "], \"design\": ");
