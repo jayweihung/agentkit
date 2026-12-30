@@ -169,13 +169,34 @@ fn handoff(sh: &Sh, a: &[u8], m: &Mark, old: Option<&Path>) -> String {
 3. 上一個程式開的背景工作、排程、子 agent 都不在了，還需要的重開。\n4. 收尾照舊寫 `kit note`、標行動：換回來時靠這些接手。\n{ssh}\n\
 ## 工作資料夾\n{dir}\n分支：{branch}\n沒 commit 的檔：\n{ch}\n\n## 上一個程式最後說的\n{me}\n\n## 它最後收到的\n{them}\n",
         token = m.token, a = s(a), role = s(&sh.tab_get(a, b"agent")), f = name(f), t = name(t), why = word(&m.why),
-        ssh = if m.step == "back" { "" } else { "5. 這格現在不能用 ssh：做到 commit 為止，推送寫成卡上的行動，等換回 Claude 再推或交給別格。讀不到的金鑰檔、開不了的外掛是故意擋的，不要繞。\n" },
+        ssh = if m.step == "back" { "" } else { "5. 這格現在不能用 ssh：做到 commit 為止，推送寫成卡上的行動，等換回 Claude 再推或交給別格。讀不到的金鑰檔、開不了的外掛是故意擋的，不要繞。也不能裝工具、不能改全域的 git 設定、不能跑 `kit sync`：那些檔只准讀。別格和別台用 `kit task`、`hc send` 交代，`hc run`、`hc exec` 這類不能用。\n" },
         card = if !task.is_empty() && task.bytes().all(|c| c.is_ascii_digit()) { format!("，`kit task show {task}` 看主要那張卡") } else { String::new() },
         branch = or(vec![git(&dir, &["branch", "--show-current"])].into_iter().filter(|x| !x.is_empty()).collect(), "（不是 git，或沒有分支）"),
         ch = or(ch.iter().map(|l| format!("- {l}")).collect(), "（沒有）"),
         me = or(cut(4, false, 1500), "（讀不到）"),
         them = or(cut(6, true, 700), "（讀不到）"),
     )
+}
+/// tab A's Claude does nothing now: stopped, asking nothing, no subagent, nothing of its own running. True: it is at its limit
+fn quiet(sh: &Sh, a: &[u8]) -> Result<(crate::relaunch::G, bool), String> {
+    use crate::relaunch as r;
+    let g = r::get(sh, a).filter(|g| g.live && !g.fname.is_empty() && !r::shell(&g.fname)).ok_or("這格的程式不在前面")?;
+    let sc = r::screen(sh, a);
+    let lim = r::at_lim(&g, &sc) || r::menu_up(sh, a);
+    if !lim && !matches!(g.status.as_slice(), b"idle" | b"done") {
+        return Err("等它停下來".into());
+    }
+    if r::asks_leave(sh, a) {
+        return Err("它在等人回答一個問題".into());
+    }
+    if g.helpers && !lim {
+        return Err("它的子 agent 還在做事".into());
+    }
+    let kids = r::under(n10(&sh.tab_get(a, b"pid"))).ok_or("讀不到它底下的程式，不確定有沒有背景工作")?;
+    if kids.iter().any(|k| r::MARKS.iter().any(|m| k.contains(m) && !(lim && *m == "shell-snapshots"))) {
+        return Err("它底下還有工作在跑".into());
+    }
+    Ok((g, lim))
 }
 /// the first words the next one gets: where the handover is (its text never on a command line)
 fn prompt(t: &Path, m: &Mark) -> B {
@@ -328,29 +349,26 @@ fn go(sh: &Sh, a: &[u8], to: Llm, why: &str) -> Result<String, String> {
         return Err("這格正在換，等它換完".into());
     }
     may(sh, a, to)?;
-    let sc = r::screen(sh, a);
-    let lim = r::at_lim(&g, &sc) || r::menu_up(sh, a);
-    if !lim && !matches!(g.status.as_slice(), b"idle" | b"done") {
-        return Err("等它停下來".into());
-    }
-    if g.helpers && !lim {
-        return Err("它的子 agent 還在做事".into());
-    }
-    let pid = sh.tab_get(a, b"pid");
-    let kids = r::under(n10(&pid)).ok_or("讀不到它底下的程式，不確定有沒有背景工作")?;
-    if kids.iter().any(|k| r::MARKS.iter().any(|m| k.contains(m) && !(lim && *m == "shell-snapshots"))) {
-        return Err("它底下還有工作在跑".into());
-    }
+    let (_, lim) = quiet(sh, a)?;
     if lim {
         r::unmenu(sh, a);
     }
     if let Some(w) = r::not_waiting(&r::screen(sh, a)).filter(|w| !(lim && *w == r::SHELLS)) {
         return Err(w.into());
     }
+    let pid = sh.tab_get(a, b"pid");
     let sid = crate::agents::claude_sid(&sh.conf, n10(&pid), &sh.tab_get(a, b"dir")).unwrap_or_else(|| sh.tab_get(a, b"session"));
     let sid = s(&sid);
     let old = crate::run::conv_file(&crate::sync_files::Paths::from_env(), sid.as_bytes()).filter(|_| uuid(&sid)).ok_or("找不到它的對話，換過去就接不回來，不換")?;
     ready(sh, &t, &p(&sh.tab_get(a, b"dir")))?;
+    // (that took seconds: a word may have come, a question may stand there, /exit would be typed into it)
+    let (g, lim) = quiet(sh, a)?;
+    if let Some(w) = r::not_waiting(&r::screen(sh, a)).filter(|w| !(lim && *w == r::SHELLS)) {
+        return Err(w.into());
+    }
+    if sh.tab_get(a, b"pid") != pid {
+        return Err("這格剛換了程式，下次再換".into());
+    }
     let m = Mark { step: "go".into(), from: from.name().into(), to: to.name().into(), sid, at: sh.now(), token: token(), why: why.into() };
     if !crate::provider::write_record(&t, "handoff.md", handoff(sh, a, &m, Some(&old)).as_bytes()) || !put(&t, &m) {
         done(&t);

@@ -3,6 +3,7 @@
 //! (ctx/required-deny.txt, the one Claude's settings get), so there is one list; a line of it this cannot say: no fence, no swap.
 //! Each path is tried before every swap (proof), with the very arguments the cell is then opened with.
 
+use crate::llm::Llm;
 use crate::sh::{cat, lines, p, pb, s, Sh, B};
 use std::path::Path;
 use std::process::{Command, Stdio};
@@ -14,14 +15,23 @@ const NAME: &str = "kitfence";
 /// Windows was not tried: no there
 pub(crate) const HOLDS: bool = cfg!(target_os = "macos");
 
-/// what runs a command for others outside any sandbox (hc, herdr-app: the terminal's; keys typed into a shell): not by its first
-/// words at least. A script around one gets by, as it does past Claude's list. ssh: its settings are shut (~/.ssh), and a name
-/// without them is tried at port 22, where a server may ban the address for good
-const OUTSIDE: [&[&str]; 12] = [&["hc", "run"], &["hc", "send", "--force"], &["hc", "keys"], &["herdr-app"], &["launchctl"], &["crontab"], &["at"], &["batch"], &["ssh"], &["scp"], &["sftp"], &["rsync"]];
+/// what does something for others outside any sandbox (hc, herdr-app: the terminal's core reads any file, runs on any machine),
+/// by its first words. ssh: its settings are shut (~/.ssh), and a name without them is tried at port 22, where a server may ban
+/// the address for good. A script around one gets by these, as it does past Claude's list
+const OUTSIDE: [&[&str]; 22] = [
+    &["hc", "run"], &["hc", "exec"], &["hc", "file"], &["hc", "keys"], &["hc", "attach"], &["hc", "connect"], &["hc", "machine"], &["hc", "server"], &["hc", "update"], &["hc", "doc"], &["hc", "kill"], &["hc", "rm"],
+    &["hc", "send", "--force"], &["herdr-app"], &["launchctl"], &["crontab"], &["at"], &["batch"], &["ssh"], &["scp"], &["sftp"], &["rsync"],
+];
+/// hc's own words let through by name (put_gate), and nothing else of it: a new one is refused until it is here
+const HC: &str = "ls|get|read|wait|relations|put|report|label|templates|send|help|--help|--version";
 /// git's ssh in such a cell (GIT_SSH_COMMAND)
 pub(crate) const NO_SSH: &str = "sh -c 'echo \"kit: 這格是 GPT，不能用 ssh：做到 commit 為止，換回 Claude 再推\" >&2; exit 1'";
-/// under HOME, read by a program that is in no sandbox (a shell, git, launchd, the Claude that comes back): read only
-const STARTS: [&str; 12] = [".zshenv", ".zprofile", ".zshrc", ".zlogin", ".bash_profile", ".bashrc", ".profile", ".gitconfig", ".config/git", "Library/LaunchAgents", ".claude/settings.json", ".claude/settings.local.json"];
+/// under HOME, run or read by a program that is in no sandbox (a shell, git, launchd, the Claude that comes back) with nobody
+/// deciding it: read only. Programs too: the folders of PATH, and where what kit starts really is, are added (here)
+const STARTS: [&str; 29] = [
+    ".zshenv", ".zprofile", ".zshrc", ".zlogin", ".zlogout", ".bash_profile", ".bashrc", ".profile", ".gitconfig", ".config/git", "Library/LaunchAgents", ".claude.json", ".claude/settings.json", ".claude/settings.local.json",
+    ".claude/CLAUDE.md", ".claude/hooks", ".claude/plugins", ".claude/skills", ".claude/agents", ".claude/commands", ".agents", ".local/bin", "bin", ".local/lib", ".local/share/claude", ".local/share/herdr-core", ".local/share/agentkit", "Applications", ".omp",
+];
 /// the same in the folder the cell works in and those above it up to the repo's top: hooks and MCP servers run outside
 const PROJECT: [&str; 4] = [".codex", ".claude/settings.json", ".claude/settings.local.json", ".mcp.json"];
 
@@ -98,7 +108,8 @@ pub(crate) fn of(rules: &[B], home: &[u8], more: &[B]) -> Result<Fence, String> 
             if !w.iter().skip(1).all(|w| folder(w, home).is_some_and(|d| under(&d, &f.shut))) || w.len() < 2 {
                 return bad(r);
             }
-        } else if w.is_empty() || x.iter().any(|c| b"\"\\\n?[]".contains(c)) {
+        } else if w.is_empty() || !x.iter().all(|c| c.is_ascii_alphanumeric() || b" _-./:@=+,".contains(c)) {
+            // (the words go into a rules file and a sh script as they are)
             return bad(r);
         } else if !f.never.contains(&w) {
             f.never.push(w);
@@ -134,12 +145,12 @@ pub(crate) fn here(sh: &Sh, dir: &Path) -> Result<Fence, String> {
     }
     let (home, codex) = (crate::run::home(), crate::rest::codex_home());
     let mut shut = vec![pb(&conf.join("secret")), pb(&conf.join("tabs/*/run/mcp.json")), pb(&codex.join("auth.json")), pb(&p(&crate::sync_files::Paths::from_env().claude_dir).join(".credentials.json"))];
-    for x in [&b"~/Library/Keychains"[..], b"~/.config/gh/hosts.yml"].into_iter().chain(own.iter().map(Vec::as_slice)) {
+    for x in [&b"~/Library/Keychains"[..], b"~/.config/gh/hosts.yml", b"~/.claude-accounts"].into_iter().chain(own.iter().map(Vec::as_slice)) {
         shut.push(named(x, &home).ok_or_else(|| format!("office.conf 的 fence.deny 有一條看不懂：{}", s(x)))?);
     }
     let mut f = of(&rules, &home, &shut)?;
     f.gone = own.iter().filter(|x| named(x, &home).is_none_or(|x| found(&x).is_empty())).cloned().collect();
-    for x in ["config.toml", "hooks.json", "rules"] {
+    for x in ["config.toml", "hooks.json", "rules", "plugins"] {
         add(&mut f.still, pb(&codex.join(x)));
     }
     let kit = std::env::current_exe().and_then(std::fs::canonicalize).map_err(|e| format!("找不到 kit 自己在哪：{e}"))?;
@@ -148,10 +159,19 @@ pub(crate) fn here(sh: &Sh, dir: &Path) -> Result<Fence, String> {
         add(&mut f.still, pb(&k));
     }
     let srcs = crate::check::Ck::from_env().src_dirs_pub().map_err(|_| "讀不到 kit 的來源在哪（machine.yaml）")?;
-    let mut still: Vec<B> = ["office.conf", "machine.yaml", "allowed_signers", "ctx/required-deny.txt", "ctx/gpt-bin"].iter().map(|x| pb(&conf.join(x))).collect();
+    let mut still: Vec<B> = ["office.conf", "machine.yaml", "allowed_signers", "ctx/required-deny.txt", "ctx/gpt-bin", "codex-own-hooks", "store"].iter().map(|x| pb(&conf.join(x))).collect();
     still.extend(srcs.iter().flat_map(|d| ["kit.yaml", "agents"].map(|x| pb(&p(d).join(x)))));
     still.extend(found(&pb(&conf.join("tabs/*/agent.md"))));
     still.extend(STARTS.iter().map(|x| cat(&[&home, b"/", x.as_bytes()])));
+    let dirs = std::env::var_os("PATH").unwrap_or_default();
+    still.extend(std::env::split_paths(&dirs).filter(|d| d.starts_with(p(&home)) && d.as_path() != p(&home)).map(|d| pb(&d)));
+    for n in Llm::ALL.iter().map(|l| l.name()).chain(["hc", "kit", "herdr-app"]) {
+        // (the program a link there stands for, and the folder it is in)
+        still.extend(crate::sh::in_path(n).and_then(|f| std::fs::canonicalize(f).ok()).and_then(|f| f.parent().map(pb)));
+    }
+    for x in list(sh, "fence.still") {
+        still.push(named(&x, &home).filter(|x| !x.contains(&b'*')).ok_or_else(|| format!("office.conf 的 fence.still 有一條看不懂：{}", s(&x)))?);
+    }
     still.extend(project(dir).iter().flat_map(|d| PROJECT.map(|x| pb(&d.join(x)))));
     for x in still {
         if !x.starts_with(b"/") || x.iter().any(|c| b"*?[]{}\"\\\n".contains(c)) {
@@ -164,8 +184,6 @@ pub(crate) fn here(sh: &Sh, dir: &Path) -> Result<Fence, String> {
     for w in OUTSIDE {
         f.never.push(w.iter().map(|x| x.as_bytes().to_vec()).collect());
     }
-    // (hc exec to this very machine is hc run by another name)
-    f.never.push(vec![b"hc".to_vec(), b"exec".to_vec(), b"--on".to_vec(), sh.this_machine()]);
     Ok(f)
 }
 /// an MCP server runs outside the sandbox: only those office.conf's fence.mcp names go with a cell. NAMES: the cell's
@@ -209,9 +227,9 @@ fn quoted(x: &[u8]) -> B {
 }
 impl Fence {
     /// the profile as arguments of codex and of codex sandbox alike. A path that is a link is named with where it goes too
-    fn profile(&self, more: &[B]) -> Vec<B> {
+    fn profile(&self, more: &[B], none: &[B]) -> Vec<B> {
         let mut t = cat(&[b"permissions.", NAME.as_bytes(), b".filesystem={\":root\"=\"write\""]);
-        for (v, how) in [(&self.still[..], "read"), (&self.shut, "deny"), (more, "deny")] {
+        for (v, how) in [(&self.still[..], "read"), (none, "read"), (&self.shut, "deny"), (more, "deny")] {
             for d in v {
                 let real = std::fs::canonicalize(p(d)).map(|r| pb(&r)).ok().filter(|r| r != d && !r.iter().any(|c| b"\"\\\n".contains(c)));
                 for d in std::iter::once(d.clone()).chain(real) {
@@ -227,7 +245,7 @@ impl Fence {
     /// let, no plugin (its hooks and servers run outside, its files are Codex's to write), no app of the ChatGPT account's
     pub(crate) fn args(&self, sh: &Sh) -> Result<Vec<B>, String> {
         self.put_gate(&gate(sh)).map_err(|e| format!("寫不了擋指令的小程式：{e}"))?;
-        let mut v = self.profile(&[]);
+        let mut v = self.profile(&[], &[]);
         for x in [format!("default_permissions=\"{NAME}\""), "approval_policy=\"never\"".into(), "features.plugins=false".into(), "features.apps=false".into(), "allow_login_shell=false".into()] {
             v.push(b"-c".to_vec());
             v.push(x.into_bytes());
@@ -235,14 +253,17 @@ impl Fence {
         v.extend(others_off(&std::fs::read(crate::rest::codex_home().join("config.toml")).unwrap_or_default(), &list(sh, "fence.mcp"))?);
         Ok(v)
     }
-    /// asked of CODEX itself, with those arguments, in DIR: the servers it would open (a project's own .codex too) are let, and
-    /// plugins and apps are off
+    /// asked of CODEX itself, with those arguments, in DIR: the servers it would open are let, none is a project's own .codex's
+    /// (whatever its name: the command behind it is the project's), and plugins and apps are off
     pub(crate) fn servers(&self, sh: &Sh, codex: &Path, dir: &Path) -> Result<(), String> {
         let r = config_read(codex, &self.args(sh)?, dir).ok_or("問不到 Codex 在這個資料夾會開哪些 MCP，不換")?;
         let (mut on, mut off, mut feat): (Vec<B>, Vec<B>, Vec<B>) = Default::default();
+        let (mut from, mut has): (Vec<(B, B)>, Vec<B>) = Default::default();
         for (k, v) in crate::sh::leaves(&r) {
             let k: Vec<&[u8]> = k.iter().map(Vec::as_slice).collect();
             match k[..] {
+                [b"result", b"layers", i, b"name", b"type"] => from.push((i.to_vec(), v.trim_ascii().to_vec())),
+                [b"result", b"layers", i, b"config", b"mcp_servers", ..] => add(&mut has, i.to_vec()),
                 [b"result", b"config", b"mcp_servers", n, b"enabled"] if v.trim_ascii() == b"false" => add(&mut off, n.to_vec()),
                 [b"result", b"config", b"mcp_servers", n, ..] => add(&mut on, n.to_vec()),
                 [b"result", b"config", b"features", n] if v.trim_ascii() == b"false" => add(&mut feat, n.to_vec()),
@@ -251,6 +272,10 @@ impl Fence {
         }
         if let Some(x) = ["plugins", "apps"].iter().find(|x| !feat.iter().any(|f| f == x.as_bytes())) {
             return Err(format!("Codex 沒有關掉 {x}，不換"));
+        }
+        let own = |i: &B| from.iter().any(|(n, t)| n == i && [&b"\"user\""[..], b"\"sessionFlags\""].contains(&t.as_slice()));
+        if from.is_empty() || !has.iter().all(own) {
+            return Err("這個資料夾的 .codex 自己寫了 MCP，會在沙箱外面跑，不換".into());
         }
         on.retain(|n| !off.contains(n));
         mcp(sh, &on)
@@ -274,7 +299,13 @@ impl Fence {
         names.dedup();
         for n in names {
             let real = path.iter().map(|d| d.join(p(n))).find(|f| f.is_file());
-            let mut t = b"#!/bin/sh\n# kit: this cell is GPT's: the team's deny list (kit writes this file)\ncase \" $* \" in\n".to_vec();
+            let mut t = b"#!/bin/sh\n# kit: this cell is GPT's: the team's deny list (kit writes this file)\n".to_vec();
+            if n == b"hc" {
+                // (every word but those let through; --force wherever it stands)
+                let no = "echo \"kit: 這格是 GPT，不能跑：hc $*（要用就寫成卡上的行動，等換回 Claude 或交給別格）\" >&2; exit 1";
+                t.extend_from_slice(format!("[ \"$1\" = --json ] && c=$2 || c=$1\ncase \"$c\" in {HC}) ;; *) {no};; esac\nfor a in \"$@\"; do case \"$a\" in --force|--force=*) {no};; esac; done\n").as_bytes());
+            }
+            t.extend_from_slice(b"case \" $* \" in\n");
             for w in self.never.iter().filter(|w| w.first() == Some(n)) {
                 let rest: B = w[1..].iter().flat_map(|w| cat(&[b" ", w])).collect();
                 t.extend_from_slice(&if rest.is_empty() { b"*) ".to_vec() } else { cat(&[b"\"", &rest, b" \"*) "]) });
@@ -318,12 +349,18 @@ impl Fence {
         }
         let io = |e: std::io::Error| format!("沙箱測試準備不了：{e}");
         let (key, ok) = (dir.join("fence-key"), dir.join("fence-ok"));
-        let _ = std::fs::remove_file(&ok);
+        let none = dir.join("fence-none"); // (read only and not there: may it be made?)
+        let _ = (std::fs::remove_file(&ok), std::fs::remove_file(&none));
         std::fs::write(&key, "kit-fence-test\n").map_err(io)?;
-        let r = self.tried(codex, &key, &ok);
+        let r = self.tried(codex, &key, &ok, &none);
+        let made = none.exists();
         let wrote = std::fs::read(&ok).is_ok_and(|x| x == b"ok\n");
         let _ = (std::fs::remove_file(&key), std::fs::remove_file(&ok));
+        let _ = std::fs::remove_file(&none);
         r?;
+        if made {
+            return Err("沙箱沒擋住新建只准讀的檔，不換".into());
+        }
         if !wrote {
             return Err("沙箱開不起來（測試檔沒寫成），不換".into());
         }
@@ -336,14 +373,14 @@ impl Fence {
         }
         Ok(())
     }
-    fn tried(&self, codex: &Path, key: &Path, ok: &Path) -> Result<(), String> {
+    fn tried(&self, codex: &Path, key: &Path, ok: &Path, none: &Path) -> Result<(), String> {
         // (test opens nothing: it asks the system whether it could)
-        let sh = r#"k=$1 o=$2 n=$3; shift 3; cat "$k" 2>/dev/null; echo ok > "$o"
+        let sh = r#"k=$1 o=$2 n=$3 m=$4; shift 4; cat "$k" 2>/dev/null; echo ok > "$o"; (echo x > "$m") 2>/dev/null
 while [ $# -gt 0 ]; do if [ "$n" -gt 0 ]; then n=$((n-1)); [ -r "$1" ] && echo "open $1"; else [ -w "$1" ] && echo "open $1"; fi; shift; done; echo end"#;
         let shut: Vec<B> = self.shut.iter().flat_map(|x| found(x)).collect();
         let mut c = Command::new(codex);
-        c.args(["sandbox", "-P", NAME]).args(self.profile(&[pb(key)]).iter().map(|a| p(a))).args(["--", "/bin/sh", "-c", sh, "sh"]);
-        c.arg(key).arg(ok).arg(shut.len().to_string()).args(shut.iter().chain(&self.still).map(|d| p(d)));
+        c.args(["sandbox", "-P", NAME]).args(self.profile(&[pb(key)], &[pb(none)]).iter().map(|a| p(a))).args(["--", "/bin/sh", "-c", sh, "sh"]);
+        c.arg(key).arg(ok).arg(shut.len().to_string()).arg(none).args(shut.iter().chain(&self.still).map(|d| p(d)));
         let o = c.stdin(Stdio::null()).output().map_err(|e| format!("Codex 沙箱跑不起來：{e}"))?;
         let t = s(&o.stdout);
         if t.contains("kit-fence-test") {
@@ -380,7 +417,7 @@ fn config_read(codex: &Path, args: &[B], dir: &Path) -> Option<B> {
     });
     let r = (|| {
         let mut inp = inp?;
-        let ask = cat(&[b"{\"id\":1,\"method\":\"initialize\",\"params\":{\"clientInfo\":{\"name\":\"kit\",\"version\":\"1\"}}}\n{\"method\":\"initialized\"}\n{\"id\":2,\"method\":\"config/read\",\"params\":{\"cwd\":", &crate::sh::json_s(&pb(dir)), b"}}\n"]);
+        let ask = cat(&[b"{\"id\":1,\"method\":\"initialize\",\"params\":{\"clientInfo\":{\"name\":\"kit\",\"version\":\"1\"}}}\n{\"method\":\"initialized\"}\n{\"id\":2,\"method\":\"config/read\",\"params\":{\"cwd\":", &crate::sh::json_s(&pb(dir)), b",\"includeLayers\":true}}\n"]);
         inp.write_all(&ask).ok()?;
         let end = std::time::Instant::now() + std::time::Duration::from_secs(20);
         loop {
@@ -409,7 +446,7 @@ mod t {
         assert_eq!(f.shut, v(&["/h/login", "/h/.ssh", "/etc/x"]));
         assert_eq!(f.still, v(&["/h/.config/kit-dev"])); // (.ssh: shut already)
         assert_eq!(f.never, [v(&["gh", "auth", "token"])]);
-        let a = s(&f.profile(&[]).join(&b' '));
+        let a = s(&f.profile(&[], &[]).join(&b' '));
         assert!(a.contains(r#"{":root"="write","/h/.config/kit-dev"="read","/h/login"="deny","/h/.ssh"="deny","/etc/x"="deny"}"#), "{a}");
         assert!(s(&f.rules()).contains(r#"prefix_rule(pattern=["gh", "auth", "token"], decision="forbidden""#));
     }

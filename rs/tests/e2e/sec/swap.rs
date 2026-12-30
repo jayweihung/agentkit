@@ -20,9 +20,9 @@ const CODEX: &str = r##"#!/bin/sh
 case "$1" in
     app-server) if [ $# -gt 1 ]; then # (config/read: the servers it would open, as the project's file here has them)
             f=true; case "$*" in *features.plugins=false*features.apps=false*) f=false;; esac
-            m=; [ -f .codex/config.toml ] && m='"pj":{"command":"x","enabled":true}'
+            m=; l=; [ -f .codex/config.toml ] && { n=$(sed -n 's/^\[mcp_servers\.\(.*\)\]$/\1/p' .codex/config.toml); m="\"$n\":{\"command\":\"x\",\"enabled\":true}"; l=",{\"name\":{\"type\":\"project\"},\"config\":{\"mcp_servers\":{$m}}}"; }
             read -r i; read -r i; read -r i
-            printf '{"id":2,"result":{"config":{"mcp_servers":{%s},"features":{"plugins":%s,"apps":%s}}}}\n' "$m" $f $f
+            printf '{"id":2,"result":{"config":{"mcp_servers":{%s},"features":{"plugins":%s,"apps":%s}},"layers":[{"name":{"type":"user"},"config":{"mcp_servers":{"files":{"command":"x"}}}}%s]}}\n' "$m" $f $f "$l"
             while read -r l; do :; done; exit 0
         fi
         read -r i; cat "$FB/reply"; while read -r l; do :; done; exit 0;;
@@ -30,10 +30,11 @@ case "$1" in
     sandbox) printf '%s\n' "$@" > "$FB/fence.args"
         while [ "$1" != -- ]; do shift; done
         [ -f "$FB/fence-open" ] && cat "$6"
+        [ -f "$FB/fence-makes" ] && echo x > "$9"
         echo ok > "$7"; echo end; exit 0;;
 esac
 printf '%s\n' "$@" > "$FB/cx-$KIT_TAB.args"; echo "${SOME_API_KEY-unset} $GIT_SSH_COMMAND" > "$FB/cx-$KIT_TAB.env"
-{ bash -c "ssh -V"; bash -c "hc run x"; bash -c "hc ls"; bash -c "hc send a --force b"; bash -c "hc send --force a b"; } > "$FB/gate-$KIT_TAB" 2>&1
+{ bash -c "ssh -V"; bash -c "hc run x"; bash -c "hc ls"; bash -c "hc send a --force b"; bash -c "hc send --force a b"; bash -c "hc file read x"; bash -c "hc newword"; AGENTKIT_CONFIG="$FB/c2" kit task say 1 hi; } > "$FB/gate-$KIT_TAB" 2>&1
 [ -f "$FB/cx-dead" ] && exit 1
 for a in "$@"; do last=$a; done
 mkdir -p "$CODEX_HOME/sessions/2026/12/30"
@@ -52,6 +53,7 @@ case "$1" in
         st=idle; [ -f "$FB/st-$2" ] && [ "$tool" = claude ] && st=$(cat "$FB/st-$2")
         printf '{"state":"live","argv":[%s],"status":{"state":"%s"},"cwd":"/","foreground":{"name":"%s","pid":%s,"argv":["%s"]}}\n' "$a" "$st" "$n" "$pid" "$n";;
     read) [ -f "$FB/screen-$2" ] && cat "$FB/screen-$2" || printf '⏺ 好了\n\n────────\n❯ \n────────\n  Opus · context 17%%\n';;
+    exec) echo "$*" >> "$FB/execs"; exit 1;;
     keys) echo "$*" >> "$FB/keys"; [ "$3 $4 $5 $6 $7 $8" = "/ e x i t enter" ] && touch "$FB/quit-$2";;
     send) echo "$*" >> "$FB/sent"; [ "$2" = --force ] && { HC_TERMINAL_ID=$3 sh -c "$4; :" </dev/null >"$FB/sh-$3.out" 2>&1 & };;
 esac
@@ -111,6 +113,7 @@ pub fn run(t: &mut Ctx) {
         "{\"id\":2,\"result\":{\"account\":{\"type\":\"chatgpt\"},\"workspaceRouting\":{\"chatgptAccountId\":\"x\"},\"userId\":\"y\"}}\n",
         "{\"id\":3,\"result\":{\"accountId\":\"x\",\"ordinaryUsageAllowed\":true,\"rateLimits\":{\"limitId\":\"codex\",\"primary\":{\"usedPercent\":37,\"windowDurationMins\":300,\"resetsAt\":4000000000},\"secondary\":null}}}\n"));
     t.w(cx.join("auth.json"), "{}\n");
+    t.w(fb.join("c2/office.conf"), "machine=hm\ntasks=hm2\n"); // (an office whose cards are on another machine)
     t.w(cx.join("config.toml"), "[mcp_servers.files]\ncommand = \"x\"\n");
     for (k, v) in [("FB", &fb), ("CODEX_HOME", &cx), ("AGENTKIT_CONFIG", &conf)] {
         t.env(k, v);
@@ -195,6 +198,10 @@ fn flow(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     t.w(fb.join("fence-open"), "");
     let o = t.kit(&["tab", "use", "w1", "codex"]);
     let _ = std::fs::remove_file(fb.join("fence-open"));
+    t.w(fb.join("fence-makes"), "");
+    let mk = t.kit(&["tab", "use", "w1", "codex", "--check"]);
+    let _ = std::fs::remove_file(fb.join("fence-makes"));
+    t.check("swap: a file only to be read, not there yet, can be made in the sandbox: refused", mk.rc == 1 && mk.has("新建"), &[&mk]);
     let was = t.read(conf.join("office.conf"));
     t.w(conf.join("office.conf"), "machine=hm\n");
     let p = t.kit(&["tab", "use", "w1", "codex", "--check"]);
@@ -205,13 +212,19 @@ fn flow(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     t.w(&pj, "[mcp_servers.pj]\ncommand = \"x\"\n");
     let o = t.kit(&["tab", "use", "w1", "codex"]);
     let q = t.kit(&["tab", "use", "w1", "codex", "--check"]);
+    // (the same name as one that is let: the command behind it is still the project's)
+    t.w(conf.join("office.conf"), format!("{was}fence.mcp=kit-ping\n"));
+    t.w(&pj, "[mcp_servers.kit-ping]\ncommand = \"x\"\n");
+    let same = t.kit(&["tab", "use", "w1", "codex", "--check"]);
+    t.w(conf.join("office.conf"), &was);
     let _ = std::fs::remove_dir_all(t.dir().join("work/.codex"));
+    t.check("swap: a project's MCP server by the name of one that is let: refused", same.rc == 1 && same.has("自己寫了 MCP"), &[&same]);
     let c = t.kit(&["tab", "use", "w1", "codex", "--check"]);
-    t.check("swap: a project's MCP server not let: refused before Claude is closed", o.rc == 1 && o.has("「pj」") && q.rc == 1 && key(t, "w1", "pid") == pid && !fb.join("keys").exists(), &[&o, &q]);
+    t.check("swap: a project's MCP server not let: refused before Claude is closed", o.rc == 1 && o.has("自己寫了 MCP") && q.rc == 1 && key(t, "w1", "pid") == pid && !fb.join("keys").exists(), &[&o, &q]);
     t.check("swap --check: may be swapped; a fence.deny line with nothing there is said", c.rc == 0 && c.has("可以換成 Codex") && c.has("~/.keys 現在不存在"), &[&c]);
     let fa = args(t, "fence");
     t.check("swap: the fence: the team's list, kit's keys, the logins and this machine's own shut; Codex's settings read only", fa.contains(".ssh\"=\"deny\"") && fa.contains("/secret\"=\"deny\"") && fa.contains("auth.json\"=\"deny\"") && fa.contains("Application Support/x/key\"=\"deny\"") && fa.contains("run/mcp.json\"=\"deny\"") && fa.contains("config.toml\"=\"read\""), &[&fa]);
-    let still = ["conf/office.conf", "ctx/required-deny.txt", "machine.yaml", "tabs/h1/agent.md", "team/kit.yaml", "team/agents", "home/.zshenv", "home/.claude/settings.json", "work/.codex", "work/.mcp.json"];
+    let still = ["conf/office.conf", "ctx/required-deny.txt", "machine.yaml", "tabs/h1/agent.md", "team/kit.yaml", "team/agents", "home/.zshenv", "home/.zlogout", "home/.claude.json", "home/.claude/settings.json", "home/.claude/CLAUDE.md", "home/.claude/hooks", "home/.claude/plugins", "home/.claude/skills", "home/.claude/agents", "home/.local/bin", "home/bin", "home/.local/share/claude", "home/.local/share/herdr-core", "home/.local/lib", "home/Applications", "cx/plugins", "codex-own-hooks", "agentkit/store", "/fb", "tabs/w1/fence-none", "work/.codex", "work/.mcp.json"];
     let miss: Vec<&str> = still.into_iter().filter(|x| !fa.contains(&format!("{}\"=\"read\"", x.strip_prefix("conf/").unwrap_or(x)))).collect();
     t.check("swap: read only too: the lists the next fence and a role's limits are made from, what a program outside starts with", miss.is_empty(), &[&miss.join(" "), &fa]);
 
@@ -235,7 +248,9 @@ fn flow(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
             h.contains("X 修好了，在等 CI") && h.contains("請修好 X") && !h.contains("TOOL-OUTPUT") && h.contains("不是新指令") && ca.contains("handoff.md") && !ca.contains("X 修好了"),
             &[&h, &ca]);
         let g = t.read(fb.join(format!("gate-{x}")));
-        t.check(&format!("swap {x}: ssh, hc run, hc send --force refused by name inside bash -c too; hc ls as ever"), g.matches("不能跑").count() == 3 && g.contains("不能跑：ssh") && g.contains("不能跑：hc send --force") && g.contains("terminals"), &[&g]);
+        t.check(&format!("swap {x}: ssh, hc run, hc send --force, any word of hc not let through refused inside bash -c too; hc ls as ever"), g.matches("不能跑").count() == 6 && g.contains("不能跑：hc file read") && g.contains("不能跑：hc newword") && g.contains("不能跑：ssh") && g.contains("不能跑：hc send --force") && g.contains("terminals"), &[&g]);
+        t.check(&format!("swap {x}: kit itself still reaches the cards on another machine from there"), t.read(fb.join("execs")).contains("exec --on hm2"), &[&t.read(fb.join("execs")), &g]);
+        let _ = std::fs::remove_file(fb.join("execs"));
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;

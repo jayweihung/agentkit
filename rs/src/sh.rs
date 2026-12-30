@@ -1166,7 +1166,8 @@ pub fn in_path(n: &str) -> Option<PathBuf> {
     use crate::os::PermissionsExt;
     let path = std::env::var_os("PATH")?;
     let names = if cfg!(windows) { pathext_names(n, std::env::var("PATHEXT").ok().as_deref()) } else { vec![n.to_string()] };
-    first_in(std::env::split_paths(&path), &names, |f| f.metadata().is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0))
+    // (not fence.rs's own stand-ins: what kit runs is kit's, whichever agent's cell it is in)
+    first_in(std::env::split_paths(&path).filter(|d| !d.ends_with("ctx/gpt-bin")), &names, |f| f.metadata().is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0))
 }
 /// (Windows) kit.ps1's Prog-Path, Py-Path: NAME (EXACT: that file name only, else with PATHEXT's endings) on PATH, not in a
 /// WindowsApps folder (the Store's stubs)
