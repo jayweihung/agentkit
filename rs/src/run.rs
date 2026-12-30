@@ -1439,7 +1439,7 @@ fn open_tab(k: &crate::Kit, tool: Llm, agent: &[u8], id: &[u8], rest: &[B]) -> i
     let mut own = if tool.model_by_kit() { crate::claude_token::model_args(&sh, id) } else { vec![] };
     // (#878) none: the resumed conversation's family, its newest (Claude goes on with the model it had)
     if tool.model_by_kit() && own.is_empty() {
-        own = crate::claude_model::resume_args(rest);
+        own = crate::claude_model::resume_args(rest, &sh.tab_get(id, b"claude.fam"));
     }
     let args: Vec<B> = la.into_iter().chain(own).chain(fresh_if_other(tool, &here, rest, conf, Some((&sh, id)))).collect();
     if !env("KIT_DRY_RUN").is_empty() {

@@ -44,8 +44,11 @@ fn last_model(d: &[u8]) -> Option<B> {
         .find(|m| fam(m).is_some())
 }
 
-/// kit open claude's words when REST resumes a conversation by its id and names no model: --model FAMILY
-pub(crate) fn resume_args(rest: &[B]) -> Vec<B> {
+/// kit open claude's words when REST resumes a conversation by its id and names no model: --model FAMILY. A conversation
+/// with no answer in it (only Claude Code's own <synthetic> lines: it was opened at the usage limit) says none: OWN, the
+/// family this tab last ran on (tab.tsv claude.fam). (#1430) without it the machine's default took over, which one /model in
+/// any tab sets for all: two tabs came back as haiku
+pub(crate) fn resume_args(rest: &[B], own: &[u8]) -> Vec<B> {
     if rest.iter().any(|x| x == b"--model" || x.starts_with(b"--model=")) {
         return vec![];
     }
@@ -57,6 +60,7 @@ pub(crate) fn resume_args(rest: &[B]) -> Vec<B> {
     let Some(f) = crate::run::conv_file(&crate::sync_files::Paths::from_env(), &id) else { return vec![] };
     match last_model(&crate::hooks::tail_lines(&f, 4 << 20).0).as_deref().and_then(fam) {
         Some((f, _)) => vec![b"--model".to_vec(), f.as_bytes().to_vec()],
+        None if !own.is_empty() && own.iter().all(u8::is_ascii_lowercase) => vec![b"--model".to_vec(), own.to_vec()],
         None => vec![],
     }
 }
@@ -91,7 +95,14 @@ fn behind(v: &[(B, B, B)]) -> Vec<(B, B, B)> {
 /// the patrol's: the tabs behind, queued to restart (idle, as any other); once a tab for each new model (tab.tsv
 /// claude.moved), so one put back on the older by hand, or whose Claude does not know the newer, is not restarted for ever
 pub(crate) fn follow(sh: &Sh) {
-    let v: Vec<_> = behind(&tabs(sh)).into_iter().filter(|(t, _, to)| sh.tab_get(t, b"claude.moved") != *to).collect();
+    let all = tabs(sh);
+    for (t, _, m) in &all {
+        // (#1430) what resume_args falls back on (a card's for one task is not the tab's own)
+        if let Some((f, _)) = fam(m).filter(|x| sh.tab_get(t, b"claude.fam") != x.0.as_bytes() && crate::claude_task::now(sh, t).model.is_empty()) {
+            sh.tab_set(t, b"claude.fam", f.as_bytes());
+        }
+    }
+    let v: Vec<_> = behind(&all).into_iter().filter(|(t, _, to)| sh.tab_get(t, b"claude.moved") != *to).collect();
     if v.is_empty() {
         return;
     }

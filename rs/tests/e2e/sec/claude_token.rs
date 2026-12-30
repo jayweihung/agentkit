@@ -407,6 +407,23 @@ pub fn run(t: &mut Ctx) {
         l.rc == 0 && l.has("m1：claude-opus-5-5，還沒換到 claude-opus-5-6（排著重開") && l.has("m2：claude-opus-5-6\n") && l.has("m3：claude-sonnet-5-5"),
         &[&l],
     );
+    // (#1430) opened at its limit: only Claude Code's own lines in the conversation, no model said. The one the patrol noted
+    // for the tab, not the machine's default; a tab nothing is known of: no --model, as before
+    let u7 = "1a0f3c1a-77b2-4d0e-9a5b-0c1d2e3f4a57";
+    t.w(pj.join(format!("{u7}.jsonl")), "{\"type\":\"assistant\",\"message\":{\"model\":\"<synthetic>\"}}\n");
+    let fam = [t.read(conf.join("tabs/m1/tab.tsv")), t.read(conf.join("tabs/m3/tab.tsv"))];
+    let keep = t.read(&tf);
+    let o8 = t.kit(&["open", "claude", "--tab", "t1", "--", "--resume", u7]);
+    let a8 = t.read(fb.join("args"));
+    t.w(&tf, format!("{keep}claude.fam\tsonnet\n"));
+    let o9 = t.kit(&["open", "claude", "--tab", "t1", "--", "--resume", u7]);
+    let a9 = t.read(fb.join("args"));
+    t.w(&tf, &keep);
+    t.check(
+        "claude model: a conversation with no answer in it resumed on the family its tab last ran on (noted by the patrol), not the machine's default (#1430)",
+        fam[0].contains("claude.fam\topus\n") && fam[1].contains("claude.fam\tsonnet\n") && o8.rc == 7 && !a8.contains("--model\n") && o9.rc == 7 && a9.contains("--model\nsonnet\n"),
+        &[&fam[0], &fam[1], &o8, &a8, &o9, &a9],
+    );
     for c in ps.iter_mut() {
         let _ = c.kill();
         let _ = c.wait();
