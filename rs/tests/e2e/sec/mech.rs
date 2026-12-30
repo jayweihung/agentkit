@@ -437,7 +437,7 @@ q-f2 true
     let h = t.kit_out(&["status", "--json", "--fields", "tasks", "--with", "patrol,mine", "--since-hash", ""]).json("hash");
     let o2 = t.kit_out(&["status", "--json", "--fields", "tasks", "--with", "patrol,mine", "--since-hash", &h]);
     let o3 = t.kit(&["status", "--json", "--with", "nope"]);
-    // (#1451) --lite: no card's pages (the list draws none); without it as before. --gzip: gzip's bytes, or as it is without gzip
+    // (#1451) --lite: no card's pages (the list draws none); without it as before.
     let pg = t.dir().join("small-page.md");
     t.w(&pg, "x\n");
     let pn = t.kit(&["task", "new", "附檔很多的任務", "--channel", "dev"]);
@@ -445,12 +445,11 @@ q-f2 true
     let ps = t.kit(&["task", "say", &pk, "附檔", "--page", &pg.display().to_string()]);
     let full = t.kit_out(&["status", "--json", "--fields", "tasks"]);
     let small = t.kit_out(&["status", "--json", "--fields", "tasks", "--lite"]);
-    let z = t.kit_out(&["status", "--json", "--fields", "tasks", "--lite", "--gzip"]);
     let sw1 = t.kit_out(&["task", "show", &pk, "--json"]);
     t.check(
-        "status --lite: the cards without their pages, status and the card itself with them; --gzip: compressed (told by its first bytes)",
-        full.has("\"pages\": [{") && !small.has("\"pages\": [{") && small.has("附檔很多的任務") && sw1.has("small-page.md") && (cfg!(windows) || !z.has("附檔很多的任務")) && z.rc == 0,
-        &[&pn, &ps, &full, &small, &z, &sw1],
+        "status --lite: the cards without their pages, status and the card itself with them",
+        full.has("\"pages\": [{") && !small.has("\"pages\": [{") && small.has("附檔很多的任務") && sw1.has("small-page.md"),
+        &[&pn, &ps, &full, &small, &sw1],
     );
     back(&mut *t);
     let keys = json_keys(sw.text(), "");

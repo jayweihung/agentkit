@@ -937,7 +937,15 @@ pub fn main(a: &[B]) -> i32 {
 /// (#1451: a phone on a slow line, 1.2 MB each time a card changed) through gzip, a sixth; without gzip here, as it is: who
 /// reads tells by the first two bytes
 fn out(gz: bool, b: &[u8]) {
-    put(false, &if gz { gzip(b) } else { None }.unwrap_or_else(|| b.to_vec()));
+    match if gz { gzip(b) } else { None } {
+        // (as they are: put() makes each \n of text \r\n on Windows)
+        Some(z) => {
+            use std::io::Write;
+            let mut o = std::io::stdout().lock();
+            let _ = o.write_all(&z).and_then(|_| o.flush());
+        }
+        None => put(false, b),
+    }
 }
 fn gzip(b: &[u8]) -> Option<B> {
     use std::io::Write;

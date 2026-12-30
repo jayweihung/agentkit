@@ -1,6 +1,6 @@
 //! kit api, the errors programs read, help; kit-rs alone (kit's folder its own, no KIT_RS_LIB: what kit.cmd hands kit-rs.exe)
 //! as kit (tests/sh/api.sh; Linux and Mac only, as before)
-use crate::ctx::{Ctx, Out};
+use crate::ctx::{json_keys, Ctx, Out};
 
 const LIB: [&str; 2] = ["KIT_RS_LIB", "KIT_LIB"];
 /// F run with kit-rs alone (no KIT_RS_LIB, KIT_LIB: kit's folder the one kit-rs is in), kit's folder LIB if given
@@ -18,6 +18,21 @@ fn bare(t: &mut Ctx, lib: Option<&std::path::Path>, f: impl Fn(&Ctx) -> Out) -> 
     o
 }
 
+/// (win-same-a runs it on Windows)
+pub fn packed(t: &mut Ctx) {
+    // (#1451) --gzip: gzip's own bytes (Windows: no \n of them made \r\n), read back whole; no gzip here: the JSON as it is
+    let z = t.kit_bytes(&["status", "--json", "--lite", "--gzip"]);
+    let zf = t.dir().join("status.gz");
+    t.w(&zf, &z);
+    let back = std::process::Command::new("gzip").arg("-dc").stdin(std::fs::File::open(&zf).unwrap()).output();
+    let v = back.map(|o| String::from_utf8_lossy(&o.stdout).into_owned());
+    let (packed, whole) = match &v {
+        Ok(v) => (z.starts_with(&[0x1f, 0x8b]), v.clone()),
+        Err(_) => (z.starts_with(b"{"), String::from_utf8_lossy(&z).into_owned()),
+    };
+    t.check("status --json --gzip: gzip's bytes as they are, the whole JSON in them (no gzip here: the JSON)", packed && json_keys(&whole, "").contains(&"tasks".to_string()), &[&whole]);
+}
+
 pub fn run(t: &mut Ctx) {
     if t.win() {
         return t.skip("tests/sh only (Linux, Mac)");
@@ -25,6 +40,7 @@ pub fn run(t: &mut Ctx) {
     // ---------- api: the output format programs read ----------
     let o = t.kit(&["api"]);
     t.check("api: one line, major.minor (1.77)", o.rc == 0 && o.text() == "1.77", &[&o]);
+    packed(t);
     // errors of the commands programs read: JSON on stdout, the words on stderr, exit not 0
     t.env("AGENTKIT_CONFIG", t.dir().join("noconf"));
     let (o, all) = (t.kit_out(&["list", "--json"]), t.kit(&["list", "--json"]));

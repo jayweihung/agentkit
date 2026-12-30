@@ -515,6 +515,10 @@ impl Ctx {
     pub fn kit_out(&self, args: &[&str]) -> Out {
         self.kit_with(None, None, false, args)
     }
+    /// kit ARGS' stdout, the bytes as they are
+    pub fn kit_bytes(&self, args: &[&str]) -> Vec<u8> {
+        self.kit_cmd(None, args).stdin(Stdio::null()).stderr(Stdio::null()).output().map(|o| o.stdout).unwrap_or_default()
+    }
     /// kit ARGS with INPUT on its stdin (2>&1)
     pub fn kit_in(&self, input: &str, args: &[&str]) -> Out {
         self.kit_with(None, Some(input), true, args)

@@ -75,6 +75,7 @@ pub fn run(t: &mut Ctx) {
     for w in [&["status"][..], &["status", "--fields"], &["status", "--json", "--fields", "nope"], &["status", "--json", "--with", "x"], &["status", "--json", "--with"], &["status", "--json", "--since-hash"], &["status", "--json", "--bogus"]] {
         go(t, &format!("usage: {}", w.join(" ")), w);
     }
+    super::api::packed(t);
     status(t, "status --since-hash: another", &["status", "--json", "--since-hash", "abc"]);
     let o = t.kit_out(&["status", "--json", "--since-hash", "x"]);
     let hh = o.text().split("\"hash\": \"").nth(1).and_then(|x| x.split('"').next()).unwrap_or("").to_string();
