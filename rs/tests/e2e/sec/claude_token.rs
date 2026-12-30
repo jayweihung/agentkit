@@ -754,7 +754,7 @@ pub fn run(t: &mut Ctx) {
         ("error", "claude", stop("authentication_failed"), "login", "Claude 第 1 份登入失效"),
         ("error", "claude", stop("unknown"), "error", "停在錯誤，沒在做事"),
         ("working", "claude", stop("slot"), "", ""),
-        ("idle", "bash", String::new(), "shell", "裡的 Claude 結束了"),
+        ("idle", "bash", String::new(), "shell", "打 exec root-claude 按 Enter"),
     ] {
         t.w(fb.join("get"), at(st, name));
         t.w(fb.join("screen"), if k == "acct" { "  Started as a\n  Logged in as b\n\n  ❯ Exit Claude Code\n    Change login\n" } else { secret });
@@ -769,22 +769,41 @@ pub fn run(t: &mut Ctx) {
     }
     t.w(fb.join("get"), at("working", "claude"));
     let n9 = t.kit_capped(240, &["office", "patrol", "--here"]);
-    // root.back=: another program asks for it back; here only after a while, and never sudo root-claude in another terminal
-    t.w(&cf, format!("{}root.back=setup\n", t.read(&cf)));
+    // root.back=<the setup's file>: another program asks for a cell that is gone; here only after a while, naming that file, and
+    // never sudo root-claude in another terminal. One left with a shell is asked at once as before; a name that is not one: unset
+    let gone = r#"{"state": "exited"}"#;
+    let oc1 = t.read(&cf);
     t.w(&rs, "");
-    t.w(fb.join("get"), at("idle", "bash"));
-    let b0 = t.kit_capped(240, &["office", "patrol", "--here"]);
-    let early = q("shell").exists();
-    t.env("KIT_ROOT_BACK_MIN", "0");
-    let b1 = t.kit_capped(240, &["office", "patrol", "--here"]);
-    let late = t.read(q("shell"));
-    t.unenv("KIT_ROOT_BACK_MIN");
+    let mut back: Vec<(String, bool, String)> = Vec::new();
+    for (set, get, min, k, there, w) in [
+        ("77-again.sh", gone.to_string(), "", "gone", false, ""),
+        ("77-again.sh", gone.to_string(), "0", "gone", true, "找寫著 77-again.sh 的那一題（別題不要按），按一次指紋"),
+        ("77-again.sh", at("idle", "bash"), "", "shell", true, "打 exec root-claude 按 Enter"),
+        ("77 again;x", gone.to_string(), "", "gone", true, "sudo root-claude"),
+        ("", gone.to_string(), "", "gone", true, "sudo root-claude"),
+    ] {
+        t.w(&cf, format!("{oc1}{}", if set.is_empty() { String::new() } else { format!("root.back={set}\n") }));
+        t.w(fb.join("get"), at("working", "claude"));
+        t.kit_capped(240, &["office", "patrol", "--here"]);
+        let clean = !q("gone").exists() && !q("shell").exists();
+        if !min.is_empty() {
+            t.env("KIT_ROOT_BACK_MIN", min);
+        }
+        t.w(fb.join("get"), &get);
+        let o = t.kit_capped(240, &["office", "patrol", "--here"]);
+        t.unenv("KIT_ROOT_BACK_MIN");
+        let v = t.read(q(k));
+        let own = !set.starts_with("77-") || !v.contains("sudo root-claude");
+        back.push((format!("{set}/{min}/{k}"), clean && q(k).exists() == there && v.contains(w) && own, format!("{v}{}", o.text())));
+    }
+    t.w(&cf, oc1);
     t.w(fb.join("get"), at("working", "claude"));
-    let b2 = t.kit_capped(240, &["office", "patrol", "--here"]);
+    t.kit_capped(240, &["office", "patrol", "--here"]);
+    let bad: Vec<_> = back.iter().filter(|x| !x.1).collect();
     t.check(
-        "office patrol --here, root.back=: root's cell without its Claude is asked here only later, pointing at the fingerprint question that opens it again, not at sudo root-claude; taken back once it is there",
-        !early && late.contains("按一次指紋") && !late.contains("sudo root-claude") && !late.contains("開一個終端機") && !q("shell").exists(),
-        &[&b0, &b1, &late, &b2],
+        "office patrol --here, root.back=<file>: root's cell gone is asked here only later, naming the file whose question opens it again, not sudo root-claude; one left with a shell at once, to be typed in that cell; a name that is not a file's is no root.back; taken back once it is there",
+        bad.is_empty() && !q("gone").exists(),
+        &[&format!("{bad:#?}")],
     );
     let over = q("shell").exists() || conf.join("notes/stuck/rootcell-root-t9-shell").exists();
     let keys = t.read(fb.join("hc.send"));
