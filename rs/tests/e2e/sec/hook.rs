@@ -173,6 +173,8 @@ pub fn run(t: &mut Ctx) {
     // (#831) MCP tools listed beside a bare built-in: no dontAsk, so Claude asks kit before each tool of that server; a server with
     // none listed is left alone
     t.check("run with no MCP tool in tools.only: no hook for the server's tools", !o.has("mcp-only-hook"), &[&o]);
+    // (#1150) web_page's pages are shared by every cell: one that has WebFetch tries that first
+    t.check("run with an MCP server and WebFetch: kit is asked before a web_page", o.has(r#"{"matcher":"mcp__.*__web_page","#) && o.has(" web-first-hook"), &[&o]);
     t.w(&af, a0.replace("only: [Read, Grep, Glob]", "only: [Read, mcp__gerrit__get_change, mcp__gerrit__list_*]"));
     let o = t.kit(&["run", "gerrit"]);
     let (l, tmp) = (lines(&o), tmp_of(&o));
@@ -182,6 +184,7 @@ pub fn run(t: &mut Ctx) {
     t.check(
         "run with MCP tools beside a built-in: a PreToolUse hook on that server's tools, with the list",
         !l.contains(&"dontAsk")
+            && !st.contains("web-first-hook")
             && jget(&sf, "permissions.deny").is_some()
             && st.contains("\"hooks\":{\"PreToolUse\":[{\"matcher\":\"mcp__gerrit__.*\",\"hooks\":[{\"type\":\"command\",\"command\":")
             && st.contains(if t.win() { " mcp-only-hook mcp__gerrit__get_change mcp__gerrit__list_*\"" } else { " mcp-only-hook mcp__gerrit__get_change mcp__gerrit__list_* || exit 2\"" }),

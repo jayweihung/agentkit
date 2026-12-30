@@ -284,6 +284,7 @@ fn main() {
         Some(b"subagent-hook") => std::process::exit(kit_rs::hooks::subagent_main()),
         Some(b"handoff-hook") => std::process::exit(kit_rs::hooks::handoff_main()),
         Some(b"codex-guard") => std::process::exit(kit_rs::hooks::codex_guard_main()), // Codex's PreToolUse hook
+        Some(b"web-first-hook") => std::process::exit(kit_rs::webfetch::first_main()), // WebFetch before web_page (webfetch.rs)
         Some(b"mcp-only-hook") => std::process::exit(kit_rs::run::mcp_only_main(&raw[1..])), // a role's MCP tools by its tools.only (run.rs)
         Some(b"source-miss") => std::process::exit(kit_rs::miss::main(&raw[1..])), // (miss.rs starts it, detached)
         Some(b"hold") => std::process::exit(kit_rs::hold::main(&raw[1..])), // state.tsv's held (hold.rs)

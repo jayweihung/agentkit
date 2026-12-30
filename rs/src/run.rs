@@ -494,9 +494,14 @@ fn only_env(c: &mut std::process::Command, only: &[u8]) {
 /// mcp-only-hook before each call), so a tool the server adds later is denied without a line in tools.deny. A server with none
 /// listed keeps all its tools but tools.deny's, as before. One matcher per server: no | or ^ for the cmd.exe an npm Claude runs in.
 /// (#643) SEEN, tools.seen_urls: those of the server, each as --seen=TOOL
-fn only_hooks<'a>(only: &[u8], seen: &[B], mcp: impl Iterator<Item = &'a [u8]>, lib: &Path) -> B {
+/// (#1150) WEB, the cell has WebFetch: kit web-first-hook before a web_page (webfetch.rs)
+fn only_hooks<'a>(only: &[u8], seen: &[B], web: bool, mcp: impl Iterator<Item = &'a [u8]>, lib: &Path) -> B {
     let only: Vec<&[u8]> = only.split(|c| *c == b',').map(<[u8]>::trim_ascii).collect();
     let mut o: Vec<B> = Vec::new();
+    if web {
+        let cmd = crate::claude::json_str(&crate::claude::claude_cmd(lib, b"web-first-hook"));
+        o.push(cat(&[b"{\"matcher\":\"mcp__.*__web_page\",\"hooks\":[{\"type\":\"command\",\"command\":", &cmd, b",\"timeout\":10}]}"]));
+    }
     for n in mcp {
         let pre = cat(&[b"mcp__", n, b"__"]);
         let t: Vec<&[u8]> = only.iter().copied().filter(|t| t.starts_with(&pre)).collect();
@@ -664,7 +669,9 @@ fn launch_args(tool: &str, out: &[u8], skdir: &[u8], l: &L, conf: &Path, lib: &P
             // (#1434) no Claude background list: a left arrow on an empty input moved the talk there, Herdr then saw no agent in the
             // tab and its left column opened a second cell of the role (12/30: 「之前的任務都不見?」). run_in_background still works
             // (#601) the login tokens kit keeps: not read by the agent
-            let hk = only_hooks(&l.only, &l.seen, l.mcp.iter().map(|(n, _)| n.as_slice()), lib);
+            let fetch = |t: &[u8]| t.split(|c| *c == b',').any(|t| t.split(|c| *c == b'(').next().unwrap_or_default().trim_ascii() == b"WebFetch");
+            let web = !l.mcp.is_empty() && (l.only.is_empty() || fetch(&l.only)) && !l.deny.iter().any(|d| fetch(d));
+            let hk = only_hooks(&l.only, &l.seen, web, l.mcp.iter().map(|(n, _)| n.as_slice()), lib);
             let dp: &[u8] = if l.refuse.is_some() { b"\"denyInsteadOfPrompting\":true," } else { b"" };
             la.extend([b"--settings".to_vec(), cat(&[b"{\"promptSuggestionEnabled\":false,\"disableAgentView\":true", &mem, &hk, b",\"permissions\":{", dp, b"\"deny\":[\"Read(~/.config/agentkit/secret/**)\"]}}"])]);
         }

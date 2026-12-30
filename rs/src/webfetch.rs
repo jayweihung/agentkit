@@ -1,5 +1,7 @@
 //! (#831) a page on the internet that a site kept from an agent's WebFetch, curl or wget (401, 403, 429, 503, a challenge page,
 //! no answer in time): Claude's PostToolUse and PostToolUseFailure hook (kit task stopcheck --mid) says to use web_page.
+//! And the other way (#1150): web_page has so many pages a day for every cell, so an agent with WebFetch tries that first (kit
+//! web-first-hook, Claude's PreToolUse; run.rs adds it).
 
 use crate::card::B;
 use crate::hook::{json_at, json_unq};
@@ -60,9 +62,80 @@ pub(crate) fn hint(u: &[u8]) -> B {
     ])
 }
 
+/// kit web-first-hook: Claude's PreToolUse on stdin, before a web_page of a cell that has WebFetch
+pub fn first_main() -> i32 {
+    crate::sh::json_out(true);
+    let hin = crate::hooks::stdin_all();
+    if let Some(why) = first(&hin, &logs(&hin)) {
+        crate::sh::put(false, &crate::hook::deny(&why));
+    }
+    0
+}
+/// this conversation's record; in a subagent, the subagent's own (beside it: SESSION/subagents/agent-ID.jsonl). None: not read
+fn logs(hin: &[u8]) -> Option<B> {
+    use crate::os::OsStrExt as _;
+    let f = json_unq(&json_at(hin, &[b"transcript_path"]));
+    let id = json_unq(&json_at(hin, &[b"agent_id"]));
+    let f = if id.is_empty() {
+        f
+    } else {
+        if !id.iter().all(|c| c.is_ascii_alphanumeric() || b"_-".contains(c)) {
+            return None;
+        }
+        cat(&[f.strip_suffix(b".jsonl")?, b"/subagents/agent-", &id, b".jsonl"])
+    };
+    std::fs::read(std::path::Path::new(std::ffi::OsStr::from_bytes(&f))).ok()
+}
+/// why the web_page call HIN waits: LOG has no WebFetch of its page yet. Let through: a PDF (WebFetch reads no words there), the next
+/// part of a page (offset), a record that cannot be read, and a second call for the page (a subagent may have no WebFetch)
+fn first(hin: &[u8], log: &Option<B>) -> Option<B> {
+    let i = |k: &[u8]| json_unq(&json_at(hin, &[b"tool_input", k]));
+    let page = |u: B| u.split(|&c| c == b'#').next().unwrap_or(b"").to_vec();
+    let u = page(i(b"url"));
+    let off = i(b"offset");
+    let path = u.split(|&c| c == b'?').next().unwrap_or(b"").to_ascii_lowercase();
+    if !json_unq(&json_at(hin, &[b"tool_name"])).ends_with(b"__web_page") || !outside(&u) || !matches!(&off[..], b"" | b"0" | b"null") || path.ends_with(b".pdf") {
+        return None;
+    }
+    let me = json_unq(&json_at(hin, &[b"tool_use_id"]));
+    for l in log.as_ref()?.split(|&c| c == b'\n') {
+        if index_of(l, b"\"tool_use\"").is_none() || index_of(l, b"\"WebFetch\"").is_none() && index_of(l, b"__web_page\"").is_none() {
+            continue;
+        }
+        let v = crate::sh::leaves(l);
+        let of = |n: &[u8], k: &[&[u8]]| v.iter().find(|(p, _)| p.len() == 3 + k.len() && p[0] == b"message" && p[1] == b"content" && p[2] == n && p[3..].iter().zip(k).all(|(a, b)| a == b)).map(|x| json_unq(&x.1)).unwrap_or_default();
+        for (p, x) in v.iter().filter(|(p, _)| p.len() == 4 && p[0] == b"message" && p[1] == b"content" && p[3] == b"name") {
+            let t = json_unq(x);
+            if (t == b"WebFetch" || t.ends_with(b"__web_page") && of(&p[2], &[b"id"]) != me) && page(of(&p[2], &[b"input", b"url"])) == u {
+                return None;
+            }
+        }
+    }
+    Some("kit：這一頁先用 WebFetch 抓。web_page 每天的頁數是全部的格共用的，只留給 WebFetch 被擋（403）、逾時或讀不出字的頁：真的這樣再叫一次 web_page 就會過。沒有 WebFetch 這支工具的話，也是再叫一次就好。派工給子代理時照這個順序寫，不要兩支並列".into())
+}
+
 #[cfg(test)]
 mod t {
     use super::*;
+    #[test]
+    fn webfetch_first() {
+        let h = |inp: &str| format!(r#"{{"hook_event_name":"PreToolUse","tool_name":"mcp__a-web__web_page","tool_use_id":"me","tool_input":{inp}}}"#).into_bytes();
+        let l = |n: &str, id: &str, u: &str| format!(r#"{{"type":"assistant","message":{{"role":"assistant","content":[{{"type":"text","text":"x"}},{{"type":"tool_use","id":"{id}","name":"{n}","input":{{"url":"{u}","prompt":"p"}}}}]}}}}"#) + "\n";
+        let (x, y) = (r#"{"url":"https://a.example/x"}"#, "https://a.example/x");
+        let no = |i: &str, log: &str| first(&h(i), &Some(log.as_bytes().to_vec())).is_some();
+        assert!(no(x, ""));
+        assert!(no(x, &l("mcp__a-web__web_page", "me", y))); // (this very call, written down already)
+        assert!(no(x, &l("WebFetch", "1", "https://a.example/other")));
+        assert!(no(x, &format!(r#"{{"type":"user","message":{{"content":"\"tool_use\" \"WebFetch\" {y}"}}}}"#)));
+        assert!(no(r#"{"url":"https://a.example/x","offset":0}"#, ""));
+        assert!(!no(x, &l("WebFetch", "1", y)));
+        assert!(!no(x, &l("WebFetch", "1", "https://a.example/x#part")));
+        assert!(!no(x, &l("mcp__a-web__web_page", "1", y))); // (refused once)
+        assert!(!no(r#"{"url":"https://a.example/x","offset":9000}"#, ""));
+        assert!(!no(r#"{"url":"https://a.example/x.PDF?d=1"}"#, ""));
+        assert!(!no(r#"{"url":"https://box.internal/x"}"#, ""));
+        assert!(first(&h(x), &None).is_none());
+    }
     fn b(j: &str) -> Option<String> {
         blocked(j.as_bytes()).map(|u| String::from_utf8(u).unwrap())
     }
