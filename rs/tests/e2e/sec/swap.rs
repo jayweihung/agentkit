@@ -250,7 +250,13 @@ fn flow(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     for (d, x) in [(&o1, "f"), (&o2, ".git")] {
         t.w(d.join(x), "gitdir: /nowhere\n");
     }
-    for (n, d) in [("o1", &o1), ("o2", &o2)] {
+    // (a folder in a repo; one in none, where GPT could make one above it)
+    let (o3, o4) = (wk.with_file_name("rr").join("sub"), wk.with_file_name("ag").join("o4"));
+    for d in [&o3, &o4] {
+        std::fs::create_dir_all(d).unwrap();
+    }
+    let _ = Command::new("git").args(["init", "-q"]).arg(o3.parent().unwrap()).status();
+    for (n, d) in [("o1", &o1), ("o2", &o2), ("o3", &o3), ("o4", &o4)] {
         t.w(conf.join(format!("tabs/{n}/tab.tsv")), format!("tool\tclaude\ndir\t{}\n", d.display()));
     }
     // (the repos: read only, but the one the role works in, its settings shut in that too)
@@ -267,17 +273,20 @@ fn flow(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     t.w(conf.join("office.conf"), was_conf);
     let ro = |x: std::path::PathBuf| fg.contains(&format!("\"{}\"=\"read\"", x.display()));
     t.check("swap: other cells' folders: read only", c.rc == 0 && ro(o1.clone()) && ro(o2.clone()), &[&c, &fg]);
+    let (rr, ag) = (o3.parent().unwrap().join(".git"), o4.parent().unwrap());
+    let miss: Vec<String> = [o3.clone(), rr.join("hooks"), rr.join("config"), rr.join("commondir"), o4.clone(), ag.join(".git"), ag.join("HEAD"), ag.with_file_name(".git")].into_iter().filter(|x| !ro(x.clone())).map(|x| x.display().to_string()).collect();
+    t.check("swap: another cell's folder in a repo, or in none: what its git runs from outside that folder is read only too", miss.is_empty(), &[&miss.join(" "), &fg]);
     t.check("swap: office.conf's fence.repos: read only, but fence.work of the role; git's settings shut there and in a repo in its folder",
         ro(src.clone()) && ["a", "a/.git"].iter().all(|x| fg.contains(&format!("\"{}\"=\"write\"", src.join(x).display()))) && [src.join("a"), wk.join("wt/in")].iter().all(|d| ["hooks", "config", "commondir"].iter().all(|x| ro(d.join(".git").join(x)))) && !fg.contains(&format!("{}/b", src.display())) && !c.has("fence.work") && idle.rc == 0 && idle.has("fence.work.free"),
         &[&c, &fg, &idle]);
-    for n in ["o1", "o2"] {
+    for n in ["o1", "o2", "o3", "o4"] {
         let _ = std::fs::remove_dir_all(conf.join("tabs").join(n));
     }
     t.check("swap: the repo's git hooks and settings: read only", c.rc == 0 && ["hooks", "config", "commondir"].iter().all(|x| fg.contains(&format!("\"{}\"=\"read\"", wk.join(".git").join(x).display()))), &[&c, &fg]);
     t.check("swap: the fence: the team's list, kit's keys, the logins and this machine's own shut; Codex's settings read only", fa.contains(".ssh\"=\"deny\"") && fa.contains("/secret\"=\"deny\"") && fa.contains("auth.json\"=\"deny\"") && fa.contains("Application Support/x/key\"=\"deny\"") && fa.contains("run/mcp.json\"=\"deny\"") && fa.contains("config.toml\"=\"read\""), &[&fa]);
-    let still = ["conf/office.conf", "ctx/required-deny.txt", "machine.yaml", "claude-token", "tabs/h1/agent.md", "tabs/h1/plugins", "tabs/h1/.claude", "tabs/h1/hidden", "tabs/h1/rules", "ctx/gpt-swap", "ctx/gpt-inner", "team/kit.yaml", "team/agents", "team/rules", "team/skills", "team/mcp", "team/plugins", "team/security", "tabs/h1/mcp", "tabs/w1/mcp", "home/.zshenv", "home/.zlogout", "home/.claude.json", "home/.claude/settings.json", "home/.claude/CLAUDE.md", "home/.claude/hooks", "home/.claude/plugins", "home/.claude/skills", "home/.claude/agents", "home/.local/bin", "home/bin", "home/.local/share/claude", "home/.local/share/herdr-core", "home/.local/lib", "home/Applications", "home/.local/state/herdr-core", "home/.config/herdr-core", "home/.config/herdr-app", "cx/plugins", "codex-own-hooks", "agentkit/store", "/fb", "tabs/w1/fence-none", "work/.codex", "work/.mcp.json"];
+    let still = ["conf/office.conf", "ctx/required-deny.txt", "machine.yaml", "claude-token", "agentkit/tabs", "tabs/w1/agent.md", "tabs/w1/plugins", "tabs/w1/.claude", "tabs/w1/hidden", "tabs/w1/rules", "ctx/gpt-swap", "ctx/gpt-inner", "team/kit.yaml", "team/agents", "team/rules", "team/skills", "team/mcp", "team/plugins", "team/security", "tabs/w1/mcp", "home/.zshenv", "home/.zlogout", "home/.claude.json", "home/.claude/settings.json", "home/.claude/CLAUDE.md", "home/.claude/hooks", "home/.claude/plugins", "home/.claude/skills", "home/.claude/agents", "home/.local/bin", "home/bin", "home/.local/share/claude", "home/.local/share/herdr-core", "home/.local/lib", "home/Applications", "home/.local/state/herdr-core", "home/.config/herdr-core", "home/.config/herdr-app", "cx/plugins", "codex-own-hooks", "agentkit/store", "/fb", "tabs/w1/fence-none", "work/.codex", "work/.mcp.json"];
     let miss: Vec<&str> = still.into_iter().filter(|x| !fa.contains(&format!("{}\"=\"read\"", x.strip_prefix("conf/").unwrap_or(x)))).collect();
-    t.check("swap: read only too: the lists the next fence and a role's limits are made from, what a program outside starts with", miss.is_empty(), &[&miss.join(" "), &fa]);
+    t.check("swap: read only too: the lists the next fence and a role's limits are made from, what a program outside starts with", miss.is_empty() && fa.contains("agentkit/tabs/w1\"=\"write\"") && !fa.contains("tabs/h1/agent.md"), &[&miss.join(" "), &fa]);
 
     // a cell asks: only for a role kit may swap by itself
     // (swap.sealed: not while a Claude here still has its login in its environment, the old way)
@@ -342,7 +351,10 @@ fn flow(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
         git(&wk, &["status"]);
         let was = ran.is_file();
         let _ = std::fs::remove_file(&ran);
+        // (its own tab.tsv is GPT's to write: the role it went with is the one it comes back as)
+        put(t, x, "agent", "other");
         let o = t.kit(&["tab", "use", x, "claude"]);
+        t.check(&format!("swap {x}: back: the role is the one it had"), key(t, x, "agent") == "free", &[&key(t, x, "agent"), &o]);
         git(&wk, &["status"]);
         t.check(&format!("swap {x}: back: a repo GPT made inside the cell's own is put aside before Claude is there, and said"),
             was && !ran.is_file() && !sub.join(".git").exists() && sub.join(".git.from-gpt/config").is_file() && t.read(tab(x).join("handoff.md")).contains(".git.from-gpt") && !conf.join("ctx/gpt-inner").join(x).exists(),
@@ -358,7 +370,7 @@ fn flow(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     std::fs::create_dir_all(&last).unwrap();
     let g = |a: &[&str], d: &std::path::Path| Command::new("git").arg("-C").arg(d).args(["-c", "user.name=t", "-c", "user.email=t@example.invalid"]).args(a).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success());
     let made = g(&["init", "-q"], &last) && g(&["commit", "-q", "--allow-empty", "-m", "a"], &last) && g(&["add", "in-last"], &wk);
-    t.w(conf.join("ctx/gpt-inner/n1"), "");
+    t.w(conf.join("ctx/gpt-inner/n1"), format!("={0}\0{0}/.git\0{0}/wt/in/.git\0", wk.display()));
     let mut c = t.cmd(t.kit_exe());
     let mut c = c.args(["open", "claude", "--agent", "free", "--tab", "n1"]).current_dir(&wk).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap();
     let gone = until(|| last.join(".git.from-gpt").is_dir());

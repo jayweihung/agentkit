@@ -3,7 +3,7 @@
 //! other one and waits for it, and whatever that one does (never comes up, crashes, quits), the first one's conversation opens
 //! again in the same tab. What it needs to go on with is a handover kit writes itself (handoff).
 //!
-//! TAB/swap (one line: STEP FROM TO SID AT TOKEN WHY) says how far a swap is; every opener of a tab looks at it:
+//! ctx/gpt-swap/TAB (one line: STEP FROM TO SID AT TOKEN ROLE WHY) says how far a swap is; every opener of a tab looks at it:
 //!   go    FROM is being ended, TO opened            (its opener going without a sign of TO: undo)
 //!   in    TO has read the handover: it is TO's cell
 //!   back  TO is being ended, FROM's conversation SID opened with a handover of its own
@@ -29,6 +29,8 @@ pub(crate) struct Mark {
     pub sid: String,
     pub at: i64,
     pub token: String,
+    /// the cell's role as it left: its tab.tsv is GPT's to write
+    pub role: String,
     pub why: String,
 }
 fn word(x: &str) -> String {
@@ -42,14 +44,14 @@ fn at(t: &Path) -> PathBuf {
 pub(crate) fn mark(t: &Path) -> Option<Mark> {
     let d = String::from_utf8(std::fs::read(at(t)).ok()?).ok()?;
     let f: Vec<&str> = d.lines().next()?.split('\t').collect();
-    let [step, from, to, sid, at, token, why] = f[..] else { return None };
-    let ok = ["go", "in", "back", "undo"].contains(&step) && Llm::of(from.as_bytes()).is_some() && Llm::of(to.as_bytes()).is_some() && uuid(sid) && token.bytes().all(|c| c.is_ascii_alphanumeric());
-    ok.then(|| Mark { step: step.into(), from: from.into(), to: to.into(), sid: sid.into(), at: at.parse().unwrap_or(0), token: token.into(), why: why.into() })
+    let [step, from, to, sid, at, token, role, why] = f[..] else { return None };
+    let ok = ["go", "in", "back", "undo"].contains(&step) && Llm::of(from.as_bytes()).is_some() && Llm::of(to.as_bytes()).is_some() && uuid(sid) && token.bytes().all(|c| c.is_ascii_alphanumeric()) && !role.is_empty();
+    ok.then(|| Mark { step: step.into(), from: from.into(), to: to.into(), sid: sid.into(), at: at.parse().unwrap_or(0), token: token.into(), role: role.into(), why: why.into() })
 }
 fn put(t: &Path, m: &Mark) -> bool {
     let f = at(t);
     let (Some(d), Some(n)) = (f.parent(), f.file_name().and_then(|n| n.to_str())) else { return false };
-    std::fs::create_dir_all(d).is_ok() && crate::provider::write_record(d, n, format!("{}\t{}\t{}\t{}\t{}\t{}\t{}\n", m.step, m.from, m.to, m.sid, m.at, m.token, word(&m.why)).as_bytes())
+    std::fs::create_dir_all(d).is_ok() && crate::provider::write_record(d, n, format!("{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n", m.step, m.from, m.to, m.sid, m.at, m.token, word(&m.role), word(&m.why)).as_bytes())
 }
 /// a conversation's id as the programs write it: nothing an argument could be mistaken for
 fn uuid(x: &str) -> bool {
@@ -93,11 +95,11 @@ pub(crate) fn may(sh: &Sh, a: &[u8], to: Llm) -> Result<(), String> {
     crate::fence::mcp(sh, &own)
 }
 /// Codex can take a cell over: here, logged in, with room, and the fence tried just now
-fn ready(sh: &Sh, t: &Path, role: &[u8], dir: &Path) -> Result<Vec<String>, String> {
+fn ready(sh: &Sh, id: &[u8], role: &[u8], dir: &Path) -> Result<Vec<String>, String> {
     let codex = crate::provider_usage::codex().ok_or("這台沒有裝 Codex")?;
     crate::provider_usage::room(&sh.conf)?;
-    let f = crate::fence::here(sh, role, dir)?;
-    f.proof(&codex, t)?;
+    let f = crate::fence::here(sh, id, role, dir)?;
+    f.proof(&codex, &sh.tab_dir(id))?;
     f.servers(sh, &codex, dir)?;
     let gone = f.gone.iter().map(|g| format!("fence.deny 的 {} 現在不存在（照樣擋；確認一下是不是打錯字）", s(g)));
     Ok(gone.chain(f.unread.iter().map(|d| format!("看不懂 {} 的 .git，換過去的 GPT 可能改得到它的 git 設定", s(d)))).chain(f.wide.iter().map(|d| format!("{} 裡的 repo 沒有全部找過，換過去的 GPT 可能改得到它們的 git 設定", s(d)))).chain(f.idle.then(|| format!("office.conf 沒有 fence.work.{}：換過去的 GPT 改不了 fence.repos 裡的任何 repo", s(role)))).collect())
@@ -256,17 +258,27 @@ pub(crate) fn opening(sh: &Sh, id: &[u8], tool: Llm) -> Result<Option<Vec<B>>, S
     let t = sh.tab_dir(id);
     // (its git runs in no sandbox: a repo GPT put inside this one is put aside first, whatever became of the mark, GPT's to write)
     if tool == Llm::DEFAULT {
-        let l = std::env::current_dir().map(|d| crate::fence::drop_inner(sh, id, &d)).unwrap_or_default();
+        let l = crate::fence::drop_inner(sh, id);
         if !l.is_empty() {
             let f = t.join("handoff.md");
             let mut h = std::fs::read(&f).unwrap_or_default();
-            h.extend_from_slice(format!("\n## GPT 在這個 repo 裡另外開的 repo\n你在最上層跑 git 時，會跑到它設定裡寫的程式，所以先把它的 .git 改名（沒有刪）。看過內容、確定要留再改回來：\n{}", l.iter().map(|x| format!("- {x}\n")).collect::<String>()).as_bytes());
+            h.extend_from_slice(format!("\n## GPT 另外開的 repo\n在它裡面或外層跑 git，會跑到它設定裡寫的程式，所以先把它的 .git 改名（沒有刪）。看過內容、確定要留再改回來；寫「沒有動」的照那行說的：\n{}", l.iter().map(|x| format!("- {x}\n")).collect::<String>()).as_bytes());
             crate::provider::write_record(&t, "handoff.md", &h);
             log(sh, id, &format!("GPT 另外開的 repo：{}", l.join("；")));
             eprintln!("kit: GPT 另外開的 repo，先看過再用 git：{}", l.join("；"));
         }
     }
     let Some(m) = mark(&t) else { return Ok(None) };
+    // (its limits and what it may write go by its role)
+    let role = sh.tab_get(id, b"agent");
+    if role != m.role.as_bytes() {
+        let ok = sh.tab_set(id, b"agent", m.role.as_bytes());
+        log(sh, id, &format!("角色跟換過去時不一樣（{} → {}）：{}", m.role, s(&role), if ok { "改回來了" } else { "改不回來，不開" }));
+        if !ok {
+            return Err(format!("這格的角色跟換過去時不一樣（換之前是 {}），改不回來", m.role));
+        }
+        eprintln!("kit: 這格的角色被改成「{}」，改回 {}", s(&role), m.role);
+    }
     let old = || vec![b"--resume".to_vec(), m.sid.clone().into_bytes()];
     match m.step.as_str() {
         // (in: opened again while it is the one in the tab: as fenced as the first time, the caller's own words left out)
@@ -274,10 +286,10 @@ pub(crate) fn opening(sh: &Sh, id: &[u8], tool: Llm) -> Result<Option<Vec<B>>, S
             // (kit open is told by the mark alone, and any program here can write one: looked at again)
             may(sh, id, tool)?;
             let dir = std::env::current_dir().map_err(|e| format!("讀不到現在的資料夾：{e}"))?;
-            let f = crate::fence::here(sh, &sh.tab_get(id, b"agent"), &dir)?;
+            let f = crate::fence::here(sh, id, m.role.as_bytes(), &dir)?;
             f.servers(sh, &crate::provider_usage::codex().ok_or("這台沒有裝 Codex")?, &dir)?;
             if m.step == "go" {
-                crate::fence::keep_inner(sh, id, &dir).map_err(|e| format!("記不了這個 repo 裡有哪些內嵌的 repo：{e}"))?;
+                crate::fence::keep_inner(sh, id, m.role.as_bytes(), &dir).map_err(|e| format!("記不了寫得到的資料夾裡有哪些 repo：{e}"))?;
             }
             let mut v = f.args(sh)?;
             if t.join("handoff.md").is_file() {
@@ -393,7 +405,8 @@ fn go(sh: &Sh, a: &[u8], to: Llm, why: &str) -> Result<String, String> {
     let sid = crate::agents::claude_sid(&sh.conf, n10(&pid), &sh.tab_get(a, b"dir")).unwrap_or_else(|| sh.tab_get(a, b"session"));
     let sid = s(&sid);
     let old = crate::run::conv_file(&crate::sync_files::Paths::from_env(), sid.as_bytes()).filter(|_| uuid(&sid)).ok_or("找不到它的對話，換過去就接不回來，不換")?;
-    ready(sh, &t, &sh.tab_get(a, b"agent"), &p(&sh.tab_get(a, b"dir")))?;
+    let role = sh.tab_get(a, b"agent");
+    ready(sh, a, &role, &p(&sh.tab_get(a, b"dir")))?;
     // (that took seconds: a word may have come, a question may stand there, /exit would be typed into it)
     let (g, lim) = quiet(sh, a, lim)?;
     if let Some(w) = r::not_waiting(&r::screen(sh, a)).filter(|w| !(lim && *w == r::SHELLS)) {
@@ -402,7 +415,7 @@ fn go(sh: &Sh, a: &[u8], to: Llm, why: &str) -> Result<String, String> {
     if sh.tab_get(a, b"pid") != pid {
         return Err("這格剛換了程式，下次再換".into());
     }
-    let m = Mark { step: "go".into(), from: from.name().into(), to: to.name().into(), sid, at: sh.now(), token: token(), why: why.into() };
+    let m = Mark { step: "go".into(), from: from.name().into(), to: to.name().into(), sid, at: sh.now(), token: token(), role: s(&role), why: why.into() };
     if !crate::provider::write_record(&t, "handoff.md", handoff(sh, a, &m, Some(&old)).as_bytes()) || !put(&t, &m) {
         done(&t);
         return Err("寫不了交接單，沒有換".into());
@@ -658,7 +671,7 @@ pub fn use_main(a: &[B]) -> i32 {
         return 1;
     }
     if check {
-        let r = may(&sh, t, to).and_then(|_| if to == Llm::DEFAULT { Ok(Vec::new()) } else { ready(&sh, &sh.tab_dir(t), &sh.tab_get(t, b"agent"), &p(&sh.tab_get(t, b"dir"))) });
+        let r = may(&sh, t, to).and_then(|_| if to == Llm::DEFAULT { Ok(Vec::new()) } else { ready(&sh, t, &sh.tab_get(t, b"agent"), &p(&sh.tab_get(t, b"dir"))) });
         return match r {
             Ok(gone) => {
                 for g in gone {
@@ -721,10 +734,10 @@ mod t {
     fn marks() {
         let dir = crate::os::mktemp_d("swap").unwrap();
         let d = dir.join("tabs").join("t1");
-        let m = Mark { step: "go".into(), from: "claude".into(), to: "codex".into(), sid: ID.into(), at: 5, token: "ab12".into(), why: "滿\t了\n".into() };
+        let m = Mark { step: "go".into(), from: "claude".into(), to: "codex".into(), sid: ID.into(), at: 5, token: "ab12".into(), role: "free".into(), why: "滿\t了\n".into() };
         assert!(put(&d, &m));
         assert_eq!(mark(&d), Some(Mark { why: "滿 了 ".into(), ..m.clone() }));
-        for x in [m.clone(), Mark { sid: "--dangerously".into(), ..m.clone() }, Mark { step: "x".into(), ..m.clone() }, Mark { to: "sh".into(), ..m.clone() }, Mark { token: "a/b".into(), ..m.clone() }].into_iter().skip(1) {
+        for x in [m.clone(), Mark { sid: "--dangerously".into(), ..m.clone() }, Mark { step: "x".into(), ..m.clone() }, Mark { to: "sh".into(), ..m.clone() }, Mark { token: "a/b".into(), ..m.clone() }, Mark { role: String::new(), ..m.clone() }].into_iter().skip(1) {
             put(&d, &x);
             assert_eq!(mark(&d), None, "{x:?}");
         }
