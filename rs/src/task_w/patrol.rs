@@ -2222,7 +2222,8 @@ fn tokens(r: &mut Run, lim: &[(B, B)]) {
 /// (#1009, jay 12/24: "他額度過期了我都不知道") root's cell stopped KIT_STUCK_MIN minutes, on the machine that runs root-claude: at a
 /// limit or a login refused (what root-claude wrote in state.json), a menu, an error, or its Claude gone: a question for jay
 /// saying which, taken back once it moves on. Only read here: root-claude takes the next slot by itself, nothing of jay's may
-/// press a key there. What stands on its screen is never put in the question
+/// press a key there. What stands on its screen is never put in the question. office.conf's root.back= (another program of his
+/// asks for his fingerprint and opens it again in its place): its Claude gone is asked here only after 20 minutes, and points there
 #[cfg(unix)]
 fn root_down(r: &mut Run) {
     let at = |k: &str, d: &str| if env(k).is_empty() { d.to_string() } else { s(&env(k)).to_string() };
@@ -2259,12 +2260,16 @@ fn root_down(r: &mut Run) {
         const SU: &str = "打 sudo root-claude 按 Enter（會問密碼），它接回原本的對話";
         const EXIT: &str = "它會自己換到有額度的那份；過 10 分鐘還沒動，在那一格打 /exit 按 Enter（跳出 Background work is running 就選 Stay，等它做完）";
         const WAIT: &str = "不用按：等它做完，它會自己換到有額度的那份";
+        // (#1362: sudo root-claude in some terminal is not that cell: its address, and the wake for it, stay gone)
+        const BACK: &str = "找「要你簽：在 home 用 root 跑 …」那一題，按一次指紋，它就在原本的位置開回來。沒有那一題：跟做 Herdr 的那格說「root 格不見了」";
+        let back = !r.sh.office_get("root.back").is_empty();
+        let gone = if back { BACK } else { SU };
         // (what runs under it may be an install: /exit there would stop it halfway. A question of its own, so its words change with it)
         let busy = index_of(&why, "等它做完".as_bytes()).is_some();
         let (k, what, step, since): (&str, B, &str, i64) = if get(b"state") != b"live" {
-            ("gone", "關掉了".into(), SU, 0)
+            ("gone", "關掉了".into(), gone, 0)
         } else if crate::relaunch::shell(&crate::relaunch::front(&lv)) {
-            ("shell", "裡的 Claude 結束了".into(), SU, 0)
+            ("shell", "裡的 Claude 結束了".into(), gone, 0)
         } else if ours && kind == b"rate_limit" {
             (if busy { "limit-busy" } else { "limit" }, bb!("停了：Claude ", nth, "額度滿了"), if busy { WAIT } else { EXIT }, n10(&j(b"since")))
         } else if ours && !matches!(&kind[..], b"" | b"slot" | b"unknown") {
@@ -2298,14 +2303,15 @@ fn root_down(r: &mut Run) {
             let _ = std::fs::write(&fp, bb!(n(now), "\n"));
         }
         let t = if since > 0 { since } else { seen.unwrap_or(now) };
-        if now - t < num_env("KIT_STUCK_MIN", 3) * 60 || asked(&raw) || r.pd.join(s(&id)).is_file() {
+        let min = if step == BACK { num_env("KIT_ROOT_BACK_MIN", 20) } else { num_env("KIT_STUCK_MIN", 3) };
+        if now - t < min * 60 || asked(&raw) || r.pd.join(s(&id)).is_file() {
             continue;
         }
         let q = bb!(if step == WAIT { "先跟你說：" } else { "要你按：" }, "root 那格（server-root）", what);
         let why = if acct && !why.is_empty() { bb!("，還沒換：", why) } else { B::new() };
         let Some(q) = fits(vec![bb!(q, why), q.clone()]) else { continue };
         let mut args: Vec<&[u8]> = vec![b"pending", b"add", b"--keep", b"--id", &id, &q, b"--no-task", "root 那格停住了，不屬於哪張卡".as_bytes(), b"--by-hand", "root 的格只有站長能按鍵".as_bytes(), b"--then", "那格動了這題自己收掉".as_bytes(), b"--step", step.as_bytes()];
-        if step != WAIT {
+        if step != WAIT && step != BACK {
             let open = if since > 0 { "在手機打開 root 那格（每按一個鍵要按一次指紋）" } else { "在那台主機開一個終端機" };
             args.splice(args.len() - 2..args.len() - 2, [&b"--step"[..], open.as_bytes()]);
         }

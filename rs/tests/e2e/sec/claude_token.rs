@@ -769,6 +769,23 @@ pub fn run(t: &mut Ctx) {
     }
     t.w(fb.join("get"), at("working", "claude"));
     let n9 = t.kit_capped(240, &["office", "patrol", "--here"]);
+    // root.back=: another program asks for it back; here only after a while, and never sudo root-claude in another terminal
+    t.w(&cf, format!("{}root.back=setup\n", t.read(&cf)));
+    t.w(&rs, "");
+    t.w(fb.join("get"), at("idle", "bash"));
+    let b0 = t.kit_capped(240, &["office", "patrol", "--here"]);
+    let early = q("shell").exists();
+    t.env("KIT_ROOT_BACK_MIN", "0");
+    let b1 = t.kit_capped(240, &["office", "patrol", "--here"]);
+    let late = t.read(q("shell"));
+    t.unenv("KIT_ROOT_BACK_MIN");
+    t.w(fb.join("get"), at("working", "claude"));
+    let b2 = t.kit_capped(240, &["office", "patrol", "--here"]);
+    t.check(
+        "office patrol --here, root.back=: root's cell without its Claude is asked here only later, pointing at the fingerprint question that opens it again, not at sudo root-claude; taken back once it is there",
+        !early && late.contains("按一次指紋") && !late.contains("sudo root-claude") && !late.contains("開一個終端機") && !q("shell").exists(),
+        &[&b0, &b1, &late, &b2],
+    );
     let over = q("shell").exists() || conf.join("notes/stuck/rootcell-root-t9-shell").exists();
     let keys = t.read(fb.join("hc.send"));
     t.check(
