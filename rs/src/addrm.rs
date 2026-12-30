@@ -4,6 +4,7 @@
 //! part of kit sync that crashed or could not write.
 use crate::check::{is_url, real_dir, Ck};
 use crate::items::State;
+use crate::llm::{does, Llm};
 use crate::sh::{esc, put, B};
 use crate::sync_files::Paths;
 use std::path::PathBuf;
@@ -678,7 +679,7 @@ fn tab_add_rm(json: bool, ck: &mut Ck, verb: &[u8], conf: &[u8], id: &[u8], k: &
     };
     let tool = tab_get(&d, b"tool");
     let i = cat(&[k, b":", n]);
-    let when: &str = if tool == b"claude" && k == b"skill" { "；開著的 Claude 自己會讀到" } else { "；重開這個分頁的 agent 才會換" };
+    let when: &str = if k == b"skill" && does(&tool, Llm::reads_new_skills) { "；開著的 Claude 自己會讀到" } else { "；重開這個分頁的 agent 才會換" };
     let has = crate::sh::lines(&d).any(|l| {
         let f: Vec<&[u8]> = l.split(|&c| c == b'\t').collect();
         f[0] == b"item" && f.get(1).copied().unwrap_or(b"") == k && f.get(2).copied().unwrap_or(b"") == n
@@ -727,7 +728,7 @@ fn tab_add_rm(json: bool, ck: &mut Ck, verb: &[u8], conf: &[u8], id: &[u8], k: &
         }
         item(b"tab");
         say(json, &cat(&["kit：".as_bytes(), &i, " 加到分頁 ".as_bytes(), id, "（只有這個分頁有）".as_bytes(), when.as_bytes()]));
-        if k == b"plugin" && tool == b"codex" {
+        if k == b"plugin" && does(&tool, |l| !l.plugins_by_folder()) {
             say(json, &cat(&["     Codex 只能整個帳號裝外掛：這個分頁的 Codex 讀不到 ".as_bytes(), n]));
         }
     } else {
@@ -893,11 +894,7 @@ pub(crate) fn plugin_hooks(d: &[u8]) -> bool {
 }
 
 fn tool_title(t: &[u8]) -> &'static str {
-    match t {
-        b"claude" => "Claude Code",
-        b"codex" => "Codex",
-        _ => "omp",
-    }
+    Llm::of(t).unwrap_or(Llm::Omp).title()
 }
 
 /// list(a, n): joined with 、
@@ -957,19 +954,7 @@ pub(crate) fn tell_after(json: bool, tell: bool, verb: &[u8], conf: &[u8], befor
                 None => rp.push((r[3].clone(), x)),
             }
         }
-        let need = |t: &[u8], k: &[u8], hk: bool| -> &'static str {
-            if t == b"omp" && k == b"plugin" && hk {
-                "relaunch"
-            } else if t == b"claude" && k == b"mcp" && cm == b"plugin" {
-                "reload"
-            } else if (t == b"claude" && k == b"plugin") || (t == b"omp" && matches!(k, b"skill" | b"plugin" | b"mcp")) {
-                "reload"
-            } else if (t == b"claude" && matches!(k, b"mcp" | b"rule")) || (t == b"omp" && k == b"rule") || (t == b"codex" && matches!(k, b"plugin" | b"mcp")) {
-                "relaunch"
-            } else {
-                "none"
-            }
-        };
+        let need = |t: &[u8], k: &[u8], hk: bool| Llm::of(t).map_or("none", |l| l.needs_for(k, hk, cm == b"plugin"));
         let kn = ["規則", "技能", "MCP", "外掛"];
         let (mut queued, mut sent, mut left, mut failed, mut rl) = (B::new(), B::new(), B::new(), B::new(), B::new());
         let (mut rlwhat, mut rls) = (B::new(), B::new());
@@ -1039,15 +1024,16 @@ pub(crate) fn tell_after(json: bool, tell: bool, verb: &[u8], conf: &[u8], befor
                     }
                 }
             }
-            let off: &str = if gh { if t == b"claude" { "reload" } else { "relaunch" } } else { "" };
+            let off: &str = if gh { if does(t, Llm::reload_ends_hooks) { "reload" } else { "relaunch" } } else { "" };
             if off == "relaunch" {
                 rel = true;
                 if !w.iter().any(|x| x == "外掛".as_bytes()) {
                     w.push("外掛".as_bytes().to_vec());
                 }
             }
+            let told = Llm::of(t).is_none_or(Llm::told_of_rules);
             let mut texts: Vec<B> = Vec::new();
-            if !ra.is_empty() && t != b"codex" {
+            if !ra.is_empty() && told {
                 let ps: Vec<B> = ra.iter().filter_map(|n| rp.iter().find(|y| y.0 == *n).map(|y| y.1.clone())).filter(|x| !x.is_empty()).collect();
                 texts.push(cat(&["kit 剛把規則 ".as_bytes(), &list(&ra), " 加到".as_bytes(), if rd { "這個資料夾" } else { "整個帳號" }.as_bytes(), "（這個對話開始時還沒有）：".as_bytes(),
                     &if ps.is_empty() { B::new() } else { cat(&["請先讀 ".as_bytes(), &list(&ps), "，".as_bytes()]) }, "之後照它做".as_bytes()]));
@@ -1055,7 +1041,7 @@ pub(crate) fn tell_after(json: bool, tell: bool, verb: &[u8], conf: &[u8], befor
             if !rel {
                 for k in KINDS {
                     let g = gone.iter().find(|g| g.0 == k).map(|g| g.1.clone()).unwrap_or_default();
-                    if g.is_empty() || (k == b"rule" && t == b"codex") || (k == b"plugin" && off == "reload") {
+                    if g.is_empty() || (k == b"rule" && !told) || (k == b"plugin" && off == "reload") {
                         continue;
                     }
                     let wh = if gd.contains(&k) { "這個資料夾" } else { "整個帳號" };

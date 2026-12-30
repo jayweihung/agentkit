@@ -9,6 +9,7 @@ use crate::check::{is_file, Ck};
 use crate::claude::{json_str, Edit};
 use crate::items::State;
 use crate::json::Doc;
+use crate::llm::{does, Llm};
 use crate::sync_files::{bp, cat, chomp, env, is_dir, records, Paths, R, TOML_BEGIN, TOML_END};
 use std::io::Write;
 use std::process::{Command, Stdio};
@@ -418,16 +419,16 @@ impl Scan<'_> {
             let pp = self.p;
             let j = crate::sh::join;
             let mcp_json = p.ends_with(b"/.mcp.json") || (cfg!(windows) && p.ends_with(b"\\.mcp.json"));
-            g = match (t, k) {
-                (b"claude", b"skill") => if s == b"folder" { j(d, b".claude/settings.local.json") } else { j(&pp.claude_dir, b"settings.json") },
-                (b"claude", b"mcp") => if mcp_json { j(d, b".claude/settings.local.json") } else { j(&pp.claude_dir, b"settings.json") },
-                (b"claude", b"plugin") => j(&pp.claude_dir, b"settings.json"),
-                (b"codex", b"skill" | b"plugin") => j(&pp.codex_dir, b"config.toml"),
-                (b"codex", b"mcp") => p.to_vec(),
-                (b"omp", b"skill") => j(&pp.omp_dir, b"config.yml"),
-                (b"omp", b"mcp") => j(&pp.omp_dir, b"mcp.json"),
-                (b"omp", b"plugin") => b"omp".to_vec(),
-                _ => g,
+            g = match (Llm::of(t), k) {
+                (Some(Llm::Claude), b"skill") => if s == b"folder" { j(d, b".claude/settings.local.json") } else { j(&pp.claude_dir, b"settings.json") },
+                (Some(Llm::Claude), b"mcp") => if mcp_json { j(d, b".claude/settings.local.json") } else { j(&pp.claude_dir, b"settings.json") },
+                (Some(Llm::Claude), b"plugin") => j(&pp.claude_dir, b"settings.json"),
+                (Some(Llm::Codex), b"skill" | b"plugin") => j(&pp.codex_dir, b"config.toml"),
+                (Some(Llm::Codex), b"mcp") => p.to_vec(),
+                (Some(Llm::Omp), b"skill") => j(&pp.omp_dir, b"config.yml"),
+                (Some(Llm::Omp), b"mcp") => j(&pp.omp_dir, b"mcp.json"),
+                (Some(Llm::Omp), b"plugin") => b"omp".to_vec(),
+                (Some(Llm::Claude | Llm::Codex | Llm::Omp) | None, _) => g,
             };
             let dd = if d.is_empty() { b"-".to_vec() } else { d.to_vec() };
             self.rows.push([c.to_vec(), t.to_vec(), k.to_vec(), n.to_vec(), s.to_vec(), dd, p.to_vec(), g.clone()]);
@@ -724,7 +725,7 @@ pub(crate) fn plugin_kits(st: &State, t: &[u8]) -> Vec<B> {
         if k == &tk[..] || (k.starts_with(b"dir:") && k.ends_with(&cat(&[b":", &tk]))) {
             o.push(f.get(1).copied().unwrap_or(b"").to_vec());
         }
-        if t == b"claude" && (k == b"mcp.claude" || (k.starts_with(b"dir:") && k.ends_with(b":mcp.claude"))) {
+        if does(t, Llm::mcp_as_plugin) && (k == b"mcp.claude" || (k.starts_with(b"dir:") && k.ends_with(b":mcp.claude"))) {
             o.push(f.get(2).copied().unwrap_or(b"").to_vec());
         }
     }
@@ -775,11 +776,7 @@ struct W<'a> {
     ck: Ck,
 }
 fn say_line(p: &Paths, t: &[u8], k: &[u8], n: &[u8], path: &[u8]) -> B {
-    let tn: &[u8] = match t {
-        b"claude" => b"Claude",
-        b"codex" => b"Codex",
-        _ => t,
-    };
+    let tn = Llm::of(t).map_or(t, |l| l.said().as_bytes());
     let hp = crate::sh::join(&p.home, b"");
     let pp = match path.strip_prefix(&hp[..]) {
         Some(r) => cat(&[b"~", &hp[hp.len() - 1..], r]), // (~/, Windows: ~\, kit.ps1's)
@@ -805,19 +802,19 @@ impl W<'_> {
     /// block_was TOOL KIND NAME TARGET
     fn was(&mut self, t: &[u8], k: &[u8], n: &[u8], g: &[u8]) -> B {
         let base = g.rsplit(|&c| c == b'/' || (cfg!(windows) && c == b'\\')).next().unwrap_or(g);
-        let v: B = match (t, k) {
-            (b"claude", b"skill") => jget(g, &Self::ks(&[b"skillOverrides", n]), KS),
-            (b"claude", b"mcp") if base == b"settings.json" => {
+        let v: B = match (Llm::of(t), k) {
+            (Some(Llm::Claude), b"skill") => jget(g, &Self::ks(&[b"skillOverrides", n]), KS),
+            (Some(Llm::Claude), b"mcp") if base == b"settings.json" => {
                 let x: B = jget(g, b"deniedMcpServers", b"").into_iter().filter(|c| !b" \t\r\n".contains(c)).collect();
                 if crate::sh::index_of(&x, &cat(&[b"{\"serverName\":", &json_str(n), b"}"])).is_some() { b"has".to_vec() } else { B::new() }
             }
-            (b"claude", b"mcp") => if json_strs(g, b"disabledMcpjsonServers").contains(&json_str(n)) { b"has".to_vec() } else { B::new() },
-            (b"claude", b"plugin") => jget(g, &Self::ks(&[b"enabledPlugins", n]), KS),
-            (b"codex", b"mcp") => toml_enabled(g, &cat(&[b"mcp_servers.", n]), None).unwrap_or_default(),
-            (b"codex", b"plugin") => toml_enabled(g, &cat(&[b"plugins.", n]), None).unwrap_or_default(),
-            (b"omp", b"skill") => if self.ck.yget(g, b"disabledExtensions").iter().any(|x| *x == cat(&[b"skill:", n])) { b"has".to_vec() } else { B::new() },
-            (b"omp", b"mcp") => if json_strs(g, b"disabledServers").contains(&json_str(n)) { b"has".to_vec() } else { B::new() },
-            _ => B::new(),
+            (Some(Llm::Claude), b"mcp") => if json_strs(g, b"disabledMcpjsonServers").contains(&json_str(n)) { b"has".to_vec() } else { B::new() },
+            (Some(Llm::Claude), b"plugin") => jget(g, &Self::ks(&[b"enabledPlugins", n]), KS),
+            (Some(Llm::Codex), b"mcp") => toml_enabled(g, &cat(&[b"mcp_servers.", n]), None).unwrap_or_default(),
+            (Some(Llm::Codex), b"plugin") => toml_enabled(g, &cat(&[b"plugins.", n]), None).unwrap_or_default(),
+            (Some(Llm::Omp), b"skill") => if self.ck.yget(g, b"disabledExtensions").iter().any(|x| *x == cat(&[b"skill:", n])) { b"has".to_vec() } else { B::new() },
+            (Some(Llm::Omp), b"mcp") => if json_strs(g, b"disabledServers").contains(&json_str(n)) { b"has".to_vec() } else { B::new() },
+            (Some(Llm::Claude | Llm::Codex | Llm::Omp) | None, _) => B::new(),
         };
         if v.is_empty() { b"none".to_vec() } else { v }
     }
@@ -864,35 +861,35 @@ impl W<'_> {
     /// block_do TOOL KIND NAME TARGET NEW : false when it could not
     fn bdo(&mut self, t: &[u8], k: &[u8], n: &[u8], g: &[u8], new: bool) -> R<bool> {
         let base = g.rsplit(|&c| c == b'/' || (cfg!(windows) && c == b'\\')).next().unwrap_or(g); // (Windows: ~\.claude\settings.json)
-        match (t, k) {
-            (b"claude", b"skill") => {
+        match (Llm::of(t), k) {
+            (Some(Llm::Claude), b"skill") => {
                 if jget(g, &Self::ks(&[b"skillOverrides", n]), KS) != b"\"off\"" {
                     self.bjson(g, b"set", &Self::ks(&[b"skillOverrides", n]), Some(b"\"off\""))?;
                 }
             }
-            (b"claude", b"mcp") if base == b"settings.json" => {
+            (Some(Llm::Claude), b"mcp") if base == b"settings.json" => {
                 if self.was(t, k, n, g) != b"has" {
                     self.bjson(g, b"addjson", b"deniedMcpServers", Some(&cat(&[b"{\"serverName\":", &json_str(n), b"}"])))?;
                 }
             }
-            (b"claude", b"mcp") => {
+            (Some(Llm::Claude), b"mcp") => {
                 if self.was(t, k, n, g) != b"has" {
                     self.bjson(g, b"addstr", b"disabledMcpjsonServers", Some(n))?;
                 }
             }
-            (b"claude", b"plugin") => {
+            (Some(Llm::Claude), b"plugin") => {
                 if jget(g, &Self::ks(&[b"enabledPlugins", n]), KS) != b"false" {
                     self.bjson(g, b"set", &Self::ks(&[b"enabledPlugins", n]), Some(b"false"))?;
                 }
             }
-            (b"codex", b"skill") => {}
-            (b"codex", b"mcp" | b"plugin") => {
+            (Some(Llm::Codex), b"skill") => {}
+            (Some(Llm::Codex), b"mcp" | b"plugin") => {
                 let tb = cat(&[if k == b"mcp" { &b"mcp_servers."[..] } else { b"plugins." }, n]);
                 if toml_enabled(g, &tb, None).as_deref() != Some(b"false") {
                     return Ok(self.toml_set(g, &tb, b"false"));
                 }
             }
-            (b"omp", b"skill") => {
+            (Some(Llm::Omp), b"skill") => {
                 if self.was(t, k, n, g) != b"has" {
                     if !is_file(g) {
                         self.st.set(b"made", g, Some(b"1"));
@@ -917,17 +914,17 @@ impl W<'_> {
                     }
                 }
             }
-            (b"omp", b"mcp") => {
+            (Some(Llm::Omp), b"mcp") => {
                 if self.was(t, k, n, g) != b"has" {
                     self.bjson(g, b"addstr", b"disabledServers", Some(n))?;
                 }
             }
-            (b"omp", b"plugin") => {
+            (Some(Llm::Omp), b"plugin") => {
                 if new {
                     return Ok(self.omp_plugin(&[b"omp", b"plugin", b"disable", b"--scope", b"user", n]));
                 }
             }
-            _ => {}
+            (Some(Llm::Claude | Llm::Codex | Llm::Omp) | None, _) => {}
         }
         Ok(true)
     }
@@ -937,8 +934,8 @@ impl W<'_> {
             return Ok(true);
         }
         let base = g.rsplit(|&c| c == b'/' || (cfg!(windows) && c == b'\\')).next().unwrap_or(g);
-        match (t, k) {
-            (b"claude", b"skill") | (b"claude", b"plugin") => {
+        match (Llm::of(t), k) {
+            (Some(Llm::Claude), b"skill") | (Some(Llm::Claude), b"plugin") => {
                 let (top, off): (&[u8], &[u8]) = if k == b"skill" { (b"skillOverrides", b"\"off\"") } else { (b"enabledPlugins", b"false") };
                 if jget(g, &Self::ks(&[top, n]), KS) != off {
                     return Ok(true);
@@ -950,26 +947,26 @@ impl W<'_> {
                     self.bjson(g, b"set", &Self::ks(&[top, n]), Some(pv))?;
                 }
             }
-            (b"claude", b"mcp") if base == b"settings.json" => {
+            (Some(Llm::Claude), b"mcp") if base == b"settings.json" => {
                 if pv != b"has" {
                     self.bjson(g, b"rmjson", b"deniedMcpServers", Some(&cat(&[b"{\"serverName\":", &json_str(n), b"}"])))?;
                     self.prune(g, b"deniedMcpServers")?;
                 }
             }
-            (b"claude", b"mcp") => {
+            (Some(Llm::Claude), b"mcp") => {
                 if pv != b"has" {
                     self.bjson(g, b"rmstr", b"disabledMcpjsonServers", Some(n))?;
                     self.prune(g, b"disabledMcpjsonServers")?;
                 }
             }
-            (b"codex", b"skill") => {}
-            (b"codex", b"mcp" | b"plugin") => {
+            (Some(Llm::Codex), b"skill") => {}
+            (Some(Llm::Codex), b"mcp" | b"plugin") => {
                 let tb = cat(&[if k == b"mcp" { &b"mcp_servers."[..] } else { b"plugins." }, n]);
                 if toml_enabled(g, &tb, None).as_deref() == Some(b"false") {
                     self.toml_set(g, &tb, pv);
                 }
             }
-            (b"omp", b"skill") => {
+            (Some(Llm::Omp), b"skill") => {
                 if pv != b"has" && is_file(g) {
                     let d = std::fs::read(bp(g)).unwrap_or_default();
                     let n2 = yaml_list_rm(&d, b"disabledExtensions", &cat(&[b"skill:", n]));
@@ -985,13 +982,13 @@ impl W<'_> {
                     self.st.del(b"made", g);
                 }
             }
-            (b"omp", b"mcp") => {
+            (Some(Llm::Omp), b"mcp") => {
                 if pv != b"has" {
                     self.bjson(g, b"rmstr", b"disabledServers", Some(n))?;
                     self.prune(g, b"disabledServers")?;
                 }
             }
-            (b"omp", b"plugin") => {
+            (Some(Llm::Omp), b"plugin") => {
                 if crate::sh::in_path("omp").is_none() {
                     return Ok(true);
                 }
@@ -999,7 +996,7 @@ impl W<'_> {
                     return Ok(false);
                 }
             }
-            _ => {}
+            (Some(Llm::Claude | Llm::Codex | Llm::Omp) | None, _) => {}
         }
         if g.ends_with(b".json") {
             drop_made(self.st, g);
@@ -1068,7 +1065,7 @@ fn odd(plan: &[Vec<B>], old: &[Vec<B>], ck: &mut Ck) -> R<()> {
         if g.ends_with(b".json") && is_file(&g) && doc(&g).is_none() {
             return Err(C);
         }
-        if r[0] == b"omp" && r[1] == b"skill" {
+        if r[1] == b"skill" && does(&r[0], Llm::blocks_in_yaml) {
             ck.yget(&g, b"disabledExtensions");
             let d = std::fs::read(bp(&g)).unwrap_or_default();
             if is_file(&g) && yaml_list_add(&d, b"disabledExtensions", b"x").is_none() {

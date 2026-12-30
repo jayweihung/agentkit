@@ -2,6 +2,7 @@
 //! dir_items and dirs_registered, as bash read them. A name with a blank or a wildcard in it is Err (said, exit 1).
 use crate::card::B;
 use crate::check::Ck;
+use crate::llm::Llm;
 use std::path::PathBuf;
 pub(crate) use crate::sync_codex::dirs_registered;
 
@@ -412,20 +413,24 @@ fn plugin_copy(ck: &mut Ck, st: &State, conf: &[u8], n: &[u8]) -> R<bool> {
     Ok(true)
 }
 /// plugin_install TOOL NAME DIR (the tool's folder scope, run in DIR)
-fn plugin_install(p: &Paths, t: &[u8], n: &[u8], d: &[u8]) -> bool {
+fn plugin_install(p: &Paths, t: Llm, n: &[u8], d: &[u8]) -> bool {
     use crate::sync_plugins::run_tool as rt;
     let r = crate::sh::join(&p.conf, b"plugins");
     let at = cat(&[n, b"@kit"]);
-    if t == b"claude" {
-        let ok = rt(None, &[b"claude", b"plugin", b"marketplace", b"add", &r, b"--scope", b"user"]) && rt(None, &[b"claude", b"plugin", b"marketplace", b"update", b"kit"]) && rt(Some(d), &[b"claude", b"plugin", b"install", &at, b"--scope", b"local"]);
-        if ok {
-            let _ = std::process::Command::new("claude").args(["plugin", "update"]).arg(bp(&at)).args(["--scope", "local", "-y"]).current_dir(bp(d)).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status();
-            crate::sync_plugins::chmod_gw(&cat(&[&p.claude_dir, b"/plugins/cache/kit/", n]));
+    match t {
+        Llm::Claude => {
+            let ok = rt(None, &[b"claude", b"plugin", b"marketplace", b"add", &r, b"--scope", b"user"]) && rt(None, &[b"claude", b"plugin", b"marketplace", b"update", b"kit"]) && rt(Some(d), &[b"claude", b"plugin", b"install", &at, b"--scope", b"local"]);
+            if ok {
+                let _ = std::process::Command::new("claude").args(["plugin", "update"]).arg(bp(&at)).args(["--scope", "local", "-y"]).current_dir(bp(d)).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status();
+                crate::sync_plugins::chmod_gw(&cat(&[&p.claude_dir, b"/plugins/cache/kit/", n]));
+            }
+            ok
         }
-        ok
-    } else {
-        let upd = std::process::Command::new("omp").args(["plugin", "marketplace", "update", "kit"]).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status().is_ok_and(|s| s.success());
-        (upd || rt(None, &[b"omp", b"plugin", b"marketplace", b"add", &r])) && std::fs::create_dir_all(bp(&crate::sh::join(d, b".omp"))).is_ok() && rt(Some(d), &[b"omp", b"plugin", b"install", &at, b"--scope", b"project", b"--force"])
+        Llm::Omp => {
+            let upd = std::process::Command::new("omp").args(["plugin", "marketplace", "update", "kit"]).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status().is_ok_and(|s| s.success());
+            (upd || rt(None, &[b"omp", b"plugin", b"marketplace", b"add", &r])) && std::fs::create_dir_all(bp(&crate::sh::join(d, b".omp"))).is_ok() && rt(Some(d), &[b"omp", b"plugin", b"install", &at, b"--scope", b"project", b"--force"])
+        }
+        Llm::Codex => false, // (the whole account's only: folder_scope)
     }
 }
 /// dir_plugins DIR : the folder's plugins installed (again when kit's copy changed) or taken out, Claude and omp
@@ -441,20 +446,30 @@ fn dir_plugins(ck: &mut Ck, p: &Paths, st: &State, d: &[u8], want: &[B]) -> R<()
         warn(&cat(&["沒辦法寫 kit 的外掛清單（".as_bytes(), &r, "）".as_bytes()]));
         return Ok(());
     }
-    for t in [&b"claude"[..], b"omp"] {
+    for l in Llm::ALL {
+        let Some(scope) = l.folder_scope() else { continue };
+        let t = l.bytes();
         let k = dk(d, &cat(&[b"plugin.", t]));
-        if (names.is_empty() && st.list(&k).is_empty()) || crate::sh::in_path(&String::from_utf8_lossy(t)).is_none() {
+        if (names.is_empty() && st.list(&k).is_empty()) || crate::sh::in_path(l.name()).is_none() {
             continue;
         }
-        let f = if t == b"claude" { claude_local(d) } else { crate::sh::join(d, b".omp/plugins/installed_plugins.json") };
+        // its file there, whether the folder that is in is all its plugins', and the folder its scope is
+        let (f, own, top) = match l {
+            Llm::Claude => {
+                let f = claude_local(d);
+                let top = f[..f.len() - b"/.claude/settings.local.json".len()].to_vec();
+                (f, false, top)
+            }
+            Llm::Omp => (crate::sh::join(d, b".omp/plugins/installed_plugins.json"), true, d.to_vec()),
+            Llm::Codex => continue, // (folder_scope: none)
+        };
         let fdir = f[..f.iter().rposition(|&c| c == b'/').unwrap_or(0)].to_vec();
-        let top = if t == b"claude" { f[..f.len() - b"/.claude/settings.local.json".len()].to_vec() } else { d.to_vec() };
         for n in &names {
             let h = st.get(b"plugin", n);
             if h.is_empty() || st.get(&k, n) == h {
                 continue;
             }
-            let what = if t == b"omp" { &fdir } else { &f };
+            let what = if own { &fdir } else { &f };
             let tracked = std::process::Command::new("git").arg("-C").arg(bp(d)).args(["ls-files", "--"]).arg(bp(what)).stderr(std::process::Stdio::null()).output().is_ok_and(|o| o.stdout.iter().any(|c| !c.is_ascii_whitespace()));
             if tracked {
                 let key = cat(&[b"plugin:", t, b":", d]);
@@ -467,11 +482,11 @@ fn dir_plugins(ck: &mut Ck, p: &Paths, st: &State, d: &[u8], want: &[B]) -> R<()
             if !exists(&f) && st.list(&k).is_empty() {
                 st.set(b"made", &f, Some(b"1"));
             }
-            if !plugin_install(p, t, n, d) {
+            if !plugin_install(p, l, n, d) {
                 continue;
             }
             st.set(&k, n, Some(&h));
-            if t == b"claude" && top != d {
+            if top != d {
                 say_q(&cat(&[b"  plugin ", n, " → claude（整個 git repo ".as_bytes(), &top, "：Claude 的資料夾範圍就是整個 repo）".as_bytes()]));
             } else {
                 say_q(&cat(&[b"  plugin ", n, " → ".as_bytes(), t, "（只有 ".as_bytes(), d, "）".as_bytes()]));
@@ -482,8 +497,7 @@ fn dir_plugins(ck: &mut Ck, p: &Paths, st: &State, d: &[u8], want: &[B]) -> R<()
                 continue;
             }
             let at = cat(&[&n, b"@kit"]);
-            let scope: &[u8] = if t == b"claude" { b"local" } else { b"project" };
-            if crate::sync_plugins::run_tool(Some(d), &[t, b"plugin", b"uninstall", &at, b"--scope", scope]) {
+            if crate::sync_plugins::run_tool(Some(d), &[t, b"plugin", b"uninstall", &at, b"--scope", scope.as_bytes()]) {
                 st.del(&k, &n);
                 say_q(&cat(&[b"  removed plugin ", &n, " ← ".as_bytes(), t, "（".as_bytes(), d, "）".as_bytes()]));
             }
@@ -491,7 +505,7 @@ fn dir_plugins(ck: &mut Ck, p: &Paths, st: &State, d: &[u8], want: &[B]) -> R<()
         if !st.list(&k).is_empty() || st.get(b"made", &f).is_empty() {
             continue;
         }
-        if t == b"claude" {
+        if !own {
             prune_empty(&f, &[b"enabledPlugins"]);
             rm(&cat(&[&f, b".kit-backup"]));
             drop_made(st, &f);

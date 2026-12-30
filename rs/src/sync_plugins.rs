@@ -8,6 +8,7 @@
 use crate::card::B;
 use crate::check::Ck;
 use crate::items::State;
+use crate::llm::Llm;
 use crate::sync_files::{bp, cat, chomp, env, is_dir, Paths, R};
 use std::io::Write;
 use std::process::{Command, Stdio};
@@ -141,7 +142,7 @@ fn run() -> R<()> {
         said(&e_dirs);
         return Ok(());
     }
-    let tools: Vec<&str> = ["claude", "codex", "omp"].into_iter().filter(|t| crate::sh::in_path(t).is_some()).collect();
+    let tools: Vec<Llm> = Llm::ALL.into_iter().filter(|t| crate::sh::in_path(t.name()).is_some()).collect();
     // plugin_copy's plan: (name, source folder, its hash, find_item's errors) to copy; the hashes after
     let mut copies: Vec<(B, B, B, B)> = Vec::new();
     let mut after: Vec<(B, B)> = st.list(b"plugin").into_iter().map(|n| (n.clone(), st.get(b"plugin", &n))).collect();
@@ -204,19 +205,19 @@ fn run() -> R<()> {
         return Ok(());
     }
     for t in &tools {
-        let tk = cat(&[b"plugin.", t.as_bytes()]);
+        let tk = cat(&[b"plugin.", t.bytes()]);
         for n in words(b"plugin") {
             if !lines.contains(&n) {
                 continue;
             }
             let h = st.get(b"plugin", &n);
             // installed: done, unless Codex still asks to trust its hooks and the version is signed by now
-            if st.get(&tk, &n) == h && !(*t == "codex" && crate::check::is_file(&cat(&[&p.conf, b"/notes/pending/codex-hooks-", &n])) && signed(&mut ck, &st, &n)) {
+            if st.get(&tk, &n) == h && !(t.asks_hook_trust() && crate::check::is_file(&cat(&[&p.conf, b"/notes/pending/codex-hooks-", &n])) && signed(&mut ck, &st, &n)) {
                 continue;
             }
             let id = cat(&[&n, b"@kit"]);
             let ok = match *t {
-                "claude" => {
+                Llm::Claude => {
                     run_tool(None, &[b"claude", b"plugin", b"marketplace", b"add", &r, b"--scope", b"user"])
                         && run_tool(None, &[b"claude", b"plugin", b"marketplace", b"update", b"kit"])
                         && run_tool(None, &[b"claude", b"plugin", b"install", &id, b"--scope", b"user"])
@@ -226,11 +227,11 @@ fn run() -> R<()> {
                             true
                         }
                 }
-                "omp" => {
+                Llm::Omp => {
                     (quiet(Command::new("omp").args(["plugin", "marketplace", "update", "kit"])) || run_tool(None, &[b"omp", b"plugin", b"marketplace", b"add", &r]))
                         && run_tool(None, &[b"omp", b"plugin", b"install", &id, b"--scope", b"user", b"--force"])
                 }
-                _ => {
+                Llm::Codex => {
                     run_tool(None, &[b"codex", b"plugin", b"marketplace", b"add", &r]) && {
                         let (ok, said) = run_said(None, &[b"codex", b"plugin", b"add", &id]);
                         ok && {
@@ -242,7 +243,7 @@ fn run() -> R<()> {
             };
             if ok {
                 st.set(&tk, &n, Some(&h));
-                say(&cat(&[b"  plugin ", &n, " → ".as_bytes(), t.as_bytes()]));
+                say(&cat(&[b"  plugin ", &n, " → ".as_bytes(), t.bytes()]));
             }
         }
         for n in words(&tk) {
@@ -251,13 +252,13 @@ fn run() -> R<()> {
             }
             let id = cat(&[&n, b"@kit"]);
             let ok = match *t {
-                "claude" => run_tool(None, &[b"claude", b"plugin", b"uninstall", &id, b"--scope", b"user"]),
-                "codex" => run_tool(None, &[b"codex", b"plugin", b"remove", &id]),
-                _ => run_tool(None, &[b"omp", b"plugin", b"uninstall", &id, b"--scope", b"user"]),
+                Llm::Claude => run_tool(None, &[b"claude", b"plugin", b"uninstall", &id, b"--scope", b"user"]),
+                Llm::Codex => run_tool(None, &[b"codex", b"plugin", b"remove", &id]),
+                Llm::Omp => run_tool(None, &[b"omp", b"plugin", b"uninstall", &id, b"--scope", b"user"]),
             };
             if ok {
                 st.del(&tk, &n);
-                say(&cat(&[b"  removed plugin ", &n, " ← ".as_bytes(), t.as_bytes()]));
+                say(&cat(&[b"  removed plugin ", &n, " ← ".as_bytes(), t.bytes()]));
             }
         }
     }
@@ -283,7 +284,7 @@ fn run() -> R<()> {
             warn(&cat(&["state.tsv 裡的 plugin「".as_bytes(), &n, "」不是 plugin 的名字（空的、.、.. 或有 /），沒有刪（".as_bytes(), &r, "）".as_bytes()])); // (rm -rf would reach out)
             continue;
         }
-        if [&b"claude"[..], b"codex", b"omp"].iter().all(|t| st.get(&cat(&[b"plugin.", t]), &n).is_empty()) {
+        if Llm::ALL.iter().all(|t| st.get(&cat(&[b"plugin.", t.bytes()]), &n).is_empty()) {
             let _ = std::fs::remove_dir_all(bp(&cat(&[&r, b"/", &n])));
             st.del(b"plugin", &n);
             let _ = std::fs::remove_file(bp(&cat(&[&p.conf, b"/notes/pending/codex-hooks-", &n])));

@@ -13,6 +13,7 @@ use crate::card::B;
 use crate::check::{is_file, Ck};
 use crate::claude::{get_tr, Edit};
 use crate::items::State;
+use crate::llm::Llm;
 use crate::sync_blocks::read_tab;
 use crate::sync_files::{block_plan, block_write, bp, cat, file_real, is_dir, records, Paths, BEGIN_MARK, END_MARK, TOML_BEGIN, TOML_END, TOP_BEGIN, TOP_END};
 use std::io::Write;
@@ -303,7 +304,7 @@ fn run(p: &Paths, me: bool) -> i32 {
     let r = cat(&[conf, b"/plugins"]);
     if is_dir(&r) {
         // kit's marketplace, once nothing of it is installed
-        for t in ["claude", "codex", "omp"] {
+        for t in Llm::ALL.map(Llm::name) {
             let Some(tp) = crate::sh::in_path(t) else { continue };
             if crate::sync_blocks::plugin_kits(&st, t.as_bytes()).concat().is_empty() {
                 let _ = Command::new(tp).args(["plugin", "marketplace", "remove", "kit"]).stdout(Stdio::null()).stderr(Stdio::null()).status();
