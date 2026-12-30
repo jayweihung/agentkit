@@ -86,13 +86,14 @@ pub(crate) fn may(sh: &Sh, a: &[u8], to: Llm) -> Result<(), String> {
     crate::fence::mcp(sh, &own)
 }
 /// Codex can take a cell over: here, logged in, with room, and the fence tried just now
-fn ready(sh: &Sh, t: &Path, dir: &Path) -> Result<Vec<B>, String> {
+fn ready(sh: &Sh, t: &Path, dir: &Path) -> Result<Vec<String>, String> {
     let codex = crate::provider_usage::codex().ok_or("這台沒有裝 Codex")?;
     crate::provider_usage::room(&sh.conf)?;
     let f = crate::fence::here(sh, dir)?;
     f.proof(&codex, t)?;
     f.servers(sh, &codex, dir)?;
-    Ok(f.gone)
+    let gone = f.gone.iter().map(|g| format!("fence.deny 的 {} 現在不存在（照樣擋；確認一下是不是打錯字）", s(g)));
+    Ok(gone.chain(f.unread.iter().map(|d| format!("看不懂 {} 的 .git，換過去的 GPT 改得到它的 git 設定", s(d)))).collect())
 }
 
 // ---------- the handover ----------
@@ -631,7 +632,7 @@ pub fn use_main(a: &[B]) -> i32 {
         return match r {
             Ok(gone) => {
                 for g in gone {
-                    say(&format!("fence.deny 的 {} 現在不存在（照樣擋；確認一下是不是打錯字）", s(&g)));
+                    say(&g);
                 }
                 crate::sh::put(false, format!("可以換成 {}\n", to.said()).as_bytes());
                 0

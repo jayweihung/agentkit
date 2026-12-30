@@ -244,9 +244,22 @@ fn flow(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     // (the Claude that comes back runs git in no sandbox: what git runs a program from is not GPT's to write)
     let wk = std::fs::canonicalize(t.dir()).unwrap().join("work");
     let _ = Command::new("git").args(["init", "-q"]).arg(&wk).status();
+    // (another cell's folder, its Claude in no sandbox; one whose .git git cannot read: said, no reason not to swap)
+    let (o1, o2) = (wk.with_file_name("other1"), wk.with_file_name("other2"));
+    for (d, x) in [(&o1, "f"), (&o2, ".git")] {
+        t.w(d.join(x), "gitdir: /nowhere\n");
+    }
+    for (n, d) in [("o1", &o1), ("o2", &o2)] {
+        t.w(conf.join(format!("tabs/{n}/tab.tsv")), format!("tool\tclaude\ndir\t{}\n", d.display()));
+    }
     let c = t.kit(&["tab", "use", "w1", "codex", "--check"]);
     let fg = args(t, "fence");
-    t.check("swap: the repo's git hooks and settings: read only", c.rc == 0 && ["hooks", "config", "config.worktree"].iter().all(|x| fg.contains(&format!("\"{}\"=\"read\"", wk.join(".git").join(x).display()))), &[&c, &fg]);
+    let ro = |x: std::path::PathBuf| fg.contains(&format!("\"{}\"=\"read\"", x.display()));
+    t.check("swap: other cells' folders: no repo made there, their hooks' settings read only; one kit cannot read is said", c.rc == 0 && ro(o1.join(".git")) && ro(o1.join("HEAD")) && ro(o1.join(".mcp.json")) && ro(o1.join(".claude/settings.json")) && ro(o2.join(".mcp.json")) && c.has("other2"), &[&c, &fg]);
+    for n in ["o1", "o2"] {
+        let _ = std::fs::remove_dir_all(conf.join("tabs").join(n));
+    }
+    t.check("swap: the repo's git hooks and settings: read only", c.rc == 0 && ["hooks", "config", "config.worktree", "commondir"].iter().all(|x| fg.contains(&format!("\"{}\"=\"read\"", wk.join(".git").join(x).display()))), &[&c, &fg]);
     t.check("swap: the fence: the team's list, kit's keys, the logins and this machine's own shut; Codex's settings read only", fa.contains(".ssh\"=\"deny\"") && fa.contains("/secret\"=\"deny\"") && fa.contains("auth.json\"=\"deny\"") && fa.contains("Application Support/x/key\"=\"deny\"") && fa.contains("run/mcp.json\"=\"deny\"") && fa.contains("config.toml\"=\"read\""), &[&fa]);
     let still = ["conf/office.conf", "ctx/required-deny.txt", "machine.yaml", "claude-token", "tabs/h1/agent.md", "team/kit.yaml", "team/agents", "team/rules", "team/skills", "team/mcp", "team/plugins", "team/security", "tabs/h1/mcp", "tabs/w1/mcp", "home/.zshenv", "home/.zlogout", "home/.claude.json", "home/.claude/settings.json", "home/.claude/CLAUDE.md", "home/.claude/hooks", "home/.claude/plugins", "home/.claude/skills", "home/.claude/agents", "home/.local/bin", "home/bin", "home/.local/share/claude", "home/.local/share/herdr-core", "home/.local/lib", "home/Applications", "home/.local/state/herdr-core", "home/.config/herdr-core", "home/.config/herdr-app", "cx/plugins", "codex-own-hooks", "agentkit/store", "/fb", "tabs/w1/fence-none", "work/.codex", "work/.mcp.json"];
     let miss: Vec<&str> = still.into_iter().filter(|x| !fa.contains(&format!("{}\"=\"read\"", x.strip_prefix("conf/").unwrap_or(x)))).collect();
