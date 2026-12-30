@@ -28,9 +28,10 @@ const HC: &str = "ls|get|read|wait|relations|put|report|label|templates|send|hel
 pub(crate) const NO_SSH: &str = "sh -c 'echo \"kit: 這格是 GPT，不能用 ssh：做到 commit 為止，換回 Claude 再推\" >&2; exit 1'";
 /// under HOME, run or read by a program that is in no sandbox (a shell, git, launchd, the Claude that comes back) with nobody
 /// deciding it: read only. Programs too: the folders of PATH, and where what kit starts really is, are added (here)
-const STARTS: [&str; 29] = [
+const STARTS: [&str; 32] = [
     ".zshenv", ".zprofile", ".zshrc", ".zlogin", ".zlogout", ".bash_profile", ".bashrc", ".profile", ".gitconfig", ".config/git", "Library/LaunchAgents", ".claude.json", ".claude/settings.json", ".claude/settings.local.json",
     ".claude/CLAUDE.md", ".claude/hooks", ".claude/plugins", ".claude/skills", ".claude/agents", ".claude/commands", ".agents", ".local/bin", "bin", ".local/lib", ".local/share/claude", ".local/share/herdr-core", ".local/share/agentkit", "Applications", ".omp",
+    ".local/state/herdr-core", ".config/herdr-core", ".config/herdr-app", // (what a cell is opened with again, a template's command, the App's mods)
 ];
 /// the same in the folder the cell works in and those above it up to the repo's top: hooks and MCP servers run outside
 const PROJECT: [&str; 4] = [".codex", ".claude/settings.json", ".claude/settings.local.json", ".mcp.json"];
