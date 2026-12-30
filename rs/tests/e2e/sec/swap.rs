@@ -223,6 +223,24 @@ fn flow(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     t.check("swap: a project's MCP server not let: refused before Claude is closed", o.rc == 1 && o.has("自己寫了 MCP") && q.rc == 1 && key(t, "w1", "pid") == pid && !fb.join("keys").exists(), &[&o, &q]);
     t.check("swap --check: may be swapped; a fence.deny line with nothing there is said", c.rc == 0 && c.has("可以換成 Codex") && c.has("~/.keys 現在不存在"), &[&c]);
     let fa = args(t, "fence");
+    #[cfg(unix)]
+    {
+        // (the App's mods are links: where they go is read only, the pages a cell shows there not; its own repo's mods are its work)
+        let (hm, mr) = (t.dir().join("home/.config/herdr-app/mods"), std::fs::canonicalize(t.dir()).unwrap().join("modrepo"));
+        for x in ["a/main.js", "a/.pages/p", "b/main.js"] {
+            t.w(mr.join(x), "x");
+        }
+        std::fs::create_dir_all(mr.join(".git")).unwrap();
+        std::fs::create_dir_all(hm.join("plain")).unwrap();
+        for x in ["a", "b"] {
+            std::os::unix::fs::symlink(mr.join(x), hm.join(x)).unwrap();
+        }
+        let c = t.kit(&["tab", "use", "w1", "codex", "--check"]);
+        let fa = args(t, "fence");
+        let at = |x: &str, how: &str| fa.contains(&format!("\"{}\"=\"{how}\"", mr.join(x).display()));
+        t.check("swap: the App's mods, where their links go: read only, agent-page's .pages written", c.rc == 0 && at("a", "read") && at("b", "read") && at("a/.pages", "write") && !fa.contains("mods/plain"), &[&c, &fa]);
+        let _ = std::fs::remove_dir_all(&hm);
+    }
     t.check("swap: the fence: the team's list, kit's keys, the logins and this machine's own shut; Codex's settings read only", fa.contains(".ssh\"=\"deny\"") && fa.contains("/secret\"=\"deny\"") && fa.contains("auth.json\"=\"deny\"") && fa.contains("Application Support/x/key\"=\"deny\"") && fa.contains("run/mcp.json\"=\"deny\"") && fa.contains("config.toml\"=\"read\""), &[&fa]);
     let still = ["conf/office.conf", "ctx/required-deny.txt", "machine.yaml", "tabs/h1/agent.md", "team/kit.yaml", "team/agents", "team/rules", "team/skills", "team/mcp", "team/plugins", "team/security", "tabs/h1/mcp", "tabs/w1/mcp", "home/.zshenv", "home/.zlogout", "home/.claude.json", "home/.claude/settings.json", "home/.claude/CLAUDE.md", "home/.claude/hooks", "home/.claude/plugins", "home/.claude/skills", "home/.claude/agents", "home/.local/bin", "home/bin", "home/.local/share/claude", "home/.local/share/herdr-core", "home/.local/lib", "home/Applications", "home/.local/state/herdr-core", "home/.config/herdr-core", "home/.config/herdr-app", "cx/plugins", "codex-own-hooks", "agentkit/store", "/fb", "tabs/w1/fence-none", "work/.codex", "work/.mcp.json"];
     let miss: Vec<&str> = still.into_iter().filter(|x| !fa.contains(&format!("{}\"=\"read\"", x.strip_prefix("conf/").unwrap_or(x)))).collect();

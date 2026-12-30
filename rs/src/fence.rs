@@ -5,7 +5,7 @@
 
 use crate::llm::Llm;
 use crate::sh::{cat, lines, p, pb, s, Sh, B};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 /// the permission profile's name in those arguments
@@ -42,6 +42,8 @@ pub(crate) struct Fence {
     shut: Vec<B>,
     /// read only
     still: Vec<B>,
+    /// written all the same, in one that is read only
+    open: Vec<B>,
     /// commands never run, by their first words
     never: Vec<Vec<B>>,
     /// office.conf's fence.deny lines with nothing there now: shut all the same, said (a slip of the pen?)
@@ -130,6 +132,17 @@ fn project(dir: &Path) -> Vec<&Path> {
     let n = dir.ancestors().position(|d| d.join(".git").exists()).unwrap_or(0);
     dir.ancestors().take(n + 1).collect()
 }
+/// the App loads a mod again as its files change, outside the sandbox, and MODS holds links: the folders they stand for, read
+/// only, but not those of the repo DIR is in (the cell's own work); and the pages cells show beside themselves (agent-page's
+/// .pages), written all the same
+fn mods(mods: &Path, dir: &Path) -> (Vec<B>, Vec<B>) {
+    let own = project(dir).pop().filter(|d| d.join(".git").exists()).and_then(|d| std::fs::canonicalize(d).ok());
+    let real = std::fs::read_dir(mods).into_iter().flatten().flatten().filter_map(|e| std::fs::canonicalize(e.path()).ok());
+    let mut still: Vec<PathBuf> = real.filter(|r| !r.starts_with(mods) && !own.as_ref().is_some_and(|o| r.starts_with(o))).collect();
+    still.sort();
+    let pages = still.iter().map(|r| r.join(".pages")).filter(|d| d.is_dir()).map(|d: PathBuf| pb(&d)).collect();
+    (still.iter().map(|r| pb(r)).collect(), pages)
+}
 /// this account's, for a cell in DIR: the team's list, kit's own keys, the logins, office.conf's fence.deny; read only: Codex's
 /// own settings, kit itself (its hooks run outside the sandbox), what this very list and a role's limits are made from, and
 /// what a program outside starts with. Err: not read, or a line that cannot be said
@@ -176,6 +189,9 @@ pub(crate) fn here(sh: &Sh, dir: &Path) -> Result<Fence, String> {
         still.push(named(&x, &home).filter(|x| !x.contains(&b'*')).ok_or_else(|| format!("office.conf 的 fence.still 有一條看不懂：{}", s(&x)))?);
     }
     still.extend(project(dir).iter().flat_map(|d| PROJECT.map(|x| pb(&d.join(x)))));
+    let (mods, pages) = mods(&p(&home).join(".config/herdr-app/mods"), dir);
+    still.extend(mods);
+    f.open = pages;
     for x in still {
         if !x.starts_with(b"/") || x.iter().any(|c| b"*?[]{}\"\\\n".contains(c)) {
             return Err(format!("沙箱寫不出這個路徑，不換：{}", s(&x)));
@@ -232,7 +248,7 @@ impl Fence {
     /// the profile as arguments of codex and of codex sandbox alike. A path that is a link is named with where it goes too
     fn profile(&self, more: &[B], none: &[B]) -> Vec<B> {
         let mut t = cat(&[b"permissions.", NAME.as_bytes(), b".filesystem={\":root\"=\"write\""]);
-        for (v, how) in [(&self.still[..], "read"), (none, "read"), (&self.shut, "deny"), (more, "deny")] {
+        for (v, how) in [(&self.still[..], "read"), (none, "read"), (&self.open, "write"), (&self.shut, "deny"), (more, "deny")] {
             for d in v {
                 let real = std::fs::canonicalize(p(d)).map(|r| pb(&r)).ok().filter(|r| r != d && !r.iter().any(|c| b"\"\\\n".contains(c)));
                 for d in std::iter::once(d.clone()).chain(real) {
@@ -452,6 +468,21 @@ mod t {
         let a = s(&f.profile(&[], &[]).join(&b' '));
         assert!(a.contains(r#"{":root"="write","/h/.config/kit-dev"="read","/h/login"="deny","/h/.ssh"="deny","/etc/x"="deny"}"#), "{a}");
         assert!(s(&f.rules()).contains(r#"prefix_rule(pattern=["gh", "auth", "token"], decision="forbidden""#));
+    }
+    #[cfg(unix)]
+    #[test]
+    fn a_mods_real_folder_is_read_only_but_in_its_own_repo() {
+        let d = std::env::temp_dir().join(format!("kit-mods-{}", std::process::id()));
+        for x in ["m", "r/.git", "r/a/.pages", "r/in", "q"] {
+            std::fs::create_dir_all(d.join(x)).unwrap();
+        }
+        let d = std::fs::canonicalize(d).unwrap();
+        std::os::unix::fs::symlink(d.join("r/a"), d.join("m/a")).unwrap();
+        let a = pb(&d.join("r/a")).to_vec();
+        assert_eq!(mods(&d.join("m"), &d.join("q")), (vec![a.clone()], vec![pb(&d.join("r/a/.pages")).to_vec()]), "a cell elsewhere");
+        assert_eq!(mods(&d.join("m"), &d.join("r/in")), (vec![], vec![]), "its own repo's");
+        assert_eq!(mods(&d.join("m"), &d).0, vec![a], "a folder above that is no repo");
+        std::fs::remove_dir_all(&d).unwrap();
     }
     /// a line it cannot say is no line left out
     #[test]
