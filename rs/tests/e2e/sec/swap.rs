@@ -1,7 +1,7 @@
 //! (#1362) a cell goes on with Codex when no Claude account has room, and comes back when one has: kit tab use, the patrol's own
 //! swaps, a Codex that never comes up, a fence that does not hold, a role with limits. The real kit open waits in the tab;
-//! Claude, Codex and hc are fakes in sh that keep running until ended. The whole of it only where fence.rs holds (macOS);
-//! elsewhere: refused, nothing touched.
+//! Claude, Codex and hc are fakes in sh that keep running until ended. The whole of it only where fence.rs holds
+//! (macOS, Linux); elsewhere: refused, nothing touched.
 use crate::ctx::Ctx;
 use std::process::{Child, Command, Stdio};
 
@@ -28,12 +28,23 @@ case "$1" in
         read -r i; cat "$FB/reply"; while read -r l; do :; done; exit 0;;
     execpolicy) echo '{"matchedRules":[],"decision":"forbidden"}'; exit 0;;
     sandbox) printf '%s\n' "$@" > "$FB/fence.args"
+        # (as bubblewrap: a path with a link on its way, and nothing starts)
+        if [ "$(uname)" = Linux ]; then
+            grep -oE '"/[^"*]*"="(read|write|deny)"' "$FB/fence.args" | sed 's/^"//; s/"=.*//' > "$FB/named"
+            # (and one that is not there is an empty file while it runs: git dies of that commondir)
+            for f in $(grep '/commondir$' "$FB/named"); do [ -s "$f" ] || { echo "empty $f" >&2; exit 1; }; done
+            tr '\n' '\0' < "$FB/named" | xargs -0 realpath -m -- | diff "$FB/named" - >&2 || exit 1
+        fi
         while [ "$1" != -- ]; do shift; done
+        # (Linux: the core's socket is reached, the one beside it is not)
+        k=$(printf '%s\n' "$4" | grep fence-knock); [ -f "$FB/fence-sock" ] || k=${k% *}
+        [ -z "$k" ] || [ -f "$FB/fence-deaf" ] || eval "$k"
+        [ -f "$FB/fence-nohc" ] && echo no-hc
         [ -f "$FB/fence-open" ] && cat "$6"
         [ -f "$FB/fence-makes" ] && echo x > "$9"
         echo ok > "$7"; echo end; exit 0;;
 esac
-printf '%s\n' "$@" > "$FB/cx-$KIT_TAB.args"; echo "${SOME_API_KEY-unset} $GIT_SSH_COMMAND" > "$FB/cx-$KIT_TAB.env"
+printf '%s\n' "$@" > "$FB/cx-$KIT_TAB.args"; echo "${SOME_API_KEY-unset} $GIT_SSH_COMMAND" > "$FB/cx-$KIT_TAB.env"; printf '%s\n' "$GIT_CONFIG_GLOBAL" "$KIT_NO_PIDS" > "$FB/cx-$KIT_TAB.git"
 { bash -c "ssh -V"; bash -c "hc run x"; bash -c "hc ls"; bash -c "hc send a --force b"; bash -c "hc send --force a b"; bash -c "hc file read x"; bash -c "hc newword"; AGENTKIT_CONFIG="$FB/c2" kit task say 1 hi; } > "$FB/gate-$KIT_TAB" 2>&1
 [ -f "$FB/cx-dead" ] && exit 1
 for a in "$@"; do last=$a; done
@@ -46,6 +57,7 @@ while :; do sleep 0.1; done
 const HC: &str = r##"#!/bin/sh
 case "$1" in
     ls) echo '{"terminals": []}';;
+    --json) [ -f "$FB/old-holder" ] && r=false || r=true; echo "{\"holders\":[{\"pid\":1,\"refuses_sandboxed\":true},{\"pid\":2,\"refuses_sandboxed\":$r}]}";;
     get) f="$AGENTKIT_CONFIG/tabs/$2/tab.tsv"; [ -f "$f" ] || exit 3
         pid=$(awk -F'\t' '$1=="pid"{print $2}' "$f"); tool=$(awk -F'\t' '$1=="tool"{print $2}' "$f")
         case "$2" in s*) a='"/bin/zsh","-l"'; n=zsh;; *) a='"kit","open"'; n=kit;; esac
@@ -68,7 +80,7 @@ fn exe(p: &std::path::Path) {
 }
 #[cfg(not(unix))]
 fn exe(_: &std::path::Path) {}
-fn until(f: impl Fn() -> bool) -> bool {
+fn until(mut f: impl FnMut() -> bool) -> bool {
     let t0 = std::time::Instant::now();
     while t0.elapsed().as_secs() < 25 {
         if f() {
@@ -95,6 +107,7 @@ pub fn run(t: &mut Ctx) {
     if t.win() {
         return t.skip("unix only (fake claude, codex, hc in sh)");
     }
+    t.w(t.home().join(".config/git/ignore"), "his.log\n");
     let team = t.team();
     let tp = std::path::PathBuf::from(&team);
     t.w(tp.join("agents/free.md"), "---\nname: free\ntitle: 自由\ndescription: x\n---\n做事\n");
@@ -113,6 +126,7 @@ pub fn run(t: &mut Ctx) {
         "{\"id\":2,\"result\":{\"account\":{\"type\":\"chatgpt\"},\"workspaceRouting\":{\"chatgptAccountId\":\"x\"},\"userId\":\"y\"}}\n",
         "{\"id\":3,\"result\":{\"accountId\":\"x\",\"ordinaryUsageAllowed\":true,\"rateLimits\":{\"limitId\":\"codex\",\"primary\":{\"usedPercent\":37,\"windowDurationMins\":300,\"resetsAt\":4000000000},\"secondary\":null}}}\n"));
     t.w(cx.join("auth.json"), "{}\n");
+    std::fs::create_dir_all(conf.join("secret")).unwrap();
     t.w(fb.join("c2/office.conf"), "machine=hm\ntasks=hm2\n"); // (an office whose cards are on another machine)
     t.w(cx.join("config.toml"), "[mcp_servers.files]\ncommand = \"x\"\n");
     for (k, v) in [("FB", &fb), ("CODEX_HOME", &cx), ("AGENTKIT_CONFIG", &conf)] {
@@ -120,6 +134,14 @@ pub fn run(t: &mut Ctx) {
     }
     let kitbin = d.join("kitbin");
     t.path_first(&[&fb, &kitbin]);
+    // (kit as an installer leaves it: a link in the account's own bin)
+    #[cfg(unix)]
+    {
+        let bin = t.home().join(".local/bin");
+        std::fs::create_dir_all(&bin).unwrap();
+        std::os::unix::fs::symlink(kitbin.join("kit"), bin.join("kit")).unwrap();
+        t.path_first(&[&bin, &fb, &kitbin]);
+    }
     t.kit(&["init", &team]);
     let my = t.read(conf.join("machine.yaml"));
     t.w(conf.join("machine.yaml"), format!("name: hm\n{}", my.lines().filter(|l| !l.starts_with("name:")).map(|l| format!("{l}\n")).collect::<String>()));
@@ -129,6 +151,9 @@ pub fn run(t: &mut Ctx) {
         t.unenv(k);
     }
     t.env("KIT_RELAUNCH_WAIT", "1");
+    // (Linux: this account's sockets, the core's among them)
+    std::fs::create_dir_all(d.join("run/herdr-core")).unwrap();
+    t.env("XDG_RUNTIME_DIR", d.join("run"));
     t.env("SOME_API_KEY", "LEAK");
     let work = d.join("work");
     std::fs::create_dir_all(&work).unwrap();
@@ -154,7 +179,13 @@ pub fn run(t: &mut Ctx) {
         let up = until(|| !matches!(kid.borrow_mut().try_wait(), Ok(None)) || fb.join(format!("cl-{tab}.args")).is_file() && !key(t, tab, "pid").is_empty());
         let up = up && matches!(kid.borrow_mut().try_wait(), Ok(None));
         kids.push(kid.into_inner());
-        put(t, tab, "session", &sid(n));
+        // (kit open is still writing that file too: put again until it stays for half a second)
+        let mut held = 0;
+        until(|| {
+            held = if key(t, tab, "session") == sid(n) { held + 1 } else { put(t, tab, "session", &sid(n)); 0 };
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            held > 5
+        });
         if !up {
             ok = false;
             t.check(&format!("swap: {tab}'s Claude is up"), false, &[&key(t, tab, "pid"), &t.read(fb.join(format!("err-{tab}")))]);
@@ -176,6 +207,19 @@ pub fn run(t: &mut Ctx) {
     let _ = Command::new("pkill").arg("-f").arg(&fb).stderr(Stdio::null()).status(); // (the fakes' own folder: none left behind)
 }
 
+/// what the sandbox's arguments A let of X: as the nearest path above it they name (Linux says nothing of one read only already)
+fn mode(a: &str, x: &std::path::Path) -> String {
+    let l = a.lines().find_map(|l| l.split_once(".filesystem={")).map_or("", |x| x.1).trim_end_matches('}');
+    let mut best = (0, l.split(',').next().and_then(|x| x.split_once('=')).map_or("", |x| x.1).trim_matches('"').to_string());
+    for e in l.split("\",\"").skip(1) {
+        let Some((d, how)) = e.trim_end_matches('"').split_once("\"=\"") else { continue };
+        let n = std::path::Path::new(d).components().count();
+        if x.starts_with(d) && n >= best.0 {
+            best = (n, how.to_string());
+        }
+    }
+    best.1
+}
 fn flow(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     let tab = |n: &str| conf.join("tabs").join(n);
     let mark = |n: &str| conf.join("ctx/gpt-swap").join(n);
@@ -189,12 +233,27 @@ fn flow(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     t.unenv("KIT_TAB");
     let b = t.kit(&["tab", "use", "w1", "omp"]);
     t.check("swap: an agent's cell cannot move one; only to claude or codex", a.rc == 1 && a.has("站長") && b.rc == 2, &[&a, &b]);
-    if !t.mac() {
+    if cfg!(windows) {
         let o = t.kit(&["tab", "use", "w1", "codex"]);
         t.check("swap: where the sandbox was not seen to hold: refused, Claude goes on", o.rc == 1 && o.has("沙箱還沒驗過") && key(t, "w1", "tool") == "claude" && !mark("w1").exists(), &[&o]);
         return;
     }
     // ---------- a fence that lets the test file be read, or no list: nothing is ended ----------
+    // (no swap while a program of this account, any one, listens on a socket with no file name: none of the rest could be tried)
+    #[cfg(target_os = "linux")]
+    {
+        let on = std::time::Instant::now();
+        let mut o = t.kit(&["tab", "use", "w1", "codex", "--check"]);
+        while o.has("沒有檔名的 socket") && on.elapsed().as_secs() < 90 {
+            std::thread::sleep(std::time::Duration::from_secs(3));
+            o = t.kit(&["tab", "use", "w1", "codex", "--check"]);
+        }
+        let no = o.has("沒有檔名的 socket");
+        t.check("swap: Linux: another program here has a socket with no file name, not of this test: close it, run again", !no, &[&o]);
+        if no {
+            return;
+        }
+    }
     let pid = key(t, "w1", "pid");
     t.w(fb.join("fence-open"), "");
     let o = t.kit(&["tab", "use", "w1", "codex"]);
@@ -203,6 +262,24 @@ fn flow(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     let mk = t.kit(&["tab", "use", "w1", "codex", "--check"]);
     let _ = std::fs::remove_file(fb.join("fence-makes"));
     t.check("swap: a file only to be read, not there yet, can be made in the sandbox: refused", mk.rc == 1 && mk.has("新建"), &[&mk]);
+    #[cfg(target_os = "linux")]
+    {
+        let mut l = Vec::new();
+        for (f, w) in [("fence-sock", "連得到外面程式的 socket"), ("fence-deaf", "連不到 Herdr"), ("fence-nohc", "hc ls"), ("old-holder", "refuses_sandboxed")] {
+            t.w(fb.join(f), "");
+            let o = t.kit(&["tab", "use", "w1", "codex", "--check"]);
+            let _ = std::fs::remove_file(fb.join(f));
+            l.push((f, o.rc == 1 && o.has(w), o.text().to_string()));
+        }
+        // (in the cell's folder, written wherever this runs: HOME is not, but for the tests' own in /tmp)
+        let ln = t.dir().join("work/.mcp.json");
+        t.w(fb.join("dot"), "");
+        std::os::unix::fs::symlink(fb.join("dot"), &ln).unwrap();
+        let o = t.kit(&["tab", "use", "w1", "codex", "--check"]);
+        let _ = std::fs::remove_file(&ln);
+        l.push((".mcp.json", o.rc == 1 && o.has("是連結"), o.text().to_string()));
+        t.check("swap: Linux: another program's socket reached, the core's not, hc dead, a holder that does what a sandbox asks, a link where GPT could put another: refused", l.iter().all(|x| x.1), &[&format!("{l:#?}")]);
+    }
     let was = t.read(conf.join("office.conf"));
     t.w(conf.join("office.conf"), "machine=hm\n");
     let p = t.kit(&["tab", "use", "w1", "codex", "--check"]);
@@ -238,7 +315,7 @@ fn flow(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
         }
         let c = t.kit(&["tab", "use", "w1", "codex", "--check"]);
         let fa = args(t, "fence");
-        let at = |x: &str, how: &str| fa.contains(&format!("\"{}\"=\"{how}\"", mr.join(x).display()));
+        let at = |x: &str, how: &str| mode(&fa, &mr.join(x)) == how;
         t.check("swap: the App's mods, where their links go: read only, agent-page's .pages written", c.rc == 0 && at("a", "read") && at("b", "read") && at("a/.pages", "write") && !fa.contains("mods/plain"), &[&c, &fa]);
         let _ = std::fs::remove_dir_all(&hm);
     }
@@ -265,28 +342,49 @@ fn flow(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
         std::fs::create_dir_all(d).unwrap();
         let _ = Command::new("git").args(["init", "-q"]).arg(d).status();
     }
-    t.w(conf.join("office.conf"), format!("{was_conf}\nfence.repos={0}\nfence.work.free={0}/a\n", src.display()));
+    let gits = |a: &[&str], d: &std::path::Path| Command::new("git").arg("-C").arg(d).args(["-c", "user.name=t", "-c", "user.email=t@example.invalid"]).args(a).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success());
+    // (a worktree: its own part of git is in another repo's folder)
+    let made = gits(&["init", "-q", "../src/c"], &wk) && gits(&["commit", "-q", "--allow-empty", "-m", "c"], &src.join("c")) && gits(&["worktree", "add", "-q", "-b", "w", "../w"], &src.join("c"));
+    t.w(conf.join("office.conf"), format!("{was_conf}\nfence.repos={0}\nfence.work.free={0}/a, {0}/w\n", src.display()));
     let c = t.kit(&["tab", "use", "w1", "codex", "--check"]);
     let fg = args(t, "fence");
     t.w(conf.join("office.conf"), format!("{was_conf}\nfence.repos={}\n", src.display()));
     let idle = t.kit(&["tab", "use", "w1", "codex", "--check"]);
     t.w(conf.join("office.conf"), was_conf);
-    let ro = |x: std::path::PathBuf| fg.contains(&format!("\"{}\"=\"read\"", x.display()));
+    let ro = |x: std::path::PathBuf| mode(&fg, &x) == "read";
     t.check("swap: other cells' folders: read only", c.rc == 0 && ro(o1.clone()) && ro(o2.clone()), &[&c, &fg]);
+    // (Linux: one it does not write in has its .git shut as a whole; one it does has a commondir only once GPT is there: below)
+    let lx = cfg!(target_os = "linux");
+    let parts: &[&str] = if lx { &["hooks", "config"] } else { &["hooks", "config", "commondir"] };
     let (rr, ag) = (o3.parent().unwrap().join(".git"), o4.parent().unwrap());
     let miss: Vec<String> = [o3.clone(), rr.join("hooks"), rr.join("config"), rr.join("commondir"), o4.clone(), ag.join(".git"), ag.join("HEAD"), ag.with_file_name(".git")].into_iter().filter(|x| !ro(x.clone())).map(|x| x.display().to_string()).collect();
     t.check("swap: another cell's folder in a repo, or in none: what its git runs from outside that folder is read only too", miss.is_empty(), &[&miss.join(" "), &fg]);
     t.check("swap: office.conf's fence.repos: read only, but fence.work of the role; git's settings shut there and in a repo in its folder",
-        ro(src.clone()) && ["a", "a/.git"].iter().all(|x| fg.contains(&format!("\"{}\"=\"write\"", src.join(x).display()))) && [src.join("a"), wk.join("wt/in")].iter().all(|d| ["hooks", "config", "commondir"].iter().all(|x| ro(d.join(".git").join(x)))) && !fg.contains(&format!("{}/b", src.display())) && !c.has("fence.work") && idle.rc == 0 && idle.has("fence.work.free"),
+        ro(src.clone()) && ["a", "a/.git"].iter().all(|x| mode(&fg, &src.join(x)) == "write") && [src.join("a"), wk.join("wt/in")].iter().all(|d| parts.iter().all(|x| ro(d.join(".git").join(x)))) && !fg.contains(&format!("{}/b", src.display())) && !c.has("fence.work") && idle.rc == 0 && idle.has("fence.work.free"),
         &[&c, &fg, &idle]);
+    let cg = src.join("c/.git");
+    t.check("swap: a worktree it works in: its own part of git written, as a rule of its own (Codex shuts it else); the repo's settings not",
+        made && fg.contains("src/c/.git/worktrees/w\"=\"write\"") && ["config", "hooks", "worktrees/w/commondir"].iter().all(|x| ro(cg.join(x))) && ro(src.join("w/.git")), &[&fg]);
     for n in ["o1", "o2", "o3", "o4"] {
         let _ = std::fs::remove_dir_all(conf.join("tabs").join(n));
     }
-    t.check("swap: the repo's git hooks and settings: read only", c.rc == 0 && ["hooks", "config", "commondir"].iter().all(|x| fg.contains(&format!("\"{}\"=\"read\"", wk.join(".git").join(x).display()))), &[&c, &fg]);
-    t.check("swap: the fence: the team's list, kit's keys, the logins and this machine's own shut; Codex's settings read only", fa.contains(".ssh\"=\"deny\"") && fa.contains("/secret\"=\"deny\"") && fa.contains("auth.json\"=\"deny\"") && fa.contains("Application Support/x/key\"=\"deny\"") && fa.contains("run/mcp.json\"=\"deny\"") && fa.contains("config.toml\"=\"read\""), &[&fa]);
-    let still = ["conf/office.conf", "ctx/required-deny.txt", "machine.yaml", "claude-token", "agentkit/tabs", "tabs/w1/agent.md", "tabs/w1/plugins", "tabs/w1/.claude", "tabs/w1/hidden", "tabs/w1/rules", "ctx/gpt-swap", "ctx/gpt-inner", "team/kit.yaml", "team/agents", "team/rules", "team/skills", "team/mcp", "team/plugins", "team/security", "tabs/w1/mcp", "home/.zshenv", "home/.zlogout", "home/.claude.json", "home/.claude/settings.json", "home/.claude/CLAUDE.md", "home/.claude/hooks", "home/.claude/plugins", "home/.claude/skills", "home/.claude/agents", "home/.local/bin", "home/bin", "home/.local/share/claude", "home/.local/share/herdr-core", "home/.local/lib", "home/Applications", "home/.local/state/herdr-core", "home/.config/herdr-core", "home/.config/herdr-app", "cx/plugins", "codex-own-hooks", "agentkit/store", "/fb", "tabs/w1/fence-none", "work/.codex", "work/.mcp.json"];
-    let miss: Vec<&str> = still.into_iter().filter(|x| !fa.contains(&format!("{}\"=\"read\"", x.strip_prefix("conf/").unwrap_or(x)))).collect();
-    t.check("swap: read only too: the lists the next fence and a role's limits are made from, what a program outside starts with", miss.is_empty() && fa.contains("agentkit/tabs/w1\"=\"write\"") && !fa.contains("tabs/h1/agent.md"), &[&miss.join(" "), &fa]);
+    t.check("swap: the repo's git hooks and settings: read only", c.rc == 0 && lx != fg.contains("work/.git/commondir") && parts.iter().all(|x| ro(wk.join(".git").join(x))), &[&c, &fg]);
+    // (Linux: one that is not there, where nothing can be made, is not said. The tests' HOME is in /tmp, written, but on CI)
+    let bare = cfg!(target_os = "linux") && !t.dir().starts_with("/tmp");
+    let shut = |x: &str| fa.contains(&format!("{x}\"=\"deny\"")) || (bare && !t.home().join(x).exists());
+    t.check("swap: the fence: the team's list, kit's keys, the logins and this machine's own shut; Codex's settings read only", shut(".ssh") && fa.contains("/secret\"=\"deny\"") && fa.contains("auth.json\"=\"deny\"") && shut("Library/Application Support/x/key") && fa.contains("run/mcp.json\"=\"deny\"") && mode(&fa, &std::fs::canonicalize(t.dir()).unwrap().join("cx/config.toml")) == "read", &[&fa]);
+    let still = ["conf/office.conf", "decisions.log", "relaunch.tsv", "relaunch", "conf/plugins", "cache/approvers", "codex-block.toml", "conf/memory/other", "ctx/required-deny.txt", "machine.yaml", "claude-token", "agentkit/tabs", "tabs/w1/agent.md", "tabs/w1/plugins", "tabs/w1/.claude", "tabs/w1/hidden", "tabs/w1/rules", "ctx/gpt-swap", "ctx/gpt-inner", "team/kit.yaml", "team/agents", "team/rules", "team/skills", "team/mcp", "team/plugins", "team/security", "tabs/w1/mcp", "home/.zshenv", "home/.zlogout", "home/.claude.json", "home/.claude/settings.json", "home/.claude/CLAUDE.md", "home/.claude/hooks", "home/.claude/plugins", "home/.claude/skills", "home/.claude/agents", "home/.local/bin", "home/bin", "home/.local/share/claude", "home/.local/share/herdr-core", "home/.local/lib", "home/Applications", "home/.local/state/herdr-core", "home/.config/herdr-core", "home/.config/herdr-app", "cx/plugins", "codex-own-hooks", "agentkit/store", "/fb", "tabs/w1/fence-none", "work/.codex", "work/.mcp.json"];
+    let whole = |x: &str| -> std::path::PathBuf {
+        let d = std::fs::canonicalize(t.dir()).unwrap();
+        match x.split_once('/') {
+            Some(("home" | "team" | "work" | "cx", _)) => d.join(x),
+            Some(("", _)) => d.join(&x[1..]),
+            Some(("agentkit", y)) => conf.join(y),
+            _ => conf.join(x.strip_prefix("conf/").unwrap_or(x)),
+        }
+    };
+    let miss: Vec<&str> = still.into_iter().filter(|x| t.mac() || *x != "home/Applications").filter(|x| mode(&fa, &whole(x)) != "read").collect();
+    t.check("swap: read only too: the lists the next fence and a role's limits are made from, what a program outside starts with", miss.is_empty() && ["tabs/w1/tab.tsv", "conf/notes/tasks", "conf/memory/free"].iter().all(|x| mode(&fa, &whole(x)) == "write") && !fa.contains("tabs/h1/agent.md"), &[&miss.join(" "), &fa]);
 
     // a cell asks: only for a role kit may swap by itself
     // (swap.sealed: not while a Claude here still has its login in its environment, the old way)
@@ -351,32 +449,62 @@ fn flow(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
         git(&wk, &["status"]);
         let was = ran.is_file();
         let _ = std::fs::remove_file(&ran);
-        // (its own tab.tsv is GPT's to write: the role it went with is the one it comes back as)
+        #[cfg(target_os = "linux")]
+        let dot = t.read(wk.join(".git/commondir"));
+        #[cfg(target_os = "linux")]
+        t.check(&format!("swap {x}: Linux: the repo says itself where its settings are, read only, and git goes on"),
+            dot == ".\n" && mode(&args(t, &format!("cx-{x}")), &wk.join(".git/commondir")) == "read" && args(t, &format!("cx-{x}")).contains("work/.git\"=\"write\"") && gits(&["commit", "-q", "--allow-empty", "-m", "d"], &wk), &[&dot]);
+        #[cfg(target_os = "linux")]
+        {
+            // (his own list as well, but not one GPT writes, as all of /tmp; nothing in the repo is written for it: kit would follow a link GPT left there)
+            let g = t.read(fb.join(format!("cx-{x}.git")));
+            let (g, blind) = g.trim().split_once('\n').unwrap_or_default();
+            for f in [".mcp.json", "his.log", "new.txt"] {
+                t.w(wk.join(f), "");
+            }
+            let l = Command::new("git").arg("-C").arg(&wk).args(["status", "--porcelain"]).env("GIT_CONFIG_GLOBAL", g).output().map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default();
+            for f in [".mcp.json", "his.log", "new.txt"] {
+                let _ = std::fs::remove_file(wk.join(f));
+            }
+            let _ = std::fs::remove_file(&ran); // (that status ran it too)
+            t.check(&format!("swap {x}: Linux: git is told not to list what is only an empty file while a command runs"),
+                g.contains("ctx/gpt-git/") && blind == "1" && l.contains("new.txt") && !l.contains(".mcp.json") && l.contains("his.log") == t.dir().starts_with("/tmp") && !t.read(wk.join(".git/info/exclude")).contains(".mcp.json"), &[&g.to_string(), &l]);
+        }
+        // (its own tab.tsv is GPT's to write: which program kit is to end, what the Claude after it remembers, the role it went with is the one it comes back as)
         put(t, x, "agent", "other");
+        let mut victim = Command::new("sleep").arg("300").spawn().unwrap();
+        put(t, x, "pid", &victim.id().to_string());
+        put(t, x, "memory", "/tmp/not-its-own");
         let (dir, else_) = (key(t, x, "dir"), t.dir().join("elsewhere"));
         std::fs::create_dir_all(&else_).unwrap();
         put(t, x, "dir", &else_.display().to_string());
+        // (and it last wrote long before it was marked as there)
+        let f = t.dir().join(format!("cx/sessions/2026/12/30/rollout-{x}.jsonl"));
+        std::fs::File::options().append(true).open(&f).unwrap().set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(600)).unwrap();
         let o = t.kit(&["tab", "use", x, "claude"]);
         t.check(&format!("swap {x}: back: the role and the folder are the ones it had"), key(t, x, "agent") == "free" && key(t, x, "dir") == dir, &[&key(t, x, "agent"), &key(t, x, "dir"), &o]);
+        let on = matches!(victim.try_wait(), Ok(None));
+        let _ = (victim.kill(), victim.wait());
+        t.check(&format!("swap {x}: back: another program's number in tab.tsv: that one is not ended; the memory is the role's"), on && key(t, x, "memory") == conf.join("memory/free").display().to_string(), &[&format!("{on}"), &key(t, x, "memory"), &o]);
         git(&wk, &["status"]);
         t.check(&format!("swap {x}: back: a repo GPT made inside the cell's own is put aside before Claude is there, and said"),
             was && !ran.is_file() && !sub.join(".git").exists() && sub.join(".git.from-gpt/config").is_file() && t.read(tab(x).join("handoff.md")).contains(".git.from-gpt") && !conf.join("ctx/gpt-inner").join(x).exists(),
             &[&format!("{was} {} git {} kept {} log {}", ran.is_file(), sub.join(".git").exists(), t.read(conf.join("ctx/gpt-inner").join(x)), t.read(conf.join("swap.log"))), &t.read(tab(x).join("handoff.md"))]);
+        t.check(&format!("swap {x}: back: no commondir left in the repo"), !wk.join(".git/commondir").exists(), &[]);
         let (la, h) = (args(t, &format!("cl-{x}")), t.read(tab(x).join("handoff.md")));
         t.check(&format!("swap {x}: back: the same Claude conversation, told what Codex did"),
-            o.rc == 0 && o.has("換成 Claude") && key(t, x, "tool") == "claude" && la.contains(&format!("--resume\n{id}")) && la.contains("handoff.md") && h.contains("CX-DID-THIS") && !mark(x).exists(),
+            o.rc == 0 && o.has("換成 Claude") && key(t, x, "tool") == "claude" && la.contains(&format!("--resume\n{id}")) && la.contains("handoff.md") && h.contains("CX-DID-THIS") && h.contains(&format!("角色 free）")) && h.contains(&format!("## 工作資料夾\n{dir}\n")) && !mark(x).exists(),
             &[&o, &la, &h]);
     }
 
     // (GPT can take the mark away: kit's own list alone says whether to look)
     let last = wk.join("in-last");
     std::fs::create_dir_all(&last).unwrap();
-    let g = |a: &[&str], d: &std::path::Path| Command::new("git").arg("-C").arg(d).args(["-c", "user.name=t", "-c", "user.email=t@example.invalid"]).args(a).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success());
-    let made = g(&["init", "-q"], &last) && g(&["commit", "-q", "--allow-empty", "-m", "a"], &last) && g(&["add", "in-last"], &wk);
+    let made = gits(&["init", "-q"], &last) && gits(&["commit", "-q", "--allow-empty", "-m", "a"], &last) && gits(&["add", "in-last"], &wk);
     t.w(conf.join("ctx/gpt-inner/n1"), format!("={0}\0{0}/.git\0{0}/wt/in/.git\0", wk.display()));
     let mut c = t.cmd(t.kit_exe());
     let mut c = c.args(["open", "claude", "--agent", "free", "--tab", "n1"]).current_dir(&wk).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap();
-    let gone = until(|| last.join(".git.from-gpt").is_dir());
+    let gone = until(|| last.join(".git.from-gpt").is_dir() && !conf.join("ctx/gpt-inner/n1").exists());
     let _ = (c.kill(), c.wait());
     t.check("swap: no mark left: a repo GPT made is put aside all the same", made && gone && !last.join(".git").exists() && !conf.join("ctx/gpt-inner/n1").exists(), &[&format!("{made} {gone}"), &t.read(conf.join("swap.log"))]);
     let _ = std::fs::remove_dir_all(tab("n1"));

@@ -172,8 +172,14 @@ pub fn ids(dir: &Path) -> Vec<B> {
 
 /// kill -0 PID
 pub fn alive(pid: &[u8]) -> bool {
-    kill0(pid)
+    kill0(pid) || (blind() && !pid.is_empty() && pid.iter().all(u8::is_ascii_digit))
 }
+/// GPT's sandbox on Linux shows none of the programs outside it: whether one is there cannot be told, and one taken for gone would
+/// have its cell taken for closed. (Set by kit open; one that takes it away fools itself alone)
+pub(crate) fn blind() -> bool {
+    cfg!(target_os = "linux") && std::env::var_os(BLIND).is_some()
+}
+pub(crate) const BLIND: &str = "KIT_NO_PIDS";
 
 /// [ -w DIR ] (Windows: not read-only)
 #[cfg(windows)]

@@ -1470,6 +1470,13 @@ fn open_tab(k: &crate::Kit, tool: Llm, agent: &[u8], id: &[u8], rest: &[B]) -> i
         let path = std::env::var_os("PATH").unwrap_or_default();
         let path = std::iter::once(crate::fence::gate(&crate::sh::Sh::new(conf.clone()))).chain(std::env::split_paths(&path));
         c.env("PATH", std::env::join_paths(path).unwrap_or_default());
+        if cfg!(target_os = "linux") {
+            // (HOME is read only there)
+            let d = p(&t).join(crate::fence::CACHE);
+            let _ = std::fs::create_dir_all(&d);
+            c.env("npm_config_cache", d.join("npm")).env("XDG_CACHE_HOME", d);
+            c.env(crate::pending::BLIND, "1").env("GIT_CONFIG_GLOBAL", crate::fence::git_own(&sh, id).join("config"));
+        }
         c.env("GIT_SSH_COMMAND", crate::fence::NO_SSH).env("GIT_SSH_VARIANT", "ssh");
     }
     // (#509) a tab whose program is kit open itself (the Agents panel's), no shell under it: kit stays and waits for
@@ -1534,6 +1541,9 @@ fn wait_claude(sh: &crate::sh::Sh, id: &[u8], t: &[u8], tool: Llm, mut c: Comman
     };
     drop(c); // (what it was given to read is its alone)
     sh.tab_set(id, b"pid", ch.id().to_string().as_bytes());
+    if tool != Llm::DEFAULT {
+        crate::swap::pid_put(sh, id, ch.id()); // (the tab's own line is GPT's to write)
+    }
     sh.tab_set(id, b"waits", b"1");
     let rc = match ch.wait() {
         #[cfg(unix)]

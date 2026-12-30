@@ -85,6 +85,9 @@ fn main() {
     if raw.len() >= 2 && raw[0] == b"office" && raw[1] == b"relaunch-run" {
         std::process::exit(kit_rs::relaunch::run_main(&raw[2..])); // the patrol's own restart of one tab here (relaunch.rs; not on peer.rs's list)
     }
+    if raw.len() >= 2 && raw[0] == b"office" && raw[1] == b"fence-knock" {
+        std::process::exit(kit_rs::fence::knock_main(&raw[2..])); // (fence.rs's proof, in the sandbox; not on peer.rs's list)
+    }
     if raw.len() >= 2 && raw[0] == b"office" && raw[1] == b"swap-run" {
         std::process::exit(kit_rs::swap::run_main(&raw[2..])); // the patrol's own swap of one tab here (swap.rs; not on peer.rs's list)
     }

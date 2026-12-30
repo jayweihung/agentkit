@@ -44,7 +44,7 @@ pub mod peer;
 pub mod pics;
 pub mod redact;
 pub mod rest;
-mod fence;
+pub mod fence;
 mod provider;
 #[cfg(target_os = "macos")]
 mod ps_mac;

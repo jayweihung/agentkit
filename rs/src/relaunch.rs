@@ -1000,6 +1000,11 @@ fn resume_id(sc: &str) -> Option<String> {
     None
 }
 
+/// what started PID, still there
+#[cfg(unix)]
+pub(crate) fn parent(pid: i64) -> Option<i64> {
+    ps_table()?.iter().find(|x| x.0 == pid).map(|x| x.1)
+}
 /// every process: (pid, ppid, its command line); None: the list could not be read
 #[cfg(unix)]
 fn ps_table() -> Option<Vec<(i64, i64, String)>> {
@@ -1022,6 +1027,10 @@ pub(crate) fn under(pid: i64) -> Option<Vec<String>> {
     Some(desc(&pp, pid).into_iter().filter_map(|p| t.iter().find(|x| x.0 == p).map(|x| x.2.clone())).collect())
 }
 
+#[cfg(windows)]
+pub(crate) fn parent(pid: i64) -> Option<i64> {
+    Some(crate::os::ppid_of(u32::try_from(pid).ok()?).into()).filter(|x| *x != 0)
+}
 /// Windows: the Toolhelp list, each one's command line (its program's name when that can't be read)
 #[cfg(windows)]
 pub(crate) fn under(pid: i64) -> Option<Vec<String>> {
@@ -1558,6 +1567,9 @@ fn run(sh: &Sh, a: &[u8]) {
             // (#601) at its limit with background work, Claude 2.1.352 takes /exit as one more message and keeps the full
             // login (12/18: eight /exit typed, still there): once, its process is ended, the same wait then for kit open
             if sent && lim && !ended && g.as_ref().is_some_and(|x| x.fpid == g0.fpid) {
+                if crate::swap::mark(&sh.tab_dir(a)).is_some() {
+                    return end(&mut st, "skip", "這格是別家的程式代著（kit tab use），不照它寫的程式編號關"); // (tab.tsv is that one's to write)
+                }
                 end_proc(if waits && crate::pending::alive(&had) { &had } else { &pid }); // (Claude's, not the one in front: a tab kit open runs in itself would close with it, #801)
                 (ended, t0) = (true, Instant::now());
                 continue;

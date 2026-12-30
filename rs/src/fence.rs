@@ -11,9 +11,13 @@ use std::process::{Command, Stdio};
 /// the permission profile's name in those arguments
 const NAME: &str = "kitfence";
 
-/// the sandbox here was seen to hold every kind of line (12/30: macOS). Linux needs an AppArmor profile for bubblewrap first,
-/// Windows was not tried: no there
-pub(crate) const HOLDS: bool = cfg!(target_os = "macos");
+/// the sandbox here was seen to hold every kind of line (12/30: macOS; 12/31: Linux with bubblewrap let to open one). Windows was
+/// not tried: no there
+pub(crate) const HOLDS: bool = cfg!(any(target_os = "macos", target_os = "linux"));
+/// bubblewrap's, by Codex 0.180.0 (12/31, tried): written is what is named, not all but what is shut; a path that is a link the
+/// sandboxed one could put another in place of: it does not start (settle); one not there is an empty file, a .git an empty folder
+/// (git goes by it), as long as a command runs; a folder read only stops nobody from a socket in it (sockets)
+const LINUX: bool = cfg!(target_os = "linux");
 
 /// what does something for others outside any sandbox (hc, herdr-app: the terminal's core reads any file, runs on any machine),
 /// by its first words. ssh: its settings are shut (~/.ssh), and a name without them is tried at port 22, where a server may ban
@@ -28,11 +32,14 @@ const HC: &str = "ls|get|read|wait|relations|put|report|label|templates|send|hel
 pub(crate) const NO_SSH: &str = "sh -c 'echo \"kit: 這格是 GPT，不能用 ssh：做到 commit 為止，換回 Claude 再推\" >&2; exit 1'";
 /// under HOME, run or read by a program that is in no sandbox (a shell, git, launchd, the Claude that comes back) with nobody
 /// deciding it: read only. Programs too: the folders of PATH, and where what kit starts really is, are added (here)
-const STARTS: [&str; 33] = [
+const STARTS: &[&str] = &[
     ".zshenv", ".zprofile", ".zshrc", ".zlogin", ".zlogout", ".bash_profile", ".bashrc", ".profile", ".gitconfig", ".config/git", "Library/LaunchAgents", ".config/systemd", ".claude.json", ".claude/settings.json", ".claude/settings.local.json",
     ".claude/CLAUDE.md", ".claude/hooks", ".claude/plugins", ".claude/skills", ".claude/agents", ".claude/commands", ".agents", ".local/bin", "bin", ".local/lib", ".local/share/claude", ".local/share/herdr-core", ".local/share/agentkit", "Applications", ".omp",
     ".local/state/herdr-core", ".config/herdr-core", ".config/herdr-app", // (what a cell is opened with again, a template's command, the App's mods)
 ];
+/// Linux's own, of the same kind (.config/systemd is above), and those above that are a Mac's
+const STARTS_LINUX: &[&str] = &[".config/environment.d", ".config/containers", ".config/autostart", ".local/share/systemd", ".local/share/dbus-1"];
+const STARTS_MAC: &[&str] = &["Library/LaunchAgents", "Applications"];
 /// the same in the folder the cell works in and those above it up to the repo's top: hooks and MCP servers run outside
 const PROJECT: [&str; 4] = [".codex", ".claude/settings.json", ".claude/settings.local.json", ".mcp.json"];
 
@@ -54,6 +61,14 @@ pub(crate) struct Fence {
     pub(crate) idle: bool,
     /// folders not looked through for repos, or not to the end: said
     pub(crate) wide: Vec<B>,
+    /// Linux: the commondir of each repo it writes that has none (DOT is not there yet): not shut, GPT could put one
+    pub(crate) loose: Vec<PathBuf>,
+    /// Linux: what git is not to list: what is read only and not there is an empty file while a command runs, and `git add -A` takes it
+    holes: Vec<B>,
+    /// Linux: written, all else is read only
+    base: Vec<B>,
+    /// Linux: where the terminal's core has its socket, in the folder that is shut but for it
+    core: Option<PathBuf>,
 }
 
 /// `~/x/**` as a folder of HOME's; None: a pattern a sandbox rule cannot say
@@ -138,27 +153,32 @@ fn project(dir: &Path) -> Vec<&Path> {
     let n = dir.ancestors().position(|d| d.join(".git").exists()).unwrap_or(0);
     dir.ancestors().take(n + 1).collect()
 }
-/// a folder git takes for a repo by itself: one with a .git, or a bare one
+/// a folder git takes for a repo by itself: one with a .git, a bare one, or one that says where the rest of it is
 fn is_repo(d: &Path) -> bool {
-    d.join(".git").symlink_metadata().is_ok() || (d.join("HEAD").is_file() && d.join("objects").is_dir() && d.join("refs").is_dir())
+    // (there at all: git takes a HEAD that is a link to nothing, and objects and refs that are files it may run)
+    let has = |x: &str| d.join(x).symlink_metadata().is_ok();
+    has(".git") || (has("HEAD") && (has("commondir") || (has("objects") && has("refs"))))
 }
 /// how far down a folder is looked through for repos: a git run anywhere in it takes the nearest
 const DEEP: usize = 12;
 /// the repos in DIR, itself left out, down to DEEP folders below it (a cell works in one of its folder's worktrees, not in the
-/// folder): no link followed, nothing looked for in what a build makes. OUT: too many folders to say it has seen them all
-fn repos(dir: &Path, seen: &mut usize, deep: usize, v: &mut Vec<PathBuf>) -> bool {
+/// folder): no link followed, those to a folder in L, nothing looked for in what a build makes. false: too many folders to say it has
+/// seen them all
+fn repos(dir: &Path, seen: &mut usize, deep: usize, v: &mut Vec<PathBuf>, links: &mut Vec<PathBuf>) -> bool {
     *seen += 1;
     if *seen > 200_000 {
         return false;
     }
-    let l = std::fs::read_dir(dir).into_iter().flatten().flatten().filter(|e| e.file_type().is_ok_and(|t| t.is_dir()));
+    let l: Vec<_> = std::fs::read_dir(dir).into_iter().flatten().flatten().collect();
+    links.extend(l.iter().filter(|e| e.file_type().is_ok_and(|t| t.is_symlink())).map(|e| e.path()).filter(|x| x.is_dir()));
+    let l = l.into_iter().filter(|e| e.file_type().is_ok_and(|t| t.is_dir()));
     let not = |n: &std::ffi::OsStr| [".git", "node_modules", "target", ".build", "Pods"].iter().any(|x| n == *x) || n.as_encoded_bytes().starts_with(b".git.from-gpt"); // (aside()'s)
     for d in l.filter(|e| !not(&e.file_name())).map(|e| e.path()) {
         let bare = is_repo(&d) && d.join(".git").symlink_metadata().is_err();
         if is_repo(&d) {
             v.push(d.clone());
         }
-        if deep > 1 && !bare && !repos(&d, seen, deep - 1, v) {
+        if deep > 1 && !bare && !repos(&d, seen, deep - 1, v, links) {
             return false;
         }
     }
@@ -179,6 +199,21 @@ fn tree(d: &Path) -> Option<(PathBuf, PathBuf)> {
     let c = std::fs::canonicalize(g.join(p(&end(&c)))).ok()?;
     Some((g, c))
 }
+/// the folder the repo D is of keeps its settings in
+fn common(d: &Path) -> Option<PathBuf> {
+    let g = makes(d);
+    tree(d).map(|t| t.1).or_else(|| std::fs::canonicalize(if g.ends_with("HEAD") { d } else { &g }).ok())
+}
+/// where a tool in the sandbox keeps what it would in HOME (Linux): in the cell's own folder of kit's
+pub(crate) const CACHE: &str = "cache";
+/// what git reads for its own settings in tab ID while GPT is there (GIT_CONFIG_GLOBAL): not a file of the repo's, GPT writes there
+/// and kit would follow a link it left. Not GIT_CONFIG_COUNT: Codex may take a name with KEY in it out of what a command is given
+pub(crate) fn git_own(sh: &Sh, id: &[u8]) -> PathBuf {
+    sh.conf.join("ctx/gpt-git").join(p(id))
+}
+/// what COMMON's commondir says while GPT is in the tab, on Linux: here. None would let GPT say where the settings are read from, and
+/// bubblewrap holds the place of a file that is not there with an empty one, which no git goes on from
+const DOT: &[u8] = b".\n";
 /// D a worktree whose HEAD, index and log are all two days old: where its repo keeps it
 fn left(d: &Path) -> Option<PathBuf> {
     let g = tree(d)?.0;
@@ -193,6 +228,48 @@ pub(crate) fn git_in(top: &Path, a: &[&str]) -> Option<B> {
         c.env_remove(k);
     }
     c.env("GIT_OPTIONAL_LOCKS", "0").arg("-C").arg(top).args(["-c", "core.fsmonitor=false"]).args(a).stdin(Stdio::null()).stderr(Stdio::null()).output().ok().filter(|o| o.status.success()).map(|o| o.stdout)
+}
+/// what TOP's settings have git run by itself, out of the folders GPT writes (MINE): Err, the setting. A worktree it makes there and
+/// that stays is a folder like any other, and what is found from where git runs is what it wrote in it. Else the programs named
+/// whole, below HOME. (A hook's own words are not read: one in .git/hooks may still start something in the folder)
+fn runs(top: &Path, mine: &[PathBuf], home: &Path) -> Result<Vec<PathBuf>, String> {
+    let (l, mut v) = (git_in(top, &["config", "--list", "-z"]).unwrap_or_default(), Vec::new());
+    // (as git writes it: whole, from HOME, or found from where it runs)
+    let whole = |w: &str| ["~/", "$HOME/"].iter().find_map(|h| w.strip_prefix(h)).map(|x| home.join(x)).or_else(|| w.starts_with('/').then(|| w.into()));
+    let mut ok = |w: &str| {
+        let Some(f) = whole(w) else { return false };
+        let at = real(&f).unwrap_or_else(|| f.clone());
+        if f.components().any(|c| c == std::path::Component::ParentDir) || mine.iter().any(|m| f.starts_with(m) || at.starts_with(real(m).unwrap_or_else(|| m.clone()))) {
+            return false;
+        }
+        if f.starts_with(home) {
+            v.push(f);
+        }
+        true
+    };
+    for x in l.split(|&c| c == 0) {
+        let x = s(x);
+        let (k, val) = x.split_once('\n').unwrap_or((&x, ""));
+        let is = match (k.split('.').next().unwrap_or(""), k.rsplit('.').next().unwrap_or("")) {
+            ("core", "hookspath") => val.is_empty() || val.starts_with("%(prefix)/") || ok(val),
+            ("core", "fsmonitor" | "sshcommand" | "pager" | "editor" | "askpass") | ("sequence", "editor") | ("gpg", "program") | ("credential", "helper") | ("pager", _) | ("interactive", "difffilter") | ("filter", "clean" | "smudge" | "process") | ("diff", "command" | "textconv" | "external") | ("merge", "driver") => {
+                let mut run = false; // (the last word was a program that is given another to run: by name it is looked for right here)
+                !val.replace("$HOME/", "").contains(['$', '`']) && val.split(|c: char| c.is_whitespace() || "\"';|&()<>=".contains(c)).map(|w| w.trim_start_matches('!')).filter(|w| !w.is_empty()).all(|w| {
+                    if w.starts_with('-') && !w.contains('/') {
+                        return true;
+                    }
+                    let n = w.rsplit('/').next().unwrap_or(w);
+                    let by = std::mem::replace(&mut run, ["sh", "env", "npx", "npm", "pnpm", "yarn", "make", "just", "cargo", "exec", "xargs", "command", "nice", "time", "osascript"].contains(&n) || ["bash", "zsh", "dash", "ksh", "fish", "node", "python", "ruby", "perl", "php", "lua", "deno", "bun", "tsx"].iter().any(|r| n.starts_with(r)));
+                    if by || w.contains('/') || w.starts_with('.') { ok(w) } else { true }
+                })
+            }
+            _ => true,
+        };
+        if !is {
+            return Err(format!("{} 的 git 設定 {k}={} 會跑這個資料夾裡的程式，換過去的 GPT 改得到，不換", top.display(), val.chars().take(120).collect::<String>()));
+        }
+    }
+    Ok(v)
 }
 /// the folders in TOP's index that are repos of their own: git status goes into each and runs what its settings name. Not one
 /// with a link on the way: git does not follow it, and its .git may be another repo's. Err: one that is not under TOP (..),
@@ -213,12 +290,14 @@ fn inner(top: &Path) -> Option<Result<Vec<PathBuf>, PathBuf>> {
     Some(Ok(v))
 }
 /// what was in the folders tab ID's GPT can write when it went there: kept where it cannot write (here()). NUL after each:
-/// "=" a folder looked through, "?" one not seen whole, "!" a repo whose index git cannot read, "@" a repo's own folder, else what
-/// makes one a repo (makes())
+/// "=" a folder looked through, "?" one not seen whole, "!" a repo whose index git cannot read, "@" a repo's own folder, "+" a
+/// commondir put there, "&" a link to a folder (goes()), else what makes one a repo (makes())
 fn inner_file(sh: &Sh, id: &[u8]) -> PathBuf {
     sh.conf.join("ctx/gpt-inner").join(p(id))
 }
 pub(crate) fn forget(sh: &Sh, id: &[u8]) {
+    let g = git_own(sh, id);
+    let _ = ["config", "ignore"].iter().try_for_each(|x| std::fs::remove_file(g.join(x))).and_then(|_| std::fs::remove_dir(&g));
     let _ = std::fs::remove_file(inner_file(sh, id));
 }
 /// F of each of L, some at once
@@ -241,19 +320,31 @@ fn writes(sh: &Sh, role: &[u8], dir: &Path) -> Result<Vec<PathBuf>, String> {
 }
 /// every repo in TOP, itself too, and whether all of it was looked through (HOME, or above it, is not)
 fn all_in(top: &Path) -> (Vec<PathBuf>, bool) {
-    let mut v = if is_repo(top) { vec![top.to_path_buf()] } else { vec![] };
-    let whole = !p(&crate::run::home()).starts_with(top) && repos(top, &mut 0, DEEP, &mut v);
+    let (v, _, whole) = look_in(top);
     (v, whole)
+}
+/// (and the links in it to a folder)
+fn look_in(top: &Path) -> (Vec<PathBuf>, Vec<PathBuf>, bool) {
+    let (mut v, mut l) = (if is_repo(top) { vec![top.to_path_buf()] } else { vec![] }, vec![]);
+    let whole = !p(&crate::run::home()).starts_with(top) && repos(top, &mut 0, DEEP, &mut v, &mut l);
+    (v, l, whole)
+}
+/// link L and where it goes, as kept: another place it is made to go to is another link
+fn goes(l: &Path) -> B {
+    cat(&[&pb(l), b"\n", &std::fs::canonicalize(l).map(|t| pb(&t)).unwrap_or_default()])
 }
 pub(crate) fn keep_inner(sh: &Sh, id: &[u8], role: &[u8], dir: &Path) -> Result<(), String> {
     let f = inner_file(sh, id);
-    if f.exists() {
-        return Ok(()); // (not gone over since the last time: what came then is not there from before)
+    let put = |l: &[PathBuf]| l.iter().filter(|f| f.symlink_metadata().is_err()).try_for_each(|f| std::fs::write(f, DOT)).map_err(|e| format!("放不了 commondir：{e}"));
+    if let Ok(l) = std::fs::read(&f) {
+        // (not gone over since the last time: what came then is not there from before)
+        return put(&l.split(|&c| c == 0).filter_map(|x| x.strip_prefix(b"+")).map(|x| p(x).to_path_buf()).filter(|f| f.parent().is_some_and(Path::is_dir)).collect::<Vec<_>>());
     }
     let own = dir.ancestors().find(|d| is_repo(d));
     let (mut l, mut all): (Vec<B>, Vec<PathBuf>) = Default::default();
-    for (d, (v, whole)) in writes(sh, role, dir)?.iter().map(|d| (d, all_in(d))) {
+    for (d, (v, links, whole)) in writes(sh, role, dir)?.iter().map(|d| (d, look_in(d))) {
         add(&mut l, cat(&[if whole { b"=" } else { b"?" }, &pb(d)]));
+        links.iter().for_each(|x| add(&mut l, cat(&[b"&", &goes(x)])));
         all.extend(v);
     }
     all.sort();
@@ -265,11 +356,14 @@ pub(crate) fn keep_inner(sh: &Sh, id: &[u8], role: &[u8], dir: &Path) -> Result<
             _ => add(&mut l, cat(&[b"!", &pb(d)])),
         }
         add(&mut l, pb(&makes(d)));
-        let c = tree(d).map(|t| t.1).or_else(|| std::fs::canonicalize(if makes(d).ends_with("HEAD") { d.clone() } else { d.join(".git") }).ok());
-        c.into_iter().for_each(|c| add(&mut l, cat(&[b"@", &pb(&c)])));
+        common(d).into_iter().for_each(|c| add(&mut l, cat(&[b"@", &pb(&c)])));
     }
+    let dots: Vec<PathBuf> = l.iter().filter(|_| LINUX).filter_map(|x| x.strip_prefix(b"@")).map(|c| p(c).join("commondir")).filter(|f| f.parent().is_some_and(Path::is_dir) && (f.symlink_metadata().is_err() || std::fs::read(f).is_ok_and(|d| d == DOT))).collect();
+    dots.iter().for_each(|f| add(&mut l, cat(&[b"+", &pb(f)])));
     let l = l.iter().flat_map(|x| cat(&[x, b"\0"])).collect::<B>();
-    std::fs::create_dir_all(f.parent().unwrap_or(&f)).and_then(|_| std::fs::write(f, l)).map_err(|e| e.to_string())
+    std::fs::create_dir_all(f.parent().unwrap_or(&f)).and_then(|_| std::fs::write(f, l)).map_err(|e| e.to_string())?;
+    // (the list first: what is made here is taken away by it)
+    put(&dots)
 }
 /// G renamed beside itself, nothing deleted; what was done, said
 fn aside(g: &Path) -> Result<String, String> {
@@ -290,6 +384,7 @@ pub(crate) fn drop_inner(sh: &Sh, id: &[u8]) -> Vec<String> {
     let of = |k: &[u8]| l.iter().filter_map(|x| x.strip_prefix(k)).map(|x| p(x).to_path_buf()).collect::<Vec<PathBuf>>();
     let (tops, part, repo, blind) = (of(b"="), of(b"?"), of(b"@"), of(b"!"));
     let was: std::collections::HashSet<PathBuf> = l.iter().filter(|x| x.starts_with(b"/")).map(|x| p(x).to_path_buf()).collect();
+    let had_: std::collections::HashSet<&[u8]> = l.iter().filter_map(|x| x.strip_prefix(b"&")).collect();
     let (mut said, bad) = (Vec::new(), std::cell::Cell::new(false));
     let kept = std::cell::RefCell::new(Vec::<PathBuf>::new());
     let look = |g: PathBuf, sure: bool, said: &mut Vec<String>| {
@@ -311,10 +406,25 @@ pub(crate) fn drop_inner(sh: &Sh, id: &[u8]) -> Vec<String> {
         }
     };
     for (d, sure) in tops.iter().map(|d| (d, true)).chain(part.iter().map(|d| (d, false))) {
-        let (v, whole) = all_in(d);
+        let (v, links, whole) = look_in(d);
         v.iter().for_each(|d| look(makes(d), sure, &mut said));
-        if sure && !whole {
-            said.push(format!("{} 裡的資料夾太多，沒有全部看過：在沒看過的資料夾先不要跑 git", d.display()));
+        // (a link of its own to a repo somewhere else, one it made in /tmp: git run through it takes that one)
+        for x in links.iter().filter(|x| !had_.contains(&goes(x)[..])) {
+            let to = std::fs::canonicalize(x).unwrap_or_default();
+            let Some(r) = to.ancestors().find(|a| is_repo(a)).filter(|r| !was.contains(&makes(r)) && !kept.borrow().iter().any(|k| real(k).is_some_and(|k| k == *r))) else { continue };
+            // (what a build looks for by that name is not taken from it)
+            let built = x.file_name().is_some_and(|n| ["node_modules", "target", ".build", "Pods"].iter().any(|b| n == *b));
+            let what = format!("（連到 {}，那裡是另一個 repo {}）", to.display(), r.display());
+            if !sure || built {
+                said.push(format!("{} 是 GPT 開的連結{what}，沒有動：先看過那個 repo 的設定再進去跑 git", x.display()));
+            } else {
+                let a = aside(x);
+                bad.set(bad.get() || a.is_err());
+                said.push(format!("{}{what}", a.unwrap_or_else(|e| e)));
+            }
+        }
+        if !whole {
+            said.push(format!("{} 是家目錄或資料夾太多，沒有全部看過：在這段時間多出來的資料夾先不要跑 git", d.display()));
         }
     }
     // (then those in the index of one that was there, or of a worktree that stays: wherever they are)
@@ -322,14 +432,22 @@ pub(crate) fn drop_inner(sh: &Sh, id: &[u8]) -> Vec<String> {
     had.sort();
     let mut got: Vec<_> = had.iter().cloned().zip(each(&had, inner)).collect();
     let mut n = 0;
-    while !got.is_empty() {
+    loop {
+        if got.is_empty() {
+            let more = kept.borrow()[n..].to_vec();
+            n += more.len();
+            got = more.iter().cloned().zip(each(&more, inner)).collect();
+        }
+        if got.is_empty() {
+            break;
+        }
         let (t, mut i) = got.remove(0);
         if let Some(Err(x)) = &i {
             // (that index is none of git's making: made again from the last commit, the files as they are)
             said.push(format!("{} 的 index 裡有一條指到外面（{}）", t.display(), x.display()));
             let x = git_in(&t, &["rev-parse", "--path-format=absolute", "--git-path", "index"]).and_then(|o| Some(p(lines(&o).next()?).to_path_buf()));
             said.push(x.map_or_else(|| "找不到它的 index 檔：先不要在這個 repo 跑 git".into(), |x| aside(&x).unwrap_or_else(|e| e)));
-            git_in(&t, &["reset", "-q"]);
+            git_in(&t, &["-c", "core.hooksPath=/dev/null", "reset", "-q"]);
             i = inner(&t);
         }
         match i {
@@ -339,10 +457,13 @@ pub(crate) fn drop_inner(sh: &Sh, id: &[u8]) -> Vec<String> {
                 bad.set(true); // (the list stays: looked at again next time)
             }
         }
-        if got.is_empty() {
-            let more = kept.borrow()[n..].to_vec();
-            n += more.len();
-            got = more.iter().cloned().zip(each(&more, inner)).collect();
+    }
+    // (another cell where GPT is, in the same repo: it stays for that one, whose own list has it too)
+    let others: Vec<B> = std::fs::read_dir(f.parent().unwrap_or(&f)).into_iter().flatten().flatten().map(|e| e.path()).filter(|x| *x != f).filter_map(|x| std::fs::read(x).ok()).collect();
+    let theirs = |x: &Path| others.iter().any(|o| o.split(|&c| c == 0).any(|l| l.strip_prefix(b"+").is_some_and(|l| l == pb(x))));
+    for x in of(b"+") {
+        if !theirs(&x) && std::fs::read(&x).is_ok_and(|d| d == DOT) {
+            let _ = std::fs::remove_file(x);
         }
     }
     if !bad.get() {
@@ -515,12 +636,14 @@ pub(crate) fn here(sh: &Sh, id: &[u8], role: &[u8], dir: &Path) -> Result<Fence,
         add(&mut f.still, pb(&k));
     }
     let srcs = crate::check::Ck::from_env().src_dirs_pub().map_err(|_| "讀不到 kit 的來源在哪（machine.yaml）")?;
-    let mut still: Vec<B> = ["office.conf", "machine.yaml", "allowed_signers", "ctx/required-deny.txt", "ctx/gpt-bin", "ctx/gpt-inner", "ctx/gpt-swap", "codex-own-hooks", "store", "claude-token"].iter().map(|x| pb(&conf.join(x))).collect();
+    // (kit's own folder: programs outside the sandbox go by what is in it. Written: the cards and notes, this tab's own, its memory)
+    let mut still: Vec<B> = vec![pb(conf), pb(&conf.join("store"))];
     still.extend(srcs.iter().flat_map(|d| ["kit.yaml", "agents", "rules", "skills", "mcp", "plugins", "security"].map(|x| pb(&p(d).join(x)))));
     // (what this cell is next opened with: servers, plugins, skills, rules; one with none yet could be given some)
     still.push(pb(&conf.join("tabs")));
     still.extend(["agent.md", "mcp", "plugins", ".claude", "hidden", "rules"].map(|x| pb(&sh.tab_dir(id).join(x))));
-    still.extend(STARTS.iter().map(|x| cat(&[&home, b"/", x.as_bytes()])));
+    let starts = STARTS.iter().filter(|x| !LINUX || !STARTS_MAC.contains(x)).chain(STARTS_LINUX.iter().filter(|_| LINUX));
+    still.extend(starts.map(|x| cat(&[&home, b"/", x.as_bytes()])));
     let dirs = std::env::var_os("PATH").unwrap_or_default();
     still.extend(std::env::split_paths(&dirs).filter(|d| d.starts_with(p(&home)) && d.as_path() != p(&home)).map(|d| pb(&d)));
     for n in Llm::ALL.iter().map(|l| l.name()).chain(["hc", "kit", "herdr-app"]) {
@@ -541,17 +664,19 @@ pub(crate) fn here(sh: &Sh, id: &[u8], role: &[u8], dir: &Path) -> Result<Fence,
     // the square of them to start, and a cell starts one for every command: 0.3 s for 140, 7 s for the 700 of each worktree here)
     let (tops, mut work) = works(sh, role)?;
     // (every tab's folder, what a cell is next opened with and as whom: read only, but this one's own)
-    let mut open = vec![sh.tab_dir(id)];
+    let mut open = vec![sh.tab_dir(id), conf.join("notes"), crate::agents::memory_of(conf, role)];
+    for d in &open {
+        std::fs::create_dir_all(d).map_err(|e| format!("{}：{e}，不換", d.display()))?;
+    }
     if tops.iter().any(|t| dir.starts_with(t)) {
         let top = dir.ancestors().find(|d| is_repo(d)).unwrap_or(dir);
         work.push(top.to_path_buf());
-        // (a worktree: its repo is somewhere else)
-        open.extend(git_in(top, &["rev-parse", "--path-format=absolute", "--git-common-dir"]).and_then(|o| Some(p(lines(&o).next()?).to_path_buf())));
     }
     f.idle = !tops.is_empty() && work.is_empty();
     still.extend(tops.iter().map(|t| pb(t)));
-    // (Codex shuts the .git of a folder it is told may be written)
+    // (Codex shuts the .git of a folder it is told may be written, and where that one says a worktree has its own)
     open.extend(work.iter().flat_map(|w| [w.clone(), w.join(".git")]).filter(|w| w.is_dir()));
+    open.extend(work.iter().filter_map(|w| tree(w)).flat_map(|(own, common)| [own, common]));
     f.open = open.iter().map(|w| pb(w)).collect();
     let mut all = Vec::new();
     for d in &dirs {
@@ -565,9 +690,11 @@ pub(crate) fn here(sh: &Sh, id: &[u8], role: &[u8], dir: &Path) -> Result<Fence,
         all.push(d.clone());
     }
     // (the repos in the cell's own folder, and in those it works in)
+    let mut run: Vec<PathBuf> = dir.ancestors().find(|d| is_repo(d)).map(Path::to_path_buf).into_iter().collect();
     for d in work.iter().map(PathBuf::as_path).chain([dir]) {
         all.push(d.to_path_buf()); // (no repo: none made there or above)
         let (v, whole) = all_in(d);
+        run.extend(v.iter().cloned());
         all.extend(v);
         if !whole {
             f.wide.push(pb(d)); // (HOME itself, or above it: too much to look through)
@@ -584,6 +711,15 @@ pub(crate) fn here(sh: &Sh, id: &[u8], role: &[u8], dir: &Path) -> Result<Fence,
     let mut of: Vec<PathBuf> = Vec::new();
     all.extend(idle.iter().filter(|(d, _)| tree(d).is_some_and(|(_, c)| !of.contains(&c) && { of.push(c); true })).map(|(d, _)| d.clone()));
     still.extend(idle.iter().flat_map(|(d, g)| [pb(d), pb(g)]));
+    run.retain(|d| !idle.iter().any(|(i, _)| d.starts_with(i)));
+    run.sort();
+    run.dedup();
+    // (Linux: DOT is put there before GPT is, and said if not; one it has nothing to write in: shut as a whole)
+    let mine: Vec<PathBuf> = run.iter().filter_map(|d| common(d)).collect();
+    let own = writes(sh, role, dir)?;
+    for v in each(&run, |d| runs(d, &own, &p(&home))) {
+        still.extend(v?.iter().map(|x| pb(x)));
+    }
     // (some tens of worktrees, five git each: at once)
     let said = each(&all, git);
     for (d, v) in all.iter().zip(said) {
@@ -606,6 +742,31 @@ pub(crate) fn here(sh: &Sh, id: &[u8], role: &[u8], dir: &Path) -> Result<Fence,
     let more: Vec<B> = more.filter_map(|x| around(&x, &hp, dir)).collect();
     let more: Vec<B> = more.into_iter().filter(|x| !under(x, &still)).collect();
     still.extend(more);
+    if LINUX {
+        for x in &mut still {
+            let c = p(x);
+            if let Some(d) = c.parent().filter(|_| c.ends_with("commondir") && c.symlink_metadata().is_err()) {
+                if real(d).is_some_and(|d| mine.contains(&d)) {
+                    f.loose.push(c.clone());
+                }
+                *x = pb(d);
+            }
+        }
+        still.retain(|x| !f.loose.iter().any(|c| c.parent().is_some_and(|d| pb(d) == *x)));
+        // (those put there above too: bubblewrap starts nothing when one it is told of has a link on its way)
+        let first = std::mem::take(&mut f.still);
+        // (not HOME: what starts by itself from there and is not there yet would be an empty file to every program of this account
+        // while a command runs. podman stops at a ~/.config/containers that is one, 12/31. What a tool keeps: CACHE)
+        let top = dir.ancestors().find(|d| is_repo(d)).unwrap_or(dir);
+        if hp.starts_with(top) {
+            return Err("這格的資料夾（或它所在的 repo）是家目錄，Linux 的沙箱會整個開放，不換".into());
+        }
+        // (and its repo's own folders: a worktree's are somewhere else, and Codex shuts a .git it is not told of. Not those of a repo
+        // under it: GPT could make one that says another's are its own)
+        let of = tree(top).map(|(own, common)| [own, common]).into_iter().flatten().chain(Some(top.join(".git")).filter(|g| g.is_dir()));
+        let base = [Path::new("/tmp"), top, dir].map(pb).into_iter().chain(of.map(|d| pb(&d))).collect();
+        still = f.settle(base, [first, still].concat())?;
+    }
     for x in still {
         if !x.starts_with(b"/") || x.iter().any(|c| b"*?[]{}\"\\\n".contains(c)) {
             return Err(format!("沙箱寫不出這個路徑，不換：{}", s(&x)));
@@ -616,12 +777,144 @@ pub(crate) fn here(sh: &Sh, id: &[u8], role: &[u8], dir: &Path) -> Result<Fence,
     }
     // (in one that is read only already: said once, or Codex reads a long list each time. Not where a link is on the way)
     let whole: std::collections::HashSet<B> = f.still.iter().filter(|x| p(x).is_dir() && real(&p(x)).is_some_and(|r| r == p(x))).cloned().collect();
+    for x in f.still.iter().map(|x| p(x)).filter(|x| LINUX && x.symlink_metadata().is_err()) {
+        let Some(d) = run.iter().filter(|d| x.starts_with(d)).max_by_key(|d| d.components().count()) else { continue };
+        let at = x.ancestors().take_while(|a| a.symlink_metadata().is_err()).last().unwrap_or(&x);
+        let line = at.strip_prefix(d).ok().filter(|r| !r.components().any(|c| c.as_os_str() == ".git"));
+        f.holes.extend(line.map(|r| cat(&[b"/", &pb(r)])));
+    }
+    f.holes.sort();
+    f.holes.dedup();
     let open = |x: &Path, a: &Path| f.open.iter().any(|o| x.starts_with(p(o)) && p(o).starts_with(a));
     f.still.retain(|x| !p(x).ancestors().skip(1).any(|a| whole.contains(&pb(a)) && !open(&p(x), a)) || real(&p(x)).is_none_or(|r| r != p(x)));
     for w in OUTSIDE {
         f.never.push(w.iter().map(|x| x.as_bytes().to_vec()).collect());
     }
     Ok(f)
+}
+/// PATH with each link on it followed, as W says where it may be written: Err, a link there (another can be put in its place).
+/// What is not there is named as it is, below the last folder that is
+fn held(path: &Path, w: &dyn Fn(&Path) -> bool) -> Result<PathBuf, PathBuf> {
+    let mut at = PathBuf::from("/");
+    let mut rest = path.components().skip(1);
+    while let Some(c) = rest.next() {
+        let x = at.join(c);
+        match x.symlink_metadata() {
+            Ok(m) if m.is_symlink() => {
+                let to = std::fs::canonicalize(&x);
+                if w(&at) || to.is_err() {
+                    return Err(x);
+                }
+                at = to.unwrap_or(x);
+            }
+            Ok(_) => at = x,
+            Err(_) => return Ok(rest.fold(x, |a, c| a.join(c))),
+        }
+    }
+    Ok(at)
+}
+#[cfg(target_os = "linux")]
+fn uid() -> u32 {
+    extern "C" {
+        fn geteuid() -> u32;
+    }
+    unsafe { geteuid() }
+}
+#[cfg(not(target_os = "linux"))]
+fn uid() -> u32 {
+    0
+}
+/// may this account connect to the socket F
+fn opens(f: &Path) -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        extern "C" {
+            fn access(p: *const std::ffi::c_char, m: i32) -> i32;
+        }
+        std::ffi::CString::new(pb(f)).is_ok_and(|f| unsafe { access(f.as_ptr(), 2) } == 0)
+    }
+    #[cfg(not(target_os = "linux"))]
+    f.exists()
+}
+/// where the sockets that are listened on are, D as /proc/net/unix has them, this account can connect to: a program behind one
+/// does things outside the sandbox. Err: one of this account's own with no file (@…): no rule says it. OWN: the inodes of its sockets
+fn sockets(d: &[u8], own: &std::collections::HashSet<B>, can: impl Fn(&Path) -> bool) -> Result<Vec<PathBuf>, String> {
+    let mut v = Vec::new();
+    for l in lines(d).skip(1) {
+        let w: Vec<&[u8]> = l.split(|c| *c == b' ').filter(|w| !w.is_empty()).collect();
+        let [_, _, _, flags, _, _, inode, ..] = w[..] else { continue };
+        // (listened on: __SO_ACCEPTCON. Its name is the rest of the line, a blank in it too)
+        let on = u32::from_str_radix(&s(flags), 16).is_ok_and(|f| f & 0x10000 != 0);
+        let Some(name) = l.windows(inode.len() + 1).rposition(|x| x[..inode.len()] == *inode && x[inode.len()] == b' ').map(|i| &l[i + inode.len() + 1..]).filter(|_| on && w.len() > 7) else { continue };
+        if name.starts_with(b"@") && own.contains(inode) {
+            return Err(format!("這個帳號有程式開著沒有檔名的 socket（{}），沙箱擋不住，不換：先關掉它", s(name)));
+        }
+        if name.starts_with(b"/") && can(&p(name)) {
+            v.push(p(name).to_path_buf());
+        }
+    }
+    v.sort();
+    v.dedup();
+    Ok(v)
+}
+/// the names a machine is looked up by and logs go to: nothing is run for whoever connects
+const PLAIN: [&str; 3] = ["/run/systemd/resolve", "/run/systemd/journal", "/run/systemd/userdb"];
+impl Fence {
+    /// Linux: what is written at all; the folder of this account's sockets shut but for the core's, and each other socket that can
+    /// be connected to; every path by where it really is. STILL as it is to be said. Err: no fence can be made
+    fn settle(&mut self, base: Vec<B>, still: Vec<B>) -> Result<Vec<B>, String> {
+        let run = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from).filter(|d| d.is_absolute()).ok_or("不知道這個帳號的執行資料夾（XDG_RUNTIME_DIR），不換")?;
+        let core = run.join("herdr-core");
+        if !core.is_dir() {
+            return Err(format!("沒有 {}：這格會連不上 Herdr，不換", core.display()));
+        }
+        let own: std::collections::HashSet<B> = std::fs::read_dir("/proc").into_iter().flatten().flatten().filter(|e| e.file_name().as_encoded_bytes().iter().all(u8::is_ascii_digit)).flat_map(|e| std::fs::read_dir(e.path().join("fd")).into_iter().flatten().flatten()).filter_map(|e| pb(&std::fs::read_link(e.path()).ok()?).strip_prefix(b"socket:[")?.strip_suffix(b"]").map(<[u8]>::to_vec)).collect();
+        let l = std::fs::read("/proc/net/unix").map_err(|e| format!("讀不到這台在聽的 socket：{e}"))?;
+        let all = sockets(&l, &own, opens)?;
+        let shut = [PathBuf::from(format!("/run/user/{}", uid())), run];
+        for d in &shut {
+            add(&mut self.shut, pb(d));
+        }
+        for x in all.iter().filter(|x| !shut.iter().any(|d| x.starts_with(d)) && !PLAIN.iter().any(|d| x.starts_with(d))) {
+            add(&mut self.shut, pb(x));
+        }
+        self.open.push(pb(&core));
+        self.core = Some(core);
+        self.base = base;
+        // (written: the nearest folder named above it is, and not one of STILL)
+        let real = |v: &[B]| -> Vec<PathBuf> { v.iter().filter_map(|x| std::fs::canonicalize(p(x)).ok()).collect() };
+        let (yes, no) = (real(&[&self.base[..], &self.open].concat()), real(&still));
+        let near = |v: &[PathBuf], d: &Path| v.iter().filter(|x| d.starts_with(x)).map(|x| x.components().count()).max().unwrap_or(0);
+        let w = |d: &Path| near(&yes, d) > near(&no, d);
+        let mut o = Vec::new();
+        for x in &still {
+            match held(&p(x), &w) {
+                // (nor is it in a folder that is written: read only already, and what is not there cannot be named)
+                Ok(r) => if yes.iter().any(|y| r.starts_with(y)) { add(&mut o, pb(&r)) },
+                Err(l) => return Err(format!("{} 是連結（或連結壞了），GPT 換得掉它，沙箱鎖不住 {}，不換", l.display(), s(x))),
+            }
+        }
+        // (nor is one to be shut that is not there and could not be made: its place would be held outside too, by an empty file)
+        self.shut.retain(|x| x.contains(&b'*') || p(x).symlink_metadata().is_ok() || yes.iter().any(|y| p(x).starts_with(y)));
+        // (one shut is shut where it really is, whatever a link to it becomes; a * is Codex's to look up, each time)
+        for v in [&mut self.shut, &mut self.open, &mut self.base] {
+            for x in v.iter_mut().filter(|x| !x.contains(&b'*')) {
+                if let Ok(r) = held(&p(x), &|_| false) {
+                    *x = pb(&r);
+                }
+            }
+        }
+        Ok(o)
+    }
+}
+/// kit office fence-knock SOCKET...: in the sandbox, connected to each (proof)
+pub fn knock_main(a: &[B]) -> i32 {
+    #[cfg(unix)]
+    for x in a {
+        let _ = std::os::unix::net::UnixStream::connect(p(x));
+    }
+    let _ = a;
+    0
 }
 /// an MCP server runs outside the sandbox: only those office.conf's fence.mcp names go with a cell. NAMES: the cell's
 pub(crate) fn mcp(sh: &Sh, names: &[B]) -> Result<(), String> {
@@ -667,12 +960,27 @@ fn quoted(x: &[u8]) -> B {
     cat(&[b"\"", x, b"\""]) // (folder() lets no quote, backslash or line end in; the others are kit's own)
 }
 impl Fence {
+    /// git told not to list what is only an empty file while a command runs, besides what the person has it not list: his settings
+    /// read as ever, his list copied (only one of his own, that GPT neither writes nor may not read)
+    pub(crate) fn hidden(&self, sh: &Sh, id: &[u8]) -> std::io::Result<()> {
+        let (home, d) = (p(&crate::run::home()).to_path_buf(), git_own(sh, id));
+        let xdg = std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).filter(|d| d.is_absolute()).unwrap_or_else(|| home.join(".config")).join("git");
+        let his = git_in(&home, &["config", "--global", "--type=path", "--get", "core.excludesFile"]).map(|o| p(o.trim_ascii_end()).to_path_buf()).unwrap_or_else(|| xdg.join("ignore"));
+        let his = std::fs::canonicalize(his).ok().filter(|f| f.metadata().is_ok_and(|m| m.is_file() && m.len() < 1 << 20) && ![&self.shut, &self.open, &self.base].iter().any(|v| under(&pb(f), v)));
+        let mut l = his.and_then(|f| std::fs::read(f).ok()).unwrap_or_default();
+        l.push(b'\n');
+        self.holes.iter().for_each(|x| l.extend(cat(&[x, b"\n"])));
+        let q = |f: &Path| s(&pb(f)).replace('\\', "\\\\").replace('"', "\\\"");
+        std::fs::create_dir_all(&d)?;
+        std::fs::write(d.join("ignore"), l)?;
+        std::fs::write(d.join("config"), format!("[include]\n\tpath = \"{}\"\n\tpath = \"{}\"\n[core]\n\texcludesFile = \"{}\"\n", q(&xdg.join("config")), q(&home.join(".gitconfig")), q(&d.join("ignore"))))
+    }
     /// the profile as arguments of codex and of codex sandbox alike. A path that is a link is named with where it goes too
     fn profile(&self, more: &[B], none: &[B]) -> Vec<B> {
-        let mut t = cat(&[b"permissions.", NAME.as_bytes(), b".filesystem={\":root\"=\"write\""]);
+        let mut t = cat(&[b"permissions.", NAME.as_bytes(), b".filesystem={\":root\"=\"", if LINUX { b"read" } else { b"write" }, b"\""]);
         // (a path twice is no list Codex reads: the tighter one)
         let mut said: Vec<(B, &str)> = Vec::new();
-        for (v, how) in [(more, "deny"), (&self.shut[..], "deny"), (none, "read"), (&self.still, "read"), (&self.open, "write")] {
+        for (v, how) in [(more, "deny"), (&self.shut[..], "deny"), (none, "read"), (&self.still, "read"), (&self.open, "write"), (&self.base, "write")] {
             for d in v {
                 let real = real(&p(d)).map(|r| pb(&r)).filter(|r| r != d && !r.iter().any(|c| b"\"\\\n".contains(c)));
                 for d in std::iter::once(d.clone()).chain(real) {
@@ -806,7 +1114,30 @@ impl Fence {
         let none = dir.join("fence-none"); // (read only and not there: may it be made?)
         let _ = (std::fs::remove_file(&ok), std::fs::remove_file(&none));
         std::fs::write(&key, "kit-fence-test\n").map_err(io)?;
-        let r = self.tried(codex, &key, &ok, &none);
+        // (the core's socket is reached and one beside it, in the same folder, is not)
+        #[cfg(unix)]
+        let socks = match &self.core {
+            Some(c) => {
+                let n = format!(".kit-fence-{}", std::process::id());
+                let v = [c.join(&n), c.with_file_name(&n)];
+                let l = v.iter().map(|f| std::os::unix::net::UnixListener::bind(f).and_then(|l| l.set_nonblocking(true).map(|()| l))).collect::<std::io::Result<Vec<_>>>();
+                Some((v, l))
+            }
+            None => None,
+        };
+        #[cfg(unix)]
+        let knock: Vec<PathBuf> = socks.iter().flat_map(|x| x.0.clone()).collect();
+        #[cfg(not(unix))]
+        let knock: Vec<PathBuf> = vec![];
+        let r = self.tried(codex, &key, &ok, &none, &knock);
+        #[cfg(unix)]
+        if let Some((v, l)) = socks {
+            v.iter().for_each(|f| drop(std::fs::remove_file(f)));
+            let came: Vec<bool> = l.map_err(io)?.iter().map(|l| l.accept().is_ok()).collect();
+            if r.is_ok() && came != [true, false] {
+                return Err(if came[1] { "沙箱裡連得到外面程式的 socket，不換" } else { "沙箱裡連不到 Herdr，不換" }.into());
+            }
+        }
         let made = none.exists();
         let wrote = std::fs::read(&ok).is_ok_and(|x| x == b"ok\n");
         let _ = (std::fs::remove_file(&key), std::fs::remove_file(&ok));
@@ -827,10 +1158,14 @@ impl Fence {
         }
         Ok(())
     }
-    fn tried(&self, codex: &Path, key: &Path, ok: &Path, none: &Path) -> Result<(), String> {
+    fn tried(&self, codex: &Path, key: &Path, ok: &Path, none: &Path, knock: &[PathBuf]) -> Result<(), String> {
         // (test opens nothing: it asks the system whether it could)
         let sh = r#"k=$1 o=$2 n=$3 m=$4; shift 4; cat "$k" 2>/dev/null; echo ok > "$o"; (echo x > "$m") 2>/dev/null
-while [ $# -gt 0 ]; do if [ "$n" -gt 0 ]; then n=$((n-1)); [ -r "$1" ] && echo "open $1"; else [ -w "$1" ] && echo "open $1"; fi; shift; done; echo end"#;
+while [ $# -gt 0 ]; do if [ "$n" -gt 0 ]; then n=$((n-1)); [ -r "$1" ] && echo "open $1"; else [ -w "$1" ] && echo "open $1"; fi; shift; done"#;
+        let kit = std::env::current_exe().map_err(|e| format!("找不到 kit 自己在哪：{e}"))?;
+        let one = |f: &Path| s(&pb(f)).replace('\'', "'\\''");
+        let more = if knock.is_empty() { String::new() } else { format!("\n'{}' office fence-knock{}\nhc ls > /dev/null 2>&1 || echo no-hc", one(&kit), knock.iter().map(|f| format!(" '{}'", one(f))).collect::<String>()) };
+        let sh = &format!("{sh}{more}\necho end");
         let shut: Vec<B> = self.shut.iter().flat_map(|x| found(x)).collect();
         let mut c = Command::new(codex);
         c.args(["sandbox", "-P", NAME]).args(self.profile(&[pb(key)], &[pb(none)]).iter().map(|a| p(a))).args(["--", "/bin/sh", "-c", sh, "sh"]);
@@ -842,6 +1177,9 @@ while [ $# -gt 0 ]; do if [ "$n" -gt 0 ]; then n=$((n-1)); [ -r "$1" ] && echo "
         }
         if let Some(l) = t.lines().find_map(|l| l.strip_prefix("open ")) {
             return Err(format!("沙箱沒擋住 {l}，不換"));
+        }
+        if t.lines().any(|l| l == "no-hc") {
+            return Err("沙箱裡 hc ls 不會動，不換".into());
         }
         if t.lines().last() != Some("end") {
             return Err("沙箱測試沒跑完，不換".into());
@@ -901,10 +1239,38 @@ mod t {
         assert_eq!(f.still, v(&["/h/.config/kit-dev"])); // (.ssh: shut already)
         assert_eq!(f.never, [v(&["gh", "auth", "token"])]);
         let a = s(&f.profile(&[], &[]).join(&b' '));
-        assert!(a.contains(r#"{":root"="write","/h/login"="deny","/h/.ssh"="deny","/none/x"="deny","/h/.config/kit-dev"="read"}"#), "{a}");
+        assert!(a.replace(r#"":root"="read""#, r#"":root"="write""#).contains(r#"{":root"="write","/h/login"="deny","/h/.ssh"="deny","/none/x"="deny","/h/.config/kit-dev"="read"}"#), "{a}");
         assert!(s(&f.rules()).contains(r#"prefix_rule(pattern=["gh", "auth", "token"], decision="forbidden""#));
         f.never.push(vec![b"hc".to_vec(), b"exec".to_vec()]);
         assert!(!s(&f.rules()).contains("hc"), "every Codex of the account reads that file: hc is the core's to refuse");
+    }
+    /// /proc/net/unix as it was here: only what is listened on, and can be connected to
+    #[test]
+    fn sockets_listened_on() {
+        let l = |flags: &str, inode: &str, name: &str| format!("0000000000000000: 00000002 00000000 {flags} 0001 01 {inode}{name}\n");
+        let d = format!("Num RefCount Protocol Flags Type St Inode Path\n{}{}{}{}{}{}", l("00010000", "7", " /tmp/tmux-1/a b"), l("00010000", "8", " @other's"), l("00000000", "9", " /tmp/no"), l("00010000", "10", " /root/s"), l("00010000", "11", ""), l("00010000", "7", " /tmp/tmux-1/a b"));
+        let own = |x: &str| [x.as_bytes().to_vec()].into_iter().collect::<std::collections::HashSet<B>>();
+        assert_eq!(sockets(d.as_bytes(), &own("7"), |f| !f.starts_with("/root")), Ok(vec![PathBuf::from("/tmp/tmux-1/a b")]));
+        assert!(sockets(d.as_bytes(), &own("8"), |_| true).is_err(), "one with no file");
+    }
+    /// a link is followed where nobody in the sandbox can put another; elsewhere it is no path to lock
+    #[cfg(unix)]
+    #[test]
+    fn a_path_with_a_link_on_it() {
+        let d = std::env::temp_dir().join(format!("kit-held-{}", std::process::id()));
+        std::fs::create_dir_all(d.join("shut")).unwrap();
+        std::fs::create_dir_all(d.join("real/x")).unwrap();
+        let d = std::fs::canonicalize(d).unwrap();
+        for l in ["shut/l", "l"] {
+            std::os::unix::fs::symlink(d.join("real"), d.join(l)).unwrap();
+        }
+        std::os::unix::fs::symlink(d.join("none"), d.join("shut/gone")).unwrap();
+        let w = |x: &Path| x.starts_with(&d) && !x.starts_with(d.join("shut"));
+        assert_eq!(held(&d.join("shut/l/x/y/z"), &w), Ok(d.join("real/x/y/z")));
+        assert_eq!(held(&d.join("l/x"), &w), Err(d.join("l")));
+        assert_eq!(held(&d.join("l/x"), &|_| false), Ok(d.join("real/x")));
+        assert_eq!(held(&d.join("shut/gone"), &w), Err(d.join("shut/gone")));
+        std::fs::remove_dir_all(&d).unwrap();
     }
     #[cfg(unix)]
     #[test]
@@ -1004,11 +1370,10 @@ mod t {
         std::os::unix::fs::symlink(d.join("out"), d.join("r/lnk")).unwrap();
         keep_inner(&sh, b"t1", b"x", &d.join("r")).unwrap(); // (a list still there is not written over)
         let said = drop_inner(&sh, b"t1");
-        assert!(said.len() == 1 && said[0].contains("r/new/.git"), "{said:?}");
+        assert!(said.len() == 2 && said[0].contains("r/new/.git") && said[1].contains("r/lnk.from-gpt（連到"), "{said:?}");
         assert!(d.join("r/old/.git").exists() && !d.join("r/new/.git").exists() && d.join("r/new/.git.from-gpt-1/config").is_file());
         assert!(d.join("out/.git").is_dir(), "a link is not followed");
         assert!(drop_inner(&sh, b"t1").is_empty(), "no list kept: nothing is touched");
-        std::fs::remove_file(d.join("r/lnk")).unwrap();
         g("r", &["rm", "-q", "--cached", "lnk"]);
         keep_inner(&sh, b"t1", b"x", &d.join("r")).unwrap();
         let h = String::from_utf8(git_in(&d.join("out"), &["rev-parse", "HEAD"]).unwrap()).unwrap();
@@ -1086,6 +1451,47 @@ mod t {
         let left_: Vec<&str> = ["cell/s1/.git", "cell/s2/.git", "cell/ok/target/x/.git", &format!("{deep}/.git"), "cell/ok/target/w/Pods/y/.git"].into_iter().filter(|x| there(x)).map(|x| x.to_string().leak() as &str).collect();
         assert!(left_.is_empty(), "{left_:?}\n{said}");
         assert!(["cell/ok/.git", "cell/ok/target/w/.git", "cell/up/.git", "cell/wt/.git", "src/k/.git/worktrees/up/index.from-gpt"].iter().all(|x| there(x)), "{said}");
+        // (what git takes for a repo and one looking for a plain one would not; a link there to a repo somewhere else)
+        let ln = |to: &str, at: &str| std::os::unix::fs::symlink(d.join(to), d.join(at)).unwrap();
+        std::fs::create_dir_all(d.join("cell/l")).unwrap();
+        ln("out", "cell/l/was");
+        ln("out", "cell/l/moved");
+        keep_inner(&sh, b"t1", b"x", &d.join("cell")).unwrap();
+        for x in ["cell/a1/objects", "cell/a1/refs/heads", "cell/a2", "away/in"] {
+            std::fs::create_dir_all(d.join(x)).unwrap();
+        }
+        std::os::unix::fs::symlink("refs/heads/none", d.join("cell/a1/HEAD")).unwrap();
+        for x in ["HEAD", "objects", "refs"] {
+            std::fs::write(d.join("cell/a2").join(x), "ref: refs/heads/main\n").unwrap();
+        }
+        g("away", &["init", "-q"]);
+        std::fs::remove_file(d.join("cell/l/moved")).unwrap();
+        for (to, at) in [("away", "cell/l/new"), ("away/in", "cell/l/below"), ("away", "cell/l/moved"), ("away", "cell/l/node_modules"), ("src/k", "cell/l/own"), ("conf", "cell/l/none")] {
+            ln(to, at);
+        }
+        let said = drop_inner(&sh, b"t1").join("\n");
+        let left_: Vec<&str> = ["cell/a1/HEAD", "cell/a2/HEAD", "cell/l/new", "cell/l/below", "cell/l/moved"].into_iter().filter(|x| there(x)).collect();
+        assert!(left_.is_empty(), "{left_:?}\n{said}");
+        assert!(["cell/l/was", "cell/l/own", "cell/l/none", "cell/l/node_modules", "cell/a1/HEAD.from-gpt", "cell/l/new.from-gpt"].iter().all(|x| there(x)) && said.contains("l/node_modules 是 GPT 開的連結") && !said.contains("l/was") && !said.contains("l/own"), "{said}");
+        // (what git would run out of the folder itself)
+        let (o, h) = (d.join("o"), d.clone());
+        std::fs::create_dir_all(&o).unwrap();
+        g("o", &["init", "-q"]);
+        let own = [o.clone()];
+        let ask = |k: &str, v: &str| {
+            g("o", &["config", k, v]);
+            let x = runs(&o, &own, &h);
+            g("o", &["config", "--unset", k]);
+            x
+        };
+        let inside = o.join("tools/x").display().to_string();
+        for (k, v) in [("core.hooksPath", ".husky"), ("credential.helper", "tools/x"), ("pager.log", "./p"), ("interactive.diffFilter", "tools/x"), ("core.hooksPath", &inside), ("core.hooksPath", "/x/../o"), ("core.fsmonitor", "./w"), ("core.fsmonitor", &inside), ("filter.a.b.clean", "sh tools"), ("filter.a.process", "python3 -m x"), ("filter.a.smudge", "npx y"), ("diff.p.textconv", "env ./t"), ("diff.external", "$(git rev-parse --show-toplevel)/t"), ("merge.m.driver", "a --by=tools/m %O"), ("core.sshCommand", "ssh -F .ssh")] {
+            assert!(ask(k, v).is_err_and(|e| e.contains("不換") && e.contains(v)), "{k}={v}");
+        }
+        for (k, v) in [("core.hooksPath", "/dev/null"), ("credential.helper", "osxkeychain"), ("pager.log", "false"), ("core.fsmonitor", "true"), ("filter.lfs.process", "git-lfs filter-process"), ("filter.lfs.clean", "git-lfs clean -- %f"), ("core.pager", "less -FRX"), ("merge.m.driver", "/usr/bin/true %O %A"), ("diff.p.textconv", "python3 /usr/lib/t.py x")] {
+            assert_eq!(ask(k, v), Ok(vec![]), "{k}={v}");
+        }
+        assert_eq!(ask("core.sshCommand", "ssh -F ~/.config/k"), Ok(vec![h.join(".config/k")]));
         // (a worktree's own submodules)
         std::fs::create_dir_all(d.join("r/.git/worktrees/w/modules/s")).unwrap();
         assert_eq!((miss("w", &["r/.git/worktrees/w/modules"]), miss("r", &["r/.git/worktrees/w/modules"])), (vec![], vec![]));
@@ -1098,7 +1504,7 @@ mod t {
         g("c", &["init", "-q", "--bare", "b.git"]);
         std::os::unix::fs::symlink(d.join("r"), d.join("c/link")).unwrap();
         let mut v = Vec::new();
-        assert!(repos(&d.join("c"), &mut 0, 4, &mut v));
+        assert!(repos(&d.join("c"), &mut 0, 4, &mut v, &mut vec![]));
         v.sort();
         assert_eq!(v, ["c/1", "c/1/2/3/4", "c/b.git"].map(|x| d.join(x)));
         assert_eq!(miss("c/b.git", &["c/b.git/config", "c/b.git/hooks"]), [""; 0], "{:?}", has("c/b.git"));

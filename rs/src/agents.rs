@@ -464,6 +464,10 @@ fn copy_n(src: &Path, dst: &Path) {
     }
 }
 
+/// where the cells of role AG keep their memory
+pub(crate) fn memory_of(conf: &Path, ag: &[u8]) -> PathBuf {
+    conf.join("memory").join(bp(ag))
+}
 /// (#476) the roles whose names approval lists match (setup-install, app-ci): /etc/qt-roles' second field of each line not a
 /// comment (and KIT_QT_ROLES's file, more of them: tests), and always server-root, reviewer, security: the agent files are in a
 /// shared repo, a machine without qt-roles (the Mac) renaming one would rename it for home too
@@ -653,7 +657,7 @@ pub fn tab_bind_main(a: &[B]) -> i32 {
     for (key, v) in &sets {
         sh0.tab_set(&id, key, v);
     }
-    let m = k.conf.join("memory").join(bp(ag));
+    let m = memory_of(&k.conf, ag);
     if std::fs::create_dir_all(&m).is_err() {
         return die(false, "error", &cat(&["沒辦法建立 ".as_bytes(), &sh::pb(&m)]));
     }

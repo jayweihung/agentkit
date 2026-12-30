@@ -90,7 +90,7 @@ pub(crate) fn pip_cmd() -> B {
 
 /// the process PID is there
 pub(crate) fn alive(pid: &[u8]) -> bool {
-    if cfg!(windows) {
+    if cfg!(windows) || crate::pending::blind() {
         return crate::pending::alive(pid);
     }
     // (ps -p: another account's process too, which kill -0 is not let see)

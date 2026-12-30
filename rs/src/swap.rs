@@ -59,6 +59,20 @@ fn put(t: &Path, m: &Mark) -> bool {
 fn uuid(x: &str) -> bool {
     x.len() == 36 && x.bytes().enumerate().all(|(i, c)| if matches!(i, 8 | 13 | 18 | 23) { c == b'-' } else { c.is_ascii_hexdigit() })
 }
+/// GPT's process in tab ID and the kit open that waits for it, where GPT cannot write: beside the mark (no tab is named with a dot)
+fn pid_file(sh: &Sh, id: &[u8]) -> PathBuf {
+    sh.conf.join("ctx/gpt-swap").join(format!(".pid-{}", s(id)))
+}
+pub(crate) fn pid_put(sh: &Sh, id: &[u8], pid: u32) {
+    let f = pid_file(sh, id);
+    let _ = std::fs::create_dir_all(f.parent().unwrap_or(&f)).and_then(|_| std::fs::write(f, format!("{pid} {}\n", std::process::id())));
+}
+/// that process, still under that kit open: what tab.tsv names could be any program of this account, and kit would end it
+fn pid_own(sh: &Sh, id: &[u8]) -> Option<B> {
+    let l = std::fs::read_to_string(pid_file(sh, id)).ok()?;
+    let (pid, kit) = l.trim().split_once(' ')?;
+    (crate::relaunch::parent(pid.parse().ok()?)? == kit.parse::<i64>().ok()?).then(|| pid.as_bytes().to_vec())
+}
 fn at_step(t: &Path, step: &str) -> Option<Mark> {
     mark(t).filter(|m| m.step == step)
 }
@@ -100,6 +114,15 @@ pub(crate) fn may(sh: &Sh, a: &[u8], to: Llm) -> Result<(), String> {
 fn ready(sh: &Sh, id: &[u8], role: &[u8], dir: &Path) -> Result<Vec<String>, String> {
     let codex = crate::provider_usage::codex().ok_or("這台沒有裝 Codex")?;
     crate::provider_usage::room(&sh.conf)?;
+    // (what it asks the terminal's core for from its sandbox is refused by the holder its terminal is in: every one, a cell may move)
+    if cfg!(target_os = "linux") {
+        let (ok, o, _) = sh.hc(&[b"--json", b"server", b"status"]);
+        let l: Vec<bool> = crate::sh::leaves(&o).iter().filter(|(k, _)| matches!(&k[..], [h, _, r] if h == b"holders" && r == b"refuses_sandboxed")).map(|(_, v)| v.trim_ascii() == b"true").collect();
+        let n = crate::sh::leaves(&o).iter().filter(|(k, _)| matches!(&k[..], [h, _, r] if h == b"holders" && r == b"pid")).count();
+        if !ok || n == 0 || l.len() != n || l.contains(&false) {
+            return Err("這台還有舊的 Herdr holder 不會拒絕沙箱來的程式（hc server status 的 refuses_sandboxed），不換".into());
+        }
+    }
     let f = crate::fence::here(sh, id, role, dir)?;
     f.proof(&codex, &sh.tab_dir(id))?;
     f.servers(sh, &codex, dir)?;
@@ -167,7 +190,8 @@ fn handoff(sh: &Sh, a: &[u8], m: &Mark, old: Option<&Path>) -> String {
         v.reverse();
         v
     };
-    let (dir, task) = (s(&sh.tab_get(a, b"dir")), s(&sh.tab_get(a, b"task")));
+    // (the folder and the role as the mark has them: tab.tsv is GPT's to write, and git is run here, in no sandbox)
+    let (dir, task) = (m.dir.clone(), s(&sh.tab_get(a, b"task")));
     let ch = git(&dir, &["status", "--short", "--ignore-submodules=dirty"]);
     let ch: Vec<&str> = ch.lines().take(40).collect();
     let or = |v: Vec<String>, none: &str| if v.is_empty() { none.to_string() } else { v.join("\n") };
@@ -179,10 +203,10 @@ fn handoff(sh: &Sh, a: &[u8], m: &Mark, old: Option<&Path>) -> String {
 ## 先做\n1. `kit task stopcheck` 看輪到自己的事{card}；`kit note --history` 看進度。\n2. 核對卡片、工作資料夾、CI 現在的樣子，再從停下的地方接著做。已經做完的不要重做，不確定有沒有送出去的先查。\n\
 3. 上一個程式開的背景工作、排程、子 agent 都不在了，還需要的重開。\n4. 收尾照舊寫 `kit note`、標行動：換回來時靠這些接手。\n{ssh}{repos}\n\
 ## 工作資料夾\n{dir}\n分支：{branch}\n沒 commit 的檔：\n{ch}\n\n## 上一個程式最後說的\n{me}\n\n## 它最後收到的\n{them}\n",
-        token = m.token, a = s(a), role = s(&sh.tab_get(a, b"agent")), f = name(f), t = name(t), why = word(&m.why),
+        token = m.token, a = s(a), role = m.role, f = name(f), t = name(t), why = word(&m.why),
         ssh = if m.step == "back" { "5. target、node_modules、.build、Pods 這類資料夾和 12 層以下，GPT 有沒有另外開 repo 沒有找過：先不要在那裡面跑 git。\n" } else { "5. 這格現在不能用 ssh：做到 commit 為止，推送寫成卡上的行動，等換回 Claude 再推或交給別格。讀不到的金鑰檔、開不了的外掛是故意擋的，不要繞。也不能裝工具、不能改全域的 git 設定、不能跑 `kit sync`：那些檔只准讀。別格和別台用 `kit task`、`hc send` 交代，`hc run`、`hc exec` 這類不能用。\n" },
         repos = if m.step == "back" || sh.office_get("fence.repos").is_empty() { String::new() } else {
-            let w = s(&sh.office_get(&format!("fence.work.{}", s(&sh.tab_get(a, b"agent")))));
+            let w = s(&sh.office_get(&format!("fence.work.{}", m.role)));
             format!("6. {} 只准讀，裡面只有{}寫得進去（裡面兩天沒動的工作樹也只准讀，要接著做就從那個分支另開一個）。要開新的工作樹，開在那以外的資料夾（例如 ~/agents/{}）。要改別的 repo，在卡上交給管那個 repo 的格。\n", s(&sh.office_get("fence.repos")), if w.is_empty() { "現在這個工作資料夾的 repo ".into() } else { format!(" {w} 和現在這個工作資料夾的 repo ") }, s(a))
         },
         card = if !task.is_empty() && task.bytes().all(|c| c.is_ascii_digit()) { format!("，`kit task show {task}` 看主要那張卡") } else { String::new() },
@@ -251,7 +275,8 @@ fn heard(x: &str, m: &Mark) -> Option<PathBuf> {
         l if l.usage_from_cli() => crate::rest::codex_home().join("sessions"),
         _ => return None,
     };
-    with_token(&d, &m.token, m.at)
+    // (in: marked once it was seen there, which may be well after it last wrote a word)
+    with_token(&d, &m.token, if m.step == "in" { m.at - REST } else { m.at })
 }
 
 // ---------- kit open's side ----------
@@ -281,6 +306,14 @@ pub(crate) fn opening(sh: &Sh, id: &[u8], tool: Llm) -> Result<Option<Vec<B>>, S
         }
         eprintln!("kit: 這格的角色被改成「{}」，改回 {}", s(&role), m.role);
     }
+    // (and what it remembers: the Claude that is back reads and writes there)
+    let (mem, own) = (sh.tab_get(id, b"memory"), pb(&crate::agents::memory_of(&sh.conf, m.role.as_bytes())));
+    if !mem.is_empty() && mem != own {
+        if !sh.tab_set(id, b"memory", &own) {
+            return Err("這格的記憶資料夾跟角色的不一樣，改不回來".into());
+        }
+        log(sh, id, &format!("記憶資料夾不是這個角色的（{}），改回來了", s(&mem)));
+    }
     // (its folder too: opened in one it names, a program there would be run)
     let real = |d: &Path| std::fs::canonicalize(d).unwrap_or_else(|_| d.to_path_buf());
     let to = Path::new(&m.dir);
@@ -295,11 +328,15 @@ pub(crate) fn opening(sh: &Sh, id: &[u8], tool: Llm) -> Result<Option<Vec<B>>, S
             // (kit open is told by the mark alone, and any program here can write one: looked at again)
             may(sh, id, tool)?;
             let dir = std::env::current_dir().map_err(|e| format!("讀不到現在的資料夾：{e}"))?;
-            let f = crate::fence::here(sh, id, m.role.as_bytes(), &dir)?;
-            f.servers(sh, &crate::provider_usage::codex().ok_or("這台沒有裝 Codex")?, &dir)?;
             if m.step == "go" {
                 crate::fence::keep_inner(sh, id, m.role.as_bytes(), &dir).map_err(|e| format!("記不了寫得到的資料夾裡有哪些 repo：{e}"))?;
             }
+            let f = crate::fence::here(sh, id, m.role.as_bytes(), &dir)?;
+            if let Some(x) = f.loose.first() {
+                return Err(format!("{} 不見了，GPT 可以自己放一個，不開", x.display()));
+            }
+            f.hidden(sh, id).map_err(|e| format!("寫不了給 git 的設定：{e}"))?;
+            f.servers(sh, &crate::provider_usage::codex().ok_or("這台沒有裝 Codex")?, &dir)?;
             let mut v = f.args(sh)?;
             if t.join("handoff.md").is_file() {
                 v.push(prompt(&t, &m));
@@ -320,9 +357,15 @@ fn done(t: &Path) {
         let _ = std::fs::remove_file(f);
     }
 }
-/// tab ID is closed: another of its name is not in the middle of a swap
+/// tab ID is closed: another of its name is not in the middle of a swap, and what GPT made is put aside as on the way back
 pub(crate) fn closed(sh: &Sh, id: &[u8]) {
+    let l = crate::fence::drop_inner(sh, id);
+    if !l.is_empty() {
+        log(sh, id, &format!("分頁關了，GPT 另外開的 repo：{}", l.join("；")));
+        eprintln!("kit: GPT 另外開的 repo，先看過再用 git：{}", l.join("；"));
+    }
     let _ = std::fs::remove_file(at(&sh.tab_dir(id)));
+    let _ = std::fs::remove_file(pid_file(sh, id));
     crate::fence::forget(sh, id);
 }
 /// TOOL, which kit open waited for in tab ID, is gone: what is opened there next (None: nothing, the tab goes as ever)
@@ -389,7 +432,7 @@ fn go(sh: &Sh, a: &[u8], to: Llm, why: &str) -> Result<String, String> {
         if !matches!(g.status.as_slice(), b"idle" | b"done" | b"error") {
             return Err("等它停下來".into());
         }
-        let pid = sh.tab_get(a, b"pid");
+        let pid = pid_own(sh, a).ok_or("認不出這格的 GPT 是哪個程式，不關（在那格打 /exit，會自己換回來）")?;
         if !put_back(sh, a, &m, why) {
             return Err("寫不了交接單，沒有換".into());
         }
@@ -513,8 +556,7 @@ fn seen(sh: &Sh, a: &[u8], to: Llm, was: &[u8]) -> Result<String, String> {
     }
     let Some(m) = mark(&t) else { return Err("換到一半，記號不見了".into()) };
     if m.step == "go" {
-        let pid = sh.tab_get(a, b"pid");
-        if pid != was && sh.tab_get(a, b"tool") == to.bytes() && crate::pending::alive(&pid) {
+        if let Some(pid) = pid_own(sh, a).filter(|pid| pid != was) {
             crate::relaunch::end_proc(&pid); // (after() does the rest)
             return Err(format!("{} 90 秒內沒讀到交接單，用原本的對話開回來", to.said()));
         }
