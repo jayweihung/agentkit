@@ -256,9 +256,9 @@ impl Kit {
         d.into_iter().filter(|x| !o.contains(&x.2)).collect()
     }
 
-    /// (#492 action 17) Card::ask_open of every card: (card, J, K, since)
-    pub fn ask_open(&self) -> Vec<(B, usize, B, f64)> {
-        self.task_files().into_iter().flat_map(|(n, d)| Card::from_bytes(&n, &d).ask_open().into_iter().map(move |(j, k, t)| (n.clone(), j, k, t))).collect()
+    /// (#492 action 17) Card::ask_open of every card: (card, J, K, since, whose)
+    pub fn ask_open(&self) -> Vec<(B, usize, B, f64, (B, B))> {
+        self.task_files().into_iter().flat_map(|(n, d)| Card::from_bytes(&n, &d).ask_open().into_iter().map(move |(j, k, t, w)| (n.clone(), j, k, t, w))).collect()
     }
 
     /// (#365 action 6) Card::jay_waits of every card: (card, J, whom)

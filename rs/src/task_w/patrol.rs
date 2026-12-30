@@ -441,8 +441,17 @@ fn jay_wait(r: &Run, v: Vec<(B, usize, f64, (B, B))>) {
 
 /// (#492 action 17) an action waiting 6 hours (KIT_ASK_CELL, seconds) for a cell's answer (ask:<格>, not a question on jay's list):
 /// that cell told once, with the line to type; a word without --answers does not meet the wait (9 stuck on 12/14 that way)
-fn ask_cell(r: &Run, v: Vec<(B, usize, B, f64)>) {
+/// Still none 3 days on (KIT_ASK_LATE, seconds): whose action it is told once a week. (#1423) #684 waited ten days for t3d, which
+/// had been opened again as t3v: that one was told once, the one waiting never
+fn ask_cell(r: &Run, v: Vec<(B, usize, B, f64, (B, B))>) {
     let (now, age) = (r.sh.now() as f64, num_env("KIT_ASK_CELL", 21600) as f64);
+    let (late, wk) = (num_env("KIT_ASK_LATE", 3 * 86400) as f64, n(r.sh.now() / (7 * 86400)));
+    let l: Vec<(B, B, (B, B))> = v
+        .iter()
+        .filter(|x| now - x.3 >= late && !x.2.is_empty() && !r.pd.join(s(&x.2)).is_file())
+        .map(|x| (bb!(x.0, ":", x.1.to_string(), ":", x.2, ":", wk), bb!("#", x.0, " 行動 ", x.1.to_string(), "（等 ", x.2, " ", n(((now - x.3) / 86400.0) as i64), " 天）"), x.4.clone()))
+        .collect();
+    tell_once(r, "ask-late", l, "巡邏：你這些行動在等別格回話，3 天以上沒回：", "。能自己做就做，不然改問開著的格、改等別的（kit task act N K --wait …），不做了就 drop；一週提醒一次");
     let v: Vec<(B, B, (B, B))> = v
         .into_iter()
         .filter(|x| now - x.3 >= age && !x.2.is_empty() && !r.pd.join(s(&x.2)).is_file())

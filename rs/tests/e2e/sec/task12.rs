@@ -1592,6 +1592,21 @@ pub fn run(t: &mut Ctx) {
         o1.rc == 0 && o2.rc == 0 && ol(&z3).len() == 1 && ol(&z3)[0].contains("old693a") && !ol(&z3)[0].contains("old693b") && ol(&z3)[0].contains("kit pending done") && ol(&z4).is_empty(),
         &[&o1, &o2, &p3, &z3, &p4, &z4],
     );
+    // (#1423) an action waiting 3 days (here 0 s) for a cell's answer: whose action it is told, once a week; for a question: not
+    let o5 = kt(t, "t3", &["task", "act", &sc, "等 t41 說了再做", "--agent", "t30", "--wait", "ask:t41"]);
+    sends(t);
+    t.env("KIT_ASK_LATE", "0");
+    let p5 = t.kit(&["office", "patrol"]);
+    let z5 = sends(t);
+    let p6 = t.kit(&["office", "patrol"]);
+    let z6 = sends(t);
+    t.unenv("KIT_ASK_LATE");
+    let lt = |s: &str| s.lines().filter(|l| l.contains(" t30 ") && l.contains("3 天以上沒回")).map(String::from).collect::<Vec<_>>();
+    t.check(
+        "#1423: an action waiting for a cell's answer 3 days: the one waiting is told once a week, to ask another or go on; one waiting for a question on jay's list: not",
+        o5.rc == 0 && lt(&z5).len() == 1 && lt(&z5)[0].contains(&format!("#{sc} 行動 3")) && !lt(&z5)[0].contains(&format!("#{sc} 行動 2")) && lt(&z6).is_empty(),
+        &[&o5, &p5, &z5, &p6, &z6],
+    );
     back(t, &x);
 
     // ---------- #365 action 11: an event no action waits for, its PR or commit named in an action not done: that card, no new one ----------
