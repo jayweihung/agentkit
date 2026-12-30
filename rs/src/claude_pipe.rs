@@ -77,8 +77,9 @@ fn kept(conf: &Path, name: &str) -> PathBuf {
     conf.join("claude-token").join(name)
 }
 fn keep(conf: &Path, name: &str, t: &str) {
-    let _ = std::fs::create_dir_all(conf.join("claude-token"));
-    let _ = std::fs::write(kept(conf, name), t);
+    let f = kept(conf, name);
+    let _ = std::fs::create_dir_all(f.parent().unwrap_or(conf));
+    let _ = std::fs::write(f, t);
 }
 /// PROG's version reads its login from a pipe: asked once a version, kept in pipe-ok ("<the program, its size and time>\t<1|0>").
 /// No answer: no, and asked again the next time
@@ -110,19 +111,26 @@ fn knows(sh: &Sh, prog: &Path) -> bool {
         }
     }
 }
-/// claude-token/env-login: "<pid>\t<tab, or ->" of each Claude kit opened with its login in its environment; the ended ones go
-#[cfg(unix)]
+/// claude-token/env-login/<pid>: the tab ("-": none) of each Claude kit opened with its login in its environment, a file each:
+/// many are opened at once when the account changes
 pub(crate) fn note_env(sh: &Sh, id: Option<&[u8]>) {
-    let mut t: String = by_env(&sh.conf).into_iter().map(|(p, id)| format!("{p}\t{id}\n")).collect();
-    t.push_str(&format!("{}\t{}\n", std::process::id(), id.map_or("-".into(), s)));
-    keep(&sh.conf, "env-login", &t);
+    keep(&sh.conf, &format!("env-login/{}", std::process::id()), &id.map_or("-".into(), s));
 }
-#[cfg(not(unix))]
-pub(crate) fn note_env(_: &Sh, _: Option<&[u8]>) {}
-/// its lines still running
-fn by_env(conf: &Path) -> Vec<(String, String)> {
-    let t = std::fs::read_to_string(kept(conf, "env-login")).unwrap_or_default();
-    t.lines().filter_map(|l| l.split_once('\t')).filter(|x| crate::pending::alive(x.0.as_bytes())).map(|x| (x.0.into(), x.1.into())).collect()
+/// kit open's first step, whatever it opens: what this pid ran before (the cell's kit runs itself again when Claude ends) is over
+pub(crate) fn forget(conf: &Path) {
+    let _ = std::fs::remove_file(kept(conf, &format!("env-login/{}", std::process::id())));
+}
+/// the tabs of those still running; the ended ones' files go
+fn by_env(conf: &Path) -> Vec<B> {
+    let mut v = Vec::new();
+    for e in std::fs::read_dir(kept(conf, "env-login")).into_iter().flatten().flatten() {
+        if crate::pending::alive(&e.file_name().into_encoded_bytes()) {
+            v.push(std::fs::read(e.path()).unwrap_or_default());
+        } else {
+            let _ = std::fs::remove_file(e.path());
+        }
+    }
+    v
 }
 /// claude auth status with NONE in the pipe, in an empty home and no other variable: it says it is logged in by it
 #[cfg(unix)]
@@ -171,7 +179,7 @@ pub(crate) fn in_env(sh: &Sh) -> Vec<B> {
     v.retain(|id| {
         does(&sh.tab_get(id, b"tool"), Llm::account_by_kit) && !sh.tab_get(id, b"oauth").is_empty() && sh.tab_get(id, b"oauth_pipe") != b"1" && Some(sh.tab_get(id, b"pid")).is_some_and(|p| !p.is_empty() && crate::pending::alive(&p))
     });
-    v.extend(by_env(&sh.conf).into_iter().map(|x| x.1.into_bytes()));
+    v.extend(by_env(&sh.conf));
     v.sort();
     v.dedup();
     v

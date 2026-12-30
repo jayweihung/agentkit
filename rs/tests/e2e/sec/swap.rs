@@ -256,9 +256,10 @@ fn flow(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     let no = t.kit(&["tab", "use", "w1", "codex"]);
     put(t, "h1", "oauth_pipe", "1");
     // (one in no tab, as kit noted it: what a tab says does not hide it)
-    t.w(conf.join("claude-token/env-login"), format!("{}\t-\n", std::process::id()));
+    let lone = conf.join(format!("claude-token/env-login/{}", std::process::id()));
+    t.w(&lone, "-");
     let one = t.kit(&["tab", "use", "w1", "codex"]);
-    t.w(conf.join("claude-token/env-login"), "");
+    let _ = std::fs::remove_file(&lone);
     let o = t.kit(&["tab", "use", "w1", "codex"]);
     t.unenv("KIT_TAB");
     t.check("swap: a role of swap.sealed: not unless every Claude here is to get a pipe, nor while one kit noted has it in its environment", few.rc != 0 && few.has("claude_token.pipe") && one.rc != 0 && one.has("環境變數"), &[&few, &one]);

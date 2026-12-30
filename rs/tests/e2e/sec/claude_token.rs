@@ -335,15 +335,24 @@ pub fn run(t: &mut Ctx) {
         }
         t.kit(&["open", "claude", "--tab", "t1"]);
         std::thread::sleep(std::time::Duration::from_secs(1));
-        let (n, noted) = (says(t), t.read(conf.join("claude-token/env-login")));
+        let there = |t: &Ctx| std::fs::read_dir(conf.join("claude-token/env-login")).into_iter().flatten().flatten().map(|e| t.read(e.path())).collect::<Vec<_>>();
+        let (n, noted) = (says(t), there(t));
         let _ = std::fs::remove_file(fb.join("noanswer"));
         t.kit(&["open", "claude", "--tab", "t1"]);
         let e6 = t.read(fb.join("env"));
         t.check(
             "claude_token.pipe: no answer: the variable as before, noted, said on the card once; the next time asked again",
-            e5 == TOK && n == 1 && noted.ends_with("\tt1\n") && e6 == "unset" && !conf.join(format!("claude-token/ask-{}", std::process::id())).exists(),
-            &[&card, &e5, &n.to_string(), &noted, &e6],
+            e5 == TOK && n == 1 && noted.contains(&"t1".to_string()) && e6 == "unset" && !conf.join(format!("claude-token/ask-{}", std::process::id())).exists(),
+            &[&card, &e5, &n.to_string(), &noted.join(" "), &e6],
         );
+        // the cell's kit runs itself again when its Claude ends, the same pid: opened by a pipe, it is no more on the old way
+        let d = conf.join("claude-token/env-login");
+        let _ = std::fs::create_dir_all(&d);
+        let one = format!("printf t1 > '{0}'/$$ && exec '{1}' open claude --tab t1", d.display(), t.kit_exe().display());
+        let mut c = t.cmd(Path::new("/bin/sh")).args(["-c", &one]).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn().unwrap();
+        let pid = c.id();
+        let _ = c.wait();
+        t.check("claude_token.pipe: opened again by the same process, its note of the old way is gone", t.read(fb.join("env")) == "unset" && !d.join(pid.to_string()).exists(), &[&t.read(fb.join("env"))]);
         let _ = std::fs::remove_file(&kept);
         // what a program in the cell can reach: said yes or no, never the login itself
         // (the caller's own token is in the environment up to here, see above)

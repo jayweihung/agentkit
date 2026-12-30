@@ -858,6 +858,7 @@ pub fn main(cmd: &[u8], a: &[B]) -> i32 {
     traps(on_stop as *const () as usize);
     let k = crate::Kit::from_env();
     let conf = k.conf.clone();
+    crate::claude_pipe::forget(&conf);
     let init = conf.join("machine.yaml").is_file();
     if cmd == b"run" {
         if a.is_empty() {
