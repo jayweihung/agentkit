@@ -1188,12 +1188,21 @@ fn first_in(dirs: impl Iterator<Item = PathBuf>, names: &[String], ok: impl Fn(&
 }
 
 /// $(CMD ARGS 2>/dev/null): its output, the new lines at its end taken off; none when it failed.
-pub fn cmd_out(c: &str, a: &[&str]) -> Option<B> {
-    let o = Command::new(c).args(a).stdin(Stdio::null()).stderr(Stdio::null()).output().ok()?;
-    if !o.status.success() {
-        return None;
+/// (#1362) ps that a sandbox would not start (macOS: it is setuid): the same from the system's own calls; anything else: none
+pub(crate) fn ps_shut(c: &str, a: &[&str], e: &std::io::Error) -> Option<B> {
+    #[cfg(target_os = "macos")]
+    if c == "ps" && e.kind() == std::io::ErrorKind::PermissionDenied {
+        return crate::ps_mac::run(a);
     }
-    let mut v = o.stdout;
+    let _ = (c, a, e);
+    None
+}
+pub fn cmd_out(c: &str, a: &[&str]) -> Option<B> {
+    let mut v = match Command::new(c).args(a).stdin(Stdio::null()).stderr(Stdio::null()).output() {
+        Ok(o) if o.status.success() => o.stdout,
+        Ok(_) => return None,
+        Err(e) => ps_shut(c, a, &e)?,
+    };
     while v.last() == Some(&b'\n') {
         v.pop();
     }

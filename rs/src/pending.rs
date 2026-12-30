@@ -232,8 +232,13 @@ pub fn read_all(dir: &Path) -> Vec<Item> {
     }
     #[cfg(unix)]
     if !num_pids.is_empty() {
-        if let Ok(o) = std::process::Command::new("ps").args(["-o", "pid=,lstart=", "-p", &num_pids.join(",")]).env("LC_ALL", "C").stderr(std::process::Stdio::null()).output() {
-            for l in o.stdout.split(|&c| c == b'\n') {
+        let a = ["-o", "pid=,lstart=", "-p", &num_pids.join(",")];
+        let o = match std::process::Command::new("ps").args(a).env("LC_ALL", "C").stderr(std::process::Stdio::null()).output() {
+            Ok(o) => Some(o.stdout), // (some of them gone: ps says 1, the rest printed all the same)
+            Err(e) => crate::sh::ps_shut("ps", &a, &e),
+        };
+        if let Some(o) = o {
+            for l in o.split(|&c| c == b'\n') {
                 let w = awk::words(l);
                 if w.len() >= 2 {
                     start.insert(w[0].to_vec(), w[1..].join(&b' '));

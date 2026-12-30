@@ -95,7 +95,7 @@ pub(crate) fn alive(pid: &[u8]) -> bool {
     }
     // (ps -p: another account's process too, which kill -0 is not let see)
     let p = String::from_utf8_lossy(pid).into_owned();
-    !p.is_empty() && std::process::Command::new("ps").args(["-p", &p]).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status().is_ok_and(|s| s.success())
+    !p.is_empty() && crate::sh::cmd_out("ps", &["-p", &p]).is_some()
 }
 /// every process: (pid, its parent)
 pub(crate) fn procs() -> Vec<(B, B)> {
@@ -146,7 +146,11 @@ pub(crate) fn proc_epoch(pid: &[u8]) -> B {
 }
 #[cfg(not(windows))]
 pub(crate) fn out_of(c: &str, a: &[&str]) -> B {
-    std::process::Command::new(c).args(a).env("LC_ALL", "C").stdin(std::process::Stdio::null()).stderr(std::process::Stdio::null()).output().ok().filter(|o| o.status.success()).map(|o| o.stdout).unwrap_or_default()
+    match std::process::Command::new(c).args(a).env("LC_ALL", "C").stdin(std::process::Stdio::null()).stderr(std::process::Stdio::null()).output() {
+        Ok(o) if o.status.success() => o.stdout,
+        Ok(_) => B::new(),
+        Err(e) => crate::sh::ps_shut(c, a, &e).unwrap_or_default(),
+    }
 }
 
 #[cfg(test)]

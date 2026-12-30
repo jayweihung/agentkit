@@ -44,6 +44,8 @@ pub mod pics;
 pub mod redact;
 pub mod rest;
 mod provider;
+#[cfg(target_os = "macos")]
+mod ps_mac;
 mod provider_usage;
 pub mod export_self;
 pub mod run;
