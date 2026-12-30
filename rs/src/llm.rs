@@ -1,5 +1,5 @@
 //! Which agent program (LLM) a cell runs, and what kit has to do differently for it. Every other file asks here why it does a
-//! thing for one and not for another, never by the program's name; one more program is
+//! thing for one and not for another, never by the program's name (the test at the end counts what is left); one more program is
 //! one more line in the enum and in ALL, and the compiler then names each question not answered for it. No `_ =>` below.
 //! A tool's name in a file (tab.tsv, relaunch.tsv, kit list --json) may be empty or one kit does not know: of() says None, and
 //! does() says no to every question about it.
@@ -364,6 +364,19 @@ impl Llm {
 mod tests {
     use super::*;
 
+    /// what is left of comparing a program's name, each file's count exactly: a subcommand or a settings key that is called
+    /// claude, a table's value, another tool's word. Not to grow: a new one asks llm.rs. One gone: its number down here
+    const LEFT: &[(&str, usize)] = &[
+        ("claude_token.rs", 1),   // kit claude-token omp
+        ("main.rs", 1),           // kit tab claude
+        ("provider_usage.rs", 1), // Codex's answer: which limit
+        ("sync_blocks.rs", 1),    // blocked.tsv's target: omp, no file
+        ("sync_codex.rs", 1),     // block-plan's rows for the file it writes
+        ("task_w.rs", 2),         // kit task set N claude
+        ("task_w/far.rs", 1),     // the same
+        ("uninstall.rs", 1),      // state.tsv's compact claude
+    ];
+
     #[test]
     fn names() {
         for l in Llm::ALL {
@@ -405,5 +418,102 @@ mod tests {
         assert_eq!(n("plugin", false, false), ["reload", "relaunch", "reload"]);
         assert_eq!(n("plugin", true, false), ["reload", "relaunch", "relaunch"]);
         assert_eq!(n("agent", true, true), ["none"; 3]);
+    }
+
+    /// how many times line L compares or picks by a program's name: "claude" (b"…" too) next to == or !=, in a pattern, in
+    /// matches!, in a list of names; or Llm::X next to == or !=, in matches! or an if let (a match on Llm that names them all: fine)
+    fn compares(l: &str) -> usize {
+        let l = l.trim_start();
+        if l.starts_with("//") {
+            return 0;
+        }
+        let arrow = l.find("=>").unwrap_or(0);
+        let arm = l.starts_with(['"', '(', '|']) || l.starts_with("b\"") || l.starts_with("Some(");
+        let mut n = 0;
+        for (w, lit) in ["claude", "claude-code", "codex", "omp"].map(|x| (format!("\"{x}\""), true)).into_iter().chain(["Claude", "Codex", "Omp"].map(|x| (format!("Llm::{x}"), false))) {
+            for (i, _) in l.match_indices(&w) {
+                let end = i + w.len();
+                if !lit && l[end..].starts_with(|c: char| c.is_alphanumeric() || c == '_') {
+                    continue;
+                }
+                let before = l[..i].trim_end_matches(['b', 'r', '#', '"', '&', '*', '(', ' ']).trim_end_matches("Some").trim_end_matches(['&', '(', ' ']);
+                let after = l[end..].trim_start_matches("[..]").trim_start_matches(['"', '#', ')', ' ']);
+                let list = after.strip_prefix(',').is_some_and(|r| ["claude", "codex", "omp"].iter().any(|x| r.trim_start_matches([' ', '&', 'b']).starts_with(&format!("\"{x}\""))));
+                let of_list = ["claude", "codex", "omp"].iter().any(|x| before.trim_end_matches([',', ' ']).trim_end_matches("[..]").ends_with(&format!("\"{x}\"")));
+                let in_matches = l[..i].rfind("matches!(").is_some_and(|m| l[m + 8..i].matches('(').count() > l[m + 8..i].matches(')').count());
+                if before.ends_with("==") || before.ends_with("!=") || after.starts_with("==") || after.starts_with("!=") || in_matches || (lit && (list || of_list || (after.starts_with('|') && !after.starts_with("||")) || (arm && i < arrow))) || (!lit && l[..i].contains("if let ")) {
+                    n += 1;
+                }
+            }
+        }
+        n
+    }
+    /// how many `_ =>` come after Llm::X in the same match: one more program would go there unasked
+    fn swallows(src: &str) -> usize {
+        let (mut arm, mut n) = (None, 0);
+        for l in src.lines().filter(|l| !l.trim().is_empty()) {
+            let (t, ind) = (l.trim_start(), l.len() - l.trim_start().len());
+            if t.trim_start_matches("(").trim_start_matches("Some(").starts_with("Llm::") && t.contains("=>") {
+                arm = Some(ind);
+            } else if arm.is_some_and(|a| ind < a) {
+                arm = None;
+            } else if arm == Some(ind) && ["_ =>", "_ if ", "(_, "].iter().any(|x| t.starts_with(x)) {
+                n += 1;
+            }
+        }
+        n
+    }
+    /// SRC without its test modules (#[cfg(test)] mod … to the } that closes it)
+    fn no_tests(src: &str) -> String {
+        let (mut o, mut skip, mut ls) = (String::new(), false, src.lines().peekable());
+        while let Some(l) = ls.next() {
+            skip |= l == "#[cfg(test)]" && ls.peek().is_some_and(|n| n.starts_with("mod "));
+            if !skip {
+                o += l;
+                o.push('\n');
+            }
+            skip &= l != "}";
+        }
+        o
+    }
+    #[test]
+    fn sees_a_comparison() {
+        for l in [
+            r#"if tool == b"claude" && x {"#, r#"} else if tool != "codex" {"#, r#"if b"omp" == t {"#, r#""claude" => 1,"#, r#"b"codex" if x => 1,"#, r#"(b"claude", b"skill") => 1,"#,
+            r#"Some(b"omp") => {}"#, r#"matches!(t, b"claude" | b"x")"#, r#"let x = t == Some(Llm::Claude);"#, r#"if l != Llm::Omp {"#, r#"if let Some(Llm::Codex) = l {"#, r#"matches!(l, Llm::Claude)"#,
+            r#"if a == b"claude-code" {"#, r##"if id != br#""codex""# {"##,
+        ] {
+            assert_eq!(compares(l), 1, "{l}");
+        }
+        assert_eq!(compares(r#"for t in ["claude", "codex", "omp"] {"#), 3);
+        assert_eq!(compares(r#"for t in [&b"claude"[..], b"omp"] {"#), 2);
+        assert_eq!(swallows("match l {\n    Llm::Claude => {\n        x\n    }\n    _ => y,\n}\nmatch x {\n    1 => 2,\n    _ => 3,\n}\n"), 1);
+        assert_eq!(swallows("match l {\n    Some(Llm::Claude) => match x {\n        1 => 2,\n        _ => 3,\n    },\n    Some(Llm::Codex | Llm::Omp) | None => 4,\n}\n"), 0);
+        for l in [r#"if has(d, "omp") || x {"#, r#"// tool == "claude""#, r#"Command::new("claude").args(["plugin"])"#, r#"st.get(b"compact", b"claude")"#, "Llm::Claude => 1,", "Some(Llm::Codex) | None => 1,", r#"c.arg("claude"); x == y"#, r#"f(b"claude", a == b)"#] {
+            assert_eq!(compares(l), 0, "{l}");
+        }
+        assert_eq!(no_tests("a\n#[cfg(test)]\nmod t {\n    x\n}\nb\n#[cfg(test)]\nfn c() {\n}\n"), "a\nb\n#[cfg(test)]\nfn c() {\n}\n");
+    }
+    /// every file of rs/src but this one compares names as often as LEFT says, no more and no less
+    #[test]
+    fn only_llm_rs_compares_names() {
+        let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let (mut dirs, mut got) = (vec![src.clone()], Vec::new());
+        while let Some(d) = dirs.pop() {
+            for f in std::fs::read_dir(&d).expect("rs/src").map(|e| e.unwrap().path()) {
+                if f.is_dir() {
+                    dirs.push(f);
+                } else if f.extension().is_some_and(|x| x == "rs") && f != src.join("llm.rs") {
+                    let s = no_tests(&std::fs::read_to_string(&f).unwrap());
+                    let n = s.lines().map(compares).sum::<usize>() + swallows(&s);
+                    if n > 0 {
+                        got.push((f.strip_prefix(&src).unwrap().to_str().unwrap().replace('\\', "/"), n));
+                    }
+                }
+            }
+        }
+        got.sort();
+        let left: Vec<(String, usize)> = LEFT.iter().map(|(f, n)| (f.to_string(), *n)).collect();
+        assert_eq!(got, left, "a place that compares claude, codex or omp by name (left: counted now, right: LEFT in llm.rs): ask llm.rs why it differs instead, a method there");
     }
 }
