@@ -146,8 +146,7 @@ fn turn(l: &[u8]) -> Option<(bool, String)> {
     (!w.is_empty() && !w.starts_with("<system-reminder") && !w.starts_with("<command-") && !w.starts_with("<local-command") && !w.starts_with("<environment_context") && !w.starts_with("# AGENTS.md")).then(|| (who == "user", w.to_string()))
 }
 fn git(dir: &str, a: &[&str]) -> String {
-    let o = std::process::Command::new("git").arg("-C").arg(dir).args(a).env("GIT_OPTIONAL_LOCKS", "0").stdin(Stdio::null()).stderr(Stdio::null()).output();
-    o.ok().filter(|o| o.status.success()).map(|o| s(&o.stdout).trim().to_string()).unwrap_or_default()
+    crate::fence::git_in(Path::new(dir), a).map(|o| s(&o).trim().to_string()).unwrap_or_default()
 }
 /// what the next one needs, as a record. OLD: the conversation so far
 fn handoff(sh: &Sh, a: &[u8], m: &Mark, old: Option<&Path>) -> String {
@@ -158,7 +157,7 @@ fn handoff(sh: &Sh, a: &[u8], m: &Mark, old: Option<&Path>) -> String {
         v
     };
     let (dir, task) = (s(&sh.tab_get(a, b"dir")), s(&sh.tab_get(a, b"task")));
-    let ch = git(&dir, &["status", "--short"]);
+    let ch = git(&dir, &["status", "--short", "--ignore-submodules=all"]);
     let ch: Vec<&str> = ch.lines().take(40).collect();
     let or = |v: Vec<String>, none: &str| if v.is_empty() { none.to_string() } else { v.join("\n") };
     let (f, t) = if m.step == "back" { (&m.to, &m.from) } else { (&m.from, &m.to) };
@@ -246,6 +245,17 @@ pub(crate) fn opening(sh: &Sh, id: &[u8], tool: Llm) -> Result<Option<Vec<B>>, S
     let t = sh.tab_dir(id);
     let Some(m) = mark(&t) else { return Ok(None) };
     let old = || vec![b"--resume".to_vec(), m.sid.clone().into_bytes()];
+    // (its git runs in no sandbox: a repo GPT put inside this one is put aside first)
+    if tool == Llm::DEFAULT {
+        let l = std::env::current_dir().map(|d| crate::fence::drop_inner(sh, id, &d)).unwrap_or_default();
+        if !l.is_empty() {
+            let f = t.join("handoff.md");
+            let mut h = std::fs::read(&f).unwrap_or_default();
+            h.extend_from_slice(format!("\n## GPT 在這個 repo 裡另外開的 repo\n你在最上層跑 git 時，會跑到它設定裡寫的程式，所以先把它的 .git 改名（沒有刪）。看過內容、確定要留再改回來：\n{}", l.iter().map(|x| format!("- {x}\n")).collect::<String>()).as_bytes());
+            crate::provider::write_record(&t, "handoff.md", &h);
+            log(sh, id, &format!("GPT 另外開的 repo：{}", l.join("；")));
+        }
+    }
     match m.step.as_str() {
         // (in: opened again while it is the one in the tab: as fenced as the first time, the caller's own words left out)
         "go" | "in" if tool.name() == m.to => {
@@ -254,6 +264,9 @@ pub(crate) fn opening(sh: &Sh, id: &[u8], tool: Llm) -> Result<Option<Vec<B>>, S
             let dir = std::env::current_dir().map_err(|e| format!("讀不到現在的資料夾：{e}"))?;
             let f = crate::fence::here(sh, &dir)?;
             f.servers(sh, &crate::provider_usage::codex().ok_or("這台沒有裝 Codex")?, &dir)?;
+            if m.step == "go" {
+                crate::fence::keep_inner(sh, id, &dir).map_err(|e| format!("記不了這個 repo 裡有哪些內嵌的 repo：{e}"))?;
+            }
             let mut v = f.args(sh)?;
             if t.join("handoff.md").is_file() {
                 v.push(prompt(&t, &m));

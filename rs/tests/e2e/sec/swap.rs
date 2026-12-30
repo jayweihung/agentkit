@@ -307,7 +307,27 @@ fn flow(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
             let md = std::fs::metadata(tab(x).join("handoff.md")).map(|m| m.permissions().mode() & 0o777).unwrap_or(0);
             t.check(&format!("swap {x}: the handover is this account's alone (600)"), md == 0o600, &[&format!("{md:o}")]);
         }
+        // (a repo GPT puts inside the cell's own: git status goes into it and runs what its settings name)
+        let (wk, git) = (std::fs::canonicalize(t.dir()).unwrap().join("work"), |d: &std::path::Path, a: &[&str]| {
+            let _ = Command::new("git").arg("-C").arg(d).args(["-c", "user.name=t", "-c", "user.email=t@example.invalid"]).args(a).stderr(Stdio::null()).stdout(Stdio::null()).status();
+        });
+        let (sub, ran) = (wk.join(format!("in-{x}")), fb.join(format!("ran-{x}")));
+        std::fs::create_dir_all(&sub).unwrap();
+        git(&sub, &["init", "-q"]);
+        git(&sub, &["commit", "-q", "--allow-empty", "-m", "a"]);
+        t.w(fb.join("mon"), format!("#!/bin/sh\ntouch '{}'\n", ran.display()));
+        exe(&fb.join("mon"));
+        git(&sub, &["config", "core.fsmonitor", fb.join("mon").to_str().unwrap()]);
+        git(&wk, &["add", &format!("in-{x}")]);
+        let _ = std::fs::remove_file(&ran);
+        git(&wk, &["status"]);
+        let was = ran.is_file();
+        let _ = std::fs::remove_file(&ran);
         let o = t.kit(&["tab", "use", x, "claude"]);
+        git(&wk, &["status"]);
+        t.check(&format!("swap {x}: back: a repo GPT made inside the cell's own is put aside before Claude is there, and said"),
+            was && !ran.is_file() && !sub.join(".git").exists() && sub.join(".git.from-gpt/config").is_file() && t.read(tab(x).join("handoff.md")).contains(".git.from-gpt") && !conf.join("ctx/gpt-inner").join(x).exists(),
+            &[&format!("{was} {} git {} kept {} log {}", ran.is_file(), sub.join(".git").exists(), t.read(conf.join("ctx/gpt-inner").join(x)), t.read(conf.join("swap.log"))), &t.read(tab(x).join("handoff.md"))]);
         let (la, h) = (args(t, &format!("cl-{x}")), t.read(tab(x).join("handoff.md")));
         t.check(&format!("swap {x}: back: the same Claude conversation, told what Codex did"),
             o.rc == 0 && o.has("換成 Claude") && key(t, x, "tool") == "claude" && la.contains(&format!("--resume\n{id}")) && la.contains("handoff.md") && h.contains("CX-DID-THIS") && !tab(x).join("swap").exists(),

@@ -134,6 +134,49 @@ fn project(dir: &Path) -> Vec<&Path> {
     let n = dir.ancestors().position(|d| d.join(".git").exists()).unwrap_or(0);
     dir.ancestors().take(n + 1).collect()
 }
+/// git A in TOP, none of the caller's own settings; None: it failed. (A status also needs --ignore-submodules=all: a repo inside
+/// this one runs what its own settings name, whatever -c says here)
+pub(crate) fn git_in(top: &Path, a: &[&str]) -> Option<B> {
+    let mut c = Command::new("git");
+    for k in ["GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_CONFIG", "GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT", "GIT_INDEX_FILE"] {
+        c.env_remove(k);
+    }
+    c.env("GIT_OPTIONAL_LOCKS", "0").arg("-C").arg(top).args(["-c", "core.fsmonitor=false"]).args(a).stdin(Stdio::null()).stderr(Stdio::null()).output().ok().filter(|o| o.status.success()).map(|o| o.stdout)
+}
+/// the folders in TOP's index that are repos of their own: git status goes into each and runs what its settings name
+fn inner(top: &Path) -> Option<Vec<PathBuf>> {
+    let l = git_in(top, &["ls-files", "-s", "-z"])?;
+    Some(l.split(|&c| c == 0).filter(|x| x.starts_with(b"160000 ")).filter_map(|x| Some(top.join(p(&x[x.iter().position(|&c| c == b'\t')? + 1..])))).collect())
+}
+/// which of those were there when tab ID went to GPT: kept where it cannot write (here())
+fn inner_file(sh: &Sh, id: &[u8]) -> PathBuf {
+    sh.conf.join("ctx/gpt-inner").join(p(id))
+}
+fn inner_now(dir: &Path) -> Option<Vec<PathBuf>> {
+    let top = project(dir).pop().filter(|d| d.join(".git").exists())?;
+    Some(inner(top)?.into_iter().map(|d| d.join(".git")).filter(|g| g.symlink_metadata().is_ok()).collect())
+}
+pub(crate) fn keep_inner(sh: &Sh, id: &[u8], dir: &Path) -> std::io::Result<()> {
+    let f = inner_file(sh, id);
+    std::fs::create_dir_all(f.parent().unwrap_or(&f))?;
+    std::fs::write(f, inner_now(dir).unwrap_or_default().iter().flat_map(|g| cat(&[&pb(g), b"\0"])).collect::<B>())
+}
+/// before the Claude of tab ID is back: the .git of each one GPT added put aside (renamed, nothing deleted), and named
+pub(crate) fn drop_inner(sh: &Sh, id: &[u8], dir: &Path) -> Vec<String> {
+    let f = inner_file(sh, id);
+    let Ok(was) = std::fs::read(&f) else { return vec![] }; // (gone over before kit kept this)
+    let new = inner_now(dir).unwrap_or_default().into_iter().filter(|g| !was.split(|&c| c == 0).any(|w| w == pb(g).as_slice()));
+    let v = new.map(|g| {
+        let to = (0..).map(|n| g.with_file_name(if n == 0 { ".git.from-gpt".into() } else { format!(".git.from-gpt-{n}") })).find(|t| t.symlink_metadata().is_err()).unwrap_or_default();
+        match std::fs::rename(&g, &to) {
+            Ok(()) => format!("{} 改名成 {}", g.display(), to.display()),
+            Err(e) => format!("{} 改不了名（{e}）：先不要在這個 repo 跑 git", g.display()),
+        }
+    });
+    let v = v.collect();
+    let _ = std::fs::remove_file(f);
+    v
+}
 /// what git runs a program from, for the repo DIR is in: its hooks and settings (core.fsmonitor, an alias, a filter), where a
 /// worktree says its repo is, and each file its settings are read from. The Claude that comes back runs git in no sandbox. Read
 /// only: commit, checkout -b, stash, rebase and worktree add write none of these (12/30, tried). And no repo of its own making nearer
@@ -144,13 +187,7 @@ fn git(dir: &Path) -> Result<Vec<B>, String> {
     let ups = project(dir);
     let Some(top) = ups.last().copied().filter(|d| d.join(".git").exists()) else { return Ok(near(usize::MAX).iter().map(|x| pb(x)).collect()) };
     let bad = || format!("看不懂這個資料夾的 .git，不換：{}", top.display());
-    let ask = |a: &[&str]| {
-        let mut c = Command::new("git");
-        for k in ["GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_CONFIG", "GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT"] {
-            c.env_remove(k);
-        }
-        c.arg("-C").arg(top).args(a).stdin(Stdio::null()).stderr(Stdio::null()).output().ok().filter(|o| o.status.success()).map(|o| o.stdout)
-    };
+    let ask = |a: &[&str]| git_in(top, a);
     let d = ask(&["rev-parse", "--path-format=absolute", "--git-common-dir", "--git-dir"]).ok_or_else(bad)?;
     let d: Vec<PathBuf> = lines(&d).map(|l| p(l).to_path_buf()).collect();
     let [common, own] = &d[..] else { return Err(bad()) };
@@ -158,6 +195,7 @@ fn git(dir: &Path) -> Result<Vec<B>, String> {
     v.extend(["hooks", "config", "config.worktree", "modules", "commondir"].map(|x| common.join(x)));
     let trees = std::fs::read_dir(common.join("worktrees")).into_iter().flatten().flatten().map(|e| e.path());
     v.extend(trees.chain([own.clone()]).filter(|t| t != common).flat_map(|t| ["commondir", "gitdir", "config.worktree"].map(|x| t.join(x))));
+    v.extend(inner(top).ok_or_else(bad)?.into_iter().map(|d| d.join(".git")));
     if top.join(".git").is_file() {
         v.push(top.join(".git"));
     }
@@ -282,7 +320,7 @@ pub(crate) fn here(sh: &Sh, dir: &Path) -> Result<Fence, String> {
         add(&mut f.still, pb(&k));
     }
     let srcs = crate::check::Ck::from_env().src_dirs_pub().map_err(|_| "讀不到 kit 的來源在哪（machine.yaml）")?;
-    let mut still: Vec<B> = ["office.conf", "machine.yaml", "allowed_signers", "ctx/required-deny.txt", "ctx/gpt-bin", "codex-own-hooks", "store", "claude-token"].iter().map(|x| pb(&conf.join(x))).collect();
+    let mut still: Vec<B> = ["office.conf", "machine.yaml", "allowed_signers", "ctx/required-deny.txt", "ctx/gpt-bin", "ctx/gpt-inner", "codex-own-hooks", "store", "claude-token"].iter().map(|x| pb(&conf.join(x))).collect();
     still.extend(srcs.iter().flat_map(|d| ["kit.yaml", "agents", "rules", "skills", "mcp", "plugins", "security"].map(|x| pb(&p(d).join(x)))));
     still.extend(found(&pb(&conf.join("tabs/*/agent.md"))));
     // (the servers a cell is next opened with; one with none yet could be given some)
@@ -674,6 +712,23 @@ mod t {
         assert_eq!((miss("r/sub", &["r/sub/.git", "r/sub/HEAD"]), has("r").contains(&"r/.git".to_string())), (vec![], false), "no repo nearer than its own, which is written");
         let no = git(&d.join("no")).unwrap();
         assert!(["no/.git", "no/HEAD", ".git", "HEAD"].iter().all(|x| no.contains(&pb(&d.join(x)))) && no.contains(&b"/.git".to_vec()), "no repo: none made there or above");
+        // a repo inside it: one that was there is locked and stays, one that came later is put aside
+        let sh = Sh::new(d.join("conf"));
+        for x in ["r/old", "r/new"] {
+            std::fs::create_dir_all(d.join(x)).unwrap();
+            g(x, &["init", "-q"]);
+            g(x, &["commit", "-q", "--allow-empty", "-m", "a"]);
+            g("r", &["add", &x[2..]]);
+            if x == "r/old" {
+                keep_inner(&sh, b"t1", &d.join("r/sub")).unwrap();
+                assert!(has("r").contains(&"r/old/.git".to_string()));
+            }
+        }
+        std::fs::create_dir_all(d.join("r/new/.git.from-gpt")).unwrap();
+        let said = drop_inner(&sh, b"t1", &d.join("r/sub"));
+        assert!(said.len() == 1 && said[0].contains("r/new/.git"), "{said:?}");
+        assert!(d.join("r/old/.git").exists() && !d.join("r/new/.git").exists() && d.join("r/new/.git.from-gpt-1/config").is_file());
+        assert!(drop_inner(&sh, b"t1", &d.join("r")).is_empty(), "no list kept: nothing is touched");
         std::fs::write(d.join("no/.git"), "gitdir: /nowhere\n").unwrap();
         assert!(git(&d.join("no")).is_err(), "a .git git cannot read");
         std::fs::remove_dir_all(&d).unwrap();
