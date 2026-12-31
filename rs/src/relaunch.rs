@@ -1867,3 +1867,19 @@ pub(crate) fn end_proc(pid: &[u8]) {
         let _ = std::process::Command::new("taskkill").args(["/F", "/T", "/PID", &n.to_string()]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).creation_flags(0x0800_0000).status();
     }
 }
+
+#[cfg(all(test, unix))]
+mod tests {
+    #[test]
+    fn a_shell_with_anything_of_roots_under_it_is_not_ended() {
+        // (one of this account's; not this test itself: ps is under it, and is root's on a Mac)
+        let mut c = std::process::Command::new("sleep").arg("30").spawn().unwrap();
+        let own = super::own_all(c.id() as i64);
+        let _ = c.kill();
+        let _ = c.wait();
+        assert!(own);
+        // (root's first process, and one that is not there)
+        assert!(!super::own_all(1));
+        assert!(!super::own_all(-5));
+    }
+}
