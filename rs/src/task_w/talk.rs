@@ -133,13 +133,19 @@ fn what(d: &[u8], names: &[String], n: usize) -> String {
 /// cells(), and for each what its role is for, and whether it is the one that answers in a channel
 pub(super) fn cells_for(sh: &Sh) -> Vec<(B, String, String, bool)> {
     let k = crate::Kit::from_env();
-    let lead: std::collections::HashSet<B> = crate::office::chan_conf(&k).keys().map(|c| crate::office::chan_lead(&k, sh, c)).collect();
+    let mut lead: std::collections::HashSet<B> = crate::office::chan_conf(&k).keys().map(|c| crate::office::chan_lead(&k, sh, c)).collect();
+    // (lead= names a role or a cell)
+    let at: Vec<B> = lead.iter().filter_map(|x| whole(sh, x)).collect();
+    lead.extend(at);
     let mut names = vec![String::from_utf8_lossy(&sh.this_machine()).into_owned()];
     let (_, out, _) = sh.hc(&[b"ls", b"--json"]);
     names.extend(leaves(&out).into_iter().filter(|(k, _)| k.len() == 3 && k[0] == b"machines" && k[2] == b"name").map(|(_, v)| String::from_utf8_lossy(&unq(&v)).into_owned()));
     names.retain(|x| !x.is_empty());
     let r = Roles::new();
-    cells_as(sh).into_iter().map(|(a, n, role)| (a, n, what(&r.of(&role).2, &names, 60), lead.contains(&role))).collect()
+    cells_as(sh).into_iter().map(|(a, n, role)| {
+        let l = lead.contains(&role) || lead.contains(&a);
+        (a, n, what(&r.of(&role).2, &names, 60), l)
+    }).collect()
 }
 /// cells(), and each one's role
 fn cells_as(sh: &Sh) -> Vec<(B, String, B)> {

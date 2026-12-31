@@ -207,6 +207,18 @@ pub fn run(t: &mut Ctx) {
     let old = names();
     t.check("talk pull: what the site said to the list is kept, numbers only", took.starts_with("200\t200\t") && old.starts_with("422\t200\t") && took.split('\t').count() == 5 && took.bytes().all(|b| b.is_ascii_digit() || b == b'\t'), &[&took, &old]);
 
+    // (lead= as a cell, bare or whole, is that cell; another's is not)
+    let mut leads = vec![];
+    for (w, n) in [("t7", "1"), ("here/t7", "1"), ("t8", "0")] {
+        t.w(&c.join("office.conf"), conf.replace("channel.reports.lead=dev", &format!("channel.reports.lead={w}")));
+        set(String::new(), "");
+        let o = t.kit(&["talk", "pull"]);
+        log();
+        leads.push((names().ends_with(&format!("\t1\t1\t{n}")), format!("{w}: {} {}", names(), o.text())));
+    }
+    t.w(&c.join("office.conf"), &conf);
+    t.check("talk pull: a channel's lead= that names a cell, not a role, marks that cell in the list", leads.iter().all(|x| x.0), &[&format!("{leads:#?}")]);
+
     // ---------- what is not opened ----------
     let long = format!("{{\"id\":\"doc\",\"kind\":\"doc\",\"text\":\"{}\",\"title\":\"長\"}}", "字".repeat(20001));
     let bad = [
