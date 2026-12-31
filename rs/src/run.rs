@@ -1470,10 +1470,11 @@ fn open_tab(k: &crate::Kit, tool: Llm, agent: &[u8], id: &[u8], rest: &[B]) -> i
         let path = std::env::var_os("PATH").unwrap_or_default();
         let path = std::iter::once(crate::fence::gate(&crate::sh::Sh::new(conf.clone()))).chain(std::env::split_paths(&path));
         c.env("PATH", std::env::join_paths(path).unwrap_or_default());
+        let d = p(&t).join(crate::fence::CACHE);
+        let _ = crate::nf::create_dir_all(&d);
+        c.envs(crate::fence::builds(&d));
         if cfg!(target_os = "linux") {
             // (HOME is read only there)
-            let d = p(&t).join(crate::fence::CACHE);
-            let _ = crate::nf::create_dir_all(&d);
             c.env("npm_config_cache", d.join("npm")).env("XDG_CACHE_HOME", d);
             c.env(crate::pending::BLIND, "1").env("GIT_CONFIG_GLOBAL", crate::fence::git_own(&sh, id).join("config"));
         }

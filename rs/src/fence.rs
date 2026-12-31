@@ -35,7 +35,7 @@ pub(crate) const NO_SSH: &str = "sh -c 'echo \"kit: 這格是 GPT，不能用 ss
 const STARTS: &[&str] = &[
     ".zshenv", ".zprofile", ".zshrc", ".zlogin", ".zlogout", ".bash_profile", ".bashrc", ".profile", ".gitconfig", ".config/git", "Library/LaunchAgents", ".config/systemd", ".claude.json", ".claude/settings.json", ".claude/settings.local.json",
     ".claude/CLAUDE.md", ".claude/hooks", ".claude/plugins", ".claude/skills", ".claude/agents", ".claude/commands", ".agents", ".local/bin", "bin", ".local/lib", ".local/share/claude", ".local/share/herdr-core", ".local/share/agentkit", "Applications", ".omp",
-    ".cache/agentkit", ".cargo/env", ".cargo/config", ".cargo/config.toml", ".rustup", // (where kit builds itself, and what each shell and each build reads or runs)
+    ".cache/agentkit", ".cargo", ".gradle", ".rustup", // (where kit builds itself, and what each shell and each build here reads or runs: GPT's own builds keep theirs in its folder, builds())
     ".local/state/herdr-core", ".config/herdr-core", ".config/herdr-app", // (what a cell is opened with again, a template's command, the App's mods)
 ];
 /// Linux's own, of the same kind (.config/systemd is above), and those above that are a Mac's
@@ -219,6 +219,14 @@ fn common(d: &Path) -> Option<PathBuf> {
 }
 /// where a tool in the sandbox keeps what it would in HOME (Linux): in the cell's own folder of kit's
 pub(crate) const CACHE: &str = "cache";
+/// where GPT's own builds keep what they fetch and make, in D, the cell's CACHE: a crate or a jar it changed is not built into what
+/// another cell here makes, and a gradle that stays there runs in its sandbox
+pub(crate) fn builds(d: &Path) -> [(&'static str, PathBuf); 2] {
+    [("CARGO_HOME", d.join("cargo")), ("GRADLE_USER_HOME", d.join("gradle"))]
+}
+/// under HOME, how to reach a build program that stays and is in no sandbox (gradle's: its port and the word it goes by, enough to
+/// have it run a build of GPT's): not read
+const STAYS: &[&str] = &["~/.gradle/daemon", "~/Library/Application Support/kotlin/daemon", "~/.kotlin/daemon"];
 /// what git reads for its own settings in tab ID while GPT is there (GIT_CONFIG_GLOBAL): not a file of the repo's, GPT writes there
 /// and kit would follow a link it left. Not GIT_CONFIG_COUNT: Codex may take a name with KEY in it out of what a command is given
 pub(crate) fn git_own(sh: &Sh, id: &[u8]) -> PathBuf {
@@ -653,7 +661,7 @@ fn works(sh: &Sh, role: &[u8]) -> Result<(Vec<PathBuf>, Vec<PathBuf>), String> {
 fn shut(sh: &Sh, own: &[B]) -> Result<Vec<B>, String> {
     let (conf, home, codex) = (&sh.conf, crate::run::home(), crate::rest::codex_home());
     let mut shut = vec![pb(&conf.join("secret")), pb(&conf.join("tabs/*/run/mcp.json")), pb(&codex.join("auth.json")), pb(&p(&crate::sync_files::Paths::from_env().claude_dir).join(".credentials.json"))];
-    for x in [&b"~/Library/Keychains"[..], b"~/.config/gh/hosts.yml", b"~/.claude-accounts"].into_iter().chain(own.iter().map(Vec::as_slice)) {
+    for x in [&b"~/Library/Keychains"[..], b"~/.config/gh/hosts.yml", b"~/.claude-accounts"].into_iter().chain(STAYS.iter().map(|x| x.as_bytes())).chain(own.iter().map(Vec::as_slice)) {
         shut.push(named(x, &home).ok_or_else(|| format!("office.conf 的 fence.deny 有一條看不懂：{}", s(x)))?);
     }
     Ok(shut)
