@@ -1619,6 +1619,9 @@ fn run(sh: &Sh, a: &[u8]) {
     if sh.tab_get(a, b"session") != sid {
         sh.tab_set(a, b"session", &sid);
     }
+    if let Err(w) = new_holder(sh, a) {
+        return end(&mut st, "fail", w);
+    }
     if crate::agents::tab_resume_main(&[a.to_vec(), b"--json".to_vec()]) != 0 {
         return end(&mut st, "fail", "接回指令沒打進去（kit tab resume）");
     }
@@ -1630,6 +1633,81 @@ fn run(sh: &Sh, a: &[u8]) {
         }
     }
     end(&mut st, "fail", "接回的程式沒有起來（還是 shell）")
+}
+
+/// (#1362) TAB, its agent gone and its shell in front, in a PTY host of an older hc that takes orders from a program in a sandbox
+/// (GPT in for Claude could type into any terminal there): the shell ended, for hc to open the kept terminal again, same address,
+/// in the host it has now. Only a cell with a role; not one with terminals of its own opened from it (they would end with it),
+/// nor with anything of root's under its shell. Err: no shell came back, or not in a host that refuses
+fn new_holder(sh: &Sh, a: &[u8]) -> Result<(), &'static str> {
+    if !cfg!(unix) || sh.tab_get(a, b"agent").is_empty() || sh.maybe_root(a) {
+        return Ok(());
+    }
+    // (its shell's pid, kept and nothing else in front; what opened it)
+    let look = |a: &[u8]| -> Option<(i64, bool, B)> {
+        let (ok, o, _) = sh.hc(&[b"get", a, b"--json"]);
+        let l = leaves(&o);
+        let v = |k: &[&[u8]]| l.iter().find(|(x, _)| x.iter().map(|x| x.as_slice()).eq(k.iter().copied())).map(|(_, v)| crate::office::unq(v)).unwrap_or_default();
+        let (pid, front) = (n10(&v(&[b"pid"])), n10(&v(&[b"foreground", b"pid"])));
+        (ok && v(&[b"state"]) == b"live").then(|| (pid, v(&[b"keep"]) == b"true" && pid > 1 && pid == front && shell(&v(&[b"foreground", b"name"])), v(&[b"parent"])))
+    };
+    // (what the host PID is in says of sandboxed programs; None: not said)
+    let refuses = |pid: i64| -> Option<bool> {
+        let host = crate::sh::proc_ppid(pid);
+        let (ok, o, _) = sh.hc(&[b"--json", b"server", b"status"]);
+        let l = leaves(&o);
+        let at = l.iter().find(|(k, v)| matches!(&k[..], [h, _, f] if h == b"holders" && f == b"pid") && n10(v) == host).map(|(k, _)| k[1].clone()).filter(|_| ok && host > 1)?;
+        l.iter().find(|(k, _)| matches!(&k[..], [h, i, f] if h == b"holders" && *i == at && f == b"refuses_sandboxed")).map(|(_, v)| v.trim_ascii() == b"true")
+    };
+    let born = |pid: i64| crate::sh::cmd_out("ps", &["-o", "lstart=", "-p", &pid.to_string()]).filter(|x| !x.trim_ascii().is_empty());
+    let Some((pid, true, _)) = look(a) else { return Ok(()) };
+    let Some(b) = born(pid) else { return Ok(()) };
+    if refuses(pid) != Some(false) || !own_all(pid) {
+        return Ok(());
+    }
+    let (ok, o, _) = sh.hc(&[b"ls", b"--json"]);
+    let mut all = leaves(&o).into_iter().filter(|(k, _)| matches!(&k[..], [t, _, f] if t == b"terminals" && f == b"address")).map(|(_, v)| crate::office::unq(&v));
+    if !ok || all.any(|t| !t.contains(&b'/') && look(&t).is_none_or(|x| x.2 == a)) || !look(a).is_some_and(|x| x.1 && x.0 == pid) || born(pid).as_ref() != Some(&b) {
+        return Ok(());
+    }
+    end_now(pid);
+    let t0 = Instant::now();
+    while t0.elapsed() < Duration::from_secs(20) {
+        std::thread::sleep(Duration::from_millis(500));
+        if let Some((new, true, _)) = look(a).filter(|x| x.0 != pid) {
+            std::thread::sleep(Duration::from_millis(1500)); // (its prompt up)
+            return if refuses(new) == Some(true) { Ok(()) } else { Err("那一格的 shell 換過了，但所在的 Herdr holder 還是擋不住沙箱，沒有打接回指令") };
+        }
+    }
+    Err("換到新的 Herdr holder 時，那一格的 shell 20 秒沒有回來")
+}
+/// PID and every process under it are this account's (the list could not be read: not)
+fn own_all(pid: i64) -> bool {
+    let t: Vec<(i64, i64, i64)> = crate::sh::cmd_out("ps", &["-A", "-o", "pid=", "-o", "ppid=", "-o", "uid="])
+        .unwrap_or_default()
+        .split(|&c| c == b'\n')
+        .filter_map(|l| {
+            let w = crate::awk::words(l);
+            (w.len() == 3).then(|| (n10(w[0]), n10(w[1]), n10(w[2])))
+        })
+        .collect();
+    let uid = |p: i64| t.iter().find(|x| x.0 == p).map(|x| x.2);
+    let me = uid(std::process::id() as i64);
+    me.is_some() && uid(pid) == me && desc(&t.iter().map(|x| (x.0, x.1)).collect::<Vec<_>>(), pid).into_iter().all(|p| uid(p) == me)
+}
+/// PID ended at once: an interactive shell goes on after a plain request
+fn end_now(pid: i64) {
+    #[cfg(unix)]
+    if let Ok(n) = i32::try_from(pid) {
+        extern "C" {
+            fn kill(p: i32, s: i32) -> i32;
+        }
+        if n > 1 {
+            unsafe { kill(n, 9) };
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = pid;
 }
 
 /// kit status --json's relaunch rows (address, tool, what, pid): the Kit mod's as before (address, tool, what; as bash too:

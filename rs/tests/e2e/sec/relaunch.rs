@@ -15,7 +15,8 @@ printf '%s\n' "$*" >> "$HCLOG"
 case "$*" in *--help) echo "usage: --ttl --queue"; exit 0;; esac
 mvp() { [ -f "$HS/$1-$3" ] && mv "$HS/$1-$3" "$HS/$2-$3"; return 0; }
 case "$1" in
-    ls) echo '{"terminals": []}';;
+    --json) [ -f "$HS/holders" ] && cat "$HS/holders" || echo '{}';;
+    ls) [ -f "$HS/ls" ] && cat "$HS/ls" || echo '{"terminals": []}';;
     exec) case "$*" in *" -- kit pending --json --id "rm-*) [ -f "$HS/far.json" ] || { echo "[hc] cards1: unreachable" >&2; exit 125; }; cat "$HS/far.json";; esac;;
     get) [ -f "$HS/dies-$2" ] && ! kill -0 "$(cat "$HS/dies-$2")" 2>/dev/null && { rm -f "$HS/dies-$2"; mvp dget get "$2"; mvp dread read "$2"; }
         [ -f "$HS/get-$2" ] || exit 3; cat "$HS/get-$2";;
@@ -1021,6 +1022,62 @@ fn run_unix(t: &mut Ctx) {
         &[&l33, &st(t, "s1"), &st(t, "s2"), &st(t, "s3"), &st(t, "s4")],
     );
     for mut k in more {
+        let _ = k.kill();
+        let _ = k.wait();
+    }
+    // (#1362) a cell in a PTY host that takes orders from a sandboxed program (v1, v2; v2 opened a terminal, which would end
+    // with it), one in a host that refuses them (v3), one not kept (v4), one of no role (v5): only v1's shell is ended, the line typed into its new one
+    let mut hosts = Vec::new();
+    let mut rl = String::new();
+    let term = |p: u32, name: &str, fp: u32, keep: bool| format!(r#"{{"state": "live", "status": {{"app": "claude-code", "state": "idle"}}, "pid": {p}, "parent": null, "cwd": "/x", "foreground": {{"name": "{name}", "pid": {fp}, "cwd": "/x"}}, "keep": {keep}}}"#);
+    let mut shells = Vec::new();
+    let fresh = sp("exec sleep 120");
+    let new = fresh.id();
+    hosts.push(fresh);
+    // (v5: no role)
+    for n in ["v1", "v2", "v3", "v4", "v5"] {
+        let f = hs.join(format!("shell-{n}"));
+        hosts.push(sp(&format!("sleep 120 & echo $! > '{0}.x'; mv '{0}.x' '{0}'; wait; exec sleep 120", f.display())));
+        let z: u32 = (0..50).find_map(|_| { std::thread::sleep(std::time::Duration::from_millis(100)); t.read(&f).trim().parse().ok() }).unwrap();
+        let c = sp("exec sleep 120");
+        let p = c.id();
+        hosts.push(c);
+        t.w(&conf.join(format!("tabs/{n}/tab.tsv")), format!("tool\tclaude\ndir\t/nonexistent/{n}\nsession\t{}\noauth\t1\npid\t{p}\n{}", sid("r1"), if n == "v5" { "" } else { "agent\tci\n" }));
+        t.w(hs.join(format!("get-{n}")), term(z, "claude", p, n != "v4"));
+        t.w(hs.join(format!("read-{n}")), IDLE);
+        t.w(hs.join(format!("exit-get-{n}")), term(z, "zsh", z, n != "v4"));
+        t.w(hs.join(format!("exit-read-{n}")), format!("claude --resume {}\n$ \n", sid("r1")));
+        t.w(hs.join(format!("dies-{n}")), z.to_string());
+        t.w(hs.join(format!("dget-{n}")), term(new, "zsh", new, true));
+        t.w(hs.join(format!("res-get-{n}")), term(z, "claude", p, true));
+        rl += &format!("{n}\tclaude\t帳號／模型換成 auto、opus\t{p}\n");
+        shells.push(z);
+    }
+    t.w(hs.join("get-v2kid"), r#"{"state": "live", "pid": 5, "parent": "v2", "keep": true}"#);
+    t.w(hs.join("ls"), r#"{"terminals": [{"address": "v1"}, {"address": "home/v1"}]}"#);
+    // (the new shell's: this program)
+    let hp: Vec<String> = [1, 3, 5, 7, 9].iter().map(|&i: &usize| (hosts[i].id(), i == 5)).chain([(std::process::id(), true)]).map(|(p, r)| format!(r#"{{"pid": {p}, "refuses_sandboxed": {r}}}"#)).collect();
+    t.w(hs.join("holders"), format!(r#"{{"holders": [{}]}}"#, hp.join(", ")));
+    let up = |i: usize| Command::new("kill").args(["-0", &shells[i].to_string()]).stderr(Stdio::null()).status().is_ok_and(|s| s.success());
+    let rows: Vec<&str> = rl.lines().collect();
+    t.w(&conf.join("relaunch.tsv"), format!("{}\n{}\n{}\n{}\n", rows[0], rows[2], rows[3], rows[4]));
+    let (_, l34) = patrol(t, 20000);
+    t.w(hs.join("ls"), r#"{"terminals": [{"address": "v2"}, {"address": "v2kid"}]}"#);
+    t.w(&conf.join("relaunch.tsv"), format!("{}\n", rows[1]));
+    let (_, l35) = patrol(t, 24000);
+    let typed1 = |l: &str, n: &str| l.lines().filter(|x| x.starts_with(&format!("send --force {n} "))).count() == 1;
+    t.check(
+        "relaunch: a cell in an old PTY host gets a new shell in hc's present one before its conversation is typed back; not one with terminals of its own, in a host that is right, not kept, or of no role (#1362)",
+        !up(0) && (1..5).all(up) && ["v1", "v3", "v4", "v5"].iter().all(|n| typed1(&l34, n)) && typed1(&l35, "v2") && ["v1", "v2", "v3", "v4", "v5"].iter().all(|n| st(t, n).split('\t').nth(5) == Some("ok")),
+        &[&l34, &l35, &st(t, "v1"), &st(t, "v2"), &format!("{:?}", (0..5).map(up).collect::<Vec<_>>())],
+    );
+    for f in ["holders", "ls"] {
+        let _ = std::fs::remove_file(hs.join(f));
+    }
+    for z in shells {
+        let _ = Command::new("kill").arg(z.to_string()).stderr(Stdio::null()).status();
+    }
+    for mut k in hosts {
         let _ = k.kill();
         let _ = k.wait();
     }
