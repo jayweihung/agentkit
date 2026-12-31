@@ -71,6 +71,8 @@ pub(crate) struct Fence {
     base: Vec<B>,
     /// Linux: where the terminal's core has its socket, in the folder that is shut but for it
     core: Option<PathBuf>,
+    /// its role has tool limits (#1508): none of the account's own MCP servers, those of fence.mcp neither
+    bare: bool,
 }
 
 /// `~/x/**` as a folder of HOME's; None: a pattern a sandbox rule cannot say
@@ -746,6 +748,7 @@ pub(crate) fn here(sh: &Sh, id: &[u8], role: &[u8], dir: &Path) -> Result<Fence,
     let (home, codex) = (crate::run::home(), crate::rest::codex_home());
     let shut = shut(sh, &own)?;
     let mut f = of(&rules, &home, &shut)?;
+    f.bare = crate::mcp_gate::servers(role).is_some();
     f.gone = own.iter().filter(|x| named(x, &home).is_none_or(|x| found(&x).is_empty())).cloned().collect();
     for x in ["config.toml", "hooks.json", "rules", "plugins"] {
         add(&mut f.still, pb(&codex.join(x)));
@@ -1160,14 +1163,17 @@ impl Fence {
             v.push(b"-c".to_vec());
             v.push(x.into_bytes());
         }
-        v.extend(others_off(&crate::nf::read(crate::rest::codex_home().join("config.toml")).unwrap_or_default(), &list(sh, "fence.mcp"))?);
+        v.extend(others_off(&crate::nf::read(crate::rest::codex_home().join("config.toml")).unwrap_or_default(), &if self.bare { vec![] } else { list(sh, "fence.mcp") })?);
         v.extend(screen_shut(&crate::provider_usage::codex().ok_or("這台沒有裝 Codex")?)?);
         Ok(v)
     }
     /// asked of CODEX itself, with those arguments, in DIR: the servers it would open are let, none is a project's own .codex's
     /// (whatever its name: the command behind it is the project's), and plugins and apps are off
     /// ARGS: all it is opened with, kit open's own -c mcp_servers.X (its role's, its tab's) among them
-    pub(crate) fn servers(sh: &Sh, codex: &Path, args: &[B], dir: &Path) -> Result<(), String> {
+    /// ROLE's (#1508), when it has tool limits: only those of its servers that go through kit mcp-gate for tab ID, as kit wrote them
+    /// to the letter, and the tools they are to have
+    pub(crate) fn servers(sh: &Sh, codex: &Path, args: &[B], dir: &Path, id: &[u8], role: &[u8]) -> Result<(), String> {
+        let gated = crate::mcp_gate::servers(role);
         let all = args;
         let args: Vec<B> = args.windows(2).filter(|w| w[0] == b"-c").flatten().cloned().collect();
         let said = asked(codex, &args, dir, &["config/read", "hooks/list"]);
@@ -1177,7 +1183,13 @@ impl Fence {
         }
         let (mut on, mut off, mut feat): (Vec<B>, Vec<B>, Vec<B>) = Default::default();
         let (mut from, mut has): (Vec<(B, B)>, Vec<B>) = Default::default();
+        let mut table: Vec<(B, (Vec<B>, B))> = Vec::new();
         for (k, v) in crate::sh::leaves(r) {
+            if let [a, b, c, n, rest @ ..] = &k[..] {
+                if a == b"result" && b == b"config" && c == b"mcp_servers" && !rest.is_empty() {
+                    table.push((n.clone(), (rest.to_vec(), v.trim_ascii().to_vec())));
+                }
+            }
             let k: Vec<&[u8]> = k.iter().map(Vec::as_slice).collect();
             match k[..] {
                 [b"result", b"layers", i, b"name", b"type"] => from.push((i.to_vec(), v.trim_ascii().to_vec())),
@@ -1196,8 +1208,22 @@ impl Fence {
             return Err("這個資料夾的 .codex 自己寫了 MCP，會在沙箱外面跑，不換".into());
         }
         on.retain(|n| !off.contains(n));
-        mcp(sh, &on)?;
-        crate::gpt_tools::known(&crate::gpt_tools::asked(codex, all, dir)?, &on, SAYS)
+        for n in gated.iter().flatten() {
+            let l: Vec<(Vec<B>, B)> = table.iter().filter(|(x, _)| x == n).map(|(_, l)| l.clone()).collect();
+            if !crate::mcp_gate::is_ours(id, n, &l) {
+                return Err(format!("Codex 開的 MCP「{}」跟 kit 給的不一樣，不換", s(n)));
+            }
+        }
+        match &gated {
+            Some(g) => match on.iter().find(|n| !g.contains(n)) {
+                Some(n) => return Err(format!("這個角色有工具限制，Codex 卻多開了 MCP「{}」，不換", s(n))),
+                None => {}
+            },
+            None => mcp(sh, &on)?,
+        }
+        let has = crate::gpt_tools::asked(codex, all, dir)?;
+        crate::gpt_tools::known(&has, &on, SAYS)?;
+        crate::mcp_gate::proof(role, &has.tools)
     }
     /// what goes in Codex's own rules file: not hc's words. That file is every Codex's of this account, and one the person opened
     /// himself is in no sandbox and may use hc; for a cell in one, the terminal's core and the script by that name refuse them

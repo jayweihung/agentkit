@@ -332,6 +332,7 @@ struct L {
     allow: Vec<B>,
     seen: Vec<B>, // (#643) tools.seen_urls
     mem: B,
+    gate: Option<B>, // (#1508) the tab's name: its servers go to GPT by way of kit mcp-gate
     refuse: Option<B>, // (#1120) this tab: a call that would ask is refused (denyInsteadOfPrompting)
 }
 fn toml_str(s: &[u8]) -> B {
@@ -701,7 +702,10 @@ fn launch_args(tool: Llm, out: &[u8], skdir: &[u8], l: &L, conf: &Path, lib: &Pa
             let st = State::from_conf(conf);
             let mut o = crate::sync_codex::Out::new(State::from_conf(conf));
             for (n, f) in &l.mcp {
-                let fs = crate::sync_codex::fields(f, n, &pb(conf), &mut o).ok()?;
+                let fs = match &l.gate {
+                    Some(id) => crate::mcp_gate::fields(id, n),
+                    None => crate::sync_codex::fields(f, n, &pb(conf), &mut o).ok()?,
+                };
                 put(true, &std::mem::take(&mut o.err));
                 let Some(fs) = fs else { continue };
                 let (mut out_, mut envs) = (Vec::new(), Vec::new());
@@ -1469,7 +1473,7 @@ fn open_tab(k: &crate::Kit, tool: Llm, agent: &[u8], id: &[u8], rest: &[B]) -> i
     rm_rf(&p(&cat(&[&t, b"/run"])));
     let gpt = swap.is_some() && tool != Llm::DEFAULT;
     if gpt {
-        crate::swap::let_in(&sh, &mut l.mcp);
+        l.gate = crate::swap::let_in(&sh, id, &mut l.mcp).then(|| id.to_vec());
     }
     let Some(la) = launch_args(tool, &cat(&[&t, b"/run"]), &cat(&[&t, b"/.claude/skills"]), &l, conf, &lib()) else { return back() };
     // (#601) the tab's own model (kit tab claude --model), before the caller's words
@@ -1484,7 +1488,7 @@ fn open_tab(k: &crate::Kit, tool: Llm, agent: &[u8], id: &[u8], rest: &[B]) -> i
         return 0;
     }
     if gpt {
-        if let Err(e) = crate::swap::opened_with(&sh, &args) {
+        if let Err(e) = crate::swap::opened_with(&sh, id, &args) {
             return not_opened(&sh, id, tool, &e);
         }
     }

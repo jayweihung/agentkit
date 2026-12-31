@@ -11,7 +11,7 @@ use crate::sh::json_s;
 use std::io::{BufRead, Write};
 
 /// the raw JSON at PATH (keys joined by .), its new line taken off
-fn raw(d: &Doc, path: &[u8]) -> Option<B> {
+pub(crate) fn raw(d: &Doc, path: &[u8]) -> Option<B> {
     d.get(path, b".").map(|mut v| {
         while v.last() == Some(&b'\n') {
             v.pop();
@@ -170,7 +170,7 @@ fn over(sent: &[(u64, String)], now: u64, to: &str) -> Option<&'static str> {
 // shortcut: kept in this process only (a new session starts at 0), a file if cells restart to get around it
 static SENT: std::sync::Mutex<Vec<(u64, String)>> = std::sync::Mutex::new(Vec::new());
 /// this program's path as it is now: Linux names a replaced one "<path> (deleted)", the path itself is the new file
-fn live(p: std::path::PathBuf) -> std::path::PathBuf {
+pub(crate) fn live(p: std::path::PathBuf) -> std::path::PathBuf {
     p.to_str().and_then(|s| s.strip_suffix(" (deleted)")).map(std::path::PathBuf::from).unwrap_or(p)
 }
 /// card N asked this cell (ME: its agent and tab): an open meeting with it, an action for it not done, one waiting ask:<it>, or

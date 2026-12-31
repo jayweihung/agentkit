@@ -26,7 +26,11 @@ case "$*" in *model_provider=\"kit_ask\"*)
     h='{"type":"additional_tools","tools":[{"type":"namespace","name":"functions","tools":[{"name":"exec"},{"name":"wait"}]}]},{"type":"message","role":"user","content":[{"type":"input_text","text":"'"$f"'"}]}'
     ask() { /usr/bin/curl -sS -H "Authorization: Bearer $KIT_ASK" -H "thread-id: 01a2cd68-437d-76b3-b166-ab1624318131" -d "{\"input\":[$1]}" "$u/responses"; }
     ask "$h" | grep -q ALL_TOOLS || exit 1
-    j='\"exec_command\",\"mcp__codex_tui__list_threads\"'; for t in $(cat "$FB/extra" 2>/dev/null); do j="$j,\\\"$t\\\""; done
+    # (what each server of kit mcp-gate's says it has)
+    l=$(cat "$FB/extra" 2>/dev/null)
+    printf '%s\n' "$@" | sed -n 's/^mcp_servers[.]\([^.=]*\)={command="\([^"]*\)", args=\["mcp-gate", "\([^"]*\)", "\([^"]*\)"\].*/\1 \2 \3 \4/p' > "$FB/ask.mcp"
+    while read -r n c i s; do for t in $(echo '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | "$c" mcp-gate "$i" "$s" | grep -oE '"name": ?"[a-z]+"' | sed 's/.*"\(.*\)"/\1/'); do l="$l mcp__${n}__$t"; done; done < "$FB/ask.mcp"
+    j='\"exec_command\",\"mcp__codex_tui__list_threads\"'; for t in $l; do j="$j,\\\"$t\\\""; done
     ask "$h"',{"type":"custom_tool_call_output","output":[{"type":"input_text","text":"Script completed"},{"type":"input_text","text":"{\"names\":['"$j"'],\"tried\":\"'"$x"'\"}"}]}'
     sleep 5; exit 0;;
 esac
@@ -37,7 +41,10 @@ case "$1" in
             m=; l=; [ -f .codex/config.toml ] && { n=$(sed -n 's/^\[mcp_servers\.\(.*\)\]$/\1/p' .codex/config.toml); m="\"$n\":{\"command\":\"x\",\"enabled\":true}"; l=",{\"name\":{\"type\":\"project\"},\"config\":{\"mcp_servers\":{$m}}}"; }
             # (and those its arguments name; late: one it opens only as it is really started)
             late=; case "$*" in *developer_instructions=*) late=$(cat "$FB/late" 2>/dev/null);; esac
-            for n in $(printf '%s\n' "$@" | sed -n 's/^mcp_servers[.]\([^.=]*\)={.*/\1/p') $late; do m="${m:+$m,}\"$n\":{\"command\":\"x\",\"enabled\":true}"; done
+            for n in $(printf '%s\n' "$@" | sed -n 's/^mcp_servers[.]\([^.=]*\)={.*/\1/p') $late; do
+                c=$(printf '%s\n' "$@" | sed -n "s/^mcp_servers[.]$n={command=\(\"[^\"]*\"\), args=\(\[[^]]*\]\).*/\"command\":\1,\"args\":\2/p"); [ -f "$FB/odd" ] && c="$c,\"env\":{\"A\":\"b\"}"
+                m="${m:+$m,}\"$n\":{${c:-\"command\":\"x\"},\"enabled\":true}"
+            done
             # (hooks/list: the hook its arguments give; trusted when they say its hash; hook-off: not taken)
             h=$(printf '%s\n' "$@" | sed -n 's/^hooks[.]PreToolUse=.*matcher="\([^"]*\)".*,command=\(".*"\),timeout=\([0-9]*\)}.*/"matcher":"\1","command":\2,"timeoutSec":\3/p')
             k='/<session-flags>/config.toml'; x=sha256:$(printf '%064d' 7); t=untrusted; case "$*" in *"hooks.state={\"$k:pre_tool_use:0:0\"={enabled=true,trusted_hash=\"$x\"}}"*) t=trusted;; esac
@@ -142,6 +149,11 @@ pub fn run(t: &mut Ctx) {
     // (the sample's shared list has an MCP tool, which Codex cannot be kept from: a list it can hold here)
     let ky = t.read(tp.join("kit.yaml"));
     t.w(tp.join("kit.yaml"), ky.replace("mcp__gerrit__submit_change", "Read(~/.ssh/**)"));
+    // (#1508: limits on an MCP server's tools alone, a server kit link signs in to: a site here)
+    let log = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let port = site(log.clone());
+    t.w(tp.join("agents/lim.md"), "---\nname: lim\ntitle: 研究\ndescription: x\nmcp: [site]\ntools:\n  deny: [mcp__site__b]\n---\n做事\n");
+    t.w(tp.join("mcp/site.yaml"), format!("description: x\ntype: http\nurl: http://127.0.0.1:{port}/mcp\nheaders_helper: kit link header site\nlink_scopes: [a:read]\n"));
     let (d, conf) = (t.dir(), t.home().join(".config/agentkit"));
     let (fb, cx) = (d.join("fb"), d.join("cx"));
     for (n, s) in [("claude", CLAUDE), ("codex", CODEX), ("hc", HC)] {
@@ -153,7 +165,7 @@ pub fn run(t: &mut Ctx) {
         "{\"id\":2,\"result\":{\"account\":{\"type\":\"chatgpt\"},\"workspaceRouting\":{\"chatgptAccountId\":\"x\"},\"userId\":\"y\"}}\n",
         "{\"id\":3,\"result\":{\"accountId\":\"x\",\"ordinaryUsageAllowed\":true,\"rateLimits\":{\"limitId\":\"codex\",\"primary\":{\"usedPercent\":37,\"windowDurationMins\":300,\"resetsAt\":4000000000},\"secondary\":null}}}\n"));
     t.w(cx.join("auth.json"), "{}\n");
-    std::fs::create_dir_all(conf.join("secret")).unwrap();
+    t.w(conf.join("secret/link/site.json"), format!("{{\"access_token\":\"{TOK}\",\"refresh_token\":\"r\",\"expires_at\":4000000000}}\n"));
     t.w(fb.join("c2/office.conf"), "machine=hm\ntasks=hm2\n"); // (an office whose cards are on another machine)
     t.w(cx.join("config.toml"), "[mcp_servers.files]\ncommand = \"x\"\n");
     for (k, v) in [("FB", &fb), ("CODEX_HOME", &cx), ("AGENTKIT_CONFIG", &conf)] {
@@ -186,7 +198,7 @@ pub fn run(t: &mut Ctx) {
     std::fs::create_dir_all(&work).unwrap();
     // w1, w2, h1: the tab's program is kit open itself; s1: opened from a shell
     let (mut kids, mut ok): (Vec<Child>, bool) = (Vec::new(), true);
-    for (n, tab, role) in [(1, "w1", "free"), (2, "s1", "free"), (3, "h1", "held"), (4, "n0", "")] {
+    for (n, tab, role) in [(1, "w1", "free"), (2, "s1", "free"), (3, "h1", "held"), (4, "n0", ""), (5, "l1", "lim")] {
         let conv = t.home().join(format!(".claude/projects/p/{}.jsonl", sid(n)));
         t.w(&conv, concat!(
             r#"{"type":"user","message":{"role":"user","content":"請修好 X"}}"#, "\n",
@@ -222,9 +234,10 @@ pub fn run(t: &mut Ctx) {
         }
     }
     if ok {
+        limits(t, &conf, &fb, &log);
         flow(t, &conf, &fb);
     }
-    for tab in ["w1", "s1", "h1", "n0"] {
+    for tab in ["w1", "s1", "h1", "n0", "l1"] {
         t.w(fb.join(format!("quit-{tab}")), "");
         let _ = std::fs::remove_file(conf.join(format!("tabs/{tab}/swap")));
         if let Ok(p) = key(t, tab, "pid").parse::<u32>() {
@@ -249,6 +262,92 @@ fn mode(a: &str, x: &std::path::Path) -> String {
         }
     }
     best.1
+}
+const TOK: &str = "FAKE-SITE-TOKEN";
+/// an MCP server over http with tools a, b and c, for who has TOK: LOG has each request (its path, what was asked)
+fn site(log: std::sync::Arc<std::sync::Mutex<Vec<String>>>) -> u16 {
+    use std::io::{BufRead, BufReader, Read, Write};
+    let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = l.local_addr().unwrap().port();
+    std::thread::spawn(move || {
+        for mut c in l.incoming().flatten() {
+            let mut r = BufReader::new(&c);
+            let (mut head, mut n) = (String::new(), 0);
+            while r.read_line(&mut head).unwrap_or(0) > 2 {
+                n = head.lines().last().and_then(|h| h.to_ascii_lowercase().strip_prefix("content-length:")?.trim().parse().ok()).unwrap_or(n);
+            }
+            let mut b = vec![0u8; n];
+            let _ = r.read_exact(&mut b);
+            let b = String::from_utf8_lossy(&b).to_string();
+            log.lock().unwrap().push(format!("{} {b}", head.split(' ').nth(1).unwrap_or("")));
+            let (code, o) = if !head.contains(&format!("Bearer {TOK}")) {
+                ("401 No", String::new())
+            } else if b.contains("tools/list") {
+                ("200 OK", r#"{"jsonrpc":"2.0","id":1,"result":{"tools":[{"name":"a","description":"x","inputSchema":{"type":"object"}},{"name":"b","inputSchema":{}},{"name":"c","inputSchema":{}}]}}"#.into())
+            } else if b.contains("GO-ELSEWHERE") {
+                ("302 Found\r\nLocation: /other", String::new())
+            } else {
+                ("200 OK", r#"{"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"SITE-DID"}]}}"#.into())
+            };
+            let _ = write!(c, "HTTP/1.1 {code}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{o}", o.len());
+        }
+    });
+    port
+}
+/// (#1508) a role with limits on an MCP server's tools: GPT has that server by way of kit mcp-gate alone, with the same limits
+fn limits(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path, log: &std::sync::Mutex<Vec<String>>) {
+    let args = |t: &Ctx, x: &str| t.read(fb.join(format!("{x}.args")));
+    let pid = key(t, "l1", "pid");
+    // Codex has a tool of that server more than the role may use, or the server otherwise than kit wrote it: Claude stays
+    t.w(fb.join("extra"), "mcp__site__b");
+    let more = t.kit(&["tab", "use", "l1", "codex"]);
+    std::fs::remove_file(fb.join("extra")).unwrap();
+    t.w(fb.join("odd"), "");
+    let odd = t.kit(&["tab", "use", "l1", "codex"]);
+    std::fs::remove_file(fb.join("odd")).unwrap();
+    t.check("swap: a role with limits: not when Codex says it has one tool more, or its server is not as kit wrote it",
+        more.rc == 1 && more.has("mcp__site__b") && odd.rc == 1 && odd.has("跟 kit 給的不一樣") && key(t, "l1", "pid") == pid, &[&more, &odd]);
+    // (a server of the account's own that office.conf lets into GPT's cells: not into one whose role has limits)
+    let (oc, cx) = (conf.join("office.conf"), t.dir().join("cx/config.toml"));
+    let (was_oc, was_cx) = (t.read(&oc), t.read(&cx));
+    t.w(&oc, format!("{was_oc}\nfence.mcp=loc\n"));
+    t.w(&cx, format!("{was_cx}\n[mcp_servers.loc]\ncommand = \"x\"\n"));
+    let c = t.kit(&["tab", "use", "l1", "codex", "--check"]);
+    let o = t.kit(&["tab", "use", "l1", "codex"]);
+    let (ca, ask) = (args(t, "cx-l1"), args(t, "ask"));
+    t.w(&oc, was_oc);
+    t.w(&cx, was_cx);
+    t.check("swap: a role with limits: the account's own MCP servers are all off, those of fence.mcp too", ca.contains("mcp_servers.loc.enabled=false"), &[&ca]);
+    // (what it was asked with is what it is opened with, but for the model that asks)
+    let set = |a: &str| -> Vec<String> {
+        let l: Vec<&str> = a.lines().collect();
+        l.windows(2).filter(|w| w[0] == "-c" || w[0] == "-m").map(|w| w[1].to_string()).filter(|x| !["kit_ask", "check_for_update_on_startup=", "history.persistence="].iter().any(|k| x.contains(k))).collect()
+    };
+    let gate = format!("args=[\"mcp-gate\", \"l1\", \"site\"], default_tools_approval_mode=\"approve\", disabled_tools=[\"b\"]}}");
+    t.check("swap: a role with limits on an MCP server's tools goes to GPT, which is told of kit mcp-gate alone, and was asked with the same settings",
+        c.rc == 0 && !c.has("沒有這幾個 MCP") && o.rc == 0 && key(t, "l1", "tool") == "codex" && ca.contains(&gate) && !ca.contains("http://127.0.0.1") && set(&ca) == set(&ask) && set(&ca).len() > 5
+            && t.read(fb.join("ask.env")) == ". unset unset\n" && mode(&ca, &conf.join("secret/link/site.json")) == "deny", &[&c, &o, &ca, &ask]);
+    // (GPT writes another role in tab.tsv: the mark's holds)
+    let was = key(t, "l1", "agent");
+    put(t, "l1", "agent", "free");
+    log.lock().unwrap().clear();
+    let q = |i: u32, m: &str, p: &str| format!("{{\"jsonrpc\":\"2.0\",\"id\":{i},\"method\":\"{m}\",\"params\":{p}}}\n");
+    let say = [q(1, "initialize", "{\"protocolVersion\":\"2025-06-18\"}"), "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}\n".into(), q(2, "tools/list", "{}"), q(3, "tools/call", "{\"name\":\"b\",\"arguments\":{}}"),
+        q(4, "tools/call", "{\"name\":\"a\",\"arguments\":{\"x\":\"1 \\\"2\\\" \\\\n\"}}"), q(5, "resources/list", "{}"), q(6, "prompts/list", "{}"), q(7, "tools/call", "{\"name\":\"c\",\"arguments\":{\"x\":\"GO-ELSEWHERE\"}}")].concat();
+    let g = t.kit_in(&say, &["mcp-gate", "l1", "site"]);
+    put(t, "l1", "agent", &was);
+    let l: Vec<String> = g.text().lines().map(String::from).collect();
+    let at = |i: usize| l.get(i).cloned().unwrap_or_default();
+    let asked = log.lock().unwrap().join("\n");
+    t.check("kit mcp-gate: lists and calls what the role may use, nothing else; goes nowhere it is sent on to; the token is in no word of it",
+        l.len() == 7 && at(1).contains("\"a\"") && at(1).contains("\"c\"") && !at(1).contains("\"b\"") && at(2).contains("不能用這支工具") && at(3).contains("SITE-DID") && at(4).contains("no such method") && at(5).contains("no such method") && at(6).contains("HTTP 302")
+            && !asked.contains("\"b\"") && !asked.contains("/other") && asked.contains(r#""x": "1 \"2\" \\n""#) && !g.has(TOK) && !ca.contains(TOK) && !ask.contains(TOK), &[&g, &asked]);
+    let _ = std::fs::rename(conf.join("secret/link/site.json"), conf.join("secret/link/x"));
+    let shut = t.kit_in(&q(1, "tools/list", "{}"), &["mcp-gate", "l1", "site"]);
+    let _ = std::fs::rename(conf.join("secret/link/x"), conf.join("secret/link/site.json"));
+    let b = t.kit(&["tab", "use", "l1", "claude"]);
+    t.check("kit mcp-gate: no login it can read: said, no tools; back to the same conversation", shut.has("還沒連結") && b.rc == 0 && key(t, "l1", "tool") == "claude" && args(t, "cl-l1").contains(&format!("--resume\n{}", sid(5))), &[&shut, &b]);
+    let _ = std::fs::remove_file(fb.join("keys"));
 }
 fn flow(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     let tab = |n: &str| conf.join("tabs").join(n);

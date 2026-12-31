@@ -71,7 +71,7 @@ fn site(name: &str) -> Result<String, String> {
     let u = String::from_utf8_lossy(&crate::sync_mcp::yget(&l, b"url").into_iter().next().unwrap_or_default()).to_string();
     origin(name, &u)
 }
-fn origin(name: &str, u: &str) -> Result<String, String> {
+pub(crate) fn origin(name: &str, u: &str) -> Result<String, String> {
     // (http only to this machine itself: a site on it, or the tests')
     let (sch, rest) = u.split_once("://").ok_or(format!("{name} 的 url 看不出網站"))?;
     let host = rest.split(['/', '?', '#']).next().unwrap_or("");
@@ -262,6 +262,12 @@ pub(crate) fn hand(method: &str, path: &str, body: Option<&str>, t: &str, secs: 
         c += &format!("header = \"content-type: application/json\"\ndata = \"{}\"\n", q(b));
     }
     curl(&c, secs)
+}
+
+/// (#1508) BODY (JSON on one line) posted to URL with the token T, for at most SECS: kit mcp-gate's
+pub(crate) fn post_json(url: &str, body: &str, t: &str, secs: i64) -> Result<(u16, B), String> {
+    let q = |s: &str| s.replace('\\', "\\\\").replace('"', "\\\"");
+    curl(&format!("url = \"{}\"\nheader = \"Authorization: Bearer {}\"\nheader = \"content-type: application/json\"\nheader = \"accept: application/json, text/event-stream\"\ndata-raw = \"{}\"\n", q(url), q(t), q(body)), secs)
 }
 
 /// poll SITE PATH (signed as ID, BODY) every interval until it is no longer pending: the last answer. A call that fails

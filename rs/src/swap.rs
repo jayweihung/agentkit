@@ -10,8 +10,8 @@
 //!   undo  TO did not come up: FROM's conversation as it was
 //!   re    TO is being ended to be opened again as another of its models (#1504), again: opened so, with a handover of its own
 //! ctx/gpt-swap/.want/TAB: what was picked for the cell by hand (Want), .model/TAB: the GPT it was last opened with.
-//! No file: no swap. By itself only for the roles office.conf swap.roles names (none: never), a role with any limit on its
-//! tools never (a Codex hook that fails lets the tool run, #1382), and only where fence.rs holds.
+//! No file: no swap. By itself only for the roles office.conf swap.roles names (none: never), and only where fence.rs holds. A
+//! role with limits on its tools: only those mcp_gate.rs can keep (a Codex hook that fails lets the tool run, #1382).
 use crate::llm::{does, Llm};
 use crate::sh::{cat, n10, p, pb, s, Sh, B};
 use std::path::{Path, PathBuf};
@@ -220,44 +220,70 @@ pub(crate) fn may(sh: &Sh, a: &[u8], to: Llm) -> Result<(), String> {
     for f in [now, Some(pb(&t.join("agent.md")))] {
         let Some(f) = f.filter(|f: &B| p(f).is_file()) else { return Err(format!("讀不到 {} 的角色檔，不確定它有什麼限制", s(&role))) };
         let (fm, ok) = crate::agents::fm_of(&f);
-        // (any key under tools: one kit does not know yet too)
-        if !ok || fm.iter().any(|l| l.starts_with(b"tools")) {
-            return Err(format!("{} 有工具限制，GPT 那邊還守不住同一份，先不能換", s(&role)));
+        if !ok {
+            return Err(format!("{} 的角色檔讀不完，不確定它有什麼限制", s(&role)));
+        }
+        if crate::mcp_gate::limited(&fm) {
+            crate::mcp_gate::can(&fm).map_err(|e| format!("{} 有工具限制，先不能換：{e}", s(&role)))?;
         }
     }
     Ok(())
 }
-/// (#1504) the MCP servers cell A has as Claude (its role's, kit add --tab's) that GPT is opened without: those outside
-/// office.conf's fence.mcp run outside the sandbox, so kit open does not name them (let_in), Fence::args turns the account's off
+/// the role in tab ID, as the mark has it while GPT is there or coming (tab.tsv is GPT's to write); with no mark, tab.tsv's
+pub(crate) fn role_now(sh: &Sh, id: &[u8]) -> Result<B, String> {
+    let t = sh.tab_dir(id);
+    match (mark(&t), std::fs::symlink_metadata(at(&t))) {
+        (Some(m), _) => Ok(m.role.into_bytes()),
+        (None, Err(e)) if e.kind() == std::io::ErrorKind::NotFound => Ok(sh.tab_get(id, b"agent")),
+        _ => Err("讀不懂這格的換家記號".into()),
+    }
+}
+/// the MCP servers GPT may have in a cell of ROLE: office.conf's fence.mcp; a role with tool limits: its own that kit mcp-gate
+/// keeps them on (#1508), no other
+fn goes(sh: &Sh, role: &[u8]) -> Vec<B> {
+    crate::mcp_gate::servers(role).unwrap_or_else(|| crate::fence::list(sh, "fence.mcp"))
+}
+/// (#1504) the MCP servers cell A has as Claude (its role's, kit add --tab's) that GPT is opened without: those not in goes
+/// run outside the sandbox, so kit open does not name them (let_in), Fence::args turns the account's off
 /// and opened_with asks Codex what it would open
 pub(crate) fn left_out(sh: &Sh, a: &[u8]) -> Vec<String> {
     let t = sh.tab_dir(a);
     let mut ck = crate::check::Ck::from_env();
-    let now = ck.find_item(b"agent", &sh.tab_get(a, b"agent")).ok().flatten();
+    let who = role_now(sh, a).unwrap_or_default();
+    let now = ck.find_item(b"agent", &who).ok().flatten();
     let role = [now, Some(pb(&t.join("agent.md")))].into_iter().flatten().filter(|f| p(f).is_file()).flat_map(|f| {
         let l = crate::agents::fm_val(&crate::agents::fm_of(&f).0, b"mcp");
         l.iter().flat_map(|l| crate::awk::words(l).into_iter().map(<[u8]>::to_vec).collect::<Vec<_>>()).collect::<Vec<_>>()
     });
     let own = crate::run::tab_items(&pb(&t)).into_iter().filter(|x| x.0 == b"mcp").map(|x| x.1);
-    let ok = crate::fence::list(sh, "fence.mcp");
+    let ok = goes(sh, &who);
     let mut v: Vec<String> = role.chain(own).filter(|n| !ok.contains(n)).map(|n| s(&n)).collect();
     v.sort();
     v.dedup();
     v
 }
-/// of a cell's MCP servers, those that go with it to GPT
-pub(crate) fn let_in(sh: &Sh, mcp: &mut Vec<(B, B)>) {
-    let ok = crate::fence::list(sh, "fence.mcp");
+/// of cell ID's MCP servers, those that go with it to GPT; true: by way of kit mcp-gate
+pub(crate) fn let_in(sh: &Sh, id: &[u8], mcp: &mut Vec<(B, B)>) -> bool {
+    let role = role_now(sh, id).unwrap_or_default();
+    let ok = goes(sh, &role);
     mcp.retain(|(n, _)| ok.contains(n));
+    crate::mcp_gate::servers(&role).is_some()
 }
-/// the last look before GPT is started with ARGS here: the servers Codex says it would open are all let
-pub(crate) fn opened_with(sh: &Sh, args: &[B]) -> Result<(), String> {
+/// the last look before GPT is started with ARGS here: the servers Codex says it would open are all let, and for a role with
+/// limits the tools it says it has are those it may use
+pub(crate) fn opened_with(sh: &Sh, id: &[u8], args: &[B]) -> Result<(), String> {
     let dir = std::env::current_dir().map_err(|e| format!("讀不到現在的資料夾：{e}"))?;
-    crate::fence::Fence::servers(sh, &crate::provider_usage::codex().ok_or("這台沒有裝 Codex")?, args, &dir)
+    asked(sh, id, &role_now(sh, id)?, &crate::provider_usage::codex().ok_or("這台沒有裝 Codex")?, args, &dir)
+}
+fn asked(sh: &Sh, id: &[u8], role: &[u8], codex: &Path, args: &[B], dir: &Path) -> Result<(), String> {
+    crate::fence::Fence::servers(sh, codex, args, dir, id, role)
 }
 /// Codex can take a cell over: here, logged in, with room, and the fence tried just now
 fn ready(sh: &Sh, id: &[u8], role: &[u8], dir: &Path) -> Result<Vec<String>, String> {
     let codex = crate::provider_usage::codex().ok_or("這台沒有裝 Codex")?;
+    if !dir.is_dir() {
+        return Err(format!("這格的資料夾不在了：{}", dir.display()));
+    }
     crate::provider_usage::room(&sh.conf)?;
     // (what it asks the terminal's core for from its sandbox is refused by the holder its terminal is in: every one, a cell may move)
     if cfg!(unix) {
@@ -270,7 +296,12 @@ fn ready(sh: &Sh, id: &[u8], role: &[u8], dir: &Path) -> Result<Vec<String>, Str
     }
     let f = crate::fence::here(sh, id, role, dir)?;
     f.proof(&codex, &sh.tab_dir(id))?;
-    crate::fence::Fence::servers(sh, &codex, &f.args(sh)?, dir)?;
+    // (a role with limits: asked now too, while the first one is still there)
+    let mut args = f.args(sh)?;
+    for n in crate::mcp_gate::servers(role).unwrap_or_default() {
+        args.extend(crate::mcp_gate::setting(id, &n));
+    }
+    asked(sh, id, role, &codex, &args, dir)?;
     // (#693: one line, not one each: 40 of them hid what else was said)
     let gone = (!f.gone.is_empty()).then(|| format!("fence.deny 有 {} 個現在不存在（照樣擋；確認一下是不是打錯字）：{}", f.gone.len(), f.gone.iter().map(|g| s(g)).collect::<Vec<_>>().join("、")));
     Ok(gone.into_iter().chain(f.unread.iter().map(|d| format!("看不懂 {} 的 .git，換過去的 GPT 可能改得到它的 git 設定", s(d)))).chain(f.wide.iter().map(|d| format!("{} 裡的 repo 沒有全部找過，換過去的 GPT 可能改得到它們的 git 設定", s(d)))).chain(f.idle.then(|| format!("office.conf 沒有 fence.work.{}：換過去的 GPT 改不了 fence.repos 裡的任何 repo", s(role)))).collect())
@@ -624,7 +655,7 @@ fn put_back(sh: &Sh, id: &[u8], m: &Mark, why: &str) -> bool {
     }
     crate::provider::write_record(&t, "handoff.md", h.as_bytes()) && put(&t, &n)
 }
-fn token() -> String {
+pub(crate) fn token() -> String {
     crate::rootd::hex(&crate::sha::sha256(format!("{:?}{}", std::time::SystemTime::now(), std::process::id()).as_bytes()))[..12].into()
 }
 fn log(sh: &Sh, a: &[u8], m: &str) {

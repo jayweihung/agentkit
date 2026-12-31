@@ -435,6 +435,11 @@ impl Doc {
         let n = self.find_path(path, sep)?;
         Some(cat(&[&self.ser(n, b""), b"\n"]))
     }
+    /// each value of the array at PATH, as get gives one; None: no array there
+    pub(crate) fn items(&self, path: &[u8], sep: &[u8]) -> Option<Vec<B>> {
+        let n = &self.n[self.find_path(path, sep)?];
+        matches!(n.t, T::A).then(|| n.c.iter().filter_map(|(_, c)| c.map(|c| self.ser(c, b""))).collect())
+    }
     /// -v keys=PATH (empty: the top) : its keys without their quotes, a line each; None: not an object there (exit 1)
     pub fn keys(&self, path: &[u8], sep: &[u8]) -> Option<B> {
         let n = if path.is_empty() { self.root } else { self.find_path(path, sep)? };
