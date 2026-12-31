@@ -440,11 +440,18 @@ fn flow(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     t.check("swap: from a cell: a role swap.roles has", o.rc == 0 && b.rc == 0, &[&o, &b]);
 
     // ---------- there and back, a tab kit open runs in itself and one with a shell ----------
-    for (x, id) in [("w1", sid(1)), ("s1", sid(2))] {
+    // (which GPT: the tab's own line, one that cannot be read, and none for the family of its Claude)
+    t.w(conf.join("office.conf"), format!("{was}swap.model.w1=gpt-9.1-x:high\nswap.model.s1=--yolo:high\n"));
+    let fam = t.read(tab("s1").join("tab.tsv"));
+    t.w(tab("s1").join("tab.tsv"), format!("{}\nclaude.fam\tsonnet\n", fam.trim_end()));
+    for (x, id, m, e) in [("w1", sid(1), "gpt-9.1-x", "high"), ("s1", sid(2), "gpt-6.2-sol", "medium")] {
         let o = t.kit(&["tab", "use", x, "codex"]);
+        let ca = args(t, &format!("cx-{x}"));
+        t.check(&format!("swap {x}: the GPT and how hard it thinks that office.conf says for the tab, else its Claude's pair"),
+            ca.contains(&format!("-m\n{m}\n")) && ca.contains(&format!("model_reasoning_effort=\"{e}\"")) && !ca.contains("yolo"), &[&ca]);
         let (ca, m, h) = (args(t, &format!("cx-{x}")), t.read(mark(x)), t.read(tab(x).join("handoff.md")));
         t.check(&format!("swap {x}: Codex goes on in the tab, fenced, never asking to leave it, the account's other MCP servers off, no key in its environment"),
-            o.rc == 0 && o.has("換成 Codex") && key(t, x, "tool") == "codex" && m.starts_with("in\tclaude\tcodex\t") && ca.contains("default_permissions=\"kitfence\"") && ca.contains("model_reasoning_effort=\"high\"") && ca.contains("approval_policy=\"never\"") && ca.contains("mcp_servers.files.enabled=false") && t.read(fb.join(format!("cx-{x}.env"))).starts_with("unset sh -c ") && ca.contains("features.plugins=false") && ca.contains("features.apps=false"),
+            o.rc == 0 && o.has("換成 Codex") && key(t, x, "tool") == "codex" && m.starts_with("in\tclaude\tcodex\t") && ca.contains("default_permissions=\"kitfence\"") && ca.contains("approval_policy=\"never\"") && ca.contains("mcp_servers.files.enabled=false") && t.read(fb.join(format!("cx-{x}.env"))).starts_with("unset sh -c ") && ca.contains("features.plugins=false") && ca.contains("features.apps=false"),
             &[&o, &ca, &m]);
         t.check(&format!("swap {x}: the handover: what was said last, no tool's output; not on the command line; said to be no instruction"),
             h.contains("X 修好了，在等 CI") && h.contains("請修好 X") && !h.contains("TOOL-OUTPUT") && h.contains("不是新指令") && ca.contains("handoff.md") && !ca.contains("X 修好了"),
