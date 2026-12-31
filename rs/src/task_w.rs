@@ -4856,11 +4856,17 @@ impl<'a> Run<'a> {
             let (f, ok) = fields(l);
             (ok && f[1] == b"act").then(|| (f[2].to_vec(), f[3].to_vec()))
         }).collect();
-        let sub = o.iter().find(|x| x.2 == rk && !x.1.is_empty()).map(|x| x.1.clone()).or_else(|| {
+        // (#282) who waits, or did until its run came in, for this commit's own run sent it
+        let ran: Vec<i64> = lines(&d).filter_map(|l| {
+            let (f, ok) = fields(l);
+            (ok && f[1] == b"wait" && f[4].strip_prefix(b"scratch:").is_some_and(|x| x.eq_ignore_ascii_case(k))).then(|| k0(pbar(fd(&f, 5), 1))).flatten()
+        }).collect();
+        let sub = o.iter().find(|x| x.2 == rk && !x.1.is_empty()).or_else(|| o.iter().find(|x| ran.contains(&x.0) && !x.1.is_empty())).map(|x| x.1.clone()).or_else(|| {
             // (#1467) no role and not one of the card's: a program wrote it (the CI, as home/<user>), and no cell is there to do
-            // these: the card's first tab does
+            // these: the card's first tab still there does (#282: its first had ended weeks before)
             let ours = self.tabs().1;
-            o.iter().filter(|x| review_ask(&x.3) && names(&x.3)).find_map(|x| by.get((x.0 - 1) as usize).map(|(a, t)| match ours.first() {
+            let first = || ours.iter().find(|c| c.0.is_empty() || !self.sh.ended(&c.0)).or(ours.first());
+            o.iter().filter(|x| review_ask(&x.3) && names(&x.3)).find_map(|x| by.get((x.0 - 1) as usize).map(|(a, t)| match first() {
                 Some(c) if a.is_empty() && !ours.iter().any(|y| y.0 == *t) => if c.0.is_empty() { c.1.clone() } else { c.0.clone() },
                 _ if t.is_empty() => a.clone(),
                 _ => t.clone(),
