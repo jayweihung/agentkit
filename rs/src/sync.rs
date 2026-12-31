@@ -414,16 +414,16 @@ mod t {
     #[test]
     fn a_long_summary_is_asked_to_move_what_stays_true() {
         let d = std::env::temp_dir().join(format!("kit-standing-{}", std::process::id()));
-        std::fs::create_dir_all(&d).unwrap();
+        crate::nf::create_dir_all(&d).unwrap();
         let (tr, f) = (d.join("s.jsonl"), d.join("standing.md"));
         let line = |n: usize| format!("{{\"type\":\"user\",\"message\":{{\"role\":\"user\",\"content\":\"{}\"}},\"isCompactSummary\":true}}\n", "字".repeat(n));
-        std::fs::write(&tr, format!("{}{}{{\"type\":\"user\"}}\n", line(9), line(20_000))).unwrap();
+        crate::nf::write(&tr, format!("{}{}{{\"type\":\"user\"}}\n", line(9), line(20_000))).unwrap();
         let n = super::summary_len(tr.to_str().unwrap().as_bytes());
         assert_eq!((n, super::summary_len(b"/none")), (20_000, 0));
         let w = |n| String::from_utf8(super::keep_words(&f, n)).unwrap();
         assert!(w(20_000).contains("別人給的條件不搬，照原文留在摘要") && w(20_000).contains("約 20000 字") && w(20_000).contains("金鑰和密碼不寫") && w(15_000).is_empty());
-        std::fs::write(&f, "# t\n## 限制\n- 甲\n").unwrap();
+        crate::nf::write(&f, "# t\n## 限制\n- 甲\n").unwrap();
         assert!(w(0).contains("（限制）") && !w(0).contains('甲'));
-        std::fs::remove_dir_all(&d).unwrap();
+        crate::nf::remove_dir_all(&d).unwrap();
     }
 }
