@@ -1605,7 +1605,7 @@ pub(crate) fn asked(sh: &Sh, n: u32) {
 /// claude setup-token in a pty of kit's own: nothing it prints shown (the web addresses in it said through URL), jay's typing
 /// passed to it (a code the web page gives); its token, or what went wrong. 10 minutes at most
 #[cfg(unix)]
-mod pty {
+pub(crate) mod pty {
     use std::io::{Read, Write};
     use std::os::raw::{c_char, c_int, c_ulong};
     use std::os::unix::fs::OpenOptionsExt;
@@ -1676,28 +1676,47 @@ mod pty {
         Some((t[i..i + n].to_vec(), i + n < t.len()))
     }
 
-    pub(super) fn run(claude: &std::path::Path, url: impl Fn(&str)) -> Result<Vec<u8>, String> {
+    /// a terminal of kit's own: its end and the program's
+    pub(crate) struct Term {
+        pub master: std::fs::File,
+        pub slave: std::fs::File,
+    }
+    /// one of SIZE (rows, columns, 0, 0)
+    pub(crate) fn open(size: [u16; 4]) -> Result<Term, String> {
         let m = unsafe { posix_openpt(2 | NOCTTY) };
         if m < 0 || unsafe { grantpt(m) } != 0 || unsafe { unlockpt(m) } != 0 {
             return Err("開不了終端機（pty）".into());
         }
         let master = unsafe { std::fs::File::from_raw_fd(m) };
         let name = unsafe { std::ffi::CStr::from_ptr(ptsname(m)) }.to_string_lossy().into_owned();
-        // wide: Claude's lines (the token) not wrapped
-        let ws: [u16; 4] = [50, 500, 0, 0];
-        unsafe { ioctl(m, SWINSZ, ws.as_ptr()) };
+        unsafe { ioctl(m, SWINSZ, size.as_ptr()) };
         let slave = crate::nf::OpenOptions::new().read(true).write(true).custom_flags(NOCTTY).open(&name).map_err(|e| format!("開不了 {name}：{e}"))?;
+        Ok(Term { master, slave })
+    }
+    impl Term {
+        /// C is to run in it, as the program in front
+        pub(crate) fn on(&self, c: &mut std::process::Command) -> Result<(), String> {
+            let io = || self.slave.try_clone().map_err(|e| e.to_string());
+            c.stdin(io()?).stdout(io()?).stderr(io()?);
+            unsafe {
+                c.pre_exec(|| {
+                    setsid();
+                    ioctl(0, SCTTY, 0 as c_int);
+                    Ok(())
+                });
+            }
+            Ok(())
+        }
+    }
+
+    pub(super) fn run(claude: &std::path::Path, url: impl Fn(&str)) -> Result<Vec<u8>, String> {
+        // wide: Claude's lines (the token) not wrapped
+        let term = open([50, 500, 0, 0])?;
         let mut c = std::process::Command::new(claude);
         c.arg("setup-token").env_remove(super::ENV);
-        let io = |f: &std::fs::File| f.try_clone().map_err(|e| e.to_string());
-        c.stdin(io(&slave)?).stdout(io(&slave)?).stderr(slave);
-        unsafe {
-            c.pre_exec(|| {
-                setsid();
-                ioctl(0, SCTTY, 0 as c_int);
-                Ok(())
-            });
-        }
+        term.on(&mut c)?;
+        let Term { master, slave } = term;
+        drop(slave);
         let mut ch = c.spawn().map_err(|e| format!("claude setup-token 開不起來：{e}"))?;
         drop(c); // (its copies of the pty's other end: closed here, so the end of claude is the end of what is read)
         let buf = Arc::new(Mutex::new(Vec::new()));

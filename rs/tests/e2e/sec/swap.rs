@@ -17,16 +17,39 @@ while [ ! -f "$FB/quit-$KIT_TAB" ]; do sleep 0.1; done
 exit 0
 "##;
 const CODEX: &str = r##"#!/bin/sh
+# (its screen, started for kit to ask which tools it has: a terminal, a model that has it name them; extra: one more tool)
+case "$*" in *model_provider=\"kit_ask\"*)
+    [ -t 0 ] && [ -t 1 ] || exit 1
+    printf '%s\n' "$@" > "$FB/ask.args"; echo "${KIT_TAB-unset} ${HC_TERMINAL_ID-unset} ${SOME_API_KEY-unset}" > "$FB/ask.env"
+    u=$(printf '%s\n' "$@" | sed -n 's/.*base_url="\([^"]*\)".*/\1/p'); for f in "$@"; do :; done
+    x=open; case "$*" in *hooks.PreToolUse=*codex_tui*deny*hooks.state=*) x="Error: Tool call blocked by PreToolUse hook: kit: not in this cell";; esac; [ -f "$FB/hook-dead" ] && x=open
+    h='{"type":"additional_tools","tools":[{"type":"namespace","name":"functions","tools":[{"name":"exec"},{"name":"wait"}]}]},{"type":"message","role":"user","content":[{"type":"input_text","text":"'"$f"'"}]}'
+    ask() { /usr/bin/curl -sS -H "Authorization: Bearer $KIT_ASK" -H "thread-id: 01a2cd68-437d-76b3-b166-ab1624318131" -d "{\"input\":[$1]}" "$u/responses"; }
+    ask "$h" | grep -q ALL_TOOLS || exit 1
+    j='\"exec_command\",\"mcp__codex_tui__list_threads\"'; for t in $(cat "$FB/extra" 2>/dev/null); do j="$j,\\\"$t\\\""; done
+    ask "$h"',{"type":"custom_tool_call_output","output":[{"type":"input_text","text":"Script completed"},{"type":"input_text","text":"{\"names\":['"$j"'],\"tried\":\"'"$x"'\"}"}]}'
+    sleep 5; exit 0;;
+esac
 case "$1" in
+    delete) echo "$*" >> "$FB/deleted"; exit 0;;
     app-server) if [ $# -gt 1 ]; then # (config/read: the servers it would open, as the project's file here has them)
             f=true; case "$*" in *features.plugins=false*features.apps=false*) f=false;; esac
             m=; l=; [ -f .codex/config.toml ] && { n=$(sed -n 's/^\[mcp_servers\.\(.*\)\]$/\1/p' .codex/config.toml); m="\"$n\":{\"command\":\"x\",\"enabled\":true}"; l=",{\"name\":{\"type\":\"project\"},\"config\":{\"mcp_servers\":{$m}}}"; }
             # (and those its arguments name; late: one it opens only as it is really started)
             late=; case "$*" in *developer_instructions=*) late=$(cat "$FB/late" 2>/dev/null);; esac
             for n in $(printf '%s\n' "$@" | sed -n 's/^mcp_servers[.]\([^.=]*\)={.*/\1/p') $late; do m="${m:+$m,}\"$n\":{\"command\":\"x\",\"enabled\":true}"; done
-            read -r i; read -r i; read -r i
-            printf '{"id":2,"result":{"config":{"mcp_servers":{%s},"features":{"plugins":%s,"apps":%s}},"layers":[{"name":{"type":"user"},"config":{"mcp_servers":{"files":{"command":"x"}}}}%s]}}\n' "$m" $f $f "$l"
-            while read -r l; do :; done; exit 0
+            # (hooks/list: the hook its arguments give; trusted when they say its hash; hook-off: not taken)
+            h=$(printf '%s\n' "$@" | sed -n 's/^hooks[.]PreToolUse=.*matcher="\([^"]*\)".*,command=\(".*"\),timeout=\([0-9]*\)}.*/"matcher":"\1","command":\2,"timeoutSec":\3/p')
+            k='/<session-flags>/config.toml'; x=sha256:$(printf '%064d' 7); t=untrusted; case "$*" in *"hooks.state={\"$k:pre_tool_use:0:0\"={enabled=true,trusted_hash=\"$x\"}}"*) t=trusted;; esac
+            on=true; [ -f "$FB/hook-off" ] && [ $t = trusted ] && on=false
+            [ -z "$h" ] || h="{\"key\":\"$k:pre_tool_use:0:0\",\"eventName\":\"preToolUse\",\"handlerType\":\"command\",$h,\"async\":false,\"sourcePath\":\"$k\",\"source\":\"sessionFlags\",\"pluginId\":null,\"isManaged\":false,\"enabled\":$on,\"currentHash\":\"$x\",\"trustStatus\":\"$t\"}"
+            while read -r i; do
+                n=$(printf '%s\n' "$i" | sed -n 's/^{"id":\([0-9]*\),.*/\1/p')
+                case "$i" in
+                    *config/read*) printf '{"id":%s,"result":{"config":{"mcp_servers":{%s},"features":{"plugins":%s,"apps":%s}},"layers":[{"name":{"type":"user"},"config":{"mcp_servers":{"files":{"command":"x"}}}}%s]}}\n' $n "$m" $f $f "$l";;
+                    *hooks/list*) printf '{"id":%s,"result":{"data":[{"cwd":"x","hooks":[%s],"warnings":[],"errors":[]}]}}\n' $n "$h";;
+                esac
+            done; exit 0
         fi
         read -r i; cat "$FB/reply"; while read -r l; do :; done; exit 0;;
     execpolicy) echo '{"matchedRules":[],"decision":"forbidden"}'; exit 0;;
@@ -297,6 +320,22 @@ fn flow(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     let p = t.kit(&["tab", "use", "w1", "codex", "--check"]);
     t.w(conf.join("office.conf"), &was);
     t.check("swap: the sandbox does not hold, or this machine's own keys are not listed: refused before Claude is closed", o.rc == 1 && o.has("沒擋住測試檔") && p.rc == 1 && p.has("fence.deny") && key(t, "w1", "pid") == pid && !mark("w1").exists() && !fb.join("keys").exists(), &[&o, &p]);
+    // (#1508)
+    t.w(fb.join("hook-off"), "");
+    let o = t.kit(&["tab", "use", "w1", "codex", "--check"]);
+    let _ = std::fs::remove_file(fb.join("hook-off"));
+    t.check("swap: Codex does not have on the hook that shuts its screen's own tools (they run outside the sandbox): refused", o.rc == 1 && o.has("建工作樹"), &[&o]);
+    let mut l = vec![];
+    for (f, w, says) in [("hook-dead", "", "沒有被擋下"), ("extra", "mcp__codex_new__run\n", "mcp__codex_new__run")] {
+        t.w(fb.join(f), w);
+        let o = t.kit(&["tab", "use", "w1", "codex", "--check"]);
+        let _ = std::fs::remove_file(fb.join(f));
+        l.push((o.rc == 1 && o.has(says), o.text().to_string()));
+    }
+    t.check("swap: Codex's own screen asked: one of those tools really called and not refused, a tool kit does not know: refused", l.iter().all(|x| x.0), &[&format!("{l:?}")]);
+    let (ask, env) = (t.read(fb.join("ask.args")), t.read(fb.join("ask.env")));
+    t.check("swap: that asking: with the cell's own settings, no cell's name, terminal or key in it, its conversation deleted after",
+        ask.contains("default_permissions=\"kitfence\"") && ask.contains("approval_policy=\"never\"") && env == ". unset unset\n" && t.read(fb.join("deleted")).contains("delete --force 01a2cd68-437d-76b3-b166-ab1624318131"), &[&ask, &env]);
     // (a cell in HOME: its folder is written, and so would all of it be)
     let (tw, tt) = (tab("w1").join("tab.tsv"), t.read(tab("w1").join("tab.tsv")));
     t.w(&tw, tt.lines().map(|l| if l.starts_with("dir\t") { format!("dir\t{}\n", t.home().display()) } else { format!("{l}\n") }).collect::<String>());
@@ -497,6 +536,8 @@ fn flow(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
         t.check(&format!("swap {x}: Codex goes on in the tab, fenced, never asking to leave it, the account's other MCP servers off, no key in its environment"),
             o.rc == 0 && o.has("換成 Codex") && key(t, x, "tool") == "codex" && m.starts_with("in\tclaude\tcodex\t") && ca.contains("default_permissions=\"kitfence\"") && ca.contains("approval_policy=\"never\"") && ca.contains("mcp_servers.files.enabled=false") && t.read(fb.join(format!("cx-{x}.env"))).starts_with("unset sh -c ") && ca.contains("features.plugins=false") && ca.contains("features.apps=false"),
             &[&o, &ca, &m]);
+        t.check(&format!("swap {x}: Codex's own tools for other conversations and worktrees (#1508) are said no to by a hook in fixed words, trusted for this start"),
+            ca.contains("\nfeatures.hooks=true\n") && ca.contains("hooks.PreToolUse=[{matcher=\"^mcp__codex_tui__\",hooks=[{type=\"command\",command=\"echo '{\\\"hookSpecificOutput\\\"") && ca.contains("\\\"permissionDecision\\\":\\\"deny\\\"") && ca.contains("hooks.state={\"/<session-flags>/config.toml:pre_tool_use:0:0\"={enabled=true,trusted_hash=\"sha256:"), &[&ca]);
         t.check(&format!("swap {x}: of the cell's own MCP servers only those office.conf lets go with it; the handover names the others"),
             ca.contains("mcp_servers.kit-ping={") && !ca.contains("mcp_servers.trial") && h.contains("現在沒有這幾個 MCP：trial（"), &[&ca, &h]);
         t.check(&format!("swap {x}: the handover: what was said last, no tool's output; not on the command line; said to be no instruction"),

@@ -8,6 +8,9 @@ use crate::sync_files::{bp, cat};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+/// where Codex says a hook given with its -c is from
+pub(crate) const FLAGS: &[u8] = b"/<session-flags>/config.toml";
+
 /// one of kit's hooks as kit sync writes it
 pub(crate) struct Want {
     /// hooks.json's name of it: PreToolUse
@@ -111,7 +114,7 @@ fn is(h: &BTreeMap<B, B>, w: &Want, file: &[u8], win: bool) -> Option<Row> {
         }
         && raw("timeoutSec")? == w.secs.as_bytes()
         && plain(&s("sourcePath")?, win)? == plain(file, win)?
-        && s("source")? == b"user"
+        && s("source")? == if file == FLAGS { &b"sessionFlags"[..] } else { b"user" }
         && raw("pluginId")? == b"null"
         && raw("isManaged")? == b"false";
     if !same {

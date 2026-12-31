@@ -1161,17 +1161,23 @@ impl Fence {
             v.push(x.into_bytes());
         }
         v.extend(others_off(&crate::nf::read(crate::rest::codex_home().join("config.toml")).unwrap_or_default(), &list(sh, "fence.mcp"))?);
+        v.extend(screen_shut(&crate::provider_usage::codex().ok_or("這台沒有裝 Codex")?)?);
         Ok(v)
     }
     /// asked of CODEX itself, with those arguments, in DIR: the servers it would open are let, none is a project's own .codex's
     /// (whatever its name: the command behind it is the project's), and plugins and apps are off
     /// ARGS: all it is opened with, kit open's own -c mcp_servers.X (its role's, its tab's) among them
     pub(crate) fn servers(sh: &Sh, codex: &Path, args: &[B], dir: &Path) -> Result<(), String> {
+        let all = args;
         let args: Vec<B> = args.windows(2).filter(|w| w[0] == b"-c").flatten().cloned().collect();
-        let r = config_read(codex, &args, dir).ok_or("問不到 Codex 在這個資料夾會開哪些 MCP，不換")?;
+        let said = asked(codex, &args, dir, &["config/read", "hooks/list"]);
+        let [r, h] = said.as_deref().ok_or("問不到 Codex 在這個資料夾會開哪些 MCP，不換")? else { return Err("問不到 Codex 的設定，不換".into()) };
+        if !matches!(&screen_hook(h)[..], [x] if x.on && x.trust == crate::hook_trust::Trust::Yes) {
+            return Err("Codex 沒有收下擋「開新對話、讀別的對話、建工作樹」那組工具的掛鉤，不換".into());
+        }
         let (mut on, mut off, mut feat): (Vec<B>, Vec<B>, Vec<B>) = Default::default();
         let (mut from, mut has): (Vec<(B, B)>, Vec<B>) = Default::default();
-        for (k, v) in crate::sh::leaves(&r) {
+        for (k, v) in crate::sh::leaves(r) {
             let k: Vec<&[u8]> = k.iter().map(Vec::as_slice).collect();
             match k[..] {
                 [b"result", b"layers", i, b"name", b"type"] => from.push((i.to_vec(), v.trim_ascii().to_vec())),
@@ -1190,7 +1196,8 @@ impl Fence {
             return Err("這個資料夾的 .codex 自己寫了 MCP，會在沙箱外面跑，不換".into());
         }
         on.retain(|n| !off.contains(n));
-        mcp(sh, &on)
+        mcp(sh, &on)?;
+        crate::gpt_tools::known(&crate::gpt_tools::asked(codex, all, dir)?, &on, SAYS)
     }
     /// what goes in Codex's own rules file: not hc's words. That file is every Codex's of this account, and one the person opened
     /// himself is in no sandbox and may use hc; for a cell in one, the terminal's core and the script by that name refuse them
@@ -1354,8 +1361,31 @@ while [ $# -gt 0 ]; do if [ "$n" -gt 0 ]; then n=$((n-1)); [ -r "$1" ] && echo "
 pub(crate) fn gate(sh: &Sh) -> std::path::PathBuf {
     sh.conf.join("ctx").join("gpt-bin")
 }
-/// config/read of CODEX's app-server started with ARGS in DIR; None: no answer in 20 s, or an error
-fn config_read(codex: &Path, args: &[B], dir: &Path) -> Option<B> {
+/// Codex's screen has tools of its own (codex_tui): its other conversations read, new ones, git worktrees made. They run outside
+/// the sandbox whatever may be written (#1508: a worktree was made where nothing may be), are not in config/read, and no setting
+/// turns them off. A hook says no to each, in fixed words: Codex lets the tool by when a hook's program fails or is late (so its
+/// time is long: an echo on a busy machine)
+fn screen_want() -> crate::hook_trust::Want {
+    let cmd = r#"echo '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"kit: not in this cell (it runs outside the sandbox). New work for someone else: kit task act"}}'"#;
+    crate::hook_trust::Want { ev: "PreToolUse", matcher: Some("^mcp__codex_tui__"), cmd: cmd.into(), secs: "600" }
+}
+const SAYS: &str = "kit: not in this cell";
+/// that hook in Codex's hooks/list answer
+fn screen_hook(a: &[u8]) -> Vec<crate::hook_trust::Row> {
+    crate::hook_trust::rows(a, &[screen_want()], crate::hook_trust::FLAGS, false)
+}
+/// the arguments that give CODEX that hook, on and trusted for this start only (the hash: Codex's own of the very words asked of)
+fn screen_shut(codex: &Path) -> Result<Vec<B>, String> {
+    let w = screen_want();
+    let hook = cat(&[b"hooks.PreToolUse=[{matcher=\"", w.matcher.unwrap_or_default().as_bytes(), b"\",hooks=[{type=\"command\",command=", &crate::sh::json_s(&w.cmd), b",timeout=", w.secs.as_bytes(), b"}]}]"]);
+    let mut v = vec![b"-c".to_vec(), b"features.hooks=true".to_vec(), b"-c".to_vec(), hook];
+    let said = asked(codex, &v, &crate::rest::codex_home(), &["hooks/list"]).ok_or("問不到 Codex 的掛鉤，不換")?;
+    let [x] = &screen_hook(&said[0])[..] else { return Err("Codex 沒有照 kit 寫的收下掛鉤，不換".into()) };
+    v.extend([b"-c".to_vec(), cat(&[b"hooks.state={\"", &x.key, b"\"={enabled=true,trusted_hash=\"", &x.hash, b"\"}}"])]);
+    Ok(v)
+}
+/// what CODEX, given ARGS, answers in DIR to each of METHODS (config/read, hooks/list); None: not all of them, in time
+fn asked(codex: &Path, args: &[B], dir: &Path, methods: &[&str]) -> Option<Vec<B>> {
     use std::io::{BufRead, BufReader, Write};
     let mut c = Command::new(codex);
     c.arg("app-server").args(args.iter().map(|a| p(a))).current_dir(dir);
@@ -1371,16 +1401,25 @@ fn config_read(codex: &Path, args: &[B], dir: &Path) -> Option<B> {
     });
     let r = (|| {
         let mut inp = inp?;
-        let ask = cat(&[b"{\"id\":1,\"method\":\"initialize\",\"params\":{\"clientInfo\":{\"name\":\"kit\",\"version\":\"1\"}}}\n{\"method\":\"initialized\"}\n{\"id\":2,\"method\":\"config/read\",\"params\":{\"cwd\":", &crate::sh::json_s(&pb(dir)), b",\"includeLayers\":true}}\n"]);
+        let d = crate::sh::json_s(&pb(dir));
+        let mut ask = b"{\"id\":1,\"method\":\"initialize\",\"params\":{\"clientInfo\":{\"name\":\"kit\",\"version\":\"1\"}}}\n{\"method\":\"initialized\"}\n".to_vec();
+        for (n, m) in methods.iter().enumerate() {
+            let of = if *m == "hooks/list" { cat(&[b"\"cwds\":[", &d, b"]"]) } else { cat(&[b"\"cwd\":", &d, b",\"includeLayers\":true"]) };
+            ask.extend(cat(&[format!("{{\"id\":{},\"method\":\"{m}\",\"params\":{{", n + 2).as_bytes(), &of, b"}}\n"]));
+        }
         inp.write_all(&ask).ok()?;
         let end = std::time::Instant::now() + std::time::Duration::from_secs(20);
-        loop {
+        let mut got: Vec<Option<B>> = vec![None; methods.len()];
+        while got.contains(&None) {
             let l = rx.recv_timeout(end.checked_duration_since(std::time::Instant::now())?).ok()?;
             let d = crate::json::Doc::parse(&l).ok()?;
-            if d.get(b"id", b".").is_some_and(|v| v.trim_ascii() == b"2") {
-                return d.get(b"result.config", b".").is_some().then_some(l);
+            let id = d.get(b"id", b".").and_then(|v| std::str::from_utf8(v.trim_ascii()).ok()?.parse::<usize>().ok());
+            if let Some(n) = id.and_then(|i| i.checked_sub(2)).filter(|n| *n < got.len()) {
+                d.get(b"result", b".")?;
+                got[n] = Some(l);
             }
         }
+        got.into_iter().collect()
     })();
     let _ = (ch.kill(), ch.wait());
     r
