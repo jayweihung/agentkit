@@ -652,18 +652,19 @@ done
     let tz = h7.join(".config/agentkit/tabs/tz");
     let sf = tz.join("memory/standing.md");
     let ch = |t: &Ctx| t.kit_in(r#"{"session_id":"s","hook_event_name":"PreCompact","trigger":"auto"}"#, &["compact-hook"]).text().to_string();
+    const LIMITS: &str = "- 不能做的事、要先問的事、別人給的條件：一條都不能少，照原文留在摘要裡，別的檔裡有寫也一樣";
     let none = ch(t);
     t.env("HC_TERMINAL_ID", "tz");
     let bare = ch(t);
-    t.w(&sf, "# tz\n\n## 不能做的事\n- 不刪備份\n\n## 做法\n- x\n");
+    t.w(&sf, "# tz\n\n## 習慣\n- 先給圖\n\n## 做法\n- x\n");
     let kept = ch(t);
     rm(&sf);
     t.unenv("HC_TERMINAL_ID");
     t.check(
-        "compact-hook (PreCompact): the summary not longer than the last, no limit left out; the tab's standing.md: its headings, not to be copied; no tab: nothing",
+        "compact-hook (PreCompact): the summary not longer than the last, the limits kept word for word, a standing.md or not; that file: its headings, not to be copied; no tab: nothing",
         none.is_empty()
-            && bare.contains("這份摘要不要比上一份長") && bare.contains("一條都不能少：照原文留在摘要裡") && !bare.contains("standing.md")
-            && kept.contains("standing.md：不能做的事、做法。") && kept.contains("不要再抄進摘要") && !kept.contains("不刪備份"),
+            && bare.contains("這份摘要不要比上一份長") && bare.contains(LIMITS) && !bare.contains("standing.md")
+            && kept.contains(LIMITS) && kept.contains("standing.md（習慣、做法）裡有的不要再抄") && !kept.contains("先給圖"),
         &[&none, &bare, &kept],
     );
     let fbh = d.join("fbh/claude");

@@ -149,7 +149,7 @@ fn after_compact(sh: &Sh, tab: &[u8], j: &[u8]) -> B {
     let notes = if notes.starts_with("（".as_bytes()) { &[] } else { &notes[..end.sum()] }; // （… 還沒有人寫過進度）
     // (a folder with no remote has nothing to push to: none listed)
     let git = cmd_out("git", &["remote"]).filter(|r| !r.is_empty()).and_then(|_| cmd_out("git", &["log", "--oneline", "-n", "10", "HEAD", "--not", "--remotes"])).unwrap_or_default();
-    back_words(&[("輪到你的行動（kit task stopcheck）", &kit(&[b"task", b"stopcheck"])), ("最近的進度（kit note）", notes), ("這個資料夾還沒推的 commit", &git), ("長期有效的規則和限制", &keep_words(&standing(sh, tab), summary_len(&crate::task_w::str_of(b"transcript_path", j))))])
+    back_words(&[("輪到你的行動（kit task stopcheck）", &kit(&[b"task", b"stopcheck"])), ("最近的進度（kit note）", notes), ("這個資料夾還沒推的 commit", &git), ("長期的做法和習慣", &keep_words(&standing(sh, tab), summary_len(&crate::task_w::str_of(b"transcript_path", j))))])
 }
 /// each part that has something, under its name; nothing at all: nothing
 fn back_words(v: &[(&str, &[u8])]) -> B {
@@ -171,8 +171,9 @@ fn this_tab() -> Option<B> {
     let id = Some(env("KIT_TAB")).filter(|v| !v.is_empty()).unwrap_or_else(|| env("HC_TERMINAL_ID"));
     crate::note::tab_ok(&id).then_some(id)
 }
-/// (#1432) the tab's own file of what stays true (limits, what may not be done, how its person wants things), beside its memory: a
-/// summary that copies all of it from the last one grows each time (12/31: 70 to 130 thousand letters in three cells)
+/// (#1432) the tab's own file of what stays true (how things are done, how its person wants them, what lies behind), beside its
+/// memory: a summary that copies all of it from the last one grows each time (12/31: 70 to 130 thousand letters in three cells).
+/// Never the limits: what may not be done, what to ask first stays in each summary word for word, read or not
 fn standing(sh: &Sh, tab: &[u8]) -> std::path::PathBuf {
     sh.tab_dir(tab).join("memory").join("standing.md")
 }
@@ -199,8 +200,8 @@ fn summary_len(f: &[u8]) -> usize {
 fn keep_words(f: &Path, n: usize) -> B {
     let at = f.display();
     match standing_heads(f) {
-        Some(h) => format!("在 {at}（{h}）：做跟那幾類有關的事之前先讀那一節；有新的限制當下補進去\n").into_bytes(),
-        None if n > LONG => format!("這份摘要約 {n} 字，每一輪都要重讀，下次還會更長。手上的事做到一個段落時，把長期有效的（不能做的事和條件、做法、這個人的習慣）照原文搬到 {at}，每類一個「## 標題」，金鑰和密碼不寫；之後的摘要只寫一行指過去\n").into_bytes(),
+        Some(h) => format!("在 {at}（{h}）：做跟那幾類有關的事之前先讀那一節\n").into_bytes(),
+        None if n > LONG => format!("這份摘要約 {n} 字，每一輪都要重讀，下次還會更長。手上的事做到一個段落時，把長期有效的做法、這個人的習慣、背景搬到 {at}，每類一個「## 標題」，金鑰和密碼不寫；之後的摘要只寫一行指過去。不能做的事、要先問的事、別人給的條件不搬，照原文留在摘要\n").into_bytes(),
         None => B::new(),
     }
 }
@@ -209,15 +210,15 @@ pub fn compact_hook_main() -> i32 {
     let Some(id) = this_tab() else { return 0 };
     let f = standing(&Sh::new(crate::Kit::from_env().conf), &id);
     let keep = match standing_heads(&f) {
-        Some(h) => format!("這些已經寫在 {}：{h}。那個檔裡有的不要再抄進摘要，寫一行「長期的規則和限制在 {}，做有關的事前先讀」；那個檔還沒有的，照原文留在摘要裡", f.display(), f.display()),
-        None => "照原文留在摘要裡".into(),
+        Some(h) => format!("- 做法、這個人的習慣、背景：{}（{h}）裡有的不要再抄，寫一行「長期的做法和習慣在 {}，做有關的事前先讀」\n", f.display(), f.display()),
+        None => String::new(),
     };
     crate::sh::put(false, format!("這份摘要不要比上一份長（上一份整份抄進來，會一次比一次長）：
 - 做完、收掉的事：每件一行，寫結果和卡號或 commit；細節在卡上，不用抄
 - 還沒做完的事、改到一半的檔、在等什麼、下一步：照樣寫清楚
 - 這個人說的話：還沒做完的照原文；已經做完的不用再列
-- 規則和限制（不能做的事、要先問的事、別人給的條件）一條都不能少：{keep}
-").as_bytes());
+- 不能做的事、要先問的事、別人給的條件：一條都不能少，照原文留在摘要裡，別的檔裡有寫也一樣
+{keep}").as_bytes());
     0
 }
 
@@ -420,7 +421,7 @@ mod t {
         let n = super::summary_len(tr.to_str().unwrap().as_bytes());
         assert_eq!((n, super::summary_len(b"/none")), (20_000, 0));
         let w = |n| String::from_utf8(super::keep_words(&f, n)).unwrap();
-        assert!(w(20_000).contains("約 20000 字") && w(20_000).contains("金鑰和密碼不寫") && w(15_000).is_empty());
+        assert!(w(20_000).contains("別人給的條件不搬，照原文留在摘要") && w(20_000).contains("約 20000 字") && w(20_000).contains("金鑰和密碼不寫") && w(15_000).is_empty());
         std::fs::write(&f, "# t\n## 限制\n- 甲\n").unwrap();
         assert!(w(0).contains("（限制）") && !w(0).contains('甲'));
         std::fs::remove_dir_all(&d).unwrap();
