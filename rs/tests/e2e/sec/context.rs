@@ -642,11 +642,29 @@ done
     let (a, b) = (jget(&sj, "statusLine.command"), jget(&sj, "modelSettings.claude-opus-5-5.autoCompactWindow"));
     t.check("sync: kit's statusLine in settings.json", a.contains("statusline") && b.contains("400000"), &[&a, &b]);
     // the context nearly full: kit's UserPromptSubmit hook tells Claude (once at 80 %, once at 90 %) to write HANDOFF.md first
-    let hk: Vec<String> = ["UserPromptSubmit", "Stop", "SubagentStop", "SessionStart"].iter().map(|k| jget(&sj, &format!("hooks.{k}"))).collect();
+    let hk: Vec<String> = ["UserPromptSubmit", "Stop", "SubagentStop", "SessionStart", "PreCompact"].iter().map(|k| jget(&sj, &format!("hooks.{k}"))).collect();
     t.check(
-        "sync: kit's UserPromptSubmit hook (handoff-hook), Stop hook (task stopcheck --hook) and SubagentStop hook (subagent-hook) in settings.json, next to SessionStart's",
-        hk[0].contains("handoff-hook") && hk[1].contains("task stopcheck --hook") && hk[2].contains("subagent-hook") && hk[3].contains("sync --hook"),
+        "sync: kit's UserPromptSubmit hook (handoff-hook), Stop hook (task stopcheck --hook) SubagentStop hook (subagent-hook) and PreCompact hook (compact-hook) in settings.json, next to SessionStart's",
+        hk[0].contains("handoff-hook") && hk[1].contains("task stopcheck --hook") && hk[2].contains("subagent-hook") && hk[3].contains("sync --hook") && hk[4].contains("compact-hook"),
         &[&hk.join("\n")],
+    );
+    // (#1432) Claude about to compact: how to write the summary; what stays true is in the tab's own file, once there is one
+    let tz = h7.join(".config/agentkit/tabs/tz");
+    let sf = tz.join("memory/standing.md");
+    let ch = |t: &Ctx| t.kit_in(r#"{"session_id":"s","hook_event_name":"PreCompact","trigger":"auto"}"#, &["compact-hook"]).text().to_string();
+    let none = ch(t);
+    t.env("HC_TERMINAL_ID", "tz");
+    let bare = ch(t);
+    t.w(&sf, "# tz\n\n## 不能做的事\n- 不刪備份\n\n## 做法\n- x\n");
+    let kept = ch(t);
+    rm(&sf);
+    t.unenv("HC_TERMINAL_ID");
+    t.check(
+        "compact-hook (PreCompact): the summary not longer than the last, no limit left out; the tab's standing.md: its headings, not to be copied; no tab: nothing",
+        none.is_empty()
+            && bare.contains("這份摘要不要比上一份長") && bare.contains("一條都不能少：照原文留在摘要裡") && !bare.contains("standing.md")
+            && kept.contains("standing.md：不能做的事、做法。") && kept.contains("不要再抄進摘要") && !kept.contains("不刪備份"),
+        &[&none, &bare, &kept],
     );
     let fbh = d.join("fbh/claude");
     script(t, &fbh, &x(r#"#!/bin/sh

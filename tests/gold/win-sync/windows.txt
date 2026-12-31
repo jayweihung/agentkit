@@ -1,4 +1,4 @@
-@@gold same: add --dir mcp 12540
+@@gold same: add --dir mcp 12818
 rc 0
 -- out
   mcp gerrit → @T@\x5Cfproj\x5C.mcp.json
@@ -32,25 +32,26 @@ kit: Codex 不會展開 env 裡的 ${…}：gerrit 的 GERRIT_CONFIG 照字面�
 - f /home/.config/agentkit/state.tsv 16: hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
 - f /home/.config/agentkit/state.tsv 17: hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
 - f /home/.config/agentkit/state.tsv 18: hook	SubagentStop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd subagent-hook","timeout":10}]}
-- f /home/.config/agentkit/state.tsv 19: hook	StopFailure	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd claude-token hit --hook","timeout":10}]}
-- f /home/.config/agentkit/state.tsv 20: hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"@KIT@/kit.cmd office patrol --stuck-hook","timeout":10}]}
-- f /home/.config/agentkit/state.tsv 21: ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
-- f /home/.config/agentkit/state.tsv 22: ver	codex:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
-- f /home/.config/agentkit/state.tsv 23: ver	omp:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
-- f /home/.config/agentkit/state.tsv 24: ver	claude:rule:security	b03f0fb5 <T> =
-- f /home/.config/agentkit/state.tsv 25: ver	codex:rule:security	b03f0fb5 <T> =
-- f /home/.config/agentkit/state.tsv 26: ver	omp:rule:security	b03f0fb5 <T> =
-- f /home/.config/agentkit/state.tsv 27: ver	claude:rule:coding-style	39ad4195 <T> =
-- f /home/.config/agentkit/state.tsv 28: ver	codex:rule:coding-style	39ad4195 <T> =
-- f /home/.config/agentkit/state.tsv 29: ver	omp:rule:coding-style	39ad4195 <T> =
-- f /home/.config/agentkit/state.tsv 30: seen	rule:coding-style	1
-- f /home/.config/agentkit/state.tsv 31: seen	rule:gerrit-flow	1
-- f /home/.config/agentkit/state.tsv 32: seen	rule:security	1
-- f /home/.config/agentkit/state.tsv 33: seen	skill:gerrit-review	1
-- f /home/.config/agentkit/state.tsv 34: seen	mcp:gerrit	1
-- f /home/.config/agentkit/state.tsv 35: seen	agent:gerrit	1
-- f /home/.config/agentkit/state.tsv 36: seen	skill:gerrit-workflow	1
-- f /home/.config/agentkit/state.tsv 37: 
+- f /home/.config/agentkit/state.tsv 19: hook	PreCompact	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd compact-hook","timeout":5}]}
+- f /home/.config/agentkit/state.tsv 20: hook	StopFailure	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd claude-token hit --hook","timeout":10}]}
+- f /home/.config/agentkit/state.tsv 21: hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"@KIT@/kit.cmd office patrol --stuck-hook","timeout":10}]}
+- f /home/.config/agentkit/state.tsv 22: ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
+- f /home/.config/agentkit/state.tsv 23: ver	codex:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
+- f /home/.config/agentkit/state.tsv 24: ver	omp:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
+- f /home/.config/agentkit/state.tsv 25: ver	claude:rule:security	b03f0fb5 <T> =
+- f /home/.config/agentkit/state.tsv 26: ver	codex:rule:security	b03f0fb5 <T> =
+- f /home/.config/agentkit/state.tsv 27: ver	omp:rule:security	b03f0fb5 <T> =
+- f /home/.config/agentkit/state.tsv 28: ver	claude:rule:coding-style	39ad4195 <T> =
+- f /home/.config/agentkit/state.tsv 29: ver	codex:rule:coding-style	39ad4195 <T> =
+- f /home/.config/agentkit/state.tsv 30: ver	omp:rule:coding-style	39ad4195 <T> =
+- f /home/.config/agentkit/state.tsv 31: seen	rule:coding-style	1
+- f /home/.config/agentkit/state.tsv 32: seen	rule:gerrit-flow	1
+- f /home/.config/agentkit/state.tsv 33: seen	rule:security	1
+- f /home/.config/agentkit/state.tsv 34: seen	skill:gerrit-review	1
+- f /home/.config/agentkit/state.tsv 35: seen	mcp:gerrit	1
+- f /home/.config/agentkit/state.tsv 36: seen	agent:gerrit	1
+- f /home/.config/agentkit/state.tsv 37: seen	skill:gerrit-workflow	1
+- f /home/.config/agentkit/state.tsv 38: 
 + f /home/.claude.json 6:     },
 + f /home/.claude.json 7:     "@T@/fproj": {
 + f /home/.claude.json 8:       "hasTrustDialogAccepted": true
@@ -96,35 +97,36 @@ kit: Codex 不會展開 env 裡的 ${…}：gerrit 的 GERRIT_CONFIG 照字面�
 + f /home/.config/agentkit/state.tsv 15: hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
 + f /home/.config/agentkit/state.tsv 16: hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
 + f /home/.config/agentkit/state.tsv 17: hook	SubagentStop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd subagent-hook","timeout":10}]}
-+ f /home/.config/agentkit/state.tsv 18: hook	StopFailure	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd claude-token hit --hook","timeout":10}]}
-+ f /home/.config/agentkit/state.tsv 19: hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"@KIT@/kit.cmd office patrol --stuck-hook","timeout":10}]}
-+ f /home/.config/agentkit/state.tsv 20: seen	rule:coding-style	1
-+ f /home/.config/agentkit/state.tsv 21: seen	rule:gerrit-flow	1
-+ f /home/.config/agentkit/state.tsv 22: seen	rule:security	1
-+ f /home/.config/agentkit/state.tsv 23: seen	skill:gerrit-review	1
-+ f /home/.config/agentkit/state.tsv 24: seen	mcp:gerrit	1
-+ f /home/.config/agentkit/state.tsv 25: seen	agent:gerrit	1
-+ f /home/.config/agentkit/state.tsv 26: seen	skill:gerrit-workflow	1
-+ f /home/.config/agentkit/state.tsv 27: made	@T@\x5Cfproj\x5C.mcp.json	1
-+ f /home/.config/agentkit/state.tsv 28: dir:@T@\x5Cfproj:mcp	gerrit	DFD18A30008375CB
-+ f /home/.config/agentkit/state.tsv 29: made	@T@\x5Cfproj\x5C.claude\x5Csettings.local.json	1
-+ f /home/.config/agentkit/state.tsv 30: dir:@T@\x5Cfproj:allow	gerrit	1
-+ f /home/.config/agentkit/state.tsv 31: dir:@T@\x5Cfproj:trust	claude	none
-+ f /home/.config/agentkit/state.tsv 32: told	codex-mcp:gerrit:env:GERRIT_CONFIG	1
-+ f /home/.config/agentkit/state.tsv 33: hook.omp	kit.js	1
-+ f /home/.config/agentkit/state.tsv 34: ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
-+ f /home/.config/agentkit/state.tsv 35: ver	codex:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
-+ f /home/.config/agentkit/state.tsv 36: ver	omp:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
-+ f /home/.config/agentkit/state.tsv 37: dir:@T@\x5Cfproj:ver	claude:mcp:gerrit	0685dc37 <T> =
-+ f /home/.config/agentkit/state.tsv 38: dir:@T@\x5Cfproj:ver	omp:mcp:gerrit	0685dc37 <T> =
-+ f /home/.config/agentkit/state.tsv 39: ver	claude:rule:security	b03f0fb5 <T> =
-+ f /home/.config/agentkit/state.tsv 40: ver	codex:rule:security	b03f0fb5 <T> =
-+ f /home/.config/agentkit/state.tsv 41: ver	omp:rule:security	b03f0fb5 <T> =
-+ f /home/.config/agentkit/state.tsv 42: ver	claude:rule:coding-style	39ad4195 <T> =
-+ f /home/.config/agentkit/state.tsv 43: ver	codex:rule:coding-style	39ad4195 <T> =
-+ f /home/.config/agentkit/state.tsv 44: ver	omp:rule:coding-style	39ad4195 <T> =
-+ f /home/.config/agentkit/state.tsv 45: dir:@T@\x5Cfproj:ver	codex:mcp:gerrit	0685dc37 <T> =
-+ f /home/.config/agentkit/state.tsv 46: 
++ f /home/.config/agentkit/state.tsv 18: hook	PreCompact	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd compact-hook","timeout":5}]}
++ f /home/.config/agentkit/state.tsv 19: hook	StopFailure	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd claude-token hit --hook","timeout":10}]}
++ f /home/.config/agentkit/state.tsv 20: hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"@KIT@/kit.cmd office patrol --stuck-hook","timeout":10}]}
++ f /home/.config/agentkit/state.tsv 21: seen	rule:coding-style	1
++ f /home/.config/agentkit/state.tsv 22: seen	rule:gerrit-flow	1
++ f /home/.config/agentkit/state.tsv 23: seen	rule:security	1
++ f /home/.config/agentkit/state.tsv 24: seen	skill:gerrit-review	1
++ f /home/.config/agentkit/state.tsv 25: seen	mcp:gerrit	1
++ f /home/.config/agentkit/state.tsv 26: seen	agent:gerrit	1
++ f /home/.config/agentkit/state.tsv 27: seen	skill:gerrit-workflow	1
++ f /home/.config/agentkit/state.tsv 28: made	@T@\x5Cfproj\x5C.mcp.json	1
++ f /home/.config/agentkit/state.tsv 29: dir:@T@\x5Cfproj:mcp	gerrit	DFD18A30008375CB
++ f /home/.config/agentkit/state.tsv 30: made	@T@\x5Cfproj\x5C.claude\x5Csettings.local.json	1
++ f /home/.config/agentkit/state.tsv 31: dir:@T@\x5Cfproj:allow	gerrit	1
++ f /home/.config/agentkit/state.tsv 32: dir:@T@\x5Cfproj:trust	claude	none
++ f /home/.config/agentkit/state.tsv 33: told	codex-mcp:gerrit:env:GERRIT_CONFIG	1
++ f /home/.config/agentkit/state.tsv 34: hook.omp	kit.js	1
++ f /home/.config/agentkit/state.tsv 35: ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
++ f /home/.config/agentkit/state.tsv 36: ver	codex:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
++ f /home/.config/agentkit/state.tsv 37: ver	omp:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
++ f /home/.config/agentkit/state.tsv 38: dir:@T@\x5Cfproj:ver	claude:mcp:gerrit	0685dc37 <T> =
++ f /home/.config/agentkit/state.tsv 39: dir:@T@\x5Cfproj:ver	omp:mcp:gerrit	0685dc37 <T> =
++ f /home/.config/agentkit/state.tsv 40: ver	claude:rule:security	b03f0fb5 <T> =
++ f /home/.config/agentkit/state.tsv 41: ver	codex:rule:security	b03f0fb5 <T> =
++ f /home/.config/agentkit/state.tsv 42: ver	omp:rule:security	b03f0fb5 <T> =
++ f /home/.config/agentkit/state.tsv 43: ver	claude:rule:coding-style	39ad4195 <T> =
++ f /home/.config/agentkit/state.tsv 44: ver	codex:rule:coding-style	39ad4195 <T> =
++ f /home/.config/agentkit/state.tsv 45: ver	omp:rule:coding-style	39ad4195 <T> =
++ f /home/.config/agentkit/state.tsv 46: dir:@T@\x5Cfproj:ver	codex:mcp:gerrit	0685dc37 <T> =
++ f /home/.config/agentkit/state.tsv 47: 
 + d /home/.config/agentkit/store/mcp
 + f /home/.config/agentkit/store/mcp/gerrit.yaml 1: name: gerrit
 + f /home/.config/agentkit/store/mcp/gerrit.yaml 2: command: uvx
@@ -173,7 +175,7 @@ kit: Codex 不會展開 env 裡的 ${…}：gerrit 的 GERRIT_CONFIG 照字面�
 + f /fproj/.mcp.json 16: 
 
 
-@@gold same: add --dir rule 8702
+@@gold same: add --dir rule 8980
 rc 0
 -- out
 kit：rule:gerrit-flow 加到 @T@\x5Cfproj（只有在這裡和子資料夾開的 agent 讀得到，開新的才會讀到）
@@ -199,25 +201,26 @@ kit：rule:gerrit-flow 加到 @T@\x5Cfproj（只有在這裡和子資料夾開�
 - f /home/.config/agentkit/state.tsv 16: hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
 - f /home/.config/agentkit/state.tsv 17: hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
 - f /home/.config/agentkit/state.tsv 18: hook	SubagentStop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd subagent-hook","timeout":10}]}
-- f /home/.config/agentkit/state.tsv 19: hook	StopFailure	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd claude-token hit --hook","timeout":10}]}
-- f /home/.config/agentkit/state.tsv 20: hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"@KIT@/kit.cmd office patrol --stuck-hook","timeout":10}]}
-- f /home/.config/agentkit/state.tsv 21: ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
-- f /home/.config/agentkit/state.tsv 22: ver	codex:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
-- f /home/.config/agentkit/state.tsv 23: ver	omp:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
-- f /home/.config/agentkit/state.tsv 24: ver	claude:rule:security	b03f0fb5 <T> =
-- f /home/.config/agentkit/state.tsv 25: ver	codex:rule:security	b03f0fb5 <T> =
-- f /home/.config/agentkit/state.tsv 26: ver	omp:rule:security	b03f0fb5 <T> =
-- f /home/.config/agentkit/state.tsv 27: ver	claude:rule:coding-style	39ad4195 <T> =
-- f /home/.config/agentkit/state.tsv 28: ver	codex:rule:coding-style	39ad4195 <T> =
-- f /home/.config/agentkit/state.tsv 29: ver	omp:rule:coding-style	39ad4195 <T> =
-- f /home/.config/agentkit/state.tsv 30: seen	rule:coding-style	1
-- f /home/.config/agentkit/state.tsv 31: seen	rule:gerrit-flow	1
-- f /home/.config/agentkit/state.tsv 32: seen	rule:security	1
-- f /home/.config/agentkit/state.tsv 33: seen	skill:gerrit-review	1
-- f /home/.config/agentkit/state.tsv 34: seen	mcp:gerrit	1
-- f /home/.config/agentkit/state.tsv 35: seen	agent:gerrit	1
-- f /home/.config/agentkit/state.tsv 36: seen	skill:gerrit-workflow	1
-- f /home/.config/agentkit/state.tsv 37: 
+- f /home/.config/agentkit/state.tsv 19: hook	PreCompact	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd compact-hook","timeout":5}]}
+- f /home/.config/agentkit/state.tsv 20: hook	StopFailure	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd claude-token hit --hook","timeout":10}]}
+- f /home/.config/agentkit/state.tsv 21: hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"@KIT@/kit.cmd office patrol --stuck-hook","timeout":10}]}
+- f /home/.config/agentkit/state.tsv 22: ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
+- f /home/.config/agentkit/state.tsv 23: ver	codex:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
+- f /home/.config/agentkit/state.tsv 24: ver	omp:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
+- f /home/.config/agentkit/state.tsv 25: ver	claude:rule:security	b03f0fb5 <T> =
+- f /home/.config/agentkit/state.tsv 26: ver	codex:rule:security	b03f0fb5 <T> =
+- f /home/.config/agentkit/state.tsv 27: ver	omp:rule:security	b03f0fb5 <T> =
+- f /home/.config/agentkit/state.tsv 28: ver	claude:rule:coding-style	39ad4195 <T> =
+- f /home/.config/agentkit/state.tsv 29: ver	codex:rule:coding-style	39ad4195 <T> =
+- f /home/.config/agentkit/state.tsv 30: ver	omp:rule:coding-style	39ad4195 <T> =
+- f /home/.config/agentkit/state.tsv 31: seen	rule:coding-style	1
+- f /home/.config/agentkit/state.tsv 32: seen	rule:gerrit-flow	1
+- f /home/.config/agentkit/state.tsv 33: seen	rule:security	1
+- f /home/.config/agentkit/state.tsv 34: seen	skill:gerrit-review	1
+- f /home/.config/agentkit/state.tsv 35: seen	mcp:gerrit	1
+- f /home/.config/agentkit/state.tsv 36: seen	agent:gerrit	1
+- f /home/.config/agentkit/state.tsv 37: seen	skill:gerrit-workflow	1
+- f /home/.config/agentkit/state.tsv 38: 
 + f /home/.codex/config.toml 1: # agentkit:top:begin (managed by kit, do not edit)
 + f /home/.codex/config.toml 2: project_root_markers = [".git", ".agentkit"]
 + f /home/.codex/config.toml 3: # agentkit:top:end
@@ -241,29 +244,30 @@ kit：rule:gerrit-flow 加到 @T@\x5Cfproj（只有在這裡和子資料夾開�
 + f /home/.config/agentkit/state.tsv 15: hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
 + f /home/.config/agentkit/state.tsv 16: hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
 + f /home/.config/agentkit/state.tsv 17: hook	SubagentStop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd subagent-hook","timeout":10}]}
-+ f /home/.config/agentkit/state.tsv 18: hook	StopFailure	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd claude-token hit --hook","timeout":10}]}
-+ f /home/.config/agentkit/state.tsv 19: hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"@KIT@/kit.cmd office patrol --stuck-hook","timeout":10}]}
-+ f /home/.config/agentkit/state.tsv 20: seen	rule:coding-style	1
-+ f /home/.config/agentkit/state.tsv 21: seen	rule:gerrit-flow	1
-+ f /home/.config/agentkit/state.tsv 22: seen	rule:security	1
-+ f /home/.config/agentkit/state.tsv 23: seen	skill:gerrit-review	1
-+ f /home/.config/agentkit/state.tsv 24: seen	mcp:gerrit	1
-+ f /home/.config/agentkit/state.tsv 25: seen	agent:gerrit	1
-+ f /home/.config/agentkit/state.tsv 26: seen	skill:gerrit-workflow	1
-+ f /home/.config/agentkit/state.tsv 27: hook.omp	kit.js	1
-+ f /home/.config/agentkit/state.tsv 28: ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
-+ f /home/.config/agentkit/state.tsv 29: ver	codex:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
-+ f /home/.config/agentkit/state.tsv 30: ver	omp:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
-+ f /home/.config/agentkit/state.tsv 31: ver	claude:rule:security	b03f0fb5 <T> =
-+ f /home/.config/agentkit/state.tsv 32: ver	codex:rule:security	b03f0fb5 <T> =
-+ f /home/.config/agentkit/state.tsv 33: ver	omp:rule:security	b03f0fb5 <T> =
-+ f /home/.config/agentkit/state.tsv 34: ver	claude:rule:coding-style	39ad4195 <T> =
-+ f /home/.config/agentkit/state.tsv 35: ver	codex:rule:coding-style	39ad4195 <T> =
-+ f /home/.config/agentkit/state.tsv 36: ver	omp:rule:coding-style	39ad4195 <T> =
-+ f /home/.config/agentkit/state.tsv 37: dir:@T@\x5Cfproj:ver	claude:rule:gerrit-flow	a95d0225 <T> =
-+ f /home/.config/agentkit/state.tsv 38: dir:@T@\x5Cfproj:ver	codex:rule:gerrit-flow	a95d0225 <T> =
-+ f /home/.config/agentkit/state.tsv 39: dir:@T@\x5Cfproj:ver	omp:rule:gerrit-flow	a95d0225 <T> =
-+ f /home/.config/agentkit/state.tsv 40: 
++ f /home/.config/agentkit/state.tsv 18: hook	PreCompact	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd compact-hook","timeout":5}]}
++ f /home/.config/agentkit/state.tsv 19: hook	StopFailure	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd claude-token hit --hook","timeout":10}]}
++ f /home/.config/agentkit/state.tsv 20: hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"@KIT@/kit.cmd office patrol --stuck-hook","timeout":10}]}
++ f /home/.config/agentkit/state.tsv 21: seen	rule:coding-style	1
++ f /home/.config/agentkit/state.tsv 22: seen	rule:gerrit-flow	1
++ f /home/.config/agentkit/state.tsv 23: seen	rule:security	1
++ f /home/.config/agentkit/state.tsv 24: seen	skill:gerrit-review	1
++ f /home/.config/agentkit/state.tsv 25: seen	mcp:gerrit	1
++ f /home/.config/agentkit/state.tsv 26: seen	agent:gerrit	1
++ f /home/.config/agentkit/state.tsv 27: seen	skill:gerrit-workflow	1
++ f /home/.config/agentkit/state.tsv 28: hook.omp	kit.js	1
++ f /home/.config/agentkit/state.tsv 29: ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
++ f /home/.config/agentkit/state.tsv 30: ver	codex:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
++ f /home/.config/agentkit/state.tsv 31: ver	omp:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
++ f /home/.config/agentkit/state.tsv 32: ver	claude:rule:security	b03f0fb5 <T> =
++ f /home/.config/agentkit/state.tsv 33: ver	codex:rule:security	b03f0fb5 <T> =
++ f /home/.config/agentkit/state.tsv 34: ver	omp:rule:security	b03f0fb5 <T> =
++ f /home/.config/agentkit/state.tsv 35: ver	claude:rule:coding-style	39ad4195 <T> =
++ f /home/.config/agentkit/state.tsv 36: ver	codex:rule:coding-style	39ad4195 <T> =
++ f /home/.config/agentkit/state.tsv 37: ver	omp:rule:coding-style	39ad4195 <T> =
++ f /home/.config/agentkit/state.tsv 38: dir:@T@\x5Cfproj:ver	claude:rule:gerrit-flow	a95d0225 <T> =
++ f /home/.config/agentkit/state.tsv 39: dir:@T@\x5Cfproj:ver	codex:rule:gerrit-flow	a95d0225 <T> =
++ f /home/.config/agentkit/state.tsv 40: dir:@T@\x5Cfproj:ver	omp:rule:gerrit-flow	a95d0225 <T> =
++ f /home/.config/agentkit/state.tsv 41: 
 + f /home/.config/agentkit/store/rules/gerrit-flow.md 1: Only comment, never submit.
 + f /home/.config/agentkit/store/rules/gerrit-flow.md 2: 
 + f /fproj/.agentkit 1: # kit：這個資料夾自己的規則、skill、MCP、外掛。只有在這裡（含子資料夾）開的 agent 會讀到，整個帳號和別的資料夾不受影響。
@@ -281,7 +285,7 @@ kit：rule:gerrit-flow 加到 @T@\x5Cfproj（只有在這裡和子資料夾開�
 + f /fproj/CLAUDE.md 6: 
 
 
-@@gold same: add --dir skill 9395
+@@gold same: add --dir skill 9673
 rc 0
 -- out
   skill gerrit-review → @T@\x5Cfproj\x5C.claude\x5Cskills
@@ -309,25 +313,26 @@ kit：skill:gerrit-review 加到 @T@\x5Cfproj（只有在這裡和子資料夾�
 - f /home/.config/agentkit/state.tsv 16: hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
 - f /home/.config/agentkit/state.tsv 17: hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
 - f /home/.config/agentkit/state.tsv 18: hook	SubagentStop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd subagent-hook","timeout":10}]}
-- f /home/.config/agentkit/state.tsv 19: hook	StopFailure	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd claude-token hit --hook","timeout":10}]}
-- f /home/.config/agentkit/state.tsv 20: hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"@KIT@/kit.cmd office patrol --stuck-hook","timeout":10}]}
-- f /home/.config/agentkit/state.tsv 21: ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
-- f /home/.config/agentkit/state.tsv 22: ver	codex:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
-- f /home/.config/agentkit/state.tsv 23: ver	omp:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
-- f /home/.config/agentkit/state.tsv 24: ver	claude:rule:security	b03f0fb5 <T> =
-- f /home/.config/agentkit/state.tsv 25: ver	codex:rule:security	b03f0fb5 <T> =
-- f /home/.config/agentkit/state.tsv 26: ver	omp:rule:security	b03f0fb5 <T> =
-- f /home/.config/agentkit/state.tsv 27: ver	claude:rule:coding-style	39ad4195 <T> =
-- f /home/.config/agentkit/state.tsv 28: ver	codex:rule:coding-style	39ad4195 <T> =
-- f /home/.config/agentkit/state.tsv 29: ver	omp:rule:coding-style	39ad4195 <T> =
-- f /home/.config/agentkit/state.tsv 30: seen	rule:coding-style	1
-- f /home/.config/agentkit/state.tsv 31: seen	rule:gerrit-flow	1
-- f /home/.config/agentkit/state.tsv 32: seen	rule:security	1
-- f /home/.config/agentkit/state.tsv 33: seen	skill:gerrit-review	1
-- f /home/.config/agentkit/state.tsv 34: seen	mcp:gerrit	1
-- f /home/.config/agentkit/state.tsv 35: seen	agent:gerrit	1
-- f /home/.config/agentkit/state.tsv 36: seen	skill:gerrit-workflow	1
-- f /home/.config/agentkit/state.tsv 37: 
+- f /home/.config/agentkit/state.tsv 19: hook	PreCompact	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd compact-hook","timeout":5}]}
+- f /home/.config/agentkit/state.tsv 20: hook	StopFailure	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd claude-token hit --hook","timeout":10}]}
+- f /home/.config/agentkit/state.tsv 21: hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"@KIT@/kit.cmd office patrol --stuck-hook","timeout":10}]}
+- f /home/.config/agentkit/state.tsv 22: ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
+- f /home/.config/agentkit/state.tsv 23: ver	codex:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
+- f /home/.config/agentkit/state.tsv 24: ver	omp:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
+- f /home/.config/agentkit/state.tsv 25: ver	claude:rule:security	b03f0fb5 <T> =
+- f /home/.config/agentkit/state.tsv 26: ver	codex:rule:security	b03f0fb5 <T> =
+- f /home/.config/agentkit/state.tsv 27: ver	omp:rule:security	b03f0fb5 <T> =
+- f /home/.config/agentkit/state.tsv 28: ver	claude:rule:coding-style	39ad4195 <T> =
+- f /home/.config/agentkit/state.tsv 29: ver	codex:rule:coding-style	39ad4195 <T> =
+- f /home/.config/agentkit/state.tsv 30: ver	omp:rule:coding-style	39ad4195 <T> =
+- f /home/.config/agentkit/state.tsv 31: seen	rule:coding-style	1
+- f /home/.config/agentkit/state.tsv 32: seen	rule:gerrit-flow	1
+- f /home/.config/agentkit/state.tsv 33: seen	rule:security	1
+- f /home/.config/agentkit/state.tsv 34: seen	skill:gerrit-review	1
+- f /home/.config/agentkit/state.tsv 35: seen	mcp:gerrit	1
+- f /home/.config/agentkit/state.tsv 36: seen	agent:gerrit	1
+- f /home/.config/agentkit/state.tsv 37: seen	skill:gerrit-workflow	1
+- f /home/.config/agentkit/state.tsv 38: 
 + f /home/.codex/config.toml 1: # agentkit:top:begin (managed by kit, do not edit)
 + f /home/.codex/config.toml 2: project_root_markers = [".git", ".agentkit"]
 + f /home/.codex/config.toml 3: # agentkit:top:end
@@ -351,31 +356,32 @@ kit：skill:gerrit-review 加到 @T@\x5Cfproj（只有在這裡和子資料夾�
 + f /home/.config/agentkit/state.tsv 15: hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
 + f /home/.config/agentkit/state.tsv 16: hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
 + f /home/.config/agentkit/state.tsv 17: hook	SubagentStop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd subagent-hook","timeout":10}]}
-+ f /home/.config/agentkit/state.tsv 18: hook	StopFailure	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd claude-token hit --hook","timeout":10}]}
-+ f /home/.config/agentkit/state.tsv 19: hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"@KIT@/kit.cmd office patrol --stuck-hook","timeout":10}]}
-+ f /home/.config/agentkit/state.tsv 20: seen	rule:coding-style	1
-+ f /home/.config/agentkit/state.tsv 21: seen	rule:gerrit-flow	1
-+ f /home/.config/agentkit/state.tsv 22: seen	rule:security	1
-+ f /home/.config/agentkit/state.tsv 23: seen	skill:gerrit-review	1
-+ f /home/.config/agentkit/state.tsv 24: seen	mcp:gerrit	1
-+ f /home/.config/agentkit/state.tsv 25: seen	agent:gerrit	1
-+ f /home/.config/agentkit/state.tsv 26: seen	skill:gerrit-workflow	1
-+ f /home/.config/agentkit/state.tsv 27: dir:@T@\x5Cfproj:skill	gerrit-review	3715B1E946521279
-+ f /home/.config/agentkit/state.tsv 28: dir:@T@\x5Cfproj:skill.agents	gerrit-review	3715B1E946521279
-+ f /home/.config/agentkit/state.tsv 29: hook.omp	kit.js	1
-+ f /home/.config/agentkit/state.tsv 30: ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
-+ f /home/.config/agentkit/state.tsv 31: ver	codex:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
-+ f /home/.config/agentkit/state.tsv 32: ver	omp:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
-+ f /home/.config/agentkit/state.tsv 33: dir:@T@\x5Cfproj:ver	claude:skill:gerrit-review	513f35bd <T> 3715B1E946521279
-+ f /home/.config/agentkit/state.tsv 34: dir:@T@\x5Cfproj:ver	codex:skill:gerrit-review	513f35bd <T> 3715B1E946521279
-+ f /home/.config/agentkit/state.tsv 35: dir:@T@\x5Cfproj:ver	omp:skill:gerrit-review	513f35bd <T> 3715B1E946521279
-+ f /home/.config/agentkit/state.tsv 36: ver	claude:rule:security	b03f0fb5 <T> =
-+ f /home/.config/agentkit/state.tsv 37: ver	codex:rule:security	b03f0fb5 <T> =
-+ f /home/.config/agentkit/state.tsv 38: ver	omp:rule:security	b03f0fb5 <T> =
-+ f /home/.config/agentkit/state.tsv 39: ver	claude:rule:coding-style	39ad4195 <T> =
-+ f /home/.config/agentkit/state.tsv 40: ver	codex:rule:coding-style	39ad4195 <T> =
-+ f /home/.config/agentkit/state.tsv 41: ver	omp:rule:coding-style	39ad4195 <T> =
-+ f /home/.config/agentkit/state.tsv 42: 
++ f /home/.config/agentkit/state.tsv 18: hook	PreCompact	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd compact-hook","timeout":5}]}
++ f /home/.config/agentkit/state.tsv 19: hook	StopFailure	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd claude-token hit --hook","timeout":10}]}
++ f /home/.config/agentkit/state.tsv 20: hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"@KIT@/kit.cmd office patrol --stuck-hook","timeout":10}]}
++ f /home/.config/agentkit/state.tsv 21: seen	rule:coding-style	1
++ f /home/.config/agentkit/state.tsv 22: seen	rule:gerrit-flow	1
++ f /home/.config/agentkit/state.tsv 23: seen	rule:security	1
++ f /home/.config/agentkit/state.tsv 24: seen	skill:gerrit-review	1
++ f /home/.config/agentkit/state.tsv 25: seen	mcp:gerrit	1
++ f /home/.config/agentkit/state.tsv 26: seen	agent:gerrit	1
++ f /home/.config/agentkit/state.tsv 27: seen	skill:gerrit-workflow	1
++ f /home/.config/agentkit/state.tsv 28: dir:@T@\x5Cfproj:skill	gerrit-review	3715B1E946521279
++ f /home/.config/agentkit/state.tsv 29: dir:@T@\x5Cfproj:skill.agents	gerrit-review	3715B1E946521279
++ f /home/.config/agentkit/state.tsv 30: hook.omp	kit.js	1
++ f /home/.config/agentkit/state.tsv 31: ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
++ f /home/.config/agentkit/state.tsv 32: ver	codex:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
++ f /home/.config/agentkit/state.tsv 33: ver	omp:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
++ f /home/.config/agentkit/state.tsv 34: dir:@T@\x5Cfproj:ver	claude:skill:gerrit-review	513f35bd <T> 3715B1E946521279
++ f /home/.config/agentkit/state.tsv 35: dir:@T@\x5Cfproj:ver	codex:skill:gerrit-review	513f35bd <T> 3715B1E946521279
++ f /home/.config/agentkit/state.tsv 36: dir:@T@\x5Cfproj:ver	omp:skill:gerrit-review	513f35bd <T> 3715B1E946521279
++ f /home/.config/agentkit/state.tsv 37: ver	claude:rule:security	b03f0fb5 <T> =
++ f /home/.config/agentkit/state.tsv 38: ver	codex:rule:security	b03f0fb5 <T> =
++ f /home/.config/agentkit/state.tsv 39: ver	omp:rule:security	b03f0fb5 <T> =
++ f /home/.config/agentkit/state.tsv 40: ver	claude:rule:coding-style	39ad4195 <T> =
++ f /home/.config/agentkit/state.tsv 41: ver	codex:rule:coding-style	39ad4195 <T> =
++ f /home/.config/agentkit/state.tsv 42: ver	omp:rule:coding-style	39ad4195 <T> =
++ f /home/.config/agentkit/state.tsv 43: 
 + f /fproj/.agentkit 1: # kit：這個資料夾自己的規則、skill、MCP、外掛。只有在這裡（含子資料夾）開的 agent 會讀到，整個帳號和別的資料夾不受影響。
 + f /fproj/.agentkit 2: # 用  kit add --dir <資料夾> 種類 名字  /  kit rm --dir …  改。
 + f /fproj/.agentkit 3: skill:gerrit-review
@@ -421,17 +427,17 @@ rc 0
 - f /home/.claude.json 7:   }
 - f /home/.claude.json 8: }
 - f /home/.config/agentkit/machine.yaml 5: added: [rule:coding-style, skill:gerrit-workflow]
-- f /home/.config/agentkit/state.tsv 13: ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
-- f /home/.config/agentkit/state.tsv 14: ver	claude:rule:security	b03f0fb5 <T> =
-- f /home/.config/agentkit/state.tsv 15: ver	claude:rule:coding-style	39ad4195 <T> =
-- f /home/.config/agentkit/state.tsv 16: seen	rule:coding-style	1
-- f /home/.config/agentkit/state.tsv 17: seen	rule:gerrit-flow	1
-- f /home/.config/agentkit/state.tsv 18: seen	rule:security	1
-- f /home/.config/agentkit/state.tsv 19: seen	skill:gerrit-review	1
-- f /home/.config/agentkit/state.tsv 20: seen	mcp:gerrit	1
-- f /home/.config/agentkit/state.tsv 21: seen	agent:gerrit	1
-- f /home/.config/agentkit/state.tsv 22: seen	skill:gerrit-workflow	1
-- f /home/.config/agentkit/state.tsv 23: 
+- f /home/.config/agentkit/state.tsv 14: ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
+- f /home/.config/agentkit/state.tsv 15: ver	claude:rule:security	b03f0fb5 <T> =
+- f /home/.config/agentkit/state.tsv 16: ver	claude:rule:coding-style	39ad4195 <T> =
+- f /home/.config/agentkit/state.tsv 17: seen	rule:coding-style	1
+- f /home/.config/agentkit/state.tsv 18: seen	rule:gerrit-flow	1
+- f /home/.config/agentkit/state.tsv 19: seen	rule:security	1
+- f /home/.config/agentkit/state.tsv 20: seen	skill:gerrit-review	1
+- f /home/.config/agentkit/state.tsv 21: seen	mcp:gerrit	1
+- f /home/.config/agentkit/state.tsv 22: seen	agent:gerrit	1
+- f /home/.config/agentkit/state.tsv 23: seen	skill:gerrit-workflow	1
+- f /home/.config/agentkit/state.tsv 24: 
 + f /home/.claude.json 7:   },
 + f /home/.claude.json 8:   "mcpServers": {
 + f /home/.claude.json 9:     "gerrit": {
@@ -456,19 +462,19 @@ rc 0
 + f /home/.claude.json.kit-backup 7:   }
 + f /home/.claude.json.kit-backup 8: }
 + f /home/.config/agentkit/machine.yaml 5: added: [rule:coding-style, skill:gerrit-workflow, mcp:gerrit]
-+ f /home/.config/agentkit/state.tsv 13: seen	rule:coding-style	1
-+ f /home/.config/agentkit/state.tsv 14: seen	rule:gerrit-flow	1
-+ f /home/.config/agentkit/state.tsv 15: seen	rule:security	1
-+ f /home/.config/agentkit/state.tsv 16: seen	skill:gerrit-review	1
-+ f /home/.config/agentkit/state.tsv 17: seen	mcp:gerrit	1
-+ f /home/.config/agentkit/state.tsv 18: seen	agent:gerrit	1
-+ f /home/.config/agentkit/state.tsv 19: seen	skill:gerrit-workflow	1
-+ f /home/.config/agentkit/state.tsv 20: mcp	gerrit	DFD18A30008375CB
-+ f /home/.config/agentkit/state.tsv 21: ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
-+ f /home/.config/agentkit/state.tsv 22: ver	claude:mcp:gerrit	0685dc37 <T> =
-+ f /home/.config/agentkit/state.tsv 23: ver	claude:rule:security	b03f0fb5 <T> =
-+ f /home/.config/agentkit/state.tsv 24: ver	claude:rule:coding-style	39ad4195 <T> =
-+ f /home/.config/agentkit/state.tsv 25: 
++ f /home/.config/agentkit/state.tsv 14: seen	rule:coding-style	1
++ f /home/.config/agentkit/state.tsv 15: seen	rule:gerrit-flow	1
++ f /home/.config/agentkit/state.tsv 16: seen	rule:security	1
++ f /home/.config/agentkit/state.tsv 17: seen	skill:gerrit-review	1
++ f /home/.config/agentkit/state.tsv 18: seen	mcp:gerrit	1
++ f /home/.config/agentkit/state.tsv 19: seen	agent:gerrit	1
++ f /home/.config/agentkit/state.tsv 20: seen	skill:gerrit-workflow	1
++ f /home/.config/agentkit/state.tsv 21: mcp	gerrit	DFD18A30008375CB
++ f /home/.config/agentkit/state.tsv 22: ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
++ f /home/.config/agentkit/state.tsv 23: ver	claude:mcp:gerrit	0685dc37 <T> =
++ f /home/.config/agentkit/state.tsv 24: ver	claude:rule:security	b03f0fb5 <T> =
++ f /home/.config/agentkit/state.tsv 25: ver	claude:rule:coding-style	39ad4195 <T> =
++ f /home/.config/agentkit/state.tsv 26: 
 + d /home/.config/agentkit/store/mcp
 + f /home/.config/agentkit/store/mcp/gerrit.yaml 1: name: gerrit
 + f /home/.config/agentkit/store/mcp/gerrit.yaml 2: command: uvx
@@ -488,33 +494,33 @@ rc 0
 - f /home/.claude/CLAUDE.md 7: <!-- agentkit:end -->
 - f /home/.claude/CLAUDE.md 8: 
 - f /home/.config/agentkit/machine.yaml 5: added: [rule:coding-style, skill:gerrit-workflow]
-- f /home/.config/agentkit/state.tsv 13: ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
-- f /home/.config/agentkit/state.tsv 14: ver	claude:rule:security	b03f0fb5 <T> =
-- f /home/.config/agentkit/state.tsv 15: ver	claude:rule:coding-style	39ad4195 <T> =
-- f /home/.config/agentkit/state.tsv 16: seen	rule:coding-style	1
-- f /home/.config/agentkit/state.tsv 17: seen	rule:gerrit-flow	1
-- f /home/.config/agentkit/state.tsv 18: seen	rule:security	1
-- f /home/.config/agentkit/state.tsv 19: seen	skill:gerrit-review	1
-- f /home/.config/agentkit/state.tsv 20: seen	mcp:gerrit	1
-- f /home/.config/agentkit/state.tsv 21: seen	agent:gerrit	1
-- f /home/.config/agentkit/state.tsv 22: seen	skill:gerrit-workflow	1
-- f /home/.config/agentkit/state.tsv 23: 
+- f /home/.config/agentkit/state.tsv 14: ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
+- f /home/.config/agentkit/state.tsv 15: ver	claude:rule:security	b03f0fb5 <T> =
+- f /home/.config/agentkit/state.tsv 16: ver	claude:rule:coding-style	39ad4195 <T> =
+- f /home/.config/agentkit/state.tsv 17: seen	rule:coding-style	1
+- f /home/.config/agentkit/state.tsv 18: seen	rule:gerrit-flow	1
+- f /home/.config/agentkit/state.tsv 19: seen	rule:security	1
+- f /home/.config/agentkit/state.tsv 20: seen	skill:gerrit-review	1
+- f /home/.config/agentkit/state.tsv 21: seen	mcp:gerrit	1
+- f /home/.config/agentkit/state.tsv 22: seen	agent:gerrit	1
+- f /home/.config/agentkit/state.tsv 23: seen	skill:gerrit-workflow	1
+- f /home/.config/agentkit/state.tsv 24: 
 + f /home/.claude/CLAUDE.md 7: @@T@/home/.config/agentkit/store/rules/gerrit-flow.md
 + f /home/.claude/CLAUDE.md 8: <!-- agentkit:end -->
 + f /home/.claude/CLAUDE.md 9: 
 + f /home/.config/agentkit/machine.yaml 5: added: [rule:coding-style, skill:gerrit-workflow, rule:gerrit-flow]
-+ f /home/.config/agentkit/state.tsv 13: seen	rule:coding-style	1
-+ f /home/.config/agentkit/state.tsv 14: seen	rule:gerrit-flow	1
-+ f /home/.config/agentkit/state.tsv 15: seen	rule:security	1
-+ f /home/.config/agentkit/state.tsv 16: seen	skill:gerrit-review	1
-+ f /home/.config/agentkit/state.tsv 17: seen	mcp:gerrit	1
-+ f /home/.config/agentkit/state.tsv 18: seen	agent:gerrit	1
-+ f /home/.config/agentkit/state.tsv 19: seen	skill:gerrit-workflow	1
-+ f /home/.config/agentkit/state.tsv 20: ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
-+ f /home/.config/agentkit/state.tsv 21: ver	claude:rule:security	b03f0fb5 <T> =
-+ f /home/.config/agentkit/state.tsv 22: ver	claude:rule:coding-style	39ad4195 <T> =
-+ f /home/.config/agentkit/state.tsv 23: ver	claude:rule:gerrit-flow	a95d0225 <T> =
-+ f /home/.config/agentkit/state.tsv 24: 
++ f /home/.config/agentkit/state.tsv 14: seen	rule:coding-style	1
++ f /home/.config/agentkit/state.tsv 15: seen	rule:gerrit-flow	1
++ f /home/.config/agentkit/state.tsv 16: seen	rule:security	1
++ f /home/.config/agentkit/state.tsv 17: seen	skill:gerrit-review	1
++ f /home/.config/agentkit/state.tsv 18: seen	mcp:gerrit	1
++ f /home/.config/agentkit/state.tsv 19: seen	agent:gerrit	1
++ f /home/.config/agentkit/state.tsv 20: seen	skill:gerrit-workflow	1
++ f /home/.config/agentkit/state.tsv 21: ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
++ f /home/.config/agentkit/state.tsv 22: ver	claude:rule:security	b03f0fb5 <T> =
++ f /home/.config/agentkit/state.tsv 23: ver	claude:rule:coding-style	39ad4195 <T> =
++ f /home/.config/agentkit/state.tsv 24: ver	claude:rule:gerrit-flow	a95d0225 <T> =
++ f /home/.config/agentkit/state.tsv 25: 
 + f /home/.config/agentkit/store/rules/gerrit-flow.md 1: Only comment, never submit.
 + f /home/.config/agentkit/store/rules/gerrit-flow.md 2: 
 
@@ -528,17 +534,17 @@ rc 0
 
 -- after
 - f /home/.config/agentkit/machine.yaml 5: added: [rule:coding-style, skill:gerrit-workflow]
-- f /home/.config/agentkit/state.tsv 13: ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
-- f /home/.config/agentkit/state.tsv 14: ver	claude:rule:security	b03f0fb5 <T> =
-- f /home/.config/agentkit/state.tsv 15: ver	claude:rule:coding-style	39ad4195 <T> =
-- f /home/.config/agentkit/state.tsv 16: seen	rule:coding-style	1
-- f /home/.config/agentkit/state.tsv 17: seen	rule:gerrit-flow	1
-- f /home/.config/agentkit/state.tsv 18: seen	rule:security	1
-- f /home/.config/agentkit/state.tsv 19: seen	skill:gerrit-review	1
-- f /home/.config/agentkit/state.tsv 20: seen	mcp:gerrit	1
-- f /home/.config/agentkit/state.tsv 21: seen	agent:gerrit	1
-- f /home/.config/agentkit/state.tsv 22: seen	skill:gerrit-workflow	1
-- f /home/.config/agentkit/state.tsv 23: 
+- f /home/.config/agentkit/state.tsv 14: ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
+- f /home/.config/agentkit/state.tsv 15: ver	claude:rule:security	b03f0fb5 <T> =
+- f /home/.config/agentkit/state.tsv 16: ver	claude:rule:coding-style	39ad4195 <T> =
+- f /home/.config/agentkit/state.tsv 17: seen	rule:coding-style	1
+- f /home/.config/agentkit/state.tsv 18: seen	rule:gerrit-flow	1
+- f /home/.config/agentkit/state.tsv 19: seen	rule:security	1
+- f /home/.config/agentkit/state.tsv 20: seen	skill:gerrit-review	1
+- f /home/.config/agentkit/state.tsv 21: seen	mcp:gerrit	1
+- f /home/.config/agentkit/state.tsv 22: seen	agent:gerrit	1
+- f /home/.config/agentkit/state.tsv 23: seen	skill:gerrit-workflow	1
+- f /home/.config/agentkit/state.tsv 24: 
 + d /home/.claude/skills/gerrit-review
 + f /home/.claude/skills/gerrit-review/SKILL.md 1: ---
 + f /home/.claude/skills/gerrit-review/SKILL.md 2: name: gerrit-review
@@ -547,19 +553,19 @@ rc 0
 + f /home/.claude/skills/gerrit-review/SKILL.md 5: how to review
 + f /home/.claude/skills/gerrit-review/SKILL.md 6: 
 + f /home/.config/agentkit/machine.yaml 5: added: [rule:coding-style, skill:gerrit-workflow, skill:gerrit-review]
-+ f /home/.config/agentkit/state.tsv 13: seen	rule:coding-style	1
-+ f /home/.config/agentkit/state.tsv 14: seen	rule:gerrit-flow	1
-+ f /home/.config/agentkit/state.tsv 15: seen	rule:security	1
-+ f /home/.config/agentkit/state.tsv 16: seen	skill:gerrit-review	1
-+ f /home/.config/agentkit/state.tsv 17: seen	mcp:gerrit	1
-+ f /home/.config/agentkit/state.tsv 18: seen	agent:gerrit	1
-+ f /home/.config/agentkit/state.tsv 19: seen	skill:gerrit-workflow	1
-+ f /home/.config/agentkit/state.tsv 20: skill	gerrit-review	3715B1E946521279
-+ f /home/.config/agentkit/state.tsv 21: ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
-+ f /home/.config/agentkit/state.tsv 22: ver	claude:skill:gerrit-review	513f35bd <T> 3715B1E946521279
-+ f /home/.config/agentkit/state.tsv 23: ver	claude:rule:security	b03f0fb5 <T> =
-+ f /home/.config/agentkit/state.tsv 24: ver	claude:rule:coding-style	39ad4195 <T> =
-+ f /home/.config/agentkit/state.tsv 25: 
++ f /home/.config/agentkit/state.tsv 14: seen	rule:coding-style	1
++ f /home/.config/agentkit/state.tsv 15: seen	rule:gerrit-flow	1
++ f /home/.config/agentkit/state.tsv 16: seen	rule:security	1
++ f /home/.config/agentkit/state.tsv 17: seen	skill:gerrit-review	1
++ f /home/.config/agentkit/state.tsv 18: seen	mcp:gerrit	1
++ f /home/.config/agentkit/state.tsv 19: seen	agent:gerrit	1
++ f /home/.config/agentkit/state.tsv 20: seen	skill:gerrit-workflow	1
++ f /home/.config/agentkit/state.tsv 21: skill	gerrit-review	3715B1E946521279
++ f /home/.config/agentkit/state.tsv 22: ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
++ f /home/.config/agentkit/state.tsv 23: ver	claude:skill:gerrit-review	513f35bd <T> 3715B1E946521279
++ f /home/.config/agentkit/state.tsv 24: ver	claude:rule:security	b03f0fb5 <T> =
++ f /home/.config/agentkit/state.tsv 25: ver	claude:rule:coding-style	39ad4195 <T> =
++ f /home/.config/agentkit/state.tsv 26: 
 
 
 @@gold same: add: bad kind 80
@@ -582,7 +588,7 @@ kit: 找不到 skill:nope（打 kit list 看有哪些）
 -- after
 
 
-@@gold same: codex, omp: add mcp 11806
+@@gold same: codex, omp: add mcp 12084
 rc 0
 -- out
   mcp gerrit → @T@\x5Chome\x5C.claude.json
@@ -613,25 +619,26 @@ kit: Codex 不會展開 env 裡的 ${…}：gerrit 的 GERRIT_CONFIG 照字面�
 - f /home/.config/agentkit/state.tsv 16: hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
 - f /home/.config/agentkit/state.tsv 17: hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
 - f /home/.config/agentkit/state.tsv 18: hook	SubagentStop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd subagent-hook","timeout":10}]}
-- f /home/.config/agentkit/state.tsv 19: hook	StopFailure	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd claude-token hit --hook","timeout":10}]}
-- f /home/.config/agentkit/state.tsv 20: hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"@KIT@/kit.cmd office patrol --stuck-hook","timeout":10}]}
-- f /home/.config/agentkit/state.tsv 21: ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
-- f /home/.config/agentkit/state.tsv 22: ver	codex:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
-- f /home/.config/agentkit/state.tsv 23: ver	omp:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
-- f /home/.config/agentkit/state.tsv 24: ver	claude:rule:security	b03f0fb5 <T> =
-- f /home/.config/agentkit/state.tsv 25: ver	codex:rule:security	b03f0fb5 <T> =
-- f /home/.config/agentkit/state.tsv 26: ver	omp:rule:security	b03f0fb5 <T> =
-- f /home/.config/agentkit/state.tsv 27: ver	claude:rule:coding-style	39ad4195 <T> =
-- f /home/.config/agentkit/state.tsv 28: ver	codex:rule:coding-style	39ad4195 <T> =
-- f /home/.config/agentkit/state.tsv 29: ver	omp:rule:coding-style	39ad4195 <T> =
-- f /home/.config/agentkit/state.tsv 30: seen	rule:coding-style	1
-- f /home/.config/agentkit/state.tsv 31: seen	rule:gerrit-flow	1
-- f /home/.config/agentkit/state.tsv 32: seen	rule:security	1
-- f /home/.config/agentkit/state.tsv 33: seen	skill:gerrit-review	1
-- f /home/.config/agentkit/state.tsv 34: seen	mcp:gerrit	1
-- f /home/.config/agentkit/state.tsv 35: seen	agent:gerrit	1
-- f /home/.config/agentkit/state.tsv 36: seen	skill:gerrit-workflow	1
-- f /home/.config/agentkit/state.tsv 37: 
+- f /home/.config/agentkit/state.tsv 19: hook	PreCompact	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd compact-hook","timeout":5}]}
+- f /home/.config/agentkit/state.tsv 20: hook	StopFailure	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd claude-token hit --hook","timeout":10}]}
+- f /home/.config/agentkit/state.tsv 21: hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"@KIT@/kit.cmd office patrol --stuck-hook","timeout":10}]}
+- f /home/.config/agentkit/state.tsv 22: ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
+- f /home/.config/agentkit/state.tsv 23: ver	codex:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
+- f /home/.config/agentkit/state.tsv 24: ver	omp:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
+- f /home/.config/agentkit/state.tsv 25: ver	claude:rule:security	b03f0fb5 <T> =
+- f /home/.config/agentkit/state.tsv 26: ver	codex:rule:security	b03f0fb5 <T> =
+- f /home/.config/agentkit/state.tsv 27: ver	omp:rule:security	b03f0fb5 <T> =
+- f /home/.config/agentkit/state.tsv 28: ver	claude:rule:coding-style	39ad4195 <T> =
+- f /home/.config/agentkit/state.tsv 29: ver	codex:rule:coding-style	39ad4195 <T> =
+- f /home/.config/agentkit/state.tsv 30: ver	omp:rule:coding-style	39ad4195 <T> =
+- f /home/.config/agentkit/state.tsv 31: seen	rule:coding-style	1
+- f /home/.config/agentkit/state.tsv 32: seen	rule:gerrit-flow	1
+- f /home/.config/agentkit/state.tsv 33: seen	rule:security	1
+- f /home/.config/agentkit/state.tsv 34: seen	skill:gerrit-review	1
+- f /home/.config/agentkit/state.tsv 35: seen	mcp:gerrit	1
+- f /home/.config/agentkit/state.tsv 36: seen	agent:gerrit	1
+- f /home/.config/agentkit/state.tsv 37: seen	skill:gerrit-workflow	1
+- f /home/.config/agentkit/state.tsv 38: 
 + f /home/.claude.json 7:   },
 + f /home/.claude.json 8:   "mcpServers": {
 + f /home/.claude.json 9:     "gerrit": {
@@ -691,32 +698,33 @@ kit: Codex 不會展開 env 裡的 ${…}：gerrit 的 GERRIT_CONFIG 照字面�
 + f /home/.config/agentkit/state.tsv 15: hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
 + f /home/.config/agentkit/state.tsv 16: hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
 + f /home/.config/agentkit/state.tsv 17: hook	SubagentStop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd subagent-hook","timeout":10}]}
-+ f /home/.config/agentkit/state.tsv 18: hook	StopFailure	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd claude-token hit --hook","timeout":10}]}
-+ f /home/.config/agentkit/state.tsv 19: hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"@KIT@/kit.cmd office patrol --stuck-hook","timeout":10}]}
-+ f /home/.config/agentkit/state.tsv 20: seen	rule:coding-style	1
-+ f /home/.config/agentkit/state.tsv 21: seen	rule:gerrit-flow	1
-+ f /home/.config/agentkit/state.tsv 22: seen	rule:security	1
-+ f /home/.config/agentkit/state.tsv 23: seen	skill:gerrit-review	1
-+ f /home/.config/agentkit/state.tsv 24: seen	mcp:gerrit	1
-+ f /home/.config/agentkit/state.tsv 25: seen	agent:gerrit	1
-+ f /home/.config/agentkit/state.tsv 26: seen	skill:gerrit-workflow	1
-+ f /home/.config/agentkit/state.tsv 27: mcp	gerrit	DFD18A30008375CB
-+ f /home/.config/agentkit/state.tsv 28: mcp.omp	gerrit	DFD18A30008375CB
-+ f /home/.config/agentkit/state.tsv 29: told	codex-mcp:gerrit:env:GERRIT_CONFIG	1
-+ f /home/.config/agentkit/state.tsv 30: hook.omp	kit.js	1
-+ f /home/.config/agentkit/state.tsv 31: ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
-+ f /home/.config/agentkit/state.tsv 32: ver	codex:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
-+ f /home/.config/agentkit/state.tsv 33: ver	omp:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
-+ f /home/.config/agentkit/state.tsv 34: ver	claude:mcp:gerrit	0685dc37 <T> =
-+ f /home/.config/agentkit/state.tsv 35: ver	omp:mcp:gerrit	0685dc37 <T> =
-+ f /home/.config/agentkit/state.tsv 36: ver	claude:rule:security	b03f0fb5 <T> =
-+ f /home/.config/agentkit/state.tsv 37: ver	codex:rule:security	b03f0fb5 <T> =
-+ f /home/.config/agentkit/state.tsv 38: ver	omp:rule:security	b03f0fb5 <T> =
-+ f /home/.config/agentkit/state.tsv 39: ver	claude:rule:coding-style	39ad4195 <T> =
-+ f /home/.config/agentkit/state.tsv 40: ver	codex:rule:coding-style	39ad4195 <T> =
-+ f /home/.config/agentkit/state.tsv 41: ver	omp:rule:coding-style	39ad4195 <T> =
-+ f /home/.config/agentkit/state.tsv 42: ver	codex:mcp:gerrit	0685dc37 <T> =
-+ f /home/.config/agentkit/state.tsv 43: 
++ f /home/.config/agentkit/state.tsv 18: hook	PreCompact	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd compact-hook","timeout":5}]}
++ f /home/.config/agentkit/state.tsv 19: hook	StopFailure	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd claude-token hit --hook","timeout":10}]}
++ f /home/.config/agentkit/state.tsv 20: hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"@KIT@/kit.cmd office patrol --stuck-hook","timeout":10}]}
++ f /home/.config/agentkit/state.tsv 21: seen	rule:coding-style	1
++ f /home/.config/agentkit/state.tsv 22: seen	rule:gerrit-flow	1
++ f /home/.config/agentkit/state.tsv 23: seen	rule:security	1
++ f /home/.config/agentkit/state.tsv 24: seen	skill:gerrit-review	1
++ f /home/.config/agentkit/state.tsv 25: seen	mcp:gerrit	1
++ f /home/.config/agentkit/state.tsv 26: seen	agent:gerrit	1
++ f /home/.config/agentkit/state.tsv 27: seen	skill:gerrit-workflow	1
++ f /home/.config/agentkit/state.tsv 28: mcp	gerrit	DFD18A30008375CB
++ f /home/.config/agentkit/state.tsv 29: mcp.omp	gerrit	DFD18A30008375CB
++ f /home/.config/agentkit/state.tsv 30: told	codex-mcp:gerrit:env:GERRIT_CONFIG	1
++ f /home/.config/agentkit/state.tsv 31: hook.omp	kit.js	1
++ f /home/.config/agentkit/state.tsv 32: ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
++ f /home/.config/agentkit/state.tsv 33: ver	codex:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
++ f /home/.config/agentkit/state.tsv 34: ver	omp:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
++ f /home/.config/agentkit/state.tsv 35: ver	claude:mcp:gerrit	0685dc37 <T> =
++ f /home/.config/agentkit/state.tsv 36: ver	omp:mcp:gerrit	0685dc37 <T> =
++ f /home/.config/agentkit/state.tsv 37: ver	claude:rule:security	b03f0fb5 <T> =
++ f /home/.config/agentkit/state.tsv 38: ver	codex:rule:security	b03f0fb5 <T> =
++ f /home/.config/agentkit/state.tsv 39: ver	omp:rule:security	b03f0fb5 <T> =
++ f /home/.config/agentkit/state.tsv 40: ver	claude:rule:coding-style	39ad4195 <T> =
++ f /home/.config/agentkit/state.tsv 41: ver	codex:rule:coding-style	39ad4195 <T> =
++ f /home/.config/agentkit/state.tsv 42: ver	omp:rule:coding-style	39ad4195 <T> =
++ f /home/.config/agentkit/state.tsv 43: ver	codex:mcp:gerrit	0685dc37 <T> =
++ f /home/.config/agentkit/state.tsv 44: 
 + d /home/.config/agentkit/store/mcp
 + f /home/.config/agentkit/store/mcp/gerrit.yaml 1: name: gerrit
 + f /home/.config/agentkit/store/mcp/gerrit.yaml 2: command: uvx
@@ -742,7 +750,7 @@ kit: Codex 不會展開 env 裡的 ${…}：gerrit 的 GERRIT_CONFIG 照字面�
 + f /home/.omp/agent/mcp.json 16: 
 
 
-@@gold same: codex, omp: sync 30701
+@@gold same: codex, omp: sync 31591
 rc 0
 -- out
 
@@ -760,24 +768,25 @@ rc 0
 - f /home/.config/agentkit/state.tsv 16: hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
 - f /home/.config/agentkit/state.tsv 17: hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
 - f /home/.config/agentkit/state.tsv 18: hook	SubagentStop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd subagent-hook","timeout":10}]}
-- f /home/.config/agentkit/state.tsv 19: hook	StopFailure	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd claude-token hit --hook","timeout":10}]}
-- f /home/.config/agentkit/state.tsv 20: hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"@KIT@/kit.cmd office patrol --stuck-hook","timeout":10}]}
-- f /home/.config/agentkit/state.tsv 21: ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
-- f /home/.config/agentkit/state.tsv 22: ver	codex:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
-- f /home/.config/agentkit/state.tsv 23: ver	omp:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
-- f /home/.config/agentkit/state.tsv 24: ver	claude:rule:security	b03f0fb5 <T> =
-- f /home/.config/agentkit/state.tsv 25: ver	codex:rule:security	b03f0fb5 <T> =
-- f /home/.config/agentkit/state.tsv 26: ver	omp:rule:security	b03f0fb5 <T> =
-- f /home/.config/agentkit/state.tsv 27: ver	claude:rule:coding-style	39ad4195 <T> =
-- f /home/.config/agentkit/state.tsv 28: ver	codex:rule:coding-style	39ad4195 <T> =
-- f /home/.config/agentkit/state.tsv 29: ver	omp:rule:coding-style	39ad4195 <T> =
-- f /home/.config/agentkit/state.tsv 30: seen	rule:coding-style	1
-- f /home/.config/agentkit/state.tsv 31: seen	rule:gerrit-flow	1
-- f /home/.config/agentkit/state.tsv 32: seen	rule:security	1
-- f /home/.config/agentkit/state.tsv 33: seen	skill:gerrit-review	1
-- f /home/.config/agentkit/state.tsv 34: seen	mcp:gerrit	1
-- f /home/.config/agentkit/state.tsv 35: seen	agent:gerrit	1
-- f /home/.config/agentkit/state.tsv 36: seen	skill:gerrit-workflow	1
+- f /home/.config/agentkit/state.tsv 19: hook	PreCompact	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd compact-hook","timeout":5}]}
+- f /home/.config/agentkit/state.tsv 20: hook	StopFailure	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd claude-token hit --hook","timeout":10}]}
+- f /home/.config/agentkit/state.tsv 21: hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"@KIT@/kit.cmd office patrol --stuck-hook","timeout":10}]}
+- f /home/.config/agentkit/state.tsv 22: ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
+- f /home/.config/agentkit/state.tsv 23: ver	codex:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
+- f /home/.config/agentkit/state.tsv 24: ver	omp:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
+- f /home/.config/agentkit/state.tsv 25: ver	claude:rule:security	b03f0fb5 <T> =
+- f /home/.config/agentkit/state.tsv 26: ver	codex:rule:security	b03f0fb5 <T> =
+- f /home/.config/agentkit/state.tsv 27: ver	omp:rule:security	b03f0fb5 <T> =
+- f /home/.config/agentkit/state.tsv 28: ver	claude:rule:coding-style	39ad4195 <T> =
+- f /home/.config/agentkit/state.tsv 29: ver	codex:rule:coding-style	39ad4195 <T> =
+- f /home/.config/agentkit/state.tsv 30: ver	omp:rule:coding-style	39ad4195 <T> =
+- f /home/.config/agentkit/state.tsv 31: seen	rule:coding-style	1
+- f /home/.config/agentkit/state.tsv 32: seen	rule:gerrit-flow	1
+- f /home/.config/agentkit/state.tsv 33: seen	rule:security	1
+- f /home/.config/agentkit/state.tsv 34: seen	skill:gerrit-review	1
+- f /home/.config/agentkit/state.tsv 35: seen	mcp:gerrit	1
+- f /home/.config/agentkit/state.tsv 36: seen	agent:gerrit	1
+- f /home/.config/agentkit/state.tsv 37: seen	skill:gerrit-workflow	1
 = d /home/.agents
 = d /home/.agents/skills
 = d /home/.agents/skills/gerrit-workflow
@@ -889,37 +898,48 @@ rc 0
 = f /home/.claude/settings.json 89:         ]
 = f /home/.claude/settings.json 90:       }
 = f /home/.claude/settings.json 91:     ],
-= f /home/.claude/settings.json 92:     "StopFailure": [
+= f /home/.claude/settings.json 92:     "PreCompact": [
 = f /home/.claude/settings.json 93:       {
 = f /home/.claude/settings.json 94:         "hooks": [
 = f /home/.claude/settings.json 95:           {
 = f /home/.claude/settings.json 96:             "type": "command",
-= f /home/.claude/settings.json 97:             "command": "@KIT@/kit.cmd claude-token hit --hook",
-= f /home/.claude/settings.json 98:             "timeout": 10
+= f /home/.claude/settings.json 97:             "command": "@KIT@/kit.cmd compact-hook",
+= f /home/.claude/settings.json 98:             "timeout": 5
 = f /home/.claude/settings.json 99:           }
 = f /home/.claude/settings.json 100:         ]
 = f /home/.claude/settings.json 101:       }
 = f /home/.claude/settings.json 102:     ],
-= f /home/.claude/settings.json 103:     "Notification": [
+= f /home/.claude/settings.json 103:     "StopFailure": [
 = f /home/.claude/settings.json 104:       {
-= f /home/.claude/settings.json 105:         "matcher": "permission_prompt",
-= f /home/.claude/settings.json 106:         "hooks": [
-= f /home/.claude/settings.json 107:           {
-= f /home/.claude/settings.json 108:             "type": "command",
-= f /home/.claude/settings.json 109:             "command": "@KIT@/kit.cmd office patrol --stuck-hook",
-= f /home/.claude/settings.json 110:             "timeout": 10
-= f /home/.claude/settings.json 111:           }
-= f /home/.claude/settings.json 112:         ]
-= f /home/.claude/settings.json 113:       }
-= f /home/.claude/settings.json 114:     ]
-= f /home/.claude/settings.json 115:   },
-= f /home/.claude/settings.json 116:   "statusLine": {
-= f /home/.claude/settings.json 117:     "type": "command",
-= f /home/.claude/settings.json 118:     "command": "@KIT@/kit.cmd statusline",
-= f /home/.claude/settings.json 119:     "padding": 0
-= f /home/.claude/settings.json 120:   }
-= f /home/.claude/settings.json 121: }
-= f /home/.claude/settings.json 122: 
+= f /home/.claude/settings.json 105:         "hooks": [
+= f /home/.claude/settings.json 106:           {
+= f /home/.claude/settings.json 107:             "type": "command",
+= f /home/.claude/settings.json 108:             "command": "@KIT@/kit.cmd claude-token hit --hook",
+= f /home/.claude/settings.json 109:             "timeout": 10
+= f /home/.claude/settings.json 110:           }
+= f /home/.claude/settings.json 111:         ]
+= f /home/.claude/settings.json 112:       }
+= f /home/.claude/settings.json 113:     ],
+= f /home/.claude/settings.json 114:     "Notification": [
+= f /home/.claude/settings.json 115:       {
+= f /home/.claude/settings.json 116:         "matcher": "permission_prompt",
+= f /home/.claude/settings.json 117:         "hooks": [
+= f /home/.claude/settings.json 118:           {
+= f /home/.claude/settings.json 119:             "type": "command",
+= f /home/.claude/settings.json 120:             "command": "@KIT@/kit.cmd office patrol --stuck-hook",
+= f /home/.claude/settings.json 121:             "timeout": 10
+= f /home/.claude/settings.json 122:           }
+= f /home/.claude/settings.json 123:         ]
+= f /home/.claude/settings.json 124:       }
+= f /home/.claude/settings.json 125:     ]
+= f /home/.claude/settings.json 126:   },
+= f /home/.claude/settings.json 127:   "statusLine": {
+= f /home/.claude/settings.json 128:     "type": "command",
+= f /home/.claude/settings.json 129:     "command": "@KIT@/kit.cmd statusline",
+= f /home/.claude/settings.json 130:     "padding": 0
+= f /home/.claude/settings.json 131:   }
+= f /home/.claude/settings.json 132: }
+= f /home/.claude/settings.json 133: 
 = f /home/.claude/settings.json.kit-backup 1: {
 = f /home/.claude/settings.json.kit-backup 2:   "model": "opus",
 = f /home/.claude/settings.json.kit-backup 3:   "permissions": {
@@ -1052,26 +1072,27 @@ rc 0
 + f /home/.config/agentkit/state.tsv 15: hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
 + f /home/.config/agentkit/state.tsv 16: hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
 + f /home/.config/agentkit/state.tsv 17: hook	SubagentStop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd subagent-hook","timeout":10}]}
-+ f /home/.config/agentkit/state.tsv 18: hook	StopFailure	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd claude-token hit --hook","timeout":10}]}
-+ f /home/.config/agentkit/state.tsv 19: hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"@KIT@/kit.cmd office patrol --stuck-hook","timeout":10}]}
-+ f /home/.config/agentkit/state.tsv 20: seen	rule:coding-style	1
-+ f /home/.config/agentkit/state.tsv 21: seen	rule:gerrit-flow	1
-+ f /home/.config/agentkit/state.tsv 22: seen	rule:security	1
-+ f /home/.config/agentkit/state.tsv 23: seen	skill:gerrit-review	1
-+ f /home/.config/agentkit/state.tsv 24: seen	mcp:gerrit	1
-+ f /home/.config/agentkit/state.tsv 25: seen	agent:gerrit	1
-+ f /home/.config/agentkit/state.tsv 26: seen	skill:gerrit-workflow	1
-+ f /home/.config/agentkit/state.tsv 27: hook.omp	kit.js	1
-+ f /home/.config/agentkit/state.tsv 28: ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
-+ f /home/.config/agentkit/state.tsv 29: ver	codex:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
-+ f /home/.config/agentkit/state.tsv 30: ver	omp:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
-+ f /home/.config/agentkit/state.tsv 31: ver	claude:rule:security	b03f0fb5 <T> =
-+ f /home/.config/agentkit/state.tsv 32: ver	codex:rule:security	b03f0fb5 <T> =
-+ f /home/.config/agentkit/state.tsv 33: ver	omp:rule:security	b03f0fb5 <T> =
-+ f /home/.config/agentkit/state.tsv 34: ver	claude:rule:coding-style	39ad4195 <T> =
-+ f /home/.config/agentkit/state.tsv 35: ver	codex:rule:coding-style	39ad4195 <T> =
-+ f /home/.config/agentkit/state.tsv 36: ver	omp:rule:coding-style	39ad4195 <T> =
-= f /home/.config/agentkit/state.tsv 37: 
++ f /home/.config/agentkit/state.tsv 18: hook	PreCompact	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd compact-hook","timeout":5}]}
++ f /home/.config/agentkit/state.tsv 19: hook	StopFailure	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd claude-token hit --hook","timeout":10}]}
++ f /home/.config/agentkit/state.tsv 20: hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"@KIT@/kit.cmd office patrol --stuck-hook","timeout":10}]}
++ f /home/.config/agentkit/state.tsv 21: seen	rule:coding-style	1
++ f /home/.config/agentkit/state.tsv 22: seen	rule:gerrit-flow	1
++ f /home/.config/agentkit/state.tsv 23: seen	rule:security	1
++ f /home/.config/agentkit/state.tsv 24: seen	skill:gerrit-review	1
++ f /home/.config/agentkit/state.tsv 25: seen	mcp:gerrit	1
++ f /home/.config/agentkit/state.tsv 26: seen	agent:gerrit	1
++ f /home/.config/agentkit/state.tsv 27: seen	skill:gerrit-workflow	1
++ f /home/.config/agentkit/state.tsv 28: hook.omp	kit.js	1
++ f /home/.config/agentkit/state.tsv 29: ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
++ f /home/.config/agentkit/state.tsv 30: ver	codex:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
++ f /home/.config/agentkit/state.tsv 31: ver	omp:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
++ f /home/.config/agentkit/state.tsv 32: ver	claude:rule:security	b03f0fb5 <T> =
++ f /home/.config/agentkit/state.tsv 33: ver	codex:rule:security	b03f0fb5 <T> =
++ f /home/.config/agentkit/state.tsv 34: ver	omp:rule:security	b03f0fb5 <T> =
++ f /home/.config/agentkit/state.tsv 35: ver	claude:rule:coding-style	39ad4195 <T> =
++ f /home/.config/agentkit/state.tsv 36: ver	codex:rule:coding-style	39ad4195 <T> =
++ f /home/.config/agentkit/state.tsv 37: ver	omp:rule:coding-style	39ad4195 <T> =
+= f /home/.config/agentkit/state.tsv 38: 
 = d /home/.config/agentkit/store
 = d /home/.config/agentkit/store/rules
 = f /home/.config/agentkit/store/rules/coding-style.md 1: Use 4 spaces.
@@ -1180,7 +1201,7 @@ rc 0
 = f /fproj/CLAUDE.md 2: 
 
 
-@@gold same: init 13090
+@@gold same: init 13841
 rc 0
 -- out
 kit：設定好 2 個來源
@@ -1299,37 +1320,48 @@ kit：完成。打  kit list  看有哪些
 + f /home/.claude/settings.json 89:         ]
 + f /home/.claude/settings.json 90:       }
 + f /home/.claude/settings.json 91:     ],
-+ f /home/.claude/settings.json 92:     "StopFailure": [
++ f /home/.claude/settings.json 92:     "PreCompact": [
 + f /home/.claude/settings.json 93:       {
 + f /home/.claude/settings.json 94:         "hooks": [
 + f /home/.claude/settings.json 95:           {
 + f /home/.claude/settings.json 96:             "type": "command",
-+ f /home/.claude/settings.json 97:             "command": "@KIT@/kit.cmd claude-token hit --hook",
-+ f /home/.claude/settings.json 98:             "timeout": 10
++ f /home/.claude/settings.json 97:             "command": "@KIT@/kit.cmd compact-hook",
++ f /home/.claude/settings.json 98:             "timeout": 5
 + f /home/.claude/settings.json 99:           }
 + f /home/.claude/settings.json 100:         ]
 + f /home/.claude/settings.json 101:       }
 + f /home/.claude/settings.json 102:     ],
-+ f /home/.claude/settings.json 103:     "Notification": [
++ f /home/.claude/settings.json 103:     "StopFailure": [
 + f /home/.claude/settings.json 104:       {
-+ f /home/.claude/settings.json 105:         "matcher": "permission_prompt",
-+ f /home/.claude/settings.json 106:         "hooks": [
-+ f /home/.claude/settings.json 107:           {
-+ f /home/.claude/settings.json 108:             "type": "command",
-+ f /home/.claude/settings.json 109:             "command": "@KIT@/kit.cmd office patrol --stuck-hook",
-+ f /home/.claude/settings.json 110:             "timeout": 10
-+ f /home/.claude/settings.json 111:           }
-+ f /home/.claude/settings.json 112:         ]
-+ f /home/.claude/settings.json 113:       }
-+ f /home/.claude/settings.json 114:     ]
-+ f /home/.claude/settings.json 115:   },
-+ f /home/.claude/settings.json 116:   "statusLine": {
-+ f /home/.claude/settings.json 117:     "type": "command",
-+ f /home/.claude/settings.json 118:     "command": "@KIT@/kit.cmd statusline",
-+ f /home/.claude/settings.json 119:     "padding": 0
-+ f /home/.claude/settings.json 120:   }
-+ f /home/.claude/settings.json 121: }
-+ f /home/.claude/settings.json 122: 
++ f /home/.claude/settings.json 105:         "hooks": [
++ f /home/.claude/settings.json 106:           {
++ f /home/.claude/settings.json 107:             "type": "command",
++ f /home/.claude/settings.json 108:             "command": "@KIT@/kit.cmd claude-token hit --hook",
++ f /home/.claude/settings.json 109:             "timeout": 10
++ f /home/.claude/settings.json 110:           }
++ f /home/.claude/settings.json 111:         ]
++ f /home/.claude/settings.json 112:       }
++ f /home/.claude/settings.json 113:     ],
++ f /home/.claude/settings.json 114:     "Notification": [
++ f /home/.claude/settings.json 115:       {
++ f /home/.claude/settings.json 116:         "matcher": "permission_prompt",
++ f /home/.claude/settings.json 117:         "hooks": [
++ f /home/.claude/settings.json 118:           {
++ f /home/.claude/settings.json 119:             "type": "command",
++ f /home/.claude/settings.json 120:             "command": "@KIT@/kit.cmd office patrol --stuck-hook",
++ f /home/.claude/settings.json 121:             "timeout": 10
++ f /home/.claude/settings.json 122:           }
++ f /home/.claude/settings.json 123:         ]
++ f /home/.claude/settings.json 124:       }
++ f /home/.claude/settings.json 125:     ]
++ f /home/.claude/settings.json 126:   },
++ f /home/.claude/settings.json 127:   "statusLine": {
++ f /home/.claude/settings.json 128:     "type": "command",
++ f /home/.claude/settings.json 129:     "command": "@KIT@/kit.cmd statusline",
++ f /home/.claude/settings.json 130:     "padding": 0
++ f /home/.claude/settings.json 131:   }
++ f /home/.claude/settings.json 132: }
++ f /home/.claude/settings.json 133: 
 + f /home/.claude/settings.json.kit-backup 1: {
 + f /home/.claude/settings.json.kit-backup 2:   "model": "opus",
 + f /home/.claude/settings.json.kit-backup 3:   "permissions": {
@@ -1381,19 +1413,20 @@ kit：完成。打  kit list  看有哪些
 + f /home/.config/agentkit/state.tsv 8: hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
 + f /home/.config/agentkit/state.tsv 9: hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
 + f /home/.config/agentkit/state.tsv 10: hook	SubagentStop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd subagent-hook","timeout":10}]}
-+ f /home/.config/agentkit/state.tsv 11: hook	StopFailure	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd claude-token hit --hook","timeout":10}]}
-+ f /home/.config/agentkit/state.tsv 12: hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"@KIT@/kit.cmd office patrol --stuck-hook","timeout":10}]}
-+ f /home/.config/agentkit/state.tsv 13: ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
-+ f /home/.config/agentkit/state.tsv 14: ver	claude:rule:security	b03f0fb5 <T> =
-+ f /home/.config/agentkit/state.tsv 15: ver	claude:rule:coding-style	39ad4195 <T> =
-+ f /home/.config/agentkit/state.tsv 16: seen	rule:coding-style	1
-+ f /home/.config/agentkit/state.tsv 17: seen	rule:gerrit-flow	1
-+ f /home/.config/agentkit/state.tsv 18: seen	rule:security	1
-+ f /home/.config/agentkit/state.tsv 19: seen	skill:gerrit-review	1
-+ f /home/.config/agentkit/state.tsv 20: seen	mcp:gerrit	1
-+ f /home/.config/agentkit/state.tsv 21: seen	agent:gerrit	1
-+ f /home/.config/agentkit/state.tsv 22: seen	skill:gerrit-workflow	1
-+ f /home/.config/agentkit/state.tsv 23: 
++ f /home/.config/agentkit/state.tsv 11: hook	PreCompact	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd compact-hook","timeout":5}]}
++ f /home/.config/agentkit/state.tsv 12: hook	StopFailure	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd claude-token hit --hook","timeout":10}]}
++ f /home/.config/agentkit/state.tsv 13: hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"@KIT@/kit.cmd office patrol --stuck-hook","timeout":10}]}
++ f /home/.config/agentkit/state.tsv 14: ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
++ f /home/.config/agentkit/state.tsv 15: ver	claude:rule:security	b03f0fb5 <T> =
++ f /home/.config/agentkit/state.tsv 16: ver	claude:rule:coding-style	39ad4195 <T> =
++ f /home/.config/agentkit/state.tsv 17: seen	rule:coding-style	1
++ f /home/.config/agentkit/state.tsv 18: seen	rule:gerrit-flow	1
++ f /home/.config/agentkit/state.tsv 19: seen	rule:security	1
++ f /home/.config/agentkit/state.tsv 20: seen	skill:gerrit-review	1
++ f /home/.config/agentkit/state.tsv 21: seen	mcp:gerrit	1
++ f /home/.config/agentkit/state.tsv 22: seen	agent:gerrit	1
++ f /home/.config/agentkit/state.tsv 23: seen	skill:gerrit-workflow	1
++ f /home/.config/agentkit/state.tsv 24: 
 + d /home/.config/agentkit/store
 + d /home/.config/agentkit/store/rules
 + f /home/.config/agentkit/store/rules/coding-style.md 1: Use 4 spaces.
@@ -1422,27 +1455,27 @@ rc 0
 
 -- after
 - f /home/.config/agentkit/machine.yaml 6: removed: []    # kit rm; sync will not add these back
-- f /home/.config/agentkit/state.tsv 13: ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
-- f /home/.config/agentkit/state.tsv 14: ver	claude:rule:security	b03f0fb5 <T> =
-- f /home/.config/agentkit/state.tsv 15: ver	claude:rule:coding-style	39ad4195 <T> =
-- f /home/.config/agentkit/state.tsv 16: seen	rule:coding-style	1
-- f /home/.config/agentkit/state.tsv 17: seen	rule:gerrit-flow	1
-- f /home/.config/agentkit/state.tsv 18: seen	rule:security	1
-- f /home/.config/agentkit/state.tsv 19: seen	skill:gerrit-review	1
-- f /home/.config/agentkit/state.tsv 20: seen	mcp:gerrit	1
-- f /home/.config/agentkit/state.tsv 21: seen	agent:gerrit	1
-- f /home/.config/agentkit/state.tsv 22: seen	skill:gerrit-workflow	1
+- f /home/.config/agentkit/state.tsv 14: ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
+- f /home/.config/agentkit/state.tsv 15: ver	claude:rule:security	b03f0fb5 <T> =
+- f /home/.config/agentkit/state.tsv 16: ver	claude:rule:coding-style	39ad4195 <T> =
+- f /home/.config/agentkit/state.tsv 17: seen	rule:coding-style	1
+- f /home/.config/agentkit/state.tsv 18: seen	rule:gerrit-flow	1
+- f /home/.config/agentkit/state.tsv 19: seen	rule:security	1
+- f /home/.config/agentkit/state.tsv 20: seen	skill:gerrit-review	1
+- f /home/.config/agentkit/state.tsv 21: seen	mcp:gerrit	1
+- f /home/.config/agentkit/state.tsv 22: seen	agent:gerrit	1
+- f /home/.config/agentkit/state.tsv 23: seen	skill:gerrit-workflow	1
 + f /home/.config/agentkit/machine.yaml 6: removed: [mcp:gerrit]    # kit rm; sync will not add these back
-+ f /home/.config/agentkit/state.tsv 13: seen	rule:coding-style	1
-+ f /home/.config/agentkit/state.tsv 14: seen	rule:gerrit-flow	1
-+ f /home/.config/agentkit/state.tsv 15: seen	rule:security	1
-+ f /home/.config/agentkit/state.tsv 16: seen	skill:gerrit-review	1
-+ f /home/.config/agentkit/state.tsv 17: seen	mcp:gerrit	1
-+ f /home/.config/agentkit/state.tsv 18: seen	agent:gerrit	1
-+ f /home/.config/agentkit/state.tsv 19: seen	skill:gerrit-workflow	1
-+ f /home/.config/agentkit/state.tsv 20: ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
-+ f /home/.config/agentkit/state.tsv 21: ver	claude:rule:security	b03f0fb5 <T> =
-+ f /home/.config/agentkit/state.tsv 22: ver	claude:rule:coding-style	39ad4195 <T> =
++ f /home/.config/agentkit/state.tsv 14: seen	rule:coding-style	1
++ f /home/.config/agentkit/state.tsv 15: seen	rule:gerrit-flow	1
++ f /home/.config/agentkit/state.tsv 16: seen	rule:security	1
++ f /home/.config/agentkit/state.tsv 17: seen	skill:gerrit-review	1
++ f /home/.config/agentkit/state.tsv 18: seen	mcp:gerrit	1
++ f /home/.config/agentkit/state.tsv 19: seen	agent:gerrit	1
++ f /home/.config/agentkit/state.tsv 20: seen	skill:gerrit-workflow	1
++ f /home/.config/agentkit/state.tsv 21: ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
++ f /home/.config/agentkit/state.tsv 22: ver	claude:rule:security	b03f0fb5 <T> =
++ f /home/.config/agentkit/state.tsv 23: ver	claude:rule:coding-style	39ad4195 <T> =
 
 
 @@gold same: rm rule: required 78
@@ -1455,7 +1488,7 @@ kit: rule:security 是團隊必備，拿不掉
 -- after
 
 
-@@gold same: rm skill 5738
+@@gold same: rm skill 6016
 rc 0
 -- out
   removed skill gerrit-workflow ← @T@\x5Chome\x5C.claude\x5Cskills
@@ -1484,19 +1517,20 @@ rc 0
 - f /home/.config/agentkit/state.tsv 8: hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
 - f /home/.config/agentkit/state.tsv 9: hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
 - f /home/.config/agentkit/state.tsv 10: hook	SubagentStop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd subagent-hook","timeout":10}]}
-- f /home/.config/agentkit/state.tsv 11: hook	StopFailure	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd claude-token hit --hook","timeout":10}]}
-- f /home/.config/agentkit/state.tsv 12: hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"@KIT@/kit.cmd office patrol --stuck-hook","timeout":10}]}
-- f /home/.config/agentkit/state.tsv 13: ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
-- f /home/.config/agentkit/state.tsv 14: ver	claude:rule:security	b03f0fb5 <T> =
-- f /home/.config/agentkit/state.tsv 15: ver	claude:rule:coding-style	39ad4195 <T> =
-- f /home/.config/agentkit/state.tsv 16: seen	rule:coding-style	1
-- f /home/.config/agentkit/state.tsv 17: seen	rule:gerrit-flow	1
-- f /home/.config/agentkit/state.tsv 18: seen	rule:security	1
-- f /home/.config/agentkit/state.tsv 19: seen	skill:gerrit-review	1
-- f /home/.config/agentkit/state.tsv 20: seen	mcp:gerrit	1
-- f /home/.config/agentkit/state.tsv 21: seen	agent:gerrit	1
-- f /home/.config/agentkit/state.tsv 22: seen	skill:gerrit-workflow	1
-- f /home/.config/agentkit/state.tsv 23: 
+- f /home/.config/agentkit/state.tsv 11: hook	PreCompact	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd compact-hook","timeout":5}]}
+- f /home/.config/agentkit/state.tsv 12: hook	StopFailure	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd claude-token hit --hook","timeout":10}]}
+- f /home/.config/agentkit/state.tsv 13: hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"@KIT@/kit.cmd office patrol --stuck-hook","timeout":10}]}
+- f /home/.config/agentkit/state.tsv 14: ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
+- f /home/.config/agentkit/state.tsv 15: ver	claude:rule:security	b03f0fb5 <T> =
+- f /home/.config/agentkit/state.tsv 16: ver	claude:rule:coding-style	39ad4195 <T> =
+- f /home/.config/agentkit/state.tsv 17: seen	rule:coding-style	1
+- f /home/.config/agentkit/state.tsv 18: seen	rule:gerrit-flow	1
+- f /home/.config/agentkit/state.tsv 19: seen	rule:security	1
+- f /home/.config/agentkit/state.tsv 20: seen	skill:gerrit-review	1
+- f /home/.config/agentkit/state.tsv 21: seen	mcp:gerrit	1
+- f /home/.config/agentkit/state.tsv 22: seen	agent:gerrit	1
+- f /home/.config/agentkit/state.tsv 23: seen	skill:gerrit-workflow	1
+- f /home/.config/agentkit/state.tsv 24: 
 + f /home/.config/agentkit/machine.yaml 5: added: [rule:coding-style]
 + f /home/.config/agentkit/machine.yaml 6: removed: [skill:gerrit-workflow]    # kit rm; sync will not add these back
 + f /home/.config/agentkit/state.tsv 1: statusline	claude	{"type":"command","command":"@KIT@/kit.cmd statusline","padding":0}
@@ -1508,37 +1542,38 @@ rc 0
 + f /home/.config/agentkit/state.tsv 7: hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
 + f /home/.config/agentkit/state.tsv 8: hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
 + f /home/.config/agentkit/state.tsv 9: hook	SubagentStop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd subagent-hook","timeout":10}]}
-+ f /home/.config/agentkit/state.tsv 10: hook	StopFailure	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd claude-token hit --hook","timeout":10}]}
-+ f /home/.config/agentkit/state.tsv 11: hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"@KIT@/kit.cmd office patrol --stuck-hook","timeout":10}]}
-+ f /home/.config/agentkit/state.tsv 12: seen	rule:coding-style	1
-+ f /home/.config/agentkit/state.tsv 13: seen	rule:gerrit-flow	1
-+ f /home/.config/agentkit/state.tsv 14: seen	rule:security	1
-+ f /home/.config/agentkit/state.tsv 15: seen	skill:gerrit-review	1
-+ f /home/.config/agentkit/state.tsv 16: seen	mcp:gerrit	1
-+ f /home/.config/agentkit/state.tsv 17: seen	agent:gerrit	1
-+ f /home/.config/agentkit/state.tsv 18: seen	skill:gerrit-workflow	1
-+ f /home/.config/agentkit/state.tsv 19: ver	claude:rule:security	b03f0fb5 <T> =
-+ f /home/.config/agentkit/state.tsv 20: ver	claude:rule:coding-style	39ad4195 <T> =
-+ f /home/.config/agentkit/state.tsv 21: 
++ f /home/.config/agentkit/state.tsv 10: hook	PreCompact	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd compact-hook","timeout":5}]}
++ f /home/.config/agentkit/state.tsv 11: hook	StopFailure	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd claude-token hit --hook","timeout":10}]}
++ f /home/.config/agentkit/state.tsv 12: hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"@KIT@/kit.cmd office patrol --stuck-hook","timeout":10}]}
++ f /home/.config/agentkit/state.tsv 13: seen	rule:coding-style	1
++ f /home/.config/agentkit/state.tsv 14: seen	rule:gerrit-flow	1
++ f /home/.config/agentkit/state.tsv 15: seen	rule:security	1
++ f /home/.config/agentkit/state.tsv 16: seen	skill:gerrit-review	1
++ f /home/.config/agentkit/state.tsv 17: seen	mcp:gerrit	1
++ f /home/.config/agentkit/state.tsv 18: seen	agent:gerrit	1
++ f /home/.config/agentkit/state.tsv 19: seen	skill:gerrit-workflow	1
++ f /home/.config/agentkit/state.tsv 20: ver	claude:rule:security	b03f0fb5 <T> =
++ f /home/.config/agentkit/state.tsv 21: ver	claude:rule:coding-style	39ad4195 <T> =
++ f /home/.config/agentkit/state.tsv 22: 
 
 
-@@gold same: sync 13076
+@@gold same: sync 13827
 rc 0
 -- out
 
 -- err
 
 -- after
-- f /home/.config/agentkit/state.tsv 13: ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
-- f /home/.config/agentkit/state.tsv 14: ver	claude:rule:security	b03f0fb5 <T> =
-- f /home/.config/agentkit/state.tsv 15: ver	claude:rule:coding-style	39ad4195 <T> =
-- f /home/.config/agentkit/state.tsv 16: seen	rule:coding-style	1
-- f /home/.config/agentkit/state.tsv 17: seen	rule:gerrit-flow	1
-- f /home/.config/agentkit/state.tsv 18: seen	rule:security	1
-- f /home/.config/agentkit/state.tsv 19: seen	skill:gerrit-review	1
-- f /home/.config/agentkit/state.tsv 20: seen	mcp:gerrit	1
-- f /home/.config/agentkit/state.tsv 21: seen	agent:gerrit	1
-- f /home/.config/agentkit/state.tsv 22: seen	skill:gerrit-workflow	1
+- f /home/.config/agentkit/state.tsv 14: ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
+- f /home/.config/agentkit/state.tsv 15: ver	claude:rule:security	b03f0fb5 <T> =
+- f /home/.config/agentkit/state.tsv 16: ver	claude:rule:coding-style	39ad4195 <T> =
+- f /home/.config/agentkit/state.tsv 17: seen	rule:coding-style	1
+- f /home/.config/agentkit/state.tsv 18: seen	rule:gerrit-flow	1
+- f /home/.config/agentkit/state.tsv 19: seen	rule:security	1
+- f /home/.config/agentkit/state.tsv 20: seen	skill:gerrit-review	1
+- f /home/.config/agentkit/state.tsv 21: seen	mcp:gerrit	1
+- f /home/.config/agentkit/state.tsv 22: seen	agent:gerrit	1
+- f /home/.config/agentkit/state.tsv 23: seen	skill:gerrit-workflow	1
 = d /home/.claude
 = f /home/.claude/CLAUDE.md 1: # My notes
 = f /home/.claude/CLAUDE.md 2: Be brief.
@@ -1639,37 +1674,48 @@ rc 0
 = f /home/.claude/settings.json 89:         ]
 = f /home/.claude/settings.json 90:       }
 = f /home/.claude/settings.json 91:     ],
-= f /home/.claude/settings.json 92:     "StopFailure": [
+= f /home/.claude/settings.json 92:     "PreCompact": [
 = f /home/.claude/settings.json 93:       {
 = f /home/.claude/settings.json 94:         "hooks": [
 = f /home/.claude/settings.json 95:           {
 = f /home/.claude/settings.json 96:             "type": "command",
-= f /home/.claude/settings.json 97:             "command": "@KIT@/kit.cmd claude-token hit --hook",
-= f /home/.claude/settings.json 98:             "timeout": 10
+= f /home/.claude/settings.json 97:             "command": "@KIT@/kit.cmd compact-hook",
+= f /home/.claude/settings.json 98:             "timeout": 5
 = f /home/.claude/settings.json 99:           }
 = f /home/.claude/settings.json 100:         ]
 = f /home/.claude/settings.json 101:       }
 = f /home/.claude/settings.json 102:     ],
-= f /home/.claude/settings.json 103:     "Notification": [
+= f /home/.claude/settings.json 103:     "StopFailure": [
 = f /home/.claude/settings.json 104:       {
-= f /home/.claude/settings.json 105:         "matcher": "permission_prompt",
-= f /home/.claude/settings.json 106:         "hooks": [
-= f /home/.claude/settings.json 107:           {
-= f /home/.claude/settings.json 108:             "type": "command",
-= f /home/.claude/settings.json 109:             "command": "@KIT@/kit.cmd office patrol --stuck-hook",
-= f /home/.claude/settings.json 110:             "timeout": 10
-= f /home/.claude/settings.json 111:           }
-= f /home/.claude/settings.json 112:         ]
-= f /home/.claude/settings.json 113:       }
-= f /home/.claude/settings.json 114:     ]
-= f /home/.claude/settings.json 115:   },
-= f /home/.claude/settings.json 116:   "statusLine": {
-= f /home/.claude/settings.json 117:     "type": "command",
-= f /home/.claude/settings.json 118:     "command": "@KIT@/kit.cmd statusline",
-= f /home/.claude/settings.json 119:     "padding": 0
-= f /home/.claude/settings.json 120:   }
-= f /home/.claude/settings.json 121: }
-= f /home/.claude/settings.json 122: 
+= f /home/.claude/settings.json 105:         "hooks": [
+= f /home/.claude/settings.json 106:           {
+= f /home/.claude/settings.json 107:             "type": "command",
+= f /home/.claude/settings.json 108:             "command": "@KIT@/kit.cmd claude-token hit --hook",
+= f /home/.claude/settings.json 109:             "timeout": 10
+= f /home/.claude/settings.json 110:           }
+= f /home/.claude/settings.json 111:         ]
+= f /home/.claude/settings.json 112:       }
+= f /home/.claude/settings.json 113:     ],
+= f /home/.claude/settings.json 114:     "Notification": [
+= f /home/.claude/settings.json 115:       {
+= f /home/.claude/settings.json 116:         "matcher": "permission_prompt",
+= f /home/.claude/settings.json 117:         "hooks": [
+= f /home/.claude/settings.json 118:           {
+= f /home/.claude/settings.json 119:             "type": "command",
+= f /home/.claude/settings.json 120:             "command": "@KIT@/kit.cmd office patrol --stuck-hook",
+= f /home/.claude/settings.json 121:             "timeout": 10
+= f /home/.claude/settings.json 122:           }
+= f /home/.claude/settings.json 123:         ]
+= f /home/.claude/settings.json 124:       }
+= f /home/.claude/settings.json 125:     ]
+= f /home/.claude/settings.json 126:   },
+= f /home/.claude/settings.json 127:   "statusLine": {
+= f /home/.claude/settings.json 128:     "type": "command",
+= f /home/.claude/settings.json 129:     "command": "@KIT@/kit.cmd statusline",
+= f /home/.claude/settings.json 130:     "padding": 0
+= f /home/.claude/settings.json 131:   }
+= f /home/.claude/settings.json 132: }
+= f /home/.claude/settings.json 133: 
 = f /home/.claude/settings.json.kit-backup 1: {
 = f /home/.claude/settings.json.kit-backup 2:   "model": "opus",
 = f /home/.claude/settings.json.kit-backup 3:   "permissions": {
@@ -1721,19 +1767,20 @@ rc 0
 = f /home/.config/agentkit/state.tsv 8: hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
 = f /home/.config/agentkit/state.tsv 9: hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
 = f /home/.config/agentkit/state.tsv 10: hook	SubagentStop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd subagent-hook","timeout":10}]}
-= f /home/.config/agentkit/state.tsv 11: hook	StopFailure	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd claude-token hit --hook","timeout":10}]}
-= f /home/.config/agentkit/state.tsv 12: hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"@KIT@/kit.cmd office patrol --stuck-hook","timeout":10}]}
-+ f /home/.config/agentkit/state.tsv 13: seen	rule:coding-style	1
-+ f /home/.config/agentkit/state.tsv 14: seen	rule:gerrit-flow	1
-+ f /home/.config/agentkit/state.tsv 15: seen	rule:security	1
-+ f /home/.config/agentkit/state.tsv 16: seen	skill:gerrit-review	1
-+ f /home/.config/agentkit/state.tsv 17: seen	mcp:gerrit	1
-+ f /home/.config/agentkit/state.tsv 18: seen	agent:gerrit	1
-+ f /home/.config/agentkit/state.tsv 19: seen	skill:gerrit-workflow	1
-+ f /home/.config/agentkit/state.tsv 20: ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
-+ f /home/.config/agentkit/state.tsv 21: ver	claude:rule:security	b03f0fb5 <T> =
-+ f /home/.config/agentkit/state.tsv 22: ver	claude:rule:coding-style	39ad4195 <T> =
-= f /home/.config/agentkit/state.tsv 23: 
+= f /home/.config/agentkit/state.tsv 11: hook	PreCompact	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd compact-hook","timeout":5}]}
+= f /home/.config/agentkit/state.tsv 12: hook	StopFailure	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd claude-token hit --hook","timeout":10}]}
+= f /home/.config/agentkit/state.tsv 13: hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"@KIT@/kit.cmd office patrol --stuck-hook","timeout":10}]}
++ f /home/.config/agentkit/state.tsv 14: seen	rule:coding-style	1
++ f /home/.config/agentkit/state.tsv 15: seen	rule:gerrit-flow	1
++ f /home/.config/agentkit/state.tsv 16: seen	rule:security	1
++ f /home/.config/agentkit/state.tsv 17: seen	skill:gerrit-review	1
++ f /home/.config/agentkit/state.tsv 18: seen	mcp:gerrit	1
++ f /home/.config/agentkit/state.tsv 19: seen	agent:gerrit	1
++ f /home/.config/agentkit/state.tsv 20: seen	skill:gerrit-workflow	1
++ f /home/.config/agentkit/state.tsv 21: ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
++ f /home/.config/agentkit/state.tsv 22: ver	claude:rule:security	b03f0fb5 <T> =
++ f /home/.config/agentkit/state.tsv 23: ver	claude:rule:coding-style	39ad4195 <T> =
+= f /home/.config/agentkit/state.tsv 24: 
 = d /home/.config/agentkit/store
 = d /home/.config/agentkit/store/rules
 = f /home/.config/agentkit/store/rules/coding-style.md 1: Use 4 spaces.
@@ -1754,7 +1801,7 @@ kit sync 會這樣改 skill（只看 skill；rule、MCP 等照常更新）：
 -- after
 
 
-@@gold same: sync --force: a hand edit backed up 6121
+@@gold same: sync --force: a hand edit backed up 6399
 rc 0
 -- out
   你改過的 skill gerrit-workflow 備份在 @T@\x5Chome\x5C.config\x5Cagentkit\x5Cbackups\x5Cskills\x5Cgerrit-workflow-<DAY>
@@ -1775,18 +1822,19 @@ rc 0
 - f /home/.config/agentkit/state.tsv 8: hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
 - f /home/.config/agentkit/state.tsv 9: hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
 - f /home/.config/agentkit/state.tsv 10: hook	SubagentStop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd subagent-hook","timeout":10}]}
-- f /home/.config/agentkit/state.tsv 11: hook	StopFailure	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd claude-token hit --hook","timeout":10}]}
-- f /home/.config/agentkit/state.tsv 12: hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"@KIT@/kit.cmd office patrol --stuck-hook","timeout":10}]}
-- f /home/.config/agentkit/state.tsv 13: ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
-- f /home/.config/agentkit/state.tsv 14: ver	claude:rule:security	b03f0fb5 <T> =
-- f /home/.config/agentkit/state.tsv 15: ver	claude:rule:coding-style	39ad4195 <T> =
-- f /home/.config/agentkit/state.tsv 16: seen	rule:coding-style	1
-- f /home/.config/agentkit/state.tsv 17: seen	rule:gerrit-flow	1
-- f /home/.config/agentkit/state.tsv 18: seen	rule:security	1
-- f /home/.config/agentkit/state.tsv 19: seen	skill:gerrit-review	1
-- f /home/.config/agentkit/state.tsv 20: seen	mcp:gerrit	1
-- f /home/.config/agentkit/state.tsv 21: seen	agent:gerrit	1
-- f /home/.config/agentkit/state.tsv 22: seen	skill:gerrit-workflow	1
+- f /home/.config/agentkit/state.tsv 11: hook	PreCompact	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd compact-hook","timeout":5}]}
+- f /home/.config/agentkit/state.tsv 12: hook	StopFailure	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd claude-token hit --hook","timeout":10}]}
+- f /home/.config/agentkit/state.tsv 13: hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"@KIT@/kit.cmd office patrol --stuck-hook","timeout":10}]}
+- f /home/.config/agentkit/state.tsv 14: ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
+- f /home/.config/agentkit/state.tsv 15: ver	claude:rule:security	b03f0fb5 <T> =
+- f /home/.config/agentkit/state.tsv 16: ver	claude:rule:coding-style	39ad4195 <T> =
+- f /home/.config/agentkit/state.tsv 17: seen	rule:coding-style	1
+- f /home/.config/agentkit/state.tsv 18: seen	rule:gerrit-flow	1
+- f /home/.config/agentkit/state.tsv 19: seen	rule:security	1
+- f /home/.config/agentkit/state.tsv 20: seen	skill:gerrit-review	1
+- f /home/.config/agentkit/state.tsv 21: seen	mcp:gerrit	1
+- f /home/.config/agentkit/state.tsv 22: seen	agent:gerrit	1
+- f /home/.config/agentkit/state.tsv 23: seen	skill:gerrit-workflow	1
 + f /home/.claude/skills/gerrit-workflow/SKILL.md 6: 
 + d /home/.config/agentkit/backups
 + d /home/.config/agentkit/backups/skills
@@ -1809,19 +1857,20 @@ rc 0
 + f /home/.config/agentkit/state.tsv 7: hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
 + f /home/.config/agentkit/state.tsv 8: hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
 + f /home/.config/agentkit/state.tsv 9: hook	SubagentStop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd subagent-hook","timeout":10}]}
-+ f /home/.config/agentkit/state.tsv 10: hook	StopFailure	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd claude-token hit --hook","timeout":10}]}
-+ f /home/.config/agentkit/state.tsv 11: hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"@KIT@/kit.cmd office patrol --stuck-hook","timeout":10}]}
-+ f /home/.config/agentkit/state.tsv 12: seen	rule:coding-style	1
-+ f /home/.config/agentkit/state.tsv 13: seen	rule:gerrit-flow	1
-+ f /home/.config/agentkit/state.tsv 14: seen	rule:security	1
-+ f /home/.config/agentkit/state.tsv 15: seen	skill:gerrit-review	1
-+ f /home/.config/agentkit/state.tsv 16: seen	mcp:gerrit	1
-+ f /home/.config/agentkit/state.tsv 17: seen	agent:gerrit	1
-+ f /home/.config/agentkit/state.tsv 18: seen	skill:gerrit-workflow	1
-+ f /home/.config/agentkit/state.tsv 19: skill	gerrit-workflow	A4A2590141F4EC96
-+ f /home/.config/agentkit/state.tsv 20: ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
-+ f /home/.config/agentkit/state.tsv 21: ver	claude:rule:security	b03f0fb5 <T> =
-+ f /home/.config/agentkit/state.tsv 22: ver	claude:rule:coding-style	39ad4195 <T> =
++ f /home/.config/agentkit/state.tsv 10: hook	PreCompact	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd compact-hook","timeout":5}]}
++ f /home/.config/agentkit/state.tsv 11: hook	StopFailure	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd claude-token hit --hook","timeout":10}]}
++ f /home/.config/agentkit/state.tsv 12: hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"@KIT@/kit.cmd office patrol --stuck-hook","timeout":10}]}
++ f /home/.config/agentkit/state.tsv 13: seen	rule:coding-style	1
++ f /home/.config/agentkit/state.tsv 14: seen	rule:gerrit-flow	1
++ f /home/.config/agentkit/state.tsv 15: seen	rule:security	1
++ f /home/.config/agentkit/state.tsv 16: seen	skill:gerrit-review	1
++ f /home/.config/agentkit/state.tsv 17: seen	mcp:gerrit	1
++ f /home/.config/agentkit/state.tsv 18: seen	agent:gerrit	1
++ f /home/.config/agentkit/state.tsv 19: seen	skill:gerrit-workflow	1
++ f /home/.config/agentkit/state.tsv 20: skill	gerrit-workflow	A4A2590141F4EC96
++ f /home/.config/agentkit/state.tsv 21: ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
++ f /home/.config/agentkit/state.tsv 22: ver	claude:rule:security	b03f0fb5 <T> =
++ f /home/.config/agentkit/state.tsv 23: ver	claude:rule:coding-style	39ad4195 <T> =
 
 
 @@gold same: sync --only 1473
@@ -1831,26 +1880,26 @@ rc 0
 -- err
 
 -- after
-- f /home/.config/agentkit/state.tsv 13: ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
-- f /home/.config/agentkit/state.tsv 14: ver	claude:rule:security	b03f0fb5 <T> =
-- f /home/.config/agentkit/state.tsv 15: ver	claude:rule:coding-style	39ad4195 <T> =
-- f /home/.config/agentkit/state.tsv 16: seen	rule:coding-style	1
-- f /home/.config/agentkit/state.tsv 17: seen	rule:gerrit-flow	1
-- f /home/.config/agentkit/state.tsv 18: seen	rule:security	1
-- f /home/.config/agentkit/state.tsv 19: seen	skill:gerrit-review	1
-- f /home/.config/agentkit/state.tsv 20: seen	mcp:gerrit	1
-- f /home/.config/agentkit/state.tsv 21: seen	agent:gerrit	1
-- f /home/.config/agentkit/state.tsv 22: seen	skill:gerrit-workflow	1
-+ f /home/.config/agentkit/state.tsv 13: seen	rule:coding-style	1
-+ f /home/.config/agentkit/state.tsv 14: seen	rule:gerrit-flow	1
-+ f /home/.config/agentkit/state.tsv 15: seen	rule:security	1
-+ f /home/.config/agentkit/state.tsv 16: seen	skill:gerrit-review	1
-+ f /home/.config/agentkit/state.tsv 17: seen	mcp:gerrit	1
-+ f /home/.config/agentkit/state.tsv 18: seen	agent:gerrit	1
-+ f /home/.config/agentkit/state.tsv 19: seen	skill:gerrit-workflow	1
-+ f /home/.config/agentkit/state.tsv 20: ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
-+ f /home/.config/agentkit/state.tsv 21: ver	claude:rule:security	b03f0fb5 <T> =
-+ f /home/.config/agentkit/state.tsv 22: ver	claude:rule:coding-style	39ad4195 <T> =
+- f /home/.config/agentkit/state.tsv 14: ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
+- f /home/.config/agentkit/state.tsv 15: ver	claude:rule:security	b03f0fb5 <T> =
+- f /home/.config/agentkit/state.tsv 16: ver	claude:rule:coding-style	39ad4195 <T> =
+- f /home/.config/agentkit/state.tsv 17: seen	rule:coding-style	1
+- f /home/.config/agentkit/state.tsv 18: seen	rule:gerrit-flow	1
+- f /home/.config/agentkit/state.tsv 19: seen	rule:security	1
+- f /home/.config/agentkit/state.tsv 20: seen	skill:gerrit-review	1
+- f /home/.config/agentkit/state.tsv 21: seen	mcp:gerrit	1
+- f /home/.config/agentkit/state.tsv 22: seen	agent:gerrit	1
+- f /home/.config/agentkit/state.tsv 23: seen	skill:gerrit-workflow	1
++ f /home/.config/agentkit/state.tsv 14: seen	rule:coding-style	1
++ f /home/.config/agentkit/state.tsv 15: seen	rule:gerrit-flow	1
++ f /home/.config/agentkit/state.tsv 16: seen	rule:security	1
++ f /home/.config/agentkit/state.tsv 17: seen	skill:gerrit-review	1
++ f /home/.config/agentkit/state.tsv 18: seen	mcp:gerrit	1
++ f /home/.config/agentkit/state.tsv 19: seen	agent:gerrit	1
++ f /home/.config/agentkit/state.tsv 20: seen	skill:gerrit-workflow	1
++ f /home/.config/agentkit/state.tsv 21: ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
++ f /home/.config/agentkit/state.tsv 22: ver	claude:rule:security	b03f0fb5 <T> =
++ f /home/.config/agentkit/state.tsv 23: ver	claude:rule:coding-style	39ad4195 <T> =
 
 
 @@gold same: sync --only: none 88
@@ -1871,26 +1920,26 @@ rc 0
 kit: skill gerrit-workflow（@T@\x5Chome\x5C.claude\x5Cskills）被手動改過，跳過（kit sync --force 會蓋掉，你改的會先備份）
 
 -- after
-- f /home/.config/agentkit/state.tsv 13: ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
-- f /home/.config/agentkit/state.tsv 14: ver	claude:rule:security	b03f0fb5 <T> =
-- f /home/.config/agentkit/state.tsv 15: ver	claude:rule:coding-style	39ad4195 <T> =
-- f /home/.config/agentkit/state.tsv 16: seen	rule:coding-style	1
-- f /home/.config/agentkit/state.tsv 17: seen	rule:gerrit-flow	1
-- f /home/.config/agentkit/state.tsv 18: seen	rule:security	1
-- f /home/.config/agentkit/state.tsv 19: seen	skill:gerrit-review	1
-- f /home/.config/agentkit/state.tsv 20: seen	mcp:gerrit	1
-- f /home/.config/agentkit/state.tsv 21: seen	agent:gerrit	1
-- f /home/.config/agentkit/state.tsv 22: seen	skill:gerrit-workflow	1
-+ f /home/.config/agentkit/state.tsv 13: seen	rule:coding-style	1
-+ f /home/.config/agentkit/state.tsv 14: seen	rule:gerrit-flow	1
-+ f /home/.config/agentkit/state.tsv 15: seen	rule:security	1
-+ f /home/.config/agentkit/state.tsv 16: seen	skill:gerrit-review	1
-+ f /home/.config/agentkit/state.tsv 17: seen	mcp:gerrit	1
-+ f /home/.config/agentkit/state.tsv 18: seen	agent:gerrit	1
-+ f /home/.config/agentkit/state.tsv 19: seen	skill:gerrit-workflow	1
-+ f /home/.config/agentkit/state.tsv 20: ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
-+ f /home/.config/agentkit/state.tsv 21: ver	claude:rule:security	b03f0fb5 <T> =
-+ f /home/.config/agentkit/state.tsv 22: ver	claude:rule:coding-style	39ad4195 <T> =
+- f /home/.config/agentkit/state.tsv 14: ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
+- f /home/.config/agentkit/state.tsv 15: ver	claude:rule:security	b03f0fb5 <T> =
+- f /home/.config/agentkit/state.tsv 16: ver	claude:rule:coding-style	39ad4195 <T> =
+- f /home/.config/agentkit/state.tsv 17: seen	rule:coding-style	1
+- f /home/.config/agentkit/state.tsv 18: seen	rule:gerrit-flow	1
+- f /home/.config/agentkit/state.tsv 19: seen	rule:security	1
+- f /home/.config/agentkit/state.tsv 20: seen	skill:gerrit-review	1
+- f /home/.config/agentkit/state.tsv 21: seen	mcp:gerrit	1
+- f /home/.config/agentkit/state.tsv 22: seen	agent:gerrit	1
+- f /home/.config/agentkit/state.tsv 23: seen	skill:gerrit-workflow	1
++ f /home/.config/agentkit/state.tsv 14: seen	rule:coding-style	1
++ f /home/.config/agentkit/state.tsv 15: seen	rule:gerrit-flow	1
++ f /home/.config/agentkit/state.tsv 16: seen	rule:security	1
++ f /home/.config/agentkit/state.tsv 17: seen	skill:gerrit-review	1
++ f /home/.config/agentkit/state.tsv 18: seen	mcp:gerrit	1
++ f /home/.config/agentkit/state.tsv 19: seen	agent:gerrit	1
++ f /home/.config/agentkit/state.tsv 20: seen	skill:gerrit-workflow	1
++ f /home/.config/agentkit/state.tsv 21: ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
++ f /home/.config/agentkit/state.tsv 22: ver	claude:rule:security	b03f0fb5 <T> =
++ f /home/.config/agentkit/state.tsv 23: ver	claude:rule:coding-style	39ad4195 <T> =
 
 
 @@gold same: sync: usage 94

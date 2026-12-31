@@ -383,7 +383,7 @@ kit: 用法：kit decisions verify [--pub <公鑰 base64|@檔案>] [--json]
 -- after
 
 
-@@gold same: hold rule --off 1616
+@@gold same: hold rule --off 1714
 rc 0
 -- out
 kit：rule security 不再固定，kit sync 會換成來源最新的
@@ -401,6 +401,7 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopc
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd subagent-hook","timeout":10}]}
+hook	PreCompact	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd claude-token hit --hook","timeout":10}]}
 hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"@KIT@/kit.cmd office patrol --stuck-hook","timeout":10}]}
 ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
@@ -415,7 +416,7 @@ seen	agent:gerrit	1
 seen	skill:gerrit-workflow	1
 
 
-@@gold same: hold skill 1714
+@@gold same: hold skill 1812
 rc 0
 -- out
 kit：skill gerrit-workflow 固定在這台現在用的這一版：kit sync 也不換它；要換：kit sync --only skill:gerrit-workflow
@@ -433,6 +434,7 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopc
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd subagent-hook","timeout":10}]}
+hook	PreCompact	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd claude-token hit --hook","timeout":10}]}
 hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"@KIT@/kit.cmd office patrol --stuck-hook","timeout":10}]}
 ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
@@ -448,7 +450,7 @@ seen	skill:gerrit-workflow	1
 held	skill:gerrit-workflow	T
 
 
-@@gold same: hold: hold 1609
+@@gold same: hold: hold 1707
 rc 1
 -- out
 
@@ -466,6 +468,7 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopc
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd subagent-hook","timeout":10}]}
+hook	PreCompact	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd claude-token hit --hook","timeout":10}]}
 hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"@KIT@/kit.cmd office patrol --stuck-hook","timeout":10}]}
 ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
@@ -480,7 +483,7 @@ seen	agent:gerrit	1
 seen	skill:gerrit-workflow	1
 
 
-@@gold same: hold: hold skill 1609
+@@gold same: hold: hold skill 1707
 rc 1
 -- out
 
@@ -498,6 +501,7 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopc
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd subagent-hook","timeout":10}]}
+hook	PreCompact	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd claude-token hit --hook","timeout":10}]}
 hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"@KIT@/kit.cmd office patrol --stuck-hook","timeout":10}]}
 ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
@@ -512,7 +516,7 @@ seen	agent:gerrit	1
 seen	skill:gerrit-workflow	1
 
 
-@@gold same: hold: hold skill  1609
+@@gold same: hold: hold skill  1707
 rc 1
 -- out
 
@@ -530,6 +534,7 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopc
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd subagent-hook","timeout":10}]}
+hook	PreCompact	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd claude-token hit --hook","timeout":10}]}
 hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"@KIT@/kit.cmd office patrol --stuck-hook","timeout":10}]}
 ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
@@ -544,7 +549,7 @@ seen	agent:gerrit	1
 seen	skill:gerrit-workflow	1
 
 
-@@gold same: hold: hold skill ..\x 1607
+@@gold same: hold: hold skill ..\x 1705
 rc 1
 -- out
 
@@ -562,6 +567,7 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopc
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd subagent-hook","timeout":10}]}
+hook	PreCompact	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd claude-token hit --hook","timeout":10}]}
 hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"@KIT@/kit.cmd office patrol --stuck-hook","timeout":10}]}
 ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
@@ -576,7 +582,7 @@ seen	agent:gerrit	1
 seen	skill:gerrit-workflow	1
 
 
-@@gold same: hold: hold skill gerrit-workflow. 1616
+@@gold same: hold: hold skill gerrit-workflow. 1714
 rc 1
 -- out
 
@@ -594,6 +600,7 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopc
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd subagent-hook","timeout":10}]}
+hook	PreCompact	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd claude-token hit --hook","timeout":10}]}
 hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"@KIT@/kit.cmd office patrol --stuck-hook","timeout":10}]}
 ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
@@ -608,7 +615,7 @@ seen	agent:gerrit	1
 seen	skill:gerrit-workflow	1
 
 
-@@gold same: hold: hold skill nope 1604
+@@gold same: hold: hold skill nope 1702
 rc 1
 -- out
 
@@ -626,6 +633,7 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopc
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd subagent-hook","timeout":10}]}
+hook	PreCompact	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd claude-token hit --hook","timeout":10}]}
 hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"@KIT@/kit.cmd office patrol --stuck-hook","timeout":10}]}
 ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
@@ -640,7 +648,7 @@ seen	agent:gerrit	1
 seen	skill:gerrit-workflow	1
 
 
-@@gold same: hold: hold skill x --of 1609
+@@gold same: hold: hold skill x --of 1707
 rc 1
 -- out
 
@@ -658,6 +666,7 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopc
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd subagent-hook","timeout":10}]}
+hook	PreCompact	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd claude-token hit --hook","timeout":10}]}
 hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"@KIT@/kit.cmd office patrol --stuck-hook","timeout":10}]}
 ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
@@ -672,7 +681,7 @@ seen	agent:gerrit	1
 seen	skill:gerrit-workflow	1
 
 
-@@gold same: hold: hold thing x 1609
+@@gold same: hold: hold thing x 1707
 rc 1
 -- out
 
@@ -690,6 +699,7 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopc
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd subagent-hook","timeout":10}]}
+hook	PreCompact	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd claude-token hit --hook","timeout":10}]}
 hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"@KIT@/kit.cmd office patrol --stuck-hook","timeout":10}]}
 ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
@@ -704,7 +714,7 @@ seen	agent:gerrit	1
 seen	skill:gerrit-workflow	1
 
 
-@@gold same: hold: no machine.yaml 1605
+@@gold same: hold: no machine.yaml 1703
 rc 1
 -- out
 
@@ -722,6 +732,7 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopc
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd subagent-hook","timeout":10}]}
+hook	PreCompact	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd claude-token hit --hook","timeout":10}]}
 hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"@KIT@/kit.cmd office patrol --stuck-hook","timeout":10}]}
 ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96

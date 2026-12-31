@@ -6,6 +6,7 @@
 
 ## 下一版
 
+- **壓縮摘要不要越滾越長（#1432）**：Claude 壓縮對話時常把上一份摘要整份抄進新的，一次比一次長（量到三格是 7 萬到 13 萬字）。`kit sync` 在 Claude 加 `PreCompact` 鉤子（`kit compact-hook`），壓縮前告訴它：做完的事一行帶過、沒做完的照樣寫清楚、規則和限制一條都不能少。長期有效的規則可以搬到 `tabs/<格>/memory/standing.md`（每類一個 `## 標題`）：有這個檔，摘要就只寫一行指過去，壓縮後 kit 也會列出標題；沒有、而摘要超過 15,000 字時，請那格搬。Codex、omp 沒有這個鉤子，照舊。更新後每台跑 `kit sync`，已經開著的 Claude 重開才有。
 - 修：請人審安裝檔時，只寫檔名（`833-qt-disk.sh`）沒寫「setup 833」，kit 會當成一般的審查、要你改派給頻道的審查格，那格給過又不算（#1485）。現在看檔名就認得是安裝檔。
 - 修：換過 Claude 帳號的格，還沒講話就再重開一次會開成空白對話（#1362）。Claude 分出新對話時，現在送給 hook 的字從 `resume` 改成 `fork`，kit 就當成新對話、忘了原本是哪一段。更新後的 kit 才會記；更新前換過帳號、還沒講話的格，先跟它說一句話再重開。
 - **不再把 Claude 登入交給 omp（#1362）**：omp 用訂閱的登入時要假裝成 Claude Code 才連得上，Anthropic 規定那份登入只給 Claude Code 用。巡邏不再交，`kit claude-token omp` 只說明原因，office.conf 的 `claude_token.omp=yes` 不再有作用。以前交過的 kit 刪不到，在 omp 裡登出。

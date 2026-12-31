@@ -289,6 +289,7 @@ fn main() {
     match raw.first().map(|x| x.as_slice()) {
         Some(b"statusline") => std::process::exit(kit_rs::hooks::statusline_main()),
         Some(b"subagent-hook") => std::process::exit(kit_rs::hooks::subagent_main()),
+        Some(b"compact-hook") => std::process::exit(kit_rs::sync::compact_hook_main()), // Claude's PreCompact (#1432)
         Some(b"handoff-hook") => std::process::exit(kit_rs::hooks::handoff_main()),
         Some(b"codex-guard") => std::process::exit(kit_rs::hooks::codex_guard_main()), // Codex's PreToolUse hook
         Some(b"web-first-hook") => std::process::exit(kit_rs::webfetch::first_main()), // WebFetch before web_page (webfetch.rs)

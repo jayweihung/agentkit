@@ -131,7 +131,7 @@ D home drwxr-xr-x
 D home/.config drwxr-xr-x
 D home/.config/agentkit drwxr-xr-x
 
-@@gold case.3 6467
+@@gold case.3 6569
 == rc 1
 == stdout
 == stderr
@@ -278,6 +278,7 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task s
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' subagent-hook","timeout":10}]}
+hook	PreCompact	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' claude-token hit --hook","timeout":10}]}
 hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 seen	rule:coding-style	1
@@ -308,7 +309,7 @@ ver	codex:mcp:gerrit	0685dc37 NOW =
 compact	claude	80
 
 
-@@gold case.4 6229
+@@gold case.4 6331
 == rc 1
 == stdout
 == stderr
@@ -449,6 +450,7 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task s
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' subagent-hook","timeout":10}]}
+hook	PreCompact	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' claude-token hit --hook","timeout":10}]}
 hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 seen	rule:coding-style	1
@@ -1467,7 +1469,7 @@ compaction:
   thresholdPercent: 80
 
 
-@@gold case.13 13127
+@@gold case.13 13438
 == rc 1
 == stdout
 == stderr
@@ -1642,6 +1644,17 @@ Be brief.
             "type": "command",
             "command": "'KIT/unix/kit-rs' subagent-hook",
             "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PreCompact": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'KIT/unix/kit-rs' compact-hook",
+            "timeout": 5
           }
         ]
       }
@@ -1843,6 +1856,7 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task s
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' subagent-hook","timeout":10}]}
+hook	PreCompact	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' claude-token hit --hook","timeout":10}]}
 hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 seen	rule:coding-style	1
@@ -1895,7 +1909,7 @@ codex	mcp	cxmine	account	-	T/un/home/.codex/config.toml	T/un/home/.codex/config.
 omp	mcp	ompmine	account	-	T/un/home/.omp/agent/mcp.json	T/un/home/.omp/agent/mcp.json	none
 
 
-@@gold case.14 13159
+@@gold case.14 13470
 == rc 1
 == stdout
 == stderr
@@ -2075,6 +2089,17 @@ Be brief.
         ]
       }
     ],
+    "PreCompact": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'KIT/unix/kit-rs' compact-hook",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
     "StopFailure": [
       {
         "hooks": [
@@ -2272,6 +2297,7 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task s
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' subagent-hook","timeout":10}]}
+hook	PreCompact	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' claude-token hit --hook","timeout":10}]}
 hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 seen	rule:coding-style	1
@@ -2444,7 +2470,7 @@ compaction:
   thresholdPercent: 80
 
 
-@@gold case.16 6884
+@@gold case.16 6986
 == rc 1
 == stdout
 == stderr
@@ -2588,6 +2614,7 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task s
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' subagent-hook","timeout":10}]}
+hook	PreCompact	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' claude-token hit --hook","timeout":10}]}
 hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 seen	rule:coding-style	1
@@ -2751,7 +2778,7 @@ compaction:
   thresholdPercent: 80
 
 
-@@gold case.18 10458
+@@gold case.18 10560
 == rc 1
 == stdout
 == stderr
@@ -2989,6 +3016,7 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task s
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' subagent-hook","timeout":10}]}
+hook	PreCompact	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' claude-token hit --hook","timeout":10}]}
 hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 seen	rule:coding-style	1
@@ -3041,7 +3069,7 @@ codex	mcp	cxmine	account	-	T/un/home/.codex/config.toml	T/un/home/.codex/config.
 omp	mcp	ompmine	account	-	T/un/home/.omp/agent/mcp.json	T/un/home/.omp/agent/mcp.json	none
 
 
-@@gold case.19 13128
+@@gold case.19 13439
 == rc 1
 == stdout
 == stderr
@@ -3215,6 +3243,17 @@ Be brief.
             "type": "command",
             "command": "'KIT/unix/kit-rs' subagent-hook",
             "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PreCompact": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'KIT/unix/kit-rs' compact-hook",
+            "timeout": 5
           }
         ]
       }
@@ -3416,6 +3455,7 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task s
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' subagent-hook","timeout":10}]}
+hook	PreCompact	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' claude-token hit --hook","timeout":10}]}
 hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 seen	rule:coding-style	1
@@ -3469,7 +3509,7 @@ codex	mcp	cxmine	account	-	T/un/home/.codex/config.toml	T/un/home/.codex/config.
 omp	mcp	ompmine	account	-	T/un/home/.omp/agent/mcp.json	T/un/home/.omp/agent/mcp.json	none
 
 
-@@gold case.20 13058
+@@gold case.20 13369
 == rc 1
 == stdout
 == stderr
@@ -3643,6 +3683,17 @@ Be brief.
             "type": "command",
             "command": "'KIT/unix/kit-rs' subagent-hook",
             "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PreCompact": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'KIT/unix/kit-rs' compact-hook",
+            "timeout": 5
           }
         ]
       }
@@ -3841,6 +3892,7 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task s
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' subagent-hook","timeout":10}]}
+hook	PreCompact	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' claude-token hit --hook","timeout":10}]}
 hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 seen	rule:coding-style	1
@@ -3893,7 +3945,7 @@ codex	mcp	cxmine	account	-	T/un/home/.codex/config.toml	T/un/home/.codex/config.
 omp	mcp	ompmine	account	-	T/un/home/.omp/agent/mcp.json	T/un/home/.omp/agent/mcp.json	none
 
 
-@@gold case.21 13259
+@@gold case.21 13570
 == rc 1
 == stdout
 == stderr
@@ -4072,6 +4124,17 @@ Be brief.
         ]
       }
     ],
+    "PreCompact": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'KIT/unix/kit-rs' compact-hook",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
     "StopFailure": [
       {
         "hooks": [
@@ -4269,6 +4332,7 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task s
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' subagent-hook","timeout":10}]}
+hook	PreCompact	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' claude-token hit --hook","timeout":10}]}
 hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 seen	rule:coding-style	1
@@ -4322,7 +4386,7 @@ omp	mcp	ompmine	account	-	T/un/home/.omp/agent/mcp.json	T/un/home/.omp/agent/mcp
 claude	skill	z	folder	T/un/home	T/un/home/z	T/un/home/bad.json	none
 
 
-@@gold case.22 13124
+@@gold case.22 13435
 == rc 1
 == stdout
 == stderr
@@ -4500,6 +4564,17 @@ Be brief.
         ]
       }
     ],
+    "PreCompact": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'KIT/unix/kit-rs' compact-hook",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
     "StopFailure": [
       {
         "hooks": [
@@ -4697,6 +4772,7 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task s
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' subagent-hook","timeout":10}]}
+hook	PreCompact	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' claude-token hit --hook","timeout":10}]}
 hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 seen	rule:coding-style	1
@@ -4750,7 +4826,7 @@ codex	mcp	cxmine	account	-	T/un/home/.codex/config.toml	T/un/home/.codex/config.
 omp	mcp	ompmine	account	-	T/un/home/.omp/agent/mcp.json	T/un/home/.omp/agent/mcp.json	none
 
 
-@@gold case.23 12769
+@@gold case.23 13080
 == rc 1
 == stdout
 == stderr
@@ -4924,6 +5000,17 @@ Be brief.
             "type": "command",
             "command": "'KIT/unix/kit-rs' subagent-hook",
             "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PreCompact": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'KIT/unix/kit-rs' compact-hook",
+            "timeout": 5
           }
         ]
       }
@@ -5107,6 +5194,7 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task s
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' subagent-hook","timeout":10}]}
+hook	PreCompact	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' claude-token hit --hook","timeout":10}]}
 hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 seen	rule:coding-style	1
@@ -5411,7 +5499,7 @@ compaction:
   thresholdPercent: 80
 
 
-@@gold case.26 11304
+@@gold case.26 11615
 == rc 1
 == stdout
 == stderr
@@ -5575,6 +5663,17 @@ Be brief.
             "type": "command",
             "command": "'KIT/unix/kit-rs' subagent-hook",
             "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PreCompact": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'KIT/unix/kit-rs' compact-hook",
+            "timeout": 5
           }
         ]
       }
@@ -5773,6 +5872,7 @@ hook	PostToolUse	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task s
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' subagent-hook","timeout":10}]}
+hook	PreCompact	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' claude-token hit --hook","timeout":10}]}
 hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 seen	rule:coding-style	1

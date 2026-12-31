@@ -138,7 +138,7 @@ fn herdr_idle() {
 
 /// (#308) what a summary loses, given back after Claude's compact (SessionStart's stdout goes into its context): this tab's
 /// actions due, its last 3 notes (#693: its own, not those of another cell in the same folder), the commits here that are on no remote
-fn after_compact(tab: &[u8]) -> B {
+fn after_compact(sh: &Sh, tab: &[u8], j: &[u8]) -> B {
     let kit = |a: &[&[u8]]| crate::hooks::kit_cmd(a).stdout(std::process::Stdio::piped()).output().map(|o| o.stdout).unwrap_or_default();
     let notes = kit(&[b"note", b"--history", b"--tab", tab]);
     // (a note: "<when>（who）", then its lines two spaces in)
@@ -149,7 +149,7 @@ fn after_compact(tab: &[u8]) -> B {
     let notes = if notes.starts_with("（".as_bytes()) { &[] } else { &notes[..end.sum()] }; // （… 還沒有人寫過進度）
     // (a folder with no remote has nothing to push to: none listed)
     let git = cmd_out("git", &["remote"]).filter(|r| !r.is_empty()).and_then(|_| cmd_out("git", &["log", "--oneline", "-n", "10", "HEAD", "--not", "--remotes"])).unwrap_or_default();
-    back_words(&[("輪到你的行動（kit task stopcheck）", &kit(&[b"task", b"stopcheck"])), ("最近的進度（kit note）", notes), ("這個資料夾還沒推的 commit", &git)])
+    back_words(&[("輪到你的行動（kit task stopcheck）", &kit(&[b"task", b"stopcheck"])), ("最近的進度（kit note）", notes), ("這個資料夾還沒推的 commit", &git), ("長期有效的規則和限制", &keep_words(&standing(sh, tab), summary_len(&crate::task_w::str_of(b"transcript_path", j))))])
 }
 /// each part that has something, under its name; nothing at all: nothing
 fn back_words(v: &[(&str, &[u8])]) -> B {
@@ -166,15 +166,64 @@ fn back_words(v: &[(&str, &[u8])]) -> B {
     o
 }
 
+/// the tab this runs in: KIT_TAB, else Herdr's; none, or no name for a folder: None
+fn this_tab() -> Option<B> {
+    let id = Some(env("KIT_TAB")).filter(|v| !v.is_empty()).unwrap_or_else(|| env("HC_TERMINAL_ID"));
+    crate::note::tab_ok(&id).then_some(id)
+}
+/// (#1432) the tab's own file of what stays true (limits, what may not be done, how its person wants things), beside its memory: a
+/// summary that copies all of it from the last one grows each time (12/31: 70 to 130 thousand letters in three cells)
+fn standing(sh: &Sh, tab: &[u8]) -> std::path::PathBuf {
+    sh.tab_dir(tab).join("memory").join("standing.md")
+}
+/// its headings (## …), 、 between; none: no such file, or nothing in it
+fn standing_heads(f: &Path) -> Option<String> {
+    let d = String::from_utf8_lossy(&crate::nf::read(f).ok()?).into_owned();
+    (!d.trim().is_empty()).then(|| d.lines().filter_map(|l| l.strip_prefix("## ")).map(|l| l.trim().chars().take(40).collect::<String>()).take(20).collect::<Vec<_>>().join("、"))
+}
+/// a summary of more letters than this: its cell is asked to move what stays true into its file
+const LONG: usize = 15_000;
+/// the letters of the last summary in the transcript's last 8 MB (Claude may write the new one after its hooks: the one before)
+fn summary_len(f: &[u8]) -> usize {
+    use std::io::{Read, Seek, SeekFrom};
+    let mut d = B::new();
+    let _ = crate::nf::File::open(crate::sync_files::bp(f)).and_then(|mut h| {
+        let n = h.metadata()?.len();
+        h.seek(SeekFrom::Start(n.saturating_sub(8 << 20)))?;
+        h.read_to_end(&mut d)
+    });
+    let l = d.split(|&c| c == b'\n').rev().find(|l| l.windows(23).any(|w| w == b"\"isCompactSummary\":true"));
+    l.map_or(0, |l| String::from_utf8_lossy(&crate::hook::json_unq(&crate::hook::json_at(l, &[b"message", b"content"]))).chars().count())
+}
+/// after the compact: where the file is; none yet and a long summary: to write it
+fn keep_words(f: &Path, n: usize) -> B {
+    let at = f.display();
+    match standing_heads(f) {
+        Some(h) => format!("在 {at}（{h}）：做跟那幾類有關的事之前先讀那一節；有新的限制當下補進去\n").into_bytes(),
+        None if n > LONG => format!("這份摘要約 {n} 字，每一輪都要重讀，下次還會更長。手上的事做到一個段落時，把長期有效的（不能做的事和條件、做法、這個人的習慣）照原文搬到 {at}，每類一個「## 標題」，金鑰和密碼不寫；之後的摘要只寫一行指過去\n").into_bytes(),
+        None => B::new(),
+    }
+}
+/// kit compact-hook : Claude's PreCompact, its words are taken as instructions for the summary (/compact and by itself)
+pub fn compact_hook_main() -> i32 {
+    let Some(id) = this_tab() else { return 0 };
+    let f = standing(&Sh::new(crate::Kit::from_env().conf), &id);
+    let keep = match standing_heads(&f) {
+        Some(h) => format!("這些已經寫在 {}：{h}。那個檔裡有的不要再抄進摘要，寫一行「長期的規則和限制在 {}，做有關的事前先讀」；那個檔還沒有的，照原文留在摘要裡", f.display(), f.display()),
+        None => "照原文留在摘要裡".into(),
+    };
+    crate::sh::put(false, format!("這份摘要不要比上一份長（上一份整份抄進來，會一次比一次長）：
+- 做完、收掉的事：每件一行，寫結果和卡號或 commit；細節在卡上，不用抄
+- 還沒做完的事、改到一半的檔、在等什麼、下一步：照樣寫清楚
+- 這個人說的話：還沒做完的照原文；已經做完的不用再列
+- 規則和限制（不能做的事、要先問的事、別人給的條件）一條都不能少：{keep}
+").as_bytes());
+    0
+}
+
 /// tab_session : the session_id of Claude's SessionStart JSON (stdin) in the tab.tsv of the tab whose agent this claude is
 fn tab_session(sh: &Sh) {
-    let mut id = env("KIT_TAB");
-    if id.is_empty() {
-        id = env("HC_TERMINAL_ID");
-    }
-    if id.is_empty() || id[0] == b'.' || id[0] == b'-' || id.iter().any(|&c| !(c.is_ascii_alphanumeric() || b"._-".contains(&c))) {
-        return;
-    }
+    let Some(id) = this_tab() else { return };
     let q = sh.tab_get(&id, b"pid");
     if q.is_empty() || !does(&sh.tab_get(&id, b"tool"), Llm::session_kept) {
         return;
@@ -198,7 +247,7 @@ fn tab_session(sh: &Sh) {
         herdr_idle();
     } else {
         use std::io::Write;
-        let _ = std::io::stdout().lock().write_all(&after_compact(&id));
+        let _ = std::io::stdout().lock().write_all(&after_compact(sh, &id, &j));
     }
     let s = crate::task_w::str_of(b"session_id", &j);
     if s.is_empty() || s.iter().any(|&c| !(c.is_ascii_alphanumeric() || c == b'_' || c == b'-')) {
@@ -358,5 +407,22 @@ mod t {
         let o = super::back_words(&[("甲", b""), ("乙", b"x\n")]);
         let o = String::from_utf8(o).unwrap();
         assert!(o.starts_with("（kit：") && o.ends_with("\n乙：\nx\n") && !o.contains('甲'));
+    }
+
+    // (#1432) the last summary's length from the transcript; long with no standing.md: asked to write one; there: only pointed to
+    #[test]
+    fn a_long_summary_is_asked_to_move_what_stays_true() {
+        let d = std::env::temp_dir().join(format!("kit-standing-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let (tr, f) = (d.join("s.jsonl"), d.join("standing.md"));
+        let line = |n: usize| format!("{{\"type\":\"user\",\"message\":{{\"role\":\"user\",\"content\":\"{}\"}},\"isCompactSummary\":true}}\n", "字".repeat(n));
+        std::fs::write(&tr, format!("{}{}{{\"type\":\"user\"}}\n", line(9), line(20_000))).unwrap();
+        let n = super::summary_len(tr.to_str().unwrap().as_bytes());
+        assert_eq!((n, super::summary_len(b"/none")), (20_000, 0));
+        let w = |n| String::from_utf8(super::keep_words(&f, n)).unwrap();
+        assert!(w(20_000).contains("約 20000 字") && w(20_000).contains("金鑰和密碼不寫") && w(15_000).is_empty());
+        std::fs::write(&f, "# t\n## 限制\n- 甲\n").unwrap();
+        assert!(w(0).contains("（限制）") && !w(0).contains('甲'));
+        std::fs::remove_dir_all(&d).unwrap();
     }
 }

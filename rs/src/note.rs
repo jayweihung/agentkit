@@ -12,7 +12,7 @@ const US: u8 = 0x1f;
 const NOTE_MAX: usize = 1000;
 const NOTE_KEEP: usize = 500;
 
-fn tab_ok(t: &[u8]) -> bool {
+pub(crate) fn tab_ok(t: &[u8]) -> bool {
     !t.is_empty() && t[0] != b'.' && t[0] != b'-' && t.iter().all(|&c| c.is_ascii_alphanumeric() || b"._-".contains(&c))
 }
 fn tab_null(x: &[u8]) -> B {

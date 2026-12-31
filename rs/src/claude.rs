@@ -151,7 +151,7 @@ impl Edit {
 
 /// prune_deny : each of these in settings.json (ED's file) whose value is [] or {}, deleted (a json_edit each)
 pub(crate) fn prune_deny(ed: &Edit) -> R<()> {
-    for p in [&b"permissions.deny"[..], b"permissions", b"hooks.SessionStart", b"hooks.UserPromptSubmit", b"hooks.Stop", b"hooks.SubagentStop", b"hooks.PreToolUse", b"hooks.PostToolUse", b"hooks.PostToolUseFailure", b"hooks.StopFailure", b"hooks.Notification", b"hooks", b"env"] {
+    for p in [&b"permissions.deny"[..], b"permissions", b"hooks.SessionStart", b"hooks.UserPromptSubmit", b"hooks.Stop", b"hooks.SubagentStop", b"hooks.PreCompact", b"hooks.PreToolUse", b"hooks.PostToolUse", b"hooks.PostToolUseFailure", b"hooks.StopFailure", b"hooks.Notification", b"hooks", b"env"] {
         let v = get_tr(&ed.f, p, b" \n");
         if v == b"[]" || v == b"{}" {
             ed.apply(&cat(&[b"del\t", p, b"\n"]))?;
@@ -249,6 +249,7 @@ fn run() -> R<()> {
         (b"PostToolUseFailure", cat(&[b"{\"matcher\":\"WebFetch|Bash|mcp__.*\",", &hook_json(&lib, b"task stopcheck --mid", b"10")[1..]])),
         (b"PreToolUse", cat(&[b"{\"matcher\":\"Bash\",", &hook_json(&lib, b"task sendcheck --hook", b"10")[1..]])),
         (b"SubagentStop", hook_json(&lib, b"subagent-hook", b"10")),
+        (b"PreCompact", hook_json(&lib, b"compact-hook", b"5")), // (#1432: how to write the summary)
         (b"StopFailure", hook_json(&lib, b"claude-token hit --hook", b"10")), // (#601: at the usage limit, the switch at once)
         // (#633) stopped at a permission prompt: the question for jay KIT_PROMPT_MIN minutes on, not at the cards' patrol
         (b"Notification", cat(&[b"{\"matcher\":\"permission_prompt\",", &hook_json(&lib, b"office patrol --stuck-hook", b"10")[1..]])),
