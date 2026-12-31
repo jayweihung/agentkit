@@ -177,7 +177,42 @@ fn sid(n: u32) -> String {
     format!("01a00000-0000-7000-8000-00000000000{n}")
 }
 
+fn gits(a: &[&str], d: &std::path::Path) -> bool {
+    Command::new("git").arg("-C").arg(d).args(["-c", "user.name=t", "-c", "user.email=t@example.invalid"]).args(a).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success())
+}
+/// the cells' folder made a repo, with one in it
+fn repo(t: &Ctx) -> std::path::PathBuf {
+    let wk = std::fs::canonicalize(t.dir()).unwrap().join("work");
+    std::fs::create_dir_all(wk.join("wt/in")).unwrap();
+    for d in [&wk, &wk.join("wt/in")] {
+        let _ = Command::new("git").args(["init", "-q"]).arg(d).status();
+    }
+    wk
+}
+
 pub fn run(t: &mut Ctx) {
+    with(t, |t, conf, fb, _| {
+        refused(t, conf, fb);
+        picked(t, conf, fb);
+    });
+}
+pub fn go(t: &mut Ctx) {
+    with(t, |t, conf, fb, _| {
+        rounds(t, fb);
+        there(t, conf, fb);
+    });
+}
+pub fn role(t: &mut Ctx) {
+    with(t, |t, conf, fb, log| {
+        limits(t, conf, fb, log);
+        only(t, conf, fb);
+        #[cfg(unix)]
+        judge(t, conf, fb);
+    });
+}
+/// an office of its own with a cell of each kind up, F run in it (three sections, swap_go.rs and swap_role.rs the others: they
+/// run at once, and one alone took longer than all the rest of the suite)
+fn with(t: &mut Ctx, f: impl Fn(&mut Ctx, &std::path::Path, &std::path::Path, &std::sync::Mutex<Vec<String>>)) {
     if t.win() {
         return t.skip("unix only (fake claude, codex, hc in sh)");
     }
@@ -289,12 +324,7 @@ pub fn run(t: &mut Ctx) {
         }
     }
     if ok {
-        limits(t, &conf, &fb, &log);
-        only(t, &conf, &fb);
-        rounds(t, &fb);
-        #[cfg(unix)]
-        judge(t, &conf, &fb);
-        flow(t, &conf, &fb);
+        f(t, &conf, &fb, &log);
     }
     for tab in ["w1", "s1", "h1", "n0", "l1", "o1", "j1"] {
         t.w(fb.join(format!("quit-{tab}")), "");
@@ -593,7 +623,6 @@ fn judge(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     old(&key_);
     std::thread::sleep(std::time::Duration::from_secs(21)); // (the link's and the pipe's own time)
     t.w(own.join("n-1-j1.txt"), "還在寫\n");
-    let patrol = |t: &Ctx| t.kit_capped(240, &["office", "patrol"]);
     let there = |t: &Ctx| -> Vec<String> {
         let mut v: Vec<String> = std::fs::read_dir(t.home().join("reviewer")).unwrap().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();
         v.sort();
@@ -702,7 +731,7 @@ fn rounds(t: &mut Ctx, fb: &std::path::Path) {
     t.check("swap: only MCP tools: back after such rounds too", b.rc == 0 && key(t, "o1", "tool") == "claude", &[&b]);
     let _ = std::fs::remove_file(fb.join("keys"));
 }
-fn flow(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
+fn refused(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     let tab = |n: &str| conf.join("tabs").join(n);
     let mark = |n: &str| conf.join("ctx/gpt-swap").join(n);
     let args = |t: &Ctx, x: &str| t.read(fb.join(format!("{x}.args")));
@@ -858,8 +887,7 @@ fn flow(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
         let _ = std::fs::remove_dir_all(&hm);
     }
     // (the Claude that comes back runs git in no sandbox: what git runs a program from is not GPT's to write)
-    let wk = std::fs::canonicalize(t.dir()).unwrap().join("work");
-    let _ = Command::new("git").args(["init", "-q"]).arg(&wk).status();
+    let wk = repo(t);
     // (another cell's folder, its Claude in no sandbox; one whose .git git cannot read: said, no reason not to swap)
     let (o1, o2) = (wk.with_file_name("other1"), wk.with_file_name("other2"));
     for (d, x) in [(&o1, "f"), (&o2, ".git")] {
@@ -876,11 +904,10 @@ fn flow(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     }
     // (the repos: read only, but the one the role works in, its settings shut in that too)
     let (src, was_conf) = (wk.with_file_name("src"), t.read(conf.join("office.conf")));
-    for d in [&src.join("a"), &src.join("b"), &wk.join("wt/in")] {
+    for d in [&src.join("a"), &src.join("b")] {
         std::fs::create_dir_all(d).unwrap();
         let _ = Command::new("git").args(["init", "-q"]).arg(d).status();
     }
-    let gits = |a: &[&str], d: &std::path::Path| Command::new("git").arg("-C").arg(d).args(["-c", "user.name=t", "-c", "user.email=t@example.invalid"]).args(a).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success());
     // (a submodule: a repo in one, no cell is opened there)
     std::fs::create_dir_all(src.join("a/.git/modules")).unwrap();
     let _ = Command::new("git").args(["init", "-q", "--separate-git-dir"]).args([src.join("a/.git/modules/sub"), src.join("a/sub")]).status();
@@ -958,12 +985,29 @@ fn flow(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     let b = t.kit(&["tab", "use", "w1", "claude"]);
     t.check("swap: from a cell: a role swap.roles has", o.rc == 0 && b.rc == 0, &[&o, &b]);
 
-    // ---------- there and back, a tab kit open runs in itself and one with a shell ----------
+}
+fn patrol(t: &Ctx) {
+    t.kit_capped(240, &["office", "patrol"]);
+}
+/// nothing was swapped within the hour
+fn rested(t: &Ctx) {
+    ["w1", "s1"].iter().for_each(|x| put(t, x, "swapped", "0"));
+}
+fn tools(t: &Ctx) -> [String; 2] {
+    ["w1", "s1"].map(|x| key(t, x, "tool"))
+}
+/// what tools() says: both Claude's; w1 GPT's
+const CELLS: ([&str; 2], [&str; 2]) = (["claude", "claude"], ["codex", "claude"]);
+/// there and back, a tab kit open runs in itself and one with a shell
+fn there(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
+    let (wk, was) = (repo(t), t.read(conf.join("office.conf")));
+    let tab = |n: &str| conf.join("tabs").join(n);
+    let mark = |n: &str| conf.join("ctx/gpt-swap").join(n);
+    let args = |t: &Ctx, x: &str| t.read(fb.join(format!("{x}.args")));
     // (which GPT: the tab's own line, one that cannot be read, and none for the family of its Claude)
     t.w(conf.join("office.conf"), format!("{was}fence.mcp=kit-ping\nswap.model.w1=gpt-9.1-x:high\nswap.model.s1=--yolo:high\n"));
     // (#1504: each has two MCP servers of its own, one that office.conf lets into GPT's cell)
     let _ = std::fs::remove_file(fb.join("cx-w1.args"));
-    until(|| key(t, "w1", "tool") == "claude" && args(t, "cl-w1").contains("handoff.md") && !conf.join("relaunch/w1").exists());
     for x in ["w1", "s1"] {
         t.w(tab(x).join("tab.tsv"), format!("{}\nitem\tmcp\ttrial\town\nitem\tmcp\tkit-ping\town\n", t.read(tab(x).join("tab.tsv")).trim_end()));
         for n in ["trial", "kit-ping"] {
@@ -1127,7 +1171,7 @@ fn flow(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
         t.w(fb.join(format!("screen-{x}")), LIMIT);
         put(t, x, "swapped", "0");
     }
-    let patrol = |t: &Ctx| t.kit_capped(240, &["office", "patrol"]);
+    put(t, "h1", "oauth", "1"); // (a Claude of before, its login in its environment)
     patrol(t);
     let none = ["w1", "s1", "h1"].iter().all(|x| key(t, x, "tool") == "claude");
     t.w(conf.join("office.conf"), format!("{was}swap.roles=free,held\nswap.sealed=free\nclaude_token.pipe=*\n"));
@@ -1161,8 +1205,6 @@ fn flow(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     t.check("swap by itself: back to Claude when an account has room, not within the hour", early == 2 && ["w1", "s1"].iter().all(|x| key(t, x, "tool") == "claude" && args(t, &format!("cl-{x}")).contains("handoff.md")), &[&early.to_string(), &t.read(conf.join("swap.log")), &t.read(fb.join("sh-s1.out")), &args(t, "cl-s1"), &t.read(mark("s1"))]);
 
     // (w1 always on GPT, swap.stay: with room at Claude too; s1, the same role, not; back when GPT has none, or it is taken off the line)
-    let rested = |t: &mut Ctx| ["w1", "s1"].iter().for_each(|x| put(t, x, "swapped", "0"));
-    let tools = |t: &Ctx| ["w1", "s1"].map(|x| key(t, x, "tool"));
     let used = |t: &Ctx, n: u32| {
         let d = t.read(fb.join("reply"));
         let (a, b) = d.split_once("\"usedPercent\":").unwrap();
@@ -1189,12 +1231,17 @@ fn flow(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     patrol(t);
     let s4 = tools(t);
     used(t, 37);
-    let (cl, cx) = (["claude", "claude"], ["codex", "claude"]);
+    let (cl, cx) = CELLS;
     t.check("swap by itself: a tab of swap.stay is GPT's while it has room, also when Claude has, its role in swap.roles too; no other tab of its role; Claude's again when 70% of GPT's is used, what is left kept for the others", s0 == cl && s1 == cx && s2 == cx && s3 == cl && s4 == cl, &[&format!("{s0:?} {s1:?} {s2:?} {s3:?} {s4:?}"), &t.read(conf.join("swap.log"))]);
-    rested(t);
-    t.w(conf.join("office.conf"), format!("{was}swap.roles=free,held\n"));
-
-    // ---------- what is picked for a cell by hand (#1504): the GPT, another of them, Claude again ----------
+}
+/// what is picked for a cell by hand (#1504): the GPT, another of them, Claude again; and for root's
+fn picked(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
+    let tab = |n: &str| conf.join("tabs").join(n);
+    let mark = |n: &str| conf.join("ctx/gpt-swap").join(n);
+    let args = |t: &Ctx, x: &str| t.read(fb.join(format!("{x}.args")));
+    let _ = (std::fs::remove_file(conf.join("relaunch/.swap-fail")), std::fs::remove_file(mark("w1")), std::fs::remove_dir_all(conf.join("ctx/gpt-swap/.want")));
+    let (cl, cx) = CELLS;
+    t.w(conf.join("office.conf"), format!("{}swap.roles=free,held\n", t.read(conf.join("office.conf"))));
     let want = |x: &str| conf.join(format!("ctx/gpt-swap/.want/{x}"));
     let bad = t.kit(&["tab", "use", "w1", "codex", "--model", "--yolo"]);
     t.env("KIT_TAB", "w1");

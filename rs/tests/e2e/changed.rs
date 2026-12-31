@@ -78,6 +78,8 @@ pub fn sections(repo: &Path, base: Option<&str>, all: &[String]) -> Result<Vec<S
     for k in &keys {
         if let Some(s) = k.strip_prefix("rs/tests/e2e/sec/").and_then(|x| x.strip_suffix(".rs")).filter(|s| !s.contains('/')) {
             add(&mut pick, &s.replace('_', "-"), k);
+            // (its other two are in swap.rs too, their own files only call them)
+            all.iter().filter(|x| s == "swap" && x.starts_with("swap-")).for_each(|x| add(&mut pick, x, k));
             continue;
         }
         if k.ends_with(':') || k.starts_with("rs/tests/e2e/") || k == "tests/sections.txt" {
