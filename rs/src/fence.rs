@@ -365,7 +365,9 @@ fn writes(sh: &Sh, role: &[u8], dir: &Path) -> Result<Vec<PathBuf>, String> {
 /// places for passing things among them, as they really are: what a program outside the sandbox is started from is in none
 pub(crate) fn gpt_writes(sh: &Sh) -> Vec<PathBuf> {
     let home = crate::run::home();
-    let mut v = vec![sh.conf.clone(), crate::rest::codex_home(), std::env::temp_dir()];
+    let mut v = vec![sh.conf.clone(), crate::rest::codex_home(), crate::os::tmp()];
+    // (/tmp whatever TMPDIR says; a home in it, as a test's is, would leave no place that is not)
+    v.extend((!std::fs::canonicalize(p(&home)).is_ok_and(|h| h.starts_with("/tmp"))).then(|| "/tmp".into()));
     for t in crate::nf::read_dir(sh.conf.join("tabs")).into_iter().flatten().flatten() {
         // (tab.tsv is the cell's to write: the folder its mark says as well)
         let dirs = [p(&sh.tab_get(&pb(Path::new(&t.file_name())), b"dir")).to_path_buf(), crate::swap::mark(&t.path()).map(|m| m.dir.into()).unwrap_or_default()];

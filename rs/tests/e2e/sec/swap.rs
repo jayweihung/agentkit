@@ -1017,7 +1017,7 @@ fn flow(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
         d.rc == 0 && d.has("記住了") && before == cl && still == cl && tools(t) == cx, &[&d, &format!("{before:?} {still:?} {:?}", tools(t)), &t.read(conf.join("swap.log"))]);
     // the panel of another computer: only one office.conf's use_from lists, no cell of it, these words exactly
     let oc = t.read(conf.join("office.conf"));
-    let mut far = |t: &mut Ctx, who: &str, tab: &str, from: &str, a: &[&str]| {
+    let far = |t: &mut Ctx, who: &str, tab: &str, from: &str, a: &[&str]| {
         t.w(conf.join("office.conf"), &format!("{oc}{from}"));
         t.env("HC_PEER", who);
         if !tab.is_empty() {

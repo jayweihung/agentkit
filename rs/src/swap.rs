@@ -910,7 +910,7 @@ fn settled(sh: &Sh, a: &[u8], m: &Mark, to: Llm) -> Result<String, String> {
 fn roles(sh: &Sh) -> Vec<B> {
     names(sh, "swap.roles")
 }
-/// office.conf's swap.stay (jay 12/31: one cell in Codex, to see what does not work there): tabs here that are GPT's while
+/// office.conf's swap.stay (#1362: one cell in Codex, to see what does not work there): tabs here that are GPT's while
 /// it has room, also when Claude has. What a swap asks is asked of them all the same, their role in swap.roles too
 fn stays(sh: &Sh, a: &[u8]) -> bool {
     names(sh, "swap.stay").iter().any(|x| x == a)
