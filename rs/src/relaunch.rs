@@ -1307,7 +1307,8 @@ fn booted() -> i64 {
 /// open started, its program gone, hc showing its shell in front, its conversation written to within 6 hours and not left
 /// with /exit, no try of this patrol's on it (rescue's): its conversation typed back (kit tab resume), once per conversation.
 /// (#1430) a role's cell last opened before this machine started ended with the machine: typed back however long it had been
-/// quiet, once per start, also one that ran Codex since (its Claude conversation is still the one kept)
+/// quiet, once per start, also one that ran Codex since (its Claude conversation is still the one kept); one whose Codex is gone,
+/// no swap of kit's on, its shell in front for 10 minutes: too, once (a cell on a machine nobody else can type on)
 /// Root's (server-root: sudo, its password) nothing typed: a question for jay, closed once its program is in front again
 fn fallen(sh: &Sh) {
     use std::io::{Read, Seek, SeekFrom};
@@ -1329,7 +1330,7 @@ fn fallen(sh: &Sh) {
         // (its pid may be another program's by now)
         let cut = !sh.tab_get(&a, b"agent").is_empty() && before(&sh.tab_dir(&a).join("tab.tsv"));
         let root = sh.root_cell(&a) || sh.tab_get(&a, b"agent") == b"server-root";
-        if put_there && (!cut || root) {
+        if put_there && (root || (!cut && (sh.tab_get(&a, b"agent").is_empty() || crate::swap::mark(&sh.tab_dir(&a)).is_some()))) {
             continue;
         }
         let (sid, pid) = (sh.tab_get(&a, b"session"), sh.tab_get(&a, b"pid"));
@@ -1369,6 +1370,19 @@ fn fallen(sh: &Sh) {
             }
         }
         let Some(g) = get(sh, &a) else { continue };
+        if put_there && !cut && g.live && shell(&g.fname) {
+            // (whoever closed that Codex may be about to open it again)
+            let since = dir(sh).join(format!(".left-{}", s(&a)));
+            let was = crate::nf::read(&since).unwrap_or_default();
+            let mut f = was.trim_ascii().split(|&c| c == b'\t');
+            if f.next() != Some(pid.as_slice()) {
+                let _ = crate::nf::create_dir_all(dir(sh)).and_then(|_| crate::nf::write(&since, cat(&[&pid, b"\t", now.to_string().as_bytes(), b"\n"])));
+                continue;
+            }
+            if now - f.next().map_or(now, n10) < 600 {
+                continue;
+            }
+        }
         if !g.live || !shell(&g.fname) || crate::nf::create_dir_all(dir(sh)).and_then(|_| crate::nf::write(&mk, cat(&[key, b"\n"]))).is_err() {
             continue;
         }

@@ -804,6 +804,9 @@ fn run_unix(t: &mut Ctx) {
     t.env("KIT_RS_BOOT", (now0 - 3600).to_string());
     let (_, lb) = patrol(t, 8010);
     let (_, lb2) = patrol(t, 8020);
+    // g5's Codex is gone, its shell in front since: after 10 minutes its Claude conversation too, once
+    let (_, lc) = patrol(t, 8650);
+    let (_, lc2) = patrol(t, 9300);
     t.unenv("KIT_RS_BOOT");
     let pb = t.kit(&["pending"]);
     let n = |l: &str| ["g1", "g2", "g3", "g4", "g5", "g6", "g7", "g8"].map(|x| typed(l, x));
@@ -811,6 +814,11 @@ fn run_unix(t: &mut Ctx) {
         "relaunch: the machine started again: a role's cell back in its Claude conversation however long it was quiet, once per start, also one that ran Codex since; not one left with /exit, one with no role, a Codex opened after it, one with no Claude conversation, root's Codex, one with a program in front (#1430)",
         n(&lb) == [1, 1, 0, 0, 0, 0, 0, 0] && n(&lb2) == [0; 8] && !pb.has("hm/g7 的 root Claude 倒了") && !conf.join("relaunch/.fallen-g8").exists(),
         &[&lb, &lb2, &pb],
+    );
+    t.check(
+        "relaunch: a role's cell whose Codex is gone, its shell in front for 10 minutes: its Claude conversation typed back, once; not with no role, none of Claude's, root's",
+        n(&lc) == [0, 0, 0, 0, 1, 0, 0, 0] && n(&lc2) == [0; 8],
+        &[&lc, &lc2],
     );
     for x in ["g1", "g2", "g3", "g4", "g5", "g6", "g7", "g8"] {
         let _ = std::fs::remove_dir_all(conf.join(format!("tabs/{x}")));
