@@ -152,7 +152,7 @@ pub(crate) fn of(rules: &[B], home: &[u8], more: &[B]) -> Result<Fence, String> 
 }
 
 /// office.conf's KEY, a list with commas (a path may have a blank in it)
-fn list(sh: &Sh, key: &str) -> Vec<B> {
+pub(crate) fn list(sh: &Sh, key: &str) -> Vec<B> {
     sh.office_get(key).split(|&c| c == b',').map(|x| x.trim_ascii().to_vec()).filter(|x| !x.is_empty()).collect()
 }
 /// DIR and the folders above it up to the repo's top (the ones Codex reads a .codex of); no repo: DIR

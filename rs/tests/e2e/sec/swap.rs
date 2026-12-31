@@ -331,6 +331,16 @@ fn flow(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     let c = t.kit(&["tab", "use", "w1", "codex", "--check"]);
     t.check("swap: a project's MCP server not let: refused before Claude is closed", o.rc == 1 && o.has("自己寫了 MCP") && q.rc == 1 && key(t, "w1", "pid") == pid && !fb.join("keys").exists(), &[&o, &q]);
     t.check("swap --check: may be swapped; a fence.deny line with nothing there is said", c.rc == 0 && c.has("可以換成 Codex") && c.has("fence.deny 有 2 個現在不存在（照樣擋；確認一下是不是打錯字）：~/.keys、"), &[&c]);
+    // (#1504) an MCP server its Claude has and office.conf does not let: it is swapped without it, and that is said
+    let (tw, tt) = (tab("w1").join("tab.tsv"), t.read(tab("w1").join("tab.tsv")));
+    t.w(&tw, format!("{tt}item\tmcp\ttrial\tx\nitem\tmcp\tkit-ping\tx\n"));
+    t.w(conf.join("office.conf"), format!("{was}fence.mcp=kit-ping\n"));
+    let c = t.kit(&["tab", "use", "w1", "codex", "--check"]);
+    let b = t.kit(&["tab", "use", "w1", "claude", "--check"]);
+    t.w(conf.join("office.conf"), &was);
+    t.w(&tw, &tt);
+    t.check("swap --check: an MCP server that is not let is left out and named, not a reason to refuse",
+        c.rc == 0 && c.has("可以換成 Codex（換過去沒有這幾個 MCP：trial）") && b.rc == 0 && !b.has("trial"), &[&c, &b]);
     let fa = args(t, "fence");
     #[cfg(unix)]
     {
