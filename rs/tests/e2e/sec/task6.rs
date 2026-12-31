@@ -1205,4 +1205,23 @@ pub fn run(t: &mut Ctx) {
     let e1 = go(t, &["task", "act", "2", "2", "--wait", "act:1#1"]);
     let e2 = go(t, &["task", "act", "2", "2", "--wait", "time:+2h"]);
     t.check("a recurring rule's round: waits only for a time (#1467)", e1.contains("定期 #1") && e1.contains("只能等時間") && e2.contains("行動 #2 等 "), &[&e1, &e2]);
+
+    // (#733) an action's now.last is what its owner said: kit's notice in its name is no word of it, and moves nothing
+    let now = |t: &mut Ctx, k: &str| {
+        let o = both(t, "t3", &["task", "show", "3", "--json"]);
+        o.split_once(&format!("{{\"k\": {k}, \"text\": ")).and_then(|x| x.1.split_once("\"now\": ")).map_or(o.clone(), |x| x.1.split("}}").next().unwrap_or("").into())
+    };
+    go(t, &["task", "new", "丙卡", "--to", "t3"]);
+    go(t, &["task", "act", "3", "沒說過話的", "--agent", "t7"]);
+    both(t, "t7", &["task", "say", "3", "--kind", "notice", "行動 #1 等的到了，改等別的"]);
+    let n0 = now(t, "1");
+    both(t, "t7", &["task", "say", "3", "我在做了"]);
+    let n1 = now(t, "1");
+    both(t, "t7", &["task", "say", "3", "--kind", "notice", "行動 #1 等的又到了"]);
+    let n2 = now(t, "1");
+    t.check(
+        "now of an action: a notice in its owner's name is not its last word, does not move it (#733)",
+        n0.contains("\"state\": \"idle\"") && n0.contains("\"last\": null") && n1.contains("\"state\": \"doing\"") && n1.contains("我在做了") && n2 == n1,
+        &[&n0, &n1, &n2],
+    );
 }

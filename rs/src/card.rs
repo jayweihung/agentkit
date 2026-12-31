@@ -2419,9 +2419,10 @@ impl Card {
         let mut nnx: Vec<Option<f64>> = vec![None; nc + 1];
         let mut nap: Vec<usize> = vec![0; nc + 1];
         // what a cell said (its line, its time), read once: a card can have hundreds of actions, each looks for its owner's last word
+        // (#733) not kit's notices: they bear the cell's name (its wait came, an action given to another channel) and it said none
         let said: Vec<(usize, f64, &Line)> = (1..=n)
             .map(|t| (t, self.l(t)))
-            .filter(|(_, l)| matches!(l.k.as_slice(), b"reply" | b"fyi" | b"notice" | b"wait") && !patrol(&l.x))
+            .filter(|(_, l)| matches!(l.k.as_slice(), b"reply" | b"fyi" | b"wait") && !patrol(&l.x))
             .map(|(t, l)| (t, l.tn(), l))
             .collect();
         for j in 1..=nc {
