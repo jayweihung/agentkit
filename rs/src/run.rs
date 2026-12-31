@@ -549,6 +549,29 @@ fn twins<'a>(only: &[u8], mcp: impl Iterator<Item = &'a [u8]>) -> Vec<B> {
     }
     o
 }
+/// (#1150) every tool a role was refused for its tools.only on this account, a name a line: what a server has that no list names
+/// kit learns only from a call (14 roles called kit-task's send and two more some 110 times in a day, each told no). Names of MCP
+/// tools alone, 200 at most; it takes a tool from Claude's sight and never gives one, what a role lists it still sees
+fn refused(conf: &Path) -> PathBuf {
+    conf.join("ctx/refused-tools")
+}
+fn note_refused(conf: &Path, t: &[u8]) {
+    let name = |r: &[u8]| r.windows(2).position(|x| x == b"__").is_some_and(|i| i > 0 && i + 2 < r.len());
+    let named = t.len() < 128 && t.iter().all(|c| c.is_ascii_alphanumeric() || b"_-".contains(c)) && t.strip_prefix(b"mcp__").is_some_and(name);
+    let f = refused(conf);
+    let had = crate::nf::read(&f).unwrap_or_default();
+    if named && lines(&had).count() < 200 && !lines(&had).any(|l| l == t) {
+        let _ = f.parent().map(crate::nf::create_dir_all);
+        let _ = crate::nf::OpenOptions::new().append(true).create(true).open(&f).and_then(|mut h| std::io::Write::write_all(&mut h, &cat(&[t, b"\n"])));
+    }
+}
+/// those its ONLY does not list, of the servers it lists a tool of (one it lists none of keeps all its tools: only_hooks)
+fn unseen<'a>(had: &[u8], only: &[u8], mcp: impl Iterator<Item = &'a [u8]>) -> Vec<B> {
+    let only: Vec<&[u8]> = only.split(|c| *c == b',').map(<[u8]>::trim_ascii).filter(|t| !t.is_empty()).collect();
+    let pre: Vec<B> = mcp.map(|n| cat(&[b"mcp__", n, b"__"])).filter(|p| only.iter().any(|t| t.starts_with(p))).collect();
+    let listed = |t: &[u8]| only.iter().any(|l| *l == t || l.strip_suffix(b"*").is_some_and(|p| t.starts_with(p)));
+    lines(had).filter(|t| pre.iter().any(|p| t.starts_with(p)) && !listed(t)).map(<[u8]>::to_vec).collect()
+}
 /// kit mcp-only-hook TOOL… : Claude's PreToolUse on stdin, for a server of only_hooks: denied unless the tool is listed (NAME or
 /// PREFIX*) or is the server's own login; a call it cannot read is denied too. --seen=TOOL (#643): that one also when an address in
 /// it did not come from this conversation's searches (seen.rs)
@@ -571,6 +594,7 @@ pub fn mcp_only_main(listed: &[B]) -> i32 {
         if more.is_empty() {
             crate::miss::not_listed(&t);
         }
+        note_refused(&crate::Kit::from_env().conf, &t);
     } else if listed.iter().any(|l| l.strip_prefix(b"--seen=").is_some_and(|s| s == t)) {
         if let Some(why) = crate::seen::refuse(&hin) {
             put(false, &crate::hook::deny(&why));
@@ -663,7 +687,12 @@ fn launch_args(tool: Llm, out: &[u8], skdir: &[u8], l: &L, conf: &Path, lib: &Pa
             for d in l.deny.iter().filter(|d| !d.is_empty()) {
                 la.push(cat(&[b"--disallowedTools=", d]));
             }
-            let tw = twins(&l.only, l.mcp.iter().map(|(n, _)| n.as_slice()));
+            let mut tw = twins(&l.only, l.mcp.iter().map(|(n, _)| n.as_slice()));
+            for t in unseen(&crate::nf::read(refused(&crate::Kit::from_env().conf)).unwrap_or_default(), &l.only, l.mcp.iter().map(|(n, _)| n.as_slice())) {
+                if !tw.contains(&t) {
+                    tw.push(t);
+                }
+            }
             // (not on Windows: an npm Claude runs in cmd.exe, a line of 8191 at most, and these took 5000 of one role: refused when called)
             if !tw.is_empty() && !cfg!(windows) {
                 la.push(cat(&[b"--disallowedTools=", &tw.join(&b',')]));
@@ -2061,6 +2090,15 @@ mod t {
         assert_eq!(t("Read,mcp__a__list,mcp__b__*", &["a", "b", "c"]), Vec::<String>::new());
         assert_eq!(t("mcp__a__list,mcp__a__page,mcp__b__page", &["a", "b"]), ["mcp__b__list"]);
         assert_eq!(t("Read,Bash", &["a"]), Vec::<String>::new());
+    }
+    #[test]
+    fn once_refused() {
+        let t = |had: &str, only: &str| unseen(had.as_bytes(), only.as_bytes(), [&b"a"[..], b"b"].into_iter()).iter().map(|x| String::from_utf8(x.clone()).unwrap()).collect::<Vec<_>>();
+        let had = "mcp__a__send\nmcp__b__list\nmcp__c__x\n";
+        assert_eq!(t(had, "mcp__a__show, mcp__b__list"), ["mcp__a__send"]);
+        assert_eq!(t(had, "Read, mcp__a__show"), ["mcp__a__send"]); // (b, none of it listed: all its tools as before)
+        assert_eq!(t(had, "mcp__a__*"), Vec::<String>::new());
+        assert_eq!(t(had, ""), Vec::<String>::new()); // (a role with no tools.only: refused nothing)
     }
     #[test]
     fn beyond() {

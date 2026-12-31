@@ -200,6 +200,25 @@ pub fn run(t: &mut Ctx) {
         let o = ask(j);
         t.check(&format!("mcp-only-hook denies {what}"), o.rc == 0 && o.has("\"permissionDecision\": \"deny\"") && o.has("tools.only 沒有"), &[&o]);
     }
+    // (#1150) one refused once is out of Claude's sight the next time a role with that server is opened; one it lists never is
+    let seen = |t: &mut Ctx, only: &str| {
+        t.w(&af, a0.replace("only: [Read, Grep, Glob]", &format!("only: [{only}]")));
+        let o = t.kit(&["run", "gerrit"]);
+        let _ = std::fs::remove_dir_all(tmp_of(&o));
+        o
+    };
+    let ask = |t: &mut Ctx, name: &str| t.kit_in(&format!("{{\"tool_name\":\"{name}\",\"tool_input\":{{}}}}"), &["mcp-only-hook", "mcp__gerrit__get_change"]);
+    for x in ["mcp__gerrit__submit_all", "mcp__gerrit__submit_all", "mcp__gerrit__done", "mcp__gerrit__x,Bash", "Bash"] {
+        ask(t, x);
+    }
+    let had = t.read(kc.join("ctx/refused-tools"));
+    let (a, b) = (seen(t, "mcp__gerrit__get_change"), seen(t, "mcp__gerrit__get_change, mcp__gerrit__done"));
+    let hid = |o: &crate::ctx::Out, x: &str| o.text().split_whitespace().any(|w| w.trim_matches('\'').strip_prefix("--disallowedTools=").is_some_and(|l| l.split(',').any(|y| y == x)));
+    t.check(
+        "run: a tool the role's tools.only once refused is not shown again, one it lists is",
+        had == "mcp__gerrit__get_change_all\nmcp__gerrit__submit_all\nmcp__gerrit__done\n" && (t.win() || hid(&a, "mcp__gerrit__submit_all") && hid(&a, "mcp__gerrit__done") && hid(&b, "mcp__gerrit__submit_all")) && !hid(&b, "mcp__gerrit__done"),
+        &[&had, &a, &b],
+    );
     // (#643) tools.seen_urls: that tool is asked about with the addresses in it
     t.w(&af, a0.replace("only: [Read, Grep, Glob]", "only: [WebSearch, mcp__gerrit__get_change, mcp__gerrit__done]\n  seen_urls: [mcp__gerrit__done]"));
     let o = t.kit(&["run", "gerrit"]);
