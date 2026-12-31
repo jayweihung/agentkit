@@ -215,10 +215,10 @@ fn sh(t: &mut Ctx, x: &Tk) {
     t.w(&f.far.join("tabs/t5/tab.tsv"), "agent\tdev5\ntool\tclaude\noauth\t1\n");
     let c = fk(t, &f, &[], |t| t.kit_out(&["task", "new", "延後的卡", "--json"]));
     let pn = format!("{}", jp(&c).at("id").n() as i64);
-    let w0 = fk(t, &f, &[], |t| t.kit(&["task", "act", &pn, "write the pages", "--agent", "far1/t5", "--wait", "time:12/31 23:59"]));
+    let w0 = fk(t, &f, &[], |t| t.kit(&["task", "act", &pn, "write the pages", "--agent", "far1/t5", "--wait", "time:2030-12-31T23:59"]));
     let at = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() as i64;
     t.w(f.far.join("claude-token/usage-1"), format!("{at}\tallowed\t{0}\t-\t-\t95.0\t{0}\n", at + 90000));
-    let w1 = fk(t, &f, &[], |t| t.kit(&["task", "act", &pn, "check them", "--agent", "far1/t5", "--wait", "time:12/31 23:58"]));
+    let w1 = fk(t, &f, &[], |t| t.kit(&["task", "act", &pn, "check them", "--agent", "far1/t5", "--wait", "time:2030-12-31T23:58"]));
     let _ = std::fs::remove_dir_all(f.far.join("claude-token"));
     let p0 = fk(t, &f, &[], |t| t.kit_out(&["task", "stopcheck", "--put-off", "0"]));
     let p1 = fk(t, &f, &[], |t| t.kit_out(&["task", "stopcheck", "--put-off", &(at + 9000).to_string()]));

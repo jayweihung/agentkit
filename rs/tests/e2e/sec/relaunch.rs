@@ -989,7 +989,7 @@ fn run_unix(t: &mut Ctx) {
     let on = t.kit(&["task", "new", "put off card"]);
     let id: String = on.text().chars().skip_while(|c| *c != '#').skip(1).take_while(char::is_ascii_digit).collect();
     t.kit(&["task", "act", &id, "wait for a sha", "--agent", "p1", "--wait", "ci:1234567"]);
-    let ow = t.kit(&["task", "act", &id, "write the pages", "--agent", "p1", "--wait", "time:12/31 23:59"]);
+    let ow = t.kit(&["task", "act", &id, "write the pages", "--agent", "p1", "--wait", "time:2030-12-31T23:59"]);
     t.unenv("KIT_TAB");
     let of = |l: &str, n: &str| l.lines().filter(|x| x.starts_with("send ") && x.contains(&format!(" {n} ")) && x.contains("Claude 額度有了")).map(str::to_string).collect::<Vec<_>>();
     let (_, l30) = patrol(t, 9410);
