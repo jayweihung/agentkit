@@ -375,14 +375,18 @@ impl Run<'_> {
     /// --fresh's: /clear typed to OWNER's Claude before the round wakes it. False: not cleared (at work, at a prompt, not
     /// Claude, gone), so the round is not opened (#854, t10v: what it is to read would join the last round's words); said on the card
     fn every_clear(&mut self, r: i64, owner: &[u8]) -> bool {
+        let no;
         let why: &str = match self.cell(owner) {
             // (GPT is there in its place: opened again for it, which takes longer than this may. The next time this rule is looked at,
-            // a minute on, the round opens; not said)
+            // a minute on, the round opens; said only when that did not do)
             Some([_, _, st]) if matches!(st.as_slice(), b"idle" | b"done") && crate::swap::gpt_in(self.sh, owner) => {
-                return crate::swap::cleared(self.sh, owner) || {
-                    crate::swap::fresh_run(self.sh, owner, crate::swap::CLEARED);
-                    crate::swap::cleared(self.sh, owner)
-                };
+                let done = || crate::swap::cleared(self.sh, owner);
+                if done() || (crate::swap::fresh_run(self.sh, owner, crate::swap::CLEARED) && done()) {
+                    return true;
+                }
+                let Some(w) = crate::swap::fresh_no(self.sh, owner) else { return false };
+                no = format!("GPT 開不成新對話：{w}");
+                &no
             }
             Some([_, a, _]) if !app_does(&a, Llm::cleared_by_kit) => "不是 Claude 格",
             Some([_, _, st]) if st == b"working" => "正在做事，不打斷",

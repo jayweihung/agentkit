@@ -725,6 +725,13 @@ pub(crate) fn fresh_run(sh: &Sh, a: &[u8], why: &str) -> bool {
     let Some(m) = at_step(&sh.tab_dir(a), "in").filter(|_| !crate::relaunch::fresh(&crate::relaunch::lock(sh, a))) else { return false };
     start(sh, a, &m.to, why)
 }
+/// why A was not opened again the last time, a few minutes ago at most
+pub(crate) fn fresh_no(sh: &Sh, a: &[u8]) -> Option<String> {
+    let d = crate::nf::read_to_string(sh.conf.join("swap.log")).ok()?;
+    let mut f = d.lines().rev().map(|l| l.splitn(3, '\t')).find_map(|mut f| Some((f.next()?, f.next()?, f.next()?)).filter(|f| f.1.as_bytes() == a))?;
+    f.2 = f.2.strip_prefix("沒換：")?;
+    (sh.now() - f.0.parse::<i64>().ok()? < 300).then(|| f.2.into())
+}
 /// A's GPT was opened for a new round (CLEARED) and has been told nothing since
 pub(crate) fn cleared(sh: &Sh, a: &[u8]) -> bool {
     let m = at_step(&sh.tab_dir(a), "in").filter(|m| m.why == CLEARED);

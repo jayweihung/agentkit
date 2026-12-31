@@ -461,6 +461,13 @@ fn rounds(t: &mut Ctx, fb: &std::path::Path) {
     let n = number(card.text());
     let e = t.kit(&["task", "act", &n, "備一課", "--every", "on:prep-x", "--fresh", "--agent", "o1"]);
     let before = args(t, "cx-o1");
+    // (it may not be opened again now: the round stays closed, and the card says why, once)
+    let (py, had) = (t.home().join("back/tut.py"), t.read(t.home().join("back/tut.py")));
+    std::fs::remove_file(&py).unwrap();
+    let no = [t.kit(&["event", "on", "prep-x", "ok2"]), t.kit(&["event", "on", "prep-x", "ok3"])];
+    t.w(&py, had);
+    let show = t.kit(&["task", "show", &n]);
+    t.check("task act --fresh: GPT that cannot be opened again: no round, the card says why, once", args(t, "cx-o1") == before && show.text().matches("GPT 開不成新對話").count() == 1 && show.has("找不到 MCP「tut」的程式") && !show.has("行動 #1："), &[&no[0], &no[1], &show]);
     let ev = t.kit(&["event", "on", "prep-x", "ok"]);
     let (after, show) = (args(t, "cx-o1"), t.kit(&["task", "show", &n]));
     t.check("task act --fresh: GPT in the cell: a new conversation first, then the round", u.rc == 0 && card.rc == 0 && e.rc == 0 && ev.rc == 0 && before != after && after.lines().last().is_some_and(|l| l.contains("這是新的一輪")) && show.has("行動 #1：備一課"), &[&u, &card, &e, &ev, &after, &show]);
