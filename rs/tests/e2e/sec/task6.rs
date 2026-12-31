@@ -550,6 +550,10 @@ pub fn run(t: &mut Ctx) {
     as_(t, "KIT_TAB", "t3", &["task", "act", "9", "要 root：裝 setup 833", "--agent", "t5", "--wait", &format!("review:{fs}")]);
     as_(t, "KIT_TAB", "t3", &["task", "act", "9", "送審", "--wait", &format!("review:{cm}")]);
     let u1 = k3(t, &["task", "act", "9", &format!("審 setup 833（sha256 {fs}）"), "--agent", "t8"]);
+    // (#1485) named by its file only; a date or a page is no setup's file
+    let (f9, g9) = ("ce".repeat(32), "cf".repeat(32));
+    let u9 = k3(t, &["task", "act", "9", &format!("審（setup）1095-mac-backup.sh sha256 {f9}"), "--agent", "t8"]);
+    let v9 = k3(t, &["task", "act", "9", &format!("審 patrol.sh（見 1095-預看.md、2026-12-31.sh）sha256 {g9}"), "--agent", "t8"]);
     // (#693) ~/ci/bin's scripts have a sha256 too: the channel's reviewer's, no setup
     let u0 = k3(t, &["task", "act", "9", &format!("審 ~/ci/bin/app-ci.new（setup 833 那支叫的，sha256 {fs}）"), "--agent", "t8"]);
     let u2 = both(t, "t8", &["task", "say", "9", &format!("{fs} 轉給你：setup 不歸我核，我看過沒退回什麼")]);
@@ -563,9 +567,10 @@ pub fn run(t: &mut Ctx) {
     t.check(
         "a setup's sha256 (setup 833) on a qt-app card: sent to qt-app's reviewer said to be setup's; its line not kept (給過 too), setup's reviewer's 給過 is; a 轉給 line no verdict unless --fail (#585)",
         u1.contains("t8 不核准 setup（核准清單），它說給過也不算，沒有派。要核准：--agent ") && !u1.contains("記下行動") && u0.contains("記下行動")
+            && u9.contains("t8 不核准 setup") && !u9.contains("記下行動") && v9.contains("記下行動")
             && !u2.contains("記下審查") && !u3.contains("記下審查") && !u6.contains("記下審查")
             && u4.contains("記下審查：cdcdcdcd 給過") && u5.contains("記下審查：c9c9c912 給過") && u7.contains("記下審查：c9c9c956 要改"),
-        &[&u1, &u2, &u3, &u6, &u4, &u5, &u8_, &u7],
+        &[&u1, &u2, &u3, &u6, &u4, &u5, &u8_, &u7, &u9, &v9],
     );
     // a root cell only gets what needs root (#385)
     let r = [k3(t, &["task", "act", "2", "看 log", "--agent", "t5"]), k3(t, &["task", "act", "2", "裝 setup 700", "--agent", "t5"]), k3(t, &["task", "act", "2", "4", "--agent", "t5"])];

@@ -7766,9 +7766,15 @@ fn like_asks(text: &[u8], id: &[u8], rpl: &[u8], items: &[crate::pending::Item])
     v.into_iter().take(2).map(|x| x.1).collect()
 }
 /// (#305) TX says 「<sha> 給過」 or 「給過 <sha>」 (spaces between allowed), that 給過 clean_at, of a sha that is K or a prefix either way
-/// (#585 action 48) TX names a setup by number: 「setup 833」 (setup-install, ~/setup/ are not)
+/// (#585 action 48) TX names a setup by number: 「setup 833」 (setup-install, ~/setup/ are not), or by its file: 833-qt-disk.sh
+/// (#1485: 「審（setup）1095-mac-backup.sh」 went to the channel's reviewer, whose word on it does not count)
 fn names_setup(t: &[u8]) -> bool {
+    let file = |w: &[u8]| {
+        let d = w.iter().take_while(|c| c.is_ascii_digit()).count();
+        (3..=5).contains(&d) && w.get(d) == Some(&b'-') && w.get(d + 1).is_some_and(u8::is_ascii_alphabetic) && w.ends_with(b".sh")
+    };
     t.windows(5).enumerate().any(|(i, w)| w.eq_ignore_ascii_case(b"setup") && t[i + 5..].iter().find(|&&c| c != b' ').is_some_and(u8::is_ascii_digit))
+        || t.split(|&c| !(c.is_ascii_alphanumeric() || b"-_.".contains(&c))).any(|w| file(w.strip_suffix(b".").unwrap_or(w)))
 }
 fn explicit_ok(tx: &[u8], k: &[u8]) -> bool {
     ok_shas(tx).iter().any(|w| sha_hit(k, w))
