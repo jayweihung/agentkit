@@ -3941,8 +3941,8 @@ impl<'a> Run<'a> {
             return true;
         }
         // (稿|draft|wiki_verify)[ #:]*[0-9]{3,6}: a draft in the wiki's queue, read there by its number (#693: 170 such in 14 days);
-        // a drawing in its own (30 of 84 refused in a day), a PR said without its #
-        if numbered(pf, &["稿", "draft", "wiki_verify", "drawing", "drawing_check", "drawing_view", "圖"], 3..=6) || numbered(pf, &["PR"], 1..=6) {
+        // a drawing in its own (30 of 84 refused in a day), a question tried on a teacher (試問 15108), a PR said without its #
+        if numbered(pf, &["稿", "draft", "wiki_verify", "drawing", "drawing_check", "drawing_view", "圖", "試問"], 3..=6) || numbered(pf, &["PR"], 1..=6) {
             return true;
         }
         for i in 0..pf.len() {
