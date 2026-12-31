@@ -41,8 +41,9 @@ const STARTS: &[&str] = &[
 /// Linux's own, of the same kind (.config/systemd is above), and those above that are a Mac's
 const STARTS_LINUX: &[&str] = &[".config/environment.d", ".config/containers", ".config/autostart", ".local/share/systemd", ".local/share/dbus-1"];
 const STARTS_MAC: &[&str] = &["Library/LaunchAgents", "Applications"];
-/// the same in the folder the cell works in and those above it up to the repo's top: hooks and MCP servers run outside
-const PROJECT: [&str; 4] = [".codex", ".claude/settings.json", ".claude/settings.local.json", ".mcp.json"];
+/// the same in the folder the cell works in and those above it up to the repo's top: hooks and MCP servers run outside. All of
+/// .claude: a skill or an agent there may have hooks of its own
+const PROJECT: [&str; 3] = [".codex", ".claude", ".mcp.json"];
 
 #[derive(Debug, Default, PartialEq)]
 pub(crate) struct Fence {
@@ -837,10 +838,10 @@ pub(crate) fn here(sh: &Sh, id: &[u8], role: &[u8], dir: &Path) -> Result<Fence,
     run.retain(|d| !idle.iter().any(|(i, _)| d.starts_with(i)));
     run.sort();
     run.dedup();
-    // (each of them too: a Claude opened there later would run what GPT left in it, in no sandbox. .claude as a whole: a rule
-    // less for each, and a Mac's sandbox starts slower with every one. Not a submodule's: no cell is opened in one)
+    // (each of them too: a Claude opened there later would run what GPT left in it, in no sandbox. Not a submodule's: no cell is
+    // opened in one, and a Mac's sandbox starts slower with every rule)
     let sub = |d: &Path| d.join(".git").is_file() && tree(d).is_none();
-    still.extend(run.iter().chain(&work).filter(|d| d.as_path() != dir && !sub(d)).flat_map(|d| [".codex", ".claude", ".mcp.json"].map(|x| pb(&d.join(x)))));
+    still.extend(run.iter().chain(&work).filter(|d| d.as_path() != dir && !sub(d)).flat_map(|d| PROJECT.map(|x| pb(&d.join(x)))));
     // (Linux: DOT is put there before GPT is, and said if not; one it has nothing to write in: shut as a whole)
     let mine: Vec<PathBuf> = run.iter().filter_map(|d| common(d)).collect();
     let own = writes(sh, role, dir)?;
