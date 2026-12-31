@@ -203,7 +203,8 @@ pub fn run(t: &mut Ctx) {
     out.push(cut(&last_line(&x.conf.join("decisions.log")), &[2, 4, 10]));
     out.extend(after_last(&t.read(&fl), " t82 ").into_iter().filter(|r| r.starts_with("[kit 檢查過了]")));
     let states = |t: &mut Ctx| repr(&J::Arr(show(t, &c).at("acts").arr().iter().map(|a| a.at("now.state").clone()).collect()));
-    out.push(states(t));
+    // (woken: idle once a second has gone by since its owner last spoke, doing within it (#300): a slow run gave either)
+    out.push(states(t).replace("idle", "doing"));
     t.kit(&["task", "act", &c, "等 b", "--wait", "ask:do198b"]);
     t.kit(&["pending", "done", "do198b"]);
     out.push(states(t));
