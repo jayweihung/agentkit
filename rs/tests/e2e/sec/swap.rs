@@ -20,6 +20,7 @@ const CODEX: &str = r##"#!/bin/sh
 # (its screen, started for kit to ask which tools it has: a terminal, a model that has it name them; extra: one more tool)
 case "$*" in *model_provider=\"kit_ask\"*)
     [ -t 0 ] && [ -t 1 ] || exit 1
+    [ -f "$FB/untrusted" ] && { printf '\033[2J\033[1;1H\033[1mTrust\033[1;7Hthis\033[1;12Hfolder?\033[0m'; sleep 90; exit 1; }
     printf '%s\n' "$@" > "$FB/ask.args"; echo "${KIT_TAB-unset} ${HC_TERMINAL_ID-unset} ${SOME_API_KEY-unset}" > "$FB/ask.env"
     u=$(printf '%s\n' "$@" | sed -n 's/.*base_url="\([^"]*\)".*/\1/p'); for f in "$@"; do :; done
     x=open; case "$*" in *hooks.PreToolUse=*codex_tui*">&2; exit 2"*hooks.state=*) x="Error: Tool call blocked by PreToolUse hook: kit: not in this cell";; esac; [ -f "$FB/hook-dead" ] && x=open
@@ -337,6 +338,11 @@ fn limits(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path, log: &std::
     let plus = t.kit(&["tab", "use", "l1", "codex"]);
     std::fs::remove_file(fb.join("plus")).unwrap();
     t.check("swap: a role with limits: not when Codex would open one server more, none of its tools seen", plus.rc == 1 && plus.has("多開了 MCP「res」") && key(t, "l1", "pid") == pid, &[&plus]);
+    // (it stops to ask whether the folder is trusted: said so at once, not after a minute of nothing)
+    t.w(fb.join("untrusted"), "");
+    let (at, no) = (std::time::Instant::now(), t.kit(&["tab", "use", "l1", "codex"]));
+    std::fs::remove_file(fb.join("untrusted")).unwrap();
+    t.check("swap: Codex asks whether to trust the folder: not changed, that said as the reason", no.rc == 1 && no.has("還沒信任這個資料夾") && at.elapsed().as_secs() < 45 && key(t, "l1", "pid") == pid, &[&no]);
     t.check("swap: a role with limits: not when Codex says it has one tool more, or its server is not as kit wrote it",
         more.rc == 1 && more.has("mcp__site__b") && odd.rc == 1 && odd.has("跟 kit 給的不一樣") && key(t, "l1", "pid") == pid, &[&more, &odd]);
     // (a server of the account's own that office.conf lets into GPT's cells: not into one whose role has limits)

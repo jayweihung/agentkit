@@ -94,9 +94,21 @@ pub(crate) fn asked(codex: &Path, args: &[B], dir: &Path) -> Result<Has, String>
     // (it asks its terminal where the cursor is and what kind it is, and waits for that)
     let mut to = master.try_clone().map_err(io)?;
     let mut from = master;
+    // (a folder it does not trust yet: it asks that first, and says nothing to the model; the answer is the user's)
+    let trust = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let seen = trust.clone();
     std::thread::spawn(move || {
-        let mut b = [0u8; 8192];
+        let (mut b, mut all) = ([0u8; 8192], vec![]);
         while let Ok(n) = from.read(&mut b) {
+            // (its words may be drawn one by one, the spaces between them only moved over)
+            if all.len() < 65536 {
+                all.extend_from_slice(&b[..n]);
+                let mut t = crate::claude_token::pty::plain(&all);
+                t.retain(|c| !c.is_ascii_whitespace());
+                if t.windows(15).any(|x| x == b"Trustthisfolder") {
+                    seen.store(true, std::sync::atomic::Ordering::Relaxed);
+                }
+            }
             let has = |w: &[u8]| b[..n].windows(w.len()).any(|x| x == w);
             let a: &[(&[u8], &[u8])] = &[(b"\x1b[6n", b"\x1b[1;1R"), (b"\x1b[c", b"\x1b[?1;2c")];
             if n == 0 || a.iter().filter(|(q, _)| has(q)).any(|(_, a)| to.write_all(a).is_err()) {
@@ -114,6 +126,9 @@ pub(crate) fn asked(codex: &Path, args: &[B], dir: &Path) -> Result<Has, String>
                 if let Some(h) = has {
                     break Ok(h);
                 }
+            }
+            Err(_) if trust.load(std::sync::atomic::Ordering::Relaxed) => {
+                break Err(format!("Codex 還沒信任這個資料夾（{}），停在問要不要信任，不換；信任要使用者自己按", dir.display()))
             }
             Err(_) if Instant::now() > end => break Err("Codex 沒說它有哪些工具（等了一分鐘），不換".to_string()),
             Err(_) => match ch.try_wait() {

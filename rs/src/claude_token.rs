@@ -1634,7 +1634,7 @@ pub(crate) mod pty {
     const SWINSZ: c_ulong = 0x5414;
 
     /// what a terminal shows of B: its escape sequences out, CR as a new line
-    pub(super) fn plain(b: &[u8]) -> Vec<u8> {
+    pub(crate) fn plain(b: &[u8]) -> Vec<u8> {
         let (mut o, mut i) = (Vec::with_capacity(b.len()), 0);
         while i < b.len() {
             match b[i] {
