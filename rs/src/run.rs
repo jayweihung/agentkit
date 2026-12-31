@@ -1473,9 +1473,9 @@ fn open_tab(k: &crate::Kit, tool: Llm, agent: &[u8], id: &[u8], rest: &[B]) -> i
         let d = p(&t).join(crate::fence::CACHE);
         let _ = crate::nf::create_dir_all(&d);
         c.envs(crate::fence::builds(&d));
+        // (HOME is read only there)
+        c.env("npm_config_cache", d.join("npm")).env("XDG_CACHE_HOME", d);
         if cfg!(target_os = "linux") {
-            // (HOME is read only there)
-            c.env("npm_config_cache", d.join("npm")).env("XDG_CACHE_HOME", d);
             c.env(crate::pending::BLIND, "1").env("GIT_CONFIG_GLOBAL", crate::fence::git_own(&sh, id).join("config"));
         }
         c.env("GIT_SSH_COMMAND", crate::fence::NO_SSH).env("GIT_SSH_VARIANT", "ssh");

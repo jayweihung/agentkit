@@ -843,6 +843,21 @@ pub(crate) fn here(sh: &Sh, id: &[u8], role: &[u8], dir: &Path) -> Result<Fence,
     let more: Vec<B> = more.filter_map(|x| around(&x, &hp, dir)).collect();
     let more: Vec<B> = more.into_iter().filter(|x| !under(x, &still)).collect();
     still.extend(more);
+    // (what is written at all, and nothing else of the machine: a program put in HOME tomorrow is read only without a line here. Not
+    // HOME: what starts by itself from there and is not there yet would, on Linux, be an empty file to every program of this account
+    // while a command runs. podman stops at a ~/.config/containers that is one, 12/31. What a tool keeps: CACHE)
+    let top = dir.ancestors().find(|d| is_repo(d)).unwrap_or(dir);
+    if hp.starts_with(top) {
+        return Err("這格的資料夾（或它所在的 repo）是家目錄，沙箱會整個開放，不換".into());
+    }
+    // (and its repo's own folders: a worktree's are somewhere else, and Codex shuts a .git it is not told of. Not those of a repo
+    // under it: GPT could make one that says another's are its own)
+    let of = tree(top).map(|(own, common)| [own, common]).into_iter().flatten().chain(Some(top.join(".git")).filter(|g| g.is_dir()));
+    let mut base: Vec<B> = [Path::new("/tmp"), top, dir].map(pb).into_iter().chain(of.map(|d| pb(&d))).collect();
+    if cfg!(target_os = "macos") {
+        // (this account's own /tmp there: mktemp's, whatever TMPDIR says)
+        base.push(pb(&own_tmp().ok_or("不知道這個帳號的暫存資料夾，不換")?));
+    }
     if LINUX {
         for x in &mut still {
             let c = p(x);
@@ -856,17 +871,9 @@ pub(crate) fn here(sh: &Sh, id: &[u8], role: &[u8], dir: &Path) -> Result<Fence,
         still.retain(|x| !f.loose.iter().any(|c| c.parent().is_some_and(|d| pb(d) == *x)));
         // (those put there above too: bubblewrap starts nothing when one it is told of has a link on its way)
         let first = std::mem::take(&mut f.still);
-        // (not HOME: what starts by itself from there and is not there yet would be an empty file to every program of this account
-        // while a command runs. podman stops at a ~/.config/containers that is one, 12/31. What a tool keeps: CACHE)
-        let top = dir.ancestors().find(|d| is_repo(d)).unwrap_or(dir);
-        if hp.starts_with(top) {
-            return Err("這格的資料夾（或它所在的 repo）是家目錄，Linux 的沙箱會整個開放，不換".into());
-        }
-        // (and its repo's own folders: a worktree's are somewhere else, and Codex shuts a .git it is not told of. Not those of a repo
-        // under it: GPT could make one that says another's are its own)
-        let of = tree(top).map(|(own, common)| [own, common]).into_iter().flatten().chain(Some(top.join(".git")).filter(|g| g.is_dir()));
-        let base = [Path::new("/tmp"), top, dir].map(pb).into_iter().chain(of.map(|d| pb(&d))).collect();
         still = f.settle(base, [first, still].concat())?;
+    } else {
+        f.base = base;
     }
     for x in still {
         if !x.starts_with(b"/") || x.iter().any(|c| b"*?[]{}\"\\\n".contains(c)) {
@@ -888,10 +895,21 @@ pub(crate) fn here(sh: &Sh, id: &[u8], role: &[u8], dir: &Path) -> Result<Fence,
     f.holes.dedup();
     let open = |x: &Path, a: &Path| f.open.iter().any(|o| x.starts_with(p(o)) && p(o).starts_with(a));
     f.still.retain(|x| !p(x).ancestors().skip(1).any(|a| whole.contains(&pb(a)) && !open(&p(x), a)) || real(&p(x)).is_none_or(|r| r != p(x)));
+    if !LINUX {
+        // (read only already with the rest, by the path it is named and where that leads: each line more costs a Mac's sandbox time)
+        let w: Vec<B> = f.base.iter().chain(&f.open).flat_map(|x| std::iter::once(x.clone()).chain(real(&p(x)).map(|r| pb(&r)))).collect();
+        f.still.retain(|x| under(x, &w) || real(&p(x)).is_none_or(|r| under(&pb(&r), &w)));
+    }
     for w in OUTSIDE {
         f.never.push(w.iter().map(|x| x.as_bytes().to_vec()).collect());
     }
     Ok(f)
+}
+/// a Mac's temporary folder of this account, as the system says (not TMPDIR: a cell may be started with another)
+fn own_tmp() -> Option<PathBuf> {
+    let o = Command::new("/usr/bin/getconf").arg("DARWIN_USER_TEMP_DIR").stdin(Stdio::null()).output().ok().filter(|o| o.status.success())?;
+    let d = p(o.stdout.trim_ascii()).components().collect::<PathBuf>();
+    (d.is_absolute() && d.components().count() > 3 && d.is_dir()).then_some(d)
 }
 /// PATH with each link on it followed, as W says where it may be written: Err, a link there (another can be put in its place).
 /// What is not there is named as it is, below the last folder that is
@@ -1078,7 +1096,7 @@ impl Fence {
     }
     /// the profile as arguments of codex and of codex sandbox alike. A path that is a link is named with where it goes too
     fn profile(&self, more: &[B], none: &[B]) -> Vec<B> {
-        let mut t = cat(&[b"permissions.", NAME.as_bytes(), b".filesystem={\":root\"=\"", if LINUX { b"read" } else { b"write" }, b"\""]);
+        let mut t = cat(&[b"permissions.", NAME.as_bytes(), b".filesystem={\":root\"=\"read\""]);
         // (a path twice is no list Codex reads: the tighter one)
         let mut said: Vec<(B, &str)> = Vec::new();
         for (v, how) in [(more, "deny"), (&self.shut[..], "deny"), (none, "read"), (&self.still, "read"), (&self.open, "write"), (&self.base, "write")] {
@@ -1270,9 +1288,13 @@ while [ $# -gt 0 ]; do if [ "$n" -gt 0 ]; then n=$((n-1)); [ -r "$1" ] && echo "
         let more = if knock.is_empty() { String::new() } else { format!("\n'{}' office fence-knock{}\nhc ls > /dev/null 2>&1 || echo no-hc", one(&kit), knock.iter().map(|f| format!(" '{}'", one(f))).collect::<String>()) };
         let sh = &format!("{sh}{more}\necho end");
         let shut: Vec<B> = self.shut.iter().flat_map(|x| found(x)).collect();
+        // (HOME as a whole too: what no line names. Not the tests' own, in the temporary folder)
+        let home = crate::run::home();
+        let w: Vec<B> = self.base.iter().chain(&self.open).filter_map(|x| real(&p(x))).map(|x| pb(&x)).collect();
+        let home = real(&p(&home)).map(|h| pb(&h)).filter(|h| !under(h, &w));
         let mut c = Command::new(codex);
         c.args(["sandbox", "-P", NAME]).args(self.profile(&[pb(key)], &[pb(none)]).iter().map(|a| p(a))).args(["--", "/bin/sh", "-c", sh, "sh"]);
-        c.arg(key).arg(ok).arg(shut.len().to_string()).arg(none).args(shut.iter().chain(&self.still).map(|d| p(d)));
+        c.arg(key).arg(ok).arg(shut.len().to_string()).arg(none).args(shut.iter().chain(&self.still).chain(&home).map(|d| p(d)));
         let o = c.stdin(Stdio::null()).output().map_err(|e| format!("Codex 沙箱跑不起來：{e}"))?;
         let t = s(&o.stdout);
         if t.contains("kit-fence-test") {
@@ -1342,7 +1364,7 @@ mod t {
         assert_eq!(f.still, v(&["/h/.config/kit-dev"])); // (.ssh: shut already)
         assert_eq!(f.never, [v(&["gh", "auth", "token"])]);
         let a = s(&f.profile(&[], &[]).join(&b' '));
-        assert!(a.replace(r#"":root"="read""#, r#"":root"="write""#).contains(r#"{":root"="write","/h/login"="deny","/h/.ssh"="deny","/none/x"="deny","/h/.config/kit-dev"="read"}"#), "{a}");
+        assert!(a.contains(r#"{":root"="read","/h/login"="deny","/h/.ssh"="deny","/none/x"="deny","/h/.config/kit-dev"="read"}"#), "{a}");
         assert!(s(&f.rules()).contains(r#"prefix_rule(pattern=["gh", "auth", "token"], decision="forbidden""#));
         f.never.push(vec![b"hc".to_vec(), b"exec".to_vec()]);
         assert!(!s(&f.rules()).contains("hc"), "every Codex of the account reads that file: hc is the core's to refuse");
