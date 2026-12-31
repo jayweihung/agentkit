@@ -485,7 +485,7 @@ pub fn run(t: &mut Ctx) {
     let a3 = round(t, "idle", 3);
     let dropped = count_in(&x.card(&e), "不做：那格停下來了，沒記做完");
     let told = t.hc_log().iter().filter(|l| l.contains("收掉不做")).count(); // (on the card only: 11 at once were 11 messages)
-    let wt = at(t, "t8", &["task", "act", &e, &a3.to_string(), "--wait", "on:never-x"]);
+    let wt = at(t, "t8", &["task", "act", &e, &a3.to_string(), "--wait", "time:+240h"]);
     let a4 = round(t, "idle", 4);
     // given to another cell: no longer the rule's to end
     let gv = at(t, "t7", &["task", "act", &e, "領兩件", "--every", "10m", "--fresh", "--agent", "t8"]);
