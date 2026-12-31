@@ -840,7 +840,10 @@ pub(crate) fn here(sh: &Sh, id: &[u8], role: &[u8], dir: &Path) -> Result<Fence,
         return Err("office.conf 沒有 fence.deny（這台另外不能讀的金鑰檔）：先列好才換".into());
     }
     let (home, codex) = (crate::run::home(), crate::rest::codex_home());
-    let shut = shut(sh, &own)?;
+    // (#1508: this cell's own folder, there for the others: Codex reads its AGENTS.md before all else and ends when it may not. Only
+    // for a role with nothing but MCP tools, which can read no file in it; the folder itself, not one it lies in, nor what is in it)
+    let mine = crate::mcp_gate::only(role);
+    let shut = shut(sh, &own.iter().filter(|x| !(mine && named(x, &home).is_some_and(|x| p(&x) == dir))).cloned().collect::<Vec<_>>())?;
     let mut f = of(&rules, &home, &shut)?;
     f.bare = crate::mcp_gate::servers(role).is_some();
     f.only = crate::mcp_gate::only(role);

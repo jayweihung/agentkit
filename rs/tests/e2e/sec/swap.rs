@@ -383,13 +383,16 @@ fn limits(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path, log: &std::
     // (a server of the account's own that office.conf lets into GPT's cells: not into one whose role has limits)
     let (oc, cx) = (conf.join("office.conf"), t.dir().join("cx/config.toml"));
     let (was_oc, was_cx) = (t.read(&oc), t.read(&cx));
-    t.w(&oc, format!("{was_oc}\nfence.mcp=loc\n"));
+    // (and its own folder shut to GPT: to this one too, which has a shell)
+    let own = key(t, "l1", "dir");
+    t.w(&oc, format!("{}\nfence.mcp=loc\n", was_oc.replace("fence.deny=", &format!("fence.deny={own}, "))));
     t.w(&cx, format!("{was_cx}\n[mcp_servers.loc]\ncommand = \"x\"\n"));
     let c = t.kit(&["tab", "use", "l1", "codex", "--check"]);
     let o = t.kit(&["tab", "use", "l1", "codex"]);
     let (ca, ask) = (args(t, "cx-l1"), args(t, "ask"));
     t.w(&oc, was_oc);
     t.w(&cx, was_cx);
+    t.check("swap: a folder of fence.deny stays shut to the cell that works in it, when its role has a shell", own.starts_with('/') && mode(&ca, std::path::Path::new(&own)) == "deny", &[&own, &ca]);
     t.check("swap: a role with limits: the account's own MCP servers are all off, those of fence.mcp too", ca.contains("mcp_servers.loc.enabled=false") && ca.contains("features.image_generation=false"), &[&ca]);
     // (what it was asked with is what it is opened with, but for the model that asks)
     let set = |a: &str| -> Vec<String> {
@@ -445,14 +448,20 @@ fn only(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     let (few, api) = (with(t, "CHIEF_MCP_ONLY"), with(t, "CHIEF_API"));
     t.w(&ty, tut);
     t.check("swap: only MCP tools: a program told which few tools to open goes; one told where to connect does not", few.rc == 0 && api.rc == 1 && api.has("不是 kit 認得的寫法"), &[&few, &api]);
+    // (its own folder shut to the other cells, and one in it: Codex reads AGENTS.md in the first, and ends when it may not)
+    let (own, was) = (key(t, "o1", "dir"), t.read(&oc));
+    t.w(&oc, was.replace("fence.deny=", &format!("fence.deny={own}/, {own}/in, ")));
     let c = t.kit(&["tab", "use", "o1", "codex", "--check"]);
     let o = t.kit(&["tab", "use", "o1", "codex"]);
+    t.w(&oc, was);
     let (ca, m) = (args(t, "cx-o1"), t.read(conf.join("ctx/gpt-swap/models.json")));
     t.check("swap: only MCP tools: Codex's own are off, its models bring none; each server is kit mcp-gate; told what to do now in place of a file it cannot read, and that a WebFetch of one site is not there",
         c.rc == 0 && !c.has("沒有這幾個 MCP") && o.rc == 0 && key(t, "o1", "tool") == "codex" && ["features.unified_exec=false", "features.view_image=false", "agents.enabled=false", "web_search=\"disabled\""].iter().all(|x| ca.lines().any(|l| l == *x))
             && ["kit-task", "tut", "site"].iter().all(|n| ca.contains(&format!("args=[\"mcp-gate\", \"o1\", \"{n}\"]"))) && !ca.contains("tut.py") && !ca.contains("handoff.md") && ca.trim_end().ends_with("看有沒有題目") && ca.contains("檔案、網頁搜尋。這次也沒有 WebFetch(domain:x.co)")
             && m.trim_end() == r#"{"models": [{"slug": "a", "shell_type":"disabled", "apply_patch_tool_type":null, "experimental_supported_tools":[], "note": "\"shell_type\": \"z\""}, {"slug": "b","shell_type":"disabled"}]}"#
             && mode(&ca, &conf.join("ctx/gpt-swap/models.json")) == "read", &[&c, &o, &ca, &m]);
+    let own = std::path::Path::new(&own);
+    t.check("swap: only MCP tools: its own folder, shut to the others by fence.deny, is not to itself; what is shut in it is", mode(&ca, own) != "deny" && mode(&ca, &own.join("in/x")) == "deny" && mode(&ca, &t.home().join(".keys")) == "deny", &[&ca]);
     let q = |i: u32, m: &str, p: &str| format!("{{\"jsonrpc\":\"2.0\",\"id\":{i},\"method\":\"{m}\",\"params\":{p}}}\n");
     let call = |i: u32, n: &str, x: &str| q(i, "tools/call", &format!("{{\"name\":\"{n}\",\"arguments\":{{\"x\":\"{x}\"}}}}"));
     let _ = std::fs::remove_file(t.home().join("tut.log"));
