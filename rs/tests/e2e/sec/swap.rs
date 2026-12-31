@@ -692,6 +692,18 @@ fn flow(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     t.check("swap: Claude picked: back in its own conversation; a repo the first GPT made is put aside though another came after it",
         c.rc == 0 && tools(t) == cl && !inner.join(".git").exists() && t.read(tab("w1").join("handoff.md")).contains("made-by-gpt"), &[&c, &t.read(tab("w1").join("handoff.md"))]);
     let _ = std::fs::remove_dir_all(&inner);
+    let a = t.kit(&["tab", "use", "w1", "codex", "--model", "gpt-6.2-sol"]);
+    let _ = std::fs::remove_file(fb.join("cl-w1.args"));
+    t.w(fb.join("cx-dead"), "");
+    let o = t.kit(&["tab", "use", "w1", "codex", "--model", "gpt-6.3-astra"]);
+    let back = until(|| key(t, "w1", "tool") == "claude" && args(t, "cl-w1").contains(&format!("--resume\n{}", sid(1))));
+    let h = t.read(tab("w1").join("handoff.md"));
+    let _ = std::fs::remove_file(fb.join("cx-dead"));
+    patrol(t);
+    t.check("swap: another GPT that does not come up: Claude is back and told what the first one did",
+        a.rc == 0 && o.rc == 1 && back && args(t, "cl-w1").contains("handoff.md") && h.contains("從 Codex 換成 Claude Code") && h.contains("CX-DID-THIS") && !mark("w1").exists(), &[&a, &o, &args(t, "cl-w1"), &h, &t.read(mark("w1"))]);
+    let _ = (std::fs::remove_file(conf.join("relaunch/.swap-fail")), std::fs::remove_file(want("w1")));
+    rested(t);
     t.w(fb.join("st-w1"), "working");
     let d = t.kit(&["tab", "use", "w1", "codex"]);
     let before = tools(t);
@@ -708,6 +720,12 @@ fn flow(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
 
     // opened again while Codex is the one in the tab: fenced again, the caller's words not taken
     let o = t.kit(&["tab", "use", "w1", "codex"]);
+    // (a change of model that stopped half way: over by the patrol, and still GPT's)
+    let mut f: Vec<String> = t.read(mark("w1")).trim_end_matches('\n').split('\t').map(String::from).collect();
+    (f[0], f[4]) = ("re".into(), "1".into());
+    t.w(mark("w1"), f.join("\t") + "\n");
+    patrol(t);
+    t.check("swap: another GPT, stopped half way: the patrol ends it", t.read(mark("w1")).starts_with("in\tclaude\tcodex\t"), &[&t.read(mark("w1"))]);
     let first = key(t, "w1", "pid");
     let _ = std::fs::remove_file(fb.join("cx-w1.args"));
     let mut c = t.cmd(t.kit_exe());
