@@ -169,7 +169,8 @@ fn back_words(v: &[(&str, &[u8])]) -> B {
 /// the tab this runs in: KIT_TAB, else Herdr's; none, or no name for a folder: None
 fn this_tab() -> Option<B> {
     let id = Some(env("KIT_TAB")).filter(|v| !v.is_empty()).unwrap_or_else(|| env("HC_TERMINAL_ID"));
-    crate::note::tab_ok(&id).then_some(id)
+    let ok = !id.is_empty() && id[0] != b'.' && id[0] != b'-' && id.iter().all(|&c| c.is_ascii_alphanumeric() || b"._-".contains(&c));
+    ok.then_some(id)
 }
 /// (#1432) the tab's own file of what stays true (how things are done, how its person wants them, what lies behind), beside its
 /// memory: a summary that copies all of it from the last one grows each time (12/31: 70 to 130 thousand letters in three cells).

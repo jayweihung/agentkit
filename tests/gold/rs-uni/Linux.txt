@@ -176,7 +176,7 @@ F home/.config/agentkit/machine.yaml -rw-r--r-- 2844578338 285
 D home/.config/agentkit/notes drwxr-xr-x
 D home/.config/agentkit/notes/pending drwxr-xr-x
 F home/.config/agentkit/notes/pending/codex-hooks (made by the setup: its time)
-F home/.config/agentkit/state.tsv (mode) 1029828389 2608
+F home/.config/agentkit/state.tsv (mode) 1890019181 2710
 D home/.config/agentkit/store drwxr-xr-x
 D home/.config/agentkit/store/mcp drwxr-xr-x
 F home/.config/agentkit/store/mcp/gerrit.yaml -rw-r--r-- 3565884583 197
@@ -354,7 +354,7 @@ F home/.config/agentkit/machine.yaml -rw-r--r-- 2844578338 285
 D home/.config/agentkit/notes drwxr-xr-x
 D home/.config/agentkit/notes/pending drwxr-xr-x
 F home/.config/agentkit/notes/pending/codex-hooks (made by the setup: its time)
-F home/.config/agentkit/state.tsv (mode) 1029828389 2608
+F home/.config/agentkit/state.tsv (mode) 1890019181 2710
 D home/.config/agentkit/store drwxr-xr-x
 D home/.config/agentkit/store/mcp drwxr-xr-x
 F home/.config/agentkit/store/mcp/gerrit.yaml -rw-r--r-- 3565884583 197
@@ -1469,7 +1469,7 @@ compaction:
   thresholdPercent: 80
 
 
-@@gold case.13 13438
+@@gold case.13 13439
 == rc 1
 == stdout
 == stderr
@@ -1492,7 +1492,7 @@ F home/.claude.json.kit-backup -rw-r--r-- 912189494 90
 F home/.claude/CLAUDE.md -rw-r--r-- 570696760 206
 D home/.claude/plugins drwxr-xr-x
 F home/.claude/plugins/installed_plugins.json -rw-r--r-- 2703638872 53
-F home/.claude/settings.json -rw-r--r-- 1215033407 2701
+F home/.claude/settings.json -rw-r--r-- 2592407422 2910
 F home/.claude/settings.json.kit-backup -rw-r--r-- 2908233332 268
 D home/.claude/skills drwxr-xr-x
 D home/.claude/skills/gerrit-review drwxr-xr-x
@@ -1525,7 +1525,7 @@ F home/.config/agentkit/plugins/demo/.claude-plugin/plugin.json -rw-r--r-- 59706
 D home/.config/agentkit/plugins/kit-mcp drwxr-xr-x
 D home/.config/agentkit/plugins/kit-mcp/.claude-plugin drwxr-xr-x
 F home/.config/agentkit/plugins/kit-mcp/.claude-plugin/plugin.json -rw-r--r-- 2789307164 19
-F home/.config/agentkit/state.tsv (mode) 704304170 2955
+F home/.config/agentkit/state.tsv (mode) 1644089143 3057
 D home/.config/agentkit/store drwxr-xr-x
 D home/.config/agentkit/store/mcp drwxr-xr-x
 F home/.config/agentkit/store/mcp/gerrit.yaml -rw-r--r-- 3565884583 197
@@ -1909,7 +1909,7 @@ codex	mcp	cxmine	account	-	T/un/home/.codex/config.toml	T/un/home/.codex/config.
 omp	mcp	ompmine	account	-	T/un/home/.omp/agent/mcp.json	T/un/home/.omp/agent/mcp.json	none
 
 
-@@gold case.14 13470
+@@gold case.14 13471
 == rc 1
 == stdout
 == stderr
@@ -1933,7 +1933,7 @@ F home/.claude.json.kit-backup -rw-r--r-- 912189494 90
 F home/.claude/CLAUDE.md -rw-r--r-- 570696760 206
 D home/.claude/plugins drwxr-xr-x
 F home/.claude/plugins/installed_plugins.json -rw-r--r-- 2703638872 53
-F home/.claude/settings.json -rw-r--r-- 1215033407 2701
+F home/.claude/settings.json -rw-r--r-- 2592407422 2910
 F home/.claude/settings.json.kit-backup -rw-r--r-- 2908233332 268
 D home/.claude/skills drwxr-xr-x
 D home/.claude/skills/gerrit-review drwxr-xr-x
@@ -1966,7 +1966,7 @@ F home/.config/agentkit/plugins/demo/.claude-plugin/plugin.json -rw-r--r-- 59706
 D home/.config/agentkit/plugins/kit-mcp drwxr-xr-x
 D home/.config/agentkit/plugins/kit-mcp/.claude-plugin drwxr-xr-x
 F home/.config/agentkit/plugins/kit-mcp/.claude-plugin/plugin.json -rw-r--r-- 2789307164 19
-F home/.config/agentkit/state.tsv (mode) 704304170 2955
+F home/.config/agentkit/state.tsv (mode) 1644089143 3057
 D home/.config/agentkit/store drwxr-xr-x
 D home/.config/agentkit/store/mcp drwxr-xr-x
 F home/.config/agentkit/store/mcp/gerrit.yaml -rw-r--r-- 3565884583 197
@@ -2513,7 +2513,7 @@ F home/.config/agentkit/machine.yaml -rw-r--r-- 2844578338 285
 D home/.config/agentkit/notes drwxr-xr-x
 D home/.config/agentkit/notes/pending drwxr-xr-x
 F home/.config/agentkit/notes/pending/codex-hooks (made by the setup: its time)
-F home/.config/agentkit/state.tsv (mode) 3764040105 3112
+F home/.config/agentkit/state.tsv (mode) 4221362758 3214
 D home/.config/agentkit/store drwxr-xr-x
 D home/.config/agentkit/store/mcp drwxr-xr-x
 F home/.config/agentkit/store/mcp/gerrit.yaml -rw-r--r-- 3565884583 197
@@ -2778,7 +2778,7 @@ compaction:
   thresholdPercent: 80
 
 
-@@gold case.18 10560
+@@gold case.18 10561
 == rc 1
 == stdout
 == stderr
@@ -2834,7 +2834,7 @@ F home/.config/agentkit/plugins/demo/.claude-plugin/plugin.json -rw-r--r-- 59706
 D home/.config/agentkit/plugins/kit-mcp drwxr-xr-x
 D home/.config/agentkit/plugins/kit-mcp/.claude-plugin drwxr-xr-x
 F home/.config/agentkit/plugins/kit-mcp/.claude-plugin/plugin.json -rw-r--r-- 2789307164 19
-F home/.config/agentkit/state.tsv (mode) 704304170 2955
+F home/.config/agentkit/state.tsv (mode) 1644089143 3057
 D home/.config/agentkit/store drwxr-xr-x
 D home/.config/agentkit/store/mcp drwxr-xr-x
 F home/.config/agentkit/store/mcp/gerrit.yaml -rw-r--r-- 3565884583 197
@@ -3092,7 +3092,7 @@ F home/.claude.json.kit-backup -rw-r--r-- 912189494 90
 F home/.claude/CLAUDE.md -rw-r--r-- 570696760 206
 D home/.claude/plugins drwxr-xr-x
 F home/.claude/plugins/installed_plugins.json -rw-r--r-- 2703638872 53
-F home/.claude/settings.json -rw-r--r-- 1215033407 2701
+F home/.claude/settings.json -rw-r--r-- 2592407422 2910
 F home/.claude/settings.json.kit-backup -rw-r--r-- 2908233332 268
 D home/.claude/skills drwxr-xr-x
 D home/.claude/skills/gerrit-review drwxr-xr-x
@@ -3125,7 +3125,7 @@ F home/.config/agentkit/plugins/demo/.claude-plugin/plugin.json -rw-r--r-- 59706
 D home/.config/agentkit/plugins/kit-mcp drwxr-xr-x
 D home/.config/agentkit/plugins/kit-mcp/.claude-plugin drwxr-xr-x
 F home/.config/agentkit/plugins/kit-mcp/.claude-plugin/plugin.json -rw-r--r-- 2789307164 19
-F home/.config/agentkit/state.tsv (mode) 3260091561 2966
+F home/.config/agentkit/state.tsv (mode) 2648206745 3068
 D home/.config/agentkit/store drwxr-xr-x
 D home/.config/agentkit/store/mcp drwxr-xr-x
 F home/.config/agentkit/store/mcp/gerrit.yaml -rw-r--r-- 3565884583 197
@@ -3509,7 +3509,7 @@ codex	mcp	cxmine	account	-	T/un/home/.codex/config.toml	T/un/home/.codex/config.
 omp	mcp	ompmine	account	-	T/un/home/.omp/agent/mcp.json	T/un/home/.omp/agent/mcp.json	none
 
 
-@@gold case.20 13369
+@@gold case.20 13370
 == rc 1
 == stdout
 == stderr
@@ -3532,7 +3532,7 @@ F home/.claude.json.kit-backup -rw-r--r-- 912189494 90
 F home/.claude/CLAUDE.md -rw-r--r-- 570696760 206
 D home/.claude/plugins drwxr-xr-x
 F home/.claude/plugins/installed_plugins.json -rw-r--r-- 2703638872 53
-F home/.claude/settings.json -rw-r--r-- 1215033407 2701
+F home/.claude/settings.json -rw-r--r-- 2592407422 2910
 F home/.claude/settings.json.kit-backup -rw-r--r-- 2908233332 268
 D home/.claude/skills drwxr-xr-x
 D home/.claude/skills/gerrit-review drwxr-xr-x
@@ -3565,7 +3565,7 @@ F home/.config/agentkit/plugins/demo/.claude-plugin/plugin.json -rw-r--r-- 59706
 D home/.config/agentkit/plugins/kit-mcp drwxr-xr-x
 D home/.config/agentkit/plugins/kit-mcp/.claude-plugin drwxr-xr-x
 F home/.config/agentkit/plugins/kit-mcp/.claude-plugin/plugin.json -rw-r--r-- 2789307164 19
-F home/.config/agentkit/state.tsv (mode) 704304170 2955
+F home/.config/agentkit/state.tsv (mode) 1644089143 3057
 D home/.config/agentkit/store drwxr-xr-x
 D home/.config/agentkit/store/mcp drwxr-xr-x
 F home/.config/agentkit/store/mcp/gerrit.yaml -rw-r--r-- 3565884583 197
@@ -3945,7 +3945,7 @@ codex	mcp	cxmine	account	-	T/un/home/.codex/config.toml	T/un/home/.codex/config.
 omp	mcp	ompmine	account	-	T/un/home/.omp/agent/mcp.json	T/un/home/.omp/agent/mcp.json	none
 
 
-@@gold case.21 13570
+@@gold case.21 13571
 == rc 1
 == stdout
 == stderr
@@ -3968,7 +3968,7 @@ F home/.claude.json.kit-backup -rw-r--r-- 912189494 90
 F home/.claude/CLAUDE.md -rw-r--r-- 570696760 206
 D home/.claude/plugins drwxr-xr-x
 F home/.claude/plugins/installed_plugins.json -rw-r--r-- 2703638872 53
-F home/.claude/settings.json -rw-r--r-- 1215033407 2701
+F home/.claude/settings.json -rw-r--r-- 2592407422 2910
 F home/.claude/settings.json.kit-backup -rw-r--r-- 2908233332 268
 D home/.claude/skills drwxr-xr-x
 D home/.claude/skills/gerrit-review drwxr-xr-x
@@ -4001,7 +4001,7 @@ F home/.config/agentkit/plugins/demo/.claude-plugin/plugin.json -rw-r--r-- 59706
 D home/.config/agentkit/plugins/kit-mcp drwxr-xr-x
 D home/.config/agentkit/plugins/kit-mcp/.claude-plugin drwxr-xr-x
 F home/.config/agentkit/plugins/kit-mcp/.claude-plugin/plugin.json -rw-r--r-- 2789307164 19
-F home/.config/agentkit/state.tsv (mode) 704304170 2955
+F home/.config/agentkit/state.tsv (mode) 1644089143 3057
 D home/.config/agentkit/store drwxr-xr-x
 D home/.config/agentkit/store/mcp drwxr-xr-x
 F home/.config/agentkit/store/mcp/gerrit.yaml -rw-r--r-- 3565884583 197
@@ -4409,7 +4409,7 @@ F home/.claude.json.kit-backup -rw-r--r-- 912189494 90
 F home/.claude/CLAUDE.md -rw-r--r-- 570696760 206
 D home/.claude/plugins drwxr-xr-x
 F home/.claude/plugins/installed_plugins.json -rw-r--r-- 2703638872 53
-F home/.claude/settings.json -rw-r--r-- 1215033407 2701
+F home/.claude/settings.json -rw-r--r-- 2592407422 2910
 F home/.claude/settings.json.kit-backup -rw-r--r-- 2908233332 268
 D home/.claude/skills drwxr-xr-x
 D home/.claude/skills/gerrit-review drwxr-xr-x
@@ -4442,7 +4442,7 @@ F home/.config/agentkit/plugins/demo/.claude-plugin/plugin.json -rw-r--r-- 59706
 D home/.config/agentkit/plugins/kit-mcp drwxr-xr-x
 D home/.config/agentkit/plugins/kit-mcp/.claude-plugin drwxr-xr-x
 F home/.config/agentkit/plugins/kit-mcp/.claude-plugin/plugin.json -rw-r--r-- 2789307164 19
-F home/.config/agentkit/state.tsv (mode) 1675137022 2966
+F home/.config/agentkit/state.tsv (mode) 1012002510 3068
 D home/.config/agentkit/store drwxr-xr-x
 D home/.config/agentkit/store/mcp drwxr-xr-x
 F home/.config/agentkit/store/mcp/gerrit.yaml -rw-r--r-- 3565884583 197
@@ -4826,7 +4826,7 @@ codex	mcp	cxmine	account	-	T/un/home/.codex/config.toml	T/un/home/.codex/config.
 omp	mcp	ompmine	account	-	T/un/home/.omp/agent/mcp.json	T/un/home/.omp/agent/mcp.json	none
 
 
-@@gold case.23 13080
+@@gold case.23 13081
 == rc 1
 == stdout
 == stderr
@@ -4849,7 +4849,7 @@ F home/.claude.json.kit-backup -rw-r--r-- 912189494 90
 F home/.claude/CLAUDE.md -rw-r--r-- 570696760 206
 D home/.claude/plugins drwxr-xr-x
 F home/.claude/plugins/installed_plugins.json -rw-r--r-- 2703638872 53
-F home/.claude/settings.json -rw-r--r-- 1215033407 2701
+F home/.claude/settings.json -rw-r--r-- 2592407422 2910
 F home/.claude/settings.json.kit-backup -rw-r--r-- 2908233332 268
 D home/.claude/skills drwxr-xr-x
 D home/.claude/skills/gerrit-review drwxr-xr-x
@@ -4882,7 +4882,7 @@ F home/.config/agentkit/plugins/demo/.claude-plugin/plugin.json -rw-r--r-- 59706
 D home/.config/agentkit/plugins/kit-mcp drwxr-xr-x
 D home/.config/agentkit/plugins/kit-mcp/.claude-plugin drwxr-xr-x
 F home/.config/agentkit/plugins/kit-mcp/.claude-plugin/plugin.json -rw-r--r-- 2789307164 19
-F home/.config/agentkit/state.tsv (mode) 704304170 2955
+F home/.config/agentkit/state.tsv (mode) 1644089143 3057
 D home/.config/agentkit/store drwxr-xr-x
 D home/.config/agentkit/store/mcp drwxr-xr-x
 F home/.config/agentkit/store/mcp/gerrit.yaml -rw-r--r-- 3565884583 197
@@ -5499,7 +5499,7 @@ compaction:
   thresholdPercent: 80
 
 
-@@gold case.26 11615
+@@gold case.26 11616
 == rc 1
 == stdout
 == stderr
@@ -5520,7 +5520,7 @@ D home/.claude drwxr-xr-x
 F home/.claude.json -rw-r--r-- 2040508422 349
 F home/.claude.json.kit-backup -rw-r--r-- 912189494 90
 F home/.claude/CLAUDE.md -rw-r--r-- 570696760 206
-F home/.claude/settings.json -rw-r--r-- 59484871 2625
+F home/.claude/settings.json -rw-r--r-- 3473084518 2834
 F home/.claude/settings.json.kit-backup -rw-r--r-- 2908233332 268
 D home/.claude/skills drwxr-xr-x
 D home/.claude/skills/gerrit-review drwxr-xr-x
@@ -5545,7 +5545,7 @@ F home/.config/agentkit/machine.yaml -rw-r--r-- 2844578338 285
 D home/.config/agentkit/notes drwxr-xr-x
 D home/.config/agentkit/notes/pending drwxr-xr-x
 F home/.config/agentkit/notes/pending/codex-hooks (made by the setup: its time)
-F home/.config/agentkit/state.tsv (mode) 2718030528 2815
+F home/.config/agentkit/state.tsv (mode) 309414013 2917
 D home/.config/agentkit/store drwxr-xr-x
 D home/.config/agentkit/store/mcp drwxr-xr-x
 F home/.config/agentkit/store/mcp/gerrit.yaml -rw-r--r-- 3565884583 197
