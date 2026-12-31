@@ -478,8 +478,16 @@ fn only(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     let (few, api) = (with(t, "CHIEF_MCP_ONLY"), with(t, "CHIEF_API"));
     t.w(&ty, tut);
     t.check("swap: only MCP tools: a program told which few tools to open goes; one told where to connect does not", few.rc == 0 && api.rc == 1 && api.has("不是 kit 認得的寫法"), &[&few, &api]);
-    // (its own folder shut to the other cells, and one in it: Codex reads AGENTS.md in the first, and ends when it may not)
+    // (its own folder shut to the other cells, and one in it: Codex reads AGENTS.md in the first, and ends when it may not. Each is
+    // there: on Linux one that is not, where GPT can make none, is not named)
     let (own, was) = (key(t, "o1", "dir"), t.read(&oc));
+    std::fs::create_dir_all(std::path::Path::new(&own).join("in")).unwrap();
+    // (the folder it lies in shut: the rest of that stays so)
+    let above = std::path::Path::new(&own).parent().unwrap().display().to_string();
+    t.w(&oc, was.replace("fence.deny=", &format!("fence.deny={above}, {own}, ")));
+    let _ = std::fs::remove_file(fb.join("ask.args"));
+    let up = t.kit(&["tab", "use", "o1", "codex", "--check"]);
+    let ua = args(t, "ask");
     t.w(&oc, was.replace("fence.deny=", &format!("fence.deny={own}/, {own}/in, ")));
     let c = t.kit(&["tab", "use", "o1", "codex", "--check"]);
     let o = t.kit(&["tab", "use", "o1", "codex"]);
@@ -491,7 +499,8 @@ fn only(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
             && m.trim_end() == r#"{"models": [{"slug": "a", "shell_type":"disabled", "apply_patch_tool_type":null, "experimental_supported_tools":[], "note": "\"shell_type\": \"z\""}, {"slug": "b","shell_type":"disabled"}]}"#
             && mode(&ca, &conf.join("ctx/gpt-swap/models.json")) == "read", &[&c, &o, &ca, &m]);
     let own = std::path::Path::new(&own);
-    t.check("swap: only MCP tools: its own folder, shut to the others by fence.deny, is not to itself; what is shut in it is", mode(&ca, own) != "deny" && mode(&ca, &own.join("in/x")) == "deny" && mode(&ca, &t.home().join(".keys")) == "deny", &[&ca]);
+    t.check("swap: only MCP tools: its own folder, shut to the others by fence.deny, is not to itself; what is shut in it is, and the rest of a folder it lies in",
+        mode(&ca, own) != "deny" && mode(&ca, &own.join("in/x")) == "deny" && mode(&ca, &conf.join("secret/x")) == "deny" && mode(&ua, &own.with_file_name("other/x")) == "deny" && up.rc == 0, &[&ca, &ua, &up]);
     let q = |i: u32, m: &str, p: &str| format!("{{\"jsonrpc\":\"2.0\",\"id\":{i},\"method\":\"{m}\",\"params\":{p}}}\n");
     let call = |i: u32, n: &str, x: &str| q(i, "tools/call", &format!("{{\"name\":\"{n}\",\"arguments\":{{\"x\":\"{x}\"}}}}"));
     let _ = std::fs::remove_file(t.home().join("tut.log"));
