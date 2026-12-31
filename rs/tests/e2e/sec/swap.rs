@@ -720,12 +720,14 @@ fn flow(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
 
     // opened again while Codex is the one in the tab: fenced again, the caller's words not taken
     let o = t.kit(&["tab", "use", "w1", "codex"]);
-    // (a change of model that stopped half way: over by the patrol, and still GPT's)
-    let mut f: Vec<String> = t.read(mark("w1")).trim_end_matches('\n').split('\t').map(String::from).collect();
-    (f[0], f[4]) = ("re".into(), "1".into());
-    t.w(mark("w1"), f.join("\t") + "\n");
-    patrol(t);
-    t.check("swap: another GPT, stopped half way: the patrol ends it", t.read(mark("w1")).starts_with("in\tclaude\tcodex\t"), &[&t.read(mark("w1"))]);
+    // (a change of model, or the way back, that stopped half way: over by the patrol, and still GPT's)
+    for step in ["re", "back", "undo"] {
+        let mut f: Vec<String> = t.read(mark("w1")).trim_end_matches('\n').split('\t').map(String::from).collect();
+        (f[0], f[4]) = (step.into(), "1".into());
+        t.w(mark("w1"), f.join("\t") + "\n");
+        patrol(t);
+        t.check(&format!("swap: stopped at {step} with GPT still up: the patrol ends it, still marked GPT's"), t.read(mark("w1")).starts_with("in\tclaude\tcodex\t"), &[&t.read(mark("w1"))]);
+    }
     let first = key(t, "w1", "pid");
     let _ = std::fs::remove_file(fb.join("cx-w1.args"));
     let mut c = t.cmd(t.kit_exe());

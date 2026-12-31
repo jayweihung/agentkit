@@ -826,7 +826,7 @@ qa
 	checkres	fail	T	還沒裝
 |
 
-@@gold same: status --json 1165
+@@gold same: status --json 1298
 rc 0
 -- out
 {
@@ -918,7 +918,7 @@ rc 0
 -- after
 
 
-@@gold same: status --since-hash: another 1183
+@@gold same: status --since-hash: another 1316
 rc 0
 -- out
 {
@@ -966,7 +966,7 @@ rc 0
 -- after
 
 
-@@gold same: status: approvals, changed after it was signed 1374
+@@gold same: status: approvals, changed after it was signed 1507
 rc 0
 -- out
 {
@@ -1003,7 +1003,7 @@ rc 0
 -- after
 
 
-@@gold same: status: approvals, no signature 1374
+@@gold same: status: approvals, no signature 1507
 rc 0
 -- out
 {
@@ -1040,7 +1040,7 @@ rc 0
 -- after
 
 
-@@gold same: status: approvals, signed 1411
+@@gold same: status: approvals, signed 1544
 rc 0
 -- out
 {

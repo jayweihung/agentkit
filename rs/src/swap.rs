@@ -848,6 +848,8 @@ fn tidy(sh: &Sh, a: &[u8]) {
         if let Some(l) = Llm::of(to.as_bytes()) {
             let _ = settled(sh, a, &m, l);
         }
+    } else if up && tool == m.to {
+        put(&t, &Mark { step: "in".into(), at: now, ..m.clone() }); // (on the way back, and GPT never ended: still its cell, fenced)
     } else if up {
         done(&t); // (never ended)
     } else {
