@@ -637,7 +637,7 @@ fn flow(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     rested(t);
     patrol(t);
     let s2 = tools(t);
-    used(t, 99);
+    used(t, 75);
     patrol(t);
     let s3 = tools(t);
     rested(t);
@@ -645,7 +645,7 @@ fn flow(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     let s4 = tools(t);
     used(t, 37);
     let (cl, cx) = (["claude", "claude"], ["codex", "claude"]);
-    t.check("swap by itself: a tab of swap.stay is GPT's while it has room, also when Claude has, its role in swap.roles too; no other tab of its role; Claude's again when GPT has none", s0 == cl && s1 == cx && s2 == cx && s3 == cl && s4 == cl, &[&format!("{s0:?} {s1:?} {s2:?} {s3:?} {s4:?}"), &t.read(conf.join("swap.log"))]);
+    t.check("swap by itself: a tab of swap.stay is GPT's while it has room, also when Claude has, its role in swap.roles too; no other tab of its role; Claude's again when 70% of GPT's is used, what is left kept for the others", s0 == cl && s1 == cx && s2 == cx && s3 == cl && s4 == cl, &[&format!("{s0:?} {s1:?} {s2:?} {s3:?} {s4:?}"), &t.read(conf.join("swap.log"))]);
     rested(t);
     t.w(conf.join("office.conf"), format!("{was}swap.roles=free,held\n"));
 

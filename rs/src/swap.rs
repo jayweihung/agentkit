@@ -631,6 +631,8 @@ fn stays(sh: &Sh, a: &[u8]) -> bool {
 fn names(sh: &Sh, k: &str) -> Vec<B> {
     sh.office_get(k).split(|c| b" ,".contains(c)).filter(|x| !x.is_empty()).map(<[u8]>::to_vec).collect()
 }
+/// (#1362, security's) a tab of swap.stay leaves the rest of the same ChatGPT account to those Claude has no room for
+const STAY: f64 = 70.0;
 /// the patrol's: swaps left half way looked at again, then the ones to start
 pub(crate) fn patrol(sh: &Sh) {
     let tabs: Vec<B> = crate::nf::read_dir(sh.conf.join("tabs")).into_iter().flatten().flatten().map(|e| e.file_name().into_encoded_bytes()).filter(|a| !a.starts_with(b".") && crate::agents::tab_bad(a).is_none()).collect();
@@ -654,7 +656,7 @@ pub(crate) fn patrol(sh: &Sh) {
         }
         let m = mark(&sh.tab_dir(a));
         // (asked of a cell that stays only: whether GPT has room is a question to its server)
-        let stay = stays(sh, a) && roles.contains(&role) && crate::provider_usage::room(&sh.conf).is_ok();
+        let stay = stays(sh, a) && roles.contains(&role) && crate::provider_usage::room_under(&sh.conf, STAY).is_ok();
         let (to, why) = match m {
             // (back whatever swap.roles says by now)
             Some(m) if m.step == "in" && free && !stay => (m.from, "Claude 有額度了"),
