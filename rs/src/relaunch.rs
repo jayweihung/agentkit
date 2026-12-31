@@ -1364,8 +1364,8 @@ fn fallen(sh: &Sh) {
             let (mut tail, x) = (Vec::new(), b"<command-name>/exit</command-name>");
             let left = crate::nf::File::open(&f).and_then(|mut h| { let n = h.metadata()?.len(); h.seek(SeekFrom::Start(n.saturating_sub(16384)))?; h.read_to_end(&mut tail) }).is_err()
                 || tail.windows(x.len()).any(|w| w == x);
-            // (kit quit Claude itself, /exit, to put Codex in its place)
-            if (now - mt >= 6 * HOUR && !cut) || (left && !put_there) {
+            // (Codex was in its place since: Claude was quit for it, /exit, and is quiet for as long as Codex ran)
+            if !put_there && ((now - mt >= 6 * HOUR && !cut) || left) {
                 continue;
             }
         }

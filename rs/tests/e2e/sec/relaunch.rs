@@ -781,8 +781,7 @@ fn run_unix(t: &mut Ctx) {
     );
     // (#1430, home 12/30) the machine started again an hour ago, its role cells left at the shell. Typed back: g1, quiet for 8
     // hours, its pid another program's by now, typed back once before an earlier start; g2, Codex put in its Claude's place
-    // (/exit). Not: g3, left with /exit; g4, no role; g5, Codex opened after the start, its
-    // Claude conversation of a moment ago; g6, Codex, no Claude conversation; g7, root's that ran Codex (nor a question); g8, vim in front
+    // (/exit). Not: g3, left with /exit; g4, no role; g5, Codex opened after the start; g6, Codex, no Claude conversation; g7, root's that ran Codex (nor a question); g8, vim in front
     let old = now0 - 8 * 3600;
     for (n, agent, tool, exit, before, conv) in [("g1", "x", "claude", false, true, true), ("g2", "x", "codex", true, true, true), ("g3", "x", "claude", true, true, true), ("g4", "", "claude", false, true, true), ("g5", "x", "codex", true, false, true), ("g6", "x", "codex", true, true, false), ("g7", "server-root", "codex", true, true, true), ("g8", "x", "claude", false, true, true)] {
         let (id, tsv, f) = (format!("000000{n}-1111-2222-3333-444455556666"), conf.join(format!("tabs/{n}/tab.tsv")), t.home().join(format!(".claude/projects/-x/000000{n}-1111-2222-3333-444455556666.jsonl")));
@@ -792,9 +791,7 @@ fn run_unix(t: &mut Ctx) {
         }
         if conv {
             t.w(&f, if exit { "{}\n{\"type\":\"user\",\"message\":{\"content\":\"<command-name>/exit</command-name>\"}}\n" } else { "{}\n" });
-            if before {
-                mtime(&f, old);
-            }
+            mtime(&f, old); // (g5's too: Claude was last used before Codex was put in its place)
         }
         if n == "g1" {
             t.w(&conf.join("relaunch/.fallen-g1"), format!("{id}\n"));
