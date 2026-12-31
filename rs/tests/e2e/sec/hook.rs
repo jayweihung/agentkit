@@ -219,6 +219,26 @@ pub fn run(t: &mut Ctx) {
         had == "mcp__gerrit__get_change_all\nmcp__gerrit__submit_all\nmcp__gerrit__done\n" && (t.win() || hid(&a, "mcp__gerrit__submit_all") && hid(&a, "mcp__gerrit__done") && hid(&b, "mcp__gerrit__submit_all")) && !hid(&b, "mcp__gerrit__done"),
         &[&had, &a, &b],
     );
+    // (#1150) another server's tool of a listed one's name: not denied before it was called (auto mode took the one for the other);
+    // called, refused by the hook, and out of sight the next time
+    let y2 = tp.join("mcp/gerrit2.yaml");
+    t.w(&y2, t.read(tp.join("mcp/gerrit.yaml")).replace("name: gerrit\n", "name: gerrit2\n"));
+    let two = |t: &mut Ctx| {
+        t.w(&af, a0.replace("mcp:    [gerrit]", "mcp:    [gerrit, gerrit2]").replace("only: [Read, Grep, Glob]", "only: [mcp__gerrit__get_change, mcp__gerrit2__show]"));
+        let o = t.kit(&["run", "gerrit"]);
+        let _ = std::fs::remove_dir_all(tmp_of(&o));
+        o
+    };
+    let a = two(t);
+    let k = t.kit_in("{\"tool_name\":\"mcp__gerrit2__get_change\",\"tool_input\":{}}", &["mcp-only-hook", "mcp__gerrit__get_change", "mcp__gerrit2__show"]);
+    let b = two(t);
+    let _ = std::fs::remove_file(&y2);
+    let twin = "mcp__gerrit2__get_change";
+    t.check(
+        "run: another server's tool of a listed one's name is not denied till it was called once; the call is refused",
+        a.has("mcp__gerrit2__show") && !a.has(twin) && k.has("\"permissionDecision\": \"deny\"") && (t.win() || hid(&b, twin)),
+        &[&a, &k, &b],
+    );
     // (#643) tools.seen_urls: that tool is asked about with the addresses in it
     t.w(&af, a0.replace("only: [Read, Grep, Glob]", "only: [WebSearch, mcp__gerrit__get_change, mcp__gerrit__done]\n  seen_urls: [mcp__gerrit__done]"));
     let o = t.kit(&["run", "gerrit"]);
