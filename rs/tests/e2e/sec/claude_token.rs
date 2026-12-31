@@ -819,6 +819,25 @@ pub fn run(t: &mut Ctx) {
         !none && seen.iter().all(|x| x.1 && x.2) && !over && !keys.lines().any(|l| l.starts_with("keys")),
         &[&n0, &format!("{seen:#?}"), &n9, &keys],
     );
+    // the question not taken back (its folder takes no change, as a machine not reached): the note of it stays, a later patrol does it
+    if cfg!(unix) {
+        let (pd, note) = (conf.join("notes/pending"), conf.join("notes/stuck/rootcell-root-t9-menu"));
+        t.w(fb.join("get"), at("blocked", "claude"));
+        t.w(fb.join("screen"), secret);
+        t.kit_capped(240, &["office", "patrol", "--here"]);
+        let put = q("menu").exists() && note.exists();
+        t.w(fb.join("get"), at("working", "claude"));
+        chmod(&pd, 0o555);
+        let o1 = t.kit_capped(240, &["office", "patrol", "--here"]);
+        let held = q("menu").exists() && note.exists();
+        chmod(&pd, 0o755);
+        let o2 = t.kit_capped(240, &["office", "patrol", "--here"]);
+        t.check(
+            "office patrol --here: root's cell at work again, its question not taken back: said, the note of it kept, taken back by the next patrol",
+            put && held && !q("menu").exists() && !note.exists(),
+            &[&format!("{put} {held}"), &o1, &o2],
+        );
+    }
     t.unenv("KIT_ROOT_CLAUDE");
     t.unenv("KIT_ROOT_STATE");
     t.unenv("KIT_STUCK_MIN");

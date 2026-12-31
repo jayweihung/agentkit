@@ -2326,10 +2326,12 @@ fn root_down(r: &mut Run) {
     for id in names.into_iter().filter(|x| !keep.iter().any(|k| k == x || k.ends_with(b"-") && x.starts_with(k))) {
         let fp = d.join(s(&id));
         let was = asked(&crate::nf::read(&fp).unwrap_or_default());
-        let _ = crate::nf::remove_file(&fp);
-        if was {
-            r.kit_sub(&[b"pending", b"done", &id], &[("QUIET", b"1")], false, true);
+        // (not taken back, as where the questions are kept is not reached: the note stays, the next patrol tries again)
+        if was && r.kit_sub(&[b"pending", b"done", &id], &[("QUIET", b"1")], false, true) != 0 {
+            r.warn(bb!("沒收成 ", id, " 的題，下一輪再收"));
+            continue;
         }
+        let _ = crate::nf::remove_file(&fp);
     }
 }
 

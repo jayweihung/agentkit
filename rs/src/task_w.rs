@@ -1109,6 +1109,10 @@ impl<'a> Run<'a> {
             _ => return die("usage", "用法：kit pending done <名字>".into()),
         };
         let f = self.pd.join(p(&id));
+        // (not known to be there or not is no answer: who asked keeps its note of it)
+        if matches!(std::fs::metadata(&f), Err(e) if e.kind() != std::io::ErrorKind::NotFound) {
+            return die("no-write", bb!("讀不到 ", self.pd.as_os_str().as_encoded_bytes()));
+        }
         if !f.is_file() {
             self.say(bb!("（沒有 ", id, " 這一項）"));
             return Ok(());
