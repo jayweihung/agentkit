@@ -329,7 +329,7 @@ fn flow(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     t.check("swap: a project's MCP server by the name of one that is let: refused", same.rc == 1 && same.has("自己寫了 MCP"), &[&same]);
     let c = t.kit(&["tab", "use", "w1", "codex", "--check"]);
     t.check("swap: a project's MCP server not let: refused before Claude is closed", o.rc == 1 && o.has("自己寫了 MCP") && q.rc == 1 && key(t, "w1", "pid") == pid && !fb.join("keys").exists(), &[&o, &q]);
-    t.check("swap --check: may be swapped; a fence.deny line with nothing there is said", c.rc == 0 && c.has("可以換成 Codex") && c.has("~/.keys 現在不存在"), &[&c]);
+    t.check("swap --check: may be swapped; a fence.deny line with nothing there is said", c.rc == 0 && c.has("可以換成 Codex") && c.has("fence.deny 有 2 個現在不存在（照樣擋；確認一下是不是打錯字）：~/.keys、"), &[&c]);
     let fa = args(t, "fence");
     #[cfg(unix)]
     {

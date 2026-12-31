@@ -130,8 +130,9 @@ fn ready(sh: &Sh, id: &[u8], role: &[u8], dir: &Path) -> Result<Vec<String>, Str
     let f = crate::fence::here(sh, id, role, dir)?;
     f.proof(&codex, &sh.tab_dir(id))?;
     f.servers(sh, &codex, dir)?;
-    let gone = f.gone.iter().map(|g| format!("fence.deny 的 {} 現在不存在（照樣擋；確認一下是不是打錯字）", s(g)));
-    Ok(gone.chain(f.unread.iter().map(|d| format!("看不懂 {} 的 .git，換過去的 GPT 可能改得到它的 git 設定", s(d)))).chain(f.wide.iter().map(|d| format!("{} 裡的 repo 沒有全部找過，換過去的 GPT 可能改得到它們的 git 設定", s(d)))).chain(f.idle.then(|| format!("office.conf 沒有 fence.work.{}：換過去的 GPT 改不了 fence.repos 裡的任何 repo", s(role)))).collect())
+    // (#693: one line, not one each: 40 of them hid what else was said)
+    let gone = (!f.gone.is_empty()).then(|| format!("fence.deny 有 {} 個現在不存在（照樣擋；確認一下是不是打錯字）：{}", f.gone.len(), f.gone.iter().map(|g| s(g)).collect::<Vec<_>>().join("、")));
+    Ok(gone.into_iter().chain(f.unread.iter().map(|d| format!("看不懂 {} 的 .git，換過去的 GPT 可能改得到它的 git 設定", s(d)))).chain(f.wide.iter().map(|d| format!("{} 裡的 repo 沒有全部找過，換過去的 GPT 可能改得到它們的 git 設定", s(d)))).chain(f.idle.then(|| format!("office.conf 沒有 fence.work.{}：換過去的 GPT 改不了 fence.repos 裡的任何 repo", s(role)))).collect())
 }
 
 // ---------- the handover ----------
