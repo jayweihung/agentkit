@@ -368,6 +368,9 @@ fn flow(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
         let _ = Command::new("git").args(["init", "-q"]).arg(d).status();
     }
     let gits = |a: &[&str], d: &std::path::Path| Command::new("git").arg("-C").arg(d).args(["-c", "user.name=t", "-c", "user.email=t@example.invalid"]).args(a).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success());
+    // (a submodule: a repo in one, no cell is opened there)
+    std::fs::create_dir_all(src.join("a/.git/modules")).unwrap();
+    let _ = Command::new("git").args(["init", "-q", "--separate-git-dir"]).args([src.join("a/.git/modules/sub"), src.join("a/sub")]).status();
     // (a worktree: its own part of git is in another repo's folder)
     let made = gits(&["init", "-q", "../src/c"], &wk) && gits(&["commit", "-q", "--allow-empty", "-m", "c"], &src.join("c")) && gits(&["worktree", "add", "-q", "-b", "w", "../w"], &src.join("c"));
     t.w(conf.join("office.conf"), format!("{was_conf}\nfence.repos={0}\nfence.work.free={0}/a, {0}/w\n", src.display()));
@@ -387,6 +390,8 @@ fn flow(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     t.check("swap: office.conf's fence.repos: read only, but fence.work of the role; git's settings shut there and in a repo in its folder",
         ro(src.clone()) && ["a", "a/.git"].iter().all(|x| mode(&fg, &src.join(x)) == "write") && [src.join("a"), wk.join("wt/in")].iter().all(|d| parts.iter().all(|x| ro(d.join(".git").join(x)))) && !fg.contains(&format!("{}/b", src.display())) && !c.has("fence.work") && idle.rc == 0 && idle.has("fence.work.free"),
         &[&c, &fg, &idle]);
+    t.check("swap: a repo it works in, and one in its folder: what a Claude or a Codex opened there would run is read only",
+        [src.join("a"), src.join("w"), wk.join("wt/in")].iter().all(|d| [".codex", ".claude", ".mcp.json"].iter().all(|x| ro(d.join(x)))) && src.join("a/sub/.git").is_file() && !fg.contains("a/sub/.claude"), &[&fg]);
     let cg = src.join("c/.git");
     t.check("swap: a worktree it works in: its own part of git written, as a rule of its own (Codex shuts it else); the repo's settings not",
         made && fg.contains("src/c/.git/worktrees/w\"=\"write\"") && ["config", "hooks", "worktrees/w/commondir"].iter().all(|x| ro(cg.join(x))) && ro(src.join("w/.git")), &[&fg]);

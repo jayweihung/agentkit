@@ -837,6 +837,10 @@ pub(crate) fn here(sh: &Sh, id: &[u8], role: &[u8], dir: &Path) -> Result<Fence,
     run.retain(|d| !idle.iter().any(|(i, _)| d.starts_with(i)));
     run.sort();
     run.dedup();
+    // (each of them too: a Claude opened there later would run what GPT left in it, in no sandbox. .claude as a whole: a rule
+    // less for each, and a Mac's sandbox starts slower with every one. Not a submodule's: no cell is opened in one)
+    let sub = |d: &Path| d.join(".git").is_file() && tree(d).is_none();
+    still.extend(run.iter().chain(&work).filter(|d| d.as_path() != dir && !sub(d)).flat_map(|d| [".codex", ".claude", ".mcp.json"].map(|x| pb(&d.join(x)))));
     // (Linux: DOT is put there before GPT is, and said if not; one it has nothing to write in: shut as a whole)
     let mine: Vec<PathBuf> = run.iter().filter_map(|d| common(d)).collect();
     let own = writes(sh, role, dir)?;
