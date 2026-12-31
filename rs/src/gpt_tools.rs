@@ -65,12 +65,20 @@ pub(crate) fn settings(args: &[B]) -> Vec<B> {
 pub(crate) fn asked(_: &Path, _: &[B], _: &Path) -> Result<Has, String> {
     Err("這個平台還沒有辦法問 Codex 有哪些工具，不換".into())
 }
+/// where kit listens for it: any port free. KIT_ASK_PORT=N: the first free of the 40 from N (the tests: a sandbox of the CI's lets
+/// a program reach no other). Who asks there has to have the key all the same
+#[cfg(unix)]
+fn listen() -> std::io::Result<std::net::TcpListener> {
+    let from = std::env::var("KIT_ASK_PORT").ok().and_then(|v| v.parse::<u16>().ok()).filter(|&n| (1024..65000).contains(&n));
+    let bind = |p: u16| std::net::TcpListener::bind(("127.0.0.1", p));
+    from.map_or_else(|| bind(0), |n| (n..n + 40).find_map(|p| bind(p).ok()).ok_or_else(|| std::io::ErrorKind::AddrInUse.into()))
+}
 /// what CODEX has in DIR, opened with the settings of ARGS
 #[cfg(unix)]
 pub(crate) fn asked(codex: &Path, args: &[B], dir: &Path) -> Result<Has, String> {
     use std::time::{Duration, Instant};
     let io = |e: std::io::Error| format!("問不了 Codex 有哪些工具：{e}");
-    let l = std::net::TcpListener::bind("127.0.0.1:0").map_err(io)?;
+    let l = listen().map_err(io)?;
     l.set_nonblocking(true).map_err(io)?;
     let port = l.local_addr().map_err(io)?.port();
     let mut r = [0u8; 24];

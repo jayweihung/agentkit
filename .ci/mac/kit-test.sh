@@ -8,8 +8,8 @@ cd "$(dirname "$0")/../.." || exit 1
 say() { echo "NOTE: $1"; exit "$2"; }
 SEC=${KIT_MAC_SEC:-240} b=${CI_PUSHED:-} day=$HOME/.cache/kit-e2e-day K=$PWD/rs/target/release/kit-rs
 # left to Linux: rs-win (made-up pastes, nothing in it is the Mac's), and what the sandbox can't run: ps is setuid, which it
-# refuses (who is above a process), and a fake server on a port of its own is not among the step's ports
-NOT=" rs-win claude-task context hand list-json mcp mech note open plugins push relaunch review rs-notab signed swap task2 transcript versions "
+# refuses (who is above a process), and a fake server on a port of its own is not among the step's ports (swap takes its from CI_PORT_BASE)
+NOT=" rs-win claude-task context hand list-json mcp mech note open plugins push relaunch review rs-notab signed task2 transcript versions "
 # a Mac that is someone's own (CI falls back to one when its Mac can't be reached): not run there. $USER: id can't look a
 # name up in the step's sandbox
 case ${USER:-} in qtrel | qtci) ;; *) say "CI 的 Mac 連不上，這次不在別台跑" 10 ;; esac
@@ -20,7 +20,7 @@ krs() { /bin/bash .ci/mac/kit-rs.sh; }
 L=$(mktemp -d) || exit 1; trap 'rm -rf "$L"' EXIT
 # the system's tools, bash (Homebrew's, if it is there), python3 and the cargo rust.sh names: not the Mac's real claude, codex or omp
 mkdir "$L/bin"; for x in bash python3 cargo rustc; do p=$(PATH="${CI_TOOLS:-/usr/local/lib/ci-tools}/rust-1.99.1/bin:/opt/homebrew/bin:$PATH" command -v $x) && ln -s "$p" "$L/bin/$x"; done
-E=("HOME=$HOME" "USER=$USER" LANG=en_US.UTF-8 "TMPDIR=$L" "PATH=$L/bin:/usr/bin:/bin:/usr/sbin:/sbin" "KIT_RS=$K" "KIT_COMMIT=$CI_SHA" KIT_TEST_ITEMS=1
+E=("HOME=$HOME" "USER=$USER" LANG=en_US.UTF-8 "TMPDIR=$L" "PATH=$L/bin:/usr/bin:/bin:/usr/sbin:/sbin" "KIT_RS=$K" "KIT_COMMIT=$CI_SHA" KIT_TEST_ITEMS=1 "CI_PORT_BASE=${CI_PORT_BASE:-}"
   "CARGO_TARGET_DIR=$HOME/.cache/kit-e2e" CARGO_INCREMENTAL=1 CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 CARGO_PROFILE_RELEASE_OPT_LEVEL=0)
 runner() { env -i "${E[@]}" nice -n 10 cargo test --manifest-path rs/Cargo.toml --release --locked --offline --test e2e --no-run -q -j 8 "$@"; }
 # both at once (their target folders are apart), and both waited for before anything leaves this script

@@ -180,6 +180,9 @@ pub fn run(t: &mut Ctx) {
     let tmp = t.dir().join("tmp");
     std::fs::create_dir_all(&tmp).unwrap();
     t.env("TMPDIR", &tmp);
+    if let Some(n) = ports() {
+        t.env("KIT_ASK_PORT", n.to_string());
+    }
     let (d, conf) = (t.dir(), t.home().join(".config/agentkit"));
     let (fb, cx) = (d.join("fb"), d.join("cx"));
     for (n, s) in [("claude", CLAUDE), ("codex", CODEX), ("hc", HC)] {
@@ -292,10 +295,14 @@ fn mode(a: &str, x: &std::path::Path) -> String {
     best.1
 }
 const TOK: &str = "FAKE-SITE-TOKEN";
+/// the first of the 50 ports the CI's Mac lets this account reach (its sandbox refuses any other): kit's own from here (KIT_ASK_PORT)
+fn ports() -> Option<u16> {
+    std::env::var("CI_PORT_BASE").ok()?.parse().ok()
+}
 /// an MCP server over http with tools a, b and c, for who has TOK: LOG has each request (its path, what was asked)
 fn site(log: std::sync::Arc<std::sync::Mutex<Vec<String>>>) -> u16 {
     use std::io::{BufRead, BufReader, Read, Write};
-    let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let l = ports().map_or_else(|| std::net::TcpListener::bind("127.0.0.1:0").unwrap(), |n| (n + 40..n + 50).find_map(|p| std::net::TcpListener::bind(("127.0.0.1", p)).ok()).expect("a port of the CI's"));
     let port = l.local_addr().unwrap().port();
     std::thread::spawn(move || {
         for mut c in l.incoming().flatten() {
