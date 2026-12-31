@@ -227,6 +227,23 @@ pub(crate) fn builds(d: &Path) -> [(&'static str, PathBuf); 3] {
 /// under HOME, how to reach a build program that stays and is in no sandbox (gradle's: its port and the word it goes by, enough to
 /// have it run a build of GPT's): not read
 const STAYS: &[&str] = &["~/.gradle/daemon", "~/Library/Application Support/kotlin/daemon", "~/.kotlin/daemon"];
+/// what a Claude here keeps out of its settings: where its other cells and what runs them in the background are talked to, by who has
+/// the key (not read, nor the names of the sockets listed: a file's rule stops no connection), and what it runs again itself in /tmp,
+/// a git's settings and scripts (read only). By this account's number; Linux: what is not there cannot be named, so it is made, empty,
+/// as Claude makes it (GPT would else be first), but for the folder only some versions have
+fn claudes(claude: &Path) -> (Vec<B>, Vec<B>) {
+    let own = |n: &str, make: bool| {
+        let d = PathBuf::from(format!("/tmp/{n}"));
+        if LINUX && make {
+            #[cfg(unix)]
+            let _ = std::os::unix::fs::DirBuilderExt::mode(&mut std::fs::DirBuilder::new(), 0o700).create(&d);
+        }
+        (!LINUX || d.symlink_metadata().is_ok()).then(|| pb(&d))
+    };
+    let shut = ["daemon", "sessions", "daemon.log"].iter().map(|x| pb(&claude.join(x)));
+    let (a, b, c) = (format!("cc-daemon-{}", uid()), format!("claude-{}", uid()), format!("claude-host-{}", uid()));
+    (shut.chain(own(&a, true)).chain(own("cc-socks", false)).collect(), own(&b, true).into_iter().chain(own(&c, false)).collect())
+}
 /// what git reads for its own settings in tab ID while GPT is there (GIT_CONFIG_GLOBAL): not a file of the repo's, GPT writes there
 /// and kit would follow a link it left. Not GIT_CONFIG_COUNT: Codex may take a name with KEY in it out of what a command is given
 pub(crate) fn git_own(sh: &Sh, id: &[u8]) -> PathBuf {
@@ -660,7 +677,9 @@ fn works(sh: &Sh, role: &[u8]) -> Result<(Vec<PathBuf>, Vec<PathBuf>), String> {
 /// neither read nor written by GPT here, the team's list apart: kit's own keys, the logins, and OWN (office.conf's fence.deny)
 fn shut(sh: &Sh, own: &[B]) -> Result<Vec<B>, String> {
     let (conf, home, codex) = (&sh.conf, crate::run::home(), crate::rest::codex_home());
-    let mut shut = vec![pb(&conf.join("secret")), pb(&conf.join("tabs/*/run/mcp.json")), pb(&codex.join("auth.json")), pb(&p(&crate::sync_files::Paths::from_env().claude_dir).join(".credentials.json"))];
+    let claude = p(&crate::sync_files::Paths::from_env().claude_dir).to_path_buf();
+    let mut shut = vec![pb(&conf.join("secret")), pb(&conf.join("tabs/*/run/mcp.json")), pb(&codex.join("auth.json")), pb(&claude.join(".credentials.json"))];
+    shut.extend(claudes(&claude).0);
     for x in [&b"~/Library/Keychains"[..], b"~/.config/gh/hosts.yml", b"~/.claude-accounts"].into_iter().chain(STAYS.iter().map(|x| x.as_bytes())).chain(own.iter().map(Vec::as_slice)) {
         shut.push(named(x, &home).ok_or_else(|| format!("office.conf 的 fence.deny 有一條看不懂：{}", s(x)))?);
     }
@@ -729,6 +748,9 @@ pub(crate) fn here(sh: &Sh, id: &[u8], role: &[u8], dir: &Path) -> Result<Fence,
     f.gone = own.iter().filter(|x| named(x, &home).is_none_or(|x| found(&x).is_empty())).cloned().collect();
     for x in ["config.toml", "hooks.json", "rules", "plugins"] {
         add(&mut f.still, pb(&codex.join(x)));
+    }
+    for x in claudes(&p(&crate::sync_files::Paths::from_env().claude_dir)).1 {
+        add(&mut f.still, x);
     }
     let kit = std::env::current_exe().and_then(std::fs::canonicalize).map_err(|e| format!("找不到 kit 自己在哪：{e}"))?;
     add(&mut f.still, pb(kit.parent().unwrap_or(&kit)));
@@ -878,7 +900,7 @@ pub(crate) fn here(sh: &Sh, id: &[u8], role: &[u8], dir: &Path) -> Result<Fence,
         // (as settle does: where a link is that GPT could have put there, what it says may be written is anything)
         let yes: Vec<B> = base.iter().chain(&f.open).filter_map(|x| real(&p(x))).map(|x| pb(&x)).collect();
         let w = |d: &Path| real(d).is_some_and(|d| under(&pb(&d), &yes));
-        if let Some(Err(l)) = [top, dir].into_iter().map(Path::to_path_buf).chain(f.open.iter().map(|x| p(x).to_path_buf())).map(|x| held(&x, &w)).find(Result::is_err) {
+        if let Some(Err(l)) = [top, dir].into_iter().map(Path::to_path_buf).chain(f.open.iter().map(|x| p(x).to_path_buf())).map(|x| if x.is_symlink() { Err(x) } else { held(&x, &w) }).find(Result::is_err) {
             return Err(format!("{} 是連結（或連結壞了），GPT 換得掉它，沙箱會開到別的地方，不換", l.display()));
         }
         f.base = base;
@@ -940,14 +962,14 @@ fn held(path: &Path, w: &dyn Fn(&Path) -> bool) -> Result<PathBuf, PathBuf> {
     }
     Ok(at)
 }
-#[cfg(target_os = "linux")]
+#[cfg(unix)]
 fn uid() -> u32 {
     extern "C" {
         fn geteuid() -> u32;
     }
     unsafe { geteuid() }
 }
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(unix))]
 fn uid() -> u32 {
     0
 }
