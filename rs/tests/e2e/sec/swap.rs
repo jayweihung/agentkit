@@ -63,6 +63,7 @@ case "$1" in
         case "$2" in s*) a='"/bin/zsh","-l"'; n=zsh;; *) a='"kit","open"'; n=kit;; esac
         kill -0 "$pid" 2>/dev/null && n=$tool || pid=1
         st=idle; [ -f "$FB/st-$2" ] && [ "$tool" = claude ] && st=$(cat "$FB/st-$2")
+        [ -f "$FB/gst-$2" ] && [ "$tool" = codex ] && st=working
         printf '{"state":"live","argv":[%s],"status":{"state":"%s"},"cwd":"/","foreground":{"name":"%s","pid":%s,"argv":["%s"]}}\n' "$a" "$st" "$n" "$pid" "$n";;
     read) [ -f "$FB/screen-$2" ] && cat "$FB/screen-$2" || printf '⏺ 好了\n\n────────\n❯ \n────────\n  Opus · context 17%%\n';;
     exec) echo "$*" >> "$FB/execs"; exit 1;;
@@ -668,12 +669,25 @@ fn flow(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
         a.rc == 0 && a1.contains("-m\ngpt-6.2-sol\n") && tools(t) == cx && st.has("\"w1\": {\"gpt\": true, \"model\": \"gpt-6.2-sol\", \"want\": \"codex\", \"want_model\": \"gpt-6.2-sol\"}") && st.has("\"gpt_models\": [{\"id\": \"gpt-6.3-astra\""),
         &[&a, &a1, &st]);
     let pid = key(t, "w1", "pid");
-    let inner = std::path::PathBuf::from(key(t, "w1", "dir")).join("made-by-gpt");
-    let _ = Command::new("git").args(["init", "-q"]).arg(&inner).status();
     let b = t.kit(&["tab", "use", "w1", "codex", "--model", "gpt-6.3-astra"]);
     let (b1, m) = (args(t, "cx-w1"), t.read(mark("w1")));
     t.check("swap: another GPT while one is in: opened anew in the same tab, fenced, with a handover",
         b.rc == 0 && b1.contains("-m\ngpt-6.3-astra\n") && b1.contains("default_permissions=\"kitfence\"") && b1.contains("handoff.md") && m.starts_with("in\tclaude\tcodex\t") && key(t, "w1", "pid") != pid && tools(t) == cx, &[&b, &b1, &m]);
+    let b = t.kit(&["tab", "use", "w1", "codex", "--model", "gpt-6.2-sol"]);
+    t.w(fb.join("gst-w1"), "");
+    let d = t.kit(&["tab", "use", "w1", "codex", "--model", "default"]);
+    let before = args(t, "cx-w1").contains("-m\ngpt-6.2-sol\n");
+    let _ = std::fs::remove_file(fb.join("gst-w1"));
+    patrol(t);
+    t.check("swap: its Claude's pair picked again while GPT is at work: kept, and done by the patrol once it stops",
+        b.rc == 0 && d.rc == 0 && d.has("記住了") && before && args(t, "cx-w1").contains("-m\ngpt-6.3-astra\n") && tools(t) == cx, &[&b, &d, &args(t, "cx-w1")]);
+    let inner = std::path::PathBuf::from(key(t, "w1", "dir")).join("made-by-gpt");
+    let _ = Command::new("git").args(["init", "-q"]).arg(&inner).status();
+    let pid = key(t, "w1", "pid");
+    let r = t.kit(&["tab", "use", "w1", "codex", "--model", "gpt-6.2-sol"]);
+    // (Linux: the sandbox cannot shut that repo's commondir, so it is not opened again with it there)
+    let fine = if cfg!(target_os = "linux") { r.rc != 0 && r.has("先選 Claude，再選 GPT") && key(t, "w1", "pid") == pid && !t.read(want("w1")).contains("sol") } else { r.rc == 0 && key(t, "w1", "pid") != pid };
+    t.check("swap: another GPT with a repo there the first one made: opened, or said before anything is ended", fine && tools(t) == cx, &[&r, &t.read(want("w1"))]);
     let c = t.kit(&["tab", "use", "w1", "claude"]);
     t.check("swap: Claude picked: back in its own conversation; a repo the first GPT made is put aside though another came after it",
         c.rc == 0 && tools(t) == cl && !inner.join(".git").exists() && t.read(tab("w1").join("handoff.md")).contains("made-by-gpt"), &[&c, &t.read(tab("w1").join("handoff.md"))]);

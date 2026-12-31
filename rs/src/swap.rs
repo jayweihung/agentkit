@@ -292,6 +292,15 @@ fn quiet(sh: &Sh, a: &[u8], was: bool) -> Result<(crate::relaunch::G, bool), Str
     }
     Ok((g, lim))
 }
+/// tab A's GPT can be opened again as another model: what M's was opened by still holds. Before it is ended: kit open would
+/// refuse then, with nothing in the cell
+fn reopens(sh: &Sh, a: &[u8], m: &Mark) -> Result<(), String> {
+    ready(sh, a, m.role.as_bytes(), Path::new(&m.dir))?;
+    match crate::fence::here(sh, a, m.role.as_bytes(), Path::new(&m.dir))?.loose.first() {
+        Some(x) => Err(format!("GPT 在這格另外開了 repo（{}），不能直接換型號：先選 Claude，再選 GPT", x.parent().unwrap_or(x).display())),
+        None => Ok(()),
+    }
+}
 /// the first words the next one gets: where the handover is (its text never on a command line)
 fn prompt(t: &Path, m: &Mark) -> B {
     format!("這格剛換了程式（交接單 {}）。先讀 {}，照上面的步驟核對後，從停下的地方接著做。", m.token, t.join("handoff.md").display()).into_bytes()
@@ -535,6 +544,7 @@ fn go(sh: &Sh, a: &[u8], to: Llm, why: &str) -> Result<String, String> {
             return Err("等它停下來".into());
         }
         may(sh, a, to)?;
+        reopens(sh, a, &m)?;
         let pid = pid_own(sh, a).ok_or("認不出這格的 GPT 是哪個程式，不關")?;
         let n = Mark { step: "re".into(), at: sh.now(), why: why.into(), token: token(), ..m.clone() };
         let old = heard(&m.to, &m);
@@ -685,7 +695,7 @@ fn seen(sh: &Sh, a: &[u8], to: Llm, was: &[u8]) -> Result<String, String> {
 }
 fn settled(sh: &Sh, a: &[u8], m: &Mark, to: Llm) -> Result<String, String> {
     let t = sh.tab_dir(a);
-    if matches!(m.step.as_str(), "go" | "again") {
+    if matches!(m.step.as_str(), "go" | "re" | "again") {
         put(&t, &Mark { step: "in".into(), at: sh.now(), ..m.clone() });
     } else {
         let _ = crate::nf::remove_file(at(&t)); // (its handover stays to be read: tidy)
@@ -749,7 +759,7 @@ pub(crate) fn patrol(sh: &Sh) {
         let (to, why) = match m {
             // (back whatever swap.roles says by now)
             Some(m) if m.step == "in" && free && !stay => (m.from, if w.as_ref().is_some_and(|w| w.to == Llm::DEFAULT) { PICKED } else { "Claude 有額度了" }),
-            Some(m) if m.step == "in" && stay && w.is_some_and(|w| !w.model.is_empty() && w.model != running(sh, a)) => (m.to, PICKED),
+            Some(m) if m.step == "in" && stay && w.is_some() && pair(sh, a).0 != running(sh, a).as_bytes() => (m.to, PICKED),
             None if stay && does(&tool, Llm::account_by_kit) && crate::claude_pipe::sealed(sh, &role).is_ok() && may(sh, a, Llm::Codex).is_ok() => (Llm::Codex.name().into(), by),
             None if !free && does(&tool, Llm::account_by_kit) && roles.contains(&role) && crate::claude_pipe::sealed(sh, &role).is_ok() && may(sh, a, Llm::Codex).is_ok() && crate::relaunch::stopped(sh, a, &crate::relaunch::screen(sh, a)) => (Llm::Codex.name().into(), "Claude 每個帳號的額度都用完了"),
             _ => continue,
@@ -841,7 +851,10 @@ fn kept(sh: &Sh, a: &[u8], to: Llm, e: &str) -> Result<String, String> {
     if to != Llm::DEFAULT {
         may(sh, a, to)?;
         crate::claude_pipe::sealed(sh, &sh.tab_get(a, b"agent"))?;
-        ready(sh, a, &sh.tab_get(a, b"agent"), &p(&sh.tab_get(a, b"dir")))?;
+        match at_step(&sh.tab_dir(a), "in").filter(|m| m.to == to.name()) {
+            Some(m) => reopens(sh, a, &m)?,
+            None => ready(sh, a, &sh.tab_get(a, b"agent"), &p(&sh.tab_get(a, b"dir"))).map(|_| ())?,
+        }
         if crate::relaunch::live_pid(sh, a).is_none() {
             return Err(e.into());
         }
