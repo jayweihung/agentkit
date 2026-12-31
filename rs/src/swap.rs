@@ -148,8 +148,9 @@ fn root_use(sh: &Sh, to: Llm, model: Option<String>, check: bool) -> Result<Stri
     if check {
         return Ok(format!("可以換成 {}", to.said()));
     }
-    if ["KIT_TAB", "HC_PEER"].iter().any(|v| std::env::var_os(v).is_some_and(|v| !v.is_empty())) {
-        return Err("root/t13 只能由站長在面板或自己的終端機選，從格子裡和別台都不行".into());
+    // (another machine's: peer.rs guard alone says which may)
+    if std::env::var_os("KIT_TAB").is_some_and(|v| !v.is_empty()) {
+        return Err("root/t13 只能由站長在面板或自己的終端機選，從格子裡不行".into());
     }
     let had = root_want(sh).map(|w| w.0).filter(|w| w != Llm::DEFAULT.name());
     let w = if to == Llm::DEFAULT { to.name().to_string() } else { model.or(had).filter(|m| !m.is_empty()).unwrap_or_else(|| GPTS[0].0.into()) };
@@ -956,7 +957,7 @@ pub fn run_main(a: &[B]) -> i32 {
     let _ = crate::nf::remove_dir_all(&lk);
     i32::from(r.is_err())
 }
-const USE: &str = "用法：kit tab use <分頁> claude|codex [--model 型號|default] [--check]（--check：只看能不能換，不換）";
+const USE: &str = "用法：kit tab use <分頁> claude|codex [--model 型號|default] [--check]（--check：只看能不能換，不換；別台的面板叫，要這台 office.conf 的 use_from 有列那台）";
 /// kit tab use TAB claude|codex [--model M] [--check]: from a shell of this machine; an agent's cell cannot move itself or another.
 /// What is picked is kept (Want): a cell at work is moved by the patrol once it stops, and stays with it
 pub fn use_main(a: &[B]) -> i32 {
@@ -1028,7 +1029,7 @@ pub fn use_main(a: &[B]) -> i32 {
     // (a cell: only a tab kit may swap by itself anyway. The words of who asks, no lock: a program here can unset KIT_TAB)
     let cell = std::env::var_os("KIT_TAB").is_some_and(|v| !v.is_empty());
     let named = roles(&sh).contains(&sh.tab_get(t, b"agent"));
-    if (cell && !named) || std::env::var_os("HC_PEER").is_some() {
+    if cell && !named {
         say("從格子裡只能換 office.conf 的 swap.roles 有列的角色；其他的請站長在自己的終端機打");
         return 1;
     }

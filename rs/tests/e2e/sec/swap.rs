@@ -2,7 +2,7 @@
 //! swaps, a Codex that never comes up, a fence that does not hold, a role with limits. The real kit open waits in the tab;
 //! Claude, Codex and hc are fakes in sh that keep running until ended. The whole of it only where fence.rs holds
 //! (macOS, Linux); elsewhere: refused, nothing touched.
-use crate::ctx::Ctx;
+use crate::ctx::{Ctx, Val};
 use std::process::{Child, Command, Stdio};
 
 // runs until /exit is typed (quit-TAB); what it was opened with goes into its conversation, as Claude's first message does
@@ -713,7 +713,32 @@ fn flow(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     patrol(t);
     t.check("swap: picked while the cell is at work: kept, and done by the patrol once it stops, the hour between two swaps not waited for",
         d.rc == 0 && d.has("記住了") && before == cl && still == cl && tools(t) == cx, &[&d, &format!("{before:?} {still:?} {:?}", tools(t)), &t.read(conf.join("swap.log"))]);
-    let e = t.kit(&["tab", "use", "w1", "claude"]);
+    // the panel of another computer: only one office.conf's use_from lists, no cell of it, these words exactly
+    let oc = t.read(conf.join("office.conf"));
+    let mut far = |t: &mut Ctx, who: &str, tab: &str, from: &str, a: &[&str]| {
+        t.w(conf.join("office.conf"), &format!("{oc}{from}"));
+        t.env("HC_PEER", who);
+        if !tab.is_empty() {
+            t.env("KIT_TAB", tab);
+        }
+        let r = t.kit(a);
+        (t.unenv("HC_PEER"), t.unenv("KIT_TAB"));
+        t.w(conf.join("office.conf"), &oc);
+        r
+    };
+    let (yes, look) = ("use_from=desk1, desk2\n", ["tab", "use", "w1", "claude", "--check"]);
+    let ok = far(t, "desk2", "", yes, &look);
+    let no: Vec<_> = [
+        ("desk1", "", "", &look[..]), ("desk3", "", yes, &look[..]), ("desk1", "desk1/t1", yes, &look[..]), ("desk1", "desk3/t1", "use_from=desk1\nrelay.desk1=desk3\n", &look[..]),
+        ("desk1", "", yes, &["tab", "use", "w1", "--check", "claude"][..]), ("desk1", "", yes, &["tab", "use", "w1", "claude", "--model", "x"][..]), ("desk1", "", yes, &["tab", "use", "w1", "codex", "--check", "--check"][..]),
+        ("desk1", "", yes, &["tab", "use", "../w1", "claude"][..]), ("desk1", "", yes, &["tab", "claude", "w1", "--model", "haiku"][..]),
+    ].into_iter().map(|(who, tab, from, a)| far(t, who, tab, from, a)).collect();
+    let root = far(t, "desk1", "", yes, &["tab", "use", "root/t13", "codex", "--model", "gpt-6.2-sol"]);
+    let mut all: Vec<&dyn Val> = no.iter().map(|r| r as &dyn Val).collect();
+    all.extend([&ok as &dyn Val, &root]);
+    t.check("swap: from another computer's panel: only one use_from lists, not from a cell there nor one carried by it, no other words",
+        ok.rc == 0 && ok.has("可以換成") && no.iter().all(|r| r.rc == 1 && r.has("這台不做「kit tab") || r.has("不能用別台的格的名義")) && tools(t) == cx && root.has("這台沒有 root/t13"), &all);
+    let e = far(t, "desk1", "", yes, &["tab", "use", "w1", "claude"]);
     patrol(t);
     t.check("swap: Claude picked: stays Claude's", e.rc == 0 && tools(t) == cl, &[&e]);
     let _ = std::fs::remove_file(want("w1"));
@@ -729,7 +754,7 @@ fn flow(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
         t.env(v, "w1");
         let r = t.kit(&["tab", "use", "root/t13", "codex"]);
         t.unenv(v);
-        r.rc != 0 && !pick.exists() && (v != "KIT_TAB" || r.has("從格子裡和別台都不行"))
+        r.rc != 0 && !pick.exists() && (v != "KIT_TAB" || r.has("從格子裡不行"))
     });
     let other = t.kit(&["tab", "use", "root/t1", "codex"]);
     let bad = t.kit(&["tab", "use", "root/t13", "codex", "--model", "gpt-9"]);

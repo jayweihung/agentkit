@@ -69,6 +69,20 @@ fn agent_read(args: &[Vec<u8>]) -> bool {
         })
 }
 
+/// kit tab use <tab | root/tN> <LLM> [--check | --model M (GPT's)]
+fn use_words(a: &[Vec<u8>]) -> bool {
+    use crate::llm::Llm;
+    let w: Vec<&[u8]> = a.iter().map(|x| x.as_slice()).collect();
+    let cell = |t: &[u8]| tab_name_ok(t.strip_prefix(b"root/").unwrap_or(t));
+    let word = |m: &[u8]| m.first().is_some_and(u8::is_ascii_alphanumeric) && m.len() <= 64 && m.iter().all(|&c| c.is_ascii_alphanumeric() || b"._-".contains(&c));
+    let (own, gpt) = (|l: &[u8]| Llm::of(l) == Some(Llm::DEFAULT), |l: &[u8]| Llm::of(l).is_some_and(|l| l != Llm::DEFAULT && l.usage_from_cli()));
+    match w[..] {
+        [b"tab", b"use", t, l] | [b"tab", b"use", t, l, b"--check"] => cell(t) && (own(l) || gpt(l)),
+        [b"tab", b"use", t, l, b"--model", m] => cell(t) && gpt(l) && word(m),
+        _ => false,
+    }
+}
+
 /// the steps kit sync runs as kit again (sync_run.rs, addrm.rs, deps.rs, run.rs: parts.run)
 const SYNC_STEPS: [&str; 17] = [
     "sync-fetch", "sync-want", "sync-plan", "sync-tail", "sync-rules", "sync-dir", "sync-compact", "block-plan", "sync-blocks",
@@ -184,6 +198,14 @@ pub fn guard(args: &[Vec<u8>]) -> Result<(), String> {
         || (args.len() == 5 && w(0) == "status" && w(1) == "--json" && w(2) == "--lite" && w(3) == "--since-hash");
     // (#962) every cell's notices: read, or one ended (a phone's); sent only on the cards' machine
     let bare = bare || (w(0) == "office" && w(1) == "all" && ((args.len() == 3 && w(2) == "--json") || (w(2) == "--end" && args.len() > 3 && crate::sh::digits(&args[3]) && (args.len() == 4 || (args.len() == 5 && w(4) == "--json")))));
+    // (#1504) the Kit panel of a computer listed in this machine's office.conf use_from=a,b: which LLM a cell here uses, these
+    // words exactly (--check there runs no command); no tab said, nor one carried by it. Then as pressed on the panel here
+    if tab.is_empty() && use_words(args) && crate::sh::Sh::new(crate::Kit::from_env().conf).office_get("use_from").split(|&c| c == b',').any(|x| x.trim_ascii() == peer.as_bytes()) {
+        std::env::set_var("KIT_TAB_PARENTS", "0");
+        std::env::remove_var("HC_PEER");
+        std::env::remove_var("KIT_TASKS_HERE");
+        return Ok(());
+    }
     let as_tab = AS_TAB.iter().any(|(c, subs)| w(0) == *c && subs.contains(&w(1)))
         // (#961) the Kit panel's two pages, read: these three words only (report takes a text, --file)
         || (args.len() == 3 && w(0) == "office" && ["report", "metrics"].contains(&w(1)) && w(2) == "--json")
