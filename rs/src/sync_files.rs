@@ -109,6 +109,20 @@ fn block_body(body: &[u8], cr: bool) -> B {
     }
     b
 }
+/// the keys kit writes in the top block of Codex's config.toml, one line each
+pub(crate) const TOP_KEYS: [&[u8]; 2] = [b"project_root_markers", b"model_post_turn_compact_threshold_percent"];
+/// (#693) Codex takes a key it removes out with the comment lines over it: the top block's end, when that key was the first one
+/// under it (approvals_reviewer, 12/31: kit did not touch the file any more, and read all of it as its own). The end put back
+/// after kit's own keys
+pub(crate) fn top_closed(d: B) -> B {
+    let l: Vec<&[u8]> = records(&d).into_iter().map(|r| plain_of(r).0).collect();
+    let Some(i) = l.iter().position(|x| *x == TOP_BEGIN).filter(|&i| !l[i..].contains(&TOP_END)) else { return d };
+    let own = |x: &[u8]| TOP_KEYS.iter().any(|k| x.strip_prefix(*k).is_some_and(|r| r.trim_ascii_start().starts_with(b"=")));
+    let n = i + 1 + l[i + 1..].iter().take_while(|x| own(x)).count();
+    let r = records(&d);
+    let end = cat(&[TOP_END, if plain_of(r[i]).1 { b"\r" } else { b"" }]);
+    cat(&[&[&r[..n], &[&end], &r[n..]].concat().join(&b'\n'), b"\n"])
+}
 /// replace_block's awk (top: replace_top_block's): the new bytes, or None (a begin without an end)
 pub(crate) fn block_text(d: &[u8], b: &[u8], e: &[u8], body: &[u8], top: bool) -> Option<B> {
     let (mut skip, mut after, mut crlf) = (false, false, false);
@@ -170,7 +184,7 @@ pub(crate) fn block_text(d: &[u8], b: &[u8], e: &[u8], body: &[u8], top: bool) -
 /// what replace_block will do with FILE: None (nothing: no file and no block), Some(Err(warning)), Some(Ok(new bytes))
 pub(crate) fn block_plan(f: &[u8], b: &[u8], e: &[u8], body: &[u8], top: bool) -> Option<Result<B, B>> {
     let d = match crate::nf::read(bp(f)) {
-        Ok(d) if is_file(f) => d,
+        Ok(d) if is_file(f) => if b == TOP_BEGIN { top_closed(d) } else { d },
         _ if body.is_empty() => return None,
         _ => B::new(),
     };
@@ -357,7 +371,7 @@ pub(crate) fn cant_write(f: &[u8]) {
 
 /// toml_user FILE : FILE without kit's blocks (what the user wrote), lines
 pub(crate) fn toml_user(f: &[u8]) -> Vec<B> {
-    let d = crate::nf::read(bp(f)).unwrap_or_default();
+    let d = top_closed(crate::nf::read(bp(f)).unwrap_or_default());
     let mut s = false;
     let mut o = Vec::new();
     for l in records(&d) {
@@ -530,7 +544,19 @@ fn rules_run() -> R<()> {
 
 #[cfg(test)]
 mod t {
-    use super::block_text;
+    use super::{block_text, top_closed};
+    #[test]
+    fn a_top_block_codex_took_the_end_of() {
+        let b = "# agentkit:top:begin (managed by kit, do not edit)";
+        let k = "model_post_turn_compact_threshold_percent = 60";
+        let go = |x: String| String::from_utf8(top_closed(x.into_bytes())).unwrap();
+        // (as codex-cli 0.180.0 left it, approvals_reviewer removed: a key of the user's own right under kit's)
+        assert_eq!(go(format!("{b}\n{k}\nmodel = \"m\"\n\n[tui]\nx = 1\n")), format!("{b}\n{k}\n# agentkit:top:end\nmodel = \"m\"\n\n[tui]\nx = 1\n"));
+        assert_eq!(go(format!("{b}\r\n{k}\r\n\r\n[tui]\r\n")), format!("{b}\r\n{k}\r\n# agentkit:top:end\r\n\r\n[tui]\r\n"));
+        let whole = format!("{b}\n{k}\n# agentkit:top:end\n\nmodel = \"m\"\n");
+        assert_eq!(go(whole.clone()), whole);
+        assert_eq!(go("model = \"m\"\n".into()), "model = \"m\"\n");
+    }
     #[test]
     fn blocks() {
         let b = b"B";

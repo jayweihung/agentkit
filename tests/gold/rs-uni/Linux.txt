@@ -309,12 +309,12 @@ ver	codex:mcp:gerrit	0685dc37 NOW =
 compact	claude	80
 
 
-@@gold case.4 6331
-== rc 1
+@@gold case.4 3178
+== rc 0
 == stdout
+kit：已移除 kit 放進 Claude、Codex、omp 的東西（你自己的檔案沒動）
+     來源的 clone 還留在 @T@/un/home/agentkit
 == stderr
-kit: @T@/un/home/.codex/config.toml 裡有 kit 的開始標記，但找不到結束標記（# agentkit:top:end）：kit 不動這個檔案，請手動修好
-kit: 有的檔案 kit 沒辦法改（看上面），其他的已經拿掉；修好後再打一次  kit uninstall
 == tools
 claude plugin uninstall kit-mcp@kit --scope user
 claude plugin uninstall demo@kit --scope user
@@ -345,16 +345,12 @@ D home/.claude/skills/npxed drwxr-xr-x
 F home/.claude/skills/npxed/SKILL.md -rw-r--r-- 3661787910 37
 D home/.codex drwxr-xr-x
 F home/.codex/AGENTS.md -rw-r--r-- 2846920940 17
-F home/.codex/config.toml -rw-r--r-- 1112760804 109
+F home/.codex/config.toml -rw-r--r-- 1919578727 58
 D home/.config drwxr-xr-x
 D home/.config/agentkit drwxr-xr-x
-D home/.config/agentkit/ctx drwxr-xr-x
-F home/.config/agentkit/ctx/required-deny.txt -rw-r--r-- 1248061379 27
-F home/.config/agentkit/machine.yaml -rw-r--r-- 2844578338 285
 D home/.config/agentkit/notes drwxr-xr-x
 D home/.config/agentkit/notes/pending drwxr-xr-x
 F home/.config/agentkit/notes/pending/codex-hooks (made by the setup: its time)
-F home/.config/agentkit/state.tsv (mode) 1890019181 2710
 D home/.config/agentkit/store drwxr-xr-x
 D home/.config/agentkit/store/mcp drwxr-xr-x
 F home/.config/agentkit/store/mcp/gerrit.yaml -rw-r--r-- 3565884583 197
@@ -408,7 +404,6 @@ Be brief.
 }
 
 -- .codex/config.toml
-# agentkit:top:begin (managed by kit, do not edit)
 x = 1
 model = "o3"
 
@@ -434,51 +429,6 @@ command = "mine"
 theme: dark
 compaction:
   thresholdPercent: 80
-
--- .config/agentkit/state.tsv
-told	claude-mcp-json	1
-hook.codex	SessionStart	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' sync --hook","timeout":10}]}
-hook.codex	UserPromptSubmit	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' handoff-hook","timeout":5}]}
-hook.codex	PreToolUse	{"matcher":"Bash|apply_patch","hooks":[{"type":"command","command":"sh 'KIT/unix/kit-gone.sh' 'KIT/unix/kit-rs' codex-guard","timeout":10}]}
-told	codex-guard	1
-statusline	claude	{"type":"command","command":"sh 'KIT/unix/kit-gone.sh' 'KIT/unix/kit-rs' statusline","padding":0}
-deny	mcp__gerrit__submit_change	1
-hook	SessionStart	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' sync --hook","timeout":10}]}
-hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' handoff-hook","timeout":5}]}
-hook	Stop	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task stopcheck --hook","timeout":10}]}
-hook	PostToolUse	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task stopcheck --mid","timeout":10}]}
-hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task stopcheck --mid","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task sendcheck --hook","timeout":10}]}
-hook	SubagentStop	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' subagent-hook","timeout":10}]}
-hook	PreCompact	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' compact-hook","timeout":5}]}
-hook	StopFailure	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' claude-token hit --hook","timeout":10}]}
-hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
-seen	rule:coding-style	1
-seen	rule:gerrit-flow	1
-seen	rule:security	1
-seen	skill:gerrit-review	1
-seen	mcp:gerrit	1
-seen	agent:gerrit	1
-seen	skill:gerrit-workflow	1
-claude_mcp	account	config
-told	codex-mcp:gerrit:env:GERRIT_CONFIG	1
-hook.omp	kit.js	1
-ver	claude:skill:gerrit-workflow	6631dd84 NOW 2838561853
-ver	codex:skill:gerrit-workflow	6631dd84 NOW 2838561853
-ver	omp:skill:gerrit-workflow	6631dd84 NOW 2838561853
-ver	claude:skill:gerrit-review	513f35bd NOW 3045772746
-ver	codex:skill:gerrit-review	513f35bd NOW 3045772746
-ver	omp:skill:gerrit-review	513f35bd NOW 3045772746
-ver	claude:mcp:gerrit	0685dc37 NOW =
-ver	omp:mcp:gerrit	0685dc37 NOW =
-ver	claude:rule:security	b03f0fb5 NOW =
-ver	codex:rule:security	b03f0fb5 NOW =
-ver	omp:rule:security	b03f0fb5 NOW =
-ver	claude:rule:coding-style	39ad4195 NOW =
-ver	codex:rule:coding-style	39ad4195 NOW =
-ver	omp:rule:coding-style	39ad4195 NOW =
-ver	codex:mcp:gerrit	0685dc37 NOW =
-compact	claude	80
 
 
 @@gold case.5 3340

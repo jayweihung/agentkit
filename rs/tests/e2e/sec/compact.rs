@@ -94,6 +94,16 @@ pub fn run(t: &mut Ctx) {
         env_of(t) == q("70") && line(&t.read(&ct), "model_post_turn_compact_threshold_percent = 70") && line(&t.read(&oc), "  thresholdPercent: 70"),
         &[&t.read(&sj), &t.read(&ct), &t.read(&oc)],
     );
+    // (#693) Codex, removing the first key under kit's top block, took the block's end out with it
+    t.w(&ct, t.read(&ct).replacen("# agentkit:top:end\n\n", "model = \"m\"\n", 1));
+    t.w(&ky, t.read(&ky).replace("compact: 70\n", "compact: 80\n"));
+    let o = t.kit(&["sync"]);
+    let c = t.read(&ct);
+    t.check(
+        &format!("{tag}: the top block's end gone from Codex's config.toml -> put back, what is under it kept, kit goes on writing it"),
+        !o.has("結束標記") && c.starts_with("# agentkit:top:begin (managed by kit, do not edit)\nmodel_post_turn_compact_threshold_percent = 80\n# agentkit:top:end\n\nmodel = \"m\"\n") && c.matches("# agentkit:top:").count() == 2,
+        &[&o, &c],
+    );
     t.w(&ky, "name: c\n");
     t.kit(&["sync"]);
     t.check(
