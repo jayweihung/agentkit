@@ -195,11 +195,17 @@ pub fn run(t: &mut Ctx) {
     }
     let f3 = t.read(&c.join("notes/tasks/3.tsv"));
     t.check("talk pull: a draft made a task before is that task, whoever it is pressed for now, and stays with its first cell", again.iter().all(|x| x.0) && cards(&c) == 3 && f3.contains("第二件") && !f3.contains("改過") && !f3.contains("t8"), &[&again[0].1, &again[1].1, &f3]);
+    // (what the site said to the list is on file: when, code, code without what and lead, cells, with what, leads)
+    let names = || t.read(&c.join("notes/talk/_hand.names")).split_once('\t').map(|x| x.1.trim_end().to_string()).unwrap_or_default();
+    let took = names();
     // (a site from before what and lead: the whole list refused, sent again without them)
     set(String::new(), "old");
     let o = t.kit(&["talk", "pull"]);
     let l = log();
     t.check("talk pull: a site that does not take what each is for gets the list without", o.rc == 0 && l.iter().filter(|x| x.starts_with("PUT to ")).count() == 2 && l.iter().any(|x| x == "PUT to Bearer a1 {\"to\":[{\"at\":\"here/t7\",\"name\":\"報表工程\"}]}"), &[&o, &l.join("\n")]);
+
+    let old = names();
+    t.check("talk pull: what the site said to the list is kept, numbers only", took.starts_with("200\t200\t") && old.starts_with("422\t200\t") && took.split('\t').count() == 5 && took.bytes().all(|b| b.is_ascii_digit() || b == b'\t'), &[&took, &old]);
 
     // ---------- what is not opened ----------
     let long = format!("{{\"id\":\"doc\",\"kind\":\"doc\",\"text\":\"{}\",\"title\":\"長\"}}", "字".repeat(20001));

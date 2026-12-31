@@ -7,7 +7,8 @@
 //! number, how it ended and one line without paths, cells or secrets.
 //! office.conf: talk.site=, talk.user= (the account whose presses count), talk.card= (where kit says that it stopped), talk.from=
 //! (the assistant's name), talk.place= (what the site is called on a card).
-//! Kept: notes/talk/_hand.tsv (when, what, a draft's id, its version or state, a card's number; no words), _hand.stop, _hand.off.
+//! Kept: notes/talk/_hand.tsv (when, what, a draft's id, its version or state, a card's number; no words), _hand.stop, _hand.off,
+//! _hand.names (what the site said to the list of cells: when, code, code without what each is for, cells, with that, leads).
 
 use super::talk::{cells_for, make};
 use super::tell::{fields, no, note, outside, No};
@@ -339,10 +340,11 @@ fn round(sh: &Sh, d: &std::path::Path, secs: u64) -> Result<(), End> {
         site.go("PUT", "to", Some(&format!("{{\"to\":[{}]}}", v.join(","))), 20)
     };
     // (what each is for, for the assistant to choose by; a site that does not take that yet refuses the whole list: without)
-    let mut c = to(true)?.0;
-    if matches!(c, 400 | 422) {
-        c = to(false)?.0;
-    }
+    let full = to(true)?.0;
+    let c = if matches!(full, 400 | 422) { to(false)?.0 } else { full };
+    // (what the site said to the list, to be seen: the codes with and without what each is for, how many, how many say it)
+    let (n, w, l) = v.iter().take(60).fold((0, 0, 0), |(n, w, l), x| (n + 1, w + i32::from(!x.2.is_empty()), l + i32::from(x.3)));
+    let _ = crate::nf::write(d.join("_hand.names"), format!("{}\t{full}\t{c}\t{n}\t{w}\t{l}\n", sh.now()));
     if c != 200 {
         return Err(End::Later(format!("名單沒收：HTTP {c}")));
     }
