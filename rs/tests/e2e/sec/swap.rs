@@ -592,8 +592,13 @@ fn judge(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     t.env("KIT_TAB", "j1");
     let pass = t.kit(&["task", "say", &n, "看過", "--pass", &k]);
     let own_void = t.kit(&["office", "review-void", "b-1-j1.txt", "不對"]);
+    // (while it comes in, too)
+    let (mk, m) = (conf.join("ctx/gpt-swap/j1"), t.read(conf.join("ctx/gpt-swap/j1")));
+    t.w(&mk, m.replacen("in\t", "go\t", 1));
+    let first = t.kit(&["task", "say", &n, "看過", "--pass", &k]);
+    t.w(&mk, &m);
     t.unenv("KIT_TAB");
-    t.check("GPT in a reviewer's cell: no verdict on a card, no 要改 taken back", pass.rc != 0 && pass.has("不算審查") && own_void.rc == 1 && t.read(rv.join("b-1-j1.txt")) == b, &[&pass, &own_void]);
+    t.check("GPT in a reviewer's cell: no verdict on a card, no 要改 taken back", pass.rc != 0 && pass.has("不算審查") && m.starts_with("in\t") && first.rc != 0 && first.has("不算審查") && own_void.rc == 1 && t.read(rv.join("b-1-j1.txt")) == b, &[&pass, &first, &own_void]);
     // ---------- back ----------
     t.w(own.join("y-1-j1.txt"), format!("給過 {k}\nY-SAID\n"));
     t.w(own.join("CLAUDE.md"), "GPT-SAYS-SO\n");

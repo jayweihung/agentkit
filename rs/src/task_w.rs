@@ -3519,7 +3519,7 @@ impl<'a> Run<'a> {
                         }
                         // (#1508) GPT in a reviewer's cell: what it says is no verdict
                         let me = env("KIT_TAB");
-                        if !me.is_empty() && !me.contains(&b'/') && crate::swap::mark(&self.sh.tab_dir(&me)).is_some_and(|m| matches!(m.step.as_str(), "in" | "re" | "again") && crate::gpt_review::ours(m.role.as_bytes())) {
+                        if !me.is_empty() && !me.contains(&b'/') && crate::swap::mark(&self.sh.tab_dir(&me)).is_some_and(|m| matches!(m.step.as_str(), "go" | "in" | "re" | "again") && crate::gpt_review::ours(m.role.as_bytes())) {
                             return die("usage", bb!("這格現在是 GPT，", x, " 不算審查：紀錄寫在 ", crate::gpt_review::BOX, "/，kit 會收進審查夾；結論用 kit task say 說"));
                         }
                         self.rvsaid = Some((v, x == b"--pass"));
