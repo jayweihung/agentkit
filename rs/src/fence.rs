@@ -105,9 +105,23 @@ fn named(x: &[u8], home: &[u8]) -> Option<B> {
 }
 /// PATH, each * in it as what is there now
 fn found(x: &[u8]) -> Vec<B> {
-    let Some(i) = x.windows(3).position(|w| w == b"/*/") else { return if p(x).exists() { vec![x.to_vec()] } else { vec![] } };
+    let Some(i) = x.windows(3).position(|w| w == b"/*/") else {
+        let (d, n) = x.split_at(x.iter().rposition(|&c| c == b'/').map_or(0, |i| i + 1));
+        if !n.contains(&b'*') {
+            return if p(x).exists() { vec![x.to_vec()] } else { vec![] };
+        }
+        let names = crate::nf::read_dir(p(d)).into_iter().flatten().flatten().map(|e| pb(Path::new(&e.file_name())));
+        return names.filter(|f| fits(f, n)).map(|f| cat(&[d, &f])).collect();
+    };
     let dirs = crate::nf::read_dir(p(&x[..i])).into_iter().flatten().flatten();
     dirs.flat_map(|e| found(&cat(&[&pb(&e.path()), &x[i + 2..]]))).collect()
+}
+/// NAME is one PAT says, each * in it any letters
+fn fits(name: &[u8], pat: &[u8]) -> bool {
+    match pat.iter().position(|&c| c == b'*') {
+        None => name == pat,
+        Some(i) => name.strip_prefix(&pat[..i]).is_some_and(|r| (0..=r.len()).any(|k| fits(&r[k..], &pat[i + 1..]))),
+    }
 }
 fn under(x: &[u8], dirs: &[B]) -> bool {
     dirs.iter().any(|d| x == d.as_slice() || x.strip_prefix(d.as_slice()).is_some_and(|r| r.starts_with(b"/")))
@@ -755,11 +769,13 @@ fn works(sh: &Sh, role: &[u8]) -> Result<(Vec<PathBuf>, Vec<PathBuf>), String> {
     }
     Ok((tops, work))
 }
-/// neither read nor written by GPT here, the team's list apart: kit's own keys, the logins, and OWN (office.conf's fence.deny)
+/// neither read nor written by GPT here, the team's list apart: kit's own keys, the logins, what was said with Codex in any cell
+/// (its databases' files come and go: a *, looked up at each command), and OWN (office.conf's fence.deny)
 fn shut(sh: &Sh, own: &[B]) -> Result<Vec<B>, String> {
     let (conf, home, codex) = (&sh.conf, crate::run::home(), crate::rest::codex_home());
     let claude = p(&crate::sync_files::Paths::from_env().claude_dir).to_path_buf();
     let mut shut = vec![pb(&conf.join("secret")), pb(&conf.join("tabs/*/run/mcp.json")), pb(&codex.join("auth.json")), pb(&claude.join(".credentials.json"))];
+    shut.extend(["sessions", "archived_sessions", "log", "*.jsonl*", "*.sqlite*"].map(|x| pb(&codex.join(x))));
     shut.extend(claudes(&claude).0);
     for x in [&b"~/Library/Keychains"[..], b"~/.config/gh/hosts.yml", b"~/.claude-accounts", b"~/.omp"].into_iter().chain(STAYS.iter().map(|x| x.as_bytes())).chain(own.iter().map(Vec::as_slice)) {
         shut.push(named(x, &home).ok_or_else(|| format!("office.conf 的 fence.deny 有一條看不懂：{}", s(x)))?);
@@ -810,7 +826,7 @@ pub(crate) fn twice(_: &std::fs::File) -> bool {
     false
 }
 /// this account's, for cell ID of ROLE in DIR: the team's list, kit's own keys, the logins, office.conf's fence.deny; read only: Codex's
-/// own settings and its record of what was said (seen.rs goes by it), kit itself (its hooks run outside the sandbox), what this very list and a role's limits are made from, and
+/// own settings, kit itself (its hooks run outside the sandbox), what this very list and a role's limits are made from, and
 /// what a program outside starts with. Err: not read, or a line that cannot be said
 pub(crate) fn here(sh: &Sh, id: &[u8], role: &[u8], dir: &Path) -> Result<Fence, String> {
     let conf = &sh.conf;
@@ -830,7 +846,7 @@ pub(crate) fn here(sh: &Sh, id: &[u8], role: &[u8], dir: &Path) -> Result<Fence,
     f.only = crate::mcp_gate::only(role);
     f.web = crate::mcp_gate::web(role);
     f.gone = own.iter().filter(|x| named(x, &home).is_none_or(|x| found(&x).is_empty())).cloned().collect();
-    for x in ["config.toml", "hooks.json", "rules", "plugins", "sessions"] {
+    for x in ["config.toml", "hooks.json", "rules", "plugins"] {
         add(&mut f.still, pb(&codex.join(x)));
     }
     for x in claudes(&p(&crate::sync_files::Paths::from_env().claude_dir)).1 {
@@ -1556,6 +1572,18 @@ mod t {
         x.iter().map(|x| x.as_bytes().to_vec()).collect()
     }
     /// the team's list as it is
+    #[test]
+    fn a_star_in_a_file_name() {
+        let d = crate::os::mktemp_d("kit-found").unwrap();
+        for f in ["a.sqlite", "a.sqlite-wal", "b.sql", "sqlite"] {
+            crate::nf::write(d.join(f), b"x").unwrap();
+        }
+        let mut v = found(&pb(&d.join("*.sqlite*")));
+        v.sort();
+        assert_eq!(v, [pb(&d.join("a.sqlite")), pb(&d.join("a.sqlite-wal"))]);
+        assert!(found(&pb(&d.join("*.jsonl*"))).is_empty());
+        crate::nf::remove_dir_all(&d).unwrap();
+    }
     #[test]
     fn the_list() {
         let r = v(&["Edit(~/.config/kit-dev/**)", "Write(~/.config/kit-dev/**)", "Read(~/.ssh/**)", "Edit(~/.ssh/**)", "Bash(gh auth token:*)", "Bash(gh auth token)", "Bash(cat ~/.ssh/*)", "Read(//none/x)"]);
