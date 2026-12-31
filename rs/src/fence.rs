@@ -220,9 +220,9 @@ fn common(d: &Path) -> Option<PathBuf> {
 /// where a tool in the sandbox keeps what it would in HOME (Linux): in the cell's own folder of kit's
 pub(crate) const CACHE: &str = "cache";
 /// where GPT's own builds keep what they fetch and make, in D, the cell's CACHE: a crate or a jar it changed is not built into what
-/// another cell here makes, and a gradle that stays there runs in its sandbox
-pub(crate) fn builds(d: &Path) -> [(&'static str, PathBuf); 2] {
-    [("CARGO_HOME", d.join("cargo")), ("GRADLE_USER_HOME", d.join("gradle"))]
+/// another cell here makes, and a gradle that stays there runs in its sandbox. Android's: the debug key an app is signed with here
+pub(crate) fn builds(d: &Path) -> [(&'static str, PathBuf); 3] {
+    [("CARGO_HOME", d.join("cargo")), ("GRADLE_USER_HOME", d.join("gradle")), ("ANDROID_USER_HOME", d.join("android"))]
 }
 /// under HOME, how to reach a build program that stays and is in no sandbox (gradle's: its port and the word it goes by, enough to
 /// have it run a build of GPT's): not read

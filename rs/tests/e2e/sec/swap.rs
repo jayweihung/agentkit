@@ -44,7 +44,7 @@ case "$1" in
         [ -f "$FB/fence-makes" ] && echo x > "$9"
         echo ok > "$7"; echo end; exit 0;;
 esac
-printf '%s\n' "$@" > "$FB/cx-$KIT_TAB.args"; echo "${SOME_API_KEY-unset} $GIT_SSH_COMMAND" > "$FB/cx-$KIT_TAB.env"; printf '%s\n' "$GIT_CONFIG_GLOBAL" "$KIT_NO_PIDS" > "$FB/cx-$KIT_TAB.git"; printf '%s\n' "$CARGO_HOME" "$GRADLE_USER_HOME" "$npm_config_cache" "$XDG_CACHE_HOME" > "$FB/cx-$KIT_TAB.build"
+printf '%s\n' "$@" > "$FB/cx-$KIT_TAB.args"; echo "${SOME_API_KEY-unset} $GIT_SSH_COMMAND" > "$FB/cx-$KIT_TAB.env"; printf '%s\n' "$GIT_CONFIG_GLOBAL" "$KIT_NO_PIDS" > "$FB/cx-$KIT_TAB.git"; printf '%s\n' "$CARGO_HOME" "$GRADLE_USER_HOME" "$ANDROID_USER_HOME" "$npm_config_cache" "$XDG_CACHE_HOME" > "$FB/cx-$KIT_TAB.build"
 { bash -c "ssh -V"; bash -c "hc run x"; bash -c "hc ls"; bash -c "hc send a --force b"; bash -c "hc send --force a b"; bash -c "hc file read x"; bash -c "hc newword"; AGENTKIT_CONFIG="$FB/c2" kit task say 1 hi; } > "$FB/gate-$KIT_TAB" 2>&1
 [ -f "$FB/cx-dead" ] && exit 1
 for a in "$@"; do last=$a; done
@@ -448,7 +448,7 @@ fn flow(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
             &[&h, &ca]);
         let (b, d) = (t.read(fb.join(format!("cx-{x}.build"))), tab(x).join("cache"));
         t.check(&format!("swap {x}: cargo, gradle, npm and the rest keep what they fetch in the cell's own folder (this account's is read only there)"),
-            b.lines().map(std::path::PathBuf::from).collect::<Vec<_>>() == [d.join("cargo"), d.join("gradle"), d.join("npm"), d.clone()] && d.is_dir(), &[&b, &d.display().to_string()]);
+            b.lines().map(std::path::PathBuf::from).collect::<Vec<_>>() == [d.join("cargo"), d.join("gradle"), d.join("android"), d.join("npm"), d.clone()] && d.is_dir(), &[&b, &d.display().to_string()]);
         let g = t.read(fb.join(format!("gate-{x}")));
         t.check(&format!("swap {x}: ssh, hc run, hc send --force, any word of hc not let through refused inside bash -c too; hc ls as ever"), g.matches("不能跑").count() == 6 && g.contains("不能跑：hc file read") && g.contains("不能跑：hc newword") && g.contains("不能跑：ssh") && g.contains("不能跑：hc send --force") && g.contains("terminals"), &[&g]);
         t.check(&format!("swap {x}: kit itself still reaches the cards on another machine from there"), t.read(fb.join("execs")).contains("exec --on hm2"), &[&t.read(fb.join("execs")), &g]);
