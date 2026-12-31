@@ -1863,15 +1863,19 @@ mod t {
 
 /// end_proc PID : that program ended (unix SIGTERM: Claude keeps its conversation; Windows taskkill /F, with what runs under
 /// it: PID is kit's there, Claude its child)
+#[cfg(unix)]
+pub(crate) fn kill(pid: i32, sig: i32) {
+    extern "C" {
+        #[link_name = "kill"]
+        fn c_kill(p: i32, s: i32) -> i32;
+    }
+    // SAFETY: a number and a signal; a pid that is gone is an error nobody reads
+    unsafe { c_kill(pid, sig) };
+}
 pub(crate) fn end_proc(pid: &[u8]) {
     let Some(n) = std::str::from_utf8(pid).ok().and_then(|x| x.trim().parse::<i32>().ok()).filter(|&n| n > 1) else { return };
     #[cfg(unix)]
-    {
-        extern "C" {
-            fn kill(p: i32, s: i32) -> i32;
-        }
-        unsafe { kill(n, 15) };
-    }
+    kill(n, 15);
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;

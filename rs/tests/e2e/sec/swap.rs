@@ -131,6 +131,24 @@ fn exe(p: &std::path::Path) {
 }
 #[cfg(not(unix))]
 fn exe(_: &std::path::Path) {}
+/// (Mac) two programs in a real sandbox as Codex leaves them, in no group of this one and deaf to TERM: one that may write w1's
+/// cache, one another tab's
+fn left_running(conf: &std::path::Path) -> Option<[std::process::Child; 2]> {
+    if !cfg!(target_os = "macos") {
+        return None;
+    }
+    let one = |tab: &str| {
+        let c = conf.join("tabs").join(tab).join("cache");
+        let _ = std::fs::create_dir_all(&c);
+        let c = std::fs::canonicalize(&c).unwrap();
+        let p = format!("(version 1)(allow default)(deny file-write* (subpath \"/\"))(allow file-write* (subpath \"{}\"))", c.display());
+        Command::new("/usr/bin/sandbox-exec").args(["-p", &p, "/usr/bin/perl", "-e", "use POSIX; $SIG{TERM}='IGNORE'; setsid(); open(F, '>', $ARGV[0]); sleep 1 while 1"]).arg(c.join("up"))
+            .stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn().unwrap()
+    };
+    let v = [one("w1"), one("other")];
+    until(|| ["w1", "other"].iter().all(|x| conf.join("tabs").join(x).join("cache/up").exists()));
+    Some(v)
+}
 fn until(mut f: impl FnMut() -> bool) -> bool {
     let t0 = std::time::Instant::now();
     while t0.elapsed().as_secs() < 25 {
@@ -1142,8 +1160,9 @@ fn flow(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     t.w(fb.join("gst-w1"), "");
     let d = t.kit(&["tab", "use", "w1", "codex", "--model", "default"]);
     let _ = std::fs::remove_file(fb.join("gst-w1"));
-    t.check("swap: its Claude's pair picked again while GPT is at work: at once",
-        b.rc == 0 && d.rc == 0 && !d.has("記住了") && args(t, "cx-w1").contains("-m\ngpt-6.3-astra\n") && tools(t) == cx, &[&b, &d, &args(t, "cx-w1")]);
+    let h = t.read(tab("w1").join("handoff.md"));
+    t.check("swap: its Claude's pair picked again while GPT is at work: at once, told it was stopped at work",
+        b.rc == 0 && d.rc == 0 && !d.has("記住了") && h.contains("## 先做\n0. 上一個程式是做到一半被停掉的") && args(t, "cx-w1").contains("-m\ngpt-6.3-astra\n") && tools(t) == cx, &[&b, &d, &args(t, "cx-w1")]);
     let inner = std::path::PathBuf::from(key(t, "w1", "dir")).join("made-by-gpt");
     let _ = Command::new("git").args(["init", "-q"]).arg(&inner).status();
     let pid = key(t, "w1", "pid");
@@ -1180,8 +1199,27 @@ fn flow(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     patrol(t);
     t.check("swap: picked while a question stands there: kept, no key typed, and done by the patrol once it stops, the hour between two swaps not waited for",
         d.rc == 0 && d.has("記住了") && d.has("問題") && before == cl && still == cl && !keys.contains("w1") && tools(t) == cx, &[&d, &format!("{before:?} {still:?} {:?}", tools(t)), &keys, &t.read(conf.join("swap.log"))]);
-    // at work, words of his not sent yet: stopped and moved at once, told so
+    // back from a GPT: a question waits for him there too; at work it is stopped, Claude told so
+    t.w(fb.join("gst-w1"), "");
+    t.w(fb.join("screen-w1"), "› 1. Yes\n  2. No\n\n  Press Enter to confirm or Esc to cancel\n");
+    let pid = key(t, "w1", "pid");
+    let q = t.kit(&["tab", "use", "w1", "claude"]);
+    let held = tools(t) == cx && key(t, "w1", "pid") == pid;
+    let _ = std::fs::remove_file(fb.join("screen-w1"));
+    t.check("swap: Claude picked while a question stands in GPT's screen: nothing ended, kept", q.rc == 0 && q.has("記住了") && q.has("問題") && held, &[&q, &format!("{:?}", tools(t))]);
+    let left = left_running(conf);
     let c = t.kit(&["tab", "use", "w1", "claude"]);
+    let h = t.read(tab("w1").join("handoff.md"));
+    let _ = std::fs::remove_file(fb.join("gst-w1"));
+    t.check("swap: Claude picked while GPT is at work: back at once, the handover says it was stopped at work",
+        c.rc == 0 && !c.has("記住了") && tools(t) == cl && h.contains("## 先做\n0. 上一個程式是做到一半被停掉的"), &[&c, &h]);
+    if let Some([mut mine, mut other]) = left {
+        let (gone, stays) = (!matches!(mine.try_wait(), Ok(None)), matches!(other.try_wait(), Ok(None)));
+        let _ = (mine.kill(), mine.wait(), other.kill(), other.wait());
+        t.check("swap: what GPT left running in its sandbox is ended before Claude is there, a TERM it ignores or not; another tab's is left alone",
+            gone && stays && t.read(conf.join("swap.log")).contains("GPT 留下的程式結束了"), &[&format!("{gone} {stays}"), &t.read(conf.join("swap.log"))]);
+    }
+    // at work, words of his not sent yet: stopped and moved at once, told so
     t.w(fb.join("st-w1"), "working");
     t.w(fb.join("screen-w1"), "✻ Puzzling… (4h)\n\n────────\n❯ 還沒送的字\n────────\n  Opus · context 17%\n");
     let _ = std::fs::remove_file(fb.join("keys"));
@@ -1189,7 +1227,7 @@ fn flow(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     let (keys, h) = (t.read(fb.join("keys")), t.read(tab("w1").join("handoff.md")));
     let _ = (std::fs::remove_file(fb.join("st-w1")), std::fs::remove_file(fb.join("screen-w1")));
     t.check("swap: picked while the cell is at work: stopped and moved at once, the handover says so and has the words left in its box",
-        c.rc == 0 && d.rc == 0 && !d.has("記住了") && tools(t) == cx && keys.contains("keys w1 escape") && !keys.contains("/ e x i t") && h.contains("## 先做\n0. 上一個程式是做到一半被停掉的") && h.contains("：還沒送的字。"), &[&c, &d, &keys, &h]);
+        d.rc == 0 && !d.has("記住了") && tools(t) == cx && keys.contains("keys w1 escape") && !keys.contains("/ e x i t") && h.contains("## 先做\n0. 上一個程式是做到一半被停掉的") && h.contains("：還沒送的字。"), &[&d, &keys, &h]);
     // idle, words of his not sent yet: those are kept too, and nothing says it was stopped at work
     let c = t.kit(&["tab", "use", "w1", "claude"]);
     t.w(fb.join("screen-w1"), "⏺ 好了\n\n────────\n❯ 打到一半的字\n────────\n  Opus · context 17%\n");

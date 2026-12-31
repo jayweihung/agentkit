@@ -447,6 +447,42 @@ fn aside(g: &Path) -> Result<String, String> {
         Err(e) => Err(format!("{} 改不了名（{e}）：先不要在這個 repo 跑 git", g.display())),
     }
 }
+/// (#1504) what the GPT of tab ID left running is ended, before a repo is looked for or Claude is there: on a Mac its programs
+/// outlive it (on Linux they end with their bwrap), and one could make a repo after that. Known by the tab's own cache, which no
+/// other sandbox may write. Err: those still there
+#[cfg(target_os = "macos")]
+pub(crate) fn end_left(sh: &Sh, id: &[u8]) -> Result<Vec<String>, String> {
+    let c = sh.tab_dir(id).join(CACHE);
+    // (no cache and no list: no GPT was in this tab)
+    if !c.is_dir() && (!inner_file(sh, id).exists() || crate::nf::create_dir_all(&c).is_err()) {
+        return Ok(Vec::new());
+    }
+    let home = PathBuf::from(std::env::var_os("HOME").unwrap_or_default());
+    let mut was: Vec<String> = Vec::new();
+    for n in 0..40 {
+        let l = crate::ps_mac::boxed(&c, &home);
+        if l.is_empty() {
+            return Ok(was);
+        }
+        for (pid, name) in &l {
+            let x = format!("{name}（{pid}）");
+            if !was.contains(&x) {
+                was.push(x);
+            }
+            // (new ones may come while the first end: those at the TERM too, all of them killed from the second second on)
+            if n == 0 || n >= 10 {
+                crate::relaunch::kill(*pid, if n < 10 { 15 } else { 9 });
+            }
+        }
+        std::thread::sleep(std::time::Duration::from_millis(200));
+    }
+    let l = crate::ps_mac::boxed(&c, &home);
+    if l.is_empty() { Ok(was) } else { Err(format!("GPT 開的程式結束不了：{}", l.iter().map(|(p, n)| format!("{n}（{p}）")).collect::<Vec<_>>().join("、"))) }
+}
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn end_left(_: &Sh, _: &[u8]) -> Result<Vec<String>, String> {
+    Ok(Vec::new())
+}
 /// before the Claude of tab ID is back: what makes a repo of each one GPT added where it writes put aside, and named. In a git's
 /// index or not: git takes the first .git up from where it is run. A worktree of a repo that was there stays, and is named: its
 /// settings are that repo's. What GPT can write says nothing of whether to (kit's list alone: there from "go" until this is done)

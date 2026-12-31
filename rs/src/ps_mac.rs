@@ -13,6 +13,25 @@ extern "C" {
     fn user_from_uid(uid: u32, nouser: c_int) -> *const c_char;
     fn ctime_r(t: *const i64, b: *mut c_char) -> *mut c_char;
     fn time(t: *mut i64) -> i64;
+    fn getuid() -> u32;
+    // (sandbox.h does not list these; every macOS has them in libSystem. OP null: is it in a sandbox at all)
+    fn sandbox_check(pid: c_int, op: *const c_char, kind: c_int, ...) -> c_int;
+    static SANDBOX_CHECK_NO_REPORT: c_int;
+}
+/// (#1504) this account's processes in a sandbox that may write in OPEN and not in SHUT, both there: pid and name. A process
+/// cannot leave its sandbox, nor say it is in another: nohup, setsid, another name change nothing here
+pub(crate) fn boxed(open: &std::path::Path, shut: &std::path::Path) -> Vec<(i32, String)> {
+    let c = |x: &std::path::Path| std::fs::canonicalize(x).ok().and_then(|x| std::ffi::CString::new(crate::sh::pb(&x)).ok());
+    let (Some(open), Some(shut)) = (c(open), c(shut)) else { return Vec::new() };
+    let op = c"file-write-data";
+    // SAFETY: plain questions about a pid; the strings outlive the calls. 1: SANDBOX_FILTER_PATH, one path follows
+    let may = |pid: i32, x: &std::ffi::CStr| unsafe { sandbox_check(pid, op.as_ptr(), 1 | SANDBOX_CHECK_NO_REPORT, x.as_ptr()) } == 0;
+    let me = unsafe { getuid() };
+    let name = |i: &Info| { let n: &[u8] = if i.name[0] == 0 { &i.comm } else { &i.name }; String::from_utf8_lossy(n.split(|&c| c == 0).next().unwrap_or_default()).into_owned() };
+    pids().into_iter().filter(|&x| x > 1).filter_map(|x| info(x).filter(|i| i.uid == me).map(|i| (x, i)))
+        // SAFETY: as above, no path follows
+        .filter(|&(x, _)| unsafe { sandbox_check(x, std::ptr::null(), 0) } == 1 && may(x, &open) && !may(x, &shut))
+        .map(|(x, i)| (x, name(&i))).collect()
 }
 
 /// struct proc_bsdinfo (sys/proc_info.h)

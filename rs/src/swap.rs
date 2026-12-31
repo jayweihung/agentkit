@@ -539,6 +539,12 @@ fn pair_of(sh: &Sh, id: &[u8]) -> (B, B) {
 /// tab ID opened with TOOL while a swap brings TOOL in: the words it is started with in place of the caller's. Err: not opened
 pub(crate) fn opening(sh: &Sh, id: &[u8], tool: Llm) -> Result<Option<Vec<B>>, String> {
     let t = sh.tab_dir(id);
+    if tool == Llm::DEFAULT || at_step(&t, "again").is_some() {
+        let l = crate::fence::end_left(sh, id).map_err(|e| { log(sh, id, &e); format!("{e}。先結束它們，再開一次（Claude 跟它們同時在會互相改到）") })?;
+        if !l.is_empty() {
+            log(sh, id, &format!("GPT 留下的程式結束了：{}", l.join("、")));
+        }
+    }
     // (its git runs in no sandbox: a repo GPT put inside this one is put aside first, whatever became of the mark, GPT's to write)
     if tool == Llm::DEFAULT {
         // (#1508: GPT is gone: what it reviewed is put with the reviews before a Claude is there)
@@ -643,6 +649,10 @@ fn done(t: &Path) {
 }
 /// tab ID is closed: another of its name is not in the middle of a swap, and what GPT made is put aside as on the way back
 pub(crate) fn closed(sh: &Sh, id: &[u8]) {
+    if let Err(e) = crate::fence::end_left(sh, id) {
+        log(sh, id, &format!("分頁關了，{e}"));
+        eprintln!("kit: {e}");
+    }
     if let Some(m) = mark(&sh.tab_dir(id)) {
         crate::gpt_review::collect(sh, id, &m, true);
     }
@@ -726,12 +736,13 @@ fn failed(sh: &Sh, a: &[u8], why: &str) {
 
 // ---------- the swap ----------
 /// cell A's GPT (M) ended and opened anew by the kit open that waits, with a handover
-fn again(sh: &Sh, a: &[u8], m: &Mark, to: Llm, why: &str) -> Result<String, String> {
+fn again(sh: &Sh, a: &[u8], m: &Mark, to: Llm, why: &str, busy: bool) -> Result<String, String> {
     let t = sh.tab_dir(a);
     let pid = pid_own(sh, a).ok_or("認不出這格的 GPT 是哪個程式，不關")?;
     let n = Mark { step: "re".into(), at: sh.now(), why: why.into(), token: token(), ..m.clone() };
     let old = heard(&m.to, m);
-    if !crate::provider::write_record(&t, "handoff.md", handoff(sh, a, &n, old.as_deref()).as_bytes()) || !put(&t, &n) {
+    let kids = if busy { crate::relaunch::under(n10(&pid)).unwrap_or_default() } else { Vec::new() };
+    if !crate::provider::write_record(&t, "handoff.md", handoff(sh, a, &n, old.as_deref()).as_bytes()) || !cut_in(sh, a, busy, &kids) || !put(&t, &n) {
         put(&t, m);
         return Err("寫不了交接單，沒有換".into());
     }
@@ -755,7 +766,7 @@ fn fresh(sh: &Sh, a: &[u8], to: Llm, why: &str) -> Result<String, String> {
     if crate::nf::read_to_string(beside(sh, a, ".codex")).unwrap_or_default() != codex_is() {
         reopens(sh, a, &m)?;
     }
-    again(sh, a, &m, to, why)
+    again(sh, a, &m, to, why, false)
 }
 /// the same, by the kit office swap-run it starts (KIT_RELAUNCH_WAIT=1: waited for). False: one is at it, or it did not start
 pub(crate) fn fresh_run(sh: &Sh, a: &[u8], why: &str) -> bool {
@@ -777,7 +788,9 @@ pub(crate) fn cleared(sh: &Sh, a: &[u8]) -> bool {
 /// what the one a person moved at once leaves (#1504), for the first line of the handover: BUSY, that it was stopped at work; the
 /// names of the programs under it (no argument of theirs); the words left in its input box. Nothing of these: empty
 fn cut_off(sh: &Sh, a: &[u8], busy: bool, kids: &[String]) -> String {
-    let mut n: Vec<&str> = kids.iter().filter_map(|k| k.split_whitespace().next()).map(|x| x.rsplit('/').next().unwrap_or(x)).filter(|x| !["caffeinate", "zsh", "-zsh", "bash", "sh", "kit", "kit-rs"].contains(x)).collect();
+    // (Windows says a path with \\, in "" when it has a blank)
+    let first = |k: &'_ str| -> String { let k = k.trim(); let x = k.strip_prefix('"').map_or_else(|| k.split_whitespace().next().unwrap_or(""), |k| k.split('"').next().unwrap_or("")); x.rsplit(['/', '\\']).next().unwrap_or(x).trim_end_matches(".exe").into() };
+    let mut n: Vec<String> = kids.iter().map(|k| first(k)).filter(|x| !x.is_empty() && !x.starts_with("codex") && !["caffeinate", "zsh", "-zsh", "bash", "sh", "kit", "kit-rs", "sandbox-exec", "bwrap"].contains(&x.as_str())).collect();
     n.sort_unstable();
     n.dedup();
     let sc = crate::relaunch::screen(sh, a);
@@ -790,6 +803,11 @@ fn cut_off(sh: &Sh, a: &[u8], busy: bool, kids: &[String]) -> String {
     let under = if n.is_empty() { String::new() } else { format!("停的時候底下還有：{}。", n.join("、")) };
     let l = format!("{cut}{under}{}", left.unwrap_or_default());
     if l.is_empty() { l } else { format!("0. {l}\n") }
+}
+/// that line put first in the handover that lies there (nothing to say: as it is)
+fn cut_in(sh: &Sh, a: &[u8], busy: bool, kids: &[String]) -> bool {
+    let (t, l) = (sh.tab_dir(a), cut_off(sh, a, busy, kids));
+    l.is_empty() || crate::nf::read_to_string(t.join("handoff.md")).is_ok_and(|h| crate::provider::write_record(&t, "handoff.md", h.replacen("## 先做\n", &format!("## 先做\n{l}"), 1).as_bytes()))
 }
 /// cell A to TO now. NOW, a person picked it (#1504): what is there is stopped at whatever it does, once all else is known to
 /// hold; only a question that stands there is left to be answered first. Ok: said; Err: why not (nothing touched, or put back as it was)
@@ -805,22 +823,31 @@ fn go(sh: &Sh, a: &[u8], to: Llm, why: &str, now: bool) -> Result<String, String
     if !g.live || g.fname.is_empty() || r::shell(&g.fname) {
         return Err("這格的程式不在前面".into());
     }
+    // NOW: whatever it is at but a question that stands there (Claude's menu at its limit is none)
+    let stops = |s: &[u8]| matches!(s, b"idle" | b"done" | b"error");
+    let asked = || if !r::menu_up(sh, a) && (r::state_of(sh, a).as_deref() == Some(b"blocked") || r::asks_now(sh, a) || r::asks_leave(sh, a)) { Err("它在等人回答一個問題，先回答".to_string()) } else { Ok(()) };
     if let Some(m) = other {
         // the same program as another model: opened anew by the kit open that waits, with a handover
-        if !now && !matches!(g.status.as_slice(), b"idle" | b"done" | b"error") {
+        if now {
+            asked()?;
+        } else if !stops(&g.status) {
             return Err("等它停下來".into());
         }
         may(sh, a, to)?;
         reopens(sh, a, &m)?;
-        return again(sh, a, &m, to, why);
+        return again(sh, a, &m, to, why, now && !stops(&g.status));
     }
     if let Some(m) = at_step(&t, "in").filter(|m| m.to == from.name() && m.from == to.name()) {
         // back: its kit open waits, and opens the other when it is gone
-        if !now && !matches!(g.status.as_slice(), b"idle" | b"done" | b"error") {
+        if now {
+            asked()?;
+        } else if !stops(&g.status) {
             return Err("等它停下來".into());
         }
         let pid = pid_own(sh, a).ok_or("認不出這格的 GPT 是哪個程式，不關（在那格打 /exit，會自己換回來）")?;
-        if !put_back(sh, a, &m, why) {
+        // (a reviewer's Claude is told no word of GPT's, so no name of a program it ran either)
+        let kids = if now && !crate::gpt_review::ours(m.role.as_bytes()) { r::under(n10(&pid)).unwrap_or_default() } else { Vec::new() };
+        if !put_back(sh, a, &m, why) || now && !cut_in(sh, a, !stops(&g.status), &kids) {
             return Err("寫不了交接單，沒有換".into());
         }
         r::end_proc(&pid);
@@ -833,7 +860,6 @@ fn go(sh: &Sh, a: &[u8], to: Llm, why: &str, now: bool) -> Result<String, String
         return Err("這格正在換，等它換完".into());
     }
     may(sh, a, to)?;
-    let asked = || if r::asks_leave(sh, a) || r::asks(&r::lines(&r::screen(sh, a))) && !r::menu_up(sh, a) { Err("它在等人回答一個問題，先回答".to_string()) } else { Ok(()) };
     let mut lim = false;
     if now {
         asked()?;
@@ -878,13 +904,9 @@ fn go(sh: &Sh, a: &[u8], to: Llm, why: &str, now: bool) -> Result<String, String
         r::hc_anon(sh, &[b"keys", a, b"escape"]);
         std::thread::sleep(Duration::from_millis(1500));
     }
-    let mut h = handoff(sh, a, &m, Some(&old));
-    if now {
-        h = h.replacen("## 先做\n", &format!("## 先做\n{}", cut_off(sh, a, busy, &kids)), 1);
-    }
-    if !crate::provider::write_record(&t, "handoff.md", h.as_bytes()) || !put(&t, &m) {
+    if !crate::provider::write_record(&t, "handoff.md", handoff(sh, a, &m, Some(&old)).as_bytes()) || now && !cut_in(sh, a, busy, &kids) || !put(&t, &m) {
         done(&t);
-        return Err("寫不了交接單，沒有換".into());
+        return Err(format!("寫不了交接單，沒有換{}", if busy { "；它手上那一步已經停了，要接著做就跟它說一聲" } else { "" }));
     }
     let waits = r::itself(&g);
     let t0 = Instant::now();
@@ -1169,7 +1191,7 @@ pub fn run_main(a: &[B]) -> i32 {
     let _ = crate::nf::remove_dir_all(&lk);
     i32::from(r.is_err())
 }
-const USE: &str = "用法：kit tab use <分頁> claude|codex [--model 型號|default] [--check]（--check：只看能不能換，不換；別台的面板叫，要這台 office.conf 的 use_from 有列那台）";
+const USE: &str = "用法：kit tab use <分頁> claude|codex [--model 型號|default] [--check]（人叫的會停掉那格手上那一步、寫好交接就換；--check：只看能不能換，不換；別台的面板叫，要這台 office.conf 的 use_from 有列那台）";
 /// kit tab use TAB claude|codex [--model M] [--check]: from a shell of this machine; an agent's cell cannot move itself or another.
 /// Picked by a person it is moved at once, whatever it is at; what is picked is kept (Want): the cell stays with it, and one that
 /// could not be moved then is by the patrol once it stops
