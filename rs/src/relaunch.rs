@@ -965,7 +965,7 @@ fn viewing(sh: &Sh, a: &[u8]) -> bool {
     }
     v
 }
-const WORDS: &str = "輸入框有字或停在選項上，不重開";
+pub(crate) const WORDS: &str = "輸入框有字或停在選項上，不重開";
 pub(crate) const SHELLS: &str = "畫面下方說有背景工作在跑，不重開";
 /// why the screen S says it does not wait at an empty prompt (context.js screenWaits, questionOn), None: it does
 pub(crate) fn not_waiting(sc: &str) -> Option<&'static str> {

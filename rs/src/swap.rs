@@ -774,8 +774,26 @@ pub(crate) fn cleared(sh: &Sh, a: &[u8]) -> bool {
     let m = at_step(&sh.tab_dir(a), "in").filter(|m| m.why == CLEARED);
     m.and_then(|m| heard(&m.to, &m)).is_some_and(|f| said(&f).iter().filter(|x| x.0).count() == 1)
 }
-/// cell A to TO now. Ok: said; Err: why not (nothing touched, or put back as it was)
-fn go(sh: &Sh, a: &[u8], to: Llm, why: &str) -> Result<String, String> {
+/// what the one a person moved at once leaves (#1504), for the first line of the handover: BUSY, that it was stopped at work; the
+/// names of the programs under it (no argument of theirs); the words left in its input box. Nothing of these: empty
+fn cut_off(sh: &Sh, a: &[u8], busy: bool, kids: &[String]) -> String {
+    let mut n: Vec<&str> = kids.iter().filter_map(|k| k.split_whitespace().next()).map(|x| x.rsplit('/').next().unwrap_or(x)).filter(|x| !["caffeinate", "zsh", "-zsh", "bash", "sh", "kit", "kit-rs"].contains(x)).collect();
+    n.sort_unstable();
+    n.dedup();
+    let sc = crate::relaunch::screen(sh, a);
+    let l = crate::relaunch::lines(&sc);
+    let left = l.iter().rposition(|x| x.starts_with('❯')).filter(|_| crate::relaunch::not_waiting(&sc) == Some(crate::relaunch::WORDS)).map(|i| {
+        let v: Vec<&str> = l[i..].iter().take_while(|x| !x.starts_with('─')).map(|x| x.trim_start_matches('❯').trim()).collect();
+        format!("輸入框裡有一段還沒送出的字（不是交代你做的，問過再用）：{}。", crate::redact::redact_cut(&v.join(" "), 700))
+    });
+    let cut = if busy { "上一個程式是做到一半被停掉的：小卡上選了就換，沒有等它做完。最後那一步可能只做了一半，先看改到一半的檔和卡片再接著做。" } else { "" };
+    let under = if n.is_empty() { String::new() } else { format!("停的時候底下還有：{}。", n.join("、")) };
+    let l = format!("{cut}{under}{}", left.unwrap_or_default());
+    if l.is_empty() { l } else { format!("0. {l}\n") }
+}
+/// cell A to TO now. NOW, a person picked it (#1504): what is there is stopped at whatever it does, once all else is known to
+/// hold; only a question that stands there is left to be answered first. Ok: said; Err: why not (nothing touched, or put back as it was)
+fn go(sh: &Sh, a: &[u8], to: Llm, why: &str, now: bool) -> Result<String, String> {
     use crate::relaunch as r;
     let t = sh.tab_dir(a);
     let from = Llm::of(&sh.tab_get(a, b"tool")).ok_or("不知道這格現在跑的是哪一個程式")?;
@@ -789,7 +807,7 @@ fn go(sh: &Sh, a: &[u8], to: Llm, why: &str) -> Result<String, String> {
     }
     if let Some(m) = other {
         // the same program as another model: opened anew by the kit open that waits, with a handover
-        if !matches!(g.status.as_slice(), b"idle" | b"done" | b"error") {
+        if !now && !matches!(g.status.as_slice(), b"idle" | b"done" | b"error") {
             return Err("等它停下來".into());
         }
         may(sh, a, to)?;
@@ -798,7 +816,7 @@ fn go(sh: &Sh, a: &[u8], to: Llm, why: &str) -> Result<String, String> {
     }
     if let Some(m) = at_step(&t, "in").filter(|m| m.to == from.name() && m.from == to.name()) {
         // back: its kit open waits, and opens the other when it is gone
-        if !matches!(g.status.as_slice(), b"idle" | b"done" | b"error") {
+        if !now && !matches!(g.status.as_slice(), b"idle" | b"done" | b"error") {
             return Err("等它停下來".into());
         }
         let pid = pid_own(sh, a).ok_or("認不出這格的 GPT 是哪個程式，不關（在那格打 /exit，會自己換回來）")?;
@@ -815,12 +833,18 @@ fn go(sh: &Sh, a: &[u8], to: Llm, why: &str) -> Result<String, String> {
         return Err("這格正在換，等它換完".into());
     }
     may(sh, a, to)?;
-    let (_, lim) = quiet(sh, a, false)?;
-    if lim {
-        r::unmenu(sh, a);
-    }
-    if let Some(w) = r::not_waiting(&r::screen(sh, a)).filter(|w| !(lim && *w == r::SHELLS)) {
-        return Err(w.into());
+    let asked = || if r::asks_leave(sh, a) || r::asks(&r::lines(&r::screen(sh, a))) && !r::menu_up(sh, a) { Err("它在等人回答一個問題，先回答".to_string()) } else { Ok(()) };
+    let mut lim = false;
+    if now {
+        asked()?;
+    } else {
+        lim = quiet(sh, a, false)?.1;
+        if lim {
+            r::unmenu(sh, a);
+        }
+        if let Some(w) = r::not_waiting(&r::screen(sh, a)).filter(|w| !(lim && *w == r::SHELLS)) {
+            return Err(w.into());
+        }
     }
     let pid = sh.tab_get(a, b"pid");
     let sid = crate::agents::claude_sid(&sh.conf, n10(&pid), &sh.tab_get(a, b"dir")).unwrap_or_else(|| sh.tab_get(a, b"session"));
@@ -832,22 +856,44 @@ fn go(sh: &Sh, a: &[u8], to: Llm, why: &str) -> Result<String, String> {
     }
     ready(sh, a, &role, &p(&dir))?;
     // (that took seconds: a word may have come, a question may stand there, /exit would be typed into it)
-    let (g, lim) = quiet(sh, a, lim)?;
-    if let Some(w) = r::not_waiting(&r::screen(sh, a)).filter(|w| !(lim && *w == r::SHELLS)) {
-        return Err(w.into());
-    }
+    let g = if now {
+        asked()?;
+        r::get(sh, a).filter(|g| g.live && !r::shell(&g.fname)).ok_or("這格的程式不在前面")?
+    } else {
+        let q = quiet(sh, a, lim)?;
+        lim = q.1;
+        if let Some(w) = r::not_waiting(&r::screen(sh, a)).filter(|w| !(lim && *w == r::SHELLS)) {
+            return Err(w.into());
+        }
+        q.0
+    };
     if sh.tab_get(a, b"pid") != pid {
         return Err("這格剛換了程式，下次再換".into());
     }
     let m = Mark { step: "go".into(), from: from.name().into(), to: to.name().into(), sid, at: sh.now(), token: token(), role: s(&role), dir: s(&dir), why: why.into() };
-    if !crate::provider::write_record(&t, "handoff.md", handoff(sh, a, &m, Some(&old)).as_bytes()) || !put(&t, &m) {
+    // (stopped first: what waited to be read by it is in its conversation then, and the handover has it)
+    let kids = if now { r::under(n10(&pid)).unwrap_or_default() } else { Vec::new() };
+    let busy = now && !matches!(g.status.as_slice(), b"idle" | b"done");
+    if busy {
+        r::hc_anon(sh, &[b"keys", a, b"escape"]);
+        std::thread::sleep(Duration::from_millis(1500));
+    }
+    let mut h = handoff(sh, a, &m, Some(&old));
+    if now {
+        h = h.replacen("## 先做\n", &format!("## 先做\n{}", cut_off(sh, a, busy, &kids)), 1);
+    }
+    if !crate::provider::write_record(&t, "handoff.md", h.as_bytes()) || !put(&t, &m) {
         done(&t);
         return Err("寫不了交接單，沒有換".into());
     }
     let waits = r::itself(&g);
-    r::exit_keys(sh, a);
     let t0 = Instant::now();
-    let (mut entered, mut ended) = (false, false);
+    let (mut entered, mut ended) = (now, false);
+    if now {
+        r::end_proc(&pid);
+    } else {
+        r::exit_keys(sh, a);
+    }
     // its program gone: a tab kit open runs in itself opens TO by the mark, one with a shell is typed the line
     while crate::pending::alive(&pid) {
         std::thread::sleep(Duration::from_millis(500));
@@ -861,7 +907,7 @@ fn go(sh: &Sh, a: &[u8], to: Llm, why: &str) -> Result<String, String> {
             entered = true;
         }
         if t0.elapsed() > Duration::from_secs(30) && !ended {
-            if !lim {
+            if !lim && !now {
                 done(&t);
                 return Err("打了 /exit，30 秒還沒關掉，沒有換".into());
             }
@@ -1115,7 +1161,7 @@ pub fn run_main(a: &[B]) -> i32 {
     let _ = crate::nf::write(lk.join("pid"), std::process::id().to_string());
     let r = match std::str::from_utf8(why) {
         Ok(w @ (WOKEN | CLEARED)) => fresh(&sh, t, to, w),
-        _ => go(&sh, t, to, &s(why)),
+        _ => go(&sh, t, to, &s(why), false),
     };
     if let Err(e) = &r {
         log(&sh, t, &format!("沒換：{e}"));
@@ -1125,7 +1171,8 @@ pub fn run_main(a: &[B]) -> i32 {
 }
 const USE: &str = "用法：kit tab use <分頁> claude|codex [--model 型號|default] [--check]（--check：只看能不能換，不換；別台的面板叫，要這台 office.conf 的 use_from 有列那台）";
 /// kit tab use TAB claude|codex [--model M] [--check]: from a shell of this machine; an agent's cell cannot move itself or another.
-/// What is picked is kept (Want): a cell at work is moved by the patrol once it stops, and stays with it
+/// Picked by a person it is moved at once, whatever it is at; what is picked is kept (Want): the cell stays with it, and one that
+/// could not be moved then is by the patrol once it stops
 pub fn use_main(a: &[B]) -> i32 {
     let say = |m: &str| crate::sh::put(true, format!("kit: {m}\n").as_bytes());
     let check = a.iter().any(|x| x == b"--check");
@@ -1230,7 +1277,7 @@ pub fn use_main(a: &[B]) -> i32 {
         say("記不下選的，沒有換");
         return 1;
     }
-    let mut r = go(&sh, t, to, &why);
+    let mut r = go(&sh, t, to, &why, !cell);
     if let (false, Err(e)) = (cell, &r) {
         r = kept(&sh, t, to, e);
         if r.is_err() {
