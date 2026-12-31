@@ -1363,10 +1363,10 @@ pub(crate) fn gate(sh: &Sh) -> std::path::PathBuf {
 }
 /// Codex's screen has tools of its own (codex_tui): its other conversations read, new ones, git worktrees made. They run outside
 /// the sandbox whatever may be written (#1508: a worktree was made where nothing may be), are not in config/read, and no setting
-/// turns them off. A hook says no to each, in fixed words: Codex lets the tool by when a hook's program fails or is late (so its
-/// time is long: an echo on a busy machine)
+/// turns them off. A hook says no to each, in fixed words. By its exit code 2, not JSON: a line of the person's own .zshenv before
+/// it and Codex reads none, and lets the tool by. It does so too when the hook is late: its time is long
 fn screen_want() -> crate::hook_trust::Want {
-    let cmd = r#"echo '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"kit: not in this cell (it runs outside the sandbox). New work for someone else: kit task act"}}'"#;
+    let cmd = format!("echo '{SAYS} (it runs outside the sandbox). New work for someone else: kit task act' >&2; exit 2");
     crate::hook_trust::Want { ev: "PreToolUse", matcher: Some("^mcp__codex_tui__"), cmd: cmd.into(), secs: "600" }
 }
 const SAYS: &str = "kit: not in this cell";

@@ -22,7 +22,7 @@ case "$*" in *model_provider=\"kit_ask\"*)
     [ -t 0 ] && [ -t 1 ] || exit 1
     printf '%s\n' "$@" > "$FB/ask.args"; echo "${KIT_TAB-unset} ${HC_TERMINAL_ID-unset} ${SOME_API_KEY-unset}" > "$FB/ask.env"
     u=$(printf '%s\n' "$@" | sed -n 's/.*base_url="\([^"]*\)".*/\1/p'); for f in "$@"; do :; done
-    x=open; case "$*" in *hooks.PreToolUse=*codex_tui*deny*hooks.state=*) x="Error: Tool call blocked by PreToolUse hook: kit: not in this cell";; esac; [ -f "$FB/hook-dead" ] && x=open
+    x=open; case "$*" in *hooks.PreToolUse=*codex_tui*">&2; exit 2"*hooks.state=*) x="Error: Tool call blocked by PreToolUse hook: kit: not in this cell";; esac; [ -f "$FB/hook-dead" ] && x=open
     h='{"type":"additional_tools","tools":[{"type":"namespace","name":"functions","tools":[{"name":"exec"},{"name":"wait"}]}]},{"type":"message","role":"user","content":[{"type":"input_text","text":"'"$f"'"}]}'
     ask() { /usr/bin/curl -sS -H "Authorization: Bearer $KIT_ASK" -H "thread-id: 01a2cd68-437d-76b3-b166-ab1624318131" -d "{\"input\":[$1]}" "$u/responses"; }
     ask "$h" | grep -q ALL_TOOLS || exit 1
@@ -537,7 +537,7 @@ fn flow(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
             o.rc == 0 && o.has("換成 Codex") && key(t, x, "tool") == "codex" && m.starts_with("in\tclaude\tcodex\t") && ca.contains("default_permissions=\"kitfence\"") && ca.contains("approval_policy=\"never\"") && ca.contains("mcp_servers.files.enabled=false") && t.read(fb.join(format!("cx-{x}.env"))).starts_with("unset sh -c ") && ca.contains("features.plugins=false") && ca.contains("features.apps=false"),
             &[&o, &ca, &m]);
         t.check(&format!("swap {x}: Codex's own tools for other conversations and worktrees (#1508) are said no to by a hook in fixed words, trusted for this start"),
-            ca.contains("\nfeatures.hooks=true\n") && ca.contains("hooks.PreToolUse=[{matcher=\"^mcp__codex_tui__\",hooks=[{type=\"command\",command=\"echo '{\\\"hookSpecificOutput\\\"") && ca.contains("\\\"permissionDecision\\\":\\\"deny\\\"") && ca.contains("hooks.state={\"/<session-flags>/config.toml:pre_tool_use:0:0\"={enabled=true,trusted_hash=\"sha256:"), &[&ca]);
+            ca.contains("\nfeatures.hooks=true\n") && ca.contains("hooks.PreToolUse=[{matcher=\"^mcp__codex_tui__\",hooks=[{type=\"command\",command=\"echo 'kit: not in this cell") && ca.contains("' >&2; exit 2\",timeout=600}]}]") && ca.contains("hooks.state={\"/<session-flags>/config.toml:pre_tool_use:0:0\"={enabled=true,trusted_hash=\"sha256:"), &[&ca]);
         t.check(&format!("swap {x}: of the cell's own MCP servers only those office.conf lets go with it; the handover names the others"),
             ca.contains("mcp_servers.kit-ping={") && !ca.contains("mcp_servers.trial") && h.contains("現在沒有這幾個 MCP：trial（"), &[&ca, &h]);
         t.check(&format!("swap {x}: the handover: what was said last, no tool's output; not on the command line; said to be no instruction"),
