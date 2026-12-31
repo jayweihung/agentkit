@@ -4,7 +4,7 @@
 
 use super::*;
 
-const USE: &str = "用法：kit event ci|scratch|pr|deploy|review|ask|on|act <鍵> <結果> [--note \"說明\"] [--task 編號] [--channel 頻道] [--pr 號碼] [--covers sha,sha] [--action 行動,行動] [--into sha] [--repo 名字] [--by 帳號] [--json]";
+const USE: &str = "用法：kit event ci|scratch|pr|deploy|review|ask|on|act <鍵> <結果> [--note \"說明\"] [--task 編號] [--channel 頻道] [--pr 號碼] [--covers sha,sha] [--action 行動,行動] [--tell 格子,格子] [--into sha] [--repo 名字] [--by 帳號] [--json]";
 /// the action kit gives the supervisor on a card it opened for a red
 const EVENT_AUTO_ACT: &str = "看誰該修、派下去（CI 紅沒人在等）";
 
@@ -615,13 +615,13 @@ impl<'a> Run<'a> {
         Ok(())
     }
 
-    /// kit event KIND KEY RESULT [--note …] [--task N] [--channel C] [--pr N] [--covers SHA,…] [--action K,…] [--into SHA] [--repo R] [--by WHO] [--json]:
+    /// kit event KIND KEY RESULT [--note …] [--task N] [--channel C] [--pr N] [--covers SHA,…] [--action K,…] [--tell CELL,…] [--into SHA] [--repo R] [--by WHO] [--json]:
     /// a line in events.tsv, then each open action waiting for it met (or progress) and woken; none: said where it belongs
     pub(super) fn event_cmd(&mut self, a: &[B], o: &Opt) -> R<()> {
         let u = || die::<()>("usage", USE.into());
         let json = self.json;
         let (mut kd, mut ky, mut rs, mut note, mut tk, mut ec, mut pn, mut cv, mut ac, mut iv) = (B::new(), B::new(), B::new(), B::new(), B::new(), B::new(), B::new(), B::new(), B::new(), B::new());
-        let (mut nx, mut np, mut rp, mut by) = ("", 0, B::new(), B::new());
+        let (mut nx, mut np, mut rp, mut by, mut tl) = ("", 0, B::new(), B::new(), B::new());
         for x in a {
             if !nx.is_empty() {
                 let v = x.clone();
@@ -634,6 +634,7 @@ impl<'a> Run<'a> {
                     "action" => ac = v,
                     "repo" => rp = v,
                     "by" => by = v,
+                    "tell" => tl = v,
                     _ => iv = v,
                 }
                 nx = "";
@@ -650,6 +651,7 @@ impl<'a> Run<'a> {
                 b"--into" => nx = "into",
                 b"--repo" => nx = "repo",
                 b"--by" => nx = "by",
+                b"--tell" => nx = "tell",
                 _ if x.first() == Some(&b'-') => return u(),
                 _ => {
                     match np {
@@ -727,6 +729,9 @@ impl<'a> Run<'a> {
             }
             self.wait_key(&bb!("next@", rp))?;
             nk = std::mem::replace(&mut self.wkey, wkey.clone());
+        }
+        if !tl.is_empty() && !(matches!(kd.as_slice(), b"ci" | b"scratch") && rs == b"ok") {
+            return die("usage", "--tell 只給 ci、scratch 的 ok 用（紅的由叫的那邊自己送）".into());
         }
         // --covers: older commits CI did not test alone, in this run (who waits for them: woken by it)
         let (mut cs, mut cw) = (Vec::<B>::new(), B::new());
@@ -984,6 +989,7 @@ impl<'a> Run<'a> {
         // (#335) a question taken back (pending done), a PR closed: whoever wrote the action woken too, to see whether to close it
         let gone = env("KIT_RS_AS_BASH").is_empty() && ((kd == b"ask" && matches!(rs.as_slice(), b"withdrawn" | b"replaced")) || (kd == b"pr" && rs == b"closed"));
         let mut gn: Vec<(B, i64, B, B)> = Vec::new();
+        let mut woke: Vec<B> = Vec::new(); // the cells an action's words went to
         for h in out {
             self.tn = h.id.clone();
             self.tf = self.td.join(format!("{}.tsv", s(&h.id)));
@@ -1082,6 +1088,9 @@ impl<'a> Run<'a> {
             let r = self.wake1(&ag, &t, &nt, &msg, &key);
             self.tier = "";
             r?;
+            if self.wok {
+                woke.push(self.sh.addr_here(&self.wtab));
+            }
             for &k in &jj {
                 js.push(bb!(jn(&id, k, &ag, &self.wtab, self.wok), "}"));
                 if !json {
@@ -1295,8 +1304,21 @@ impl<'a> Run<'a> {
                 self.say("  沒有行動在等，也找不到相關的任務：只記下來".into());
             }
         }
+        // (#1149) --tell: a green nothing of theirs waits for is nothing to do (most of those turns did nothing): the cells that pushed
+        // it see it as they work. told: the ones it need not be sent to any more; another machine's cell by its id alone: not known here
+        let mut told: Vec<B> = Vec::new();
+        for c in tl.split(|&c| c == b',').filter(|c| c.contains(&b'/') || !c.is_empty() && env("HC_PEER").is_empty()) {
+            let a = self.sh.addr_here(&self.sh.now_tab(c));
+            if woke.contains(&a) || self.hc_here() && crate::later::add(self.sh, &a, &bb!(kd, " ", dk, " ", w, if note.is_empty() { B::new() } else { bb!("（", note, "）") }), &bb!("event:", kd, ":", wkey)) {
+                told.push(json_s(c));
+                if !json && !woke.contains(&a) {
+                    self.say(bb!("  ", c, " 工作時順便看到"));
+                }
+            }
+        }
         if json {
-            self.out_json(bb!("{\"kind\": ", json_s(&kd), ", \"key\": ", json_s(&wkey), ", \"result\": ", json_s(&rs), ", \"matched\": [", js.join(&b", "[..]), "], \"posted\": ", po, ", \"opened\": ", if op { "true" } else { "false" }, if ne + no > 0 { bb!(", \"rounds\": ", n(ne), ", \"skipped\": ", n(no)) } else { B::new() }, "}"));
+            let td = if tl.is_empty() { B::new() } else { bb!(", \"told\": [", told.join(&b", "[..]), "]") };
+            self.out_json(bb!("{\"kind\": ", json_s(&kd), ", \"key\": ", json_s(&wkey), ", \"result\": ", json_s(&rs), ", \"matched\": [", js.join(&b", "[..]), "], \"posted\": ", po, ", \"opened\": ", if op { "true" } else { "false" }, if ne + no > 0 { bb!(", \"rounds\": ", n(ne), ", \"skipped\": ", n(no)) } else { B::new() }, td, "}"));
         }
         // (#854) no round opened, one of a --fresh rule not cleared: the sender sends it again later (one that opened: not, it
         // would open that one twice)

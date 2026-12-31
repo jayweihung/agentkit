@@ -603,6 +603,19 @@ fn sh(t: &mut Ctx, x: &Tk) {
     let e2 = t.kit(&["event", "on", "bench-70", "done", "--task", &n, "--note", "跑完了"]);
     let e4 = t.kit(&["event", "on", "bench-71", "done", "--task", &n, "--note", "跑完了，請看第 3 筆"]);
     let e3 = t.kit(&["event", "pr", "71", "blocked", "--task", &n, "--note", "檢查沒過"]);
+    // a green for the cells that pushed it (--tell): the one that takes such words sees it as it works, one that does not is left to
+    // the caller; one an action's words just went to is not told twice; a red is not for this
+    let n0 = files().len();
+    let (g, h) = ("5e".repeat(20), "6f".repeat(20));
+    let e5 = t.kit_out(&["event", "scratch", &g, "ok", "--tell", "far1/t5,far1/t9", "--note", "十步過", "--json"]);
+    let nl = files().len();
+    t.kit(&["task", "act", &n, "等試跑", "--agent", "far1/t5"]);
+    let nw = show(t, &n).at("acts").arr().len().to_string();
+    t.kit(&["task", "act", &n, &nw, "--wait", &format!("scratch:{h}")]);
+    let e6 = t.kit_out(&["event", "scratch", &h, "ok", "--tell", "far1/t5", "--note", "九步過", "--json"]);
+    let nl2 = files().len();
+    let e7 = t.kit(&["event", "scratch", &h, "fail", "--tell", "far1/t5"]);
+    t.kit(&["task", "act", &n, &nw, "done", "--proof", "測過#1"]);
     t.path_reset();
     // (as before: what comes after counts the kinds an event ever came for)
     match ev0 {
@@ -612,8 +625,14 @@ fn sh(t: &mut Ctx, x: &Tk) {
     let l3 = t.hc_log().join("\n");
     t.check(
         "event no action waits for: a PR merged, a thing done, kept for the cell to see as it works; a PR blocked, a note that asks: sent (#1149)",
-        e1.has("far1/t5 工作時順便看到") && e2.has("far1/t5 工作時順便看到") && !sent(t, "pr 70 merged") && !sent(t, "bench-70") && e3.has("（送給 far1/t5）") && e4.has("（送給 far1/t5）") && files().len() == 2,
+        e1.has("far1/t5 工作時順便看到") && e2.has("far1/t5 工作時順便看到") && !sent(t, "pr 70 merged") && !sent(t, "bench-70") && e3.has("（送給 far1/t5）") && e4.has("（送給 far1/t5）") && n0 == 2,
         &[&e1, &e2, &e3, &e4, &l3],
+    );
+    let told = |o: &Out| jp(o).at("told").arr().iter().map(|x| x.s().to_string()).collect::<Vec<_>>();
+    t.check(
+        "event ok --tell: kept for a cell that takes them, said in told, not sent; one that does not take them is not in told; one its action's wake went to is in told and not told twice; not for a red (#1149)",
+        told(&e5) == ["far1/t5"] && nl == 3 && !sent(t, "十步過") && told(&e6) == ["far1/t5"] && nl2 == 3 && sent(t, "九步過") && e7.rc != 0,
+        &[&e5, &e6, &e7, &nl.to_string(), &nl2.to_string(), &l3],
     );
     // (#961) a cell named by its id alone is the caller's machine's
     let ca = fk(t, &f, &[], |t| t.kit(&["task", "act", &n, "看一下", "--agent", "t6"]));
