@@ -1687,8 +1687,9 @@ impl Card {
             }
             if let Some(w) = self.wk.get(&jk) {
                 x.extend_from_slice(&cat(&[u("，等 "), &self.wsh(c, h, &w.key)]));
-                if let Some((_, wr, _)) = &w.met {
-                    x.extend_from_slice(&cat(&[u("（到了："), wr, u("）")]));
+                if let Some((_, wr, wn)) = &w.met {
+                    // (#693) 「審 K」 done with 要改 is not a pass: said here too, not only in the words that woke it
+                    x.extend_from_slice(&cat(&[u("（到了："), wr, u(if wn.starts_with(u(crate::task_w::SAID_NO)) { "，但審查是要改" } else { "" }), u("）")]));
                 } else if let Some((t, wpr, wpn)) = &w.prog {
                     x.extend_from_slice(&cat(&[u("（"), or(wpn, wpr), u("；"), ago(now - t).as_bytes(), u("）")]));
                 }

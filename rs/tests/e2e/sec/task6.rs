@@ -373,6 +373,43 @@ pub fn run(t: &mut Ctx) {
         &[&x0, &xs, &xs2, &xd, &xa, &x1, &x2, &xe, &xe2],
     );
 
+    // (#693) the 「審 <K>」 marked done first, then --pass: recorded; one the reviewer wrote itself, done: not
+    let num = |o: &str| o.split("行動 #").nth(1).map(|x| x.chars().take_while(char::is_ascii_digit).collect::<String>()).unwrap_or_default();
+    let (k5, k6b, k7) = ("a1b2c3d4".repeat(5), "d4c3b2a1".repeat(5), "0a1b2c3d".repeat(5));
+    let a1 = num(as_(t, "KIT_TAB", "t3", &["task", "act", "5", &format!("審 {k5}"), "--agent", "t6"]).text());
+    let z1 = both(t, "t6", &["task", "act", "5", &a1, "done", "--proof", "看過了 #5"]);
+    let y1 = both(t, "t6", &["task", "say", "5", "看過了", "--pass", &k5]);
+    let a2 = num(&both(t, "t6", &["task", "act", "5", &format!("審 {k6b}"), "--agent", "t6"]));
+    both(t, "t6", &["task", "act", "5", &a2, "done", "--proof", "看過了 #5"]);
+    let y2 = both(t, "t6", &["task", "say", "5", "看過了", "--pass", &k6b]);
+    // another cell's 「審 <K>」, or one that asks for no review, marked done by the reviewer: neither
+    let (k8, k9) = ("5e6f7a8b".repeat(5), "8b7a6f5e".repeat(5));
+    let b1 = num(as_(t, "KIT_TAB", "t3", &["task", "act", "5", &format!("審 {k8}"), "--agent", "t4"]).text());
+    let b2 = both(t, "t6", &["task", "act", "5", &b1, "done", "--proof", "看過了 #5"]);
+    let b3 = both(t, "t6", &["task", "say", "5", "看過了", "--pass", &k8]);
+    let b4 = num(as_(t, "KIT_TAB", "t3", &["task", "act", "5", &format!("把 {k9} 推上主線"), "--agent", "t6"]).text());
+    let b5 = both(t, "t6", &["task", "act", "5", &b4, "done", "--proof", "推了 #5"]);
+    let b6 = both(t, "t6", &["task", "say", "5", "看過了", "--pass", &k9]);
+    // 要改, then done: what waits for that action is told it is no pass
+    let a3 = num(as_(t, "KIT_TAB", "t3", &["task", "act", "5", &format!("審 {k7}"), "--agent", "t6"]).text());
+    as_(t, "KIT_TAB", "t3", &["task", "act", "5", "審過就裝", "--agent", "t3", "--wait", &format!("act:#{a3}")]);
+    let y3 = both(t, "t6", &["task", "say", "5", "有一處要改", "--fail", &k7]);
+    both(t, "t6", &["task", "act", "5", &a3, "done", "--proof", "看過了 #5"]);
+    let y4 = as_(t, "KIT_TAB", "t3", &["task", "show", "5"]).text().to_string();
+    let y5 = as_(t, "KIT_TAB", "t3", &["task", "stopcheck"]).text().to_string();
+    t.check(
+        "「審 <K>」 done and then --pass: recorded, not one the reviewer wrote itself, nor another cell's, nor one that asks for no review; 要改 and then done: the one waiting reads that it is not a pass (#693)",
+        y1.lines().any(|l| l.starts_with("記下審查：a1b2c3d4 給過"))
+            && y2.lines().any(|l| l.starts_with("沒記成審查：d4c3b2a1… 不是卡上在等審的 sha"))
+            && b2.contains("做完了")
+            && b3.lines().any(|l| l.starts_with("沒記成審查：5e6f7a8b… 不是卡上在等審的 sha"))
+            && b5.contains("做完了")
+            && b6.lines().any(|l| l.starts_with("沒記成審查：8b7a6f5e… 不是卡上在等審的 sha"))
+            && y4.contains(&format!("等 #5 行動 {a3} 做完（到了：done，但審查是要改）"))
+            && y5.contains("審完了，但結果是要改（0a1b2c3d），不是給過。#5 行動 #"),
+        &[&a1, &z1, &y1, &a2, &y2, &a3, &y3, &y4, &y5, &b2, &b3, &b5, &b6],
+    );
+
     // (#150-31 ②, t10v) say --pass|--fail K --record FILE: the record's first line 「給過 K」 (--fail 「要改 K」), K whole, checked
     // before anything is kept, the record then on the card as its page; a wrong first line, no file, no --pass, two --record: nothing
     let wr = "13579bdf".repeat(5);

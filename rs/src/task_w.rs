@@ -256,6 +256,8 @@ pub(crate) fn as_bash() -> bool {
 }
 /// the note of a review event that takes a pass back (#1203)
 pub(crate) const TAKEN_BACK: &str = "收回給過：";
+/// (#693) what a done 「審 K」 tells the action waiting for it, when the verdict on K was 要改
+pub(crate) const SAID_NO: &str = "審完了，但結果是要改";
 /// (#150 action 41) a verdict in the words alone: what it says, flag_how after it
 const WORD_ONLY: &str = "沒記成審查：只寫在話裡的給過、要改不算，要用 ";
 /// the shas passed on the card D and not taken back since (#1203: a 要改 after it), each with the tab whose word it was
@@ -278,6 +280,10 @@ pub(crate) fn passed(d: &[u8]) -> Vec<(B, B)> {
 fn review_ask(x: &[u8]) -> bool {
     // (#492: #480 act 45 「要審：…」 was not one, waited for its own verdict, never told, its 要改 not taken)
     ["審", "再審", "要審", "請審", "重審"].iter().any(|w| x.starts_with(w.as_bytes()))
+}
+/// the shas X names, 7 hex at least
+fn hexes(x: &[u8]) -> impl Iterator<Item = &[u8]> {
+    x.split(|c| !c.is_ascii_alphanumeric()).filter(|w| w.len() >= 7 && w.iter().all(u8::is_ascii_hexdigit))
 }
 fn cell_same(a: &[u8], b: &[u8]) -> bool {
     let cut = |x: &[u8]| -> B { after_slash(x).to_vec() };
@@ -2232,8 +2238,26 @@ impl<'a> Run<'a> {
             ok && f[1] == b"actdone" && k0(fd(&f, 5)) == Some(k)
         })
     }
+    /// (#693) a sha X (an action's words) names whose newest review said by the cell now speaking is 要改: 「審 K」 is done all the
+    /// same, and the action waiting for it read that as passed
+    fn said_no(&self, x: &[u8]) -> Option<B> {
+        let ev = crate::nf::read(self.td.join("events.tsv")).unwrap_or_default();
+        let mut o = None;
+        for l in lines(&ev) {
+            let f: Vec<&[u8]> = l.split(|&c| c == b'\t').collect();
+            let k = fd(&f, 2);
+            if fd(&f, 1) == b"review" && k.len() >= 40 && !self.htab.is_empty() && fd(&f, 6) == self.htab.as_slice() && hexes(x).any(|w| k.starts_with(&w.to_ascii_lowercase())) {
+                o = (fd(&f, 3) == b"fail").then(|| k.to_vec());
+            }
+        }
+        o
+    }
     /// task_open : (k, owner, what it waits for, text) of each action not done
     fn task_open(&self) -> Vec<(i64, B, B, B)> {
+        self.acts_of(&mut Vec::new())
+    }
+    /// task_open's, and in DONE (k, owner, who marked it done: its tab, else its name, text) of each done, a dropped one not
+    fn acts_of(&self, done: &mut Vec<(i64, B, B, B)>) -> Vec<(i64, B, B, B)> {
         let d = self.data();
         let (mut o, mut w, mut tx) = (std::collections::HashMap::<i64, B>::new(), std::collections::HashMap::<i64, B>::new(), Vec::<B>::new());
         for l in lines(&d) {
@@ -2267,7 +2291,9 @@ impl<'a> Run<'a> {
                 }
                 b"actdone" => {
                     if let Some(j) = j {
-                        o.remove(&j);
+                        if let Some(x) = o.remove(&j).filter(|_| !fd(&f, 6).starts_with("不做：".as_bytes())) {
+                            done.push((j, x, if f[3].is_empty() { f[2] } else { f[3] }.to_vec(), tx[j as usize - 1].clone()));
+                        }
                         w.remove(&j);
                     }
                 }
@@ -4747,7 +4773,7 @@ impl<'a> Run<'a> {
         let mine = |a: &[u8]| {
             !a.is_empty() && who.iter().any(|w| !w.is_empty() && (w.as_slice() == a || self.sh.addr_here(w) == self.sh.addr_here(a) || self.atab(a).is_some_and(|t| self.sh.addr_here(&t) == self.sh.addr_here(w))))
         };
-        let names = |x: &[u8]| x.split(|c| !c.is_ascii_alphanumeric()).any(|w| w.len() >= 7 && w.iter().all(u8::is_ascii_hexdigit) && kl.starts_with(&w.to_ascii_lowercase()));
+        let names = |x: &[u8]| hexes(x).any(|w| kl.starts_with(&w.to_ascii_lowercase()));
         // (t1h on 32778a21) with no wait, reviewer_ok's 「not the one waiting for it」 sees nothing: the 審 action written by the
         // speaker itself (an author on the approvers' list giving itself 審 <K>) is not one
         let d = self.data();
@@ -4757,7 +4783,11 @@ impl<'a> Run<'a> {
         }).collect();
         // (t10v on 018690fb) a line that names no writer (both empty: kit run outside a tab) is not another cell's
         let others = |j: i64| by.get((j - 1) as usize).is_some_and(|(a, t)| !(a.is_empty() && t.is_empty()) && !mine(a) && !mine(t));
-        if self.task_open().iter().any(|x| !x.1.is_empty() && mine(&x.1) && others(x.0) && names(&x.3)) {
+        // (#693: 24 of the 41 not recorded in four days were marked done first, the pass said in the same minute) or done by the
+        // speaker itself: one of its own to review (「審…」, given to it when done), who wrote it looked at all the same
+        let mut did = Vec::new();
+        let open = self.acts_of(&mut did);
+        if did.iter().any(|x| mine(&x.1) && mine(&x.2) && others(x.0) && review_ask(&x.3) && names(&x.3)) || open.iter().any(|x| !x.1.is_empty() && mine(&x.1) && others(x.0) && names(&x.3)) {
             return self.review_rec(k, if ok { b"ok" } else { b"fail" }, tx, speaker, who, &o, false).0;
         }
         let all: Vec<&[u8]> = ws.iter().map(|w| &w[..w.len().min(8)]).collect();
@@ -4852,7 +4882,7 @@ impl<'a> Run<'a> {
     fn unverified_acts(&mut self, k: &[u8], o: &[(i64, B, B, B)]) -> R<B> {
         let rk = bb!("review:", k);
         let kl = k.to_ascii_lowercase();
-        let names = |x: &[u8]| x.split(|c| !c.is_ascii_alphanumeric()).any(|w| w.len() >= 7 && w.iter().all(u8::is_ascii_hexdigit) && kl.starts_with(&w.to_ascii_lowercase()));
+        let names = |x: &[u8]| hexes(x).any(|w| kl.starts_with(&w.to_ascii_lowercase()));
         let d = self.data();
         let by: Vec<(B, B)> = lines(&d).filter_map(|l| {
             let (f, ok) = fields(l);
@@ -5847,7 +5877,9 @@ impl<'a> Run<'a> {
         let x = bb!(self.tn, "#", n(k));
         if crate::Kit::from_env().task_files().iter().any(|(id, d)| Card::from_bytes(id, d).waits_on(b"act", &x)) {
             let p3 = self.p3.clone();
-            self.event(&[b"act", &x, &p3, b"--note", &office_cut(&bb!("#", self.tn, " 行動 #", n(k), "：", tx), 200)], &[("QUIET", b"1")]);
+            let bad = if drop { None } else { self.said_no(&tx) };
+            let bad = bad.map(|h| bb!(SAID_NO, "（", &h[..8], "），不是給過。")).unwrap_or_default();
+            self.event(&[b"act", &x, &p3, b"--note", &office_cut(&bb!(bad, "#", self.tn, " 行動 #", n(k), "：", tx), 200)], &[("QUIET", b"1")]);
         }
         // (#633) an event card whose PR merged or CI went green while this was still open: closed now, not at the next patrol
         if let Some(ecp) = self.event_close()? {
