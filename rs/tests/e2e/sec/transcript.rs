@@ -164,7 +164,7 @@ pub fn run(t: &mut Ctx) {
         home(t, &th);
         t.env("KIT_TAB", "t5");
         let mut got = Vec::new();
-        for (was, parent, new, source) in [("s-old", "", "s-fork", "resume"), ("s-fork", "parent\\ts-old\\n", "s-fork2", "resume"), ("s-fork2", "parent\\ts-old\\n", "s-new", "clear")] {
+        for (was, parent, new, source) in [("s-old", "", "s-fork", "resume"), ("s-fork", "parent\\ts-old\\n", "s-fork2", "resume"), ("s-fork2", "parent\\ts-old\\n", "s-new", "clear"), ("s-old", "", "s-fork", "fork"), ("s-fork", "parent\\ts-old\\n", "s-fork2", "fork"), ("s-fork2", "parent\\ts-old\\n", "s-new", "startup")] {
             let j = format!("{{\"session_id\":\"{new}\",\"source\":\"{source}\"}}");
             fcl(t, &fc, &format!("printf 'tool\\tclaude\\nsession\\t{was}\\n{parent}pid\\t%s\\n' $PPID > '{}'; printf '%s' '{j}' | '{k}' sync --hook", tsv.display()));
             got.push(t.read(&tsv));
@@ -173,9 +173,9 @@ pub fn run(t: &mut Ctx) {
         home_back(t, &h0);
         let has = |s: &str, l: &str| s.lines().any(|x| x == l);
         t.check(
-            "transcript: sync --hook on a resume that gave a new id notes the saved conversation before it as parent (kept through a second fork); a new conversation: none (#809)",
-            has(&got[0], "session\ts-fork") && has(&got[0], "parent\ts-old") && has(&got[1], "session\ts-fork2") && has(&got[1], "parent\ts-old") && has(&got[2], "session\ts-new") && !got[2].contains("s-old"),
-            &[&got[0], &got[1], &got[2]],
+            "transcript: sync --hook on a resume that gave a new id (source resume, or fork as Claude says now, #1362) notes the saved conversation before it as parent (kept through a second fork); a new conversation: none (#809)",
+            got.len() == 6 && got.chunks(3).all(|g| has(&g[0], "session\ts-fork") && has(&g[0], "parent\ts-old") && has(&g[1], "session\ts-fork2") && has(&g[1], "parent\ts-old") && has(&g[2], "session\ts-new") && !g[2].contains("s-old")),
+            &[&got.join("--\n")],
         );
     }
 }

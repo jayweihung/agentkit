@@ -208,8 +208,10 @@ fn tab_session(sh: &Sh) {
     // kit open resumes when the tab is restarted before that (12/20: five cells came back blank). A new conversation has none
     let was = sh.tab_get(&id, b"session");
     if was != s {
-        let on = crate::task_w::str_of(b"source", &j) == b"resume";
-        if !on {
+        // (Claude says fork for one now, resume before; a word it has yet to say is taken for one too: a parent too many is only
+        // looked at while the new one is saved nowhere)
+        let new = matches!(crate::task_w::str_of(b"source", &j).as_slice(), b"" | b"startup" | b"clear");
+        if new {
             sh.tab_set(&id, b"parent", b"");
         } else if !was.is_empty() && crate::run::conv_file(&crate::sync_files::Paths::from_env(), &was).is_some() {
             sh.tab_set(&id, b"parent", &was);
