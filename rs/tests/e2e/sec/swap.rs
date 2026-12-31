@@ -591,7 +591,11 @@ fn flow(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     t.check("swap by itself: a role of swap.sealed not while a login can be read here", ["w1", "s1"].iter().all(|x| key(t, x, "tool") == "claude"), &[&t.read(conf.join("swap.log"))]);
     put(t, "h1", "oauth", "");
     t.w(conf.join("office.conf"), format!("{was}swap.roles=free,held\n"));
+    t.kit(&["task", "new", "等第一次自己換", "--to", "h1"]);
+    let w = t.kit(&["task", "act", "1", "看第一次自己換", "--agent", "h1", "--wait", "on:gpt-swap"]);
     patrol(t);
+    let show = t.kit(&["task", "show", "1", "--act", "1"]);
+    t.check("swap by itself: one that worked is an event, who waits on:gpt-swap is told", w.rc == 0 && show.has("on:gpt-swap（到了：done"), &[&w, &show]);
     let one = ["w1", "s1"].iter().filter(|x| key(t, x, "tool") == "codex").count();
     patrol(t);
     let two = ["w1", "s1"].iter().filter(|x| key(t, x, "tool") == "codex").count();

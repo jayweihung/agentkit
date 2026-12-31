@@ -610,6 +610,10 @@ fn settled(sh: &Sh, a: &[u8], m: &Mark, to: Llm) -> Result<String, String> {
     sh.tab_set(a, b"swapped", sh.now().to_string().as_bytes());
     let did = format!("換成 {}：{}", to.said(), m.why);
     log(sh, a, &did);
+    // whoever waits for a swap (on:gpt-swap) is woken: until here a swap that worked was only in this machine's swap.log
+    let note = format!("{} {did}", s(a));
+    let mut c = crate::hooks::kit_cmd(&[b"event", b"on", b"gpt-swap", b"done", b"--note", note.as_bytes()]);
+    let _ = c.env_remove("KIT_TAB").env_remove("HC_TERMINAL_ID").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status();
     Ok(did)
 }
 
