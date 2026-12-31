@@ -820,7 +820,11 @@ pub fn run(t: &mut Ctx) {
     let _ = std::fs::remove_file(fh.join("tiers"));
     x.log_clear();
     let left = pd.join(".tell-ty2");
-    t.w(&left, "t7\n[你的回答] 要你決定：斷掉的：可以\n");
+    t.w(&left, "");
+    let dl = x.conf.join("decisions.log");
+    let at_ = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
+    let row = format!("{}{at_}\tty2\t要你決定：斷掉的\t可以\th\tt7\tdev\t-\t\tphone\tt7\n", t.read(&dl));
+    t.w(&dl, row);
     t.kit(&["office", "patrol"]);
     let early = log(t).contains("斷掉的");
     let ago = std::time::SystemTime::now() - std::time::Duration::from_secs(120);

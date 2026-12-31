@@ -300,7 +300,8 @@ fn answer(r: &mut Run, sm: bool, a: &[B]) -> R<()> {
     if !sig.is_empty() {
         sig_check(r, &msg, &sig, &at)?; // (refused before anything is kept, #177)
     }
-    if !pi.check.is_empty() && text == "做好了".as_bytes() {
+    // (a check kit does not run: his own word is what there is)
+    if !pi.check.is_empty() && text == "做好了".as_bytes() && (pfrom == b"check" || check_known(r, &pi)) {
         // (#198: 做好了 checked first; not passed: the question stays)
         if let Err(why) = pend_check(r, &pi) {
             if pfrom != b"check" {
@@ -345,16 +346,11 @@ fn answer(r: &mut Run, sm: bool, a: &[B]) -> R<()> {
         let _ = crate::nf::rename(&mine, r.pd.join(p(&id))); // (not answered: the question back)
         return die("no-write", bb!("寫不進 ", decisions(r)));
     }
-    // the words for the one who asked, kept until sent: this ended half way (#1149: his phone's 30 s): the patrol's tell_left
-    let tag: &str = match pfrom.as_slice() {
-        b"auto" => "[沒人按，時間到照預設]",
-        b"check" => "[kit 檢查過了]",
-        _ => "[你的回答]",
-    };
-    let (told, tell) = (r.pd.join(p(&bb!(".tell-", id))), bb!(tag, " ", pi.what, "：", text));
+    // the words for the one who asked, until sent: this ended half way (#1149: his phone's 30 s): the patrol's tell_left
+    let (told, tell) = (r.pd.join(p(&bb!(".tell-", id))), told_as(&pfrom, &pi.what, &text));
     let to_tell = !pi.tab.is_empty() && r.sh.hc_path().is_some();
     if to_tell {
-        let _ = crate::nf::write(&told, bb!(pi.tab, "\n", tell, "\n"));
+        let _ = crate::nf::write(&told, b"");
     }
     let mut undo_at: Option<i64> = None; // kept PEND_UNDO seconds to take back (a signed one: not)
     let ad = r.pd.join(".answered");
@@ -404,17 +400,30 @@ fn answer(r: &mut Run, sm: bool, a: &[B]) -> R<()> {
     Ok(())
 }
 
-/// the answers whose sender was ended before the one who asked was told (.tell-ID, over a minute old): sent now, once each
+/// an answer, as the one who asked hears it
+fn told_as(pfrom: &[u8], what: &[u8], text: &[u8]) -> B {
+    let tag: &str = match pfrom {
+        b"auto" => "[沒人按，時間到照預設]",
+        b"check" => "[kit 檢查過了]",
+        _ => "[你的回答]",
+    };
+    bb!(tag, " ", what, "：", text)
+}
+/// the answers whose sender was ended before the one who asked was told (.tell-ID, over a minute old): sent now, once each. What was
+/// answered, and to whom, as decisions.log has it, never as that file does: a GPT in its sandbox writes there, not in the log
 pub(crate) fn tell_left(r: &Run) {
+    let mut log: Option<B> = None;
     for e in crate::nf::read_dir(&r.pd).into_iter().flatten().flatten() {
         let n = e.file_name().into_encoded_bytes();
         let Some(id) = n.strip_prefix(b".tell-".as_slice()) else { continue };
         let old = e.metadata().ok().and_then(|m| m.modified().ok()).and_then(|t| t.elapsed().ok()).is_some_and(|d| d.as_secs() > 60);
-        let d = crate::nf::read(e.path()).unwrap_or_default();
-        let mut l = lines(&d);
-        let (Some(to), Some(m)) = (l.next(), l.next()) else { continue };
         if old && crate::nf::remove_file(e.path()).is_ok() {
-            let ok = r.sh.tell_send(to, m, Some(&bb!("answer:", id)), None);
+            let log = log.get_or_insert_with(|| crate::nf::read(p(&decisions(r))).unwrap_or_default());
+            let row = lines(log).map(|l| l.split(|&c| c == b'\t').collect::<Vec<_>>()).filter(|f| f.len() > 9 && f[1] == id).last();
+            // (within the day: one long done is not said again; one taken back neither)
+            let Some(f) = row.filter(|f| !f[5].is_empty() && !f[3].starts_with("收回：".as_bytes()) && r.sh.now() - n10(f[0]) < 86400) else { continue };
+            let to = &r.sh.now_tab(f[5])[..];
+            let ok = r.sh.tell_send(to, &told_as(f[9], f[2], f[3]), Some(&bb!("answer:", id)), None);
             r.say(bb!(id, " 的回答上次沒送到 ", to, if ok { "：補送了" } else { "：補送也沒送到（回答已經記下了）" }));
         }
     }
@@ -819,7 +828,40 @@ fn uhead(s: &[u8], k: usize) -> B {
     s[..i.min(s.len())].to_vec()
 }
 
-/// pend_check : the question's --check run (10 s at most, in its folder), its result kept on it (checkres); Err: why not passed
+/// where kit keeps what question ID's --check was when it was asked: not among the questions, which a GPT in its sandbox writes too
+/// (its line there is run out of any sandbox, by a stop hook or the patrol, nobody asked)
+fn check_at(sh: &crate::sh::Sh, id: &[u8]) -> PathBuf {
+    sh.conf.join("ctx/checks").join(p(id))
+}
+/// a check: the question it is of, its words, the folder it runs in
+fn check_sum(id: &[u8], check: &[u8], dir: &[u8]) -> B {
+    let x: B = [id, check, dir].iter().flat_map(|x| bb!(x, "\0")).collect();
+    crate::sha::sha256(&x).iter().flat_map(|b| format!("{b:02x}").into_bytes()).collect()
+}
+/// question ID asked with CHECK (empty: none), run in DIR: kept. false: it could not be, GPT's sandbox among them. Those of questions
+/// gone a day (an answer can be taken back) go
+pub(crate) fn check_keep(r: &Run, id: &[u8], check: &[u8], dir: &[u8]) -> bool {
+    let f = check_at(r.sh, id);
+    let d = f.parent().unwrap_or(&f);
+    for e in crate::nf::read_dir(d).into_iter().flatten().flatten() {
+        let old = e.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|a| a.as_secs() > 86400);
+        if old && r.pd.join(e.file_name()).symlink_metadata().is_err() {
+            let _ = crate::nf::remove_file(e.path());
+        }
+    }
+    if check.is_empty() {
+        return rm_f(&f).is_ok();
+    }
+    crate::nf::create_dir_all(d).and_then(|_| crate::nf::write(&f, check_sum(id, check, dir))).is_ok()
+}
+/// PI's --check is the one it was asked with
+pub(crate) fn check_known(r: &Run, pi: &Item) -> bool {
+    crate::nf::read(check_at(r.sh, &pi.id)).is_ok_and(|x| x == check_sum(&pi.id, &pi.check, &pi.dir))
+}
+const UNKNOWN: &str = "這題的檢查不是掛題時記下的那一句（題目檔被改過，或是 kit 更新前掛的），kit 不跑：請出題的格重掛一次";
+
+/// pend_check : the question's --check run (10 s at most, in its folder), its result kept on it (checkres); Err: why not passed. Not
+/// the one it was asked with: not run
 pub(crate) fn pend_check(r: &Run, pi: &Item) -> Result<(), B> {
     let f = r.pd.join(p(&pi.id));
     let res = |st: &[u8], why: &[u8]| {
@@ -835,6 +877,14 @@ pub(crate) fn pend_check(r: &Run, pi: &Item) -> Result<(), B> {
             let _ = crate::nf::remove_file(&t);
         }
     };
+    if !check_known(r, pi) {
+        // (its asker told once: what is kept on the question says it was)
+        if index_of(&pi.chkres, UNKNOWN.as_bytes()).is_none() && !pi.tab.is_empty() {
+            r.sh.tell_send(&r.sh.now_tab(&pi.tab), &bb!("題目 ", pi.id, "：", UNKNOWN), Some(&bb!("check:", pi.id)), None);
+        }
+        res(b"fail", UNKNOWN.as_bytes());
+        return Err(UNKNOWN.into());
+    }
     res(b"running", b"");
     let tmp = crate::os::tmp();
     let of = tmp.join(format!("kit-check.{}.{}", std::process::id(), r.sh.now()));

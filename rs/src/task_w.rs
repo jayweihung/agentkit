@@ -1792,6 +1792,10 @@ impl<'a> Run<'a> {
         for x in &shs {
             fl(&mut o, "shot", &x.0);
         }
+        // (kept where a sandboxed GPT cannot write, before the question is there: only what is kept is ever run)
+        if !crate::pend_ans::check_keep(self, &id, &ck, lines(&o).nth(2).unwrap_or(b"")) && !ck.is_empty() {
+            return die("no-check", "這裡不能掛 --check（GPT 的沙箱裡，或 kit 的資料夾寫不進）：拿掉 --check 再掛，由你自己確認做好了沒".into());
+        }
         let f = self.pd.join(p(&id));
         let tmp = self.pd.join(p(&bb!(id, ".tmp")));
         if crate::nf::write(&tmp, &o).is_err() || crate::nf::rename(&tmp, &f).is_err() {

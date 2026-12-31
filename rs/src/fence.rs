@@ -172,8 +172,7 @@ fn repos(dir: &Path, seen: &mut usize, deep: usize, v: &mut Vec<PathBuf>, links:
     let l: Vec<_> = crate::nf::read_dir(dir).into_iter().flatten().flatten().collect();
     links.extend(l.iter().filter(|e| e.file_type().is_ok_and(|t| t.is_symlink())).map(|e| e.path()).filter(|x| x.metadata().map_or(true, |m| m.is_dir())));
     let l = l.into_iter().filter(|e| e.file_type().is_ok_and(|t| t.is_dir()));
-    let not = |n: &std::ffi::OsStr| [".git", "node_modules", "target", ".build", "Pods"].iter().any(|x| n == *x);
-    for d in l.filter(|e| !not(&e.file_name())).map(|e| e.path()) {
+    for d in l.filter(|e| !unseen(&e.file_name())).map(|e| e.path()) {
         if is_repo(&d) {
             v.push(d.clone());
         }
@@ -183,6 +182,14 @@ fn repos(dir: &Path, seen: &mut usize, deep: usize, v: &mut Vec<PathBuf>, links:
         }
     }
     true
+}
+/// a folder of this name is not looked in: a git's own, or what a build makes
+fn unseen(n: &std::ffi::OsStr) -> bool {
+    [".git", "node_modules", "target", ".build", "Pods"].iter().any(|x| n == *x)
+}
+/// D is among what was looked through from TOP
+fn seen_in(top: &Path, d: &Path) -> bool {
+    d.strip_prefix(top).is_ok_and(|r| r.components().count() < DEEP && r.components().all(|c| matches!(c, std::path::Component::Normal(n) if !unseen(n))))
 }
 /// what makes D a repo: its .git, or the HEAD of a bare one
 fn makes(d: &Path) -> PathBuf {
@@ -411,9 +418,10 @@ pub(crate) fn drop_inner(sh: &Sh, id: &[u8]) -> Vec<String> {
             said.push(r.unwrap_or_else(|e| e));
         }
     };
-    let real_tops: Vec<PathBuf> = tops.iter().chain(&part).filter_map(|t| real(t)).collect();
+    let real_tops: Vec<PathBuf> = tops.iter().filter_map(|t| real(t)).collect();
     for (d, sure) in tops.iter().map(|d| (d, true)).chain(part.iter().map(|d| (d, false))) {
         // (again after one was renamed: what is in it is a folder like any other now)
+        let mut n = 0;
         let (links, whole) = loop {
             let was_moved = moved.get();
             let (v, links, whole) = look_in(d);
@@ -421,17 +429,26 @@ pub(crate) fn drop_inner(sh: &Sh, id: &[u8]) -> Vec<String> {
             if moved.get() == was_moved || !sure {
                 break (links, whole);
             }
+            n += 1;
+            if n > 2 * DEEP {
+                // (each round is one folder further in at most: something still makes them)
+                said.push(format!("{} 裡一直有新的 repo 冒出來（還有程式在寫？），先不要在這裡跑 git", d.display()));
+                bad.set(true);
+                break (links, whole);
+            }
         };
-        // (a link of its own out of where it writes: git run there goes by what is there, or above, or one it makes later)
+        // (a link of its own out of what was looked through: git run there goes by what is there, or above, or one it makes later.
+        // Where it goes cannot be told: out)
         for x in links.iter().filter(|x| !had_.contains(&goes(x)[..])) {
             let at = std::fs::read_link(x).map(|t| x.parent().unwrap_or(x).join(t)).unwrap_or_default();
-            let to = real(&at).unwrap_or(at);
-            if real_tops.iter().any(|t| to.starts_with(t)) {
+            let to = real(&at);
+            if to.as_ref().is_some_and(|to| real_tops.iter().any(|t| seen_in(t, to))) {
                 continue;
             }
+            let to = to.unwrap_or(at);
             // (what a build looks for by that name is not taken from it)
             let built = x.file_name().is_some_and(|n| ["node_modules", "target", ".build", "Pods"].iter().any(|b| n == *b));
-            let what = format!("（連到外面的 {}）", to.display());
+            let what = format!("（連到沒有看過的 {}）", to.display());
             said.push(if !sure || built {
                 format!("{} 是 GPT 開的連結{what}，沒有動：先看過那裡有沒有別的 repo 再進去跑 git", x.display())
             } else {
@@ -486,6 +503,9 @@ pub(crate) fn drop_inner(sh: &Sh, id: &[u8]) -> Vec<String> {
     if !bad.get() {
         let _ = crate::nf::remove_file(f);
     }
+    // (looked at again after one was renamed: said once)
+    let mut had = std::collections::HashSet::new();
+    said.retain(|x| had.insert(x.clone()));
     said
 }
 /// what git runs a program from, for the repo DIR is in: its hooks and settings (core.fsmonitor, an alias, a filter), where a
@@ -1509,7 +1529,18 @@ mod t {
         for (to, at) in [("x", "cell/l/up"), ("later", "cell/l/later"), ("cell/l", "cell/l/in"), ("cell/soon", "cell/l/soon")] {
             ln(to, at);
         }
-        let said = drop_inner(&sh, b"t1").join("\n");
+        // (in one of its folders, where nothing was looked at: what a build makes, a git's own, too far down; where it goes not told)
+        crate::nf::create_dir_all(d.join("cell/l/node_modules.d/node_modules")).unwrap();
+        ln("nowhere/yet", "cell/l/node_modules.d/node_modules/z");
+        for (to, at) in [("cell/ok/target/x", "cell/l/skip"), ("cell/b/sub/.git/z", "cell/l/git"), (&deep, "cell/l/deep"), ("cell/l/node_modules.d/node_modules/z", "cell/l/two")] {
+            ln(to, at);
+        }
+        std::os::unix::fs::symlink("none/../../../x", d.join("cell/l/dots")).unwrap();
+        let said = drop_inner(&sh, b"t1");
+        assert_eq!(said.iter().collect::<std::collections::HashSet<_>>().len(), said.len(), "each said once: {said:?}");
+        let said = said.join("\n");
+        let left_: Vec<&str> = ["cell/l/skip", "cell/l/git", "cell/l/deep", "cell/l/two", "cell/l/dots"].into_iter().filter(|x| there(x)).collect();
+        assert!(left_.is_empty(), "{left_:?}\n{said}");
         assert!(all_in(&d.join("cell")).0.iter().all(|x| ["cell", "cell/wt", "cell/up", "cell/ok"].iter().any(|k| *x == d.join(k))), "{:?}\n{said}", all_in(&d.join("cell")).0);
         let left_: Vec<&str> = ["cell/b/HEAD", "cell/b/sub/.git", "cell/.git.from-gpt/y/.git", "cell/.git.from-gpt-7/HEAD", "cell/l/up", "cell/l/later"].into_iter().filter(|x| there(x)).collect();
         assert!(left_.is_empty() && there("cell/l/in") && there("cell/l/soon") && there("x/in/.git"), "{left_:?}\n{said}");

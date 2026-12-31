@@ -285,7 +285,8 @@ mod unix {
         said(unsafe { renameat(fd(&da), na.as_ptr(), fd(&db), nb.as_ptr()) })
     }
     /// taken out to a folder GPT cannot write in, then deleted there: no name on the way is GPT's any more. In the sandbox itself
-    /// that folder is shut, and what kit could reach by a link is no more than GPT could
+    /// that folder is shut (nothing can be made in it), and what kit could reach by a link is no more than GPT could; out of it a
+    /// folder that cannot be taken out stays
     pub fn remove_dir_all<P: AsRef<Path>>(f: P) -> Result<()> {
         if inside(f.as_ref()).is_none() {
             return fs::remove_dir_all(f);
@@ -295,12 +296,14 @@ mod unix {
         let out = MINE.with(|m| m.borrow().as_ref().map(|c| c.join("ctx"))).unwrap_or(out);
         let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
         let to = out.join(format!(".gone-{}-{t}", std::process::id()));
-        let shut = |e: &Error| matches!(e.kind(), ErrorKind::PermissionDenied | ErrorKind::ReadOnlyFilesystem | ErrorKind::CrossesDevices);
-        match fs::create_dir_all(&out).and_then(|_| rename(f.as_ref(), &to)) {
-            Ok(()) => fs::remove_dir_all(&to),
-            Err(e) if shut(&e) => fs::remove_dir_all(f),
-            Err(e) => Err(e),
+        let shut = |e: Error| matches!(e.kind(), ErrorKind::PermissionDenied | ErrorKind::ReadOnlyFilesystem);
+        if fs::create_dir_all(&out).and_then(|_| fs::create_dir(&to)).is_err_and(shut) {
+            return fs::remove_dir_all(f);
         }
+        let to = to.join("d");
+        let r = rename(f.as_ref(), &to).and_then(|_| fs::remove_dir_all(&to));
+        let _ = to.parent().map(fs::remove_dir);
+        r
     }
 }
 
