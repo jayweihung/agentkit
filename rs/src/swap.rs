@@ -50,6 +50,10 @@ pub(crate) fn mark(t: &Path) -> Option<Mark> {
     let ok = ["go", "in", "back", "undo"].contains(&step) && Llm::of(from.as_bytes()).is_some() && Llm::of(to.as_bytes()).is_some() && uuid(sid) && token.bytes().all(|c| c.is_ascii_alphanumeric()) && !role.is_empty() && dir.starts_with('/');
     ok.then(|| Mark { step: step.into(), from: from.into(), to: to.into(), sid: sid.into(), at: at.parse().unwrap_or(0), token: token.into(), role: role.into(), dir: dir.into(), why: why.into() })
 }
+/// a cell of this machine has another in its own's place (or a mark nobody can read: taken so)
+pub(crate) fn any(sh: &Sh) -> bool {
+    crate::nf::read_dir(sh.conf.join("ctx/gpt-swap")).into_iter().flatten().flatten().any(|e| !e.file_name().as_encoded_bytes().starts_with(b"."))
+}
 fn put(t: &Path, m: &Mark) -> bool {
     let f = at(t);
     let (Some(d), Some(n)) = (f.parent(), f.file_name().and_then(|n| n.to_str())) else { return false };

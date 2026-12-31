@@ -53,6 +53,16 @@ pub fn run(t: &mut Ctx) {
     let o = t.kit2(&["pending", "answer", "ck1", "做好了", "--from", "auto"]);
     t.check("做好了 by the clock on one whose check kit does not run: the question stays", o.rc != 0 && !bad.exists() && pd.join("ck1").exists(), &[&o.out, &o.err]);
 
+    // GPT in a cell here: what a check runs may be its to write
+    let _ = std::fs::remove_file(&real);
+    t.w(pd.join("ck1"), &was);
+    t.w(conf.join("ctx/gpt-swap/t9"), "in\tclaude\tcodex\t\t1\t\t\t\t\n");
+    let o = all(t, "ck1");
+    let held = !real.exists() && o.contains("GPT 代班");
+    let _ = std::fs::remove_file(conf.join("ctx/gpt-swap/t9"));
+    all(t, "ck1");
+    t.check("no --check run while GPT is in a cell here; run again once it is out", held && real.exists(), &[&o]);
+
     // he presses 做好了 on such a one: nothing run, his word taken
     t.w(pd.join("ck1"), line(&touch(&bad)));
     let o = t.kit2(&["pending", "answer", "ck1", "做好了"]);

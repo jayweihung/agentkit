@@ -1261,6 +1261,11 @@ impl Card {
         self.wk.get(&j).is_some_and(|w| kinds.contains(&wkd(&w.key)))
     }
 
+    /// (#1467) the action (card#k) action J, not done, waits for, not done either; none: it waits for no action
+    pub fn act_wait(&self, j: i64) -> Option<B> {
+        self.wk.get(&j).filter(|w| !self.dn.contains_key(&j) && w.met.is_none() && wkd(&w.key) == b"act").map(|w| wky(&w.key).to_vec())
+    }
+
     /// (#150, t10v on 273ad38e) who action J is for and who wrote it: (agent, tab) each, once
     pub fn act_people(&self, j: i64) -> Vec<(B, B)> {
         let Some(&i) = usize::try_from(j).ok().filter(|&j| j >= 1).and_then(|j| self.ci.get(j - 1)) else { return Vec::new() };

@@ -4320,7 +4320,7 @@ impl<'a> Run<'a> {
                         if k.is_empty() || k.starts_with(b"http://") || k.starts_with(b"https://") || mach_path(&k) {
                             continue;
                         }
-                        let (ok, j, _) = self.sh.hc(&[b"put", &t, &k]);
+                        let (ok, j, _) = self.sh.hc_put(&t, &k, false);
                         if ok {
                             let pth = str_of(b"path", &j);
                             if !pth.is_empty() {
@@ -5217,6 +5217,7 @@ impl<'a> Run<'a> {
                 if !f.is_file() || c < n10(&y) {
                     return die("not_found", bb!("等不到 act:", self.wkey, "：任務 #", x, " 沒有行動 #", y));
                 }
+                self.wait_far();
             }
             if self.wkind == b"ask" {
                 let k = self.wkey.clone();
@@ -5262,6 +5263,7 @@ impl<'a> Run<'a> {
             if !as_bash() && self.wkind == b"review" && !to.is_empty() && (self.sh.is_reviewer(&to) || review_ask(&self.act_text(k)) && !self.mine_to(&to)) {
                 return die("usage", bb!("行動 #", n(k), " 是請 ", to, " 審，不用等 review:（那是它自己要給的結果），沒有記等待；要等結果的是你自己那項。審查格自己要等別的審查，用 --wait act:<卡>#<行動>"));
             }
+            self.wait_own(k)?;
             self.task_wait(k)?;
             self.askwho(k)?;
             self.onwho();
@@ -6974,6 +6976,55 @@ impl<'a> Run<'a> {
     }
 
     // ---------- waits ----------
+    /// (#1467) from action KEY (card#k) on, each action the one before waits for (act:, not met): the last waits for no action, is
+    /// done, or was there already (a circle; it is then the last twice)
+    fn wait_chain(&self, key: &[u8]) -> Vec<B> {
+        let mut o = vec![key.to_vec()];
+        while o.len() < 50 {
+            let at = &o[o.len() - 1];
+            let h = at.iter().position(|&c| c == b'#').unwrap_or(0);
+            let c = Card::from_bytes(&at[..h], &crate::nf::read(self.td.join(format!("{}.tsv", s(&at[..h])))).unwrap_or_default());
+            let Some(x) = c.act_wait(n10(at.get(h + 1..).unwrap_or_default())) else { break };
+            let there = o.contains(&x);
+            o.push(x);
+            if there {
+                break;
+            }
+        }
+        o
+    }
+    /// (#1467, #1150 12/30: put off action by action, a card's upkeep came to wait for a key on a card it had nothing to do with) it
+    /// waits for an action that itself waits for one, the last on another card: all of it said (asked for, not refused)
+    fn wait_far(&self) {
+        let v = self.wait_chain(&self.wkey);
+        let me = bb!(self.tn, "#");
+        if as_bash() || v.len() < 2 || v[v.len() - 1].starts_with(&me) {
+            return;
+        }
+        let v: Vec<B> = v.iter().map(|x| bb!("#", x.strip_prefix(me.as_slice()).unwrap_or(x))).collect();
+        self.warn(bb!("提醒：你等的那項自己也在等別的，一路等到別張卡：", v.join(" → ".as_bytes()), "（卡#行動）。跟這件事無關就不要等它：改等時間，--wait \"time:MM/DD HH:MM\""));
+    }
+    /// (#1467) action K put to wait: not in a circle; a recurring rule's round only for a time (while it is open the rule opens no other)
+    fn wait_own(&self, k: i64) -> R<()> {
+        if as_bash() {
+            return Ok(());
+        }
+        if self.wkind != b"time" {
+            if let Some(x) = every::live(&self.data()).into_iter().find(|x| x.k == k) {
+                return die("usage", bb!("行動 #", n(k), " 是定期 #", n(x.r), " 開的這一輪，只能等時間：它沒做完，後面每一輪都不開。改成 --wait \"time:MM/DD HH:MM\"；要等的那件另開一項（kit task act ", self.tn, " \"…\" --wait ", self.wkind, ":", self.wkey, "），這一輪做完就標 done"));
+            }
+        }
+        if self.wkind == b"act" {
+            let me = bb!(self.tn, "#", n(k));
+            let v = self.wait_chain(&self.wkey);
+            if v.contains(&me) {
+                let v: Vec<B> = v.iter().take_while(|x| **x != me).map(|x| bb!("#", x)).collect();
+                return die("usage", bb!("這樣會繞一圈，誰都等不到：#", me, " → ", v.join(" → ".as_bytes()), if v.is_empty() { "" } else { " → " }, "#", me, "（卡#行動）。先把其中一項改等時間，或先做"));
+            }
+        }
+        Ok(())
+    }
+
     /// wait_spec KIND:KEY [ETA] : wkind wkey weta wnext
     fn wait_spec(&mut self) -> R<()> {
         let mut w = self.wt.clone();

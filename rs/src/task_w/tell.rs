@@ -413,7 +413,7 @@ fn send(sh: &Sh, id: &str, to: &[u8], ag: &str, from: &str, say: &str, tag: &[u8
             continue;
         };
         let len = f.metadata().map(|m| m.len()).unwrap_or(0);
-        let (ok, o, _) = sh.hc(&[b"put", b"--json", &a, &crate::sh::pb(f)]);
+        let (ok, o, _) = sh.hc_put(&a, &crate::sh::pb(f), true);
         let lv = leaves(&o);
         let at = |k: &[u8]| lv.iter().find(|x| x.0.len() == 1 && x.0[0] == k).map(|x| x.1.clone()).unwrap_or_default();
         let path = crate::mcp_task::unstr(&at(b"path")).unwrap_or_default();

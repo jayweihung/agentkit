@@ -7,6 +7,11 @@
 pub use std::fs::{copy, create_dir, create_dir_all, read, read_dir, read_to_string, remove_dir, remove_dir_all, remove_file, rename, set_permissions, write, File, OpenOptions};
 #[cfg(unix)]
 pub use unix::*;
+/// F is in a folder GPT writes in too
+#[cfg(not(unix))]
+pub fn shared(_: &std::path::Path) -> bool {
+    false
+}
 
 #[cfg(unix)]
 mod unix {
@@ -76,6 +81,10 @@ mod unix {
             return Some(x);
         }
         conf().iter().find_map(|(c, o)| at(c, o))
+    }
+    /// F is in a folder GPT writes in too
+    pub fn shared(f: &Path) -> bool {
+        std::path::absolute(f).is_ok_and(|f| inside(&f).is_some())
     }
     fn name(n: &OsStr) -> Result<CString> {
         // (.. would be out of the folder again)

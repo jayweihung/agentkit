@@ -301,7 +301,7 @@ fn answer(r: &mut Run, sm: bool, a: &[B]) -> R<()> {
         sig_check(r, &msg, &sig, &at)?; // (refused before anything is kept, #177)
     }
     // (a check kit does not run: his own word is what there is, not the clock's)
-    if !pi.check.is_empty() && text == "做好了".as_bytes() && (matches!(pfrom.as_slice(), b"check" | b"auto") || check_known(r, &pi)) {
+    if !pi.check.is_empty() && text == "做好了".as_bytes() && (matches!(pfrom.as_slice(), b"check" | b"auto") || (check_known(r, &pi) && !crate::swap::any(r.sh))) {
         // (#198: 做好了 checked first; not passed: the question stays)
         if let Err(why) = pend_check(r, &pi) {
             if pfrom != b"check" {
@@ -859,6 +859,9 @@ pub(crate) fn check_keep(r: &Run, id: &[u8], check: &[u8], dir: &[u8]) -> bool {
 pub(crate) fn check_known(r: &Run, pi: &Item) -> bool {
     crate::nf::read(check_at(r.sh, &pi.id)).is_ok_and(|x| x == check_sum(&pi.id, &pi.check, &pi.dir))
 }
+/// (t9 on 90b5387a) a check may run a file of a folder GPT writes: none is run while GPT is in a cell here (whichever: the
+/// question's own tab is a word in a file it writes too)
+const GPT_IN: &str = "這台有格由 GPT 代班，檢查先不自動跑（它改得到檢查會跑的檔）；換回來就照跑";
 const UNKNOWN: &str = "這題的檢查不是掛題時記下的那一句（題目檔被改過，或是 kit 更新前掛的），kit 不跑：請出題的格重掛一次";
 
 /// pend_check : the question's --check run (10 s at most, in its folder), its result kept on it (checkres); Err: why not passed. Not
@@ -878,6 +881,9 @@ pub(crate) fn pend_check(r: &Run, pi: &Item) -> Result<(), B> {
             let _ = crate::nf::remove_file(&t);
         }
     };
+    if crate::swap::any(r.sh) {
+        return Err(GPT_IN.into());
+    }
     if !check_known(r, pi) {
         // (its asker told once: what is kept on the question says it was)
         if index_of(&pi.chkres, UNKNOWN.as_bytes()).is_none() && !pi.tab.is_empty() {

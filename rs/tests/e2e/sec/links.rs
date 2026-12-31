@@ -146,6 +146,32 @@ fn links(t: &mut Ctx) {
     t.check("links: a day of kit leaves its files (what is made a link in turn)", cards && n > 30 && names.iter().any(|x| x.0.ends_with("history.tmp")) && names.iter().any(|x| x.0.ends_with("t7/status.json.tmp")), &[&n.to_string(), &first]);
     t.check("links: none written through", bad.is_empty(), &[&bad.join("\n")]);
     t.check("links: none read through", read.is_empty(), &[&read.join("\n")]);
+
+    // a file there given to a cell of another machine: hc follows a link, kit gives it a copy it read itself
+    for (a, b) in open.iter().zip(&to) {
+        let _ = std::fs::remove_dir_all(a);
+        copy(b, a);
+    }
+    let (log, notes) = (t.dir().join("put.log"), t.task_dir().join("conf/notes"));
+    let hc = t.task_dir().join("fakehc/bin/hc");
+    let _ = std::fs::remove_file(&hc);
+    t.w(&hc, format!("#!/bin/sh\nif [ \"$1\" = put ]; then shift; [ \"$1\" = --json ] && shift; cat \"$2\" >> '{}'; echo '{{\"path\": \"/there/x\"}}'; exit 0; fi\necho '{{\"address\": \"far/t5\", \"state\": \"live\"}}'\n", log.display()));
+    std::fs::set_permissions(&hc, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    let secret = t.dir().join("secret");
+    t.w(&secret, "ZSECRET\n");
+    t.w(notes.join("plain.md"), "平常的檔\n");
+    std::os::unix::fs::symlink(&secret, notes.join("link.md")).unwrap();
+    std::fs::create_dir_all(t.dir().join("sd")).unwrap();
+    t.w(t.dir().join("sd/in.md"), "ZSECRET\n");
+    std::os::unix::fs::symlink(t.dir().join("sd"), notes.join("ld")).unwrap();
+    let mut said = String::new();
+    for f in ["plain.md", "link.md", "ld/in.md"] {
+        said += t.kit(&["channel", "say", "herdr", "看這個檔", "--for", "far/t5", "--file", &notes.join(f).display().to_string()]).text();
+        said += t.kit(&["task", "say", "1", "看這個檔", "--to", "far/t5", "--page", &notes.join(f).display().to_string()]).text();
+    }
+    let got = t.read(&log);
+    let left = std::fs::read_dir(t.task_dir().join("conf/ctx")).into_iter().flatten().flatten().any(|e| e.file_name().to_string_lossy().starts_with("put."));
+    t.check("links: a file there put on another machine: its own words, never what a link leads to; no copy left", got.contains("平常的檔") && !got.contains("ZSECRET") && !left, &[&got, &said, &hc.display().to_string()]);
 }
 
 /// every file below D, its words and when it was written

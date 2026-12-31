@@ -387,7 +387,7 @@ fn chan_cmd(r: &mut Run, sub: &[u8], args: &[B]) -> R<()> {
         }
         let mut w = B::new();
         for f in fl.split(|&c| c == 0x1f).filter(|f| !f.is_empty()) {
-            let pth = if r.hc_here() { put_path(&r.sh.hc(&[b"put", &t, f]).1) } else { B::new() };
+            let pth = if r.hc_here() { put_path(&r.sh.hc_put(&t, f, false).1) } else { B::new() };
             if !pth.is_empty() {
                 if !w.is_empty() {
                     w.extend_from_slice("、".as_bytes());

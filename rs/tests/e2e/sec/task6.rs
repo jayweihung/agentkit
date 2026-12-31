@@ -1176,4 +1176,33 @@ pub fn run(t: &mut Ctx) {
         p2.contains("記下審查：b2b2b2b2 給過") && own.contains("行動 #3 做完了") && old.contains("沒標做完"),
         &[&p2, &old, &own],
     );
+
+    // (#1467, #1150) waits: a circle refused, all of it said; the way to an action on another card said; a recurring rule's round
+    // only for a time
+    fresh(t, &rv);
+    let go = |t: &mut Ctx, a: &[&str]| both(t, "t3", a);
+    for x in ["甲卡", "乙卡"] {
+        go(t, &["task", "new", x, "--to", "t3"]);
+    }
+    for (c, x) in [("1", "一"), ("1", "二"), ("1", "三"), ("2", "別張卡的")] {
+        go(t, &["task", "act", c, x]);
+    }
+    let w1 = go(t, &["task", "act", "1", "1", "--wait", "act:#2"]);
+    let w2 = go(t, &["task", "act", "1", "2", "--wait", "act:2#1"]);
+    let w3 = go(t, &["task", "act", "1", "3", "--wait", "act:#1"]);
+    let c1 = go(t, &["task", "act", "2", "1", "--wait", "act:1#3"]);
+    let c2 = go(t, &["task", "act", "1", "2", "--wait", "act:#2"]);
+    go(t, &["task", "act", "2", "1", "done", "--proof", "#2 好了"]);
+    let w4 = go(t, &["task", "act", "1", "3", "--wait", "act:#2"]);
+    t.check(
+        "act K --wait act: a circle refused, how it goes said; one that ends on another card: said, kept; its end done: nothing said (#1467)",
+        !w1.contains("提醒") && !w2.contains("提醒") && w3.contains("#1 → #2 → #2#1") && w3.contains("行動 #3 等 ") && c1.contains("繞一圈") && c1.contains("#2#1 → #1#3 → #1#1 → #1#2 → #2#1") && c2.contains("繞一圈")
+            && !w4.contains("提醒") && w4.contains("行動 #3 等 "),
+        &[&w1, &w2, &w3, &c1, &c2, &w4],
+    );
+    go(t, &["task", "act", "2", "每週看", "--every", "on:wk1467", "--agent", "t3"]);
+    go(t, &["event", "on", "wk1467", "done"]);
+    let e1 = go(t, &["task", "act", "2", "2", "--wait", "act:1#1"]);
+    let e2 = go(t, &["task", "act", "2", "2", "--wait", "time:+2h"]);
+    t.check("a recurring rule's round: waits only for a time (#1467)", e1.contains("定期 #1") && e1.contains("只能等時間") && e2.contains("行動 #2 等 "), &[&e1, &e2]);
 }
