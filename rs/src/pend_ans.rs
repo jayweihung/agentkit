@@ -300,8 +300,8 @@ fn answer(r: &mut Run, sm: bool, a: &[B]) -> R<()> {
     if !sig.is_empty() {
         sig_check(r, &msg, &sig, &at)?; // (refused before anything is kept, #177)
     }
-    // (a check kit does not run: his own word is what there is)
-    if !pi.check.is_empty() && text == "做好了".as_bytes() && (pfrom == b"check" || check_known(r, &pi)) {
+    // (a check kit does not run: his own word is what there is, not the clock's)
+    if !pi.check.is_empty() && text == "做好了".as_bytes() && (matches!(pfrom.as_slice(), b"check" | b"auto") || check_known(r, &pi)) {
         // (#198: 做好了 checked first; not passed: the question stays)
         if let Err(why) = pend_check(r, &pi) {
             if pfrom != b"check" {
@@ -421,7 +421,8 @@ pub(crate) fn tell_left(r: &Run) {
             let log = log.get_or_insert_with(|| crate::nf::read(p(&decisions(r))).unwrap_or_default());
             let row = lines(log).map(|l| l.split(|&c| c == b'\t').collect::<Vec<_>>()).filter(|f| f.len() > 9 && f[1] == id).last();
             // (within the day: one long done is not said again; one taken back neither)
-            let Some(f) = row.filter(|f| !f[5].is_empty() && !f[3].starts_with("收回：".as_bytes()) && r.sh.now() - n10(f[0]) < 86400) else { continue };
+            // (nor while a question by that name is asked again: the old answer would be taken for its)
+            let Some(f) = row.filter(|f| r.pd.join(p(id)).symlink_metadata().is_err() && !f[5].is_empty() && !f[3].starts_with("收回：".as_bytes()) && r.sh.now() - n10(f[0]) < 86400) else { continue };
             let to = &r.sh.now_tab(f[5])[..];
             let ok = r.sh.tell_send(to, &told_as(f[9], f[2], f[3]), Some(&bb!("answer:", id)), None);
             r.say(bb!(id, " 的回答上次沒送到 ", to, if ok { "：補送了" } else { "：補送也沒送到（回答已經記下了）" }));

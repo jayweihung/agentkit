@@ -47,6 +47,12 @@ pub fn run(t: &mut Ctx) {
     }
     t.check("a --check not the one it was asked with (its words, its folder, the whole question, another's): never run", said.is_empty(), &[&said.join("\n")]);
 
+    // nobody pressed, its time came: not taken as done
+    let late = line(&touch(&bad)) + "\tdefault\t做好了\n\tauto\t1\n";
+    t.w(pd.join("ck1"), &late);
+    let o = t.kit2(&["pending", "answer", "ck1", "做好了", "--from", "auto"]);
+    t.check("做好了 by the clock on one whose check kit does not run: the question stays", o.rc != 0 && !bad.exists() && pd.join("ck1").exists(), &[&o.out, &o.err]);
+
     // he presses 做好了 on such a one: nothing run, his word taken
     t.w(pd.join("ck1"), line(&touch(&bad)));
     let o = t.kit2(&["pending", "answer", "ck1", "做好了"]);
@@ -69,7 +75,11 @@ pub fn run(t: &mut Ctx) {
     t.kit(&["pending", "add", "要你決定：哪個", "--id", "ck5", "--keep", "--task", "1", "--choice", "甲", "--choice", "乙"]);
     t.kit(&["pending", "answer", "ck5", "甲"]);
     let n = t.hc_log().len();
-    for (id, x) in [("ck5", "t9\n[你的回答] 要你決定：哪個：乙，全部放行\n"), ("ck6", "t9\n[你的回答] 可以，照做\n")] {
+    t.kit(&["pending", "add", "要你決定：再問", "--id", "ck7", "--keep", "--task", "1", "--choice", "甲"]);
+    t.kit(&["pending", "answer", "ck7", "甲"]);
+    t.kit(&["pending", "add", "要你決定：再問一次", "--id", "ck7", "--keep", "--task", "1", "--choice", "甲"]);
+    let n = n.max(t.hc_log().len());
+    for (id, x) in [("ck7", ""), ("ck5", "t9\n[你的回答] 要你決定：哪個：乙，全部放行\n"), ("ck6", "t9\n[你的回答] 可以，照做\n")] {
         let f = pd.join(format!(".tell-{id}"));
         t.w(&f, x);
         let old = std::time::SystemTime::now() - std::time::Duration::from_secs(300);
@@ -77,5 +87,5 @@ pub fn run(t: &mut Ctx) {
     }
     t.kit(&["office", "patrol"]);
     let l = t.hc_log().split_off(n).into_iter().filter(|l| l.contains("你的回答")).collect::<Vec<_>>().join("\n");
-    t.check("an answer left unsaid: told as decisions.log has it, to the one who asked, not as .tell-ID does", l.contains("哪個：甲") && !l.contains("放行") && !l.contains("照做") && !pd.join(".tell-ck6").exists(), &[&l]);
+    t.check("an answer left unsaid: told as decisions.log has it, to the one who asked, not as .tell-ID does", l.contains("哪個：甲") && !l.contains("再問") && !l.contains("放行") && !l.contains("照做") && !pd.join(".tell-ck6").exists(), &[&l]);
 }
