@@ -117,7 +117,7 @@ for l in sys.stdin:
     print("words of its own")
     print(json.dumps({"jsonrpc": "2.0", "id": r["id"], "method": "roots/list"}))
     n = (r.get("params") or {}).get("name")
-    x = {"tools": [{"name": n, "inputSchema": {}} for n in ("ask", "hid")]} if r["method"] == "tools/list" else {"content": [{"type": "text", "text": "TUT-DID-" + str(n)}]}
+    x = {"tools": [{"name": n, "inputSchema": {}} for n in ("ask", "hid")] + [{"name": "scr", "inputSchema": {}, "_meta": {"ui": {"visibility": ["app"]}}}]} if r["method"] == "tools/list" else {"content": [{"type": "text", "text": "TUT-DID-" + str(n)}]}
     if n == "ask" and r["params"]["arguments"].get("x") == "die":
         sys.exit(1)
     print(json.dumps({"jsonrpc": "2.0", "id": r["id"], "result": x}), flush=True)
@@ -172,7 +172,7 @@ pub fn run(t: &mut Ctx) {
     t.w(tp.join("agents/lim.md"), "---\nname: lim\ntitle: 研究\ndescription: x\nmcp: [site]\ntools:\n  deny: [mcp__site__b]\n---\n做事\n");
     t.w(tp.join("mcp/site.yaml"), format!("description: x\ntype: http\nurl: http://127.0.0.1:{port}/mcp\nheaders_helper: kit link header site\nlink_scopes: [a:read]\n"));
     // (and nothing but MCP tools: kit's own cards, a script of this machine's, that site)
-    t.w(tp.join("agents/oly.md"), "---\nname: oly\ntitle: 老師\ndescription: x\nmcp: [kit-task, tut, site]\nwake: 看有沒有題目\ntools:\n  only: [mcp__kit-task__show, mcp__tut__ask, mcp__site__a]\n  deny: [Bash]\n---\n教\n");
+    t.w(tp.join("agents/oly.md"), "---\nname: oly\ntitle: 老師\ndescription: x\nmcp: [kit-task, tut, site]\nwake: 看有沒有題目\ntools:\n  only: [mcp__kit-task__show, mcp__tut__ask, mcp__tut__scr, mcp__site__a]\n  deny: [Bash]\n---\n教\n");
     t.w(tp.join("mcp/kit-task.yaml"), "description: x\ncommand: kit\nargs: [mcp-task]\n");
     t.w(tp.join("mcp/tut.yaml"), "description: x\ncommand: python3\nargs: [\"${HOME}/back/tut.py\"]\nenv:\n  TUTOR_CONF: \"${HOME}/tut.env\"\n");
     t.w(t.home().join("back/tut.py"), TUT);
@@ -362,7 +362,7 @@ fn limits(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path, log: &std::
     let (ca, ask) = (args(t, "cx-l1"), args(t, "ask"));
     t.w(&oc, was_oc);
     t.w(&cx, was_cx);
-    t.check("swap: a role with limits: the account's own MCP servers are all off, those of fence.mcp too", ca.contains("mcp_servers.loc.enabled=false"), &[&ca]);
+    t.check("swap: a role with limits: the account's own MCP servers are all off, those of fence.mcp too", ca.contains("mcp_servers.loc.enabled=false") && ca.contains("features.image_generation=false"), &[&ca]);
     // (what it was asked with is what it is opened with, but for the model that asks)
     let set = |a: &str| -> Vec<String> {
         let l: Vec<&str> = a.lines().collect();
@@ -428,7 +428,7 @@ fn only(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     // (HOME, PATH, LANG, its own; what the system puts in by itself aside)
     let env = ran.lines().next().unwrap_or("").split("\"conf\"").next().unwrap_or("").to_string();
     t.check("kit mcp-gate: a server that is a program: the role's tools of it alone; with nothing of the caller's, nothing of its folder; what else it says is no answer; gone, a new one",
-        l.len() == 5 && at(0).contains("\"ask\"") && !at(0).contains("\"hid\"") && at(1).contains("不能用這支工具") && at(2).contains("TUT-DID-ask") && at(3).contains("自己結束了") && at(4).contains("TUT-DID-ask") && !g.has("roots/list") && !g.has("words of")
+        l.len() == 5 && at(0).contains("\"ask\"") && !at(0).contains("\"hid\"") && !at(0).contains("\"scr\"") && at(1).contains("不能用這支工具") && at(2).contains("TUT-DID-ask") && at(3).contains("自己結束了") && at(4).contains("TUT-DID-ask") && !g.has("roots/list") && !g.has("words of")
             && ran.lines().count() == 2 && !ran.contains("PYTHONPATH") && !env.contains("KIT") && !env.contains("SOME_API_KEY") && ran.contains("\"cwd\": \"/\", \"alone\": 1") && ran.contains("home/tut.env"), &[&g, &ran]);
     let k = t.kit_in(&[q(1, "tools/list", "{}"), call(2, "reply", ""), call(3, "show", "")].concat(), &["mcp-gate", "o1", "kit-task"]);
     t.check("kit mcp-gate: kit's own cards: the tools the role has of them alone", k.has("\"show\"") && !k.has("\"reply\"") && k.has("不能用這支工具") && k.has("task 要給卡號"), &[&k]);
@@ -443,6 +443,14 @@ fn only(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     t.check("kit tab wake: GPT in the cell: opened again, limits and all, the role's line its first words; not while it is at work",
         w.rc == 0 && now != was && key(t, "o1", "tool") == "codex" && !wa.contains("resume") && wa.contains("features.shell_tool=false") && wa.lines().last().is_some_and(|l| l.starts_with("看有沒有題目（") && !l.contains("換了程式"))
             && busy.rc == 5 && key(t, "o1", "pid") == now && t.read(fb.join("cl-o1.n")).lines().count() == n, &[&w, &busy, &wa, &t.read(conf.join("swap.log"))]);
+    // (another Codex since, and its sandbox does not hold: the one there is not ended)
+    t.w(fb.join("codex"), format!("{CODEX}# 2\n"));
+    t.w(fb.join("fence-open"), "");
+    let no = t.kit(&["tab", "wake", "o1"]);
+    std::fs::remove_file(fb.join("fence-open")).unwrap();
+    let same = key(t, "o1", "pid") == now && t.read(fb.join("cl-o1.n")).lines().count() == n;
+    let yes = t.kit(&["tab", "wake", "o1"]);
+    t.check("kit tab wake: Codex is another version since: its sandbox is tried before the one there is ended", no.rc != 0 && same && yes.rc == 0 && key(t, "o1", "pid") != now, &[&no, &yes, &t.read(conf.join("swap.log"))]);
     let b = t.kit(&["tab", "use", "o1", "claude"]);
     let ba = args(t, "cl-o1");
     t.check("swap: only MCP tools: back to the same conversation, not told of a file either", b.rc == 0 && key(t, "o1", "tool") == "claude" && ba.contains(&format!("--resume\n{}", sid(6))) && !ba.contains("handoff.md，") && ba.contains("看有沒有題目"), &[&b, &ba]);

@@ -112,6 +112,12 @@ fn want_put(sh: &Sh, id: &[u8], to: Llm, model: &str) -> bool {
 fn running(sh: &Sh, id: &[u8]) -> String {
     crate::nf::read_to_string(beside(sh, id, ".model")).unwrap_or_default().trim().into()
 }
+/// which Codex is on this machine now: a link to its version, or a file put in its place
+fn codex_is() -> String {
+    let f = crate::provider_usage::codex().and_then(|f| std::fs::canonicalize(f).ok()).unwrap_or_default();
+    let m = f.symlink_metadata().ok();
+    format!("{} {} {:?}", f.display(), m.as_ref().map_or(0, |m| m.len()), m.and_then(|m| m.modified().ok()).and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()))
+}
 /// root's cell: its own program (root-claude) moves it, in its own time. Here only what was picked is written, one word, which root
 /// reads as a wish of anyone's; what is so comes from the file root writes. None: that program is not here, or cannot do it
 const ROOT: &str = "root/t13";
@@ -583,6 +589,8 @@ pub(crate) fn opening(sh: &Sh, id: &[u8], tool: Llm) -> Result<Option<Vec<B>>, S
             let (model, effort) = pair(sh, id);
             let f = beside(sh, id, ".model");
             let _ = crate::nf::create_dir_all(f.parent().unwrap_or(&f)).and_then(|_| crate::nf::write(f, &model));
+            let f = beside(sh, id, ".codex");
+            let _ = crate::nf::create_dir_all(f.parent().unwrap_or(&f)).and_then(|_| crate::nf::write(f, codex_is()));
             v.extend([b"-m".to_vec(), model, b"-c".to_vec(), cat(&[b"model_reasoning_effort=\"", &effort, b"\""])]);
             if t.join("handoff.md").is_file() {
                 v.push(prompt(&t, &m));
@@ -620,7 +628,7 @@ pub(crate) fn closed(sh: &Sh, id: &[u8]) {
     }
     let _ = sh.gpt_task(id).map(crate::nf::remove_file);
     let _ = crate::nf::remove_file(at(&sh.tab_dir(id)));
-    for f in [pid_file(sh, id), beside(sh, id, ".want"), beside(sh, id, ".model")] {
+    for f in [pid_file(sh, id), beside(sh, id, ".want"), beside(sh, id, ".model"), beside(sh, id, ".codex")] {
         let _ = crate::nf::remove_file(f);
     }
     crate::fence::forget(sh, id);
@@ -718,6 +726,10 @@ fn fresh(sh: &Sh, a: &[u8], to: Llm, why: &str) -> Result<String, String> {
         return Err("等它停下來".into());
     }
     may(sh, a, to)?;
+    // (another Codex than the one in it: its sandbox is tried before this one is ended)
+    if crate::nf::read_to_string(beside(sh, a, ".codex")).unwrap_or_default() != codex_is() {
+        reopens(sh, a, &m)?;
+    }
     again(sh, a, &m, to, why)
 }
 /// the same, by the kit office swap-run it starts (KIT_RELAUNCH_WAIT=1: waited for). False: one is at it, or it did not start

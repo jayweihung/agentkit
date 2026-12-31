@@ -246,14 +246,17 @@ impl Gate {
         }
         Err(none())
     }
-    /// the server's tools the role may use: (name, the tool as the server has it)
+    /// the server's tools the role may use: (name, the tool as the server has it). Not one it says is for a screen alone and no
+    /// model's: Codex leaves that out of what it has too
     fn tools(&self) -> Result<Vec<(B, B)>, String> {
         let (mut v, mut at) = (Vec::new(), b"{}".to_vec());
         for _ in 0..20 {
             let d = self.ask("tools/list", &at)?;
             for t in d.items(b"result.tools", b".").ok_or_else(|| format!("{} 沒有給工具清單", self.name))? {
-                let n = Doc::parse(&t).ok().and_then(|t| unstr(&raw(&t, b"name")?)).unwrap_or_default().into_bytes();
-                if self.lets(&n) {
+                let x = Doc::parse(&t).ok();
+                let n = x.as_ref().and_then(|t| unstr(&raw(t, b"name")?)).unwrap_or_default().into_bytes();
+                let seen = x.and_then(|t| t.items(b"_meta.ui.visibility", b".")).is_none_or(|v| v.iter().any(|x| x.trim_ascii() == b"\"model\""));
+                if seen && self.lets(&n) {
                     v.push((n, line(&t)));
                 }
             }

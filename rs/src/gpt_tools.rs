@@ -13,8 +13,8 @@ const HANDS: [&str; 12] = [
     "functions.exec", "functions.wait", "functions.request_user_input_async", "functions.send_message_to_user_async", "functions.list_agent_models", "clock.sleep",
     "collaboration.followup_task", "collaboration.interrupt_agent", "collaboration.list_agents", "collaboration.send_message", "collaboration.spawn_agent", "collaboration.wait_agent",
 ];
-const TOOLS: [&str; 9] = [
-    "apply_patch", "clock__curr_time", "exec_command", "list_mcp_resource_templates", "list_mcp_resources", "message_user__request_user_input", "read_mcp_resource", "view_image", "write_stdin",
+const TOOLS: [&str; 10] = [
+    "apply_patch", "clock__curr_time", "exec_command", "list_mcp_resource_templates", "list_mcp_resources", "message_user__request_user_input", "read_mcp_resource", "view_image", "web__run", "write_stdin",
 ];
 /// of those, what is left with a role that has only MCP tools (mcp_gate.rs, OFF): no file, no shell, no web, no other agent
 const HANDS_ONLY: [&str; 2] = ["functions.exec", "functions.wait"];
@@ -88,10 +88,11 @@ pub(crate) fn asked(codex: &Path, args: &[B], dir: &Path) -> Result<Has, String>
     let mut c = std::process::Command::new(codex);
     c.args(settings(args).iter().map(|a| crate::sh::p(a)));
     c.args(["-c", "check_for_update_on_startup=false", "-c", "history.persistence=\"none\"", "-c", "model_provider=\"kit_ask\"", "-c"]);
-    c.arg(format!("model_providers.kit_ask={{name=\"kit\", base_url=\"http://127.0.0.1:{port}/v1\", wire_api=\"responses\", env_key=\"KIT_ASK\"}}")).arg(&first);
+    c.arg(format!("model_providers.kit_ask={{name=\"OpenAI\", base_url=\"http://127.0.0.1:{port}/v1\", wire_api=\"responses\", env_key=\"KIT_ASK\"}}")).arg(&first);
     for (k, _) in std::env::vars_os().filter(|(k, _)| k.to_str().is_none_or(|k| crate::fence::secret_env(k) || k.starts_with("HC_"))) {
         c.env_remove(k);
     }
+    // (by the name OpenAI: Codex has web__run only then. What it has only with a login is not seen here: it has none)
     // (KIT_TAB no tab's name: kit's own hooks in it are not to take this for the cell's agent, nor look for one above it)
     c.env("KIT_TAB", ".").env("KIT_ASK", &key).env("NO_PROXY", "127.0.0.1").env("no_proxy", "127.0.0.1").env("TERM", "xterm-256color").current_dir(dir);
     let term = crate::claude_token::pty::open([40, 120, 0, 0])?;

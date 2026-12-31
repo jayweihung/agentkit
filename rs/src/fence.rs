@@ -368,10 +368,16 @@ pub(crate) fn gpt_writes(sh: &Sh) -> Vec<PathBuf> {
     let mut v = vec![sh.conf.clone(), crate::rest::codex_home(), crate::os::tmp()];
     // (/tmp whatever TMPDIR says; a home in it, as a test's is, would leave no place that is not)
     v.extend((!std::fs::canonicalize(p(&home)).is_ok_and(|h| h.starts_with("/tmp"))).then(|| "/tmp".into()));
+    // (a Mac's own of this account, whatever TMPDIR says; the same of a home in it)
+    v.extend(cfg!(target_os = "macos").then(own_tmp).flatten().filter(|d| real(d).is_none_or(|d| !real(&p(&home)).is_some_and(|h| h.starts_with(d)))));
     for t in crate::nf::read_dir(sh.conf.join("tabs")).into_iter().flatten().flatten() {
         // (tab.tsv is the cell's to write: the folder its mark says as well)
         let dirs = [p(&sh.tab_get(&pb(Path::new(&t.file_name())), b"dir")).to_path_buf(), crate::swap::mark(&t.path()).map(|m| m.dir.into()).unwrap_or_default()];
-        v.extend(dirs.iter().filter(|d| d.is_absolute()).flat_map(|d| [d.clone(), d.ancestors().find(|d| is_repo(d)).unwrap_or(d).to_path_buf()]));
+        for d in dirs.iter().filter(|d| d.is_absolute()) {
+            let top = d.ancestors().find(|d| is_repo(d)).unwrap_or(d);
+            v.extend([d.clone(), top.to_path_buf()]);
+            v.extend(tree(top).map(|(own, common)| [own, common]).into_iter().flatten()); // (a worktree's: in another repo's .git)
+        }
     }
     let c = crate::nf::read(sh.conf.join("office.conf")).unwrap_or_default();
     let w = lines(&c).filter(|l| l.trim_ascii().starts_with(b"fence.work.")).filter_map(|l| l.iter().position(|&c| c == b'=').map(|i| &l[i + 1..]));
@@ -1186,6 +1192,9 @@ impl Fence {
         v.extend(others_off(&crate::nf::read(crate::rest::codex_home().join("config.toml")).unwrap_or_default(), &if self.bare { vec![] } else { list(sh, "fence.mcp") })?);
         let codex = crate::provider_usage::codex().ok_or("這台沒有裝 Codex")?;
         v.extend(screen_shut(&codex)?);
+        if self.bare && !self.only {
+            v.extend([b"-c".to_vec(), b"features.image_generation=false".to_vec()]); // (its Claude has no such tool)
+        }
         if self.only {
             let m = format!("model_catalog_json={}", s(&crate::sh::json_s(&pb(&crate::mcp_gate::models(sh, &codex)?))));
             v.extend(crate::mcp_gate::OFF.iter().map(|x| x.to_string()).chain([m]).flat_map(|x| [b"-c".to_vec(), x.into_bytes()]));
