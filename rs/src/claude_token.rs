@@ -547,6 +547,9 @@ pub fn main(a: &[B]) -> i32 {
             if crate::sh::in_path("omp").is_none() {
                 return die("這台沒有 omp");
             }
+            if !omp_on(&sh) {
+                return die("Claude 登入沒有交給 omp：Anthropic 規定訂閱的登入只給 Claude Code 和它自己的程式用，用在別的工具可能被停帳號。要站長決定，他答應後才在 office.conf 寫 claude_token.omp=yes");
+            }
             say(&to_omp(&sh.conf, sh.now()).unwrap_or_else(|| "kit：omp 已經有這台每一份 Claude 登入".into()));
             0
         }
@@ -766,9 +769,14 @@ fn omp_private() {
         }
     }
 }
+/// (#1362) omp is given the Claude logins only where office.conf says claude_token.omp=yes: Anthropic keeps a subscription's login
+/// to its own programs, and may stop an account used in another. Jay's to say, not an install of omp's
+fn omp_on(sh: &Sh) -> bool {
+    sh.office_get("claude_token.omp") == b"yes"
+}
 /// the patrol's turn to give omp the slots: not within a day of a failed try
-pub(crate) fn omp_due(conf: &Path, now: i64) -> bool {
-    st_get(conf, "omp-fail").is_none_or(|t| now - t >= 86400)
+pub(crate) fn omp_due(sh: &Sh, now: i64) -> bool {
+    omp_on(sh) && st_get(&sh.conf, "omp-fail").is_none_or(|t| now - t >= 86400)
 }
 /// claude-token/NAME := TEXT, only this account reads it (an email, use: t10v 12/18): the folder 700, the file 600 through a
 /// temporary one renamed

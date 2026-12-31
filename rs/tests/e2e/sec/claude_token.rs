@@ -251,6 +251,12 @@ pub fn run(t: &mut Ctx) {
     // ---------- what kit runs (hc) never gets the variable ----------
     t.w(fb.join("hc.env"), "");
     t.kit_capped(240, &["office", "patrol"]);
+    // (#1362) omp there, and no word of his in office.conf: given nothing, by the patrol or by hand
+    let o = t.kit(&["claude-token", "omp"]);
+    t.check("claude-token: omp is given no Claude login until office.conf says claude_token.omp=yes", !fb.join("omp.args").exists() && o.rc != 0 && o.has("claude_token.omp=yes"), &[&o]);
+    let cf = conf.join("office.conf");
+    t.w(&cf, format!("{}claude_token.omp=yes\n", t.read(&cf)));
+    t.kit_capped(240, &["office", "patrol"]);
     let he = t.read(fb.join("hc.env"));
     t.check("claude-token: hc run by kit (the patrol's) without CLAUDE_CODE_OAUTH_TOKEN", !he.is_empty() && he.lines().all(|l| l == "unset"), &[&he]);
     let (oa, oi) = (t.read(fb.join("omp.args")), t.read(fb.join("omp.in")));

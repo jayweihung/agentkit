@@ -2196,7 +2196,7 @@ fn tokens(r: &mut Run, lim: &[(B, B)]) {
         r.say(m.into_bytes());
     }
     crate::claude_token::keep_bg(r.sh);
-    if crate::claude_token::omp_due(&r.sh.conf, r.sh.now()) {
+    if crate::claude_token::omp_due(&r.sh, r.sh.now()) {
         if let Some(m) = crate::claude_token::to_omp(&r.sh.conf, r.sh.now()) {
             r.say(m.into_bytes());
         }

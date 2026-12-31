@@ -681,7 +681,7 @@ fn shut(sh: &Sh, own: &[B]) -> Result<Vec<B>, String> {
     let claude = p(&crate::sync_files::Paths::from_env().claude_dir).to_path_buf();
     let mut shut = vec![pb(&conf.join("secret")), pb(&conf.join("tabs/*/run/mcp.json")), pb(&codex.join("auth.json")), pb(&claude.join(".credentials.json"))];
     shut.extend(claudes(&claude).0);
-    for x in [&b"~/Library/Keychains"[..], b"~/.config/gh/hosts.yml", b"~/.claude-accounts"].into_iter().chain(STAYS.iter().map(|x| x.as_bytes())).chain(own.iter().map(Vec::as_slice)) {
+    for x in [&b"~/Library/Keychains"[..], b"~/.config/gh/hosts.yml", b"~/.claude-accounts", b"~/.omp"].into_iter().chain(STAYS.iter().map(|x| x.as_bytes())).chain(own.iter().map(Vec::as_slice)) {
         shut.push(named(x, &home).ok_or_else(|| format!("office.conf 的 fence.deny 有一條看不懂：{}", s(x)))?);
     }
     Ok(shut)
