@@ -630,12 +630,22 @@ fn run_unix(t: &mut Ctx) {
     t.w(&conf.join("relaunch.tsv"), format!("v4\tclaude\tClaude 換到第 1 份 token\t{p}\n"));
     let (_, l17p) = patrol(t, 7620);
     let sv4 = st(t, "v4");
+    t.w(&conf.join("relaunch.tsv"), "");
+    let o4 = t.kit(&["tab", "relaunch", "v4", "--now"]);
+    let none = t.read(&conf.join("relaunch.tsv")).is_empty() && !conf.join("relaunch/.now-v4").exists();
+    t.w(&conf.join("relaunch.tsv"), format!("v4\tclaude\tClaude 換到第 1 份 token\t{p}\n"));
     let _ = std::fs::remove_file(ss.join(format!("{wk}.json")));
     let (_, l17q) = patrol(t, 7630);
     t.check(
         "relaunch: a tab showing a conversation out of Claude's background list gets no /exit (it would only go back to the list) and kit status says why; that job gone: restarted as any (#1434)",
         exits(&l17p, "v4") == 0 && sv4.contains("關不掉") && exits(&l17q, "v4") == 1,
         &[&l17p, &sv4, &l17q, &st(t, "v4")],
+    );
+    let o4b = t.kit(&["tab", "relaunch", "v2"]);
+    t.check(
+        "kit tab relaunch: of a tab shown out of Claude's background list: why not, nothing queued; of one this machine's patrol leaves to the window: said (#1466)",
+        o4.rc != 0 && o4.has("沒有排") && none && o4b.rc == 0 && o4b.has("排了重開 v2") && o4b.has("Kit 面板"),
+        &[&o4, &none.to_string(), &o4b],
     );
     // (#1124) the same screen in a terminal opened with root-open (a window onto root's agent): no key, no /exit
     let c = sp("exec sleep 120");

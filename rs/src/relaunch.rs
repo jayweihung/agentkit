@@ -80,6 +80,11 @@ fn now_path(sh: &Sh, a: &[u8]) -> PathBuf {
 pub(crate) fn asked_now(sh: &Sh, a: &[u8], pid: &[u8]) -> bool {
     !pid.is_empty() && crate::nf::read(now_path(sh, a)).is_ok_and(|x| x.trim_ascii() == pid)
 }
+const PARKED: &str = "它接在 Claude 的背景工作清單上：打 /exit 只會退回清單、關不掉。要到那一格自己關掉再接回";
+/// (#1434) program PID shows a session of Claude's background list
+fn parked(tool: &[u8], pid: &[u8]) -> bool {
+    does(tool, Llm::parks_jobs) && !pid.is_empty() && pid.iter().all(u8::is_ascii_digit) && crate::hooks::claude_parked(pid) != *pid
+}
 const TUSE: &str = "用法：kit tab relaunch <分頁> [--now [--ask <站長答過的題名>]]";
 /// kit tab relaunch TAB [--now]: TAB (a tab of this machine kit open started) put in relaunch.tsv, its own reason kept when
 /// listed; --now: asked for now (now_path). Who restarts it is as before (this patrol, or the Kit mod in the window)
@@ -105,6 +110,10 @@ pub fn tab_main(a: &[B]) -> i32 {
     let Some(pid) = live_pid(&sh, t) else {
         return die(&format!("{} 的程式不在了，不用重開", s(t)));
     };
+    // (#1466: it said queued, and nobody ever restarts one shown out of Claude's background list) said now, nothing queued
+    if parked(&tool, &pid) && get(&sh, t).is_none_or(|g| !at_lim(&g, &screen(&sh, t))) {
+        return die(&format!("{} {}（claude agents --json 看是哪一段，claude stop <那段> 會留著對話），沒有排", s(t), PARKED));
+    }
     if let Some(id) = ask {
         if !does(&tool, Llm::has_auto_mode) || sh.root_cell(t) {
             return die("--ask 只給這台 kit open 開的 Claude 格");
@@ -134,7 +143,9 @@ pub fn tab_main(a: &[B]) -> i32 {
         return die("寫不了 relaunch/ 的記號");
     }
     patrol(&sh); // (#633) idle (or --now) restarted there and then, not at the next patrol; held: the patrol tries again
-    crate::sh::put(false, format!("kit：排了重開 {}{}\n", s(t), if now { "（現在：不等你離開那格、不等子 agent 做完；停在提示上、輸入框有字或有背景 shell 還是不動）" } else { "（閒著才重開）" }).as_bytes());
+    // (a Mac's patrol leaves these to the window: where none is open, nothing would come of it)
+    let who = if mine(&sh, t, &tool, &what) { "" } else { "。這台的巡邏不做這種重開（office.conf 的 relaunch.patrol），等 Herdr 視窗的 Kit 面板做；視窗沒開就不會動" };
+    crate::sh::put(false, format!("kit：排了重開 {}{}{who}\n", s(t), if now { "（現在：不等你離開那格、不等子 agent 做完；停在提示上、輸入框有字或有背景 shell 還是不動）" } else { "（閒著才重開）" }).as_bytes());
     0
 }
 
@@ -1480,8 +1491,8 @@ fn run(sh: &Sh, a: &[u8]) {
     }
     // (#1434) what it shows is a session of Claude's background list: /exit there only goes back to the list, its program
     // stays (12/30: a tab thrown out of its conversation 32 times). At its limit as before: its process is ended below
-    if !lim && does(&tool, Llm::parks_jobs) && [&pid, &g.fpid].into_iter().any(|x| !x.is_empty() && x.iter().all(u8::is_ascii_digit) && crate::hooks::claude_parked(x) != *x) {
-        return skip(&mut st, "它接在 Claude 的背景工作清單上：打 /exit 只會退回清單、關不掉。要到那一格自己關掉再接回");
+    if !lim && [&pid, &g.fpid].into_iter().any(|x| parked(&tool, x)) {
+        return skip(&mut st, PARKED);
     }
     let mut kids = Vec::new();
     for x in [&pid, &g.fpid] {
