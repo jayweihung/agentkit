@@ -48,6 +48,7 @@ pub mod redact;
 pub mod rest;
 pub mod fence;
 mod gpt_tools;
+pub mod gpt_review;
 mod provider;
 #[cfg(target_os = "macos")]
 mod ps_mac;

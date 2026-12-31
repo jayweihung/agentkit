@@ -749,11 +749,11 @@ pub(crate) fn give(sh: &Sh, f: &Path) -> Result<B, B> {
 }
 /// H has another name somewhere (a hard link: which name it was meant by nobody can say)
 #[cfg(unix)]
-fn twice(h: &std::fs::File) -> bool {
+pub(crate) fn twice(h: &std::fs::File) -> bool {
     h.metadata().map_or(true, |m| std::os::unix::fs::MetadataExt::nlink(&m) > 1)
 }
 #[cfg(not(unix))]
-fn twice(_: &std::fs::File) -> bool {
+pub(crate) fn twice(_: &std::fs::File) -> bool {
     false
 }
 /// this account's, for cell ID of ROLE in DIR: the team's list, kit's own keys, the logins, office.conf's fence.deny; read only: Codex's
@@ -815,13 +815,19 @@ pub(crate) fn here(sh: &Sh, id: &[u8], role: &[u8], dir: &Path) -> Result<Fence,
     // (where the repos are: read only as a whole, but what the role works in. Each path is a rule of its own, a Mac's sandbox takes
     // the square of them to start, and a cell starts one for every command: 0.3 s for 140, 7 s for the 700 of each worktree here)
     let (tops, mut work) = works(sh, role)?;
+    // (#1508: a reviewer's GPT writes in one folder of its own and nowhere a Claude goes by: not its repo, not what the role remembers)
+    let judge = crate::gpt_review::ours(role);
+    if judge {
+        work.clear();
+    }
+    still.extend(crate::gpt_review::kept().iter().map(|x| pb(x)));
     // (every tab's folder, what a cell is next opened with and as whom: read only, this one's too, but what a tool keeps there.
     // In notes and memory kit follows no link: nf.rs)
-    let mut open = vec![sh.tab_dir(id).join(CACHE), conf.join("notes"), crate::swap::memory(sh, id, role)];
+    let mut open = vec![sh.tab_dir(id).join(CACHE), conf.join("notes"), if judge { crate::gpt_review::apart(&[dir.to_path_buf()]).and_then(|()| crate::gpt_review::made(dir))? } else { crate::swap::memory(sh, id, role) }];
     for d in &open {
         crate::nf::create_dir_all(d).map_err(|e| format!("{}：{e}，不換", d.display()))?;
     }
-    if tops.iter().any(|t| dir.starts_with(t)) {
+    if !judge && tops.iter().any(|t| dir.starts_with(t)) {
         let top = dir.ancestors().find(|d| is_repo(d)).unwrap_or(dir);
         work.push(top.to_path_buf());
     }
@@ -904,6 +910,9 @@ pub(crate) fn here(sh: &Sh, id: &[u8], role: &[u8], dir: &Path) -> Result<Fence,
     // while a command runs. podman stops at a ~/.config/containers that is one, 12/31. What a tool keeps: CACHE)
     let top = dir.ancestors().find(|d| is_repo(d)).unwrap_or(dir);
     // (nor by a link: its own folder, one in its repo, GPT can put a link in the place of)
+    if judge {
+        still.extend([top, dir].map(pb)); // (whatever is written above it)
+    }
     let whole = |x: &Path| [Some(x.to_path_buf()), real(x)].into_iter().flatten().any(|x| hp.starts_with(&x) || real(&hp).is_some_and(|h| h.starts_with(&x)));
     if [top, dir].into_iter().any(whole) {
         return Err("這格的資料夾（或它所在的 repo）是家目錄，沙箱會整個開放，不換".into());
@@ -911,7 +920,8 @@ pub(crate) fn here(sh: &Sh, id: &[u8], role: &[u8], dir: &Path) -> Result<Fence,
     // (and its repo's own folders: a worktree's are somewhere else, and Codex shuts a .git it is not told of. Not those of a repo
     // under it: GPT could make one that says another's are its own)
     let of = tree(top).map(|(own, common)| [own, common]).into_iter().flatten().chain(Some(top.join(".git")).filter(|g| g.is_dir()));
-    let mut base: Vec<B> = [Path::new("/tmp"), top, dir].map(pb).into_iter().chain(of.map(|d| pb(&d))).collect();
+    crate::gpt_review::apart(&own)?;
+    let mut base: Vec<B> = if judge { vec![b"/tmp".to_vec()] } else { [Path::new("/tmp"), top, dir].map(pb).into_iter().chain(of.map(|d| pb(&d))).collect() };
     if cfg!(target_os = "macos") {
         // (this account's own /tmp there: mktemp's, whatever TMPDIR says)
         base.push(pb(&own_tmp().ok_or("不知道這個帳號的暫存資料夾，不換")?));

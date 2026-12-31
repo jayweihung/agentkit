@@ -3517,6 +3517,11 @@ impl<'a> Run<'a> {
                         if self.rvsaid.is_some() || !(v.len() == 40 || v.len() == 64) || !v.iter().all(u8::is_ascii_hexdigit) {
                             return die("usage", bb!(x, " 只給一次，接完整的 sha（commit 40 碼、檔案 sha256 64 碼）：", v));
                         }
+                        // (#1508) GPT in a reviewer's cell: what it says is no verdict
+                        let me = env("KIT_TAB");
+                        if !me.is_empty() && !me.contains(&b'/') && crate::swap::mark(&self.sh.tab_dir(&me)).is_some_and(|m| m.step == "in" && crate::gpt_review::ours(m.role.as_bytes())) {
+                            return die("usage", bb!("這格現在是 GPT，", x, " 不算審查：紀錄寫在 ", crate::gpt_review::BOX, "/，kit 會收進審查夾；結論用 kit task say 說"));
+                        }
                         self.rvsaid = Some((v, x == b"--pass"));
                         continue;
                     }
