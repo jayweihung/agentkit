@@ -82,8 +82,13 @@ fn folder(x: &[u8], home: &[u8]) -> Option<B> {
     (full.len() > 1 && full.starts_with(b"/") && !full.iter().any(|c| b"*?[]{}\"\\\n".contains(c)) && !full.split(|&c| c == b'/').any(|w| w == b"..")).then_some(full)
 }
 /// a path of kit's own, or of office.conf's fence.deny (this machine's: names no public list should have): one * in a folder's
-/// place is let through (the sandbox takes it, files made later too)
+/// place is let through (the sandbox takes it, files made later too). All of a folder (x/, x/*, x/**): the folder, as folder()
+/// says it, so that the sandbox and give() go by the same words
 fn named(x: &[u8], home: &[u8]) -> Option<B> {
+    let mut x = x;
+    while let Some(r) = [&b"/**"[..], b"/*", b"/"].iter().find_map(|e| x.strip_suffix(*e)) {
+        x = r;
+    }
     let plain: Vec<&[u8]> = x.split(|&c| c == b'/').map(|w| if w == b"*" { &b"-"[..] } else { w }).collect();
     folder(&plain.join(&b'/'), home)?;
     Some(match x.strip_prefix(b"~/") {
@@ -91,11 +96,11 @@ fn named(x: &[u8], home: &[u8]) -> Option<B> {
         None => x.to_vec(),
     })
 }
-/// PATH, its * as what is there now
+/// PATH, each * in it as what is there now
 fn found(x: &[u8]) -> Vec<B> {
     let Some(i) = x.windows(3).position(|w| w == b"/*/") else { return if p(x).exists() { vec![x.to_vec()] } else { vec![] } };
     let dirs = crate::nf::read_dir(p(&x[..i])).into_iter().flatten().flatten();
-    dirs.map(|e| pb(&e.path().join(p(&x[i + 3..])))).filter(|f| p(f).exists()).collect()
+    dirs.flat_map(|e| found(&cat(&[&pb(&e.path()), &x[i + 2..]]))).collect()
 }
 fn under(x: &[u8], dirs: &[B]) -> bool {
     dirs.iter().any(|d| x == d.as_slice() || x.strip_prefix(d.as_slice()).is_some_and(|r| r.starts_with(b"/")))
@@ -659,7 +664,10 @@ pub(crate) fn give(sh: &Sh, f: &Path) -> Result<B, B> {
     use std::io::Read;
     let no = |w: &str| Err(cat(&[&pb(f), w.as_bytes()]));
     let f = std::path::absolute(f).unwrap_or_else(|_| f.to_path_buf());
-    let Ok(mut h) = crate::nf::File::open(&f) else { return no("：讀不到（或途中有連結），沒送") };
+    let Ok(mut h) = crate::nf::open_now(&f) else { return no("：讀不到（或途中有連結），沒送") };
+    if !h.metadata().is_ok_and(|m| m.is_file()) {
+        return no("：不是一般的檔案，沒送");
+    }
     if cfg!(unix) {
         let Some(at) = crate::nf::real(&h) else { return no("：查不出真正的位置，沒送") };
         // (a machine with no such list yet, or one line that cannot be said: the rest all the same)
@@ -1651,7 +1659,11 @@ mod t {
         let n = |x: &str| named(x.as_bytes(), b"/h").map(|x| s(&x));
         assert_eq!(n("~/Library/Application Support/x/key").as_deref(), Some("/h/Library/Application Support/x/key"));
         assert_eq!(n("/c/tabs/*/run/mcp.json").as_deref(), Some("/c/tabs/*/run/mcp.json"));
-        for x in ["x", "~/a*/b", "~/../b", "~/a\"b", ""] {
+        // (all of a folder: the folder, or give() would not know a file in it)
+        for x in ["~/a", "~/a/", "~/a/*", "~/a/**", "~/a/*/**"] {
+            assert_eq!(n(x).as_deref(), Some("/h/a"), "{x}");
+        }
+        for x in ["x", "~/a*/b", "~/../b", "~/a\"b", "", "~/**", "/**", "~/a/**/b"] {
             assert_eq!(n(x), None, "{x}");
         }
         for (k, y) in [("A_LOGIN_TOKEN", true), ("X_API_KEY", true), ("SOME_KEY", true), ("PATH", false), ("HC_TERMINAL_ID", false), ("KIT_TAB", false), ("HOME", false)] {

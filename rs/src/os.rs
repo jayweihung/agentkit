@@ -16,6 +16,9 @@ pub(crate) const NOFOLLOW_NONBLOCK: i32 = if cfg!(any(target_arch = "arm", targe
 } else {
     0x20000 | 0x800
 };
+/// O_NONBLOCK alone (open: a pipe is not waited for; a file reads the same)
+#[cfg(unix)]
+pub(crate) const NONBLOCK: i32 = NOFOLLOW_NONBLOCK & 0x804;
 
 /// chmod MODE PATH (Windows: no modes, nothing done)
 #[cfg(unix)]

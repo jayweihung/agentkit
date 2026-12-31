@@ -383,7 +383,13 @@ impl<'a> Run<'a> {
         let mut pre: Vec<B> = Vec::new();
         for (sp, b) in std::iter::zip(&self.shots, &self.shb) {
             pre.extend([b"--shot".to_vec(), b.clone()]);
-            body.extend_from_slice(&meet::b64(&crate::nf::read(p(sp)).unwrap_or_default()));
+            match crate::fence::give(self.sh, &p(sp)) {
+                Ok(x) => body.extend_from_slice(&meet::b64(&x)),
+                Err(w) => {
+                    let _ = crate::nf::remove_file(&f);
+                    return die("usage", bb!("--shot ", w));
+                }
+            }
             body.push(b'\n');
         }
         body.extend_from_slice(more);

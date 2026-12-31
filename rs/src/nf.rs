@@ -12,6 +12,11 @@ pub use unix::*;
 pub fn real(_: &std::fs::File) -> Option<std::path::PathBuf> {
     None
 }
+/// F to be read, never waited for (a pipe under that name)
+#[cfg(not(unix))]
+pub fn open_now(f: &std::path::Path) -> std::io::Result<std::fs::File> {
+    File::open(f)
+}
 
 #[cfg(unix)]
 mod unix {
@@ -97,6 +102,13 @@ mod unix {
     #[cfg(not(target_os = "macos"))]
     pub fn real(f: &fs::File) -> Option<PathBuf> {
         fs::read_link(format!("/proc/self/fd/{}", f.as_raw_fd())).ok().filter(|p| p.is_absolute())
+    }
+    /// F to be read, never waited for: a pipe under that name would hold kit there (inside() ones: SAFE has it)
+    pub fn open_now(f: &Path) -> Result<fs::File> {
+        if inside(f).is_some() {
+            return File::open(f);
+        }
+        fs::OpenOptions::new().read(true).custom_flags(crate::os::NONBLOCK).open(f)
     }
     fn name(n: &OsStr) -> Result<CString> {
         // (.. would be out of the folder again)

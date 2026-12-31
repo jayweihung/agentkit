@@ -2912,8 +2912,10 @@ impl<'a> Run<'a> {
             }
             let b = bb!(n(t), "-", k, "-", base);
             let dst = d.join(p(&b));
-            if crate::nf::copy(p(&sp), &dst).is_err() {
-                return die("no-write", bb!("寫不進 ", pb(&d), "/", b));
+            match crate::fence::give(self.sh, &p(&sp)) {
+                Err(w) => return die("usage", bb!("--shot ", w)),
+                Ok(x) if crate::nf::write(&dst, &x).is_err() => return die("no-write", bb!("寫不進 ", pb(&d), "/", b)),
+                Ok(_) => {}
             }
             let sz = dst.metadata().map(|m| m.len()).unwrap_or(0);
             let kk: &[u8] = if digits(k) { k } else { b"" };

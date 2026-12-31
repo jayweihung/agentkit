@@ -172,8 +172,17 @@ fn links(t: &mut Ctx) {
     // the same out of kit's folders: a cell's own, where GPT left one to what it may not read, and hard links; a page only named
     let (conf, work) = (t.task_dir().join("conf"), t.dir().join("work"));
     t.w(conf.join("secret/key-1"), "ZSECRET\n");
-    t.w(conf.join("office.conf"), format!("{}fence.deny={}\n", std::fs::read_to_string(conf.join("office.conf")).unwrap_or_default(), t.dir().join("mine").display()));
-    t.w(t.dir().join("mine/k.md"), "ZSECRET\n");
+    // (a folder, all of one in two ways, and one with a * on the way twice: what the sandbox takes, this takes)
+    std::fs::create_dir_all(&work).unwrap();
+    let m = t.dir().join("mine").display().to_string();
+    let deny = format!("fence.deny={m}, {m}2/**, {m}3/*, {m}4/*/in/*/k.md");
+    t.w(conf.join("office.conf"), format!("{}{deny}\n", std::fs::read_to_string(conf.join("office.conf")).unwrap_or_default()));
+    for (i, f) in ["mine/k.md", "mine2/k.md", "mine3/k.md", "mine4/x/in/y/k.md"].iter().enumerate() {
+        t.w(t.dir().join(f), "ZSECRET\n");
+        std::os::unix::fs::symlink(t.dir().join(f), work.join(format!("m{i}.md"))).unwrap();
+    }
+    // (a pipe left there: kit does not wait on it)
+    let pipe = std::process::Command::new("mkfifo").arg(work.join("pipe.md")).status().is_ok_and(|s| s.success());
     t.w(work.join("ok.md"), "自己寫的\n");
     std::os::unix::fs::symlink(conf.join("secret/key-1"), work.join("a.md")).unwrap();
     std::os::unix::fs::symlink(t.dir().join("mine"), work.join("d")).unwrap();
@@ -181,7 +190,7 @@ fn links(t: &mut Ctx) {
     // (a folder of kit's reached by another link)
     std::os::unix::fs::symlink(conf.join("secret/key-1"), notes.join("sl.md")).unwrap();
     std::os::unix::fs::symlink(&notes, work.join("via")).unwrap();
-    for f in ["ok.md", "a.md", "d/k.md", "h.md", "via/sl.md"] {
+    for f in ["ok.md", "a.md", "d/k.md", "h.md", "via/sl.md", "m0.md", "m1.md", "m2.md", "m3.md", "pipe.md"] {
         said += t.kit(&["task", "say", "1", "看這個檔", "--to", "far/t5", "--page", &work.join(f).display().to_string()]).text();
         said += t.kit(&["channel", "say", "herdr", "看這個檔", "--for", "far/t5", "--file", &work.join(f).display().to_string()]).text();
     }
@@ -197,7 +206,33 @@ fn links(t: &mut Ctx) {
     t.check("links: none of it kept on the card", kept.is_empty(), &[&kept.join("\n"), &said]);
     let got = t.read(&log);
     let left = std::fs::read_dir(t.task_dir().join("conf/ctx")).into_iter().flatten().flatten().any(|e| e.file_name().to_string_lossy().starts_with("put."));
-    t.check("links: a file there put on another machine: its own words, never what a link leads to; no copy left", ["平常的檔", "自己寫的", "真的那頁"].iter().all(|x| got.contains(x)) && !got.contains("ZSECRET") && !left, &[&got, &said, &hc.display().to_string()]);
+    t.check("links: a file there put on another machine: its own words, never what a link leads to; no copy left", ["平常的檔", "自己寫的", "真的那頁"].iter().all(|x| got.contains(x)) && !got.contains("ZSECRET") && !left && pipe, &[&got, &said, &hc.display().to_string()]);
+    // a picture on a card: the same (its first bytes are looked at before, by its name)
+    let png = b"\x89PNG\r\n\x1a\n-ZPICTURE-";
+    std::fs::write(t.dir().join("mine/p.png"), png).unwrap();
+    std::fs::write(work.join("ok.png"), png).unwrap();
+    std::os::unix::fs::symlink(t.dir().join("mine/p.png"), work.join("no.png")).unwrap();
+    let shot = |t: &mut Ctx, f: &str| t.kit(&["task", "say", "1", "一張圖", "--shot", &work.join(f).display().to_string()]).text().to_string();
+    let (y, n) = (shot(t, "ok.png"), shot(t, "no.png"));
+    // the cards on another machine: a page's and a picture's bytes go there on hc exec's stdin (base64)
+    let (far, sent) = (t.dir().join("far"), t.dir().join("exec.log"));
+    t.w(far.join("office.conf"), format!("tasks=store\nmachine=far1\n{deny}\n"));
+    t.w(&hc, format!("#!/bin/sh\ncase \"$*\" in *--help) echo --ttl; exit 0;; esac\n[ \"$1\" = exec ] && cat >> '{}'\necho '{{}}'\n", sent.display()));
+    std::fs::set_permissions(&hc, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    t.env("AGENTKIT_CONFIG", &far);
+    let mut o = String::new();
+    for f in ["ok.md", "m0.md", "m1.md", "m2.md", "m3.md", "h.md", "pipe.md"] {
+        o += t.kit(&["task", "say", "1", "看這個檔", "--page", &work.join(f).display().to_string()]).text();
+    }
+    o += &shot(t, "ok.png");
+    o += &shot(t, "no.png");
+    t.env("AGENTKIT_CONFIG", &conf);
+    let sent = t.read(&sent); // (base64: 自己寫的, the picture, ZSECRET)
+    t.check(
+        "links: a picture, and what goes to the cards on another machine: the same, never what may not be read",
+        !y.contains("沒送") && n.contains("沒送") && sent.contains("6Ieq5bex5a+r55qECg==") && sent.matches("iVBORw0KGgotWlBJQ1RVUkUt").count() == 1 && !sent.contains("WlNFQ1JFVAo="),
+        &[&y, &n, &o, &sent],
+    );
 }
 
 /// every file below D, its words and when it was written
