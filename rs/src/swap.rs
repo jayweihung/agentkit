@@ -162,8 +162,8 @@ fn root_use(sh: &Sh, to: Llm, model: Option<String>, check: bool) -> Result<Stri
     Ok(match (to == Llm::DEFAULT, gpt) {
         (true, true) => "root/t13 選回 Claude：這一輪做完就換回（Claude 都滿就等有額度）".into(),
         (true, false) => "root/t13 用 Claude".into(),
-        (false, true) => format!("root/t13 選了 {w}：下一輪就用它，最久 24 小時"),
-        (false, false) => format!("root/t13 選了 {w}：等它閒下來就換，最久 24 小時"),
+        (false, true) => format!("root/t13 選了 {w}：下一輪就用它"),
+        (false, false) => format!("root/t13 選了 {w}：等它閒下來就換"),
     })
 }
 /// kit status --json's "gpt_models" and "swap_tabs": each tab a GPT is in, or one picked for by hand
@@ -204,7 +204,7 @@ pub(crate) fn may(sh: &Sh, a: &[u8], to: Llm) -> Result<(), String> {
         return Err("這格沒有角色，不確定它有什麼限制".into());
     }
     if crate::agents::locked_roles().contains(&role) {
-        return Err(format!("{} 是核准名單上的角色，不換", s(&role)));
+        return Err(format!("{} 的審查會被當成核准，換成 GPT 後算不算還沒定，先不能換", s(&role)));
     }
     let mut ck = crate::check::Ck::from_env();
     let now = ck.find_item(b"agent", &role).ok().flatten();
@@ -213,13 +213,14 @@ pub(crate) fn may(sh: &Sh, a: &[u8], to: Llm) -> Result<(), String> {
         let (fm, ok) = crate::agents::fm_of(&f);
         // (any key under tools: one kit does not know yet too)
         if !ok || fm.iter().any(|l| l.starts_with(b"tools")) {
-            return Err(format!("{} 有工具限制，GPT 守不住，不換", s(&role)));
+            return Err(format!("{} 有工具限制，GPT 那邊還守不住同一份，先不能換", s(&role)));
         }
     }
     Ok(())
 }
 /// (#1504) the MCP servers cell A has as Claude (its role's, kit add --tab's) that GPT is opened without: those outside
-/// office.conf's fence.mcp run outside the sandbox, so Fence::args turns them off and Fence::servers asks Codex whether they are
+/// office.conf's fence.mcp run outside the sandbox, so kit open does not name them (let_in), Fence::args turns the account's off
+/// and opened_with asks Codex what it would open
 pub(crate) fn left_out(sh: &Sh, a: &[u8]) -> Vec<String> {
     let t = sh.tab_dir(a);
     let mut ck = crate::check::Ck::from_env();
@@ -234,6 +235,16 @@ pub(crate) fn left_out(sh: &Sh, a: &[u8]) -> Vec<String> {
     v.sort();
     v.dedup();
     v
+}
+/// of a cell's MCP servers, those that go with it to GPT
+pub(crate) fn let_in(sh: &Sh, mcp: &mut Vec<(B, B)>) {
+    let ok = crate::fence::list(sh, "fence.mcp");
+    mcp.retain(|(n, _)| ok.contains(n));
+}
+/// the last look before GPT is started with ARGS here: the servers Codex says it would open are all let
+pub(crate) fn opened_with(sh: &Sh, args: &[B]) -> Result<(), String> {
+    let dir = std::env::current_dir().map_err(|e| format!("讀不到現在的資料夾：{e}"))?;
+    crate::fence::Fence::servers(sh, &crate::provider_usage::codex().ok_or("這台沒有裝 Codex")?, args, &dir)
 }
 /// Codex can take a cell over: here, logged in, with room, and the fence tried just now
 fn ready(sh: &Sh, id: &[u8], role: &[u8], dir: &Path) -> Result<Vec<String>, String> {
@@ -250,7 +261,7 @@ fn ready(sh: &Sh, id: &[u8], role: &[u8], dir: &Path) -> Result<Vec<String>, Str
     }
     let f = crate::fence::here(sh, id, role, dir)?;
     f.proof(&codex, &sh.tab_dir(id))?;
-    f.servers(sh, &codex, dir)?;
+    crate::fence::Fence::servers(sh, &codex, &f.args(sh)?, dir)?;
     // (#693: one line, not one each: 40 of them hid what else was said)
     let gone = (!f.gone.is_empty()).then(|| format!("fence.deny 有 {} 個現在不存在（照樣擋；確認一下是不是打錯字）：{}", f.gone.len(), f.gone.iter().map(|g| s(g)).collect::<Vec<_>>().join("、")));
     Ok(gone.into_iter().chain(f.unread.iter().map(|d| format!("看不懂 {} 的 .git，換過去的 GPT 可能改得到它的 git 設定", s(d)))).chain(f.wide.iter().map(|d| format!("{} 裡的 repo 沒有全部找過，換過去的 GPT 可能改得到它們的 git 設定", s(d)))).chain(f.idle.then(|| format!("office.conf 沒有 fence.work.{}：換過去的 GPT 改不了 fence.repos 裡的任何 repo", s(role)))).collect())
@@ -509,7 +520,6 @@ pub(crate) fn opening(sh: &Sh, id: &[u8], tool: Llm) -> Result<Option<Vec<B>>, S
                 return Err(format!("{} 不見了，GPT 可以自己放一個，不開", x.display()));
             }
             f.hidden(sh, id).map_err(|e| format!("寫不了給 git 的設定：{e}"))?;
-            f.servers(sh, &crate::provider_usage::codex().ok_or("這台沒有裝 Codex")?, &dir)?;
             let mut v = f.args(sh)?;
             let (model, effort) = pair(sh, id);
             let f = beside(sh, id, ".model");

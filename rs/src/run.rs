@@ -1263,6 +1263,21 @@ fn alive(pid: i32) -> bool {
 fn no_tool(tool: Llm) -> i32 {
     die(&cat(&["找不到 ".as_bytes(), tool.bytes(), "：PATH 上沒有它（裝好再開一個新的終端機）".as_bytes()]))
 }
+/// (#1504) GPT is not opened in this tab after all (WHY), and Claude was ended for it: Claude is opened again, as when GPT does
+/// not come up; the cell is not left empty
+fn not_opened(sh: &crate::sh::Sh, id: &[u8], tool: Llm, why: &str) -> i32 {
+    let rc = die(why.as_bytes());
+    #[cfg(unix)]
+    if let Some(next) = (tool != Llm::DEFAULT).then(|| crate::swap::after(sh, id, tool)).flatten() {
+        use std::os::unix::process::CommandExt;
+        let e = Command::new("kit").args(["open", next, "--tab"]).arg(os(id)).exec();
+        warn(&cat(&[b"exec: kit: ", e.to_string().as_bytes()]));
+        return 127;
+    }
+    #[cfg(windows)]
+    let _ = (sh, id, tool);
+    rc
+}
 /// kit open TOOL --tab ID : the tab's own (made from its agent, its agent's part taken again on every open), then the tool in this process
 fn open_tab(k: &crate::Kit, tool: Llm, agent: &[u8], id: &[u8], rest: &[B]) -> i32 {
     let conf = &k.conf;
@@ -1270,7 +1285,7 @@ fn open_tab(k: &crate::Kit, tool: Llm, agent: &[u8], id: &[u8], rest: &[B]) -> i
     let swap = if env("KIT_DRY_RUN").is_empty() { crate::swap::opening(&crate::sh::Sh::new(conf.clone()), id, tool) } else { Ok(None) };
     let swap = match swap {
         Ok(x) => x,
-        Err(e) => return die(e.as_bytes()),
+        Err(e) => return not_opened(&crate::sh::Sh::new(conf.clone()), id, tool, &e),
     };
     let rest = swap.as_deref().unwrap_or(rest);
     // (a dry run needs no tool: looked for only to start it)
@@ -1452,6 +1467,10 @@ fn open_tab(k: &crate::Kit, tool: Llm, agent: &[u8], id: &[u8], rest: &[B]) -> i
     let named = rest.iter().any(|a| a.starts_with(b"--permission-mode") || a == b"--dangerously-skip-permissions");
     l.refuse = (tool.has_auto_mode() && !named && sh.office_get("claude.prompts") == b"refuse" && !crate::relaunch::ask_on(conf, id)).then(|| id.to_vec());
     rm_rf(&p(&cat(&[&t, b"/run"])));
+    let gpt = swap.is_some() && tool != Llm::DEFAULT;
+    if gpt {
+        crate::swap::let_in(&sh, &mut l.mcp);
+    }
     let Some(la) = launch_args(tool, &cat(&[&t, b"/run"]), &cat(&[&t, b"/.claude/skills"]), &l, conf, &lib()) else { return back() };
     // (#601) the tab's own model (kit tab claude --model), before the caller's words
     let mut own = if tool.model_by_kit() { crate::claude_token::model_args(&sh, id) } else { vec![] };
@@ -1464,6 +1483,11 @@ fn open_tab(k: &crate::Kit, tool: Llm, agent: &[u8], id: &[u8], rest: &[B]) -> i
         print_dry(tool, &args, &cat(&[b"tab=", &t]));
         return 0;
     }
+    if gpt {
+        if let Err(e) = crate::swap::opened_with(&sh, &args) {
+            return not_opened(&sh, id, tool, &e);
+        }
+    }
     let ag = sh.tab_get(id, b"agent");
     let mk = if ag.is_empty() { None } else { marker(conf, &ag) };
     let Some(tp) = tp else { return no_tool(tool) };
@@ -1473,7 +1497,7 @@ fn open_tab(k: &crate::Kit, tool: Llm, agent: &[u8], id: &[u8], rest: &[B]) -> i
         crate::claude_token::give(&mut c, conf, Some((&sh, id))); // (#601)
     }
     limits_env(&mut c, tool, &l);
-    if swap.is_some() && tool != Llm::DEFAULT {
+    if gpt {
         for (k, _) in std::env::vars_os().filter(|(k, _)| k.to_str().is_none_or(crate::fence::secret_env)) {
             c.env_remove(k);
         }
@@ -1496,7 +1520,7 @@ fn open_tab(k: &crate::Kit, tool: Llm, agent: &[u8], id: &[u8], rest: &[B]) -> i
     let itself = !crate::relaunch::shell(&crate::sync::comm(crate::os::parent_id() as i64));
     #[cfg(windows)]
     let itself = !env(WAITED).is_empty() || crate::relaunch::kit_itself(&sh, id);
-    if (tool.reopened_by_kit() && itself) || (swap.is_some() && tool != Llm::DEFAULT) {
+    if (tool.reopened_by_kit() && itself) || gpt {
         return wait_claude(&sh, id, &t, tool, c, mk);
     }
     if !sh.tab_get(id, b"waits").is_empty() {

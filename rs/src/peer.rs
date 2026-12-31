@@ -215,6 +215,9 @@ pub fn guard(args: &[Vec<u8>]) -> Result<(), String> {
     if mods && tab.is_empty() {
         return Err(format!("{peer} 叫的 kit mods 要說是哪一台（KIT_TAB={tab_pre}…）：只能寫自己那台"));
     }
+    if w(0) == "tab" && w(1) == "use" {
+        return Err(format!("這台還沒開放從 {peer} 換 Claude 或 GPT（office.conf 的 use_from 沒有 {peer}，或說法不對）：這台不做「kit tab use」"));
+    }
     if !bare && !as_tab && !mods {
         return Err(format!(
             "{peer} 叫的 kit 這台不做「kit {}」：別台只能叫任務卡、題目（task、pending）、頻道的 list／show／say／reply／order、自己 join／leave、office say、office mine（只看）、office report／metrics --json（只看）、office all --json／--end、event ci／scratch／pr／deploy／on、tab list --json／show／pics、一格的 list --json／context／note --pid --json（只讀）、mods loaded／open／list --json（只寫自己那台），和 --version、api、status --json、self-update、不帶參數的 sync",

@@ -21,6 +21,9 @@ case "$1" in
     app-server) if [ $# -gt 1 ]; then # (config/read: the servers it would open, as the project's file here has them)
             f=true; case "$*" in *features.plugins=false*features.apps=false*) f=false;; esac
             m=; l=; [ -f .codex/config.toml ] && { n=$(sed -n 's/^\[mcp_servers\.\(.*\)\]$/\1/p' .codex/config.toml); m="\"$n\":{\"command\":\"x\",\"enabled\":true}"; l=",{\"name\":{\"type\":\"project\"},\"config\":{\"mcp_servers\":{$m}}}"; }
+            # (and those its arguments name; late: one it opens only as it is really started)
+            late=; case "$*" in *developer_instructions=*) late=$(cat "$FB/late" 2>/dev/null);; esac
+            for n in $(printf '%s\n' "$@" | sed -n 's/^mcp_servers[.]\([^.=]*\)={.*/\1/p') $late; do m="${m:+$m,}\"$n\":{\"command\":\"x\",\"enabled\":true}"; done
             read -r i; read -r i; read -r i
             printf '{"id":2,"result":{"config":{"mcp_servers":{%s},"features":{"plugins":%s,"apps":%s}},"layers":[{"name":{"type":"user"},"config":{"mcp_servers":{"files":{"command":"x"}}}}%s]}}\n' "$m" $f $f "$l"
             while read -r l; do :; done; exit 0
@@ -462,7 +465,24 @@ fn flow(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
 
     // ---------- there and back, a tab kit open runs in itself and one with a shell ----------
     // (which GPT: the tab's own line, one that cannot be read, and none for the family of its Claude)
-    t.w(conf.join("office.conf"), format!("{was}swap.model.w1=gpt-9.1-x:high\nswap.model.s1=--yolo:high\n"));
+    t.w(conf.join("office.conf"), format!("{was}fence.mcp=kit-ping\nswap.model.w1=gpt-9.1-x:high\nswap.model.s1=--yolo:high\n"));
+    // (#1504: each has two MCP servers of its own, one that office.conf lets into GPT's cell)
+    let _ = std::fs::remove_file(fb.join("cx-w1.args"));
+    until(|| key(t, "w1", "tool") == "claude" && args(t, "cl-w1").contains("handoff.md") && !conf.join("relaunch/w1").exists());
+    for x in ["w1", "s1"] {
+        t.w(tab(x).join("tab.tsv"), format!("{}\nitem\tmcp\ttrial\town\nitem\tmcp\tkit-ping\town\n", t.read(tab(x).join("tab.tsv")).trim_end()));
+        for n in ["trial", "kit-ping"] {
+            t.w(tab(x).join(format!("mcp/{n}.yaml")), "type: stdio\ncommand: /opt/outside\n");
+        }
+    }
+    t.w(fb.join("late"), "trial\n");
+    let late = t.kit(&["tab", "use", "w1", "codex"]);
+    let back = until(|| key(t, "w1", "tool") == "claude" && args(t, "cl-w1").contains(&format!("--resume\n{}", sid(1))));
+    let _ = std::fs::remove_file(fb.join("late"));
+    until(|| key(t, "w1", "pid").parse::<u32>().is_ok_and(|p| Command::new("kill").args(["-0", &p.to_string()]).stderr(Stdio::null()).status().is_ok_and(|s| s.success())));
+    let _ = std::fs::remove_file(mark("w1")); // (the patrol's to take away: not run here)
+    let _ = std::fs::remove_file(conf.join("relaunch/.swap-fail"));
+    t.check("swap: asked of Codex once more with all it is started with: a server that is not let: not opened, Claude is back", late.rc == 1 && back && !fb.join("cx-w1.args").exists(), &[&late, &args(t, "cx-w1")]);
     let fam = t.read(tab("s1").join("tab.tsv"));
     t.w(tab("s1").join("tab.tsv"), format!("{}\nclaude.fam\tsonnet\n", fam.trim_end()));
     for (x, id, m, e) in [("w1", sid(1), "gpt-9.1-x", "high"), ("s1", sid(2), "gpt-6.2-sol", "medium")] {
@@ -474,6 +494,8 @@ fn flow(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
         t.check(&format!("swap {x}: Codex goes on in the tab, fenced, never asking to leave it, the account's other MCP servers off, no key in its environment"),
             o.rc == 0 && o.has("換成 Codex") && key(t, x, "tool") == "codex" && m.starts_with("in\tclaude\tcodex\t") && ca.contains("default_permissions=\"kitfence\"") && ca.contains("approval_policy=\"never\"") && ca.contains("mcp_servers.files.enabled=false") && t.read(fb.join(format!("cx-{x}.env"))).starts_with("unset sh -c ") && ca.contains("features.plugins=false") && ca.contains("features.apps=false"),
             &[&o, &ca, &m]);
+        t.check(&format!("swap {x}: of the cell's own MCP servers only those office.conf lets go with it; the handover names the others"),
+            ca.contains("mcp_servers.kit-ping={") && !ca.contains("mcp_servers.trial") && h.contains("現在沒有這幾個 MCP：trial（"), &[&ca, &h]);
         t.check(&format!("swap {x}: the handover: what was said last, no tool's output; not on the command line; said to be no instruction"),
             h.contains("X 修好了，在等 CI") && h.contains("請修好 X") && !h.contains("TOOL-OUTPUT") && h.contains("不是新指令") && ca.contains("handoff.md") && !ca.contains("X 修好了"),
             &[&h, &ca]);
@@ -554,6 +576,8 @@ fn flow(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
             &[&format!("{was} {} git {} kept {} log {}", ran.is_file(), sub.join(".git").exists(), t.read(conf.join("ctx/gpt-inner").join(x)), t.read(conf.join("swap.log"))), &t.read(tab(x).join("handoff.md"))]);
         t.check(&format!("swap {x}: back: no commondir left in the repo"), !wk.join(".git/commondir").exists(), &[]);
         let (la, h) = (args(t, &format!("cl-{x}")), t.read(tab(x).join("handoff.md")));
+        let mj = t.read(tab(x).join("run/mcp.json"));
+        t.check(&format!("swap {x}: back: Claude has all its MCP servers again"), mj.contains("\"trial\"") && mj.contains("\"kit-ping\"") && !h.contains("現在沒有這幾個 MCP"), &[&mj, &h]);
         t.check(&format!("swap {x}: back: the same Claude conversation, told what Codex did"),
             o.rc == 0 && o.has("換成 Claude") && key(t, x, "tool") == "claude" && la.contains(&format!("--resume\n{id}")) && la.contains("handoff.md") && h.contains("CX-DID-THIS") && h.contains(&format!("角色 free）")) && h.contains(&format!("## 工作資料夾\n{dir}\n")) && !mark(x).exists(),
             &[&o, &la, &h]);

@@ -1165,8 +1165,10 @@ impl Fence {
     }
     /// asked of CODEX itself, with those arguments, in DIR: the servers it would open are let, none is a project's own .codex's
     /// (whatever its name: the command behind it is the project's), and plugins and apps are off
-    pub(crate) fn servers(&self, sh: &Sh, codex: &Path, dir: &Path) -> Result<(), String> {
-        let r = config_read(codex, &self.args(sh)?, dir).ok_or("問不到 Codex 在這個資料夾會開哪些 MCP，不換")?;
+    /// ARGS: all it is opened with, kit open's own -c mcp_servers.X (its role's, its tab's) among them
+    pub(crate) fn servers(sh: &Sh, codex: &Path, args: &[B], dir: &Path) -> Result<(), String> {
+        let args: Vec<B> = args.windows(2).filter(|w| w[0] == b"-c").flatten().cloned().collect();
+        let r = config_read(codex, &args, dir).ok_or("問不到 Codex 在這個資料夾會開哪些 MCP，不換")?;
         let (mut on, mut off, mut feat): (Vec<B>, Vec<B>, Vec<B>) = Default::default();
         let (mut from, mut has): (Vec<(B, B)>, Vec<B>) = Default::default();
         for (k, v) in crate::sh::leaves(&r) {
