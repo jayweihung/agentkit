@@ -362,7 +362,8 @@ fn url(n: &str, l: &[B]) -> Result<To, String> {
 }
 /// server N that is a program, from its lines L, for cell ID with tools ONLY. Two kinds: this kit's own mcp-task; the system's
 /// Python with one script. It runs in no sandbox: the script lies where no cell's GPT can write, and nothing else is looked for
-/// beside it, in the folder it is started in or in PYTHON* (-I)
+/// beside it, in the folder it is started in or in PYTHON* (-I). Of what its file sets for it: the tutors' names, and the one that
+/// says which few tools it opens (not the ones beside it: where it connects, which file its key is in)
 fn run(id: &[u8], n: &str, l: &[B], only: &[B]) -> Result<To, String> {
     let get = |k: &[u8]| crate::sync_mcp::yget(l, k);
     let env = crate::sync_codex::map(l, b"env");
@@ -381,7 +382,7 @@ fn run(id: &[u8], n: &str, l: &[B], only: &[B]) -> Result<To, String> {
         [b"python3", f] => {
             let home = crate::run::home();
             let f = std::fs::canonicalize(crate::sh::p(&crate::sync_mcp::home(f, &home))).map_err(|_| format!("找不到 MCP「{n}」的程式"))?;
-            if f.extension().is_none_or(|x| x != "py") || !f.is_file() || env.iter().any(|(k, _)| !k.starts_with(b"TUTOR_")) {
+            if f.extension().is_none_or(|x| x != "py") || !f.is_file() || env.iter().any(|(k, _)| !k.starts_with(b"TUTOR_") && k != b"CHIEF_MCP_ONLY") {
                 return no("不是 kit 認得的寫法");
             }
             if let Some(d) = crate::fence::gpt_writes(&Sh::new(crate::Kit::from_env().conf)).iter().find(|d| f.starts_with(d)) {

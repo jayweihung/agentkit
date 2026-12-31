@@ -436,6 +436,15 @@ fn only(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     t.w(&oc, was);
     t.check("swap: only MCP tools: not when Codex has one of its own left, or a server's program lies where GPT may write",
         more.rc == 1 && more.has("exec_command") && near.rc == 1 && near.has("寫得到的資料夾") && near.has("tut") && key(t, "o1", "pid") == pid, &[&more, &near]);
+    let ty = std::path::PathBuf::from(t.team()).join("mcp/tut.yaml");
+    let tut = t.read(&ty);
+    let with = |t: &Ctx, x: &str| {
+        t.w(&ty, format!("{tut}  {x}: \"ask\"\n"));
+        t.kit(&["tab", "use", "o1", "codex", "--check"])
+    };
+    let (few, api) = (with(t, "CHIEF_MCP_ONLY"), with(t, "CHIEF_API"));
+    t.w(&ty, tut);
+    t.check("swap: only MCP tools: a program told which few tools to open goes; one told where to connect does not", few.rc == 0 && api.rc == 1 && api.has("不是 kit 認得的寫法"), &[&few, &api]);
     let c = t.kit(&["tab", "use", "o1", "codex", "--check"]);
     let o = t.kit(&["tab", "use", "o1", "codex"]);
     let (ca, m) = (args(t, "cx-o1"), t.read(conf.join("ctx/gpt-swap/models.json")));
