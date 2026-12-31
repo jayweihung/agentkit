@@ -656,15 +656,15 @@ done
     let none = ch(t);
     t.env("HC_TERMINAL_ID", "tz");
     let bare = ch(t);
-    t.w(&sf, "# tz\n\n## 習慣\n- 先給圖\n\n## 做法\n- x\n");
+    t.w(&sf, "# tz\n\n## 習慣\n- 先給圖\n\n## 限制\n- x\n");
     let kept = ch(t);
     rm(&sf);
     t.unenv("HC_TERMINAL_ID");
     t.check(
         "compact-hook (PreCompact): the summary not longer than the last, the limits kept word for word, a standing.md or not; that file: its headings, not to be copied; no tab: nothing",
         none.is_empty()
-            && bare.contains("這份摘要不要比上一份長") && bare.contains(LIMITS) && !bare.contains("standing.md")
-            && kept.contains(LIMITS) && kept.contains("standing.md（習慣、做法）裡有的不要再抄") && !kept.contains("先給圖"),
+            && bare.contains("這份摘要不要比上一份長") && bare.contains(LIMITS) && bare.contains("他同意過什麼、限到哪裡，還有效的照原文留") && !bare.contains("standing.md")
+            && kept.contains(LIMITS) && kept.contains("standing.md（習慣、限制）裡有的不要再抄") && kept.contains("；標題是限制、安全、條件的不算，照上一行原文留在摘要") && !kept.contains("先給圖"),
         &[&none, &bare, &kept],
     );
     let fbh = d.join("fbh/claude");

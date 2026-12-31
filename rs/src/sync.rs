@@ -210,13 +210,13 @@ pub fn compact_hook_main() -> i32 {
     let Some(id) = this_tab() else { return 0 };
     let f = standing(&Sh::new(crate::Kit::from_env().conf), &id);
     let keep = match standing_heads(&f) {
-        Some(h) => format!("- 做法、這個人的習慣、背景：{}（{h}）裡有的不要再抄，寫一行「長期的做法和習慣在 {}，做有關的事前先讀」\n", f.display(), f.display()),
+        Some(h) => format!("- 做法、這個人的習慣、背景：{}（{h}）裡有的不要再抄，寫一行「長期的做法和習慣在 {}，做有關的事前先讀」；標題是限制、安全、條件的不算，照上一行原文留在摘要\n", f.display(), f.display()),
         None => String::new(),
     };
     crate::sh::put(false, format!("這份摘要不要比上一份長（上一份整份抄進來，會一次比一次長）：
 - 做完、收掉的事：每件一行，寫結果和卡號或 commit；細節在卡上，不用抄
 - 還沒做完的事、改到一半的檔、在等什麼、下一步：照樣寫清楚
-- 這個人說的話：還沒做完的照原文；已經做完的不用再列
+- 這個人說的話：還沒做完的照原文；他同意過什麼、限到哪裡，還有效的照原文留；已經做完的不用再列
 - 不能做的事、要先問的事、別人給的條件：一條都不能少，照原文留在摘要裡，別的檔裡有寫也一樣
 {keep}").as_bytes());
     0
