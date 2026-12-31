@@ -242,7 +242,7 @@ impl Gate {
             return Err(format!("看不懂 MCP「{n}」的設定"));
         }
         let to = if l.iter().any(|x| x.starts_with(b"command\t")) { run(id, &n, &l, &only)? } else { url(&n, &l)? };
-        Ok(Gate { name: n, to, deny: mine(&crate::agents::fm_val(&f, b"tools.deny")), only: (!only.is_empty()).then(|| mine(&only)), seen: mine(&crate::agents::fm_val(&f, b"tools.seen_urls")) })
+        Ok(Gate { name: n, to, deny: mine(&crate::agents::fm_val(&f, b"tools.deny")), only: (!only.is_empty()).then(|| mine(&only)), seen: mine(&crate::seen::names(&crate::agents::fm_val(&f, b"tools.seen_urls")).map(<[u8]>::to_vec).collect::<Vec<_>>()) })
     }
     /// it has a tool the role may use, as far as its file says
     fn some(&self) -> bool {

@@ -493,7 +493,7 @@ fn only(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     let role = t.read(&f);
     t.w(&f, role.replace("WebFetch(domain:x.co)", "WebSearch"));
     let find = t.kit(&["tab", "use", "o1", "codex", "--check"]);
-    t.w(&f, role.replace("WebFetch(domain:x.co)]", "WebSearch, WebFetch]\n  seen_urls: [mcp__tut__ask]"));
+    t.w(&f, role.replace("WebFetch(domain:x.co)]", "WebSearch, WebFetch]\n  seen_urls: [\" mcp__tut__ask \"]"));
     let both = t.kit(&["tab", "wake", "o1"]);
     let wa = args(t, "cx-o1");
     // (tools.seen_urls: what Codex wrote down of its searches in that conversation; the shape of a line is Codex 0.180.0's)
