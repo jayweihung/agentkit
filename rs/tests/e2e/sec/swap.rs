@@ -132,9 +132,14 @@ fn exe(p: &std::path::Path) {
 #[cfg(not(unix))]
 fn exe(_: &std::path::Path) {}
 /// (Mac) two programs in a real sandbox as Codex leaves them, in no group of this one and deaf to TERM: one that may write w1's
-/// cache, one another tab's, one all of w1's folder (as the system's own do of a temporary place)
+/// cache, one another tab's, one all of w1's folder (as the system's own do of a temporary place). None: not where this runs in
+/// a sandbox itself (a CI's account), macOS puts none in another
 fn left_running(conf: &std::path::Path) -> Option<[std::process::Child; 3]> {
     if !cfg!(target_os = "macos") {
+        return None;
+    }
+    let o = Command::new("/usr/bin/sandbox-exec").args(["-p", "(version 1)(allow default)(deny file-write* (subpath \"/\"))", "/usr/bin/true"]).output().unwrap();
+    if o.status.code() == Some(71) && String::from_utf8_lossy(&o.stderr).contains("sandbox_apply: Operation not permitted") {
         return None;
     }
     let one = |tab: &str, up: &str, all: bool| {
@@ -146,7 +151,7 @@ fn left_running(conf: &std::path::Path) -> Option<[std::process::Child; 3]> {
             .stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn().unwrap()
     };
     let v = [one("w1", "up", false), one("other", "up", false), one("w1", "up-all", true)];
-    until(|| ["w1/cache/up", "other/cache/up", "w1/cache/up-all"].iter().all(|x| conf.join("tabs").join(x).exists()));
+    assert!(until(|| ["w1/cache/up", "other/cache/up", "w1/cache/up-all"].iter().all(|x| conf.join("tabs").join(x).exists())), "the sandboxed programs did not start");
     Some(v)
 }
 fn until(mut f: impl FnMut() -> bool) -> bool {
@@ -1236,6 +1241,8 @@ fn flow(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
         let _ = (mine.kill(), mine.wait(), other.kill(), other.wait(), wide.kill(), wide.wait());
         t.check("swap: what GPT left running in its sandbox is ended before Claude is there, a TERM it ignores or not; another tab's is left alone, and one that may write in the whole of the tab's folder",
             gone && stays && t.read(conf.join("swap.log")).contains("GPT 留下的程式結束了"), &[&format!("{gone} {stays}"), &t.read(conf.join("swap.log"))]);
+    } else if cfg!(target_os = "macos") {
+        t.skip("swap: what GPT left running in its sandbox is ended (this runs in a sandbox itself, none can be made in it)");
     }
     // at work, words of his not sent yet: stopped and moved at once, told so
     t.w(fb.join("st-w1"), "working");

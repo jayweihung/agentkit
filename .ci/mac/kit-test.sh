@@ -8,7 +8,8 @@ cd "$(dirname "$0")/../.." || exit 1
 say() { echo "NOTE: $1"; exit "$2"; }
 SEC=${KIT_MAC_SEC:-240} b=${CI_PUSHED:-} day=$HOME/.cache/kit-e2e-day K=$PWD/rs/target/release/kit-rs
 # left to Linux: rs-win (made-up pastes, nothing in it is the Mac's), and what the sandbox can't run: ps is setuid, which it
-# refuses (who is above a process), and a fake server on a port of its own is not among the step's ports (swap takes its from CI_PORT_BASE)
+# refuses (who is above a process), and a fake server on a port of its own is not among the step's ports (swap takes its from CI_PORT_BASE; nor a
+# sandbox in its own: one check of swap's says it is skipped, so what ends GPT's programs (fence.rs, ps_mac.rs) is tried by hand on a Mac)
 NOT=" rs-win claude-task context hand list-json mcp mech note open plugins push relaunch review rs-notab signed task2 transcript versions "
 # a Mac that is someone's own (CI falls back to one when its Mac can't be reached): not run there. $USER: id can't look a
 # name up in the step's sandbox
