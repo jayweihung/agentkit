@@ -9,7 +9,7 @@
 //! (the assistant's name), talk.place= (what the site is called on a card).
 //! Kept: notes/talk/_hand.tsv (when, what, a draft's id, its version or state, a card's number; no words), _hand.stop, _hand.off.
 
-use super::talk::{cells, make};
+use super::talk::{cells_for, make};
 use super::tell::{fields, no, note, outside, No};
 use super::*;
 use crate::link::{self, HAND};
@@ -326,8 +326,23 @@ fn round(sh: &Sh, d: &std::path::Path, secs: u64) -> Result<(), End> {
     if stop.is_file() {
         return Ok(()); // (whom a task can go to is not told either: the site says it cannot take a press now)
     }
-    let to: Vec<String> = cells(sh).iter().take(60).map(|(a, n)| format!("{{\"at\":{},\"name\":{}}}", js(&s(a)), js(&n.chars().take(60).collect::<String>()))).collect();
-    let (c, _) = site.go("PUT", "to", Some(&format!("{{\"to\":[{}]}}", to.join(","))), 20)?;
+    let v = cells_for(sh);
+    let mut to = |full: bool| {
+        let v: Vec<String> = v
+            .iter()
+            .take(60)
+            .map(|(a, n, what, lead)| {
+                let more = if full { format!(",\"what\":{},\"lead\":{lead}", js(what)) } else { String::new() };
+                format!("{{\"at\":{},\"name\":{}{more}}}", js(&s(a)), js(&n.chars().take(60).collect::<String>()))
+            })
+            .collect();
+        site.go("PUT", "to", Some(&format!("{{\"to\":[{}]}}", v.join(","))), 20)
+    };
+    // (what each is for, for the assistant to choose by; a site that does not take that yet refuses the whole list: without)
+    let mut c = to(true)?.0;
+    if matches!(c, 400 | 422) {
+        c = to(false)?.0;
+    }
     if c != 200 {
         return Err(End::Later(format!("名單沒收：HTTP {c}")));
     }
@@ -366,7 +381,8 @@ fn round(sh: &Sh, d: &std::path::Path, secs: u64) -> Result<(), End> {
                 if !log.add(now, &["begin", &id, m.get(&b"rev"[..]).map_or("", |x| x)]) {
                     return Err(End::Later("紀錄寫不進去".into()));
                 }
-                one(sh, &mut site, &id, &m, &mut att)?
+                // (opened before, its answer lost, and pressed again for another cell or with other words: that task, no second one)
+                one(sh, &mut site, &id, &m, &mut att)?.or_else(|e| made().into_iter().find(|x| x.id == id && e.0 != 2).map(|x| (x.n.into_bytes(), vec![])).ok_or(e))
             }
             Err(e) => Err(e),
         };

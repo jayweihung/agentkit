@@ -19,14 +19,14 @@ const USE: &str = "用法：kit talk see [--task N] [--cell 機器/格 [--agent]
 const TO_MAX: usize = 60;
 const TO_ROOM: usize = 1500; // characters of every address and name together
 
-/// the roles' own words (title:, channels:), each file read once
-struct Roles(RefCell<(crate::check::Ck, HashMap<B, (B, B)>)>);
+/// the roles' own words (title:, channels:, description:), each file read once
+struct Roles(RefCell<(crate::check::Ck, HashMap<B, (B, B, B)>)>);
 impl Roles {
     fn new() -> Roles {
         Roles(RefCell::new((crate::check::Ck::from_env(), HashMap::new())))
     }
-    /// (its title, else its name; its first channel)
-    fn of(&self, a: &[u8]) -> (B, B) {
+    /// (its title, else its name; its first channel; what it is for)
+    fn of(&self, a: &[u8]) -> (B, B, B) {
         let (ck, seen) = &mut *self.0.borrow_mut();
         if let Some(x) = seen.get(a) {
             return x.clone();
@@ -34,7 +34,7 @@ impl Roles {
         let fm = ck.find_item(b"agent", a).ok().flatten().map(|f| fm_of(&f).0).unwrap_or_default();
         let one = |k: &[u8]| fm_val(&fm, k).into_iter().find(|v| !v.is_empty()).unwrap_or_default();
         let t = one(b"title");
-        let x = (if t.is_empty() { a.to_vec() } else { t }, one(b"channels"));
+        let x = (if t.is_empty() { a.to_vec() } else { t }, one(b"channels"), one(b"description"));
         seen.insert(a.to_vec(), x.clone());
         x
     }
@@ -107,6 +107,42 @@ pub(super) fn whole(sh: &Sh, a: &[u8]) -> Option<B> {
 
 /// whom a task can go to: (address, name) of each cell with a role that can read a card, none of root's
 pub(super) fn cells(sh: &Sh) -> Vec<(B, String)> {
+    cells_as(sh).into_iter().map(|x| (x.0, x.1)).collect()
+}
+/// what a role is for, in one sentence of N characters at most, as it may leave the office: no path, cell, machine (NAMES),
+/// link, or character that is not seen
+fn what(d: &[u8], names: &[String], n: usize) -> String {
+    let d = String::from_utf8_lossy(d);
+    let d = d.split(['。', '；', '\n', '\r']).next().unwrap_or_default();
+    let Some(d) = super::tell::plain(d, false).filter(|d| !d.contains("://")) else { return String::new() };
+    let d = super::tell::outside(&d, usize::MAX);
+    let part = |c: char| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.');
+    let (mut o, mut w) = (String::new(), String::new());
+    for c in d.chars().chain(['\n']) {
+        if part(c) {
+            w.push(c);
+            continue;
+        }
+        o.push_str(if names.iter().any(|m| m.eq_ignore_ascii_case(&w)) { "主機" } else { &w });
+        w.clear();
+        o.push(c);
+    }
+    let o = o.trim();
+    if o.chars().count() <= n { o.into() } else { o.chars().take(n - 1).chain(['…']).collect() }
+}
+/// cells(), and for each what its role is for, and whether it is the one that answers in a channel
+pub(super) fn cells_for(sh: &Sh) -> Vec<(B, String, String, bool)> {
+    let k = crate::Kit::from_env();
+    let lead: std::collections::HashSet<B> = crate::office::chan_conf(&k).keys().map(|c| crate::office::chan_lead(&k, sh, c)).collect();
+    let mut names = vec![String::from_utf8_lossy(&sh.this_machine()).into_owned()];
+    let (_, out, _) = sh.hc(&[b"ls", b"--json"]);
+    names.extend(leaves(&out).into_iter().filter(|(k, _)| k.len() == 3 && k[0] == b"machines" && k[2] == b"name").map(|(_, v)| String::from_utf8_lossy(&unq(&v)).into_owned()));
+    names.retain(|x| !x.is_empty());
+    let r = Roles::new();
+    cells_as(sh).into_iter().map(|(a, n, role)| (a, n, what(&r.of(&role).2, &names, 60), lead.contains(&role))).collect()
+}
+/// cells(), and each one's role
+fn cells_as(sh: &Sh) -> Vec<(B, String, B)> {
     let (_, out, _) = sh.hc(&[b"ls", b"--json"]);
     let mut t: std::collections::BTreeMap<i64, (B, bool)> = Default::default();
     for (k, v) in leaves(&out) {
@@ -122,20 +158,20 @@ pub(super) fn cells(sh: &Sh) -> Vec<(B, String)> {
     let ad: Vec<B> = t.into_values().filter(|x| x.1 && !x.0.is_empty() && !sh.maybe_root(&x.0)).map(|x| x.0).collect();
     let got = crate::office::hc_gets(sh, &ad).unwrap_or_default();
     let (blind, r) = (crate::agents::blind_agents(), Roles::new());
-    let v: Vec<(B, B)> = ad
+    let v: Vec<(B, B, B)> = ad
         .iter()
         .zip(got)
         .filter(|(_, g)| g.0 == Some(0))
         .filter_map(|(a, g)| {
             let c = cell(&g.1)?;
-            (!c.role.is_empty() && !c.root && !blind.contains(&c.role)).then(|| whole(sh, a).map(|a| (a, r.of(&c.role).0)))?
+            (!c.role.is_empty() && !c.root && !blind.contains(&c.role)).then(|| whole(sh, a).map(|a| (a, r.of(&c.role).0, c.role)))?
         })
         .collect();
     v.iter()
-        .map(|(a, n)| {
+        .map(|(a, n, role)| {
             let twice = v.iter().filter(|x| x.1 == *n).count() > 1;
             let n = String::from_utf8_lossy(n);
-            (a.clone(), if twice { format!("{}（{}）", n.chars().take(24).collect::<String>(), String::from_utf8_lossy(a)).chars().take(60).collect() } else { n.chars().take(60).collect() })
+            (a.clone(), if twice { format!("{}（{}）", n.chars().take(24).collect::<String>(), String::from_utf8_lossy(a)).chars().take(60).collect() } else { n.chars().take(60).collect() }, role.clone())
         })
         .collect()
 }
@@ -376,5 +412,20 @@ pub fn main(a: &[B]) -> i32 {
             0
         }
         _ => usage(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn what_a_role_is_for() {
+        let w = |d: &str| super::what(d.as_bytes(), &["box-1".into(), "home".into()], 60);
+        assert_eq!(w("下單線：引擎、帳本，都在 home；細節看 /Users/bob/a.md。第二句"), "下單線：引擎、帳本，都在 主機");
+        assert_eq!(w("那台（box-1）的顯示卡，homes 不是它"), "那台（主機）的顯示卡，homes 不是它");
+        assert_eq!(w("看 /Users/bob/a.md 和 box-1/t7"), "看 〔路徑〕 和 〔格〕");
+        assert_eq!(w("去 https://a.example/x 看"), "");
+        assert_eq!(w("倒\u{202e}過來"), "");
+        assert_eq!(w("a\u{200b}b"), "ab");
+        assert_eq!(w(&"字".repeat(90)).chars().count(), 60);
     }
 }

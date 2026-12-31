@@ -55,7 +55,7 @@ fn site(st: Arc<Mutex<Site>>) -> u16 {
             } else if p1.ends_with("/report") && st.how == "deaf" {
                 "500 Internal Server Error"
             } else if p1 == "to" {
-                "200 OK"
+                if st.how == "old" && body.contains("\"what\"") { "422 Unprocessable Entity" } else { "200 OK" }
             } else if p1 == "next" {
                 out = format!("{{\"item\": {}}}", if st.item.is_empty() { "null" } else { &st.item }).into_bytes();
                 "200 OK"
@@ -95,7 +95,7 @@ pub fn run(t: &mut Ctx) {
     t.w(&c.join("machine.yaml"), format!("name: here\nsources:\n  - {}\n", src.to_string_lossy()));
     t.w(&src.join("kit.yaml"), "name: src\n");
     for (a, ti) in [("dev", "報表工程"), ("security", "資安")] {
-        t.w(&src.join(format!("agents/{a}.md")), format!("---\nname: {a}\ntitle: {ti}\nchannels: [reports]\n---\nx\n"));
+        t.w(&src.join(format!("agents/{a}.md")), format!("---\nname: {a}\ntitle: {ti}\ndescription: {ti}的事，都在 here；看 /Users/bob/x\nchannels: [reports]\n---\nx\n"));
     }
     let one = |a: &str| format!("{{\"address\":\"{a}\",\"agent\":\"claude-code\",\"state\":\"live\"}}");
     t.w(&d.join("fakehc/ls.json"), format!("{{\"machines\":[],\"terminals\":[{}]}}", [one("t7"), one("t10"), one("root/t1")].join(",")));
@@ -106,7 +106,7 @@ pub fn run(t: &mut Ctx) {
     let st = Arc::new(Mutex::new(Site::default()));
     let port = site(st.clone());
     t.env("KIT_HAND_SECS", "0");
-    let conf = format!("machine=here\nboss=dev\ntalk.site=http://127.0.0.1:{port}\ntalk.user=1\ntalk.card=1\ntalk.from=小幫手\ntalk.place=Site\ntalk.nobook=757,758\n");
+    let conf = format!("machine=here\nboss=dev\ntalk.site=http://127.0.0.1:{port}\ntalk.user=1\ntalk.card=1\ntalk.from=小幫手\ntalk.place=Site\ntalk.nobook=757,758\nchannel.reports.lead=dev\n");
     let by7 = |t: &mut Ctx, a: &[&str]| {
         t.env("KIT_TAB", "t7");
         let o = t.kit(a);
@@ -168,7 +168,7 @@ pub fn run(t: &mut Ctx) {
     let pages: Vec<String> = std::fs::read_dir(c.join("notes/tasks/2.pages")).map(|r| r.flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect()).unwrap_or_default();
     t.check(
         "talk pull: whom a task can go to is told (no window onto root's), the press is one task however often it is given, with what goes with it; the card says who wrote it and where it was pressed",
-        l1.first().is_some_and(|x| x == "PUT to Bearer a1 {\"to\":[{\"at\":\"here/t7\",\"name\":\"報表工程\"}]}")
+        l1.first().is_some_and(|x| x == "PUT to Bearer a1 {\"to\":[{\"at\":\"here/t7\",\"name\":\"報表工程\",\"what\":\"報表工程的事，都在 主機\",\"lead\":true}]}")
             && l1.iter().any(|x| x == "POST d11/report Bearer a1 {\"state\":\"opened\",\"task\":2,\"line\":\"\"}")
             && l2.iter().any(|x| x.contains("d11/report") && x.contains("\"task\":2"))
             && (n1, cards(&c)) == (2, 2)
@@ -185,6 +185,21 @@ pub fn run(t: &mut Ctx) {
     let b2 = t.kit(&["talk", "pull"]);
     let l = log();
     t.check("talk pull: a report the site did not take is told again, no second task", b.rc != 0 && b2.rc == 0 && cards(&c) == 3 && l.iter().any(|x| x.contains("d12/report") && x.contains("\"opened\",\"task\":3")), &[&b, &b2, &l.join("\n")]);
+
+    // (pressed again for another cell, one that is gone too, or with other words: the task it was, on its first cell)
+    let mut again = vec![];
+    for (to, ti) in [("here/t8", "第二件"), ("here/t7", "第二件，改過")] {
+        set(item("d12", "1", &iso(5), to, ti, ""), "");
+        let o = t.kit(&["talk", "pull"]);
+        again.push((o.rc == 0 && log().iter().any(|x| x.contains("d12/report") && x.contains("\"opened\",\"task\":3")), o));
+    }
+    let f3 = t.read(&c.join("notes/tasks/3.tsv"));
+    t.check("talk pull: a draft made a task before is that task, whoever it is pressed for now, and stays with its first cell", again.iter().all(|x| x.0) && cards(&c) == 3 && f3.contains("第二件") && !f3.contains("改過") && !f3.contains("t8"), &[&again[0].1, &again[1].1, &f3]);
+    // (a site from before what and lead: the whole list refused, sent again without them)
+    set(String::new(), "old");
+    let o = t.kit(&["talk", "pull"]);
+    let l = log();
+    t.check("talk pull: a site that does not take what each is for gets the list without", o.rc == 0 && l.iter().filter(|x| x.starts_with("PUT to ")).count() == 2 && l.iter().any(|x| x == "PUT to Bearer a1 {\"to\":[{\"at\":\"here/t7\",\"name\":\"報表工程\"}]}"), &[&o, &l.join("\n")]);
 
     // ---------- what is not opened ----------
     let long = format!("{{\"id\":\"doc\",\"kind\":\"doc\",\"text\":\"{}\",\"title\":\"長\"}}", "字".repeat(20001));
