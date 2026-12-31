@@ -87,14 +87,14 @@ pub(crate) const OFF: [&str; 10] = [
     "agents.enabled=false", "tool_output_token_limit=120000", "features.plugins=false", "features.apps=false",
 ];
 pub(crate) const NO_WEB: &str = "web_search=\"disabled\"";
-/// said to ROLE: what it has, what it goes without, how to have a long answer whole
+/// said to ROLE: what it has, what it goes without, how to have a long answer whole and see a picture in one
 pub(crate) fn told(role: &[u8]) -> String {
     let (web, not) = web_said(role);
     let (has, no) = if web { ("和 web__run（WebSearch、WebFetch 都用它）", "") } else { ("", "、網頁搜尋") };
     let not = if not.is_empty() { String::new() } else { format!("這次也沒有 {}：要用到它的那一件做不了，照實說是沒有這支工具，不要說成查過、沒查到。", s(&not.join("、".as_bytes()))) };
     format!("\n\n# 工具\n你只有列出來的 MCP 工具{has}，沒有 shell、檔案{no}。{not}{LONG}")
 }
-const LONG: &str = "在 exec 裡叫它們；第一行一律寫 // @exec: {\"max_output_tokens\": 120000}，不然長的內容會被截掉。看到 truncated output 就是被截了，照這樣再叫一次。";
+const LONG: &str = "在 exec 裡叫它們；第一行一律寫 // @exec: {\"max_output_tokens\": 120000}，不然長的內容會被截掉。看到 truncated output 就是被截了，照這樣再叫一次。結果的 content 裡 type 是 image 的那幾塊，每塊用 image(那一塊) 交出來才看得到圖，用 text 只會是一串字。";
 /// the models CODEX has, less the tools their own entries bring (apply_patch and a shell): where Codex is told to read them
 pub(crate) fn models(sh: &Sh, codex: &Path) -> Result<PathBuf, String> {
     let no = |w: &str| format!("拿不到 Codex 的型號清單（{w}），不換");
