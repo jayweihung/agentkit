@@ -786,7 +786,8 @@ pub(crate) fn cleared(sh: &Sh, a: &[u8]) -> bool {
     m.and_then(|m| heard(&m.to, &m)).is_some_and(|f| said(&f).iter().filter(|x| x.0).count() == 1)
 }
 /// what the one a person moved at once leaves (#1504), for the first line of the handover: BUSY, that it was stopped at work; the
-/// names of the programs under it (no argument of theirs); the words left in its input box. Nothing of these: empty
+/// names of the programs under it (no argument of theirs); the words left in its input box, if that is Claude's: a ❯ in another's
+/// screen is what it wrote itself. Nothing of these: empty
 fn cut_off(sh: &Sh, a: &[u8], busy: bool, kids: &[String]) -> String {
     // (Windows says a path with \\, in "" when it has a blank)
     let first = |k: &'_ str| -> String { let k = k.trim(); let x = k.strip_prefix('"').map_or_else(|| k.split_whitespace().next().unwrap_or(""), |k| k.split('"').next().unwrap_or("")); x.rsplit(['/', '\\']).next().unwrap_or(x).trim_end_matches(".exe").into() };
@@ -795,7 +796,8 @@ fn cut_off(sh: &Sh, a: &[u8], busy: bool, kids: &[String]) -> String {
     n.dedup();
     let sc = crate::relaunch::screen(sh, a);
     let l = crate::relaunch::lines(&sc);
-    let left = l.iter().rposition(|x| x.starts_with('❯')).filter(|_| crate::relaunch::not_waiting(&sc) == Some(crate::relaunch::WORDS)).map(|i| {
+    let mine = Llm::of(&sh.tab_get(a, b"tool")) == Some(Llm::DEFAULT);
+    let left = l.iter().rposition(|x| x.starts_with('❯')).filter(|_| mine && crate::relaunch::not_waiting(&sc) == Some(crate::relaunch::WORDS)).map(|i| {
         let v: Vec<&str> = l[i..].iter().take_while(|x| !x.starts_with('─')).map(|x| x.trim_start_matches('❯').trim()).collect();
         format!("輸入框裡有一段還沒送出的字（不是交代你做的，問過再用）：{}。", crate::redact::redact_cut(&v.join(" "), 700))
     });
@@ -1151,6 +1153,10 @@ fn tidy(sh: &Sh, a: &[u8]) {
 /// TO, picked for tab A by hand, did not happen now (E): it is so already, or the patrol does it when the cell stops. Err: it cannot be
 fn kept(sh: &Sh, a: &[u8], to: Llm, e: &str) -> Result<String, String> {
     let now = Llm::of(&sh.tab_get(a, b"tool"));
+    // (what is there did not come up and is on its way out: not there to stay)
+    if to != Llm::DEFAULT && now == Some(to) && mark(&sh.tab_dir(a)).is_some_and(|m| matches!(m.step.as_str(), "undo" | "back")) {
+        return Err(e.into());
+    }
     if now == Some(to) && (to == Llm::DEFAULT || running(sh, a).as_bytes() == pair(sh, a).0) {
         return Ok(format!("已經是 {}，會留著", to.said()));
     }

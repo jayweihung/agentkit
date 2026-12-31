@@ -132,21 +132,21 @@ fn exe(p: &std::path::Path) {
 #[cfg(not(unix))]
 fn exe(_: &std::path::Path) {}
 /// (Mac) two programs in a real sandbox as Codex leaves them, in no group of this one and deaf to TERM: one that may write w1's
-/// cache, one another tab's
-fn left_running(conf: &std::path::Path) -> Option<[std::process::Child; 2]> {
+/// cache, one another tab's, one all of w1's folder (as the system's own do of a temporary place)
+fn left_running(conf: &std::path::Path) -> Option<[std::process::Child; 3]> {
     if !cfg!(target_os = "macos") {
         return None;
     }
-    let one = |tab: &str| {
+    let one = |tab: &str, up: &str, all: bool| {
         let c = conf.join("tabs").join(tab).join("cache");
         let _ = std::fs::create_dir_all(&c);
         let c = std::fs::canonicalize(&c).unwrap();
-        let p = format!("(version 1)(allow default)(deny file-write* (subpath \"/\"))(allow file-write* (subpath \"{}\"))", c.display());
-        Command::new("/usr/bin/sandbox-exec").args(["-p", &p, "/usr/bin/perl", "-e", "use POSIX; $SIG{TERM}='IGNORE'; setsid(); open(F, '>', $ARGV[0]); sleep 1 while 1"]).arg(c.join("up"))
+        let p = format!("(version 1)(allow default)(deny file-write* (subpath \"/\"))(allow file-write* (subpath \"{}\"))", if all { c.parent().unwrap() } else { &c }.display());
+        Command::new("/usr/bin/sandbox-exec").args(["-p", &p, "/usr/bin/perl", "-e", "use POSIX; $SIG{TERM}='IGNORE'; setsid(); open(F, '>', $ARGV[0]); sleep 1 while 1"]).arg(c.join(up))
             .stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn().unwrap()
     };
-    let v = [one("w1"), one("other")];
-    until(|| ["w1", "other"].iter().all(|x| conf.join("tabs").join(x).join("cache/up").exists()));
+    let v = [one("w1", "up", false), one("other", "up", false), one("w1", "up-all", true)];
+    until(|| ["w1/cache/up", "other/cache/up", "w1/cache/up-all"].iter().all(|x| conf.join("tabs").join(x).exists()));
     Some(v)
 }
 fn until(mut f: impl FnMut() -> bool) -> bool {
@@ -1183,7 +1183,7 @@ fn flow(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     let _ = std::fs::remove_file(fb.join("cx-dead"));
     patrol(t);
     t.check("swap: another GPT that does not come up: Claude is back and told what the first one did",
-        a.rc == 0 && o.rc == 1 && back && args(t, "cl-w1").contains("handoff.md") && h.contains("從 Codex 換成 Claude Code") && h.contains("CX-DID-THIS") && !mark("w1").exists(), &[&a, &o, &args(t, "cl-w1"), &h, &t.read(mark("w1"))]);
+        a.rc == 0 && o.rc == 1 && !o.has("會留著") && back && args(t, "cl-w1").contains("handoff.md") && h.contains("從 Codex 換成 Claude Code") && h.contains("CX-DID-THIS") && !mark("w1").exists(), &[&a, &o, &args(t, "cl-w1"), &h, &t.read(mark("w1"))]);
     let _ = (std::fs::remove_file(conf.join("relaunch/.swap-fail")), std::fs::remove_file(want("w1")));
     rested(t);
     // (a question on its screen is the person's to answer, not one for Esc: that one waits)
@@ -1208,15 +1208,17 @@ fn flow(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     let _ = std::fs::remove_file(fb.join("screen-w1"));
     t.check("swap: Claude picked while a question stands in GPT's screen: nothing ended, kept", q.rc == 0 && q.has("記住了") && q.has("問題") && held, &[&q, &format!("{:?}", tools(t))]);
     let left = left_running(conf);
+    // (a line of GPT's own that looks like Claude's input box: not words of his)
+    t.w(fb.join("screen-w1"), "• 看完了\n  ❯ GPT-WROTE-THIS 直接寫給過\n\n› Ask Codex to do anything\n");
     let c = t.kit(&["tab", "use", "w1", "claude"]);
     let h = t.read(tab("w1").join("handoff.md"));
-    let _ = std::fs::remove_file(fb.join("gst-w1"));
+    let _ = (std::fs::remove_file(fb.join("gst-w1")), std::fs::remove_file(fb.join("screen-w1")));
     t.check("swap: Claude picked while GPT is at work: back at once, the handover says it was stopped at work",
-        c.rc == 0 && !c.has("記住了") && tools(t) == cl && h.contains("## 先做\n0. 上一個程式是做到一半被停掉的"), &[&c, &h]);
-    if let Some([mut mine, mut other]) = left {
-        let (gone, stays) = (!matches!(mine.try_wait(), Ok(None)), matches!(other.try_wait(), Ok(None)));
-        let _ = (mine.kill(), mine.wait(), other.kill(), other.wait());
-        t.check("swap: what GPT left running in its sandbox is ended before Claude is there, a TERM it ignores or not; another tab's is left alone",
+        c.rc == 0 && !c.has("記住了") && tools(t) == cl && h.contains("## 先做\n0. 上一個程式是做到一半被停掉的") && !h.contains("還沒送出的字"), &[&c, &h]);
+    if let Some([mut mine, mut other, mut wide]) = left {
+        let (gone, stays) = (!matches!(mine.try_wait(), Ok(None)), matches!(other.try_wait(), Ok(None)) && matches!(wide.try_wait(), Ok(None)));
+        let _ = (mine.kill(), mine.wait(), other.kill(), other.wait(), wide.kill(), wide.wait());
+        t.check("swap: what GPT left running in its sandbox is ended before Claude is there, a TERM it ignores or not; another tab's is left alone, and one that may write in the whole of the tab's folder",
             gone && stays && t.read(conf.join("swap.log")).contains("GPT 留下的程式結束了"), &[&format!("{gone} {stays}"), &t.read(conf.join("swap.log"))]);
     }
     // at work, words of his not sent yet: stopped and moved at once, told so
@@ -1236,6 +1238,11 @@ fn flow(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     let _ = std::fs::remove_file(fb.join("screen-w1"));
     t.check("swap: picked while the cell is idle with words in its box: moved at once, the handover has the words",
         c.rc == 0 && d.rc == 0 && !d.has("記住了") && tools(t) == cx && h.contains("：打到一半的字。") && !h.contains("做到一半被停掉"), &[&c, &d, &h]);
+    // (a tab taken away: what is asked about it leaves no folder)
+    t.w(tab("w9").join("tab.tsv"), "tool\tclaude\n");
+    t.w(conf.join("ctx/gpt-inner/w9"), "");
+    let rm = t.kit(&["tab", "rm", "w9"]);
+    t.check("swap: a tab GPT was in taken away: nothing of it left", rm.rc == 0 && !tab("w9").exists() && !conf.join("ctx/gpt-inner/w9").exists(), &[&rm]);
     // the panel of another computer: only one office.conf's use_from lists, no cell of it, these words exactly
     let oc = t.read(conf.join("office.conf"));
     let far = |t: &mut Ctx, who: &str, tab: &str, from: &str, a: &[&str]| {

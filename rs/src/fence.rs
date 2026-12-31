@@ -449,18 +449,33 @@ fn aside(g: &Path) -> Result<String, String> {
 }
 /// (#1504) what the GPT of tab ID left running is ended, before a repo is looked for or Claude is there: on a Mac its programs
 /// outlive it (on Linux they end with their bwrap), and one could make a repo after that. Known by the tab's own cache, which no
-/// other sandbox may write. Err: those still there
+/// other sandbox may write but one that may write in the tab's folder too: the system's own have all of a temporary place. Err:
+/// those still there, or not known
 #[cfg(target_os = "macos")]
 pub(crate) fn end_left(sh: &Sh, id: &[u8]) -> Result<Vec<String>, String> {
-    let c = sh.tab_dir(id).join(CACHE);
+    let (d, c) = (sh.tab_dir(id), sh.tab_dir(id).join(CACHE));
+    if c.is_dir() {
+        return end_in(&c, &d);
+    }
     // (no cache and no list: no GPT was in this tab)
-    if !c.is_dir() && (!inner_file(sh, id).exists() || crate::nf::create_dir_all(&c).is_err()) {
+    if !inner_file(sh, id).exists() {
         return Ok(Vec::new());
     }
-    let home = PathBuf::from(std::env::var_os("HOME").unwrap_or_default());
+    // (a tab taken away: its folders are made to ask about, and not left)
+    let had = d.is_dir();
+    crate::nf::create_dir_all(&c).map_err(|e| format!("{}：{e}，不知道 GPT 有沒有留下程式", c.display()))?;
+    let r = end_in(&c, &d);
+    let _ = crate::nf::remove_dir(&c);
+    if !had {
+        let _ = crate::nf::remove_dir(&d);
+    }
+    r
+}
+#[cfg(target_os = "macos")]
+fn end_in(open: &Path, shut: &Path) -> Result<Vec<String>, String> {
     let mut was: Vec<String> = Vec::new();
     for n in 0..40 {
-        let l = crate::ps_mac::boxed(&c, &home);
+        let l = crate::ps_mac::boxed(open, shut)?;
         if l.is_empty() {
             return Ok(was);
         }
@@ -476,7 +491,7 @@ pub(crate) fn end_left(sh: &Sh, id: &[u8]) -> Result<Vec<String>, String> {
         }
         std::thread::sleep(std::time::Duration::from_millis(200));
     }
-    let l = crate::ps_mac::boxed(&c, &home);
+    let l = crate::ps_mac::boxed(open, shut)?;
     if l.is_empty() { Ok(was) } else { Err(format!("GPT 開的程式結束不了：{}", l.iter().map(|(p, n)| format!("{n}（{p}）")).collect::<Vec<_>>().join("、"))) }
 }
 #[cfg(not(target_os = "macos"))]
