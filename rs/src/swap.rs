@@ -616,7 +616,15 @@ fn settled(sh: &Sh, a: &[u8], m: &Mark, to: Llm) -> Result<String, String> {
 // ---------- by itself ----------
 /// office.conf's swap.roles
 fn roles(sh: &Sh) -> Vec<B> {
-    sh.office_get("swap.roles").split(|c| b" ,".contains(c)).filter(|x| !x.is_empty()).map(<[u8]>::to_vec).collect()
+    names(sh, "swap.roles")
+}
+/// office.conf's swap.stay (jay 12/31: one cell in Codex, to see what does not work there): tabs here that are GPT's while
+/// it has room, also when Claude has. What a swap asks is asked of them all the same, their role in swap.roles too
+fn stays(sh: &Sh, a: &[u8]) -> bool {
+    names(sh, "swap.stay").iter().any(|x| x == a)
+}
+fn names(sh: &Sh, k: &str) -> Vec<B> {
+    sh.office_get(k).split(|c| b" ,".contains(c)).filter(|x| !x.is_empty()).map(<[u8]>::to_vec).collect()
 }
 /// the patrol's: swaps left half way looked at again, then the ones to start
 pub(crate) fn patrol(sh: &Sh) {
@@ -640,9 +648,12 @@ pub(crate) fn patrol(sh: &Sh) {
             continue;
         }
         let m = mark(&sh.tab_dir(a));
+        // (asked of a cell that stays only: whether GPT has room is a question to its server)
+        let stay = stays(sh, a) && roles.contains(&role) && crate::provider_usage::room(&sh.conf).is_ok();
         let (to, why) = match m {
             // (back whatever swap.roles says by now)
-            Some(m) if m.step == "in" && free => (m.from, "Claude 有額度了"),
+            Some(m) if m.step == "in" && free && !stay => (m.from, "Claude 有額度了"),
+            None if stay && does(&tool, Llm::account_by_kit) && crate::claude_pipe::sealed(sh, &role).is_ok() && may(sh, a, Llm::Codex).is_ok() => (Llm::Codex.name().into(), "這格平常用 Codex（office.conf 的 swap.stay）"),
             None if !free && does(&tool, Llm::account_by_kit) && roles.contains(&role) && crate::claude_pipe::sealed(sh, &role).is_ok() && may(sh, a, Llm::Codex).is_ok() && crate::relaunch::stopped(sh, a, &crate::relaunch::screen(sh, a)) => (Llm::Codex.name().into(), "Claude 每個帳號的額度都用完了"),
             _ => continue,
         };

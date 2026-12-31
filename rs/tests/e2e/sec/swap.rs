@@ -611,6 +611,40 @@ fn flow(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     patrol(t);
     t.check("swap by itself: back to Claude when an account has room, not within the hour", early == 2 && ["w1", "s1"].iter().all(|x| key(t, x, "tool") == "claude" && args(t, &format!("cl-{x}")).contains("handoff.md")), &[&early.to_string(), &t.read(conf.join("swap.log")), &t.read(fb.join("sh-s1.out")), &args(t, "cl-s1"), &t.read(mark("s1"))]);
 
+    // (w1 always on GPT, swap.stay: with room at Claude too; s1, the same role, not; back when GPT has none, or it is taken off the line)
+    let rested = |t: &mut Ctx| ["w1", "s1"].iter().for_each(|x| put(t, x, "swapped", "0"));
+    let tools = |t: &Ctx| ["w1", "s1"].map(|x| key(t, x, "tool"));
+    let used = |t: &Ctx, n: u32| {
+        let d = t.read(fb.join("reply"));
+        let (a, b) = d.split_once("\"usedPercent\":").unwrap();
+        t.w(fb.join("reply"), format!("{a}\"usedPercent\":{n}{}", b.trim_start_matches(|c: char| c.is_ascii_digit())));
+        // (the last answer, kept for 20 seconds)
+        for e in std::fs::read_dir(conf.join("ctx")).unwrap().flatten().filter(|e| e.file_name().to_string_lossy().starts_with("codex-")) {
+            let _ = std::fs::remove_file(e.path());
+        }
+    };
+    t.w(conf.join("office.conf"), format!("{was}swap.roles=held\nswap.stay=w1\n"));
+    rested(t);
+    patrol(t);
+    let s0 = tools(t);
+    t.w(conf.join("office.conf"), format!("{was}swap.roles=free,held\nswap.stay=w1\n"));
+    patrol(t);
+    let s1 = tools(t);
+    rested(t);
+    patrol(t);
+    let s2 = tools(t);
+    used(t, 99);
+    patrol(t);
+    let s3 = tools(t);
+    rested(t);
+    patrol(t);
+    let s4 = tools(t);
+    used(t, 37);
+    let (cl, cx) = (["claude", "claude"], ["codex", "claude"]);
+    t.check("swap by itself: a tab of swap.stay is GPT's while it has room, also when Claude has, its role in swap.roles too; no other tab of its role; Claude's again when GPT has none", s0 == cl && s1 == cx && s2 == cx && s3 == cl && s4 == cl, &[&format!("{s0:?} {s1:?} {s2:?} {s3:?} {s4:?}"), &t.read(conf.join("swap.log"))]);
+    rested(t);
+    t.w(conf.join("office.conf"), format!("{was}swap.roles=free,held\n"));
+
     // opened again while Codex is the one in the tab: fenced again, the caller's words not taken
     let o = t.kit(&["tab", "use", "w1", "codex"]);
     let first = key(t, "w1", "pid");
