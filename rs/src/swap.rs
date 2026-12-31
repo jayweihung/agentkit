@@ -108,13 +108,70 @@ fn want_put(sh: &Sh, id: &[u8], to: Llm, model: &str) -> bool {
 fn running(sh: &Sh, id: &[u8]) -> String {
     crate::nf::read_to_string(beside(sh, id, ".model")).unwrap_or_default().trim().into()
 }
+/// root's cell: its own program (root-claude) moves it, in its own time. Here only what was picked is written, one word, which root
+/// reads as a wish of anyone's; what is so comes from the file root writes. None: that program is not here, or cannot do it
+const ROOT: &str = "root/t13";
+fn root_word(j: &[u8], k: &str) -> String {
+    let v = crate::hook::json_at(j, &[k.as_bytes()]);
+    s(&if v.starts_with(b"\"") { crate::hook::json_unq(&v) } else { v })
+}
+fn root_now() -> Option<B> {
+    let f = std::env::var_os("KIT_ROOT_NOW").map_or_else(|| PathBuf::from("/run/root-claude/now.json"), PathBuf::from);
+    crate::nf::read(f).ok().filter(|j| !root_word(j, "llm").is_empty())
+}
+fn root_file(sh: &Sh) -> PathBuf {
+    sh.conf.join("ctx/root-pick/t13")
+}
+/// the word there and its time, as root notes the one it used
+fn root_want(sh: &Sh) -> Option<(String, String)> {
+    let f = root_file(sh);
+    let w = crate::nf::read_to_string(&f).ok()?.trim_end().to_string();
+    let t = f.metadata().ok()?.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?;
+    let ok = w == Llm::DEFAULT.name() || GPTS.iter().any(|g| g.0 == w);
+    ok.then(|| (w.clone(), format!("{w} {}.{:09}", t.as_secs(), t.subsec_nanos())))
+}
+fn root_json(sh: &Sh) -> Option<B> {
+    let j = root_now()?;
+    let j_s = |k: &str| root_word(&j, k);
+    let q = |x: &str| crate::sh::json_s(x.as_bytes());
+    let (gpt, model) = (j_s("llm") == "gpt", j_s("model"));
+    // (a GPT root used and left again: over, picked no more)
+    let want = root_want(sh).filter(|(w, id)| gpt || w == Llm::DEFAULT.name() || *id != j_s("used")).map(|w| w.0);
+    let to = want.as_deref().map(|w| if w == Llm::DEFAULT.name() { (w, "") } else { ("codex", w) });
+    let until = n10(j_s("until").as_bytes());
+    Some(cat(&[b"\n    ", &q(ROOT), b": {\"gpt\": ", if gpt { b"true" } else { b"false" }, b", \"model\": ", &if gpt { q(&model) } else { b"null".to_vec() },
+        b", \"want\": ", &to.map_or(b"null".to_vec(), |t| q(t.0)), b", \"want_model\": ", &q(to.map_or("", |t| t.1)), b", \"root\": true, \"why\": ", &q(&j_s("why")), b", \"until\": ", until.to_string().as_bytes(), b"}"]))
+}
+/// kit tab use root/t13: from a shell of that machine only, written whole (root may read at any moment)
+fn root_use(sh: &Sh, to: Llm, model: Option<String>, check: bool) -> Result<String, String> {
+    let now = root_now().ok_or("這台沒有 root/t13，或它的 root-claude 還不會照小卡換")?;
+    if check {
+        return Ok(format!("可以換成 {}", to.said()));
+    }
+    if ["KIT_TAB", "HC_PEER"].iter().any(|v| std::env::var_os(v).is_some_and(|v| !v.is_empty())) {
+        return Err("root/t13 只能由站長在面板或自己的終端機選，從格子裡和別台都不行".into());
+    }
+    let had = root_want(sh).map(|w| w.0).filter(|w| w != Llm::DEFAULT.name());
+    let w = if to == Llm::DEFAULT { to.name().to_string() } else { model.or(had).filter(|m| !m.is_empty()).unwrap_or_else(|| GPTS[0].0.into()) };
+    let (d, f) = (sh.conf.join("ctx/root-pick"), root_file(sh));
+    if crate::nf::create_dir_all(&d).is_err() || !crate::provider::write_record(&d, &f.file_name().unwrap_or_default().to_string_lossy(), format!("{w}\n").as_bytes()) {
+        return Err("記不下選的，沒有換".into());
+    }
+    let gpt = root_word(&now, "llm") == "gpt";
+    Ok(match (to == Llm::DEFAULT, gpt) {
+        (true, true) => "root/t13 選回 Claude：這一輪做完就換回（Claude 都滿就等有額度）".into(),
+        (true, false) => "root/t13 用 Claude".into(),
+        (false, true) => format!("root/t13 選了 {w}：下一輪就用它，最久 24 小時"),
+        (false, false) => format!("root/t13 選了 {w}：等它閒下來就換，最久 24 小時"),
+    })
+}
 /// kit status --json's "gpt_models" and "swap_tabs": each tab a GPT is in, or one picked for by hand
 pub(crate) fn status_json(sh: &Sh) -> B {
     let j = |x: &str| crate::sh::json_s(x.as_bytes());
     let g: Vec<B> = GPTS.iter().map(|g| cat(&[b"{\"id\": ", &j(g.0), b", \"name\": ", &j(g.1), b"}"])).collect();
     let mut ids: Vec<B> = crate::nf::read_dir(sh.conf.join("tabs")).into_iter().flatten().flatten().map(|e| e.file_name().into_encoded_bytes()).filter(|i| crate::agents::tab_bad(i).is_none()).collect();
     ids.sort();
-    let l: Vec<B> = ids.iter().filter_map(|id| {
+    let mut l: Vec<B> = ids.iter().filter_map(|id| {
         let (m, w) = (mark(&sh.tab_dir(id)), want(sh, id));
         if m.is_none() && w.is_none() {
             return None;
@@ -124,6 +181,7 @@ pub(crate) fn status_json(sh: &Sh) -> B {
         let (to, pick) = w.map_or((b"null".to_vec(), b"\"\"".to_vec()), |w| (j(w.to.name()), j(&w.model)));
         Some(cat(&[b"\n    ", &crate::sh::json_s(id), b": {\"gpt\": ", if gpt { b"true" } else { b"false" }, b", \"model\": ", &model, b", \"want\": ", &to, b", \"want_model\": ", &pick, b"}"]))
     }).collect();
+    l.extend(root_json(sh));
     cat(&[b",\n  \"gpt_models\": [", &g.join(&b", "[..]), b"],\n  \"swap_tabs\": {", &l.join(&b","[..]), if l.is_empty() { b"}" } else { b"\n  }" }])
 }
 fn at_step(t: &Path, step: &str) -> Option<Mark> {
@@ -922,7 +980,8 @@ pub fn use_main(a: &[B]) -> i32 {
             return 2;
         }
     }, Sh::new(crate::Kit::from_env().conf));
-    if let Some(m) = crate::agents::tab_bad(t) {
+    let root = *t == ROOT.as_bytes();
+    if let Some(m) = crate::agents::tab_bad(t).filter(|_| !root) {
         say(&s(&m));
         return 2;
     }
@@ -933,6 +992,18 @@ pub fn use_main(a: &[B]) -> i32 {
     if model.is_some() && to == Llm::DEFAULT {
         say("--model 只給 codex；Claude 的用 kit tab claude <分頁> --model");
         return 2;
+    }
+    if root {
+        return match root_use(&sh, to, model, check) {
+            Ok(m) => {
+                crate::sh::put(false, format!("{m}\n").as_bytes());
+                0
+            }
+            Err(e) => {
+                say(&e);
+                1
+            }
+        };
     }
     if !sh.tab_dir(t).join("tab.tsv").is_file() {
         say(&format!("這台沒有分頁 {}", s(t)));

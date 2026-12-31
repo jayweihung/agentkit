@@ -718,6 +718,49 @@ fn flow(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     t.check("swap: Claude picked: stays Claude's", e.rc == 0 && tools(t) == cl, &[&e]);
     let _ = std::fs::remove_file(want("w1"));
 
+    // ---------- root's cell: one word written for root's own program, which moves it; what is so is root's word ----------
+    let pick = conf.join("ctx/root-pick/t13");
+    let now = fb.join("root-now.json");
+    t.env("KIT_ROOT_NOW", &now.display().to_string());
+    let none = t.kit(&["tab", "use", "root/t13", "codex"]);
+    let st0 = t.kit(&["status", "--json"]);
+    t.w(&now, "{\"llm\":\"claude\",\"model\":\"\",\"why\":\"\",\"until\":0,\"used\":\"\",\"at\":1}\n");
+    let refused = ["KIT_TAB", "HC_PEER"].into_iter().all(|v| {
+        t.env(v, "w1");
+        let r = t.kit(&["tab", "use", "root/t13", "codex"]);
+        t.unenv(v);
+        r.rc != 0 && !pick.exists() && (v != "KIT_TAB" || r.has("從格子裡和別台都不行"))
+    });
+    let other = t.kit(&["tab", "use", "root/t1", "codex"]);
+    let bad = t.kit(&["tab", "use", "root/t13", "codex", "--model", "gpt-9"]);
+    let look = t.kit(&["tab", "use", "root/t13", "codex", "--check"]);
+    t.check("swap: root's cell: only where root's program is, not from a cell or another machine, no other root cell or model; --check writes nothing",
+        none.rc == 1 && !st0.has("root/t13") && refused && other.rc != 0 && bad.rc == 2 && look.rc == 0 && !pick.exists(), &[&none, &st0, &other, &bad, &look]);
+    let a = t.kit(&["tab", "use", "root/t13", "codex", "--model", "gpt-6.2-sol"]);
+    let (w, st) = (t.read(&pick), t.kit(&["status", "--json"]));
+    t.check("swap: root's cell: the word written, and shown as picked, not as moved",
+        a.rc == 0 && w == "gpt-6.2-sol\n" && st.has("\"root/t13\": {\"gpt\": false, \"model\": null, \"want\": \"codex\", \"want_model\": \"gpt-6.2-sol\", \"root\": true, \"why\": \"\", \"until\": 0}"), &[&a, &w, &st]);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        let m = std::fs::metadata(&pick).unwrap();
+        let used = format!("gpt-6.2-sol {}.{:09}", m.mtime(), m.mtime_nsec());
+        t.w(&now, format!("{{\"llm\":\"gpt\",\"model\":\"gpt-6.2-sol\",\"why\":\"小卡選的\",\"until\":99,\"used\":\"{used}\",\"at\":1}}\n"));
+        let on = t.kit(&["status", "--json"]);
+        t.w(&now, format!("{{\"llm\":\"claude\",\"model\":\"\",\"why\":\"滿 24 小時了\",\"until\":0,\"used\":\"{used}\",\"at\":1}}\n"));
+        let over = t.kit(&["status", "--json"]);
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        let again = t.kit(&["tab", "use", "root/t13", "codex"]);
+        let st = t.kit(&["status", "--json"]);
+        t.check("swap: root's cell: GPT in, shown till when; one that is over is not shown as picked, and the same one can be picked again; only its owner may read or write the word",
+            m.mode() & 0o777 == 0o600 && on.has("\"root/t13\": {\"gpt\": true, \"model\": \"gpt-6.2-sol\", \"want\": \"codex\", \"want_model\": \"gpt-6.2-sol\", \"root\": true, \"why\": \"小卡選的\", \"until\": 99}")
+                && over.has("\"want\": null, \"want_model\": \"\", \"root\": true, \"why\": \"滿 24 小時了\"") && again.rc == 0 && t.read(&pick) == "gpt-6.2-sol\n" && st.has("\"want\": \"codex\", \"want_model\": \"gpt-6.2-sol\", \"root\": true"),
+            &[&format!("{:o}", m.mode()), &on, &over, &again, &st]);
+    }
+    let c = t.kit(&["tab", "use", "root/t13", "claude"]);
+    t.check("swap: root's cell: Claude picked", c.rc == 0 && t.read(&pick) == "claude\n", &[&c]);
+    t.unenv("KIT_ROOT_NOW");
+
     // opened again while Codex is the one in the tab: fenced again, the caller's words not taken
     let o = t.kit(&["tab", "use", "w1", "codex"]);
     // (a change of model, or the way back, that stopped half way: over by the patrol, and still GPT's)
