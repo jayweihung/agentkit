@@ -163,7 +163,7 @@ pub fn run(t: &mut Ctx) {
     std::fs::create_dir_all(&work).unwrap();
     // w1, w2, h1: the tab's program is kit open itself; s1: opened from a shell
     let (mut kids, mut ok): (Vec<Child>, bool) = (Vec::new(), true);
-    for (n, tab, role) in [(1, "w1", "free"), (2, "s1", "free"), (3, "h1", "held")] {
+    for (n, tab, role) in [(1, "w1", "free"), (2, "s1", "free"), (3, "h1", "held"), (4, "n0", "")] {
         let conv = t.home().join(format!(".claude/projects/p/{}.jsonl", sid(n)));
         t.w(&conv, concat!(
             r#"{"type":"user","message":{"role":"user","content":"請修好 X"}}"#, "\n",
@@ -175,7 +175,10 @@ pub fn run(t: &mut Ctx) {
             c
         } else {
             let mut c = t.cmd(t.kit_exe());
-            c.args(["open", "claude", "--agent", role, "--tab", tab]);
+            c.args(["open", "claude", "--tab", tab]);
+            if !role.is_empty() {
+                c.args(["--agent", role]);
+            }
             c
         };
         kids.push(c.current_dir(&work).env("HC_TERMINAL_ID", tab).stdin(Stdio::null()).stdout(Stdio::null()).stderr(std::fs::File::create(fb.join(format!("err-{tab}"))).unwrap()).spawn().unwrap());
@@ -198,7 +201,7 @@ pub fn run(t: &mut Ctx) {
     if ok {
         flow(t, &conf, &fb);
     }
-    for tab in ["w1", "s1", "h1"] {
+    for tab in ["w1", "s1", "h1", "n0"] {
         t.w(fb.join(format!("quit-{tab}")), "");
         let _ = std::fs::remove_file(conf.join(format!("tabs/{tab}/swap")));
         if let Ok(p) = key(t, tab, "pid").parse::<u32>() {
@@ -583,6 +586,18 @@ fn flow(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
             &[&o, &la, &h]);
     }
 
+    // (#1508: a cell of no role: by hand, its memory its own folder's, not that of every role; with a role's file left there: not)
+    let f = tab("n0").join("agent.md");
+    t.w(&f, "---\nname: held\ntools:\n  deny: [Bash]\n---\n");
+    let no = t.kit(&["tab", "use", "n0", "codex"]);
+    std::fs::remove_file(&f).unwrap();
+    let o = t.kit(&["tab", "use", "n0", "codex"]);
+    let ca = args(t, "cx-n0");
+    let m: Vec<String> = [tab("n0").join("memory"), conf.join("memory"), conf.join("memory/free")].iter().map(|x| mode(&ca, x)).collect();
+    let b = t.kit(&["tab", "use", "n0", "claude"]);
+    t.check("swap: a cell of no role goes to GPT and back by hand, the roles' memories read only; not one with a role's file left in its folder",
+        no.rc == 1 && no.has("留著角色檔") && o.rc == 0 && m == ["write", "read", "read"] && b.rc == 0 && key(t, "n0", "tool") == "claude" && args(t, "cl-n0").contains(&format!("--resume\n{}", sid(4))), &[&no, &o, &m.join(" "), &b]);
+
     // (GPT can take the mark away: kit's own list alone says whether to look)
     let last = wk.join("in-last");
     std::fs::create_dir_all(&last).unwrap();
@@ -613,7 +628,7 @@ fn flow(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     // ---------- by itself: only the roles named, only at the limit, back when there is room, an hour between ----------
     // (nothing picked by hand: what was, above, is kept)
     let _ = (std::fs::remove_file(conf.join("relaunch/.swap-fail")), std::fs::remove_file(mark("w1")), std::fs::remove_dir_all(conf.join("ctx/gpt-swap/.want")));
-    for x in ["w1", "s1", "h1"] {
+    for x in ["w1", "s1", "h1", "n0"] {
         t.w(fb.join(format!("st-{x}")), "error");
         t.w(fb.join(format!("screen-{x}")), LIMIT);
         put(t, x, "swapped", "0");
@@ -635,7 +650,7 @@ fn flow(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     let one = ["w1", "s1"].iter().filter(|x| key(t, x, "tool") == "codex").count();
     patrol(t);
     let two = ["w1", "s1"].iter().filter(|x| key(t, x, "tool") == "codex").count();
-    t.check("swap by itself: none until office.conf names roles; then one a round; a role with limits never", none && one == 1 && two == 2 && key(t, "h1", "tool") == "claude", &[&none.to_string(), &one.to_string(), &two.to_string(), &t.read(conf.join("swap.log"))]);
+    t.check("swap by itself: none until office.conf names roles; then one a round; a role with limits, a cell of none never", none && one == 1 && two == 2 && key(t, "h1", "tool") == "claude" && key(t, "n0", "tool") == "claude", &[&none.to_string(), &one.to_string(), &two.to_string(), &t.read(conf.join("swap.log"))]);
     // an account with room (a slot set up here, never asked)
     t.w(conf.join("secret/claude-oauth-1"), format!("sk-ant-oat01-{}", "a".repeat(60)));
     t.w(fb.join("curl"), "#!/bin/sh\nexit 7\n");

@@ -788,7 +788,7 @@ pub(crate) fn here(sh: &Sh, id: &[u8], role: &[u8], dir: &Path) -> Result<Fence,
     let (tops, mut work) = works(sh, role)?;
     // (every tab's folder, what a cell is next opened with and as whom: read only, this one's too, but what a tool keeps there.
     // In notes and memory kit follows no link: nf.rs)
-    let mut open = vec![sh.tab_dir(id).join(CACHE), conf.join("notes"), crate::agents::memory_of(conf, role)];
+    let mut open = vec![sh.tab_dir(id).join(CACHE), conf.join("notes"), crate::swap::memory(sh, id, role)];
     for d in &open {
         crate::nf::create_dir_all(d).map_err(|e| format!("{}：{e}，不換", d.display()))?;
     }
