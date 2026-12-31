@@ -3,11 +3,18 @@
 //! It runs outside Codex's sandbox, so nothing GPT can write is believed: the role is the mark's (ctx/gpt-swap), its limits
 //! and the server's address are read from kit's sources. The token stays here (link.rs; to curl on its stdin): never in an
 //! argument, a file, or a word said. Before GPT is let in, proof asks Codex itself which tools it has: these, no more, no fewer.
-//! So far: roles with tools.deny of MCP tools only, servers over https that kit link signs in to. Any other: not swapped.
+//! So far: roles with tools.deny of MCP tools only, or tools.only of nothing but MCP tools (Codex's own are then off: OFF, and what
+//! is left is asked). Servers: over https that kit link signs in to; kit mcp-task; a Python script that asks curl (Run). Any other:
+//! not swapped.
 use crate::json::Doc;
 use crate::mcp_task::{live, raw, unstr};
 use crate::sh::{cat, json_s, Sh, B};
-use std::io::{BufRead, Write};
+use std::cell::RefCell;
+use std::io::{BufRead, Read, Write};
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::sync::mpsc;
+use std::time::{Duration, Instant};
 
 fn s(b: &[u8]) -> String {
     String::from_utf8_lossy(b).into_owned()
@@ -28,14 +35,85 @@ pub(crate) fn can(fm: &[B]) -> Result<(), String> {
         let k = l.split(|&c| c == b'\t').next().unwrap_or_default();
         k.strip_suffix(b"[]").unwrap_or(k).to_vec()
     };
-    if let Some(k) = fm.iter().map(key).find(|k| k.starts_with(b"tools") && k != b"tools.deny") {
+    if let Some(k) = fm.iter().map(key).find(|k| k.starts_with(b"tools") && k != b"tools.deny" && k != b"tools.only") {
         return Err(format!("角色檔的 {} 在 GPT 那邊還守不住", s(&k)));
     }
-    let has = words(fm, b"mcp");
-    match crate::agents::fm_val(fm, b"tools.deny").iter().find(|d| tool_of(d).is_none_or(|(n, _)| !has.contains(&n))) {
-        Some(d) => Err(format!("不能用 {} 這條限制，GPT 那邊還守不住", s(d))),
+    let (has, only) = (words(fm, b"mcp"), crate::agents::fm_val(fm, b"tools.only"));
+    if only.is_empty() && fm.iter().any(|l| key(l) == b"tools.only") {
+        return Err("看不懂角色檔的 tools.only".into());
+    }
+    let odd = |d: &B| tool_of(d).is_none_or(|(n, _)| !has.contains(&n));
+    // (with tools.only Codex has none of its own tools: one in tools.deny is not there to be shut)
+    let deny = crate::agents::fm_val(fm, b"tools.deny");
+    match only.iter().find(|d| odd(d)).or_else(|| deny.iter().find(|d| odd(d) && (only.is_empty() || d.starts_with(b"mcp__") || d.contains(&b'*')))) {
+        Some(d) => Err(format!("{} 這條限制，GPT 那邊還守不住", s(d))),
         None => Ok(()),
     }
+}
+/// ROLE has nothing but the MCP tools its file names: none of Codex's own, no file read
+pub(crate) fn only(role: &[u8]) -> bool {
+    !role.is_empty() && fm(role).is_some_and(|f| !crate::agents::fm_val(&f, b"tools.only").is_empty())
+}
+/// -c for a role of that kind: every tool of Codex's own that can be off is. Its answers, a class's work of 100,000 characters
+/// among them, are not cut (LONG)
+pub(crate) const OFF: [&str; 11] = [
+    "features.shell_tool=false", "features.unified_exec=false", "features.view_image=false", "features.image_generation=false", "features.sleep_tool=false", "features.goals=false",
+    "agents.enabled=false", "web_search=\"disabled\"", "tool_output_token_limit=120000", "features.plugins=false", "features.apps=false",
+];
+/// said to it: how to have a long answer whole
+pub(crate) const LONG: &str = "\n\n# 工具\n你只有列出來的 MCP 工具，沒有 shell、檔案、網頁搜尋。在 exec 裡叫它們；第一行一律寫 // @exec: {\"max_output_tokens\": 120000}，不然長的內容會被截掉。看到 truncated output 就是被截了，照這樣再叫一次。";
+/// the models CODEX has, less the tools their own entries bring (apply_patch and a shell): where Codex is told to read them
+pub(crate) fn models(sh: &Sh, codex: &Path) -> Result<PathBuf, String> {
+    let no = |w: &str| format!("拿不到 Codex 的型號清單（{w}），不換");
+    let o = Command::new(codex).args(["debug", "models"]).stdin(Stdio::null()).stderr(Stdio::null()).output().map_err(|e| no(&e.to_string()))?;
+    let mut b = o.stdout;
+    if !o.status.success() || Doc::parse(&b).ok().and_then(|d| d.items(b"models", b".")).is_none_or(|m| m.is_empty()) {
+        return Err(no("codex debug models"));
+    }
+    for (k, v) in [("apply_patch_tool_type", "null"), ("experimental_supported_tools", "[]"), ("shell_type", "\"disabled\"")] {
+        b = put_all(&b, k, v.as_bytes());
+    }
+    // (GPT may read it, not write it: fence.rs has ctx/ so)
+    let (d, n) = (sh.conf.join("ctx/gpt-swap"), "models.json");
+    if Doc::parse(&b).is_err() || crate::nf::create_dir_all(&d).is_err() || !crate::provider::write_record(&d, n, &b) {
+        return Err(no("寫不了"));
+    }
+    Ok(d.join(n))
+}
+/// JSON B with every K's value made V. (`"K":` is not in any string of it: a quote there has a \ before it)
+fn put_all(b: &[u8], k: &str, v: &[u8]) -> B {
+    let k = format!("\"{k}\"").into_bytes();
+    let (mut o, mut i) = (B::new(), 0);
+    let blank = |mut i: usize| {
+        while b.get(i).is_some_and(u8::is_ascii_whitespace) {
+            i += 1;
+        }
+        i
+    };
+    while i < b.len() {
+        let c = blank(i + k.len());
+        if !b[i..].starts_with(&k) || b.get(c) != Some(&b':') {
+            o.push(b[i]);
+            i += 1;
+            continue;
+        }
+        o.extend(cat(&[&k, b":", v]));
+        i = blank(c + 1);
+        let (mut deep, mut quoted) = (0, false);
+        while let Some(&c) = b.get(i) {
+            match c {
+                b'\\' if quoted => i += 1,
+                b'"' => quoted = !quoted,
+                _ if quoted => {}
+                b'[' | b'{' => deep += 1,
+                b',' | b']' | b'}' if deep == 0 => break,
+                b']' | b'}' => deep -= 1,
+                _ => {}
+            }
+            i += 1;
+        }
+    }
+    o
 }
 /// mcp__SERVER__TOOL, one tool by its whole name
 fn tool_of(d: &[u8]) -> Option<(B, B)> {
@@ -45,7 +123,7 @@ fn tool_of(d: &[u8]) -> Option<(B, B)> {
     (plain(n) && plain(t)).then(|| (n.to_vec(), t.to_vec()))
 }
 /// the frontmatter of ROLE in kit's sources
-fn fm(role: &[u8]) -> Option<Vec<B>> {
+pub(crate) fn fm(role: &[u8]) -> Option<Vec<B>> {
     let f = crate::check::Ck::from_env().find_item(b"agent", role).ok().flatten()?;
     let (l, ok) = crate::agents::fm_of(&f);
     ok.then_some(l)
@@ -57,7 +135,16 @@ pub(crate) fn servers(role: &[u8]) -> Option<Vec<B>> {
         return None;
     }
     let Some(f) = fm(role) else { return Some(vec![]) };
-    limited(&f).then(|| words(&f, b"mcp").into_iter().filter(|n| Gate::of(role, n).is_ok()).collect())
+    limited(&f).then(|| words(&f, b"mcp").into_iter().filter(|n| Gate::of(b"", role, n).is_ok_and(|g| g.some())).collect())
+}
+/// a role with nothing but MCP tools has them all with GPT, or why one of its servers cannot be: with one gone it could not do its work
+pub(crate) fn whole(role: &[u8]) -> Result<(), String> {
+    if !only(role) {
+        return Ok(());
+    }
+    let f = fm(role).unwrap_or_default();
+    let t = crate::agents::fm_val(&f, b"tools.only");
+    t.iter().filter_map(|d| tool_of(d)).try_for_each(|(n, _)| Gate::of(b"", role, &n).map(|_| ()))
 }
 /// how Codex is told of SERVER for tab ID: this kit, by its whole path
 pub(crate) fn command(id: &[u8], server: &[u8]) -> Option<Vec<B>> {
@@ -90,46 +177,67 @@ pub(crate) fn is_ours(id: &[u8], server: &[u8], said: &[(Vec<B>, B)]) -> bool {
     want.iter().all(|w| said.contains(w)) && said.iter().all(|x| want.contains(x) || more(&x.0, &x.1))
 }
 
+/// where a server is
+enum To {
+    /// its address; signed in to by kit link
+    Url(String),
+    /// a program of this machine's, talked to on its stdin and stdout; how it is started, and it once it is
+    Run(Box<dyn Fn() -> Command>, RefCell<Option<Kid>>),
+}
 struct Gate {
     name: String,
-    url: String,
+    to: To,
     deny: Vec<B>,
+    only: Option<Vec<B>>,
 }
 impl Gate {
-    fn of(role: &[u8], server: &[u8]) -> Result<Gate, String> {
+    /// SERVER as ROLE's cell ID may have it
+    fn of(id: &[u8], role: &[u8], server: &[u8]) -> Result<Gate, String> {
         let n = s(server);
         let f = fm(role).ok_or(format!("讀不到 {} 的角色檔", s(role)))?;
         can(&f)?;
         if !plain(server) || !words(&f, b"mcp").iter().any(|x| x == server) {
             return Err(format!("{} 的角色檔沒有 MCP「{n}」", s(role)));
         }
+        let only = crate::agents::fm_val(&f, b"tools.only");
+        let mine = |k: &[B]| -> Vec<B> { k.iter().filter_map(|d| tool_of(d)).filter(|(m, _)| m == server).map(|(_, t)| t).collect() };
         let y = crate::check::Ck::from_env().find_item(b"mcp", server).ok().flatten().ok_or(format!("沒有叫 {n} 的 MCP"))?;
         let (l, e) = crate::sync_mcp::yl(&y);
-        let one = |k: &[u8]| s(&crate::sync_mcp::yget(&l, k).into_iter().next().unwrap_or_default());
-        let (url, help) = (one(b"url"), one(b"headers_helper"));
-        // (the token kit link keeps is the one of its own name: another's would go to this address)
-        if e.is_some() || one(b"type") != "http" || help.split_whitespace().ne(["kit", "link", "header", &n]) || l.iter().any(|x| x.starts_with(b"headers\t") || x.starts_with(b"headers.")) {
-            return Err(format!("MCP「{n}」不是用 kit link 登入的網址，GPT 還接不了"));
+        if e.is_some() {
+            return Err(format!("看不懂 MCP「{n}」的設定"));
         }
-        crate::link::origin(&n, &url)?;
-        let bad = |c: char| c.is_control() || c.is_whitespace() || "\"\\${}[]".contains(c);
-        if url.contains(bad) {
-            return Err(format!("看不懂 MCP「{n}」的網址"));
-        }
-        let deny = crate::agents::fm_val(&f, b"tools.deny").iter().filter_map(|d| tool_of(d)).filter(|(m, _)| m == server).map(|(_, t)| t).collect();
-        Ok(Gate { name: n, url, deny })
+        let to = if l.iter().any(|x| x.starts_with(b"command\t")) { run(id, &n, &l, &only)? } else { url(&n, &l)? };
+        Ok(Gate { name: n, to, deny: mine(&crate::agents::fm_val(&f, b"tools.deny")), only: (!only.is_empty()).then(|| mine(&only)) })
+    }
+    /// it has a tool the role may use, as far as its file says
+    fn some(&self) -> bool {
+        self.only.as_ref().is_none_or(|o| o.iter().any(|t| self.lets(t)))
     }
     fn lets(&self, tool: &[u8]) -> bool {
-        plain(tool) && !self.deny.iter().any(|d| d == tool)
+        plain(tool) && !self.deny.iter().any(|d| d == tool) && self.only.as_ref().is_none_or(|o| o.iter().any(|x| x == tool))
     }
     /// METHOD with PARAMS (JSON) asked of the server: its answer. Err: a word with nothing of the token, the address or what it said
     fn ask(&self, method: &str, params: &[u8]) -> Result<Doc, String> {
+        let url = match &self.to {
+            To::Url(u) => u,
+            To::Run(start, kid) => {
+                let mut kid = kid.borrow_mut();
+                let r = match kid.as_mut() {
+                    Some(k) => k.ask(method, params),
+                    None => Kid::start(start()).and_then(|k| kid.insert(k).ask(method, params)),
+                };
+                return r.map_err(|w| {
+                    *kid = None; // (a new one for the next)
+                    format!("{} {w}", self.name)
+                });
+            }
+        };
         let none = || format!("{} 還沒連結（kit link {}）", self.name, self.name);
         let body = format!("{{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"{method}\",\"params\":{}}}", s(&line(params)));
         let mut tok = crate::link::token(&self.name, None).map_err(|_| none())?.ok_or_else(none)?;
         for again in [true, false] {
             // (no address it is sent on to is followed: curl does not, by itself)
-            let (code, b) = crate::link::post_json(&self.url, &body, &tok, 120).map_err(|_| format!("連不上 {}", self.name))?;
+            let (code, b) = crate::link::post_json(url, &body, &tok, 120).map_err(|_| format!("連不上 {}", self.name))?;
             match code {
                 200 => return Doc::parse(&b).map_err(|_| format!("看不懂 {} 的回答", self.name)),
                 401 if again => tok = crate::link::token(&self.name, Some(&tok)).map_err(|_| none())?.ok_or_else(none)?,
@@ -192,6 +300,114 @@ impl Gate {
         }
     }
 }
+/// server N's address, from its lines L
+fn url(n: &str, l: &[B]) -> Result<To, String> {
+    let one = |k: &[u8]| s(&crate::sync_mcp::yget(l, k).into_iter().next().unwrap_or_default());
+    let (url, help) = (one(b"url"), one(b"headers_helper"));
+    // (the token kit link keeps is the one of its own name: another's would go to this address)
+    if one(b"type") != "http" || help.split_whitespace().ne(["kit", "link", "header", n]) || l.iter().any(|x| x.starts_with(b"headers\t") || x.starts_with(b"headers.")) {
+        return Err(format!("MCP「{n}」不是用 kit link 登入的網址，GPT 還接不了"));
+    }
+    crate::link::origin(n, &url)?;
+    let bad = |c: char| c.is_control() || c.is_whitespace() || "\"\\${}[]".contains(c);
+    if url.contains(bad) {
+        return Err(format!("看不懂 MCP「{n}」的網址"));
+    }
+    Ok(To::Url(url))
+}
+/// server N that is a program, from its lines L, for cell ID with tools ONLY. Two kinds: this kit's own mcp-task; the system's
+/// Python with one script. It runs in no sandbox: the script lies where no cell's GPT can write, and nothing else is looked for
+/// beside it, in the folder it is started in or in PYTHON* (-I)
+fn run(id: &[u8], n: &str, l: &[B], only: &[B]) -> Result<To, String> {
+    let get = |k: &[u8]| crate::sync_mcp::yget(l, k);
+    let env = crate::sync_codex::map(l, b"env");
+    let (cmd, args) = (get(b"command"), get(b"args"));
+    let words: Vec<&[u8]> = cmd.iter().chain(&args).map(Vec::as_slice).collect();
+    let no = |w: &str| Err(format!("MCP「{n}」{w}，GPT 還接不了"));
+    let start: Box<dyn Fn() -> Command> = match words[..] {
+        [b"kit", b"mcp-task"] if env.is_empty() => {
+            let (me, id, only) = (std::env::current_exe().map(live).map_err(|e| e.to_string())?, id.to_vec(), only.join(&b','));
+            Box::new(move || {
+                let mut c = Command::new(&me);
+                c.arg("mcp-task").env("KIT_TAB", crate::sh::p(&id)).env("KIT_ONLY", crate::sh::p(&only)).env_remove("HC_TERMINAL_ID");
+                c
+            })
+        }
+        [b"python3", f] => {
+            let home = crate::run::home();
+            let f = std::fs::canonicalize(crate::sh::p(&crate::sync_mcp::home(f, &home))).map_err(|_| format!("找不到 MCP「{n}」的程式"))?;
+            if f.extension().is_none_or(|x| x != "py") || !f.is_file() || env.iter().any(|(k, _)| !k.starts_with(b"TUTOR_")) {
+                return no("不是 kit 認得的寫法");
+            }
+            if let Some(d) = crate::fence::gpt_writes(&Sh::new(crate::Kit::from_env().conf)).iter().find(|d| f.starts_with(d)) {
+                return no(&format!("的程式在換成 GPT 的格寫得到的資料夾裡（{}）", d.display()));
+            }
+            let env: Vec<(B, B)> = env.into_iter().map(|(k, v)| (k, crate::sync_mcp::home(&v, &home))).collect();
+            Box::new(move || {
+                let mut c = Command::new("/usr/bin/python3");
+                c.arg("-I").arg(&f).env_clear().env("HOME", crate::sh::p(&home)).env("PATH", "/usr/bin:/bin").env("LANG", "C.UTF-8");
+                c.envs(env.iter().map(|(k, v)| (crate::sh::p(k), crate::sh::p(v))));
+                c
+            })
+        }
+        _ => return no("不是 kit 認得的寫法"),
+    };
+    Ok(To::Run(start, RefCell::new(None)))
+}
+/// a server that is a program, at work
+struct Kid {
+    ch: std::process::Child,
+    to: std::process::ChildStdin,
+    said: mpsc::Receiver<B>,
+    n: u32,
+}
+impl Kid {
+    fn start(mut c: Command) -> Result<Kid, String> {
+        c.current_dir("/").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
+        let mut ch = c.spawn().map_err(|e| format!("開不起來：{e}"))?;
+        let (Some(to), Some(from)) = (ch.stdin.take(), ch.stdout.take()) else { return Err("開不起來".into()) };
+        let (tx, said) = mpsc::sync_channel(16);
+        std::thread::spawn(move || {
+            let mut r = std::io::BufReader::new(from);
+            loop {
+                let mut l = B::new();
+                // (as much as a web server's answer may be: link.rs)
+                if !matches!((&mut r).take(32 << 20).read_until(b'\n', &mut l), Ok(n) if n > 0) || l.last() != Some(&b'\n') || tx.send(l).is_err() {
+                    break;
+                }
+            }
+        });
+        let mut k = Kid { ch, to, said, n: 0 };
+        k.ask("initialize", b"{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{},\"clientInfo\":{\"name\":\"kit\",\"version\":\"1\"}}")?;
+        k.say(b"{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}")?;
+        Ok(k)
+    }
+    fn say(&mut self, l: &[u8]) -> Result<(), String> {
+        self.to.write_all(&cat(&[l, b"\n"])).and_then(|()| self.to.flush()).map_err(|_| "自己結束了".to_string())
+    }
+    /// (whatever else it says, words of its own or something it asks for, is not an answer: dropped)
+    fn ask(&mut self, method: &str, params: &[u8]) -> Result<Doc, String> {
+        self.n += 1;
+        let id = self.n.to_string();
+        self.say(format!("{{\"jsonrpc\":\"2.0\",\"id\":{id},\"method\":\"{method}\",\"params\":{}}}", s(&line(params))).as_bytes())?;
+        let end = Instant::now() + Duration::from_secs(120);
+        loop {
+            match self.said.recv_timeout(end.saturating_duration_since(Instant::now())) {
+                Ok(l) => match Doc::parse(&l) {
+                    Ok(d) if raw(&d, b"id").is_some_and(|x| x == id.as_bytes()) && raw(&d, b"method").is_none() => return Ok(d),
+                    _ => {}
+                },
+                Err(mpsc::RecvTimeoutError::Timeout) => return Err("120 秒沒有回".into()),
+                Err(_) => return Err("自己結束了".into()),
+            }
+        }
+    }
+}
+impl Drop for Kid {
+    fn drop(&mut self) {
+        let _ = (self.ch.kill(), self.ch.wait());
+    }
+}
 /// JSON on one line (a new line in it is between two values: in a string it is written \n)
 fn line(v: &[u8]) -> B {
     v.iter().map(|&c| if c == b'\n' || c == b'\r' { b' ' } else { c }).collect()
@@ -204,7 +420,7 @@ pub fn main(a: &[B]) -> i32 {
         return 2;
     };
     let sh = Sh::new(crate::Kit::from_env().conf);
-    let g = crate::swap::role_now(&sh, id).and_then(|r| Gate::of(&r, server));
+    let g = crate::swap::role_now(&sh, id).and_then(|r| Gate::of(id, &r, server));
     let g = match g {
         Ok(g) => g,
         Err(e) => {
@@ -224,13 +440,13 @@ pub fn main(a: &[B]) -> i32 {
 }
 
 /// TOOLS (Codex's own list of what it has) are the ones ROLE may use of its servers, no more and no fewer
-pub(crate) fn proof(role: &[u8], tools: &[String]) -> Result<(), String> {
+pub(crate) fn proof(id: &[u8], role: &[u8], tools: &[String]) -> Result<(), String> {
     let Some(mine) = servers(role) else { return Ok(()) };
     // (Codex writes a name's other signs as _)
     let as_said = |n: &[u8]| -> String { n.iter().map(|&c| if c.is_ascii_alphanumeric() { c as char } else { '_' }).collect() };
     let mut want: Vec<String> = Vec::new();
     for n in &mine {
-        want.extend(Gate::of(role, n)?.tools()?.iter().map(|(t, _)| as_said(&cat(&[b"mcp__", n, b"__", t]))));
+        want.extend(Gate::of(id, role, n)?.tools()?.iter().map(|(t, _)| as_said(&cat(&[b"mcp__", n, b"__", t]))));
     }
     let have: Vec<String> = tools.iter().filter(|t| t.starts_with("mcp__") && !t.starts_with(crate::gpt_tools::SCREEN)).map(|t| as_said(t.as_bytes())).collect();
     if let Some(x) = have.iter().find(|x| !want.contains(x)) {

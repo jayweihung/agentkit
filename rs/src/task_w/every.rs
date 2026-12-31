@@ -376,6 +376,14 @@ impl Run<'_> {
     /// Claude, gone), so the round is not opened (#854, t10v: what it is to read would join the last round's words); said on the card
     fn every_clear(&mut self, r: i64, owner: &[u8]) -> bool {
         let why: &str = match self.cell(owner) {
+            // (GPT is there in its place: opened again for it, which takes longer than this may. The next time this rule is looked at,
+            // a minute on, the round opens; not said)
+            Some([_, _, st]) if matches!(st.as_slice(), b"idle" | b"done") && crate::swap::gpt_in(self.sh, owner) => {
+                return crate::swap::cleared(self.sh, owner) || {
+                    crate::swap::fresh_run(self.sh, owner, crate::swap::CLEARED);
+                    crate::swap::cleared(self.sh, owner)
+                };
+            }
             Some([_, a, _]) if !app_does(&a, Llm::cleared_by_kit) => "不是 Claude 格",
             Some([_, _, st]) if st == b"working" => "正在做事，不打斷",
             Some([_, _, st]) if !matches!(st.as_slice(), b"idle" | b"done") => "不是停在輸入框",

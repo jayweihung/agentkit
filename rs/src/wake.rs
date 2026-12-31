@@ -2,6 +2,7 @@
 //! nothing on a card, nobody told. For a cell that does one short job each time while a person waits (a chat answered by a
 //! cell): a round of --every on:… --fresh opens an action and tells two cells for each, and its /clear waits out hc send's five
 //! seconds (hc send looks for a turn to start; /clear starts none).
+//! GPT there in its place (#1508): opened again with that line its first words (swap.rs, fresh).
 //! The words are the role's, none are taken here: what woke it (a web page, a letter) never comes in with them. Not cleared: not
 //! woken, as --fresh (#854: what it is to read would join the last one's words). Each call is a line in wake.tsv.
 
@@ -16,6 +17,9 @@ const USE: &str = "用法：kit tab wake <分頁>";
 const NOT_NOW: i32 = 5;
 /// /clear to the new conversation's SessionStart
 const CLEAR: Duration = Duration::from_secs(5);
+
+/// a GPT opened again to its having read the line
+const GPT: Duration = Duration::from_secs(100);
 
 /// the longest line
 const MOST: usize = 300;
@@ -72,7 +76,8 @@ pub fn tab_main(a: &[B]) -> i32 {
     c
 }
 fn wake(sh: &Sh, t: &[u8], no: &dyn Fn(i32, String) -> i32) -> i32 {
-    if !does(&sh.tab_get(t, b"tool"), Llm::cleared_by_kit) || sh.root_cell(t) {
+    let gpt = crate::swap::gpt_in(sh, t);
+    if !gpt && !does(&sh.tab_get(t, b"tool"), Llm::cleared_by_kit) || sh.root_cell(t) {
         return no(1, format!("{} 不是這台 kit open 開的 Claude 格", s(t)));
     }
     let words = match line(sh, t) {
@@ -97,6 +102,20 @@ fn wake(sh: &Sh, t: &[u8], no: &dyn Fn(i32, String) -> i32) -> i32 {
     let st = crate::relaunch::status(sh, t);
     if !matches!(st.as_slice(), b"idle" | b"done") {
         return no(NOT_NOW, format!("{} 不是停在輸入框（{}），沒叫", s(t), if st.is_empty() { "讀不到".into() } else { s(&st) }));
+    }
+    // (its place taken by GPT: opened again, the line its first words; back once it has them, or Claude is there in its place)
+    if gpt {
+        let was = sh.tab_get(t, b"pid");
+        crate::swap::fresh_run(sh, t, crate::swap::WOKEN);
+        let t0 = Instant::now();
+        while crate::relaunch::fresh(&crate::relaunch::lock(sh, t)) && t0.elapsed() < GPT {
+            std::thread::sleep(Duration::from_millis(200));
+        }
+        if !crate::swap::gpt_in(sh, t) || sh.tab_get(t, b"pid") == was {
+            return no(NOT_NOW, format!("{} 的 GPT 沒開成新對話，沒叫（原因在 kit 的 swap.log）", s(t)));
+        }
+        put(false, &cat(&["kit：叫醒 ".as_bytes(), t, b"\n"]));
+        return 0;
     }
     let (was, pid) = (sh.tab_get(t, b"session"), sh.tab_get(t, b"pid"));
     // --queue: back at once; at work by then: it waits for that turn, and is dropped after the 5 seconds given here

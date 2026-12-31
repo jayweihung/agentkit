@@ -698,7 +698,11 @@ fn launch_args(tool: Llm, out: &[u8], skdir: &[u8], l: &L, conf: &Path, lib: &Pa
             la.extend([b"--settings".to_vec(), cat(&[b"{\"promptSuggestionEnabled\":false,\"disableAgentView\":true", &mem, &hk, b",\"permissions\":{", dp, b"\"deny\":[\"Read(~/.config/agentkit/secret/**)\"]}}"])]);
         }
         Llm::Codex => {
-            la.extend([b"-c".to_vec(), cat(&[b"developer_instructions=", &arg_toml(&if cfg!(windows) { pr.clone() } else { chomp(pr) })])]);
+            let mut pr = if cfg!(windows) { pr.clone() } else { chomp(pr) };
+            if l.gate.is_some() && !l.only.is_empty() {
+                pr.extend_from_slice(crate::mcp_gate::LONG.as_bytes());
+            }
+            la.extend([b"-c".to_vec(), cat(&[b"developer_instructions=", &arg_toml(&pr)])]);
             let st = State::from_conf(conf);
             let mut o = crate::sync_codex::Out::new(State::from_conf(conf));
             for (n, f) in &l.mcp {
@@ -738,7 +742,10 @@ fn launch_args(tool: Llm, out: &[u8], skdir: &[u8], l: &L, conf: &Path, lib: &Pa
                 let b = d.rsplit(|&c| c == b'/').next().unwrap_or(d);
                 warn(&cat(&["Codex 只能整個帳號裝外掛：這個 Codex 沒有外掛 ".as_bytes(), b, "（要的話：kit add plugin ".as_bytes(), b, "）".as_bytes()]));
             }
-            codex_limits_warn(&l.only, &l.deny);
+            // (by way of kit mcp-gate they all hold, or it is not opened)
+            if l.gate.is_none() {
+                codex_limits_warn(&l.only, &l.deny);
+            }
         }
         Llm::Omp => {
             crate::nf::write(p(&cat(&[out, b"/omp.yml"])), cat(&[b"skills:\n  customDirectories:\n    - ", &toml_str(skdir), b"\n"])).ok()?;

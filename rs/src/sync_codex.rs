@@ -94,7 +94,7 @@ impl Out {
     }
 }
 /// mcp_map FILE KEY : KEY.K lines as read -r k v takes them (tabs around v off), k not empty
-fn map(l: &[B], key: &[u8]) -> Vec<(B, B)> {
+pub(crate) fn map(l: &[B], key: &[u8]) -> Vec<(B, B)> {
     let p = cat(&[key, b"."]);
     let mut o = Vec::new();
     for x in l {

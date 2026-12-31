@@ -227,6 +227,7 @@ pub(crate) fn may(sh: &Sh, a: &[u8], to: Llm) -> Result<(), String> {
             crate::mcp_gate::can(&fm).map_err(|e| format!("{} 有工具限制，先不能換：{e}", s(&role)))?;
         }
     }
+    crate::mcp_gate::whole(&role).map_err(|e| format!("{} 只能用幾支工具，少一支就做不了事，先不能換：{e}", s(&role)))?;
     Ok(())
 }
 /// the role in tab ID, as the mark has it while GPT is there or coming (tab.tsv is GPT's to write); with no mark, tab.tsv's
@@ -435,9 +436,27 @@ fn reopens(sh: &Sh, a: &[u8], m: &Mark) -> Result<(), String> {
         None => Ok(()),
     }
 }
-/// the first words the next one gets: where the handover is (its text never on a command line)
+/// a cell opened again as GPT for a conversation with nothing of the last in it (fresh): Mark's why. WOKEN: with the role's own line
+/// (agent file wake:) as its first words; CLEARED: those come after
+pub(crate) const WOKEN: &str = "叫醒，開新對話";
+pub(crate) const CLEARED: &str = "新的一輪，開新對話";
+/// the first words the next one gets: where the handover is (its text never on a command line). The name in them is how kit
+/// knows the conversation they are in (heard)
 fn prompt(t: &Path, m: &Mark) -> B {
-    format!("這格剛換了程式（交接單 {}）。先讀 {}，照上面的步驟核對後，從停下的地方接著做。", m.token, t.join("handoff.md").display()).into_bytes()
+    let role = m.role.as_bytes();
+    let wake = || crate::mcp_gate::fm(role).and_then(|f| crate::wake::said(&f).ok().flatten()).map(|w| s(&w));
+    let me = &m.token;
+    match (m.why.as_str(), m.step.as_str()) {
+        (CLEARED, "re" | "again") => return format!("這是新的一輪（{me}），前面的對話不接。先只回「好」，不要做別的；要做什麼，下一則訊息會說。").into_bytes(),
+        (WOKEN, "re" | "again") => return format!("{}（{me}）", wake().unwrap_or_default()).into_bytes(),
+        _ => {}
+    }
+    // (it has no tool to read a file with, as Claude or as GPT)
+    if crate::mcp_gate::only(role) {
+        let then = wake().map_or_else(|| "沒做完的事會再派給你，等下一則訊息。".into(), |w| format!("現在先看一次有沒有沒做完的：{w}"));
+        return format!("這格剛換了程式（交接單 {me}）。做過的都記在卡片和工具那邊，不要憑印象重做。{then}").into_bytes();
+    }
+    format!("這格剛換了程式（交接單 {me}）。先讀 {}，照上面的步驟核對後，從停下的地方接著做。", t.join("handoff.md").display()).into_bytes()
 }
 /// files under DIR (two or three folders deep) written since AT whose text has TOKEN
 fn with_token(dir: &Path, token: &str, at: i64) -> Option<PathBuf> {
@@ -673,6 +692,44 @@ fn failed(sh: &Sh, a: &[u8], why: &str) {
 }
 
 // ---------- the swap ----------
+/// cell A's GPT (M) ended and opened anew by the kit open that waits, with a handover
+fn again(sh: &Sh, a: &[u8], m: &Mark, to: Llm, why: &str) -> Result<String, String> {
+    let t = sh.tab_dir(a);
+    let pid = pid_own(sh, a).ok_or("認不出這格的 GPT 是哪個程式，不關")?;
+    let n = Mark { step: "re".into(), at: sh.now(), why: why.into(), token: token(), ..m.clone() };
+    let old = heard(&m.to, m);
+    if !crate::provider::write_record(&t, "handoff.md", handoff(sh, a, &n, old.as_deref()).as_bytes()) || !put(&t, &n) {
+        put(&t, m);
+        return Err("寫不了交接單，沒有換".into());
+    }
+    crate::relaunch::end_proc(&pid);
+    seen(sh, a, to, &pid)
+}
+/// tab A is a GPT's for now (in another's place)
+pub(crate) fn gpt_in(sh: &Sh, a: &[u8]) -> bool {
+    at_step(&sh.tab_dir(a), "in").is_some()
+}
+/// A's GPT opened again for WHY (WOKEN, CLEARED): /new in its screen asks a question of its own in a repo, and says nowhere that
+/// it is done. Its limits are looked at again as at any opening (kit open: opened_with); not held: Claude is back, with these words
+fn fresh(sh: &Sh, a: &[u8], to: Llm, why: &str) -> Result<String, String> {
+    let m = at_step(&sh.tab_dir(a), "in").filter(|m| m.to == to.name()).ok_or("這格不是換成 GPT 的格")?;
+    let g = crate::relaunch::get(sh, a).ok_or("讀不到這一格（hc get）")?;
+    if !g.live || !matches!(g.status.as_slice(), b"idle" | b"done") {
+        return Err("等它停下來".into());
+    }
+    may(sh, a, to)?;
+    again(sh, a, &m, to, why)
+}
+/// the same, by the kit office swap-run it starts (KIT_RELAUNCH_WAIT=1: waited for). False: one is at it, or it did not start
+pub(crate) fn fresh_run(sh: &Sh, a: &[u8], why: &str) -> bool {
+    let Some(m) = at_step(&sh.tab_dir(a), "in").filter(|_| !crate::relaunch::fresh(&crate::relaunch::lock(sh, a))) else { return false };
+    start(sh, a, &m.to, why)
+}
+/// A's GPT was opened for a new round (CLEARED) and has been told nothing since
+pub(crate) fn cleared(sh: &Sh, a: &[u8]) -> bool {
+    let m = at_step(&sh.tab_dir(a), "in").filter(|m| m.why == CLEARED);
+    m.and_then(|m| heard(&m.to, &m)).is_some_and(|f| said(&f).iter().filter(|x| x.0).count() == 1)
+}
 /// cell A to TO now. Ok: said; Err: why not (nothing touched, or put back as it was)
 fn go(sh: &Sh, a: &[u8], to: Llm, why: &str) -> Result<String, String> {
     use crate::relaunch as r;
@@ -693,15 +750,7 @@ fn go(sh: &Sh, a: &[u8], to: Llm, why: &str) -> Result<String, String> {
         }
         may(sh, a, to)?;
         reopens(sh, a, &m)?;
-        let pid = pid_own(sh, a).ok_or("認不出這格的 GPT 是哪個程式，不關")?;
-        let n = Mark { step: "re".into(), at: sh.now(), why: why.into(), token: token(), ..m.clone() };
-        let old = heard(&m.to, &m);
-        if !crate::provider::write_record(&t, "handoff.md", handoff(sh, a, &n, old.as_deref()).as_bytes()) || !put(&t, &n) {
-            put(&t, &m);
-            return Err("寫不了交接單，沒有換".into());
-        }
-        r::end_proc(&pid);
-        return seen(sh, a, to, &pid);
+        return again(sh, a, &m, to, why);
     }
     if let Some(m) = at_step(&t, "in").filter(|m| m.to == from.name() && m.from == to.name()) {
         // back: its kit open waits, and opens the other when it is gone
@@ -1017,7 +1066,10 @@ pub fn run_main(a: &[B]) -> i32 {
         return 2;
     };
     let _ = crate::nf::write(lk.join("pid"), std::process::id().to_string());
-    let r = go(&sh, t, to, &s(why));
+    let r = match std::str::from_utf8(why) {
+        Ok(w @ (WOKEN | CLEARED)) => fresh(&sh, t, to, w),
+        _ => go(&sh, t, to, &s(why)),
+    };
     if let Err(e) = &r {
         log(&sh, t, &format!("沒換：{e}"));
     }

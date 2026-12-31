@@ -11,7 +11,7 @@ const CLAUDE: &str = r##"#!/bin/sh
 case "$*" in *--settings*) ;; *) exit 0;; esac
 rm -f "$FB/quit-$KIT_TAB"
 printf '%s\n' "$@" > "$FB/cl-$KIT_TAB.args"; echo x >> "$FB/cl-$KIT_TAB.n"
-sid=; last=; say=; for a in "$@"; do [ "$last" = --resume ] && sid=$a; case "$a" in *handoff.md*) say=$a;; --fork-session) sid=$sid-fork;; esac; last=$a; done
+sid=; last=; say=; for a in "$@"; do [ "$last" = --resume ] && sid=$a; case "$a" in *交接單*) say=$a;; --fork-session) sid=$sid-fork;; esac; last=$a; done
 [ -n "$sid" ] && printf '{"type":"user","message":{"role":"user","content":"%s"}}\n' "$say" >> "$HOME/.claude/projects/p/$sid.jsonl"
 while [ ! -f "$FB/quit-$KIT_TAB" ]; do sleep 0.1; done
 exit 0
@@ -30,18 +30,20 @@ case "$*" in *model_provider=\"kit_ask\"*)
     l=$(cat "$FB/extra" 2>/dev/null)
     printf '%s\n' "$@" | sed -n 's/^mcp_servers[.]\([^.=]*\)={command="\([^"]*\)", args=\["mcp-gate", "\([^"]*\)", "\([^"]*\)"\].*/\1 \2 \3 \4/p' > "$FB/ask.mcp"
     while read -r n c i s; do for t in $(echo '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | "$c" mcp-gate "$i" "$s" | grep -oE '"name": ?"[a-z]+"' | sed 's/.*"\(.*\)"/\1/'); do l="$l mcp__${n}__$t"; done; done < "$FB/ask.mcp"
-    j='\"exec_command\",\"mcp__codex_tui__list_threads\"'; for t in $l; do j="$j,\\\"$t\\\""; done
+    # (Codex names a server's tools with _ for its other signs; its own shell only while that is not turned off)
+    l=$(echo "$l" | tr - _); j='\"mcp__codex_tui__list_threads\"'; case "$*" in *features.shell_tool=false*web_search=\"disabled\"*model_catalog_json=*) j="$j,\\\"read_mcp_resource\\\"";; *) j="$j,\\\"exec_command\\\"";; esac; for t in $l; do j="$j,\\\"$t\\\""; done
     ask "$h"',{"type":"custom_tool_call_output","output":[{"type":"input_text","text":"Script completed"},{"type":"input_text","text":"{\"names\":['"$j"'],\"tried\":\"'"$x"'\"}"}]}'
     sleep 5; exit 0;;
 esac
 case "$1" in
     delete) echo "$*" >> "$FB/deleted"; exit 0;;
+    debug) echo '{"models": [{"slug": "a", "shell_type": "unified_exec", "apply_patch_tool_type": "freeform", "experimental_supported_tools": ["x", {"y": "]"}], "note": "\"shell_type\": \"z\""}, {"slug": "b","shell_type":"default"}]}'; exit 0;;
     app-server) if [ $# -gt 1 ]; then # (config/read: the servers it would open, as the project's file here has them)
             f=true; case "$*" in *features.plugins=false*features.apps=false*) f=false;; esac
             m=; l=; [ -f .codex/config.toml ] && { n=$(sed -n 's/^\[mcp_servers\.\(.*\)\]$/\1/p' .codex/config.toml); m="\"$n\":{\"command\":\"x\",\"enabled\":true}"; l=",{\"name\":{\"type\":\"project\"},\"config\":{\"mcp_servers\":{$m}}}"; }
             # (and those its arguments name; late: one it opens only as it is really started)
             late=; case "$*" in *developer_instructions=*) late=$(cat "$FB/late" 2>/dev/null);; esac
-            for n in $(printf '%s\n' "$@" | sed -n 's/^mcp_servers[.]\([^.=]*\)={.*/\1/p') $late; do
+            for n in $(printf '%s\n' "$@" | sed -n 's/^mcp_servers[.]\([^.=]*\)={.*/\1/p') $late $(cat "$FB/plus" 2>/dev/null); do
                 c=$(printf '%s\n' "$@" | sed -n "s/^mcp_servers[.]$n={command=\(\"[^\"]*\"\), args=\(\[[^]]*\]\).*/\"command\":\1,\"args\":\2/p"); [ -f "$FB/odd" ] && c="$c,\"env\":{\"A\":\"b\"}"
                 m="${m:+$m,}\"$n\":{${c:-\"command\":\"x\"},\"enabled\":true}"
             done
@@ -89,7 +91,7 @@ while :; do sleep 0.1; done
 // a tab named s… has a shell of its own; any other runs kit open itself. The program in front: tab.tsv's pid while it runs
 const HC: &str = r##"#!/bin/sh
 case "$1" in
-    ls) echo '{"terminals": []}';;
+    ls) cat "$FB/ls" 2>/dev/null || echo '{"terminals": []}';;
     --json) [ -f "$FB/old-holder" ] && r=false || r=true; echo "{\"holders\":[{\"pid\":1,\"refuses_sandboxed\":true},{\"pid\":2,\"refuses_sandboxed\":$r}]}";;
     get) f="$AGENTKIT_CONFIG/tabs/$2/tab.tsv"; [ -f "$f" ] || exit 3
         pid=$(awk -F'\t' '$1=="pid"{print $2}' "$f"); tool=$(awk -F'\t' '$1=="tool"{print $2}' "$f")
@@ -104,6 +106,20 @@ case "$1" in
     send) echo "$*" >> "$FB/sent"; [ "$2" = --force ] && { HC_TERMINAL_ID=$3 sh -c "$4; :" </dev/null >"$FB/sh-$3.out" 2>&1 & };;
 esac
 exit 0
+"##;
+const TUT: &str = r##"import json, os, sys
+open(os.environ["HOME"] + "/tut.log", "a").write(json.dumps({"env": sorted(os.environ), "conf": os.environ.get("TUTOR_CONF"), "cwd": os.getcwd(), "alone": sys.flags.isolated}) + "\n")
+for l in sys.stdin:
+    r = json.loads(l)
+    if "id" not in r:
+        continue
+    print("words of its own")
+    print(json.dumps({"jsonrpc": "2.0", "id": r["id"], "method": "roots/list"}))
+    n = (r.get("params") or {}).get("name")
+    x = {"tools": [{"name": n, "inputSchema": {}} for n in ("ask", "hid")]} if r["method"] == "tools/list" else {"content": [{"type": "text", "text": "TUT-DID-" + str(n)}]}
+    if n == "ask" and r["params"]["arguments"].get("x") == "die":
+        sys.exit(1)
+    print(json.dumps({"jsonrpc": "2.0", "id": r["id"], "result": x}), flush=True)
 "##;
 const LIMIT: &str = "⏺ x\n  ⎿  You've hit your limit · resets 10pm (Asia/Taipei)\n\n────────\n❯ \n────────\n  Opus\n";
 
@@ -154,6 +170,15 @@ pub fn run(t: &mut Ctx) {
     let port = site(log.clone());
     t.w(tp.join("agents/lim.md"), "---\nname: lim\ntitle: 研究\ndescription: x\nmcp: [site]\ntools:\n  deny: [mcp__site__b]\n---\n做事\n");
     t.w(tp.join("mcp/site.yaml"), format!("description: x\ntype: http\nurl: http://127.0.0.1:{port}/mcp\nheaders_helper: kit link header site\nlink_scopes: [a:read]\n"));
+    // (and nothing but MCP tools: kit's own cards, a script of this machine's, that site)
+    t.w(tp.join("agents/oly.md"), "---\nname: oly\ntitle: 老師\ndescription: x\nmcp: [kit-task, tut, site]\nwake: 看有沒有題目\ntools:\n  only: [mcp__kit-task__show, mcp__tut__ask, mcp__site__a]\n  deny: [Bash]\n---\n教\n");
+    t.w(tp.join("mcp/kit-task.yaml"), "description: x\ncommand: kit\nargs: [mcp-task]\n");
+    t.w(tp.join("mcp/tut.yaml"), "description: x\ncommand: python3\nargs: [\"${HOME}/back/tut.py\"]\nenv:\n  TUTOR_CONF: \"${HOME}/tut.env\"\n");
+    t.w(t.home().join("back/tut.py"), TUT);
+    // (this test's own folder is in the one for temporary files, where GPT may write)
+    let tmp = t.dir().join("tmp");
+    std::fs::create_dir_all(&tmp).unwrap();
+    t.env("TMPDIR", &tmp);
     let (d, conf) = (t.dir(), t.home().join(".config/agentkit"));
     let (fb, cx) = (d.join("fb"), d.join("cx"));
     for (n, s) in [("claude", CLAUDE), ("codex", CODEX), ("hc", HC)] {
@@ -198,7 +223,7 @@ pub fn run(t: &mut Ctx) {
     std::fs::create_dir_all(&work).unwrap();
     // w1, w2, h1: the tab's program is kit open itself; s1: opened from a shell
     let (mut kids, mut ok): (Vec<Child>, bool) = (Vec::new(), true);
-    for (n, tab, role) in [(1, "w1", "free"), (2, "s1", "free"), (3, "h1", "held"), (4, "n0", ""), (5, "l1", "lim")] {
+    for (n, tab, role) in [(1, "w1", "free"), (2, "s1", "free"), (3, "h1", "held"), (4, "n0", ""), (5, "l1", "lim"), (6, "o1", "oly")] {
         let conv = t.home().join(format!(".claude/projects/p/{}.jsonl", sid(n)));
         t.w(&conv, concat!(
             r#"{"type":"user","message":{"role":"user","content":"請修好 X"}}"#, "\n",
@@ -235,9 +260,11 @@ pub fn run(t: &mut Ctx) {
     }
     if ok {
         limits(t, &conf, &fb, &log);
+        only(t, &conf, &fb);
+        rounds(t, &fb);
         flow(t, &conf, &fb);
     }
-    for tab in ["w1", "s1", "h1", "n0", "l1"] {
+    for tab in ["w1", "s1", "h1", "n0", "l1", "o1"] {
         t.w(fb.join(format!("quit-{tab}")), "");
         let _ = std::fs::remove_file(conf.join(format!("tabs/{tab}/swap")));
         if let Ok(p) = key(t, tab, "pid").parse::<u32>() {
@@ -305,6 +332,11 @@ fn limits(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path, log: &std::
     t.w(fb.join("odd"), "");
     let odd = t.kit(&["tab", "use", "l1", "codex"]);
     std::fs::remove_file(fb.join("odd")).unwrap();
+    // (a server with no tool to its name: what it says, its files, would be read all the same)
+    t.w(fb.join("plus"), "res");
+    let plus = t.kit(&["tab", "use", "l1", "codex"]);
+    std::fs::remove_file(fb.join("plus")).unwrap();
+    t.check("swap: a role with limits: not when Codex would open one server more, none of its tools seen", plus.rc == 1 && plus.has("多開了 MCP「res」") && key(t, "l1", "pid") == pid, &[&plus]);
     t.check("swap: a role with limits: not when Codex says it has one tool more, or its server is not as kit wrote it",
         more.rc == 1 && more.has("mcp__site__b") && odd.rc == 1 && odd.has("跟 kit 給的不一樣") && key(t, "l1", "pid") == pid, &[&more, &odd]);
     // (a server of the account's own that office.conf lets into GPT's cells: not into one whose role has limits)
@@ -347,6 +379,81 @@ fn limits(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path, log: &std::
     let _ = std::fs::rename(conf.join("secret/link/x"), conf.join("secret/link/site.json"));
     let b = t.kit(&["tab", "use", "l1", "claude"]);
     t.check("kit mcp-gate: no login it can read: said, no tools; back to the same conversation", shut.has("還沒連結") && b.rc == 0 && key(t, "l1", "tool") == "claude" && args(t, "cl-l1").contains(&format!("--resume\n{}", sid(5))), &[&shut, &b]);
+    let _ = std::fs::remove_file(fb.join("keys"));
+}
+/// (#1508) a role with nothing but MCP tools: Codex's own are off, its servers all go by way of kit mcp-gate, a program's too
+fn only(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
+    let args = |t: &Ctx, x: &str| t.read(fb.join(format!("{x}.args")));
+    let (pid, oc) = (key(t, "o1", "pid"), conf.join("office.conf"));
+    // one of Codex's own left on; that script where some cell's GPT writes
+    t.w(fb.join("extra"), "exec_command");
+    let more = t.kit(&["tab", "use", "o1", "codex"]);
+    std::fs::remove_file(fb.join("extra")).unwrap();
+    let was = t.read(&oc);
+    t.w(&oc, format!("{was}\nfence.work.free=~/x, ~/back\n"));
+    let near = t.kit(&["tab", "use", "o1", "codex", "--check"]);
+    t.w(&oc, was);
+    t.check("swap: only MCP tools: not when Codex has one of its own left, or a server's program lies where GPT may write",
+        more.rc == 1 && more.has("exec_command") && near.rc == 1 && near.has("寫得到的資料夾") && near.has("tut") && key(t, "o1", "pid") == pid, &[&more, &near]);
+    let c = t.kit(&["tab", "use", "o1", "codex", "--check"]);
+    let o = t.kit(&["tab", "use", "o1", "codex"]);
+    let (ca, m) = (args(t, "cx-o1"), t.read(conf.join("ctx/gpt-swap/models.json")));
+    t.check("swap: only MCP tools: Codex's own are off, its models bring none; each server is kit mcp-gate; told what to do now in place of a file it cannot read",
+        c.rc == 0 && !c.has("沒有這幾個 MCP") && o.rc == 0 && key(t, "o1", "tool") == "codex" && ["features.unified_exec=false", "features.view_image=false", "agents.enabled=false", "web_search=\"disabled\""].iter().all(|x| ca.lines().any(|l| l == *x))
+            && ["kit-task", "tut", "site"].iter().all(|n| ca.contains(&format!("args=[\"mcp-gate\", \"o1\", \"{n}\"]"))) && !ca.contains("tut.py") && !ca.contains("handoff.md") && ca.trim_end().ends_with("看有沒有題目")
+            && m.trim_end() == r#"{"models": [{"slug": "a", "shell_type":"disabled", "apply_patch_tool_type":null, "experimental_supported_tools":[], "note": "\"shell_type\": \"z\""}, {"slug": "b","shell_type":"disabled"}]}"#
+            && mode(&ca, &conf.join("ctx/gpt-swap/models.json")) == "read", &[&c, &o, &ca, &m]);
+    let q = |i: u32, m: &str, p: &str| format!("{{\"jsonrpc\":\"2.0\",\"id\":{i},\"method\":\"{m}\",\"params\":{p}}}\n");
+    let call = |i: u32, n: &str, x: &str| q(i, "tools/call", &format!("{{\"name\":\"{n}\",\"arguments\":{{\"x\":\"{x}\"}}}}"));
+    let _ = std::fs::remove_file(t.home().join("tut.log"));
+    t.env("PYTHONPATH", "/LEAK");
+    let g = t.kit_in(&[q(1, "tools/list", "{}"), call(2, "hid", ""), call(3, "ask", "1"), call(4, "ask", "die"), call(5, "ask", "2")].concat(), &["mcp-gate", "o1", "tut"]);
+    t.unenv("PYTHONPATH");
+    let l: Vec<String> = g.text().lines().map(String::from).collect();
+    let at = |i: usize| l.get(i).cloned().unwrap_or_default();
+    let ran = t.read(t.home().join("tut.log"));
+    // (HOME, PATH, LANG, its own; what the system puts in by itself aside)
+    let env = ran.lines().next().unwrap_or("").split("\"conf\"").next().unwrap_or("").to_string();
+    t.check("kit mcp-gate: a server that is a program: the role's tools of it alone; with nothing of the caller's, nothing of its folder; what else it says is no answer; gone, a new one",
+        l.len() == 5 && at(0).contains("\"ask\"") && !at(0).contains("\"hid\"") && at(1).contains("不能用這支工具") && at(2).contains("TUT-DID-ask") && at(3).contains("自己結束了") && at(4).contains("TUT-DID-ask") && !g.has("roots/list") && !g.has("words of")
+            && ran.lines().count() == 2 && !ran.contains("PYTHONPATH") && !env.contains("KIT") && !env.contains("SOME_API_KEY") && ran.contains("\"cwd\": \"/\", \"alone\": 1") && ran.contains("home/tut.env"), &[&g, &ran]);
+    let k = t.kit_in(&[q(1, "tools/list", "{}"), call(2, "reply", ""), call(3, "show", "")].concat(), &["mcp-gate", "o1", "kit-task"]);
+    t.check("kit mcp-gate: kit's own cards: the tools the role has of them alone", k.has("\"show\"") && !k.has("\"reply\"") && k.has("不能用這支工具") && k.has("task 要給卡號"), &[&k]);
+    // ---------- a conversation of its own for each round ----------
+    let was = key(t, "o1", "pid");
+    let n = t.read(fb.join("cl-o1.n")).lines().count();
+    let w = t.kit(&["tab", "wake", "o1"]);
+    let (wa, now) = (args(t, "cx-o1"), key(t, "o1", "pid"));
+    t.w(fb.join("gst-o1"), "");
+    let busy = t.kit(&["tab", "wake", "o1"]);
+    std::fs::remove_file(fb.join("gst-o1")).unwrap();
+    t.check("kit tab wake: GPT in the cell: opened again, limits and all, the role's line its first words; not while it is at work",
+        w.rc == 0 && now != was && key(t, "o1", "tool") == "codex" && !wa.contains("resume") && wa.contains("features.shell_tool=false") && wa.lines().last().is_some_and(|l| l.starts_with("看有沒有題目（") && !l.contains("換了程式"))
+            && busy.rc == 5 && key(t, "o1", "pid") == now && t.read(fb.join("cl-o1.n")).lines().count() == n, &[&w, &busy, &wa, &t.read(conf.join("swap.log"))]);
+    let b = t.kit(&["tab", "use", "o1", "claude"]);
+    let ba = args(t, "cl-o1");
+    t.check("swap: only MCP tools: back to the same conversation, not told of a file either", b.rc == 0 && key(t, "o1", "tool") == "claude" && ba.contains(&format!("--resume\n{}", sid(6))) && !ba.contains("handoff.md，") && ba.contains("看有沒有題目"), &[&b, &ba]);
+    let _ = std::fs::remove_file(fb.join("keys"));
+}
+/// the N of 「任務 #N」 in what kit said
+fn number(o: &str) -> String {
+    o.split('#').nth(1).unwrap_or("").chars().take_while(char::is_ascii_digit).collect()
+}
+/// a --fresh rule's round given to GPT in a cell
+fn rounds(t: &mut Ctx, fb: &std::path::Path) {
+    let args = |t: &Ctx, x: &str| t.read(fb.join(format!("{x}.args")));
+    let u = t.kit(&["tab", "use", "o1", "codex"]);
+    t.w(fb.join("ls"), r#"{"terminals": [{"address": "o1", "agent": "codex", "status": "idle"}]}"#);
+    let card = t.kit(&["task", "new", "課"]);
+    let n = number(card.text());
+    let e = t.kit(&["task", "act", &n, "備一課", "--every", "on:prep-x", "--fresh", "--agent", "o1"]);
+    let before = args(t, "cx-o1");
+    let ev = t.kit(&["event", "on", "prep-x", "ok"]);
+    let (after, show) = (args(t, "cx-o1"), t.kit(&["task", "show", &n]));
+    t.check("task act --fresh: GPT in the cell: a new conversation first, then the round", u.rc == 0 && card.rc == 0 && e.rc == 0 && ev.rc == 0 && before != after && after.lines().last().is_some_and(|l| l.contains("這是新的一輪")) && show.has("行動 #1：備一課"), &[&u, &card, &e, &ev, &after, &show]);
+    let _ = std::fs::remove_file(fb.join("ls"));
+    let b = t.kit(&["tab", "use", "o1", "claude"]);
+    t.check("swap: only MCP tools: back after such rounds too", b.rc == 0 && key(t, "o1", "tool") == "claude", &[&b]);
     let _ = std::fs::remove_file(fb.join("keys"));
 }
 fn flow(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
@@ -782,10 +889,10 @@ fn flow(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     t.check("swap by itself: a role of swap.sealed not while a login can be read here", ["w1", "s1"].iter().all(|x| key(t, x, "tool") == "claude"), &[&t.read(conf.join("swap.log"))]);
     put(t, "h1", "oauth", "");
     t.w(conf.join("office.conf"), format!("{was}swap.roles=free,held\n"));
-    t.kit(&["task", "new", "等第一次自己換", "--to", "h1"]);
-    let w = t.kit(&["task", "act", "1", "看第一次自己換", "--agent", "h1", "--wait", "on:gpt-swap"]);
+    let n = number(t.kit(&["task", "new", "等第一次自己換", "--to", "h1"]).text());
+    let w = t.kit(&["task", "act", &n, "看第一次自己換", "--agent", "h1", "--wait", "on:gpt-swap"]);
     patrol(t);
-    let show = t.kit(&["task", "show", "1", "--act", "1"]);
+    let show = t.kit(&["task", "show", &n, "--act", "1"]);
     t.check("swap by itself: one that worked is an event, who waits on:gpt-swap is told", w.rc == 0 && show.has("on:gpt-swap（到了：done"), &[&w, &show]);
     let one = ["w1", "s1"].iter().filter(|x| key(t, x, "tool") == "codex").count();
     patrol(t);

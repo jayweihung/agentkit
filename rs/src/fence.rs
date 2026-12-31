@@ -73,6 +73,8 @@ pub(crate) struct Fence {
     core: Option<PathBuf>,
     /// its role has tool limits (#1508): none of the account's own MCP servers, those of fence.mcp neither
     bare: bool,
+    /// and nothing but the MCP tools its file names: Codex's own are off
+    only: bool,
 }
 
 /// `~/x/**` as a folder of HOME's; None: a pattern a sandbox rule cannot say
@@ -358,6 +360,21 @@ fn writes(sh: &Sh, role: &[u8], dir: &Path) -> Result<Vec<PathBuf>, String> {
     v.sort();
     v.dedup();
     Ok(v)
+}
+/// every folder a cell of this machine writes in once it is GPT's (every cell counts: any may be one next), kit's own notes and the
+/// places for passing things among them, as they really are: what a program outside the sandbox is started from is in none
+pub(crate) fn gpt_writes(sh: &Sh) -> Vec<PathBuf> {
+    let home = crate::run::home();
+    let mut v = vec![sh.conf.clone(), crate::rest::codex_home(), std::env::temp_dir()];
+    for t in crate::nf::read_dir(sh.conf.join("tabs")).into_iter().flatten().flatten() {
+        // (tab.tsv is the cell's to write: the folder its mark says as well)
+        let dirs = [p(&sh.tab_get(&pb(Path::new(&t.file_name())), b"dir")).to_path_buf(), crate::swap::mark(&t.path()).map(|m| m.dir.into()).unwrap_or_default()];
+        v.extend(dirs.iter().filter(|d| d.is_absolute()).flat_map(|d| [d.clone(), d.ancestors().find(|d| is_repo(d)).unwrap_or(d).to_path_buf()]));
+    }
+    let c = crate::nf::read(sh.conf.join("office.conf")).unwrap_or_default();
+    let w = lines(&c).filter(|l| l.trim_ascii().starts_with(b"fence.work.")).filter_map(|l| l.iter().position(|&c| c == b'=').map(|i| &l[i + 1..]));
+    v.extend(w.flat_map(|w| w.split(|&c| c == b',')).filter_map(|x| named(x.trim_ascii(), &home)).map(|x| p(&x).to_path_buf()));
+    v.into_iter().filter_map(|d| std::fs::canonicalize(d).ok()).collect()
 }
 /// every repo in TOP, itself too, and whether all of it was looked through (HOME, or above it, is not)
 fn all_in(top: &Path) -> (Vec<PathBuf>, bool) {
@@ -749,6 +766,7 @@ pub(crate) fn here(sh: &Sh, id: &[u8], role: &[u8], dir: &Path) -> Result<Fence,
     let shut = shut(sh, &own)?;
     let mut f = of(&rules, &home, &shut)?;
     f.bare = crate::mcp_gate::servers(role).is_some();
+    f.only = crate::mcp_gate::only(role);
     f.gone = own.iter().filter(|x| named(x, &home).is_none_or(|x| found(&x).is_empty())).cloned().collect();
     for x in ["config.toml", "hooks.json", "rules", "plugins"] {
         add(&mut f.still, pb(&codex.join(x)));
@@ -1164,7 +1182,12 @@ impl Fence {
             v.push(x.into_bytes());
         }
         v.extend(others_off(&crate::nf::read(crate::rest::codex_home().join("config.toml")).unwrap_or_default(), &if self.bare { vec![] } else { list(sh, "fence.mcp") })?);
-        v.extend(screen_shut(&crate::provider_usage::codex().ok_or("這台沒有裝 Codex")?)?);
+        let codex = crate::provider_usage::codex().ok_or("這台沒有裝 Codex")?;
+        v.extend(screen_shut(&codex)?);
+        if self.only {
+            let m = format!("model_catalog_json={}", s(&crate::sh::json_s(&pb(&crate::mcp_gate::models(sh, &codex)?))));
+            v.extend(crate::mcp_gate::OFF.iter().map(|x| x.to_string()).chain([m]).flat_map(|x| [b"-c".to_vec(), x.into_bytes()]));
+        }
         Ok(v)
     }
     /// asked of CODEX itself, with those arguments, in DIR: the servers it would open are let, none is a project's own .codex's
@@ -1222,8 +1245,8 @@ impl Fence {
             None => mcp(sh, &on)?,
         }
         let has = crate::gpt_tools::asked(codex, all, dir)?;
-        crate::gpt_tools::known(&has, &on, SAYS)?;
-        crate::mcp_gate::proof(role, &has.tools)
+        crate::gpt_tools::known(&has, &on, SAYS, crate::mcp_gate::only(role))?;
+        crate::mcp_gate::proof(id, role, &has.tools)
     }
     /// what goes in Codex's own rules file: not hc's words. That file is every Codex's of this account, and one the person opened
     /// himself is in no sandbox and may use hc; for a cell in one, the terminal's core and the script by that name refuse them
