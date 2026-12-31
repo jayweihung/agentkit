@@ -291,6 +291,25 @@ fn flow(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     let o = t.kit(&["tab", "use", "w1", "codex", "--check"]);
     t.w(&tw, &tt);
     t.check("swap: a cell in the home folder itself: refused", o.rc == 1 && o.has("家目錄"), &[&o]);
+    #[cfg(unix)]
+    {
+        // (its folder, one in its repo, become a link: to HOME, to a folder of programs there)
+        let rp = t.dir().join("lnrepo");
+        std::fs::create_dir_all(t.home().join(".local/bin")).unwrap();
+        std::fs::create_dir_all(&rp).unwrap();
+        let _ = Command::new("git").args(["init", "-q"]).arg(&rp).status();
+        let mut l = Vec::new();
+        for (d, to) in [(t.dir().join("lnhome"), t.home()), (rp.join("in"), t.home()), (rp.join("in"), t.home().join(".local/bin"))] {
+            let _ = std::fs::remove_file(&d);
+            std::os::unix::fs::symlink(&to, &d).unwrap();
+            t.w(&tw, tt.lines().map(|l| if l.starts_with("dir\t") { format!("dir\t{}\n", d.display()) } else { format!("{l}\n") }).collect::<String>());
+            let o = t.kit(&["tab", "use", "w1", "codex", "--check"]);
+            let _ = std::fs::remove_file(&d);
+            l.push((o.rc == 1 && (o.has("家目錄") || o.has("是連結")), o.text().to_string()));
+        }
+        t.w(&tw, &tt);
+        t.check("swap: a cell's folder that is a link to HOME, or one GPT could have put there: refused", l.iter().all(|x| x.0), &[&format!("{l:#?}")]);
+    }
     // a server a project's own .codex names (Codex runs it outside the sandbox): asked of Codex, refused; again when the tab opens
     let pj = t.dir().join("work/.codex/config.toml");
     t.w(&pj, "[mcp_servers.pj]\ncommand = \"x\"\n");

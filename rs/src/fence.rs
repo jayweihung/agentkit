@@ -847,7 +847,9 @@ pub(crate) fn here(sh: &Sh, id: &[u8], role: &[u8], dir: &Path) -> Result<Fence,
     // HOME: what starts by itself from there and is not there yet would, on Linux, be an empty file to every program of this account
     // while a command runs. podman stops at a ~/.config/containers that is one, 12/31. What a tool keeps: CACHE)
     let top = dir.ancestors().find(|d| is_repo(d)).unwrap_or(dir);
-    if hp.starts_with(top) {
+    // (nor by a link: its own folder, one in its repo, GPT can put a link in the place of)
+    let whole = |x: &Path| [Some(x.to_path_buf()), real(x)].into_iter().flatten().any(|x| hp.starts_with(&x) || real(&hp).is_some_and(|h| h.starts_with(&x)));
+    if [top, dir].into_iter().any(whole) {
         return Err("這格的資料夾（或它所在的 repo）是家目錄，沙箱會整個開放，不換".into());
     }
     // (and its repo's own folders: a worktree's are somewhere else, and Codex shuts a .git it is not told of. Not those of a repo
@@ -873,6 +875,12 @@ pub(crate) fn here(sh: &Sh, id: &[u8], role: &[u8], dir: &Path) -> Result<Fence,
         let first = std::mem::take(&mut f.still);
         still = f.settle(base, [first, still].concat())?;
     } else {
+        // (as settle does: where a link is that GPT could have put there, what it says may be written is anything)
+        let yes: Vec<B> = base.iter().chain(&f.open).filter_map(|x| real(&p(x))).map(|x| pb(&x)).collect();
+        let w = |d: &Path| real(d).is_some_and(|d| under(&pb(&d), &yes));
+        if let Some(Err(l)) = [top, dir].into_iter().map(Path::to_path_buf).chain(f.open.iter().map(|x| p(x).to_path_buf())).map(|x| held(&x, &w)).find(Result::is_err) {
+            return Err(format!("{} 是連結（或連結壞了），GPT 換得掉它，沙箱會開到別的地方，不換", l.display()));
+        }
         f.base = base;
     }
     for x in still {
