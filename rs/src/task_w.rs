@@ -2778,7 +2778,7 @@ impl<'a> Run<'a> {
         let lo = nm.to_ascii_lowercase();
         if !PAGE_KINDS.iter().any(|k| lo.ends_with(k)) {
             if !x.starts_with(b"http://") && !x.starts_with(b"https://") {
-                self.warn(bb!("--page 只在卡上存 html、md、txt、pdf、svg 和圖，這個只記路徑：", x));
+                self.warn(bb!("--page 只在卡上存 html、md、txt、pdf、svg 和圖，這個只記路徑，別台讀不到（文字檔、裡面沒有金鑰：另存成 .txt 再附一次）：", x));
             }
             return B::new();
         }
@@ -5267,10 +5267,6 @@ impl<'a> Run<'a> {
             if !self.aft.is_empty() || !self.to.is_empty() {
                 return usage();
             }
-            // (#693: the words were dropped and nothing said)
-            if !self.ntx.is_empty() {
-                return die("usage", bb!("--text 和 --wait 一次只能給一個，兩個都沒有改：先 kit task act ", self.tn, " ", p2, " --text \"…\"，再 kit task act ", self.tn, " ", p2, " --wait 種類:鍵"));
-            }
             if !in_range(&p2) {
                 return die("not_found", bb!("任務 #", self.tn, " 沒有行動 #", p2));
             }
@@ -5284,14 +5280,21 @@ impl<'a> Run<'a> {
                 return die("usage", bb!("行動 #", n(k), " 是請 ", to, " 審，不用等 review:（那是它自己要給的結果），沒有記等待；要等結果的是你自己那項。審查格自己要等別的審查，用 --wait act:<卡>#<行動>"));
             }
             self.wait_own(k)?;
+            // (#693) --text with it: words that cannot be, before anything is changed; the words last (one that waits is not woken now)
+            if !self.ntx.is_empty() {
+                self.retext_ok(k)?;
+            }
             self.task_wait(k)?;
             self.askwho(k)?;
             self.onwho();
             self.autotake(k)?;
-            if self.json {
-                self.out_json(bb!("{\"id\": ", self.tn, ", \"k\": ", n(k), "}"));
-            } else {
+            if !self.json {
                 self.say(bb!("任務 #", self.tn, " 的行動 #", n(k), " 等 ", self.wait_show(&bb!(self.wkind, ":", self.wkey)), self.wsay));
+            }
+            if !self.ntx.is_empty() {
+                self.act_retext(k)?;
+            } else if self.json {
+                self.out_json(bb!("{\"id\": ", self.tn, ", \"k\": ", n(k), "}"));
             }
         } else if np == 3 && (p3 == b"done" || p3 == b"drop") && !dd {
             self.act_done_cmd(nk)?;
@@ -5372,16 +5375,21 @@ impl<'a> Run<'a> {
             self.warn(bb!("提醒：", to, " 手上還有 ", n(no), " 件沒做完的行動；急的先 kit task set ", self.tn, " level 優先，或改派給別格"));
         }
     }
-    /// K --text TEXT: the words of action K are TEXT now (#377: a review's new sha took a drop and a new one); whose it is, told
-    fn act_retext(&mut self, k: i64) -> R<()> {
-        if self.act_done(k) {
-            return die("exists", bb!("任務 #", self.tn, " 的行動 #", n(k), " 已經做完了"));
-        }
+    /// --text's words, and action K's own: refused when they are the same, or only digits
+    fn retext_ok(&mut self, k: i64) -> R<(B, B)> {
         let (tx, _) = self.task_text(&self.ntx.clone(), TASK_MAX, false)?;
         let old = self.act_text(k);
         if digits(&tx) || tx == old {
             return die("usage", bb!("行動 #", n(k), " 要改成的文字", if tx == old { "跟現在一樣" } else { "只有數字" }, "：", tx));
         }
+        Ok((tx, old))
+    }
+    /// K --text TEXT: the words of action K are TEXT now (#377: a review's new sha took a drop and a new one); whose it is, told
+    fn act_retext(&mut self, k: i64) -> R<()> {
+        if self.act_done(k) {
+            return die("exists", bb!("任務 #", self.tn, " 的行動 #", n(k), " 已經做完了"));
+        }
+        let (tx, old) = self.retext_ok(k)?;
         let who = self.task_open().into_iter().find(|x| x.0 == k).map(|x| x.1).unwrap_or_default();
         self.boss_hop_or_die(&who, &tx)?;
         self.add(b"retext", &tx, &n(k), None, b"")?;

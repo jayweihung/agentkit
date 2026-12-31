@@ -1096,10 +1096,6 @@ pub fn run(t: &mut Ctx) {
     let sh = tk(t, &["show", &rt, "--act", "1"]);
     let sj = tk(t, &["show", &rt, "--json"]);
     let nr = wc_l(&rtf);
-    let tw = t.read(&x.card(&rt));
-    let both = tk(t, &["act", &rt, "1", "--text", "審 cccc3333", "--wait", "on:both"]);
-    let kept = t.read(&x.card(&rt)) == tw;
-    t.check("act K --text with --wait: said that it takes one at a time, neither changed (#693)", both.rc == 1 && both.has("--text 和 --wait 一次只能給一個") && kept, &[&both]);
     let bad: Vec<bool> = [["2", "做完的"], ["9", "沒有這項"], ["1", "審 bbbb2222"], ["1", "123"]].iter().map(|b| tk(t, &["act", &rt, b[0], "--text", b[1]]).rc != 0).collect();
     t.check(
         "act K --text: the action reads with its new words (show, --json), whose it is told, the old ones a line of the card; not a done one, one not there, the same words, only digits",
@@ -1115,6 +1111,17 @@ pub fn run(t: &mut Ctx) {
             && bad.iter().all(|b| *b)
             && wc_l(&rtf) == nr,
         &[&r1, &rl, &sh, &format!("{bad:?}")],
+    );
+    let tw = t.read(&x.card(&rt));
+    let same = tk(t, &["act", &rt, "1", "--text", "審 bbbb2222", "--wait", "on:both"]);
+    let kept = t.read(&x.card(&rt)) == tw;
+    tk(t, &["act", &rt, "又一項"]);
+    let both = tk(t, &["act", &rt, "4", "--text", "又一項，改過", "--wait", "on:both", "--json"]);
+    let bs = tk(t, &["show", &rt, "--act", "4"]);
+    t.check(
+        "act K --text with --wait: both taken, one --json; the words it has already: refused, neither changed (#693)",
+        same.rc != 0 && same.has("跟現在一樣") && kept && both.rc == 0 && both.text().lines().filter(|l| l.starts_with("{\"id\"")).count() == 1 && bs.has("又一項，改過") && bs.has("on:both"),
+        &[&same, &both, &bs],
     );
     // (#363) a new action for another cell: it is told now, unless the action waits for something; a name with no tab is said
     let rn = new_id(t, &["派事"]);
