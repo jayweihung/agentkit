@@ -5,7 +5,7 @@
 //! CLAUDE_CODE_OAUTH_TOKEN in its environment alone (never argv, run/, tab.tsv, relaunch.tsv, a log; root's cells none). The
 //! patrol moves to the next slot when a cell on the one in use shows Claude's usage limit, and the tabs on it are restarted
 //! (relaunch.tsv: the same conversation when its account is known the same, else carried on with --fork-session); it asks for a new one 80 days after setup.
-//! omp keeps logins of its own and moves between them itself: the patrol gives it each slot once (to_omp). Codex: none (not Claude). A token is never printed: its sha256's
+//! omp is given none (#1362): it would have to say it is Claude Code. Codex: none (not Claude). A token is never printed: its sha256's
 //! first 8 hex alone. kit itself drops the variable at its start (main.rs), so nothing kit runs (hc, ssh, git) carries it.
 use crate::llm::{does, Llm};
 use crate::sh::{cat, p, put, Sh, B};
@@ -28,7 +28,7 @@ const PACE_FOR: i64 = 6 * 3600;
 const NEAR_FULL: f64 = 100.0;
 /// a 7-day window this full (%) when Claude stopped at a limit: it was that one (else the 5-hour one, FULL_FOR)
 const REFUSED_AT: f64 = 95.0;
-const USE: &str = "用法：kit claude-token setup [--slot 1|2|3] | send [--slot N] | status | check | here [--files] | name N <名字> | use N | next | omp | revoke --slot N|--all | hit --hook|--all|<格>（內部用：額度用完的 hook；--all：這台停在額度的格）";
+const USE: &str = "用法：kit claude-token setup [--slot 1|2|3] | send [--slot N] | status | check | here [--files] | name N <名字> | use N | next | revoke --slot N|--all | hit --hook|--all|<格>（內部用：額度用完的 hook；--all：這台停在額度的格）";
 
 fn file(conf: &Path, n: u32) -> PathBuf {
     conf.join("secret").join(format!("claude-oauth-{n}"))
@@ -544,14 +544,8 @@ pub fn main(a: &[B]) -> i32 {
             0
         }
         Some(b"omp") if a.len() == 1 => {
-            if crate::sh::in_path("omp").is_none() {
-                return die("這台沒有 omp");
-            }
-            if !omp_on(&sh) {
-                return die("Claude 登入沒有交給 omp：Anthropic 規定訂閱的登入只給 Claude Code 和它自己的程式用，用在別的工具可能被停帳號。要站長決定，他答應後才在 office.conf 寫 claude_token.omp=yes");
-            }
-            say(&to_omp(&sh.conf, sh.now()).unwrap_or_else(|| "kit：omp 已經有這台每一份 Claude 登入".into()));
-            0
+            // (#1362) never: with a subscription's login omp says it is Claude Code (its system prompt, its user agent) to be let in
+            die("Claude 登入不交給 omp：omp 要假裝成 Claude Code 才用得了訂閱的登入，Anthropic 規定那份登入只給 Claude Code 用。office.conf 寫 claude_token.omp=yes 也沒有用了")
         }
         Some(b"revoke") => {
             let ns: Vec<u32> = match &a[1..] {
@@ -562,6 +556,7 @@ pub fn main(a: &[B]) -> i32 {
                     Err(c) => return c,
                 },
             };
+            let gave = ns.iter().any(|n| st_get(&sh.conf, &format!("omp-{n}")).is_some()); // (kit before 0.32.58 gave omp a copy)
             for &n in &ns {
                 let _ = crate::nf::remove_file(file(&sh.conf, n));
                 for x in ["made", "full", "asked", "usage", "name", "omp"] {
@@ -581,9 +576,9 @@ pub fn main(a: &[B]) -> i32 {
                 }
             }
             let _ = fs;
-            // (#601 action 64, t10v) omp keeps its own copy (to_omp), which kit does not delete
-            if crate::sh::in_path("omp").is_some() {
-                say("kit：omp 自己也存了一份（kit 給的），kit 刪不到：在 omp 裡把那個帳號的登入登出；撤銷之後 omp 第一次被拒也會自己登出");
+            // (#601 action 64, t10v) omp keeps its own copy, which kit does not delete
+            if gave {
+                say("kit：omp 自己也存了一份（以前的 kit 給的），kit 刪不到：在 omp 裡把那個帳號的登入登出；撤銷之後 omp 第一次被拒也會自己登出");
             }
             say("kit：檔案刪了，token 本身還有效：到 claude.ai 的設定裡把它撤銷（登入那個帳號，設定裡的 Claude Code／OAuth token），才真的不能用");
             0
@@ -705,78 +700,6 @@ fn said(out: &str) -> Result<Probe, String> {
 fn refused(code: &str, body: &str) -> Option<String> {
     let m = crate::hooks::str_of(b"message", body.as_bytes());
     ["401", "402", "403"].contains(&code).then(|| format!("HTTP {code} {}", String::from_utf8_lossy(&m).chars().filter(|c| !c.is_control()).take(160).collect::<String>()))
-}
-/// (jay 12/18「codex/omp都要考慮好」) omp keeps Claude logins of its own and uses them before any variable (tried 12/18), and
-/// at a usage limit moves to the next one it keeps by itself: each slot here given to omp's store too (omp auth import, the
-/// JSON on its stdin, never argv), once a token (claude-token/omp-N: its sha256's first 8 hex as a number); what is said,
-/// none when nothing new. shortcut: a revoked slot stays in omp until omp signs it out at its first refusal
-pub(crate) fn to_omp(conf: &Path, now: i64) -> Option<String> {
-    use std::io::Write;
-    use std::process::{Command, Stdio};
-    let omp = crate::sh::in_path("omp")?;
-    let (mut cr, mut give) = (Vec::new(), Vec::new());
-    for n in SLOTS {
-        let Some(t) = read(conf, n) else { continue };
-        let id = i64::from_str_radix(&sha8(&t), 16).unwrap_or(0);
-        if st_get(conf, &format!("omp-{n}")) == Some(id) {
-            continue;
-        }
-        let em = name_get(conf, n).map_or(String::new(), |e| format!(", \"email\": {}", String::from_utf8_lossy(&crate::sh::json_s(e.as_bytes()))));
-        // (valid(): sk-ant-oat, letters, digits, - and _ only: nothing to escape; a setup-token has no refresh, a year's life)
-        cr.push(format!("{{\"provider\": \"anthropic\", \"credential\": {{\"type\": \"oauth\", \"access\": \"{}\", \"refresh\": \"\", \"expires\": {}{em}}}}}", String::from_utf8_lossy(&t), (now + 365 * 86400) * 1000));
-        give.push((n, id));
-    }
-    if give.is_empty() {
-        return None;
-    }
-    let ns = give.iter().map(|g| g.0.to_string()).collect::<Vec<_>>().join("、");
-    let j = format!("{{\"version\": 1, \"credentials\": [{}]}}", cr.join(", "));
-    let run = || -> Result<(), String> {
-        let mut ch = Command::new(omp).args(["auth", "import", "-"]).stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::piped()).spawn().map_err(|e| e.to_string())?;
-        ch.stdin.take().ok_or("沒有 stdin")?.write_all(j.as_bytes()).map_err(|e| e.to_string())?;
-        let o = ch.wait_with_output().map_err(|e| e.to_string())?;
-        // (what omp said, its first line; a line with a token in it never)
-        let e = String::from_utf8_lossy(&o.stderr).lines().find(|l| !l.trim().is_empty()).unwrap_or("").chars().take(160).collect::<String>();
-        if o.status.success() { Ok(()) } else { Err(if e.contains("sk-ant") { format!("omp 結束碼 {:?}", o.status.code()) } else { e }) }
-    };
-    Some(match run() {
-        Ok(()) => {
-            for (n, id) in give {
-                st_set(conf, &format!("omp-{n}"), id);
-            }
-            st_rm(conf, "omp-fail");
-            omp_private();
-            format!("kit：omp 也用第 {ns} 份 Claude 登入了（omp 用到額度滿會自己換下一份）")
-        }
-        Err(e) => {
-            st_set(conf, "omp-fail", now); // (the patrol: again a day later, not each round)
-            format!("kit：第 {ns} 份 Claude 登入給 omp 沒成功：{e}")
-        }
-    })
-}
-/// (#601 action 64, t10v) omp's store (~/.omp/agent) now holds the tokens too: this account's alone, as omp makes it (0700);
-/// one opened wider is closed again. Windows: the user profile's ACL, as kit's own secret folder
-fn omp_private() {
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let Some(h) = std::env::var_os("HOME") else { return };
-        let d = Path::new(&h).join(".omp/agent");
-        if let Ok(m) = std::fs::symlink_metadata(&d) {
-            if m.is_dir() && m.permissions().mode() & 0o077 != 0 {
-                let _ = crate::nf::set_permissions(&d, std::fs::Permissions::from_mode(0o700));
-            }
-        }
-    }
-}
-/// (#1362) omp is given the Claude logins only where office.conf says claude_token.omp=yes: Anthropic keeps a subscription's login
-/// to its own programs, and may stop an account used in another. Jay's to say, not an install of omp's
-fn omp_on(sh: &Sh) -> bool {
-    sh.office_get("claude_token.omp") == b"yes"
-}
-/// the patrol's turn to give omp the slots: not within a day of a failed try
-pub(crate) fn omp_due(sh: &Sh, now: i64) -> bool {
-    omp_on(sh) && st_get(&sh.conf, "omp-fail").is_none_or(|t| now - t >= 86400)
 }
 /// claude-token/NAME := TEXT, only this account reads it (an email, use: t10v 12/18): the folder 700, the file 600 through a
 /// temporary one renamed
