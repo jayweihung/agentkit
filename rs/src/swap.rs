@@ -119,7 +119,7 @@ fn ready(sh: &Sh, id: &[u8], role: &[u8], dir: &Path) -> Result<Vec<String>, Str
     let codex = crate::provider_usage::codex().ok_or("這台沒有裝 Codex")?;
     crate::provider_usage::room(&sh.conf)?;
     // (what it asks the terminal's core for from its sandbox is refused by the holder its terminal is in: every one, a cell may move)
-    if cfg!(target_os = "linux") {
+    if cfg!(unix) {
         let (ok, o, _) = sh.hc(&[b"--json", b"server", b"status"]);
         let l: Vec<bool> = crate::sh::leaves(&o).iter().filter(|(k, _)| matches!(&k[..], [h, _, r] if h == b"holders" && r == b"refuses_sandboxed")).map(|(_, v)| v.trim_ascii() == b"true").collect();
         let n = crate::sh::leaves(&o).iter().filter(|(k, _)| matches!(&k[..], [h, _, r] if h == b"holders" && r == b"pid")).count();

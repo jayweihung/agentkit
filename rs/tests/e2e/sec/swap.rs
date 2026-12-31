@@ -262,10 +262,15 @@ fn flow(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     let mk = t.kit(&["tab", "use", "w1", "codex", "--check"]);
     let _ = std::fs::remove_file(fb.join("fence-makes"));
     t.check("swap: a file only to be read, not there yet, can be made in the sandbox: refused", mk.rc == 1 && mk.has("新建"), &[&mk]);
+    // (#1362: on a Mac too: the sandbox lets it to the holder's socket, and root's windows may be in that one)
+    t.w(fb.join("old-holder"), "");
+    let h = t.kit(&["tab", "use", "w1", "codex", "--check"]);
+    let _ = std::fs::remove_file(fb.join("old-holder"));
+    t.check("swap: not while a holder here takes orders from a sandboxed program", h.rc == 1 && h.has("refuses_sandboxed"), &[&h]);
     #[cfg(target_os = "linux")]
     {
         let mut l = Vec::new();
-        for (f, w) in [("fence-sock", "連得到外面程式的 socket"), ("fence-deaf", "連不到 Herdr"), ("fence-nohc", "hc ls"), ("old-holder", "refuses_sandboxed")] {
+        for (f, w) in [("fence-sock", "連得到外面程式的 socket"), ("fence-deaf", "連不到 Herdr"), ("fence-nohc", "hc ls")] {
             t.w(fb.join(f), "");
             let o = t.kit(&["tab", "use", "w1", "codex", "--check"]);
             let _ = std::fs::remove_file(fb.join(f));
