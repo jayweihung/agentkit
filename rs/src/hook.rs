@@ -1011,7 +1011,7 @@ pub(crate) fn sendcheck(kit: &Kit, sh: &Sh, claude: bool, hin: &[u8]) -> B {
         return deny("裝外掛、MCP、skill 只能走 kit：別人寫的用 kit collect <原作者 repo> --to <來源> 再 kit add plugin|skill <名字>，MCP 用 kit new mcp --config；直接裝會讓每個開著的 Claude 停下來問要不要開（#246 12/9）".as_bytes());
     }
     if let Some(x) = env_dump(&cmd) {
-        return deny(&cat(&["這個指令會把整個環境變數（或 kit 的 secret/）印進對話紀錄：Claude 格的環境裡有登入 token（CLAUDE_CODE_OAUTH_TOKEN），印出來就外洩了（#601）。要看某個變數用 echo \"$名字\"，看有沒有設用 [ -n \"$名字\" ] && echo 有；token 本身用 kit claude-token status 看（只印 sha256 前 8 碼）。擋下的是這段：「".as_bytes(), &x, "」。只是要寫進檔案的文字，用 cat > 檔 <<'E'（E 要加引號；檔名 .md、.txt、.html 或 .csv），那個檔名在同一個指令裡不要再用到".as_bytes()]));
+        return deny(&cat(&["這個指令會把整個環境變數（或 kit 的 secret/）印進對話紀錄：Claude 格的環境裡有登入 token（CLAUDE_CODE_OAUTH_TOKEN），印出來就外洩了（#601）。要看某個變數用 echo \"$名字\"，看有沒有設用 [ -n \"$名字\" ] && echo 有；看有哪些名字、有幾個用 bash -c 'compgen -e'（只印名字）；token 本身用 kit claude-token status 看（只印 sha256 前 8 碼）。擋下的是這段：「".as_bytes(), &x, "」。只是要寫進檔案的文字，用 cat > 檔 <<'E'（E 要加引號；檔名 .md、.txt、.html 或 .csv），那個檔名在同一個指令裡不要再用到".as_bytes()]));
     }
     if let Some(x) = takes_work(&cmd).filter(|_| in_subagent(hin)) {
         return deny(&cat(&["「".as_bytes(), &x, "」會改掉主對話手上的卡：你是它開的子代理，它不知道你接了或標了，會跟你同時做同一件（#829）。做完就把結果（做了什麼、看到什麼）回報給主對話，由它接、由它標。查卡（kit task show、list）、在卡上說話（kit task say）照常可以".as_bytes()]));
