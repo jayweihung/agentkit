@@ -1031,8 +1031,8 @@ fn run_unix(t: &mut Ctx) {
     let fresh = sp("exec sleep 120");
     let new = fresh.id();
     hosts.push(fresh);
-    // (v5: no role)
-    for n in ["v1", "v2", "v3", "v4", "v5"] {
+    // (v5: no role; v6: its new shell comes up in v2's host, which refuses nothing either)
+    for n in ["v1", "v2", "v3", "v4", "v5", "v6"] {
         let f = hs.join(format!("shell-{n}"));
         hosts.push(sp(&format!("sleep 120 & echo $! > '{0}.x'; mv '{0}.x' '{0}'; wait; exec sleep 120", f.display())));
         let z: u32 = (0..50).find_map(|_| { std::thread::sleep(std::time::Duration::from_millis(100)); t.read(&f).trim().parse().ok() }).unwrap();
@@ -1045,7 +1045,8 @@ fn run_unix(t: &mut Ctx) {
         t.w(hs.join(format!("exit-get-{n}")), term(z, "zsh", z, n != "v4"));
         t.w(hs.join(format!("exit-read-{n}")), format!("claude --resume {}\n$ \n", sid("r1")));
         t.w(hs.join(format!("dies-{n}")), z.to_string());
-        t.w(hs.join(format!("dget-{n}")), term(new, "zsh", new, true));
+        let up_in = if n == "v6" { shells[1] } else { new };
+        t.w(hs.join(format!("dget-{n}")), term(up_in, "zsh", up_in, true));
         t.w(hs.join(format!("res-get-{n}")), term(z, "claude", p, true));
         rl += &format!("{n}\tclaude\t帳號／模型換成 auto、opus\t{p}\n");
         shells.push(z);
@@ -1053,7 +1054,7 @@ fn run_unix(t: &mut Ctx) {
     t.w(hs.join("get-v2kid"), r#"{"state": "live", "pid": 5, "parent": "v2", "keep": true}"#);
     t.w(hs.join("ls"), r#"{"terminals": [{"address": "v1"}, {"address": "home/v1"}]}"#);
     // (the new shell's: this program)
-    let hp: Vec<String> = [1, 3, 5, 7, 9].iter().map(|&i: &usize| (hosts[i].id(), i == 5)).chain([(std::process::id(), true)]).map(|(p, r)| format!(r#"{{"pid": {p}, "refuses_sandboxed": {r}}}"#)).collect();
+    let hp: Vec<String> = [1, 3, 5, 7, 9, 11].iter().map(|&i: &usize| (hosts[i].id(), i == 5)).chain([(std::process::id(), true)]).map(|(p, r)| format!(r#"{{"pid": {p}, "refuses_sandboxed": {r}}}"#)).collect();
     t.w(hs.join("holders"), format!(r#"{{"holders": [{}]}}"#, hp.join(", ")));
     let up = |i: usize| Command::new("kill").args(["-0", &shells[i].to_string()]).stderr(Stdio::null()).status().is_ok_and(|s| s.success());
     let rows: Vec<&str> = rl.lines().collect();
@@ -1062,12 +1063,17 @@ fn run_unix(t: &mut Ctx) {
     t.w(hs.join("ls"), r#"{"terminals": [{"address": "v2"}, {"address": "v2kid"}]}"#);
     t.w(&conf.join("relaunch.tsv"), format!("{}\n", rows[1]));
     let (_, l35) = patrol(t, 24000);
+    t.w(hs.join("ls"), r#"{"terminals": [{"address": "v6"}]}"#);
+    t.w(&conf.join("relaunch.tsv"), format!("{}\n", rows[5]));
+    let (_, l36) = patrol(t, 28000);
     let typed1 = |l: &str, n: &str| l.lines().filter(|x| x.starts_with(&format!("send --force {n} "))).count() == 1;
     t.check(
         "relaunch: a cell in an old PTY host gets a new shell in hc's present one before its conversation is typed back; not one with terminals of its own, in a host that is right, not kept, or of no role (#1362)",
         !up(0) && (1..5).all(up) && ["v1", "v3", "v4", "v5"].iter().all(|n| typed1(&l34, n)) && typed1(&l35, "v2") && ["v1", "v2", "v3", "v4", "v5"].iter().all(|n| st(t, n).split('\t').nth(5) == Some("ok")),
         &[&l34, &l35, &st(t, "v1"), &st(t, "v2"), &format!("{:?}", (0..5).map(up).collect::<Vec<_>>())],
     );
+    let s6 = st(t, "v6");
+    t.check("relaunch: a new shell in a host that takes orders from a sandboxed program too: nothing typed, said so (#1362)", !up(5) && !typed1(&l36, "v6") && s6.split('\t').nth(5) == Some("fail") && s6.contains("還是擋不住沙箱"), &[&l36, &s6]);
     for f in ["holders", "ls"] {
         let _ = std::fs::remove_file(hs.join(f));
     }
