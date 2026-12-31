@@ -257,6 +257,10 @@ pub fn cksum(b: &[u8]) -> String {
     let (c, n) = kit_rs::list::cksum(b);
     format!("{c} {n}")
 }
+/// what kit keeps in conf/ctx/checks/ID when question ID is asked with CHECK to run in DIR: a question a test writes by hand
+pub fn check_kept(id: &str, check: &str, dir: &str) -> String {
+    sha256_hex(format!("{id}\0{check}\0{dir}\0").as_bytes())
+}
 /// sha256 of B in hex
 pub fn sha256_hex(b: &[u8]) -> String {
     kit_rs::sha::sha256(b).iter().map(|x| format!("{x:02x}")).collect()

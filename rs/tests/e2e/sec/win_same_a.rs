@@ -213,6 +213,7 @@ pub fn run(t: &mut Ctx) {
         rm(&pd);
         rm(&dl);
         t.w(&pd.join("ck"), format!("\n\n\n1765000000\n要你做：裝好它\n\nt8\nqa\n做好了\n\tcheck\t{check}\n\tcheckwhat\t裝好了\n"));
+        t.w(&c.join("ctx/checks/ck"), super::rs::g::check_kept("ck", check, ""));
     };
     let slow = "Write-Progress -Activity a -Status b; Write-Output \"還沒裝\"; exit 3";
     for (label, check, json) in [

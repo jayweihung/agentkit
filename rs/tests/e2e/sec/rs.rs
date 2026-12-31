@@ -3625,6 +3625,7 @@ pub fn rsconf(s: &S) -> PathBuf {
     pq("dbw-9", &["", "", "/w", &t(89), "要你同意：寫正式資料庫", "1 2 x3", "t2", "dev", "是", "否", "\tsign", "\tsay\t好", "\tin\tt2", "\tblocking"]);
     pq("accept-9", &["", "", "/w", &t(90), "驗收：大卡", "12 07", "t2", "dev", "通過", "要改", "\tdefault\t通過", &format!("\tauto\t{}", t(86400)), "\tpage\t/x/驗收.html", "\tpage\tmac:/y/z.htm", "\tpage\thttps://e.com/p/", "\tthen\t合併"]);
     pq("fyi-9", &["", "", "", &t(91), "看一下 \"這個\"\t有 tab", "", "", "dev", "\tfyi", "\tstep\t打開\tkit x\t\t/a/b.html", "\tstep\t只有字", "\tcheck\ttrue", "\tcheckres\tfail\t12\t還沒", "\tcheckwhat\t看檔案"]);
+    wr(&c.join("ctx/checks/fyi-9"), g::check_kept("fyi-9", "true", ""));
     pq("goal-q", &["", "", "", &t(300), "目標卡上的題", "", "", "dev"]);
     pq("dead-1", &["x", "999999", "", &t(5), "程式已經不在", "", "", ""]);
     pq("empty-1", &["", "", "", &t(5), "", "", "", "dev"]);
@@ -3789,6 +3790,9 @@ fn part_a(s: &mut S, t: &mut Ctx) {
         let r = s.k(&tdir, &e, args);
         let mut b = r.dot_rc();
         b.push(b'\n');
+        // (kit-rs's own, bash kept none; ctx goes only when nothing else is in it)
+        rm(&pa.join("ctx/checks"));
+        let _ = std::fs::remove_dir(pa.join("ctx"));
         b.extend(s.gtree(&pa));
         let ok = s.g.eq("pat", &b);
         if !ok {

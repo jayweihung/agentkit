@@ -405,6 +405,7 @@ impl W {
     fn sd(&self, d: &Path) -> String {
         let mut f = Vec::new();
         walk_files(d, d, &mut f);
+        f.retain(|(n, _)| !n.starts_with("./ctx/checks/")); // (kit-rs's own: bash kept none; sec/checks)
         f.sort();
         let mut s = String::new();
         for (n, p) in f {
