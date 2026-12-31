@@ -87,7 +87,8 @@ fn logs(hin: &[u8]) -> Option<B> {
     crate::nf::read(std::path::Path::new(std::ffi::OsStr::from_bytes(&f))).ok()
 }
 /// why the web_page call HIN waits: LOG has no WebFetch of its page yet. Let through: a PDF (WebFetch reads no words there), the next
-/// part of a page (offset), a record that cannot be read, and a second call for the page (a subagent may have no WebFetch)
+/// part of a page (offset), a record that cannot be read, a second call for the page, and an agent the record says has no WebFetch
+/// (#693, 12/31: Claude Code gives it to few cells now, and the others were refused each page once)
 fn first(hin: &[u8], log: &Option<B>) -> Option<B> {
     let i = |k: &[u8]| json_unq(&json_at(hin, &[b"tool_input", k]));
     let page = |u: B| u.split(|&c| c == b'#').next().unwrap_or(b"").to_vec();
@@ -98,7 +99,13 @@ fn first(hin: &[u8], log: &Option<B>) -> Option<B> {
         return None;
     }
     let me = json_unq(&json_at(hin, &[b"tool_use_id"]));
-    for l in log.as_ref()?.split(|&c| c == b'\n') {
+    let log = log.as_ref()?;
+    // (the tools it was last sent with; the quotes of a text in the line are escaped)
+    let sent = log.split(|&c| c == b'\n').rev().find(|l| l.starts_with(b"{\"type\":\"api-request-shape\"") && index_of(l, b"\"tools\":[{\"name\":").is_some());
+    if sent.is_some_and(|l| index_of(l, b"\"name\":\"WebFetch\"").is_none()) {
+        return None;
+    }
+    for l in log.split(|&c| c == b'\n') {
         if index_of(l, b"\"tool_use\"").is_none() || index_of(l, b"\"WebFetch\"").is_none() && index_of(l, b"__web_page\"").is_none() {
             continue;
         }
@@ -135,6 +142,13 @@ mod t {
         assert!(!no(r#"{"url":"https://a.example/x.PDF?d=1"}"#, ""));
         assert!(!no(r#"{"url":"https://box.internal/x"}"#, ""));
         assert!(first(&h(x), &None).is_none());
+        // (#693) no WebFetch among the tools it was last sent with: let through at once
+        let sh = |t: &str| format!(r#"{{"type":"api-request-shape","shape":{{"system":[{{"type":"text","text":"\"name\":\"WebFetch\""}}],"tools":[{{"name":"Read"}}{t}]}}}}"#) + "\n";
+        let wf = r#",{"name":"WebFetch"}"#;
+        assert!(!no(x, &sh("")));
+        assert!(no(x, &sh(wf)));
+        assert!(!no(x, &(sh(wf) + &sh(""))));
+        assert!(no(x, &(sh("") + &sh(wf))));
     }
     fn b(j: &str) -> Option<String> {
         blocked(j.as_bytes()).map(|u| String::from_utf8(u).unwrap())

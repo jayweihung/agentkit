@@ -7024,14 +7024,16 @@ impl<'a> Run<'a> {
         let v: Vec<B> = v.iter().map(|x| bb!("#", x.strip_prefix(me.as_slice()).unwrap_or(x))).collect();
         self.warn(bb!("提醒：你等的那項自己也在等別的，一路等到別張卡：", v.join(" → ".as_bytes()), "（卡#行動）。跟這件事無關就不要等它：改等時間，--wait \"time:MM/DD HH:MM\""));
     }
-    /// (#1467) action K put to wait: not in a circle; a recurring rule's round only for a time (while it is open the rule opens no other)
+    /// (#1467) action K put to wait: not in a circle; a recurring rule's round only for a time or an event of its own
+    /// (on: a subagent, a picture; #693, 12/31: five cells put a guessed time instead), not for another's work (while it is open the
+    /// rule opens no other: every_held says so)
     fn wait_own(&self, k: i64) -> R<()> {
         if as_bash() {
             return Ok(());
         }
-        if self.wkind != b"time" {
+        if self.wkind != b"time" && self.wkind != b"on" {
             if let Some(x) = every::live(&self.data()).into_iter().find(|x| x.k == k) {
-                return die("usage", bb!("行動 #", n(k), " 是定期 #", n(x.r), " 開的這一輪，只能等時間：它沒做完，後面每一輪都不開。改成 --wait \"time:MM/DD HH:MM\"；要等的那件另開一項（kit task act ", self.tn, " \"…\" --wait ", self.wkind, ":", self.wkey, "），這一輪做完就標 done"));
+                return die("usage", bb!("行動 #", n(k), " 是定期 #", n(x.r), " 開的這一輪，只能等時間或自己的事件（on:）：它沒做完，後面每一輪都不開。改成 --wait \"time:MM/DD HH:MM\"；要等的那件另開一項（kit task act ", self.tn, " \"…\" --wait ", self.wkind, ":", self.wkey, "），這一輪做完就標 done"));
             }
         }
         if self.wkind == b"act" {

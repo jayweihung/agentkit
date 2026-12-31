@@ -1231,7 +1231,12 @@ pub fn run(t: &mut Ctx) {
     go(t, &["event", "on", "wk1467", "done"]);
     let e1 = go(t, &["task", "act", "2", "2", "--wait", "act:1#1"]);
     let e2 = go(t, &["task", "act", "2", "2", "--wait", "time:+2h"]);
-    t.check("a recurring rule's round: waits only for a time (#1467)", e1.contains("定期 #1") && e1.contains("只能等時間") && e2.contains("行動 #2 等 "), &[&e1, &e2]);
+    let e3 = go(t, &["task", "act", "2", "2", "--wait", "on:subagent-a693"]);
+    t.check(
+        "a recurring rule's round: waits only for a time or an event of its own (#1467, #693)",
+        e1.contains("定期 #1") && e1.contains("只能等時間") && e2.contains("行動 #2 等 ") && e3.contains("行動 #2 等 on:subagent-a693"),
+        &[&e1, &e2, &e3],
+    );
 
     // (#733) an action's now.last is what its owner said: kit's notice in its name is no word of it, and moves nothing
     let now = |t: &mut Ctx, k: &str| {
