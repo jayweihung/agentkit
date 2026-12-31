@@ -1340,7 +1340,10 @@ fn unix(t: &mut Ctx) {
         "channel say --file: each member (the lead too, not itself) gets it over hc put, the sentence says where it landed; kept with its path; show --json files; a file not there: not_found",
         j["sent"] == J::Bool(true)
             && j["lead"].s() == "t7f"
-            && log == format!("put t9 {}/design.html\nsend --json --queue --key chan:qt-app:{n} t9 [#qt-app] dev 問：設計稿看一下（附檔：/in/t9/design.html）（回：kit channel reply qt-app {n} '…'）", cw.display())
+            && log.split_once('\n').is_some_and(|(l, r)| {
+                // (a copy in a folder of kit's own, another name each time)
+                l.starts_with("put t9 /") && l.contains("/ctx/put.") && l.ends_with("/design.html") && r == format!("send --json --queue --key chan:qt-app:{n} t9 [#qt-app] dev 問：設計稿看一下（附檔：/in/t9/design.html）（回：kit channel reply qt-app {n} '…'）")
+            })
             && ms[ms.len().wrapping_sub(1)]["files"] == J::Arr(vec![J::Obj(vec![("name".into(), J::Str("design.html".into())), ("path".into(), J::Str(dh.clone()))])])
             && e1.rc != 0
             && e1.has("nope.png"),

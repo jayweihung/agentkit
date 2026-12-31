@@ -306,3 +306,20 @@ pub fn obj(kv: &[(&str, &str)]) -> BTreeMap<String, String> {
 pub fn p(s: &str) -> PathBuf {
     PathBuf::from(s)
 }
+/// an hc log with the folder of its own a file is put from (conf/ctx/put.XXXXXX, another name each time) written put.X
+pub fn put_x(b: &[u8]) -> Vec<u8> {
+    const D: &[u8] = b"/ctx/put.";
+    let (mut o, mut i) = (Vec::with_capacity(b.len()), 0);
+    while i < b.len() {
+        let n = i + D.len();
+        if b[i..].starts_with(D) && b.get(n + 6) == Some(&b'/') && b[n..n + 6].iter().all(u8::is_ascii_alphanumeric) {
+            o.extend_from_slice(D);
+            o.push(b'X');
+            i = n + 6;
+        } else {
+            o.push(b[i]);
+            i += 1;
+        }
+    }
+    o
+}

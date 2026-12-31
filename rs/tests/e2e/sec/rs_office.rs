@@ -494,10 +494,10 @@ pub fn run(t: &mut Ctx) {
     append(&p.join("office.conf"), "channel.nolead.agents=ghost\n");
     exec(&ukit, &["channel", "say", "nolead", "沒人收"], &files, &e, None);
     exec(&ukit, &["channel", "say", "herdr", "看檔", "--file", "rep.txt"], &files, &set(&e, &[("KIT_TAB", "t7")]), None);
-    let hnt = rd(&hn);
+    let hnt = String::from_utf8_lossy(&put_x(&read_b(&hn))).into_owned();
     t.check(
         "kit office say by kit-rs: 新的一句話 to the supervisor --now on an hc with tiers; kit channel say: 站長問 --now, a question to a cell queued as it was (#305), its file put there",
-        grep(&hnt, "^send --json --now tb .*新的一句話：分級。") && grep(&hnt, "^send --json --now tb .*站長問：沒人收") && grep(&hnt, "^send --json --queue --key chan:herdr:1 t8 .*附檔：/remote/inbox/a.txt") && grep(&hnt, &format!("^put t8 {ts}/files/rep.txt$")),
+        grep(&hnt, "^send --json --now tb .*新的一句話：分級。") && grep(&hnt, "^send --json --now tb .*站長問：沒人收") && grep(&hnt, "^send --json --queue --key chan:herdr:1 t8 .*附檔：/remote/inbox/a.txt") && grep(&hnt, "^put t8 [^ ]*/ctx/put[.]X/rep.txt$"),
         &[&hnt],
     );
     // kit tab show --json, kit agents --json by kit-rs (the steps above: the same as bash): what they say

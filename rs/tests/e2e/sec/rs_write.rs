@@ -532,6 +532,7 @@ fn hcs(b: &[u8]) -> Vec<u8> {
     if b.is_empty() {
         return Vec::new();
     }
+    let b = &put_x(b)[..];
     let l: Vec<&[u8]> = b.strip_suffix(b"\n").unwrap_or(b).split(|&c| c == b'\n').collect();
     let mut g: Vec<&[u8]> = l.iter().copied().filter(|x| x.starts_with(b"get ")).collect();
     g.sort();
