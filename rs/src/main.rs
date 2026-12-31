@@ -307,6 +307,24 @@ fn main() {
         // machine, and any word after it taken) list is kit pending itself
         a.remove(1);
     }
+    // (#693: typed some 20 times a day) kit pending show ID: that one of kit pending
+    let one = match a.as_slice() {
+        ["pending", "show", id] if !id.starts_with('-') => Some(*id),
+        _ => None,
+    };
+    if one.is_some() {
+        a.truncate(1);
+    }
+    let asks = |b: Vec<u8>| match one {
+        None => out(&b),
+        Some(id) => match kit_rs::pending::only(&b, id) {
+            Some(b) => out(&b),
+            None => {
+                eprintln!("kit: 沒有在等的題「{id}」（一天內答過的在 kit pending --json 的 answered，更早的看 kit decisions）");
+                std::process::exit(1)
+            }
+        },
+    };
     // kit office mine, kit channel list|show: on the cards' machine (cmd_office's, cmd_channel's far part), its words printed here
     // (#961) recommend list|take|drop too: the Kit panel's, on the owner's computer the cards are not on
     if matches!(a.as_slice(), ["office", "mine", ..] | ["channel", "list" | "show", ..] | ["recommend", "list" | "take" | "drop", ..]) && !a.contains(&"--status") && std::env::var_os("KIT_TASKS_HERE").map_or(true, |v| v.is_empty()) {
@@ -339,7 +357,7 @@ fn main() {
                     b.extend_from_slice(&k.pending_text());
                 }
             }
-            out(&b)
+            asks(b)
         }
     }
     match a.as_slice() {
@@ -377,7 +395,7 @@ fn main() {
             kit_rs::sh::json_out(true);
             out(&Kit::from_env().pend_prune().pending_json(a.get(3).map(|x| x.as_bytes())))
         }
-        ["pending"] => out(&Kit::from_env().pend_prune().pending_text()),
+        ["pending"] => asks(Kit::from_env().pend_prune().pending_text()),
         ["pending", ..] => {
             // a word kit pending does not take: its usage (--json: on stdout too, as JSON)
             let m = include_str!("pending_use.txt");

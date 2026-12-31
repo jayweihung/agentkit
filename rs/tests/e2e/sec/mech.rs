@@ -405,6 +405,18 @@ q-f2 true
     let o2 = t.kit(&["pending", "done"]);
     let o3 = t.kit(&["pending", "answer"]);
     let o4 = t.kit(&["pending", "list", "--task", "1"]);
+    for id in ["q-show", "q-show2"] {
+        t.kit(&["pending", "add", &format!("合併 {id}"), "--choice", "合了", "--id", id, "--keep", "--no-task", "t"]);
+    }
+    let (s1, s2, s3) = (t.kit(&["pending", "show", "q-show"]), t.kit(&["pending", "show", "q-sho"]), t.kit(&["pending", "show"]));
+    t.check(
+        "kit pending show ID: that question's lines only; one not there, a part of its name: said, exit 1; no name: the usage (#693)",
+        s1.rc == 0 && s1.has("合併 q-show（") && s1.has("  選項：合了") && !s1.has("q-show2") && !s1.has("【") && s2.rc == 1 && s2.has("沒有在等的題「q-sho」") && s3.rc == 1 && s3.has("用法：kit pending"),
+        &[&s1, &s2, &s3],
+    );
+    for id in ["q-show", "q-show2"] {
+        t.kit(&["pending", "done", id]);
+    }
     t.check(
         "kit pending list: as kit pending; a usage error: that subcommand's usage only",
         o1.rc == 0 && o4.rc == 1 && o4.has("用法：kit pending") && o2.text() == "kit: 用法：kit pending done <名字>" && o3.text().starts_with("kit: 用法：kit pending answer <名字> <你的回答> ") && !o3.has("pending add"),

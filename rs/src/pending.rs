@@ -671,6 +671,21 @@ pub fn text(items: &[Item], cards: &Cards, now: f64, any: bool) -> B {
     o
 }
 
+/// T, kit pending's text, less every question but ID: its line and the indented ones under it; None: not there
+pub fn only(t: &[u8], id: &str) -> Option<B> {
+    let mut on = false;
+    let o: Vec<&[u8]> = t
+        .split_inclusive(|&c| c == b'\n')
+        .filter(|l| {
+            if !l.starts_with(b"  ") {
+                on = l.strip_prefix(id.as_bytes()).is_some_and(|r| r.starts_with("：".as_bytes()));
+            }
+            on
+        })
+        .collect();
+    (!o.is_empty()).then(|| o.concat())
+}
+
 /// pend_json: one {"kind": "owner", ...} a question, each ending in a new line.
 pub fn json(items: &[Item], cards: &Cards) -> B {
     let m = host();
