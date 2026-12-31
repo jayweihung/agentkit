@@ -551,6 +551,7 @@ pub(crate) fn opening(sh: &Sh, id: &[u8], tool: Llm) -> Result<Option<Vec<B>>, S
         let judge = mark(&t).filter(|m| crate::gpt_review::ours(m.role.as_bytes()));
         if let Some(m) = &judge {
             crate::gpt_review::collect(sh, id, m, true);
+            crate::gpt_review::aside(sh, id, m).map_err(|e| { log(sh, id, &e); format!("{e}。先把它搬到別的地方，再開一次") })?;
         }
         let l = crate::fence::drop_inner(sh, id);
         if judge.is_some_and(|m| m.step == "back") {
@@ -655,6 +656,10 @@ pub(crate) fn closed(sh: &Sh, id: &[u8]) {
     }
     if let Some(m) = mark(&sh.tab_dir(id)) {
         crate::gpt_review::collect(sh, id, &m, true);
+        if let Err(e) = crate::gpt_review::aside(sh, id, &m) {
+            log(sh, id, &format!("分頁關了，{e}"));
+            eprintln!("kit: {e}");
+        }
     }
     let l = crate::fence::drop_inner(sh, id);
     if !l.is_empty() {

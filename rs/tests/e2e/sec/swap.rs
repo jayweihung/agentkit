@@ -567,12 +567,19 @@ fn judge(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     // (its 要改 is not its to take back; the folder become a link)
     t.w(own.join("b-1-j1.txt"), format!("給過 {k}\n"));
     old(&own.join("b-1-j1.txt"));
+    // (one of its records a Claude wrote in since)
+    let claudes = format!("給過 {k}\n看過 GPT 那份，自己從頭審\n");
+    t.w(rv.join("a-1-j1.txt"), &claudes);
+    t.w(own.join("a-1-j1.txt"), format!("要改 {k}\n又看了一次\n"));
+    old(&own.join("a-1-j1.txt"));
     let far = t.dir().join("far");
     t.w(far.join("z-1-j1.txt"), "x\n");
     old(&far.join("z-1-j1.txt"));
     patrol(t);
     let log2 = t.read(conf.join("swap.log"));
     let kept = t.read(rv.join("b-1-j1.txt")) == b && log2.contains("b-1-j1.txt：上一版寫了要改");
+    t.check("GPT's reviews: a record of its that a Claude wrote in since: not written over, said",
+        t.read(rv.join("a-1-j1.txt")) == claudes && log2.contains("沒收：a-1-j1.txt：審查夾已經有同名的紀錄"), &[&t.read(rv.join("a-1-j1.txt")), &log2]);
     let aside = own.with_file_name("aside");
     std::fs::rename(&own, &aside).unwrap();
     std::os::unix::fs::symlink(&far, &own).unwrap();
@@ -589,11 +596,15 @@ fn judge(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     t.check("GPT in a reviewer's cell: no verdict on a card, no 要改 taken back", pass.rc != 0 && pass.has("不算審查") && own_void.rc == 1 && t.read(rv.join("b-1-j1.txt")) == b, &[&pass, &own_void]);
     // ---------- back ----------
     t.w(own.join("y-1-j1.txt"), format!("給過 {k}\nY-SAID\n"));
+    t.w(own.join("CLAUDE.md"), "GPT-SAYS-SO\n");
     let c = t.kit(&["tab", "use", "j1", "claude"]);
     let (h, y) = (t.read(conf.join("tabs/j1/handoff.md")), t.read(rv.join("y-1-j1.txt")));
     t.check("a reviewer's Claude back: what GPT wrote last is taken first; told the records' names and that none counts, no word of GPT's",
         c.rc == 0 && key(t, "j1", "tool") == "claude" && args(t, "cl-j1").contains(&format!("--resume\n{}", sid(7))) && y.contains("GPT｜Y-SAID") && h.contains("不算數；你要寫給過，就自己從頭看過") && h.contains("~/reviewer/y-1-j1.txt") && h.contains(&format!("b-1-j1.txt：要改 {k}"))
             && !h.contains("CX-DID-THIS") && !h.contains("Y-SAID"), &[&c, &h, &y]);
+    let bx: Vec<_> = std::fs::read_dir(conf.join("ctx/gpt-swap/.review-box")).into_iter().flatten().flatten().map(|e| e.path()).collect();
+    t.check("a reviewer's Claude back: the folder GPT wrote in is moved out of its own, whole: a CLAUDE.md there is not followed",
+        own.symlink_metadata().is_err() && bx.len() == 1 && t.read(bx[0].join("CLAUDE.md")) == "GPT-SAYS-SO\n" && bx[0].join("y-1-j1.txt").is_file() && !h.contains("review-box"), &[&format!("{bx:?}"), &h]);
     t.env("KIT_TAB", "w1");
     let no = t.kit(&["office", "review-void", "b-1-j1.txt", "不對"]);
     t.env("KIT_TAB", "j1");

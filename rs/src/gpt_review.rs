@@ -190,6 +190,19 @@ pub(crate) fn collect(sh: &Sh, id: &[u8], m: &Mark, all: bool) {
         let _ = crate::nf::create_dir_all(no.parent().unwrap_or(&no)).and_then(|_| crate::nf::write(&no, now));
     }
 }
+/// GPT is gone from cell ID and its reviews are taken: the folder it wrote in is moved out of the cell's own, as it is, to where
+/// neither works: a CLAUDE.md in it would be followed by a Claude that reads anything there. Err: it is still there
+pub(crate) fn aside(sh: &Sh, id: &[u8], m: &Mark) -> Result<(), String> {
+    let d = Path::new(&m.dir).join(BOX);
+    if !ours(m.role.as_bytes()) || d.symlink_metadata().is_err() || crate::nf::remove_dir(&d).is_ok() {
+        return Ok(());
+    }
+    let to = sh.conf.join("ctx/gpt-swap/.review-box");
+    let to = (0..).map(|n| to.join(format!("{}-{}-{n}", s(id), sh.now()))).find(|x| x.symlink_metadata().is_err()).unwrap_or(to);
+    crate::nf::create_dir_all(to.parent().unwrap_or(&to)).and_then(|()| crate::nf::rename(&d, &to)).map_err(|e| format!("GPT 寫審查紀錄的資料夾搬不走（{}）：{e}", d.display()))?;
+    crate::swap::log(sh, id, &format!("GPT 寫審查紀錄的資料夾搬到 {}", to.display()));
+    Ok(())
+}
 /// what the Claude that is back is told of what GPT did there: the records' names and the sha each says 要改 of, no word of GPT's
 pub(crate) fn told(sh: &Sh, id: &[u8]) -> String {
     let mut v: Vec<(std::time::SystemTime, String)> = crate::nf::read_dir(list(sh)).into_iter().flatten().flatten().filter_map(|e| {
