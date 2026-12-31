@@ -5262,6 +5262,10 @@ impl<'a> Run<'a> {
         if !(self.cmo.is_empty() && self.cac.is_empty()) && !dd && (np == 3 && (p3 == b"done" || p3 == b"drop") || !self.ntx.is_empty() || np == 2 && p2d && self.to.is_empty()) {
             return die("usage", bb!("要改一項已經有的行動用什麼 model、帳號：kit task set ", self.tn, " claude '#<行動>' --model … --account …"));
         }
+        // (#693, t11: the action went to the other, its new words dropped and nothing said)
+        if np == 2 && p2d && !dd && !self.ntx.is_empty() && !(self.to.is_empty() && self.aft.is_empty()) && !as_bash() {
+            return die("usage", bb!("--text 不能跟 --agent、--after 一起，都沒有改：先 kit task act ", self.tn, " ", p2, " --text \"…\"，再下另一次"));
+        }
         if np == 2 && !self.wt.is_empty() && !dd && p2d {
             // K --wait: on an action there
             if !self.aft.is_empty() || !self.to.is_empty() {

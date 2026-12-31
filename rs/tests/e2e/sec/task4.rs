@@ -1123,6 +1123,9 @@ pub fn run(t: &mut Ctx) {
         same.rc != 0 && same.has("跟現在一樣") && kept && both.rc == 0 && both.text().lines().filter(|l| l.starts_with("{\"id\"")).count() == 1 && bs.has("又一項，改過") && bs.has("on:both"),
         &[&same, &both, &bs],
     );
+    let tw = t.read(&x.card(&rt));
+    let two = tk(t, &["act", &rt, "4", "--text", "給別人做的", "--agent", "dev"]);
+    t.check("act K --text with --agent: refused, neither changed (#693)", two.rc != 0 && two.has("--text 不能跟 --agent") && t.read(&x.card(&rt)) == tw, &[&two]);
     // (#363) a new action for another cell: it is told now, unless the action waits for something; a name with no tab is said
     let rn = new_id(t, &["派事"]);
     x.log_clear();
