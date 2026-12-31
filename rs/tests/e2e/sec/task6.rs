@@ -1124,6 +1124,20 @@ pub fn run(t: &mut Ctx) {
         &[&u0, &u1, &ua.join("\n"), &ud],
     );
 
+    // (#1467) nobody waits for it and the 審 action is a program's (the CI, as home/jay: no cell there): the card's own tab
+    fresh(t, &rv);
+    t.w(&rv.join("conf").join("office.conf"), "reviewer=t6\n");
+    let kc = "9ade1357".repeat(5);
+    as_(t, "KIT_TAB", "t3", &["task", "new", "PR 1467", "--to", "t3"]);
+    as_(t, "KIT_TAB", "home/jay", &["task", "act", "1", &format!("審 qt-app {kc}（試跑綠了，還沒審過）"), "--agent", "t6"]);
+    let uc = both(t, "t6", &["task", "say", "1", "看過了", "--pass", &kc, "--unverified", "沒看實機"]);
+    t.check("--unverified where the review was asked by a program, not a cell: for the card's own tab (#1467)", uc.contains("派給 t3") && !uc.contains("jay"), &[&uc]);
+
+    fresh(t, &rv);
+    t.w(&rv.join("conf").join("office.conf"), "reviewer=t6\n");
+    as_(t, "KIT_TAB", "t3", &["task", "new", "PR 703"]);
+    as_(t, "KIT_TAB", "t3", &["task", "act", "1", "送審", "--wait", &format!("review:{k9}")]);
+    both(t, "t6", &["task", "say", "1", "看過了", "--pass", &k9, "--unverified", "沒在 root 實跑", "--unverified", "沒看 Windows"]);
     // (#693) the next version's review says one of them again, word for word but its marks, the first still open: not twice; one
     // done, or a new one: an action
     let k8 = "2468ace0".repeat(5);

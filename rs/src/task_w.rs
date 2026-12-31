@@ -4845,7 +4845,14 @@ impl<'a> Run<'a> {
             (ok && f[1] == b"act").then(|| (f[2].to_vec(), f[3].to_vec()))
         }).collect();
         let sub = o.iter().find(|x| x.2 == rk && !x.1.is_empty()).map(|x| x.1.clone()).or_else(|| {
-            o.iter().filter(|x| review_ask(&x.3) && names(&x.3)).find_map(|x| by.get((x.0 - 1) as usize).map(|(a, t)| if t.is_empty() { a.clone() } else { t.clone() }))
+            // (#1467) no role and not one of the card's: a program wrote it (the CI, as home/<user>), and no cell is there to do
+            // these: the card's first tab does
+            let ours = self.tabs().1;
+            o.iter().filter(|x| review_ask(&x.3) && names(&x.3)).find_map(|x| by.get((x.0 - 1) as usize).map(|(a, t)| match ours.first() {
+                Some(c) if a.is_empty() && !ours.iter().any(|y| y.0 == *t) => if c.0.is_empty() { c.1.clone() } else { c.0.clone() },
+                _ if t.is_empty() => a.clone(),
+                _ => t.clone(),
+            }))
         }).unwrap_or_default();
         // (#693: 40 in 14 days word for word one of the same card's still open, the next sha's review saying it again) that one
         // stands, of this version now (t1h on a04343c9: done by what was seen of the old one, no one looks at the new)
