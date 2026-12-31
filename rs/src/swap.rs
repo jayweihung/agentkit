@@ -1135,7 +1135,9 @@ mod t {
         let m = Mark { step: "go".into(), from: "claude".into(), to: "codex".into(), sid: ID.into(), at: 5, token: "ab12".into(), role: "free".into(), dir: "/w".into(), why: "滿\t了\n".into() };
         assert!(put(&d, &m));
         assert_eq!(mark(&d), Some(Mark { why: "滿 了 ".into(), ..m.clone() }));
-        for x in [m.clone(), Mark { sid: "--dangerously".into(), ..m.clone() }, Mark { step: "x".into(), ..m.clone() }, Mark { to: "sh".into(), ..m.clone() }, Mark { token: "a/b".into(), ..m.clone() }, Mark { role: String::new(), ..m.clone() }, Mark { dir: "w".into(), ..m.clone() }].into_iter().skip(1) {
+        // (#1508: a cell of no role)
+        assert!(put(&d, &Mark { role: String::new(), ..m.clone() }) && mark(&d).is_some_and(|x| x.role.is_empty() && x.dir == "/w"));
+        for x in [m.clone(), Mark { sid: "--dangerously".into(), ..m.clone() }, Mark { step: "x".into(), ..m.clone() }, Mark { to: "sh".into(), ..m.clone() }, Mark { token: "a/b".into(), ..m.clone() }, Mark { dir: "w".into(), ..m.clone() }].into_iter().skip(1) {
             put(&d, &x);
             assert_eq!(mark(&d), None, "{x:?}");
         }
