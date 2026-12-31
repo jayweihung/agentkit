@@ -627,6 +627,7 @@ pub(crate) fn kit_behind(kit: &Kit) -> B {
     cat(&["這台 kit ".as_bytes(), &ver, "，最新 ".as_bytes(), &vv, "：kit self-update".as_bytes()])
 }
 
+const NAMED: &str = "站長看不懂只列題名：一次帶他做一件——這是什麼（白話）、在哪裡按什麼、按了之後會怎樣；其他的在 Kit『等你』那頁排好就好。";
 /// said_nudge : (#256, jay 12/9: tabs ended on a bare 「還在等你：1. … 2. …」 and sat idle) its last words (the transcript) name 2+
 /// of this machine's kit pending ids, or one on a line of under 15 Chinese characters: told to take him through one; else they
 /// ask jay to do or decide something (等你、要你、請你 …) and this tab has no question open about that (#839): told to put it in kit pending. Blocks
@@ -640,7 +641,7 @@ fn said_nudge(json: bool, kit: &Kit, sh: &Sh, h: &Here, hin: &[u8]) -> bool {
     let pd = kit.conf.join("notes/pending");
     let ids = crate::pending::ids(&pd);
     let r: &str = match said_kind(&m, &ids) {
-        Some(true) => "站長看不懂只列題名：一次帶他做一件——這是什麼（白話）、在哪裡按什麼、按了之後會怎樣；其他的在 Kit『等你』那頁排好就好。",
+        Some(true) => NAMED,
         Some(false) => {
             // a question of its own open about this: the App has it (#839: one about something else lets nothing through: jay
             // could not tell what the tab waited for)
@@ -660,7 +661,10 @@ fn said_nudge(json: bool, kit: &Kit, sh: &Sh, h: &Here, hin: &[u8]) -> bool {
                     return false;
                 }
             }
+            // (the sentence names one that is hung, by the name only a cell knows: say what it is, not hang it again)
+            if asks_in(&m).is_some_and(|w| ids.iter().any(|i| !i.is_empty() && w.contains(&*s(i)))) { NAMED } else {
             "要站長做的事掛成題目，App 才能帶他一題一題做：kit pending add \"<白話一句是什麼>\" --task <卡號> --then \"<按了之後會怎樣>\" --choice …（只能他手做的加 --by-hand）；回覆裡不要列題名，說『在等你那頁』就好。這一格別的題不算；同一件事已經掛了就把話說成跟那題一樣。"
+            }
         }
         None => return false,
     };
@@ -739,7 +743,13 @@ fn no_quotes(l: &str) -> String {
 
 /// Words that say nothing is asked of him, and words with a cue in them that ask nothing (the page is named 等你)
 const NOT_ASKED: &[&str] = &["沒有在等你", "沒在等你", "沒有等你", "不用等你", "沒有任何事要你", "沒有事要你", "沒有要你", "不需要你", "不要你", "不用你", "沒有行動在等你", "沒有新的事要你"];
-const TOLD: &[&str] = &["你要知道", "你要注意", "等你頁", "等你下一個", "等你交代", "是你要的", "接近你要的"];
+const TOLD: &[&str] = &["你要知道", "你要注意", "等你頁", "等你下一個", "等你交代", "是你要的", "接近你要的", "要你做的都在", "在等你這台", "在等你的題", "在等你的還是"];
+/// a sentence of these tells of a question hung, or to be (#492 12/31: 6 of 22 held in a day, each under a last line that said
+/// nothing waits on him: 「審過後我會掛一題，請你按一次指紋」「t10 掛了一題要你簽」)
+const HUNG: &[&str] = &["掛一題", "掛了一題", "掛題", "掛出來"];
+fn hung(x: &str) -> bool {
+    HUNG.iter().any(|t| x.contains(t)) && !x.contains("在等你")
+}
 
 /// L without each 請你 that does not start a phrase, to that phrase's end: 「審過後會請你按」 tells of it, 「先看圖，請你按通過」 asks
 fn no_told(l: &str) -> String {
@@ -773,7 +783,8 @@ fn no_told_done(l: &str) -> String {
 fn closes(m: &[u8]) -> bool {
     let m = s(m);
     let l = no_quotes(m.lines().filter(|l| !l.trim().is_empty()).last().unwrap_or(""));
-    let rest = no_told(&NOT_ASKED.iter().chain(TOLD).fold(l.clone(), |x, t| x.replace(t, "")));
+    let rest: String = NOT_ASKED.iter().chain(TOLD).fold(l.clone(), |x, t| x.replace(t, "")).split_inclusive(['。', '！', '？', '；']).filter(|x| !hung(x)).collect();
+    let rest = no_told(&rest);
     // (「裝 B 不用你動手」 tells of B only)
     NOT_ASKED.iter().any(|t| *t != "不用你" && l.contains(t)) && !["等你", "要你", "請你", "你按", "你決定", "你簽"].iter().any(|t| rest.contains(t))
 }
@@ -797,7 +808,7 @@ fn asks_in(m: &[u8]) -> Option<String> {
             // (#492 12/19: 「副作用你要知道」 tells him, asks nothing)
             // (#839: the rule's own last line 「沒有在等你，在等 CI 跑完」 says he is not asked)
             let st = NOT_ASKED.iter().chain(TOLD).fold(st.to_string(), |x, t| x.replace(t, ""));
-            let st = if done { no_told_done(&st) } else { st };
+            let st = if done && hung(&st) { String::new() } else if done { no_told_done(&st) } else { st };
             let st = st.as_bytes();
             // (#492 12/19) a sentence saying 「在找我的」: that thing is a question already (maybe another tab's), as this hook asks
             has(st, "在找我的").is_none() && cues.iter().filter_map(|c| has(st, c)).min().is_some_and(|i| !later(&st[..i]))
@@ -1154,6 +1165,22 @@ mod t {
         assert_eq!(said_kind("「A 版」要你決定要不要上線。".as_bytes(), &ids), Some(false));
         assert_eq!(said_kind("他說「先等等，要你決定".as_bytes(), &ids), Some(false));
         assert_eq!(said_kind("沒有在等你做 A，B 在等你按。".as_bytes(), &ids), Some(false));
+        // (#492 12/31: a question hung or to be hung, told of; and the same with one that does wait)
+        for x in [
+            "正在等 t9 審；審過後我會掛一題，請你按一次指紋。\n\n沒有在等你，在等 t9 審完。",
+            "- t10 掛了一題要你簽，簽了就能停掉卡住的測試\n我這邊沒有在等你，在等 18:45。",
+            "接下來由 root/t13 掛題，請你按指紋。\n沒有在等你，手上沒有待審的；指紋那一題掛出來後才輪到你按。",
+            "- 這支動金鑰，要你本人用指紋簽\n沒有在等你，手上沒有待審的。指紋題由 t12 掛出來後才需要你按。",
+            "資安先看要不要補，真的需要你決定時會另外掛題。\n沒有在等你，在等補跑結束。",
+            "沒有在等你，在等你這台的 App 自己換成新版。",
+            "還有另一條路：在等你的題目可以附一段檢查指令。\n沒有在等你，在等新版。",
+            "這件沒有在等你。其他要你做的都在「找我的」那頁，目前都不急。",
+        ] {
+            assert_eq!(said_kind(x.as_bytes(), &ids), None, "{x}");
+        }
+        for x in ["掛了一題，在等你按指紋。\n沒有在等你做 A。", "掛了一題，請你按指紋。\n在等 CI。", "掛題的事好了。請你按通過。\n沒有在等你。", "沒有在等你做 A。掛題好了；B 要你按。"] {
+            assert_eq!(said_kind(x.as_bytes(), &ids), Some(false), "{x}");
+        }
         assert_eq!(said_kind("A 不用你處理。\nB 要你決定。".as_bytes(), &ids), Some(false));
         assert_eq!(said_kind("請你按通過，按了之後會上線。".as_bytes(), &ids), Some(false));
         assert_eq!(said_kind("有一個副作用你要知道：分類 #644 做完才恢復。".as_bytes(), &ids), None);
