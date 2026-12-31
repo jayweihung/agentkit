@@ -769,13 +769,15 @@ fn works(sh: &Sh, role: &[u8]) -> Result<(Vec<PathBuf>, Vec<PathBuf>), String> {
     }
     Ok((tops, work))
 }
+/// the folders of Codex's own in its home with what was said in every cell
+const TALKS: [&str; 3] = ["sessions", "archived_sessions", "log"];
 /// neither read nor written by GPT here, the team's list apart: kit's own keys, the logins, what was said with Codex in any cell
 /// (its databases' files come and go: a *, looked up at each command), and OWN (office.conf's fence.deny)
 fn shut(sh: &Sh, own: &[B]) -> Result<Vec<B>, String> {
     let (conf, home, codex) = (&sh.conf, crate::run::home(), crate::rest::codex_home());
     let claude = p(&crate::sync_files::Paths::from_env().claude_dir).to_path_buf();
     let mut shut = vec![pb(&conf.join("secret")), pb(&conf.join("tabs/*/run/mcp.json")), pb(&codex.join("auth.json")), pb(&claude.join(".credentials.json"))];
-    shut.extend(["sessions", "archived_sessions", "log", "*.jsonl*", "*.sqlite*"].map(|x| pb(&codex.join(x))));
+    shut.extend(TALKS.into_iter().chain(["*.jsonl*", "*.sqlite*"]).map(|x| pb(&codex.join(x))));
     shut.extend(claudes(&claude).0);
     for x in [&b"~/Library/Keychains"[..], b"~/.config/gh/hosts.yml", b"~/.claude-accounts", b"~/.omp"].into_iter().chain(STAYS.iter().map(|x| x.as_bytes())).chain(own.iter().map(Vec::as_slice)) {
         shut.push(named(x, &home).ok_or_else(|| format!("office.conf 的 fence.deny 有一條看不懂：{}", s(x)))?);
@@ -843,6 +845,10 @@ pub(crate) fn here(sh: &Sh, id: &[u8], role: &[u8], dir: &Path) -> Result<Fence,
     // (#1508: this cell's own folder, there for the others: Codex reads its AGENTS.md before all else and ends when it may not. Only
     // for a role with nothing but MCP tools, which can read no file in it; the folder itself, not one it lies in, nor what is in it)
     let mine = crate::mcp_gate::only(role);
+    // (made here when not there yet: Linux can hold shut no path that is not, and Codex makes them as it is opened or later)
+    for x in TALKS {
+        crate::nf::create_dir_all(codex.join(x)).map_err(|e| format!("建不了 {}：{e}，不換", codex.join(x).display()))?;
+    }
     let shut = shut(sh, &own.iter().filter(|x| !(mine && named(x, &home).is_some_and(|x| p(&x) == dir))).cloned().collect::<Vec<_>>())?;
     let mut f = of(&rules, &home, &shut)?;
     f.bare = crate::mcp_gate::servers(role).is_some();
