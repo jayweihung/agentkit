@@ -242,10 +242,8 @@ fn noend(u: &U) {
 }
 fn tomlnoend(u: &U) {
     full(u);
-    let f = u.h.join(".codex/config.toml");
-    let mut b = b"# agentkit:top:begin (managed by kit, do not edit)\nx = 1\n".to_vec();
-    b.extend(bytes(&f));
-    u.c.w(&f, b);
+    // (the top block's end alone gone is put back: not a file kit cannot change)
+    u.app(&u.h.join(".codex/config.toml"), b"\n# agentkit:begin (managed by kit, do not edit)\nx = 1\n");
 }
 fn keep(u: &U) {
     full(u);
