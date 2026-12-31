@@ -284,6 +284,11 @@ fn heard(x: &str, m: &Mark) -> Option<PathBuf> {
 }
 
 // ---------- kit open's side ----------
+/// how hard GPT thinks in for Claude: office.conf's swap.effort, else high (Codex's own is low: 12/31, a cell it stood in for)
+fn effort(sh: &Sh) -> B {
+    let e = sh.office_get("swap.effort");
+    if !e.is_empty() && e.iter().all(u8::is_ascii_lowercase) { e } else { b"high".to_vec() }
+}
 /// tab ID opened with TOOL while a swap brings TOOL in: the words it is started with in place of the caller's. Err: not opened
 pub(crate) fn opening(sh: &Sh, id: &[u8], tool: Llm) -> Result<Option<Vec<B>>, String> {
     let t = sh.tab_dir(id);
@@ -342,6 +347,7 @@ pub(crate) fn opening(sh: &Sh, id: &[u8], tool: Llm) -> Result<Option<Vec<B>>, S
             f.hidden(sh, id).map_err(|e| format!("寫不了給 git 的設定：{e}"))?;
             f.servers(sh, &crate::provider_usage::codex().ok_or("這台沒有裝 Codex")?, &dir)?;
             let mut v = f.args(sh)?;
+            v.extend([b"-c".to_vec(), cat(&[b"model_reasoning_effort=\"", &effort(sh), b"\""])]);
             if t.join("handoff.md").is_file() {
                 v.push(prompt(&t, &m));
             }

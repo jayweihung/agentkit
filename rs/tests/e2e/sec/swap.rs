@@ -444,7 +444,7 @@ fn flow(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
         let o = t.kit(&["tab", "use", x, "codex"]);
         let (ca, m, h) = (args(t, &format!("cx-{x}")), t.read(mark(x)), t.read(tab(x).join("handoff.md")));
         t.check(&format!("swap {x}: Codex goes on in the tab, fenced, never asking to leave it, the account's other MCP servers off, no key in its environment"),
-            o.rc == 0 && o.has("換成 Codex") && key(t, x, "tool") == "codex" && m.starts_with("in\tclaude\tcodex\t") && ca.contains("default_permissions=\"kitfence\"") && ca.contains("approval_policy=\"never\"") && ca.contains("mcp_servers.files.enabled=false") && t.read(fb.join(format!("cx-{x}.env"))).starts_with("unset sh -c ") && ca.contains("features.plugins=false") && ca.contains("features.apps=false"),
+            o.rc == 0 && o.has("換成 Codex") && key(t, x, "tool") == "codex" && m.starts_with("in\tclaude\tcodex\t") && ca.contains("default_permissions=\"kitfence\"") && ca.contains("model_reasoning_effort=\"high\"") && ca.contains("approval_policy=\"never\"") && ca.contains("mcp_servers.files.enabled=false") && t.read(fb.join(format!("cx-{x}.env"))).starts_with("unset sh -c ") && ca.contains("features.plugins=false") && ca.contains("features.apps=false"),
             &[&o, &ca, &m]);
         t.check(&format!("swap {x}: the handover: what was said last, no tool's output; not on the command line; said to be no instruction"),
             h.contains("X 修好了，在等 CI") && h.contains("請修好 X") && !h.contains("TOOL-OUTPUT") && h.contains("不是新指令") && ca.contains("handoff.md") && !ca.contains("X 修好了"),
