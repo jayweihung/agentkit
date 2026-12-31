@@ -599,6 +599,7 @@ impl St {
             if self.sh.conf.join("machine.yaml").is_file() {
                 o.extend_from_slice(b",\n  \"codex_account\": ");
                 o.extend_from_slice(&crate::provider_usage::status_json(&self.sh, false));
+                o.extend_from_slice(&crate::swap::status_json(&self.sh));
             }
         }
         if self.want("sources") {

@@ -576,7 +576,8 @@ fn flow(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     t.check("swap: Codex that ends by itself later: Claude is back, with what it did", o.rc == 0 && back, &[&o, &args(t, "cl-w1")]);
 
     // ---------- by itself: only the roles named, only at the limit, back when there is room, an hour between ----------
-    let _ = (std::fs::remove_file(conf.join("relaunch/.swap-fail")), std::fs::remove_file(mark("w1")));
+    // (nothing picked by hand: what was, above, is kept)
+    let _ = (std::fs::remove_file(conf.join("relaunch/.swap-fail")), std::fs::remove_file(mark("w1")), std::fs::remove_dir_all(conf.join("ctx/gpt-swap/.want")));
     for x in ["w1", "s1", "h1"] {
         t.w(fb.join(format!("st-{x}")), "error");
         t.w(fb.join(format!("screen-{x}")), LIMIT);
@@ -648,6 +649,48 @@ fn flow(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     t.check("swap by itself: a tab of swap.stay is GPT's while it has room, also when Claude has, its role in swap.roles too; no other tab of its role; Claude's again when 70% of GPT's is used, what is left kept for the others", s0 == cl && s1 == cx && s2 == cx && s3 == cl && s4 == cl, &[&format!("{s0:?} {s1:?} {s2:?} {s3:?} {s4:?}"), &t.read(conf.join("swap.log"))]);
     rested(t);
     t.w(conf.join("office.conf"), format!("{was}swap.roles=free,held\n"));
+
+    // ---------- what is picked for a cell by hand (#1504): the GPT, another of them, Claude again ----------
+    let want = |x: &str| conf.join(format!("ctx/gpt-swap/.want/{x}"));
+    let bad = t.kit(&["tab", "use", "w1", "codex", "--model", "--yolo"]);
+    t.env("KIT_TAB", "w1");
+    let cell = t.kit(&["tab", "use", "w1", "codex", "--model", "gpt-6.2-sol"]);
+    t.unenv("KIT_TAB");
+    let held = t.kit(&["tab", "use", "h1", "codex", "--model", "gpt-6.2-sol"]);
+    t.check("swap: a GPT picked by hand: one of kit's list, not from a cell; nothing kept for a cell that cannot be moved",
+        bad.rc == 2 && cell.rc != 0 && held.rc != 0 && !want("w1").exists() && !want("h1").exists() && tools(t) == cl, &[&bad, &cell, &held]);
+    let a = t.kit(&["tab", "use", "w1", "codex", "--model", "gpt-6.2-sol"]);
+    let a1 = args(t, "cx-w1");
+    rested(t);
+    patrol(t);
+    let st = t.kit(&["status", "--json"]);
+    t.check("swap: the GPT he picked, and the cell stays with it though Claude has room; kit status says so",
+        a.rc == 0 && a1.contains("-m\ngpt-6.2-sol\n") && tools(t) == cx && st.has("\"w1\": {\"gpt\": true, \"model\": \"gpt-6.2-sol\", \"want\": \"codex\", \"want_model\": \"gpt-6.2-sol\"}") && st.has("\"gpt_models\": [{\"id\": \"gpt-6.3-astra\""),
+        &[&a, &a1, &st]);
+    let pid = key(t, "w1", "pid");
+    let inner = std::path::PathBuf::from(key(t, "w1", "dir")).join("made-by-gpt");
+    let _ = Command::new("git").args(["init", "-q"]).arg(&inner).status();
+    let b = t.kit(&["tab", "use", "w1", "codex", "--model", "gpt-6.3-astra"]);
+    let (b1, m) = (args(t, "cx-w1"), t.read(mark("w1")));
+    t.check("swap: another GPT while one is in: opened anew in the same tab, fenced, with a handover",
+        b.rc == 0 && b1.contains("-m\ngpt-6.3-astra\n") && b1.contains("default_permissions=\"kitfence\"") && b1.contains("handoff.md") && m.starts_with("in\tclaude\tcodex\t") && key(t, "w1", "pid") != pid && tools(t) == cx, &[&b, &b1, &m]);
+    let c = t.kit(&["tab", "use", "w1", "claude"]);
+    t.check("swap: Claude picked: back in its own conversation; a repo the first GPT made is put aside though another came after it",
+        c.rc == 0 && tools(t) == cl && !inner.join(".git").exists() && t.read(tab("w1").join("handoff.md")).contains("made-by-gpt"), &[&c, &t.read(tab("w1").join("handoff.md"))]);
+    let _ = std::fs::remove_dir_all(&inner);
+    t.w(fb.join("st-w1"), "working");
+    let d = t.kit(&["tab", "use", "w1", "codex"]);
+    let before = tools(t);
+    patrol(t);
+    let still = tools(t);
+    let _ = std::fs::remove_file(fb.join("st-w1"));
+    patrol(t);
+    t.check("swap: picked while the cell is at work: kept, and done by the patrol once it stops, the hour between two swaps not waited for",
+        d.rc == 0 && d.has("記住了") && before == cl && still == cl && tools(t) == cx, &[&d, &format!("{before:?} {still:?} {:?}", tools(t)), &t.read(conf.join("swap.log"))]);
+    let e = t.kit(&["tab", "use", "w1", "claude"]);
+    patrol(t);
+    t.check("swap: Claude picked: stays Claude's", e.rc == 0 && tools(t) == cl, &[&e]);
+    let _ = std::fs::remove_file(want("w1"));
 
     // opened again while Codex is the one in the tab: fenced again, the caller's words not taken
     let o = t.kit(&["tab", "use", "w1", "codex"]);

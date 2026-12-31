@@ -124,7 +124,7 @@ Claude 的 `tools.only` 可以寫限一個網域的 `WebFetch(domain:game8.co)`�
     kit tab pics t12 [--json]                     它那段對話裡最近 40 張圖；加上 id 就印那張原圖（base64）
     kit tab bind <agent> [--tab t12]              這一格從現在起是這個 agent：進度、要你同意的事、Claude 的記憶跟著 agent
     kit tab resume t12 [--json]                   t12 的 Claude 結束了、只剩 shell：在那一格打字接回它上次的對話
-    kit tab use t12 codex [--check]               t12 改由 GPT 接著做（claude：換回來）；額度用完自己換見 docs/changes.md（#1362）
+    kit tab use t12 codex [--model M] [--check]   t12 改由 GPT 接著做，會留著（claude：換回來）；額度用完自己換見 docs/changes.md（#1362）
     kit tab rm t12                                分頁關掉了：清掉它那一份；kit tab keep t1 t3：留這些和還在跑的，別的清掉
 
 同一個資料夾開好幾個分頁，每個分頁還是各自一份。給 Herdr 這種一個分頁一個終端機的畫面程式用：它每開一個分頁就用
