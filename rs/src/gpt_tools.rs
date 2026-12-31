@@ -16,8 +16,9 @@ const HANDS: [&str; 12] = [
 const TOOLS: [&str; 10] = [
     "apply_patch", "clock__curr_time", "exec_command", "list_mcp_resource_templates", "list_mcp_resources", "message_user__request_user_input", "read_mcp_resource", "view_image", "web__run", "write_stdin",
 ];
-/// of those, what is left with a role that has only MCP tools (mcp_gate.rs, OFF): no file, no shell, no web, no other agent
+/// of those, what is left with a role that has only MCP tools (mcp_gate.rs, OFF): no file, no shell, no other agent; WEB: for a role that has the web
 const HANDS_ONLY: [&str; 2] = ["functions.exec", "functions.wait"];
+const WEB: &str = "web__run";
 const TOOLS_ONLY: [&str; 4] = ["list_mcp_resource_templates", "list_mcp_resources", "message_user__request_user_input", "read_mcp_resource"];
 /// the ones fence.rs shuts, and the one of them that is called (it only lists)
 pub(crate) const SCREEN: &str = "mcp__codex_tui__";
@@ -31,17 +32,20 @@ pub(crate) struct Has {
     /// what came of calling TRIED; empty: it is not there
     pub tried: String,
 }
-/// HAS is what kit knows (ONLY: for a role with only MCP tools), the tools of SERVERS aside, and the screen's own are refused by the hook that says SAYS
-pub(crate) fn known(has: &Has, servers: &[B], says: &str, only: bool) -> Result<(), String> {
+/// HAS is what kit knows (ONLY: for a role with only MCP tools, and whether the web is one it must have), the tools of SERVERS aside, and the screen's own are refused by the hook that says SAYS
+pub(crate) fn known(has: &Has, servers: &[B], says: &str, only: Option<bool>) -> Result<(), String> {
     // (Codex writes a name's other signs as _)
     let of: Vec<String> = servers.iter().map(|n| format!("mcp__{}__", n.iter().map(|&c| if c.is_ascii_alphanumeric() { c as char } else { '_' }).collect::<String>())).collect();
-    let (hands, tools) = if only { (&HANDS_ONLY[..], &TOOLS_ONLY[..]) } else { (&HANDS[..], &TOOLS[..]) };
-    let odd = has.hands.iter().find(|t| !hands.contains(&t.as_str())).or_else(|| has.tools.iter().find(|t| !t.starts_with(SCREEN) && !tools.contains(&t.as_str()) && !of.iter().any(|o| t.starts_with(o))));
+    let (hands, tools) = if only.is_some() { (&HANDS_ONLY[..], &TOOLS_ONLY[..]) } else { (&HANDS[..], &TOOLS[..]) };
+    let odd = has.hands.iter().find(|t| !hands.contains(&t.as_str())).or_else(|| has.tools.iter().find(|t| !t.starts_with(SCREEN) && !tools.contains(&t.as_str()) && !(only == Some(true) && *t == WEB) && !of.iter().any(|o| t.starts_with(o))));
     if let Some(t) = odd {
         return Err(format!("Codex 多了 kit 不認得的工具 {t}，不確定它在不在沙箱裡，不換（多半是 Codex 更新了，要改 kit）"));
     }
     if has.hands.is_empty() || has.tools.is_empty() {
         return Err("Codex 沒說它有哪些工具，不換".into());
+    }
+    if only == Some(true) && !has.tools.iter().any(|t| t == WEB) {
+        return Err("Codex 沒有網頁那支工具，這個角色少了它做不了事，不換".into());
     }
     match has.tools.iter().any(|t| t.starts_with(SCREEN)) {
         true if !has.tried.contains(says) => Err("Codex 畫面自己那組工具（讀別的對話、建工作樹）沒有被擋下，不換".into()),
@@ -248,7 +252,7 @@ mod t {
     }
     #[test]
     fn only_what_kit_knows() {
-        let ok = |h: &Has| known(h, &[b"kit-ping".to_vec()], "NO-SAYS-KIT", false).is_ok();
+        let ok = |h: &Has| known(h, &[b"kit-ping".to_vec()], "NO-SAYS-KIT", None).is_ok();
         assert!(ok(&has(&["functions.exec"], &["exec_command", "mcp__kit_ping__ping", "mcp__codex_tui__create_worktree"], "Error: NO-SAYS-KIT")));
         assert!(ok(&has(&["functions.exec"], &["exec_command"], "")), "a Codex without the screen's own");
         for (w, h) in [
@@ -262,6 +266,9 @@ mod t {
         ] {
             assert!(!ok(&h), "{w}");
         }
+        let only = |t: &[&str], web| known(&has(&["functions.exec"], t, ""), &[b"site".to_vec()], "x", Some(web)).is_ok();
+        assert!(only(&["mcp__site__a", "web__run"], true) && only(&["mcp__site__a"], false));
+        assert!(!only(&["mcp__site__a", "web__run"], false) && !only(&["mcp__site__a"], true) && !only(&["exec_command", "web__run"], true));
     }
     #[cfg(unix)]
     #[test]

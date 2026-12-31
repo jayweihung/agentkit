@@ -32,7 +32,7 @@ case "$*" in *model_provider=\"kit_ask\"*)
     printf '%s\n' "$@" | sed -n 's/^mcp_servers[.]\([^.=]*\)={command="\([^"]*\)", args=\["mcp-gate", "\([^"]*\)", "\([^"]*\)"\].*/\1 \2 \3 \4/p' > "$FB/ask.mcp"
     while read -r n c i s; do for t in $(echo '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | "$c" mcp-gate "$i" "$s" | grep -oE '"name": ?"[a-z]+"' | sed 's/.*"\(.*\)"/\1/'); do l="$l mcp__${n}__$t"; done; done < "$FB/ask.mcp"
     # (Codex names a server's tools with _ for its other signs; its own shell only while that is not turned off)
-    l=$(echo "$l" | tr - _); j='\"mcp__codex_tui__list_threads\"'; case "$*" in *features.shell_tool=false*web_search=\"disabled\"*model_catalog_json=*) j="$j,\\\"read_mcp_resource\\\"";; *) j="$j,\\\"exec_command\\\"";; esac; for t in $l; do j="$j,\\\"$t\\\""; done
+    l=$(echo "$l" | tr - _); j='\"mcp__codex_tui__list_threads\"'; case "$*" in *features.shell_tool=false*web_search=\"disabled\"*model_catalog_json=*) j="$j,\\\"read_mcp_resource\\\"";; *features.shell_tool=false*model_catalog_json=*) j="$j,\\\"web__run\\\"";; *) j="$j,\\\"exec_command\\\"";; esac; for t in $l; do j="$j,\\\"$t\\\""; done
     ask "$h"',{"type":"custom_tool_call_output","output":[{"type":"input_text","text":"Script completed"},{"type":"input_text","text":"{\"names\":['"$j"'],\"tried\":\"'"$x"'\"}"}]}'
     sleep 5; exit 0;;
 esac
@@ -172,7 +172,7 @@ pub fn run(t: &mut Ctx) {
     t.w(tp.join("agents/lim.md"), "---\nname: lim\ntitle: 研究\ndescription: x\nmcp: [site]\ntools:\n  deny: [mcp__site__b]\n---\n做事\n");
     t.w(tp.join("mcp/site.yaml"), format!("description: x\ntype: http\nurl: http://127.0.0.1:{port}/mcp\nheaders_helper: kit link header site\nlink_scopes: [a:read]\n"));
     // (and nothing but MCP tools: kit's own cards, a script of this machine's, that site)
-    t.w(tp.join("agents/oly.md"), "---\nname: oly\ntitle: 老師\ndescription: x\nmcp: [kit-task, tut, site]\nwake: 看有沒有題目\ntools:\n  only: [mcp__kit-task__show, mcp__tut__ask, mcp__tut__scr, mcp__site__a]\n  deny: [Bash]\n---\n教\n");
+    t.w(tp.join("agents/oly.md"), "---\nname: oly\ntitle: 老師\ndescription: x\nmcp: [kit-task, tut, site]\nwake: 看有沒有題目\ntools:\n  only: [mcp__kit-task__show, mcp__tut__ask, mcp__tut__scr, mcp__site__a, WebFetch(domain:x.co)]\n  deny: [Bash]\n---\n教\n");
     t.w(tp.join("mcp/kit-task.yaml"), "description: x\ncommand: kit\nargs: [mcp-task]\n");
     t.w(tp.join("mcp/tut.yaml"), "description: x\ncommand: python3\nargs: [\"${HOME}/back/tut.py\"]\nenv:\n  TUTOR_CONF: \"${HOME}/tut.env\"\n");
     t.w(t.home().join("back/tut.py"), TUT);
@@ -416,9 +416,9 @@ fn only(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     let c = t.kit(&["tab", "use", "o1", "codex", "--check"]);
     let o = t.kit(&["tab", "use", "o1", "codex"]);
     let (ca, m) = (args(t, "cx-o1"), t.read(conf.join("ctx/gpt-swap/models.json")));
-    t.check("swap: only MCP tools: Codex's own are off, its models bring none; each server is kit mcp-gate; told what to do now in place of a file it cannot read",
+    t.check("swap: only MCP tools: Codex's own are off, its models bring none; each server is kit mcp-gate; told what to do now in place of a file it cannot read, and that a WebFetch of one site is not there",
         c.rc == 0 && !c.has("沒有這幾個 MCP") && o.rc == 0 && key(t, "o1", "tool") == "codex" && ["features.unified_exec=false", "features.view_image=false", "agents.enabled=false", "web_search=\"disabled\""].iter().all(|x| ca.lines().any(|l| l == *x))
-            && ["kit-task", "tut", "site"].iter().all(|n| ca.contains(&format!("args=[\"mcp-gate\", \"o1\", \"{n}\"]"))) && !ca.contains("tut.py") && !ca.contains("handoff.md") && ca.trim_end().ends_with("看有沒有題目")
+            && ["kit-task", "tut", "site"].iter().all(|n| ca.contains(&format!("args=[\"mcp-gate\", \"o1\", \"{n}\"]"))) && !ca.contains("tut.py") && !ca.contains("handoff.md") && ca.trim_end().ends_with("看有沒有題目") && ca.contains("檔案、網頁搜尋。這次也沒有 WebFetch(domain:x.co)")
             && m.trim_end() == r#"{"models": [{"slug": "a", "shell_type":"disabled", "apply_patch_tool_type":null, "experimental_supported_tools":[], "note": "\"shell_type\": \"z\""}, {"slug": "b","shell_type":"disabled"}]}"#
             && mode(&ca, &conf.join("ctx/gpt-swap/models.json")) == "read", &[&c, &o, &ca, &m]);
     let q = |i: u32, m: &str, p: &str| format!("{{\"jsonrpc\":\"2.0\",\"id\":{i},\"method\":\"{m}\",\"params\":{p}}}\n");
@@ -456,6 +456,17 @@ fn only(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     let same = key(t, "o1", "pid") == now && t.read(fb.join("cl-o1.n")).lines().count() == n;
     let yes = t.kit(&["tab", "wake", "o1"]);
     t.check("kit tab wake: Codex is another version since: its sandbox is tried before the one there is ended", no.rc != 0 && same && yes.rc == 0 && key(t, "o1", "pid") != now, &[&no, &yes, &t.read(conf.join("swap.log"))]);
+    // (a role that may search and open pages has Codex's one tool for both; one that may only search, not)
+    let f = std::path::PathBuf::from(t.team()).join("agents/oly.md");
+    let role = t.read(&f);
+    t.w(&f, role.replace("WebFetch(domain:x.co)", "WebSearch"));
+    let find = t.kit(&["tab", "use", "o1", "codex", "--check"]);
+    t.w(&f, role.replace("WebFetch(domain:x.co)", "WebSearch, WebFetch"));
+    let both = t.kit(&["tab", "wake", "o1"]);
+    let wa = args(t, "cx-o1");
+    t.w(&f, role);
+    t.check("swap: only MCP tools and the web: its search tool is left on and said, no other; a search that may open no page: refused",
+        find.rc == 1 && find.has("能搜尋、不能開網頁") && both.rc == 0 && wa.contains("features.shell_tool=false") && wa.contains("agents.enabled=false") && !wa.contains("web_search=") && wa.contains("和 web__run（") && !wa.contains("這次也沒有"), &[&find, &both, &wa]);
     let b = t.kit(&["tab", "use", "o1", "claude"]);
     let ba = args(t, "cl-o1");
     t.check("swap: only MCP tools: back to the same conversation, not told of a file either", b.rc == 0 && key(t, "o1", "tool") == "claude" && ba.contains(&format!("--resume\n{}", sid(6))) && !ba.contains("handoff.md，") && ba.contains("看有沒有題目"), &[&b, &ba]);

@@ -699,8 +699,8 @@ fn launch_args(tool: Llm, out: &[u8], skdir: &[u8], l: &L, conf: &Path, lib: &Pa
         }
         Llm::Codex => {
             let mut pr = if cfg!(windows) { pr.clone() } else { chomp(pr) };
-            if l.gate.is_some() && !l.only.is_empty() {
-                pr.extend_from_slice(crate::mcp_gate::LONG.as_bytes());
+            if let Some(id) = l.gate.as_ref().filter(|_| !l.only.is_empty()) {
+                pr.extend_from_slice(crate::mcp_gate::told(&crate::swap::role_now(&crate::sh::Sh::new(conf.to_path_buf()), id).unwrap_or_default()).as_bytes());
             }
             la.extend([b"-c".to_vec(), cat(&[b"developer_instructions=", &arg_toml(&pr)])]);
             let st = State::from_conf(conf);

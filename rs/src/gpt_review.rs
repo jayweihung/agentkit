@@ -213,7 +213,11 @@ pub fn void_main(a: &[B]) -> i32 {
     let (name, why) = (s(name), s(why).chars().map(|c| if c.is_control() || matches!(c, '\u{2028}' | '\u{2029}') { ' ' } else { c }).collect::<String>());
     let why = why.trim();
     let role = if id.is_empty() || id.contains(&b'/') { B::new() } else { sh.tab_get(&id, b"agent") };
-    if role != b"reviewer" || crate::swap::mark(&sh.tab_dir(&id)).is_some() {
+    let m = crate::swap::mark(&sh.tab_dir(&id));
+    if role == b"reviewer" && m.as_ref().is_some_and(|m| m.step == "back") {
+        return no("這格剛換回 Claude，還在確認有沒有接好（幾分鐘），等一下再跑一次");
+    }
+    if role != b"reviewer" || m.is_some() {
         return no("只有這台審查角色的 Claude 能作廢 GPT 寫的要改（從它自己的格跑）");
     }
     if why.is_empty() {

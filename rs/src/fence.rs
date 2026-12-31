@@ -75,6 +75,8 @@ pub(crate) struct Fence {
     bare: bool,
     /// and nothing but the MCP tools its file names: Codex's own are off
     only: bool,
+    /// all but the web's, for a role that may search and open pages
+    web: bool,
 }
 
 /// `~/x/**` as a folder of HOME's; None: a pattern a sandbox rule cannot say
@@ -775,6 +777,7 @@ pub(crate) fn here(sh: &Sh, id: &[u8], role: &[u8], dir: &Path) -> Result<Fence,
     let mut f = of(&rules, &home, &shut)?;
     f.bare = crate::mcp_gate::servers(role).is_some();
     f.only = crate::mcp_gate::only(role);
+    f.web = crate::mcp_gate::web(role);
     f.gone = own.iter().filter(|x| named(x, &home).is_none_or(|x| found(&x).is_empty())).cloned().collect();
     for x in ["config.toml", "hooks.json", "rules", "plugins"] {
         add(&mut f.still, pb(&codex.join(x)));
@@ -1207,7 +1210,7 @@ impl Fence {
         }
         if self.only {
             let m = format!("model_catalog_json={}", s(&crate::sh::json_s(&pb(&crate::mcp_gate::models(sh, &codex)?))));
-            v.extend(crate::mcp_gate::OFF.iter().map(|x| x.to_string()).chain([m]).flat_map(|x| [b"-c".to_vec(), x.into_bytes()]));
+            v.extend(crate::mcp_gate::OFF.iter().copied().chain((!self.web).then_some(crate::mcp_gate::NO_WEB)).map(str::to_string).chain([m]).flat_map(|x| [b"-c".to_vec(), x.into_bytes()]));
         }
         Ok(v)
     }
@@ -1266,7 +1269,7 @@ impl Fence {
             None => mcp(sh, &on)?,
         }
         let has = crate::gpt_tools::asked(codex, all, dir)?;
-        crate::gpt_tools::known(&has, &on, SAYS, crate::mcp_gate::only(role))?;
+        crate::gpt_tools::known(&has, &on, SAYS, crate::mcp_gate::only(role).then(|| crate::mcp_gate::web(role)))?;
         crate::mcp_gate::proof(id, role, &has.tools)
     }
     /// what goes in Codex's own rules file: not hc's words. That file is every Codex's of this account, and one the person opened

@@ -3,8 +3,8 @@
 //! It runs outside Codex's sandbox, so nothing GPT can write is believed: the role is the mark's (ctx/gpt-swap), its limits
 //! and the server's address are read from kit's sources. The token stays here (link.rs; to curl on its stdin): never in an
 //! argument, a file, or a word said. Before GPT is let in, proof asks Codex itself which tools it has: these, no more, no fewer.
-//! So far: roles with tools.deny of MCP tools only, or tools.only of nothing but MCP tools (Codex's own are then off: OFF, and what
-//! is left is asked). Servers: over https that kit link signs in to; kit mcp-task; a Python script that asks curl (Run). Any other:
+//! So far: roles with tools.deny of MCP tools only, or tools.only of MCP tools and the web (Codex's own are then off but the web's:
+//! OFF, web; what is left is asked). Servers: over https that kit link signs in to; kit mcp-task; a Python script that asks curl (Run). Any other:
 //! not swapped.
 use crate::json::Doc;
 use crate::mcp_task::{live, raw, unstr};
@@ -45,23 +45,53 @@ pub(crate) fn can(fm: &[B]) -> Result<(), String> {
     let odd = |d: &B| tool_of(d).is_none_or(|(n, _)| !has.contains(&n));
     // (with tools.only Codex has none of its own tools: one in tools.deny is not there to be shut)
     let deny = crate::agents::fm_val(fm, b"tools.deny");
-    match only.iter().find(|d| odd(d)).or_else(|| deny.iter().find(|d| odd(d) && (only.is_empty() || d.starts_with(b"mcp__") || d.contains(&b'*')))) {
+    web_of(&only, &deny)?;
+    match only.iter().find(|d| odd(d) && !d.starts_with(b"Web")).or_else(|| deny.iter().find(|d| odd(d) && (only.is_empty() || d.starts_with(b"mcp__") || d.contains(&b'*')))) {
         Some(d) => Err(format!("{} 這條限制，GPT 那邊還守不住", s(d))),
         None => Ok(()),
     }
 }
-/// ROLE has nothing but the MCP tools its file names: none of Codex's own, no file read
+/// what of the web a role with ONLY and DENY has: Codex has one tool for it, that searches and opens any page. So it is there for a
+/// role with both WebSearch and WebFetch; WebFetch of some sites only, or without the search, is one it goes without (they come
+/// back, to be told); a search that may open nothing cannot be kept
+fn web_of(only: &[B], deny: &[B]) -> Result<(bool, Vec<B>), String> {
+    let has = |l: &[B], x: &[u8]| l.iter().any(|d| d == x);
+    let (find, open) = (has(only, b"WebSearch"), has(only, b"WebFetch"));
+    if let Some(d) = only.iter().find(|d| d.starts_with(b"Web") && !(*d == b"WebSearch" || *d == b"WebFetch" || d.starts_with(b"WebFetch(domain:") && d.ends_with(b")"))) {
+        return Err(format!("看不懂角色檔的 {}", s(d)));
+    }
+    if find && (!open || deny.iter().any(|d| d.starts_with(b"Web"))) {
+        return Err("能搜尋、不能開網頁，這條限制 GPT 那邊還守不住".into());
+    }
+    Ok((find, if find { vec![] } else { only.iter().filter(|d| d.starts_with(b"Web")).cloned().collect() }))
+}
+fn web_said(role: &[u8]) -> (bool, Vec<B>) {
+    let f = fm(role).unwrap_or_default();
+    web_of(&crate::agents::fm_val(&f, b"tools.only"), &crate::agents::fm_val(&f, b"tools.deny")).unwrap_or_default()
+}
+/// ROLE, one of those with tools.only, has Codex's web tool
+pub(crate) fn web(role: &[u8]) -> bool {
+    only(role) && web_said(role).0
+}
+/// ROLE has nothing but the MCP tools its file names, and the web's if it names them: no other of Codex's own, no file read
 pub(crate) fn only(role: &[u8]) -> bool {
     !role.is_empty() && fm(role).is_some_and(|f| !crate::agents::fm_val(&f, b"tools.only").is_empty())
 }
 /// -c for a role of that kind: every tool of Codex's own that can be off is. Its answers, a class's work of 100,000 characters
 /// among them, are not cut (LONG)
-pub(crate) const OFF: [&str; 11] = [
+pub(crate) const OFF: [&str; 10] = [
     "features.shell_tool=false", "features.unified_exec=false", "features.view_image=false", "features.image_generation=false", "features.sleep_tool=false", "features.goals=false",
-    "agents.enabled=false", "web_search=\"disabled\"", "tool_output_token_limit=120000", "features.plugins=false", "features.apps=false",
+    "agents.enabled=false", "tool_output_token_limit=120000", "features.plugins=false", "features.apps=false",
 ];
-/// said to it: how to have a long answer whole
-pub(crate) const LONG: &str = "\n\n# 工具\n你只有列出來的 MCP 工具，沒有 shell、檔案、網頁搜尋。在 exec 裡叫它們；第一行一律寫 // @exec: {\"max_output_tokens\": 120000}，不然長的內容會被截掉。看到 truncated output 就是被截了，照這樣再叫一次。";
+pub(crate) const NO_WEB: &str = "web_search=\"disabled\"";
+/// said to ROLE: what it has, what it goes without, how to have a long answer whole
+pub(crate) fn told(role: &[u8]) -> String {
+    let (web, not) = web_said(role);
+    let (has, no) = if web { ("和 web__run（WebSearch、WebFetch 都用它）", "") } else { ("", "、網頁搜尋") };
+    let not = if not.is_empty() { String::new() } else { format!("這次也沒有 {}：要用到它的那一件做不了，照實說是沒有這支工具，不要說成查過、沒查到。", s(&not.join("、".as_bytes()))) };
+    format!("\n\n# 工具\n你只有列出來的 MCP 工具{has}，沒有 shell、檔案{no}。{not}{LONG}")
+}
+const LONG: &str = "在 exec 裡叫它們；第一行一律寫 // @exec: {\"max_output_tokens\": 120000}，不然長的內容會被截掉。看到 truncated output 就是被截了，照這樣再叫一次。";
 /// the models CODEX has, less the tools their own entries bring (apply_patch and a shell): where Codex is told to read them
 pub(crate) fn models(sh: &Sh, codex: &Path) -> Result<PathBuf, String> {
     let no = |w: &str| format!("拿不到 Codex 的型號清單（{w}），不換");
@@ -469,7 +499,12 @@ mod t {
         let f = |l: &[&str]| can(&l.iter().map(|x| x.as_bytes().to_vec()).collect::<Vec<_>>()).is_ok();
         assert!(f(&["mcp[]\tsite", "tools.deny[]\tmcp__site__b"]));
         assert_eq!(servers(b"no-such-role"), Some(vec![]));
-        for bad in ["tools.only[]\tRead", "tools.deny[]\tBash", "tools.deny[]\tmcp__site__*", "tools.deny[]\tmcp__site", "tools.deny[]\tmcp__other__b", "tools.seen_urls[]\tmcp__site__b", "tools.new\t1", "tools\tx"] {
+        let web = |l: &[&str], d: &[&str]| web_of(&l.iter().map(|x| x.as_bytes().to_vec()).collect::<Vec<_>>(), &d.iter().map(|x| x.as_bytes().to_vec()).collect::<Vec<_>>());
+        assert_eq!(web(&["mcp__site__a", "WebSearch", "WebFetch"], &[]), Ok((true, vec![])));
+        assert_eq!(web(&["mcp__site__a", "WebFetch(domain:x.co)"], &["WebSearch"]), Ok((false, vec![b"WebFetch(domain:x.co)".to_vec()])));
+        assert_eq!(web(&["mcp__site__a"], &[]), Ok((false, vec![])));
+        assert!(web(&["WebSearch", "WebFetch"], &["WebFetch"]).is_err() && web(&["WebSearch", "WebFetch(domain:x.co)"], &[]).is_err());
+        for bad in ["tools.only[]\tRead", "tools.only[]\tWebSearch", "tools.only[]\tWebFetchX", "tools.only[]\tWebFetch(x)", "tools.deny[]\tBash", "tools.deny[]\tmcp__site__*", "tools.deny[]\tmcp__site", "tools.deny[]\tmcp__other__b", "tools.seen_urls[]\tmcp__site__b", "tools.new\t1", "tools\tx"] {
             assert!(!f(&["mcp[]\tsite", "tools.deny[]\tmcp__site__b", bad]), "{bad}");
         }
     }
