@@ -169,9 +169,35 @@ fn links(t: &mut Ctx) {
         said += t.kit(&["channel", "say", "herdr", "看這個檔", "--for", "far/t5", "--file", &notes.join(f).display().to_string()]).text();
         said += t.kit(&["task", "say", "1", "看這個檔", "--to", "far/t5", "--page", &notes.join(f).display().to_string()]).text();
     }
+    // the same out of kit's folders: a cell's own, where GPT left one to what it may not read, and hard links; a page only named
+    let (conf, work) = (t.task_dir().join("conf"), t.dir().join("work"));
+    t.w(conf.join("secret/key-1"), "ZSECRET\n");
+    t.w(conf.join("office.conf"), format!("{}fence.deny={}\n", std::fs::read_to_string(conf.join("office.conf")).unwrap_or_default(), t.dir().join("mine").display()));
+    t.w(t.dir().join("mine/k.md"), "ZSECRET\n");
+    t.w(work.join("ok.md"), "自己寫的\n");
+    std::os::unix::fs::symlink(conf.join("secret/key-1"), work.join("a.md")).unwrap();
+    std::os::unix::fs::symlink(t.dir().join("mine"), work.join("d")).unwrap();
+    std::fs::hard_link(conf.join("secret/key-1"), work.join("h.md")).unwrap();
+    // (a folder of kit's reached by another link)
+    std::os::unix::fs::symlink(conf.join("secret/key-1"), notes.join("sl.md")).unwrap();
+    std::os::unix::fs::symlink(&notes, work.join("via")).unwrap();
+    for f in ["ok.md", "a.md", "d/k.md", "h.md", "via/sl.md"] {
+        said += t.kit(&["task", "say", "1", "看這個檔", "--to", "far/t5", "--page", &work.join(f).display().to_string()]).text();
+        said += t.kit(&["channel", "say", "herdr", "看這個檔", "--for", "far/t5", "--file", &work.join(f).display().to_string()]).text();
+    }
+    let pages = t.home().join(".config/herdr-app/mods/agent-page/.pages/t7");
+    t.w(pages.join("1231-demo-real.html"), "真的那頁\n");
+    std::os::unix::fs::symlink(conf.join("secret/key-1"), pages.join("1231-demo-foo.html")).unwrap();
+    for w in ["demo-real", "demo-foo"] {
+        said += t.kit(&["task", "say", "1", &format!("請看說明頁 {w}，謝謝"), "--to", "far/t5"]).text();
+    }
+    let mut kept = Vec::new();
+    all(&conf.join("notes"), &mut kept);
+    let kept: Vec<String> = kept.iter().filter(|f| f.is_file() && !f.is_symlink() && !f.starts_with(notes.join("ld")) && std::fs::read_to_string(f).is_ok_and(|x| x.contains("ZSECRET"))).map(|f| f.display().to_string()).collect();
+    t.check("links: none of it kept on the card", kept.is_empty(), &[&kept.join("\n"), &said]);
     let got = t.read(&log);
     let left = std::fs::read_dir(t.task_dir().join("conf/ctx")).into_iter().flatten().flatten().any(|e| e.file_name().to_string_lossy().starts_with("put."));
-    t.check("links: a file there put on another machine: its own words, never what a link leads to; no copy left", got.contains("平常的檔") && !got.contains("ZSECRET") && !left, &[&got, &said, &hc.display().to_string()]);
+    t.check("links: a file there put on another machine: its own words, never what a link leads to; no copy left", ["平常的檔", "自己寫的", "真的那頁"].iter().all(|x| got.contains(x)) && !got.contains("ZSECRET") && !left, &[&got, &said, &hc.display().to_string()]);
 }
 
 /// every file below D, its words and when it was written

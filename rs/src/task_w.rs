@@ -2788,7 +2788,13 @@ impl<'a> Run<'a> {
                     self.warn(bb!("--page 超過 2 MB，沒在卡上存一份，只記路徑：", x));
                     return B::new();
                 }
-                Ok(m) if m.is_file() => crate::nf::read(&f).unwrap_or_default(),
+                Ok(m) if m.is_file() => match crate::fence::give(self.sh, &f) {
+                    Ok(b) => b,
+                    Err(w) => {
+                        self.warn(bb!("--page 沒存到卡上：", w));
+                        return B::new();
+                    }
+                },
                 _ => return B::new(),
             }
         } else {

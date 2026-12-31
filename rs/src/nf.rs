@@ -7,10 +7,10 @@
 pub use std::fs::{copy, create_dir, create_dir_all, read, read_dir, read_to_string, remove_dir, remove_dir_all, remove_file, rename, set_permissions, write, File, OpenOptions};
 #[cfg(unix)]
 pub use unix::*;
-/// F is in a folder GPT writes in too
+/// where what is open is (its name may have been a link): not asked on Windows, no such sandbox
 #[cfg(not(unix))]
-pub fn shared(_: &std::path::Path) -> bool {
-    false
+pub fn real(_: &std::fs::File) -> Option<std::path::PathBuf> {
+    None
 }
 
 #[cfg(unix)]
@@ -82,9 +82,21 @@ mod unix {
         }
         conf().iter().find_map(|(c, o)| at(c, o))
     }
-    /// F is in a folder GPT writes in too
-    pub fn shared(f: &Path) -> bool {
-        std::path::absolute(f).is_ok_and(|f| inside(&f).is_some())
+    /// where what is open is (its name may have been a link)
+    #[cfg(target_os = "macos")]
+    pub fn real(f: &fs::File) -> Option<PathBuf> {
+        extern "C" {
+            fn fcntl(fd: i32, cmd: i32, ...) -> i32;
+        }
+        const F_GETPATH: i32 = 50;
+        let mut b = [0u8; 1024]; // (MAXPATHLEN)
+        let ok = unsafe { fcntl(f.as_raw_fd(), F_GETPATH, b.as_mut_ptr()) } != -1;
+        let n = CStr::from_bytes_until_nul(&b).ok().filter(|n| ok && !n.is_empty())?;
+        Some(PathBuf::from(OsStr::from_bytes(n.to_bytes())))
+    }
+    #[cfg(not(target_os = "macos"))]
+    pub fn real(f: &fs::File) -> Option<PathBuf> {
+        fs::read_link(format!("/proc/self/fd/{}", f.as_raw_fd())).ok().filter(|p| p.is_absolute())
     }
     fn name(n: &OsStr) -> Result<CString> {
         // (.. would be out of the folder again)

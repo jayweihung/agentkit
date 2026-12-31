@@ -35,7 +35,7 @@ pub(crate) const NO_SSH: &str = "sh -c 'echo \"kit: 這格是 GPT，不能用 ss
 const STARTS: &[&str] = &[
     ".zshenv", ".zprofile", ".zshrc", ".zlogin", ".zlogout", ".bash_profile", ".bashrc", ".profile", ".gitconfig", ".config/git", "Library/LaunchAgents", ".config/systemd", ".claude.json", ".claude/settings.json", ".claude/settings.local.json",
     ".claude/CLAUDE.md", ".claude/hooks", ".claude/plugins", ".claude/skills", ".claude/agents", ".claude/commands", ".agents", ".local/bin", "bin", ".local/lib", ".local/share/claude", ".local/share/herdr-core", ".local/share/agentkit", "Applications", ".omp",
-    ".cache/agentkit", ".cargo/env", ".cargo/config", ".cargo/config.toml", // (where kit builds itself, and what each shell and each build reads)
+    ".cache/agentkit", ".cargo/env", ".cargo/config", ".cargo/config.toml", ".rustup", // (where kit builds itself, and what each shell and each build reads or runs)
     ".local/state/herdr-core", ".config/herdr-core", ".config/herdr-app", // (what a cell is opened with again, a template's command, the App's mods)
 ];
 /// Linux's own, of the same kind (.config/systemd is above), and those above that are a Mac's
@@ -644,6 +644,55 @@ fn works(sh: &Sh, role: &[u8]) -> Result<(Vec<PathBuf>, Vec<PathBuf>), String> {
     }
     Ok((tops, work))
 }
+/// neither read nor written by GPT here, the team's list apart: kit's own keys, the logins, and OWN (office.conf's fence.deny)
+fn shut(sh: &Sh, own: &[B]) -> Result<Vec<B>, String> {
+    let (conf, home, codex) = (&sh.conf, crate::run::home(), crate::rest::codex_home());
+    let mut shut = vec![pb(&conf.join("secret")), pb(&conf.join("tabs/*/run/mcp.json")), pb(&codex.join("auth.json")), pb(&p(&crate::sync_files::Paths::from_env().claude_dir).join(".credentials.json"))];
+    for x in [&b"~/Library/Keychains"[..], b"~/.config/gh/hosts.yml", b"~/.claude-accounts"].into_iter().chain(own.iter().map(Vec::as_slice)) {
+        shut.push(named(x, &home).ok_or_else(|| format!("office.conf 的 fence.deny 有一條看不懂：{}", s(x)))?);
+    }
+    Ok(shut)
+}
+/// F's bytes, to be sent on or kept on a card by a kit in no sandbox. F may be a link GPT left (a page's name said on a card is
+/// enough for kit to send it): what is opened is looked at, not its name, and one GPT may not read goes nowhere (#1362). Err: why
+pub(crate) fn give(sh: &Sh, f: &Path) -> Result<B, B> {
+    use std::io::Read;
+    let no = |w: &str| Err(cat(&[&pb(f), w.as_bytes()]));
+    let f = std::path::absolute(f).unwrap_or_else(|_| f.to_path_buf());
+    let Ok(mut h) = crate::nf::File::open(&f) else { return no("：讀不到（或途中有連結），沒送") };
+    if cfg!(unix) {
+        let Some(at) = crate::nf::real(&h) else { return no("：查不出真正的位置，沒送") };
+        // (a machine with no such list yet, or one line that cannot be said: the rest all the same)
+        let home = crate::run::home();
+        let own: Vec<B> = list(sh, "fence.deny").into_iter().filter(|x| named(x, &home).is_some()).collect();
+        let mut no_go = shut(sh, &own).unwrap_or_default();
+        no_go.push(cat(&[&home, b"/.ssh"]));
+        for l in lines(&crate::nf::read(sh.conf.join("ctx/required-deny.txt")).unwrap_or_default()) {
+            no_go.extend(l.trim_ascii().strip_prefix(b"Read(").and_then(|l| l.strip_suffix(b")")).and_then(|x| folder(x, &home)));
+        }
+        let no_go: Vec<B> = no_go.iter().flat_map(|x| found(x)).flat_map(|x| [std::fs::canonicalize(p(&x)).map(|c| pb(&c)).unwrap_or_default(), x]).filter(|x| !x.is_empty()).collect();
+        if twice(&h) {
+            return no("：這個檔還有別的名字（硬連結），沒送；要送就先複製一份");
+        }
+        if under(&pb(&at), &no_go) {
+            return no("：真正的位置在這台禁讀的名單裡，沒送");
+        }
+    }
+    let mut b = B::new();
+    if h.read_to_end(&mut b).is_err() {
+        return no("：讀不到，沒送");
+    }
+    Ok(b)
+}
+/// H has another name somewhere (a hard link: which name it was meant by nobody can say)
+#[cfg(unix)]
+fn twice(h: &std::fs::File) -> bool {
+    h.metadata().map_or(true, |m| std::os::unix::fs::MetadataExt::nlink(&m) > 1)
+}
+#[cfg(not(unix))]
+fn twice(_: &std::fs::File) -> bool {
+    false
+}
 /// this account's, for cell ID of ROLE in DIR: the team's list, kit's own keys, the logins, office.conf's fence.deny; read only: Codex's
 /// own settings, kit itself (its hooks run outside the sandbox), what this very list and a role's limits are made from, and
 /// what a program outside starts with. Err: not read, or a line that cannot be said
@@ -659,10 +708,7 @@ pub(crate) fn here(sh: &Sh, id: &[u8], role: &[u8], dir: &Path) -> Result<Fence,
         return Err("office.conf 沒有 fence.deny（這台另外不能讀的金鑰檔）：先列好才換".into());
     }
     let (home, codex) = (crate::run::home(), crate::rest::codex_home());
-    let mut shut = vec![pb(&conf.join("secret")), pb(&conf.join("tabs/*/run/mcp.json")), pb(&codex.join("auth.json")), pb(&p(&crate::sync_files::Paths::from_env().claude_dir).join(".credentials.json"))];
-    for x in [&b"~/Library/Keychains"[..], b"~/.config/gh/hosts.yml", b"~/.claude-accounts"].into_iter().chain(own.iter().map(Vec::as_slice)) {
-        shut.push(named(x, &home).ok_or_else(|| format!("office.conf 的 fence.deny 有一條看不懂：{}", s(x)))?);
-    }
+    let shut = shut(sh, &own)?;
     let mut f = of(&rules, &home, &shut)?;
     f.gone = own.iter().filter(|x| named(x, &home).is_none_or(|x| found(&x).is_empty())).cloned().collect();
     for x in ["config.toml", "hooks.json", "rules", "plugins"] {

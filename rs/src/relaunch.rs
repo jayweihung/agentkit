@@ -1370,9 +1370,12 @@ fn fallen(sh: &Sh) {
             }
         }
         let Some(g) = get(sh, &a) else { continue };
+        let since = dir(sh).join(format!(".left-{}", s(&a)));
+        if put_there && !shell(&g.fname) {
+            let _ = crate::nf::remove_file(&since); // (something runs there again: the 10 minutes anew)
+        }
         if put_there && !cut && g.live && shell(&g.fname) {
             // (whoever closed that Codex may be about to open it again)
-            let since = dir(sh).join(format!(".left-{}", s(&a)));
             let was = crate::nf::read(&since).unwrap_or_default();
             let mut f = was.trim_ascii().split(|&c| c == b'\t');
             if f.next() != Some(pid.as_slice()) {

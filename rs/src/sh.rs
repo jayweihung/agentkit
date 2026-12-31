@@ -719,21 +719,29 @@ impl Sh {
     pub fn hc(&self, args: &[&[u8]]) -> (bool, B, B) {
         self.hc_as(args, false)
     }
-    /// hc put [--json] TO FILE. One in a folder GPT writes in too (notes…) goes as a copy, read with no link followed and kept where
-    /// GPT cannot write: hc follows links, and the one it goes to may be another GPT, a file neither may read with it (#1362)
+    /// hc put [--json] TO FILE: a copy of what kit read itself (fence::give), kept where GPT cannot write. hc follows a link, and
+    /// the cell it goes to may be GPT too (#1362)
     pub fn hc_put(&self, to: &[u8], f: &[u8], json: bool) -> (bool, B, B) {
         let send = |f: &[u8]| if json { self.hc(&[b"put", b"--json", to, f]) } else { self.hc(&[b"put", to, f]) };
-        let at = p(f);
-        if !crate::nf::shared(&at) {
-            return send(f);
+        if cfg!(windows) || self.hc_path().is_none() {
+            return send(f); // (no such sandbox there)
         }
+        let no = |w: &[u8]| {
+            eprintln!("kit: {}", s(w));
+            (false, B::new(), w.to_vec())
+        };
+        let at = p(f);
+        let b = match crate::fence::give(self, &at) {
+            Ok(b) => b,
+            Err(w) => return no(&w),
+        };
         let ctx = self.conf.join("ctx");
         let _ = crate::nf::create_dir_all(&ctx);
-        let (Some(d), Some(name)) = (crate::os::mktemp_in(&ctx, "put"), at.file_name()) else { return (false, B::new(), B::new()) };
+        let (Some(d), Some(name)) = (crate::os::mktemp_in(&ctx, "put"), at.file_name()) else { return no("寫不進 kit 自己的暫存夾，檔沒送".as_bytes()) };
         let c = d.join(name);
-        let r = match crate::nf::read(&at).and_then(|x| crate::nf::write(&c, x)) {
+        let r = match crate::nf::write(&c, b) {
             Ok(()) => send(&pb(&c)),
-            Err(_) => (false, B::new(), B::new()),
+            Err(_) => no("寫不進 kit 自己的暫存夾，檔沒送".as_bytes()),
         };
         let _ = crate::nf::remove_dir_all(&d);
         r

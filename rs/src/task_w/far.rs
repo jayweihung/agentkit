@@ -430,7 +430,10 @@ impl<'a> Run<'a> {
                     let f = p(&t);
                     match f.metadata() {
                         Ok(m) if m.is_file() && m.len() > PAGE_MAX => self.warn(bb!("--page 超過 2 MB，沒在卡上存一份，只記路徑：", t)),
-                        Ok(m) if m.is_file() => pgl.extend_from_slice(&bb!(me, ":", t, "\t", meet::b64(&crate::nf::read(&f).unwrap_or_default()), "\n")),
+                        Ok(m) if m.is_file() => match crate::fence::give(self.sh, &f) {
+                            Ok(b) => pgl.extend_from_slice(&bb!(me, ":", t, "\t", meet::b64(&b), "\n")),
+                            Err(w) => self.warn(bb!("--page 只送了檔名：", w)),
+                        },
                         _ => {}
                     }
                 }
