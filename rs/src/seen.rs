@@ -1,6 +1,7 @@
 //! tools.seen_urls (#643): the MCP tools of a role that may hand over only web addresses its own searches gave back. A role that
 //! reads strangers' pages all day can be talked into making an address up, and one made up can carry out what it read. Claude asks
-//! kit mcp-only-hook before each call (run.rs, only_hooks); here is what it says of the addresses in it.
+//! kit mcp-only-hook before each call (run.rs, only_hooks); GPT's calls go by way of kit mcp-gate, which asks here itself (#1508).
+//! Here is what is said of the addresses in it.
 use crate::card::B;
 use crate::hook::json_unq;
 use crate::sh::leaves;
@@ -46,6 +47,22 @@ pub(crate) fn refuse(hin: &[u8]) -> Option<B> {
         crate::sh::put(false, &crate::hook::deny("kit：這段對話的紀錄太久沒讀完，核不了網址，這次先不能交。等一下再交一次；一直這樣就在回覆裡說一聲".as_bytes()));
         std::process::exit(0);
     });
+    unseen(hin, || log_of(hin).map(|l| searched(&l)))
+}
+
+/// the same for a call GPT makes with ARGS (JSON) in its conversation THREAD: what Codex itself wrote down that its search gave back
+pub(crate) fn refuse_gpt(args: &[u8], thread: &str) -> Option<B> {
+    let hin = cat(&[b"{\"tool_input\":", args, b"}"]);
+    let ask = || unseen(&hin, || codex_log(thread).map(|l| searched_gpt(&l, thread)));
+    // (Codex writes the search down as it goes on: one just made may not be there yet)
+    ask().and_then(|_| {
+        std::thread::sleep(std::time::Duration::from_secs(1));
+        ask()
+    })
+}
+
+/// why the addresses in HIN's tool_input may not be handed over; GOT: those its searches gave back (None: cannot be read)
+fn unseen(hin: &[u8], got: impl Fn() -> Option<HashSet<B>>) -> Option<B> {
     let mut urls: Vec<B> = Vec::new();
     for (p, v) in leaves(hin).iter().filter(|(p, _)| p.first().is_some_and(|k| k == b"tool_input")) {
         let c = ctl(v);
@@ -64,10 +81,9 @@ pub(crate) fn refuse(hin: &[u8]) -> Option<B> {
     if urls.is_empty() {
         return None;
     }
-    let Some(log) = log_of(hin) else {
+    let Some(got) = got() else {
         return Some("kit：讀不到這段對話的紀錄，核不了網址，先不能交。在回覆裡說一聲，請管 kit 的人看".into());
     };
-    let got = searched(&log);
     let u = urls.into_iter().find(|u| !got.contains(u))?;
     let u: String = String::from_utf8_lossy(&u).chars().take(300).collect();
     Some(cat(&["kit：交的網址要在這段對話的搜尋結果裡出現過，這個沒有：".as_bytes(), u.as_bytes(), "。照 WebSearch 結果裡的網址原樣交（一個字都不改、自己一欄，不跟別的字寫在一起）；沒搜尋到的就拿掉那一筆，再交一次".as_bytes()]))
@@ -161,4 +177,47 @@ fn searched(log: &[u8]) -> HashSet<B> {
         }
     }
     got
+}
+
+/// Codex's own record of the conversation THREAD, read
+fn codex_log(thread: &str) -> Option<B> {
+    if thread.len() < 32 || !thread.bytes().all(|c| c.is_ascii_hexdigit() || c == b'-') {
+        return None;
+    }
+    let end = format!("-{thread}.jsonl");
+    let mut at = vec![crate::rest::codex_home().join("sessions")];
+    // (sessions/YEAR/MONTH/DAY)
+    for _ in 0..3 {
+        at = at.iter().filter_map(|d| crate::nf::read_dir(d).ok()).flat_map(|r| r.flatten().map(|e| e.path())).collect();
+    }
+    let f = at.iter().filter_map(|d| crate::nf::read_dir(d).ok()).flat_map(|r| r.flatten()).find(|e| e.file_name().to_str().is_some_and(|n| n.starts_with("rollout-") && n.ends_with(&end)))?;
+    crate::nf::read(&f.path()).ok()
+}
+
+/// the addresses a search gave back in LOG, Codex's record of THREAD (one JSON a line): the url of each result it numbers as one a
+/// search found. Not a page GPT opened (turn0view0: it may name any), not its words, not another tool's answer
+fn searched_gpt(log: &[u8], thread: &str) -> HashSet<B> {
+    let mut got = HashSet::new();
+    for line in log.split(|c| *c == b'\n').filter(|l| has(l, b"\"web.search\"")) {
+        let l = leaves(line);
+        let at = |p: &[&[u8]]| l.iter().find(|(q, _)| q.len() == p.len() && q.iter().zip(p).all(|(a, b)| a == b)).map(|(_, x)| json_unq(x));
+        let is = |p: &[&[u8]], v: &str| at(p).is_some_and(|x| x == v.as_bytes());
+        if !is(&[b"type"], "event_msg") || !is(&[b"payload", b"type"], "item_completed") || !is(&[b"payload", b"thread_id"], thread) || !is(&[b"payload", b"item", b"type"], "Extension") || !is(&[b"payload", b"item", b"kind"], "web.search") {
+            continue;
+        }
+        // payload.item.results.N.url
+        for (p, x) in l.iter().filter(|(p, _)| p.len() == 5 && p[0] == b"payload" && p[1] == b"item" && p[2] == b"results" && p[4] == b"url") {
+            if at(&[b"payload", b"item", b"results", &p[3], b"ref_id"]).is_some_and(|r| found(&r)) {
+                got.insert(json_unq(x));
+            }
+        }
+    }
+    got
+}
+/// turn3search11, or the like of a search for papers, news, films
+fn found(r: &[u8]) -> bool {
+    let num = |s: &[u8]| s.iter().take_while(|c| c.is_ascii_digit()).count();
+    r.strip_prefix(b"turn").filter(|r| num(r) > 0).map(|r| &r[num(r)..]).is_some_and(|r| {
+        [&b"search"[..], b"academia", b"news", b"youtube"].iter().any(|k| r.strip_prefix(*k).is_some_and(|n| !n.is_empty() && num(n) == n.len()))
+    })
 }

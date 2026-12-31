@@ -88,12 +88,16 @@ pub(crate) fn src_of_agent(f: &[u8]) -> &[u8] {
 fn allow_die(t: &[u8], why: &str) -> i32 {
     die(&cat(&["tools.allow 不收 ".as_bytes(), t, "：".as_bytes(), why.as_bytes()]))
 }
-/// (#643) tools.seen_urls: refused when it could not hold (seen.rs, bad), or with a tool that asks kit nothing before a call
-fn seen_die(tool: Llm, l: &L) -> Option<i32> {
+/// (#643) tools.seen_urls: refused when it could not hold (seen.rs, bad)
+fn seen_die(l: &L) -> Option<i32> {
     if let Some((t, why)) = crate::seen::bad(&l.seen, &l.only, &l.mcp.iter().map(|(n, _)| n.as_slice()).collect::<Vec<_>>()) {
         return Some(die(&cat(&["tools.seen_urls 不收 ".as_bytes(), &t, "：".as_bytes(), why.as_bytes()])));
     }
-    let on = !tool.asks_before_calls() && crate::seen::names(&l.seen).next().is_some();
+    None
+}
+/// and with a tool that asks kit nothing before a call, unless its calls go by way of kit mcp-gate, which looks itself (#1508)
+fn unasked_die(tool: Llm, l: &L) -> Option<i32> {
+    let on = !tool.asks_before_calls() && l.gate.is_none() && crate::seen::names(&l.seen).next().is_some();
     on.then(|| die("tools.seen_urls 只有 Claude 做得到：這個角色用 Claude 開".as_bytes()))
 }
 fn only_die(t: &[u8]) -> i32 {
@@ -1170,7 +1174,7 @@ fn open_temp(k: &crate::Kit, tool: Llm, name: &[u8], rest: &[B]) -> i32 {
             gone(&tmp);
             return only_die(&t);
         }
-        if let Some(rc) = seen_die(tool, &l) {
+        if let Some(rc) = seen_die(&l).or_else(|| unasked_die(tool, &l)) {
             gone(&tmp);
             return rc;
         }
@@ -1449,7 +1453,7 @@ fn open_tab(k: &crate::Kit, tool: Llm, agent: &[u8], id: &[u8], rest: &[B]) -> i
         if let Some(t) = only_bad(&l.only) {
             return only_die(&t);
         }
-        if let Some(rc) = seen_die(tool, &l) {
+        if let Some(rc) = seen_die(&l) {
             return rc;
         }
         if let Some((t, why)) = allow_bad(&l.allow, &l.deny, &l.mcp.iter().map(|(n, _)| n.as_slice()).collect::<Vec<_>>()) {
@@ -1481,6 +1485,9 @@ fn open_tab(k: &crate::Kit, tool: Llm, agent: &[u8], id: &[u8], rest: &[B]) -> i
     let gpt = swap.is_some() && tool != Llm::DEFAULT;
     if gpt {
         l.gate = crate::swap::let_in(&sh, id, &mut l.mcp).then(|| id.to_vec());
+    }
+    if let Some(rc) = unasked_die(tool, &l) {
+        return rc;
     }
     let Some(la) = launch_args(tool, &cat(&[&t, b"/run"]), &cat(&[&t, b"/.claude/skills"]), &l, conf, &lib()) else { return back() };
     // (#601) the tab's own model (kit tab claude --model), before the caller's words

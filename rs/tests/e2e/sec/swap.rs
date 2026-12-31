@@ -484,9 +484,29 @@ fn only(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     let role = t.read(&f);
     t.w(&f, role.replace("WebFetch(domain:x.co)", "WebSearch"));
     let find = t.kit(&["tab", "use", "o1", "codex", "--check"]);
-    t.w(&f, role.replace("WebFetch(domain:x.co)", "WebSearch, WebFetch"));
+    t.w(&f, role.replace("WebFetch(domain:x.co)]", "WebSearch, WebFetch]\n  seen_urls: [mcp__tut__ask]"));
     let both = t.kit(&["tab", "wake", "o1"]);
     let wa = args(t, "cx-o1");
+    // (tools.seen_urls: what Codex wrote down of its searches in that conversation; the shape of a line is Codex 0.180.0's)
+    let (th, other) = ("01a2ce27-069e-7da1-823b-e751b8a52e47", "01a2ce27-069e-7da1-823b-e751b8a52e48");
+    let line = |of: &str, kind: &str, refs: &[(&str, &str)]| {
+        let r: Vec<String> = refs.iter().map(|(r, u)| format!("{{\"type\":\"text_result\",\"ref_id\":\"{r}\",\"snippet\":\"https://snip.org/\",\"url\":\"{u}\"}}")).collect();
+        format!("{{\"timestamp\":\"t\",\"type\":\"event_msg\",\"payload\":{{\"type\":\"item_completed\",\"thread_id\":\"{of}\",\"item\":{{\"type\":\"{kind}\",\"kind\":\"web.search\",\"id\":\"e\",\"query\":\"q\",\"action\":{{\"type\":\"search\"}},\"results\":[{}]}}}}}}\n", r.join(","))
+    };
+    t.w(t.dir().join(format!("cx/sessions/2027/01/01/rollout-2027-01-01T06-09-53-{th}.jsonl")), [
+        line(th, "Extension", &[("turn0search0", "https://a.org/found"), ("turn0news1", "https://a.org/news"), ("turn0view0", "https://a.org/opened"), ("turn0searchview", "https://a.org/odd")]),
+        line(other, "Extension", &[("turn0search0", "https://a.org/other-talk")]),
+        line(th, "McpToolCall", &[("turn0search0", "https://a.org/not-a-search")]),
+        "{\"type\":\"response_item\",\"payload\":{\"type\":\"message\",\"content\":[{\"text\":\"{\\\"kind\\\":\\\"web.search\\\",\\\"url\\\":\\\"https://a.org/said\\\"}\"}]}}\n".into(),
+    ].concat());
+    let give = |t: &Ctx, meta: &str, x: &str| t.kit_in(&q(1, "tools/call", &format!("{{{meta}\"name\":\"ask\",\"arguments\":{{\"x\":\"{x}\"}}}}")), &["mcp-gate", "o1", "tut"]);
+    let me = format!("\"_meta\":{{\"threadId\":\"{th}\"}},");
+    let ok: Vec<_> = ["https://a.org/found", "[{\\\"url\\\":\\\"https://a.org/news\\\"}]", "no address"].iter().map(|x| give(t, &me, x)).collect();
+    let no: Vec<_> = ["found?d=1", "opened", "odd", "other-talk", "not-a-search", "said"].iter().map(|x| give(t, &me, &format!("https://a.org/{x}"))).collect();
+    let lost = [give(t, "", "https://a.org/found"), give(t, &format!("\"_meta\":{{\"threadId\":\"{other}\"}},"), "https://a.org/found"), give(t, "\"_meta\":{\"threadId\":\"../../../../../../../../../../../../x\"},", "https://a.org/found")];
+    t.check("kit mcp-gate: tools.seen_urls: an address goes on only when a search of that conversation found it, by Codex's own record",
+        ok.iter().all(|o| o.has("TUT-DID-ask")) && no.iter().all(|o| o.has("這個沒有：https://a.org/") && !o.has("TUT-DID")) && lost.iter().all(|o| o.has("讀不到這段對話的紀錄") && !o.has("TUT-DID")),
+        &[&ok.iter().chain(&no).chain(&lost).map(|o| o.text()).collect::<Vec<_>>().concat()]);
     t.w(&f, role);
     t.check("swap: only MCP tools and the web: its search tool is left on and said, no other; a search that may open no page: refused",
         find.rc == 1 && find.has("能搜尋、不能開網頁") && both.rc == 0 && wa.contains("features.shell_tool=false") && wa.contains("agents.enabled=false") && !wa.contains("web_search=") && wa.contains("和 web__run（") && !wa.contains("這次也沒有"), &[&find, &both, &wa]);
@@ -877,7 +897,7 @@ fn flow(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     // (Linux: one that is not there, where nothing can be made, is not said. The tests' HOME is in /tmp, written, but on CI)
     let bare = cfg!(target_os = "linux") && !t.dir().starts_with("/tmp");
     let shut = |x: &str| fa.contains(&format!("{x}\"=\"deny\"")) || (bare && !t.home().join(x).exists());
-    t.check("swap: the fence: the team's list, kit's keys, the logins and this machine's own shut; Codex's settings read only", shut(".ssh") && fa.contains("/secret\"=\"deny\"") && fa.contains("auth.json\"=\"deny\"") && shut("Library/Application Support/x/key") && shut(".gradle/daemon") && fa.contains("run/mcp.json\"=\"deny\"") && mode(&fa, &std::fs::canonicalize(t.dir()).unwrap().join("cx/config.toml")) == "read", &[&fa]);
+    t.check("swap: the fence: the team's list, kit's keys, the logins and this machine's own shut; Codex's settings read only", shut(".ssh") && fa.contains("/secret\"=\"deny\"") && fa.contains("auth.json\"=\"deny\"") && shut("Library/Application Support/x/key") && shut(".gradle/daemon") && fa.contains("run/mcp.json\"=\"deny\"") && ["config.toml", "sessions"].iter().all(|x| mode(&fa, &std::fs::canonicalize(t.dir()).unwrap().join("cx").join(x)) == "read"), &[&fa]);
     let me = String::from_utf8(std::process::Command::new("id").arg("-u").output().unwrap().stdout).unwrap().trim().to_string();
     t.check("swap: where Claude's other cells and what runs them are talked to: not read; what it runs again in /tmp: read only",
         [".claude/daemon", ".claude/sessions", ".claude/daemon.log"].iter().all(|x| shut(x)) && fa.contains(&format!("/tmp/cc-daemon-{me}\"=\"deny\"")) && fa.contains(&format!("/tmp/claude-{me}\"=\"read\"")), &[&fa]);

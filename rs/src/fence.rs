@@ -810,7 +810,7 @@ pub(crate) fn twice(_: &std::fs::File) -> bool {
     false
 }
 /// this account's, for cell ID of ROLE in DIR: the team's list, kit's own keys, the logins, office.conf's fence.deny; read only: Codex's
-/// own settings, kit itself (its hooks run outside the sandbox), what this very list and a role's limits are made from, and
+/// own settings and its record of what was said (seen.rs goes by it), kit itself (its hooks run outside the sandbox), what this very list and a role's limits are made from, and
 /// what a program outside starts with. Err: not read, or a line that cannot be said
 pub(crate) fn here(sh: &Sh, id: &[u8], role: &[u8], dir: &Path) -> Result<Fence, String> {
     let conf = &sh.conf;
@@ -830,7 +830,7 @@ pub(crate) fn here(sh: &Sh, id: &[u8], role: &[u8], dir: &Path) -> Result<Fence,
     f.only = crate::mcp_gate::only(role);
     f.web = crate::mcp_gate::web(role);
     f.gone = own.iter().filter(|x| named(x, &home).is_none_or(|x| found(&x).is_empty())).cloned().collect();
-    for x in ["config.toml", "hooks.json", "rules", "plugins"] {
+    for x in ["config.toml", "hooks.json", "rules", "plugins", "sessions"] {
         add(&mut f.still, pb(&codex.join(x)));
     }
     for x in claudes(&p(&crate::sync_files::Paths::from_env().claude_dir)).1 {

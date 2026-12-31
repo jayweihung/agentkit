@@ -35,7 +35,7 @@ pub(crate) fn can(fm: &[B]) -> Result<(), String> {
         let k = l.split(|&c| c == b'\t').next().unwrap_or_default();
         k.strip_suffix(b"[]").unwrap_or(k).to_vec()
     };
-    if let Some(k) = fm.iter().map(key).find(|k| k.starts_with(b"tools") && k != b"tools.deny" && k != b"tools.only") {
+    if let Some(k) = fm.iter().map(key).find(|k| k.starts_with(b"tools") && ![&b"tools.deny"[..], b"tools.only", b"tools.seen_urls"].contains(&k.as_slice())) {
         return Err(format!("角色檔的 {} 在 GPT 那邊還守不住", s(&k)));
     }
     let (has, only) = (words(fm, b"mcp"), crate::agents::fm_val(fm, b"tools.only"));
@@ -46,6 +46,9 @@ pub(crate) fn can(fm: &[B]) -> Result<(), String> {
     // (with tools.only Codex has none of its own tools: one in tools.deny is not there to be shut)
     let deny = crate::agents::fm_val(fm, b"tools.deny");
     web_of(&only, &deny)?;
+    if let Some((t, why)) = crate::seen::bad(&crate::agents::fm_val(fm, b"tools.seen_urls"), &only.join(&b','), &has.iter().map(|m| m.as_slice()).collect::<Vec<_>>()) {
+        return Err(format!("tools.seen_urls 不收 {}：{why}", s(&t)));
+    }
     match only.iter().find(|d| odd(d) && !d.starts_with(b"Web")).or_else(|| deny.iter().find(|d| odd(d) && (only.is_empty() || d.starts_with(b"mcp__") || d.contains(&b'*')))) {
         Some(d) => Err(format!("{} 這條限制，GPT 那邊還守不住", s(d))),
         None => Ok(()),
@@ -219,6 +222,8 @@ struct Gate {
     to: To,
     deny: Vec<B>,
     only: Option<Vec<B>>,
+    /// those that hand over only addresses its own searches found (tools.seen_urls)
+    seen: Vec<B>,
 }
 impl Gate {
     /// SERVER as ROLE's cell ID may have it
@@ -237,7 +242,7 @@ impl Gate {
             return Err(format!("看不懂 MCP「{n}」的設定"));
         }
         let to = if l.iter().any(|x| x.starts_with(b"command\t")) { run(id, &n, &l, &only)? } else { url(&n, &l)? };
-        Ok(Gate { name: n, to, deny: mine(&crate::agents::fm_val(&f, b"tools.deny")), only: (!only.is_empty()).then(|| mine(&only)) })
+        Ok(Gate { name: n, to, deny: mine(&crate::agents::fm_val(&f, b"tools.deny")), only: (!only.is_empty()).then(|| mine(&only)), seen: mine(&crate::agents::fm_val(&f, b"tools.seen_urls")) })
     }
     /// it has a tool the role may use, as far as its file says
     fn some(&self) -> bool {
@@ -320,6 +325,13 @@ impl Gate {
                     return said(b"result", &no("kit：這個角色不能用這支工具"));
                 }
                 let a = raw(&d, b"params.arguments").filter(|a| a.starts_with(b"{")).unwrap_or(b"{}".to_vec());
+                // (which conversation it is, is Codex's own word: _meta is no part of what GPT writes)
+                if self.seen.iter().any(|t| t == n.as_bytes()) {
+                    let thread = raw(&d, b"params._meta.threadId").and_then(|t| unstr(&t)).unwrap_or_default();
+                    if let Some(why) = crate::seen::refuse_gpt(&a, &thread) {
+                        return said(b"result", &no(&s(&why)));
+                    }
+                }
                 match self.ask("tools/call", &cat(&[b"{\"name\":", &json_s(n.as_bytes()), b",\"arguments\":", &a, b"}"])) {
                     Ok(r) => match (raw(&r, b"result"), raw(&r, b"error")) {
                         (Some(x), _) => said(b"result", &line(&x)),

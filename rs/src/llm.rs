@@ -248,7 +248,7 @@ impl Llm {
             Codex => false,
         }
     }
-    /// it asks kit before each call of any tool (tools.seen_urls)
+    /// it asks kit before each call of any tool (tools.seen_urls; Codex's of a role with limits go by way of kit mcp-gate)
     pub const fn asks_before_calls(self) -> bool {
         match self {
             Claude => true,
