@@ -166,14 +166,14 @@ fn says(text: &str) -> Result<Option<String>, String> {
     }
     Ok((k.len() == 40).then(|| format!("{PASS}{k}")))
 }
-/// the whole sha the first line says 要改 of. Err: it says so of something else
+/// A first-line withdrawal blocks the same revision as a rejection.
 fn stops(text: &str) -> Result<Option<&str>, String> {
     let l = text.lines().next().unwrap_or("").trim_start();
-    let Some(x) = l.strip_prefix("要改") else { return Ok(None) };
+    let Some(x) = l.strip_prefix("要改").or_else(|| l.strip_prefix("收回")) else { return Ok(None) };
     let x = x.trim_start_matches([' ', '：', ':']);
     let k = &x[..x.bytes().take_while(|c| matches!(c, b'0'..=b'9' | b'a'..=b'f')).count()];
     let end = x[k.len()..].chars().next().is_none_or(|c| matches!(c, ' ' | '（' | '，' | '。' | '：'));
-    if matches!(k.len(), 40 | 64) && end { Ok(Some(k)) } else { Err("第一行寫了要改，後面不是完整的 sha（40 或 64 碼）".into()) }
+    if matches!(k.len(), 40 | 64) && end { Ok(Some(k)) } else { Err("第一行寫了要改或收回，後面不是完整的 sha（40 或 64 碼）".into()) }
 }
 /// the record of TEXT, NO its verdict: every line of it marked, so that none begins with a word a gate looks for
 fn record(text: &str, no: Option<&str>, model: &str, who: &str, at: &str) -> String {
@@ -356,6 +356,14 @@ mod tests {
         let left: Vec<_> = crate::nf::read_dir(&d).unwrap().flatten().map(|e| e.file_name()).collect();
         assert_eq!(left.len(), 2, "{left:?}");
         let _ = crate::nf::remove_dir_all(&d);
+    }
+    #[test]
+    fn a_withdrawn_review_blocks_the_revision() {
+        let text = "收回：0123456789abcdef0123456789abcdef01234567（重審）";
+        let verdict = says(text).unwrap();
+        assert_eq!(verdict.as_deref(), Some("0123456789abcdef0123456789abcdef01234567"));
+        assert!(record(text, verdict.as_deref(), "m", "w", "a").starts_with("要改 0123456789abcdef0123456789abcdef01234567\n"));
+        assert!(says("收回 abc").is_err());
     }
     #[test]
     fn a_verdict_is_only_ever_kits_own_line() {
