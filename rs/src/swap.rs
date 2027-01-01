@@ -381,8 +381,9 @@ fn turn(l: &[u8]) -> Option<(bool, String)> {
     }
     let w = w.join("\n");
     let w = w.trim();
-    // (what a program put in: reminders, hook words, the files read at the start)
-    (!w.is_empty() && !w.starts_with("<system-reminder") && !w.starts_with("<command-") && !w.starts_with("<local-command") && !w.starts_with("<environment_context") && !w.starts_with("# AGENTS.md")).then(|| (who == "user", w.to_string()))
+    // (what a program put in: reminders, hook words, the files read at the start; another agent's report, which is GPT's own word)
+    const PUT_IN: [&str; 7] = ["<system-reminder", "<command-", "<local-command", "<environment_context", "# AGENTS.md", "<hook_prompt", "<subagent_notification"];
+    (!w.is_empty() && !PUT_IN.iter().any(|p| w.starts_with(p))).then(|| (who == "user", w.to_string()))
 }
 fn git(dir: &str, a: &[&str]) -> String {
     crate::fence::git_in(Path::new(dir), a).map(|o| s(&o).trim().to_string()).unwrap_or_default()
@@ -773,6 +774,9 @@ fn failed(sh: &Sh, a: &[u8], why: &str) {
 }
 
 // ---------- the swap ----------
+fn no_handover(stopped: bool) -> String {
+    format!("寫不了交接單，沒有換{}", if stopped { "；它手上那一步已經停了，要接著做就跟它說一聲" } else { "" })
+}
 /// where in Codex's file F the turn it is at began
 fn turn_at(f: &Path) -> u64 {
     use std::io::{Read, Seek, SeekFrom};
@@ -808,7 +812,7 @@ fn again(sh: &Sh, a: &[u8], m: &Mark, to: Llm, why: &str, busy: bool) -> Result<
     let old = heard(&m.to, m);
     if !crate::provider::write_record(&t, "handoff.md", handoff(sh, a, &n, old.as_deref()).as_bytes()) || !cut_in(sh, a, &n.role, busy, &kids, &late) || !put(&t, &n) {
         put(&t, m);
-        return Err("寫不了交接單，沒有換".into());
+        return Err(no_handover(busy));
     }
     crate::relaunch::end_proc(&pid);
     seen(sh, a, to, &pid)
@@ -978,7 +982,7 @@ fn go(sh: &Sh, a: &[u8], to: Llm, why: &str, now: bool) -> Result<String, String
         let busy = now && !stops(&g.status);
         let late = if busy { halt(sh, a, &m) } else { Default::default() };
         if !put_back(sh, a, &m, why) || now && !cut_in(sh, a, &m.role, busy, &kids, &late) {
-            return Err("寫不了交接單，沒有換".into());
+            return Err(no_handover(busy));
         }
         r::end_proc(&pid);
         return seen(sh, a, to, &pid);
@@ -1034,7 +1038,7 @@ fn go(sh: &Sh, a: &[u8], to: Llm, why: &str, now: bool) -> Result<String, String
     }
     if !crate::provider::write_record(&t, "handoff.md", handoff(sh, a, &m, Some(&old)).as_bytes()) || now && !cut_in(sh, a, &m.role, busy, &kids, &Default::default()) || !put(&t, &m) {
         done(&t);
-        return Err(format!("寫不了交接單，沒有換{}", if busy { "；它手上那一步已經停了，要接著做就跟它說一聲" } else { "" }));
+        return Err(no_handover(busy));
     }
     let waits = r::itself(&g);
     let t0 = Instant::now();
@@ -1513,6 +1517,9 @@ mod t {
         assert_eq!(t(r#"{"type":"user","message":{"role":"user","content":"<system-reminder>x</system-reminder>"}}"#), None);
         assert_eq!(t(r#"{"type":"response_item","payload":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"done"}]}}"#), Some((false, "done".into())));
         assert_eq!(t(r#"{"type":"response_item","payload":{"type":"message","role":"developer","content":[{"type":"input_text","text":"user"}]}}"#), None);
+        for w in [r#"<hook_prompt hook_run_id=\"stop:0\">KIT-SAID</hook_prompt>"#, r#"<subagent_notification>GPT-SAID</subagent_notification>"#] {
+            assert_eq!(t(&format!(r#"{{"type":"response_item","payload":{{"type":"message","role":"user","content":[{{"type":"input_text","text":"{w}"}}]}}}}"#)), None);
+        }
         assert_eq!(t(r#"{"type":"response_item","payload":{"type":"function_call_output","output":"\"user\""}}"#), None);
     }
 }
