@@ -385,6 +385,33 @@ fn sh(t: &mut Ctx, x: &Tk) {
             && m0.rc == 0 && m0.text().is_empty() && m2.text().is_empty() && m3.text().is_empty(),
         &[&m0, &m1, &m2, &m3],
     );
+    // (#492) what a message in its conversation gave it in full, or said came: not told again; one that no message gave, one only
+    // spoken of, one whose message a tool printed: told
+    for w in ["訊息送過的", "只提到的", "沒送過的", "工具印過的"] {
+        tk(t, &["act", &n, w, "--agent", "far1/t5"]);
+    }
+    tk(t, &["act", &n, "等的送過的", "--agent", "far1/t5", "--wait", "on:far6"]);
+    t.kit(&["event", "on", "far6", "done"]);
+    let tr = t.dir().join("mid-tr.jsonl");
+    t.w(&tr, [
+        format!(r#"{{"type":"attachment","attachment":{{"type":"queued_command","prompt":"[#herdr #{n}] 行動 #6 派給你了：訊息送過的"}}}}"#),
+        format!(r#"{{"type":"user","message":{{"role":"user","content":"[#herdr #{n}] 行動 #7 我改好了"}}}}"#),
+        format!(r#"{{"type":"user","message":{{"role":"user","content":[{{"type":"tool_result","content":"[#herdr #{n}] 行動 #9 派給你了：工具印過的"}}]}}}}"#),
+        format!(r#"{{"type":"user","message":{{"role":"user","content":"[#herdr #{n}] 等的事到了：on far6 done → 行動 #10：等的送過的（kit task show {n} --act 10）"}}}}"#),
+        String::new(),
+    ].join("\n"));
+    t.env("KIT_MID_EVERY", "0");
+    let m4 = fk(t, &f, &[], |t| t.kit_in(&format!(r#"{{"hook_event_name":"PostToolUse","transcript_path":"{}"}}"#, tr.display()), &["task", "stopcheck", "--mid"]));
+    t.unenv("KIT_MID_EVERY");
+    for k in ["6", "7", "8", "9", "10"] {
+        tk(t, &["act", &n, k, "drop", "--why", "測完"]);
+    }
+    let w4 = jp(&m4).at("hookSpecificOutput.additionalContext").s().to_string();
+    t.check(
+        "stopcheck --mid: an action a message in the conversation gave, or said came, is not told again; the others are (#492)",
+        w4.contains("只提到的") && w4.contains("沒送過的") && w4.contains("工具印過的") && !w4.contains("訊息送過的") && !w4.contains("等的送過的"),
+        &[&m4],
+    );
     // (#1150) a source it cannot reach: 3 times by one cell, then an action on miss_task='s card, once; the cell told so
     let of = f.conf.join("office.conf");
     let of0 = std::fs::read_to_string(&of).unwrap_or_default();

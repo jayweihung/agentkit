@@ -172,7 +172,7 @@ pub fn main(args: &[B]) -> i32 {
     }
     // what is left, for people (x: the ones whose wait came first) and as JSON (a); k: tab.tsv's stopcheck
     let (mut a, mut k, mut xm) = (B::new(), B::new(), Vec::<(usize, u8, B)>::new());
-    let mut kl: Vec<(B, B)> = Vec::new(); // (--mid: each one's key in k, its line)
+    let mut kl: Vec<(B, B, bool)> = Vec::new(); // (--mid: each one's key in k, its line, an action its message says all of)
     for l in &out {
         let f: Vec<&[u8]> = l.splitn(5, |&c| c == US).collect();
         let g = |i: usize| f.get(i).copied().unwrap_or(b"");
@@ -216,10 +216,11 @@ pub fn main(args: &[B]) -> i32 {
         k.extend_from_slice(&cat(&[j, b":", t, b":", ag]));
         let came = t == b"act" && ((sfx.starts_with("（等的 ".as_bytes()) && index_of(&sfx["（等的 ".len()..], " 到了".as_bytes()).is_some()) || sfx == "（等的時間到了）".as_bytes());
         let r = rank.iter().find(|x| x.0 == j).map_or(2, |x| x.1);
-        let w2 = if (hook || mid) && t == b"act" { cat(&[&w2, &crate::claude_task::aside(&sh, &h.htab, &jobs, j, ag)]) } else { w2 };
+        let aside = if (hook || mid) && t == b"act" { crate::claude_task::aside(&sh, &h.htab, &jobs, j, ag) } else { B::new() };
+        let w2 = cat(&[&w2, &aside]);
         let line = if came { cat(&["先做（等的到了）：".as_bytes(), &w2]) } else { w2 };
         if mid {
-            kl.push((cat(&[j, b":", t, b":", ag]), line.clone()));
+            kl.push((cat(&[j, b":", t, b":", ag]), line.clone(), t == b"act" && aside.is_empty()));
         }
         xm.push((r, if came { 0 } else { 1 }, line));
     }
@@ -228,7 +229,14 @@ pub fn main(args: &[B]) -> i32 {
     if mid {
         // the ones not in what the last stop showed (stopcheck) nor the last --mid (midseen): told, as context, not a block
         let seen = cat(&[b",", &sh.tab_get(&h.htab, b"stopcheck"), b",", &sh.tab_get(&h.htab, b"midseen"), b","]);
-        let new: Vec<B> = kl.into_iter().filter(|(key, _)| index_of(&seen, &cat(&[b",", key, b","])).is_none()).map(|e| e.1).collect();
+        let mut new = kl;
+        new.retain(|(key, ..)| index_of(&seen, &cat(&[b",", key, b","])).is_none());
+        // (#492: 984 of 1,668 in a day had come as a message, in full, seconds before)
+        if new.iter().any(|e| e.2) {
+            let said = transcript_file(&hin).map(|f| came_in(&f)).unwrap_or_default();
+            new.retain(|(key, _, act)| !act || !gave(&said, key));
+        }
+        let new: Vec<B> = new.into_iter().map(|e| e.1).collect();
         sh.tab_set(&h.htab, b"midseen", &k);
         if !new.is_empty() {
             let m = cat(&["新輪到你的事（kit task stopcheck；手上這段做到一個段落就去做，急的先做）：".as_bytes(), &new.join("；".as_bytes())]);
@@ -625,6 +633,26 @@ pub(crate) fn kit_behind(kit: &Kit) -> B {
     }
     let vv: B = v.iter().copied().filter(|&c| c != b'\r' && c != b'\n').collect();
     cat(&["這台 kit ".as_bytes(), &ver, "，最新 ".as_bytes(), &vv, "：kit self-update".as_bytes()])
+}
+
+/// the messages that came into the cell, in the last 128 KB of its transcript F (Claude's: a prompt, or one put in during a turn)
+fn came_in(f: &[u8]) -> Vec<B> {
+    use std::io::{Read as _, Seek as _, SeekFrom};
+    let Ok(mut r) = crate::nf::File::open(p(f)) else { return Vec::new() };
+    let n = r.metadata().map_or(0, |m| m.len());
+    let mut d = B::new();
+    if r.seek(SeekFrom::Start(n.saturating_sub(131072))).is_err() || r.read_to_end(&mut d).is_err() {
+        return Vec::new();
+    }
+    let has = |l: &[u8], w: &str| index_of(l, w.as_bytes()).is_some();
+    lines(&d).filter(|l| has(l, "\"queued_command\"") || has(l, "\"type\":\"user\"") && !has(l, "\"tool_result\"")).map(<[u8]>::to_vec).collect()
+}
+/// one of the messages SAID gives the action KEY (card:act:K) to the cell, or says what it waited for came
+fn gave(said: &[B], key: &[u8]) -> bool {
+    let k = s(key);
+    let Some((n, k)) = k.split_once(":act:") else { return false };
+    let (card, gives, act) = (format!("#{n}] "), format!("#{n}] 行動 #{k} 派給你了："), [format!("行動 #{k}："), format!("；#{k}：")]);
+    said.iter().map(|l| s(l)).any(|l| l.contains(&gives) || l.split(&card).skip(1).any(|m| m.starts_with("等的事到了：") && act.iter().any(|a| m.contains(a))))
 }
 
 const NAMED: &str = "站長看不懂只列題名：一次帶他做一件——這是什麼（白話）、在哪裡按什麼、按了之後會怎樣；其他的在 Kit『等你』那頁排好就好。";
