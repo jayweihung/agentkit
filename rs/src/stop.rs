@@ -654,15 +654,17 @@ fn said_nudge(json: bool, kit: &Kit, sh: &Sh, h: &Here, hin: &[u8]) -> bool {
                 return false;
             }
             // the questions on the cards' machine: asked there; not reached: no block
+            let mut hung_ids = ids.clone();
             if env("KIT_TASKS_HERE").is_empty() && !sh.office_get("tasks").is_empty() {
                 let j = crate::task_w::far::far_pend_json(sh);
                 let tab = if h.htab.is_empty() { B::new() } else { cat(&[&sh.office_get("machine"), b"/", &h.htab]) };
-                if asked_by(&j, Some((&tab, &h.hagent))).is_none_or(|q| q.iter().any(|q| same_matter(&x, q) || named && near_matter(&x, q))) || named && asked_by(&j, None).is_some_and(|q| q.iter().any(|q| same_matter(&x, q))) {
+                if asked_by(&j, b"what", Some((&tab, &h.hagent))).is_none_or(|q| q.iter().any(|q| same_matter(&x, q) || named && near_matter(&x, q))) || named && asked_by(&j, b"what", None).is_some_and(|q| q.iter().any(|q| same_matter(&x, q))) {
                     return false;
                 }
+                hung_ids.extend(asked_by(&j, b"id", None).unwrap_or_default());
             }
             // (the sentence names one that is hung, by the name only a cell knows: say what it is, not hang it again)
-            if asks_in(&m).is_some_and(|w| ids.iter().any(|i| !i.is_empty() && w.contains(&*s(i)))) { NAMED } else {
+            if asks_in(&m).is_some_and(|w| hung_ids.iter().any(|i| !i.is_empty() && w.contains(&*s(i)))) { NAMED } else {
             "要站長做的事掛成題目，App 才能帶他一題一題做：kit pending add \"<白話一句是什麼>\" --task <卡號> --then \"<按了之後會怎樣>\" --choice …（只能他手做的加 --by-hand）；回覆裡不要列題名，說『在等你那頁』就好。這一格別的題不算；同一件事已經掛了就把話說成跟那題一樣。"
             }
         }
@@ -708,9 +710,9 @@ fn just_answered(d: &[u8], now: f64, tab: &[u8], x: &str) -> Option<(B, B)> {
     f.filter(|f| f.len() > 5 && !tab.is_empty() && f[5] == tab).find(|f| now - s(f[0]).parse::<f64>().unwrap_or(0.0) < 3600.0 && same_matter(x, f[2])).map(|f| (f[2].to_vec(), f[3].to_vec()))
 }
 
-/// the questions BY (tab, agent) asked, no BY everyone's, of a kit pending --json (all on one line; its "answered" are not
-/// waiting); None: not reached
-fn asked_by(j: &[u8], by: Option<(&[u8], &[u8])>) -> Option<Vec<B>> {
+/// KEY (what, id) of the questions BY (tab, agent) asked, no BY everyone's, of a kit pending --json (all on one line; its
+/// "answered" are not waiting); None: not reached
+fn asked_by(j: &[u8], key: &[u8], by: Option<(&[u8], &[u8])>) -> Option<Vec<B>> {
     if j.is_empty() {
         return None; // (Doc takes nothing as {})
     }
@@ -719,7 +721,7 @@ fn asked_by(j: &[u8], by: Option<(&[u8], &[u8])>) -> Option<Vec<B>> {
     let f: Vec<Vec<&[u8]>> = d.split(|&c| c == b'\n').map(|l| l.splitn(4, |&c| c == b'\t').collect()).filter(|f: &Vec<&[u8]>| f.len() == 4 && f[0] == b"pending").collect();
     let is = |v: &[u8], x: &[u8]| !x.is_empty() && crate::hook::json_unq(v) == x;
     let mine: Vec<&[u8]> = f.iter().filter(|f| by.is_some_and(|(tab, agent)| (f[2] == b"tab" && is(f[3], tab)) || (f[2] == b"agent" && is(f[3], agent)))).map(|f| f[1]).collect();
-    Some(f.iter().filter(|f| f[2] == b"what" && (by.is_none() || mine.contains(&f[1]))).map(|f| crate::hook::json_unq(f[3])).collect())
+    Some(f.iter().filter(|f| f[2] == key && (by.is_none() || mine.contains(&f[1]))).map(|f| crate::hook::json_unq(f[3])).collect())
 }
 
 /// L without what is between 「 and its 」: words it tells of, not says (#839: 「標題列寫「等你：…」」 was held as a question). A
@@ -746,7 +748,7 @@ const NOT_ASKED: &[&str] = &["沒有在等你", "沒在等你", "沒有等你", 
 const TOLD: &[&str] = &["你要知道", "你要注意", "等你頁", "等你下一個", "等你交代", "是你要的", "接近你要的", "要你做的都在", "在等你這台", "在等你的題", "在等你的還是"];
 /// a sentence of these tells of a question hung, or to be (#492 12/31: 6 of 22 held in a day, each under a last line that said
 /// nothing waits on him: 「審過後我會掛一題，請你按一次指紋」「t10 掛了一題要你簽」)
-const HUNG: &[&str] = &["掛一題", "掛了一題", "掛題", "掛出來"];
+const HUNG: &[&str] = &["掛一題", "掛了一題", "掛題", "掛出來", "掛著", "掛在"];
 fn hung(x: &str) -> bool {
     HUNG.iter().any(|t| x.contains(t)) && !x.contains("在等你")
 }
@@ -1175,10 +1177,13 @@ mod t {
             "沒有在等你，在等你這台的 App 自己換成新版。",
             "還有另一條路：在等你的題目可以附一段檢查指令。\n沒有在等你，在等新版。",
             "這件沒有在等你。其他要你做的都在「找我的」那頁，目前都不急。",
+            "沒有在等你，在等別的角色核稿；`role-core-table` 那題還掛著等你回答。",
+            "另外，#829 卡上有一題要你決定「缺頁先補哪一批」，是之前就掛著的，不急。\n沒有在等你，在等審查。",
+            "我手上的事沒有在等你，在等第一次自動換。主機更新 1102 要你按指紋才會裝，t12 已經掛在「找我的」那頁。",
         ] {
             assert_eq!(said_kind(x.as_bytes(), &ids), None, "{x}");
         }
-        for x in ["掛了一題，在等你按指紋。\n沒有在等你做 A。", "掛了一題，請你按指紋。\n在等 CI。", "掛題的事好了。請你按通過。\n沒有在等你。", "沒有在等你做 A。掛題好了；B 要你按。"] {
+        for x in ["掛了一題，在等你按指紋。\n沒有在等你做 A。", "掛了一題，請你按指紋。\n在等 CI。", "掛題的事好了。請你按通過。\n沒有在等你。", "沒有在等你做 A。掛題好了；B 要你按。", "那題還掛著，在等你按指紋。\n沒有在等你做 A。", "那題還掛著，請你按通過。\n在等 CI。"] {
             assert_eq!(said_kind(x.as_bytes(), &ids), Some(false), "{x}");
         }
         assert_eq!(said_kind("A 不用你處理。\nB 要你決定。".as_bytes(), &ids), Some(false));
@@ -1227,11 +1232,11 @@ mod t {
     #[test]
     fn asked_by_each_question() {
         let j = "{\"pending\": [{\"id\": \"a\", \"what\": \"要你選：卡片排法\", \"tab\": \"mac/t1\", \"agent\": \"ops\"}, {\"id\": \"b\", \"what\": \"要你同意：把 \\\"舊\\\" 檔搬走\", \"tab\": \"mac/t3\", \"agent\": null}], \"answered\": [{\"id\": \"c\", \"what\": \"z\", \"tab\": \"mac/t3\"}]}\n".as_bytes();
-        assert_eq!(asked_by(j, Some((b"mac/t3", b""))), Some(vec!["要你同意：把 \"舊\" 檔搬走".as_bytes().to_vec()]));
-        assert_eq!(asked_by(j, Some((b"mac/t9", b"ops"))), Some(vec!["要你選：卡片排法".as_bytes().to_vec()]));
-        assert_eq!(asked_by(j, Some((b"mac/t9", b""))), Some(vec![]));
-        assert_eq!(asked_by(j, None), Some(vec!["要你選：卡片排法".as_bytes().to_vec(), "要你同意：把 \"舊\" 檔搬走".as_bytes().to_vec()]));
-        assert_eq!(asked_by(b"", Some((b"mac/t3", b"ops"))), None);
+        assert_eq!(asked_by(j, b"what", Some((b"mac/t3", b""))), Some(vec!["要你同意：把 \"舊\" 檔搬走".as_bytes().to_vec()]));
+        assert_eq!(asked_by(j, b"what", Some((b"mac/t9", b"ops"))), Some(vec!["要你選：卡片排法".as_bytes().to_vec()]));
+        assert_eq!(asked_by(j, b"what", Some((b"mac/t9", b""))), Some(vec![]));
+        assert_eq!(asked_by(j, b"what", None), Some(vec!["要你選：卡片排法".as_bytes().to_vec(), "要你同意：把 \"舊\" 檔搬走".as_bytes().to_vec()]));
+        assert_eq!(asked_by(b"", b"what", Some((b"mac/t3", b"ops"))), None);
     }
     #[test]
     fn same_matter_not_any_question() {

@@ -426,11 +426,14 @@ fn waits(t: &mut Ctx) {
     crate::fake::place(&t.dir().join("sshbin"), "ssh", "ssh-relay", &sl.to_string_lossy()).expect("fake ssh");
     t.path_first(&[&t.dir().join("sshbin")]);
     t.w(&oc, "machine=far1\ntasks=cards1\ntasks-ssh=kit-home\n");
-    t.env("FSOUT", "{\"pending\": [{\"id\": \"r1\", \"what\": \"要你選：卡片排法\", \"tab\": \"far1/t2\", \"agent\": null}, {\"id\": \"r2\", \"what\": \"要你同意：把照片搬到新硬碟\", \"tab\": \"far1/t9\", \"agent\": null}], \"answered\": []}");
+    t.env("FSOUT", "{\"pending\": [{\"id\": \"card-layout-two\", \"what\": \"要你選：卡片排法\", \"tab\": \"far1/t2\", \"agent\": null}, {\"id\": \"r2\", \"what\": \"要你同意：把照片搬到新硬碟\", \"tab\": \"far1/t9\", \"agent\": null}], \"answered\": []}");
     said(t, "查完了。\n\n照片搬到新硬碟，可以嗎？");
     let f1 = hook(t);
     said(t, "查完了。\n\n卡片排法換成兩欄，可以嗎？");
     let f2 = hook(t);
+    // (#492) one hung there, by the name only a cell knows: say what it is, not hang it again
+    said(t, "查完了。\n\n照片要不要搬由你決定，題目是剛才那個 card-layout-two 沒有錯。");
+    let f3 = hook(t);
     t.unenv("FSOUT");
     t.path_reset();
     match &oc0 {
@@ -442,6 +445,7 @@ fn waits(t: &mut Ctx) {
         f1.is_empty() && reason(&f2).starts_with("是這句：「卡片排法換成兩欄，可以嗎？」。要站長做的事掛成題目"),
         &[&f1, &f2, &t.read(&sl)],
     );
+    t.check("stopcheck --hook: a question hung on the cards' machine named by its id: told to say what it is, not to hang it (#492)", reason(&f3).contains("站長看不懂只列題名"), &[&f3]);
     // (#839) kit status --json's cells: what each cell waits for, jay's question first
     t.w(&kc.join("tabs/t7/tab.tsv"), "agent\tdocs\n");
     t.w(&kc.join("tabs/t8/tab.tsv"), "agent\tcore\n");
