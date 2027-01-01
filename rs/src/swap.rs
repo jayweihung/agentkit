@@ -369,7 +369,10 @@ fn git(dir: &str, a: &[&str]) -> String {
 /// what the next one needs, as a record. OLD: the conversation so far
 const SAID: &str = "## 上一個程式最後說的\n";
 fn handoff(sh: &Sh, a: &[u8], m: &Mark, old: Option<&Path>) -> String {
-    let said = old.map(said).unwrap_or_default();
+    // (#1508) a cell with nothing but MCP tools cannot read this, others here can, and people talk to it: no word of what was said
+    let mute = crate::mcp_gate::only(m.role.as_bytes());
+    let said = old.filter(|_| !mute).map(said).unwrap_or_default();
+    let none = if mute { "（這種格不寫原文）" } else { "（讀不到）" };
     let cut = |n: usize, user: bool, max: usize| -> Vec<String> {
         let mut v: Vec<String> = said.iter().rev().filter(|x| x.0 == user).take(n).map(|x| format!("- {}", crate::redact::redact_cut(&x.1, max))).collect();
         v.reverse();
@@ -414,8 +417,8 @@ fn handoff(sh: &Sh, a: &[u8], m: &Mark, old: Option<&Path>) -> String {
         card = if !task.is_empty() && task.bytes().all(|c| c.is_ascii_digit()) { format!("，`kit task show {task}` 看主要那張卡") } else { String::new() },
         branch = or(vec![git(&dir, &["branch", "--show-current"])].into_iter().filter(|x| !x.is_empty()).collect(), "（不是 git，或沒有分支）"),
         ch = or(ch.iter().map(|l| format!("- {l}")).collect(), "（沒有）"),
-        me = or(cut(4, false, 1500), "（讀不到）"),
-        them = or(cut(6, true, 700), "（讀不到）"),
+        me = or(cut(4, false, 1500), none),
+        them = or(cut(6, true, 700), none),
     )
 }
 /// tab A's Claude does nothing now: stopped, asking nothing, no subagent, nothing of its own running. True: it is at its limit
@@ -714,7 +717,7 @@ fn put_back(sh: &Sh, id: &[u8], m: &Mark, why: &str) -> bool {
     let old = heard(&m.to, m);
     let mut h = handoff(sh, id, &n, old.as_deref());
     // (the one that did not come up said nothing: what the one before it said is in the handover it was to read)
-    if old.is_none() && m.step != "in" {
+    if old.is_none() && m.step != "in" && !crate::mcp_gate::only(m.role.as_bytes()) {
         let was = crate::nf::read_to_string(t.join("handoff.md")).unwrap_or_default();
         if let (Some(i), Some(j)) = (h.find(SAID), was.find(SAID)) {
             h.replace_range(i.., &was[j..]);

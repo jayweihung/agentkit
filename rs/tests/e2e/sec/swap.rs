@@ -498,6 +498,9 @@ fn only(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
             && ["kit-task", "tut", "site"].iter().all(|n| ca.contains(&format!("args=[\"mcp-gate\", \"o1\", \"{n}\"]"))) && !ca.contains("tut.py") && !ca.contains("handoff.md") && ca.trim_end().ends_with("看有沒有題目") && ca.contains("檔案、網頁搜尋。這次也沒有 WebFetch(domain:x.co)")
             && m.trim_end() == r#"{"models": [{"slug": "a", "shell_type":"disabled", "apply_patch_tool_type":null, "experimental_supported_tools":[], "note": "\"shell_type\": \"z\""}, {"slug": "b","shell_type":"disabled"}]}"#
             && mode(&ca, &conf.join("ctx/gpt-swap/models.json")) == "read", &[&c, &o, &ca, &m]);
+    // (the record of it, which other cells can read and this one cannot: w1's has what was said, tried further on)
+    let said = t.read(conf.join("tabs/o1/handoff.md"));
+    t.check("swap: only MCP tools: nothing of what was said in the record", said.starts_with("# 交接單 ") && !said.contains("請修好 X") && !said.contains("X 修好了"), &[&said]);
     let own = std::path::Path::new(&own);
     t.check("swap: only MCP tools: its own folder, shut to the others by fence.deny, is not to itself; what is shut in it is, and the rest of a folder it lies in",
         mode(&ca, own) != "deny" && mode(&ca, &own.join("in/x")) == "deny" && mode(&ca, &conf.join("secret/x")) == "deny" && mode(&ua, &own.with_file_name("other/x")) == "deny" && up.rc == 0, &[&ca, &ua, &up]);
@@ -567,7 +570,13 @@ fn only(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     t.w(&f, role);
     t.check("swap: only MCP tools and the web: its search tool is left on and said, no other; a search that may open no page: refused",
         find.rc == 1 && find.has("能搜尋、不能開網頁") && both.rc == 0 && wa.contains("features.shell_tool=false") && wa.contains("agents.enabled=false") && !wa.contains("web_search=") && wa.contains("和 web__run（") && !wa.contains("這次也沒有"), &[&find, &both, &wa]);
+    // (GPT's conversation, known by the token of its mark)
+    let (hf, of) = (conf.join("tabs/o1/handoff.md"), t.dir().join("cx/sessions/2026/12/30/rollout-o1.jsonl"));
+    let token = t.read(conf.join("ctx/gpt-swap/o1")).trim_end().split('\t').find(|x| x.len() == 12 && x.bytes().all(|c| c.is_ascii_hexdigit())).unwrap_or("none").to_string();
+    t.w(&of, format!("{}{{\"type\":\"response_item\",\"payload\":{{\"type\":\"message\",\"role\":\"assistant\",\"content\":[{{\"type\":\"output_text\",\"text\":\"GPT-SAID 交接單 {token}\"}}]}}}}\n", t.read(&of)));
     let b = t.kit(&["tab", "use", "o1", "claude"]);
+    let said = t.read(&hf);
+    t.check("swap: only MCP tools: nothing of what was said in the record of the way back", said.contains("換成 Claude") && !said.contains("GPT-SAID"), &[&said, &token]);
     let ba = args(t, "cl-o1");
     t.check("swap: only MCP tools: back to the same conversation, not told of a file either", b.rc == 0 && key(t, "o1", "tool") == "claude" && ba.contains(&format!("--resume\n{}", sid(6))) && !ba.contains("handoff.md，") && ba.contains("看有沒有題目"), &[&b, &ba]);
     let _ = std::fs::remove_file(fb.join("keys"));
