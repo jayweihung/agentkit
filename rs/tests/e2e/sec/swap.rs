@@ -1554,9 +1554,13 @@ fn picked(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     let role = had.trim_end().rsplit('\t').next().unwrap_or("").to_string();
     let ago = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() - 65;
     t.w(&want("w1"), format!("codex\tgpt-6.2-sol\t{ago}\t{role}\n"));
+    put(t, "w1", "swapped", &(ago - 900).to_string());
     let st = t.kit(&["status", "--json"]);
+    // (it was so since, and ended by itself a moment ago: from then)
+    put(t, "w1", "swapped", &(ago + 60).to_string());
+    let back = t.kit(&["status", "--json"]);
     t.check("swap: picked and not so yet: kit status says for how long", is.has("\"w1\": {\"gpt\": false, \"model\": null, \"want\": \"claude\", \"want_model\": \"\"}")
-        && st.has("\"want\": \"codex\", \"want_model\": \"gpt-6.2-sol\", \"wait_s\": 60, \"wait\": \"\"}"), &[&is, &st]);
+        && st.has("\"want\": \"codex\", \"want_model\": \"gpt-6.2-sol\", \"wait_s\": 60, \"wait\": \"\"}") && back.has("\"wait_s\": 0, \"wait\": \"\"}"), &[&is, &st, &back]);
     let _ = std::fs::remove_file(want("w1"));
 
     // ---------- root's cell: one word written for root's own program, which moves it; what is so is root's word ----------

@@ -204,7 +204,7 @@ pub(crate) fn status_json(sh: &Sh) -> B {
         }
         let gpt = m.is_some_and(|m| matches!(m.step.as_str(), "in" | "re" | "again"));
         let on = running(sh, id);
-        let wait = w.as_ref().filter(|w| (w.to == Llm::DEFAULT) == gpt || gpt && !w.model.is_empty() && w.model != on).map_or(vec![], |w| not_yet(sh, w.at, ""));
+        let wait = w.as_ref().filter(|w| (w.to == Llm::DEFAULT) == gpt || gpt && !w.model.is_empty() && w.model != on).map_or(vec![], |w| not_yet(sh, w.at.max(n10(&sh.tab_get(id, b"swapped"))), "")); // (it may have been so, and ended since)
         let model = if gpt { j(&on) } else { b"null".to_vec() };
         let (to, pick) = w.map_or((b"null".to_vec(), b"\"\"".to_vec()), |w| (j(w.to.name()), j(&w.model)));
         Some(cat(&[b"\n    ", &crate::sh::json_s(id), b": {\"gpt\": ", if gpt { b"true" } else { b"false" }, b", \"model\": ", &model, b", \"want\": ", &to, b", \"want_model\": ", &pick, &wait, b"}"]))
