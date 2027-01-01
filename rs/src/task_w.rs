@@ -228,6 +228,15 @@ fn numbered(x: &[u8], words: &[&str], len: std::ops::RangeInclusive<usize>) -> b
     };
     words.iter().any(|w| (0..x.len()).any(|i| x[i..].strip_prefix(w.as_bytes()).is_some_and(is) && !(w.as_bytes()[0].is_ascii() && i > 0 && x[i - 1].is_ascii_alphanumeric())))
 }
+/// (#492) X has 試問, who was asked by name (natasha, teacher-hardware) and the question's number
+fn asked_of(x: &[u8]) -> bool {
+    let w = "試問".as_bytes();
+    (0..x.len()).filter_map(|i| x[i..].strip_prefix(w)).any(|r| {
+        let r = &r[r.iter().take_while(|c| **c == b' ').count()..];
+        let n = r.iter().take_while(|c| c.is_ascii_alphabetic() || b"-_".contains(c)).count();
+        n > 0 && r[n..].starts_with(b" ") && numbered(&bb!("試問", &r[n..]), &["試問"], 3..=6)
+    })
+}
 /// (#693) X names a tool it called (library_open_classify) and says it came back with nothing: 回空清單, waiting 0, id=null
 fn came_empty(x: &[u8]) -> bool {
     let tool = x.split(|c| !(c.is_ascii_alphanumeric() || *c == b'_')).any(|w| w.len() > 6 && w[0].is_ascii_alphabetic() && w[1..w.len() - 1].contains(&b'_'));
@@ -3991,7 +4000,11 @@ impl<'a> Run<'a> {
         // a drawing in its own (30 of 84 refused in a day), a question tried on a teacher (試問 15108), a PR said without its #
         if numbered(pf, &["稿", "draft", "wiki_verify", "drawing", "drawing_check", "drawing_view", "圖", "試問"], 3..=6)
             // (#693, 12/31: 40 of three days' 149, the library's own words for the same numbers)
-            || numbered(pf, &["單號", "新單", "整理單", "重存成", "重存", "放行", "退回"], 4..=6) || numbered(pf, &["PR"], 1..=6) {
+            || numbered(pf, &["單號", "新單", "整理單", "重存成", "重存為", "重存", "重送為", "重送", "放行", "退回"], 4..=6) || asked_of(pf) || numbered(pf, &["PR"], 1..=6) {
+            return true;
+        }
+        // (#492) a file by its path from the folder this runs in: pages/684/todo.md
+        if t.split(|&c| is_space(c)).any(|w| w.iter().any(|c| b"/\\".contains(c)) && p(w).is_file()) {
             return true;
         }
         for i in 0..pf.len() {

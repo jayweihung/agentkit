@@ -33,12 +33,14 @@ pub fn run(t: &mut Ctx) {
     let (oc, ow, oh) = (eo.join("conf"), eo.join("w"), eo.join("home"));
     t.w(&oh.join(".config/herdr-app/mods/agent-page/.pages/t1/1210-0000-證據頁.html"), "");
     t.w(&oc.join("decisions.log"), "1796700000\taccept-251\t驗收\t通過\tbox\tt1\tdev\t\t\tdesktop\t\n");
+    t.w(&ow.join("pages/684/todo.md"), "x");
+    t.w(&ow.join("todo.md"), "x");
     t.w(&ow.join("a.png"), b"\x89PNG\r\n\x1a\n\0\0\0\rIHDRxx");
     sub(t, &x, &oc, &ow, true);
     t.env("HOME", &oh);
     t.env("KIT_TAB", "t1");
     t.kit(&["task", "new", "證據"]);
-    for i in 1..=20 {
+    for i in 1..=27 {
         t.kit(&["task", "act", "1", &format!("第 {i} 件")]);
     }
     let mut pv = String::new();
@@ -48,13 +50,15 @@ pub fn run(t: &mut Ctx) {
     }
     pv += &grep_c(t.kit(&["task", "act", "1", "9", "done", "--proof", "截了圖看過", "--shot", "a.png"]).text(), "只寫一句話不算驗證").to_string();
     // (#693) a draft's number after 稿／draft／wiki_verify; no number, another word's (a 單 is an order): words
-    for (k, pf) in [("10", "草稿 1680 退回：第 3 段沒出處"), ("11", "單 1919 看過了"), ("12", "草稿看過了，沒問題"), ("13", "稿 2415 退回，1 處錯"), ("14", "wiki_verify 2417 核過"), ("15", "試問 15108–15111 都答完"), ("16", "試問過了，沒問題"), ("17", "看過了，單號 4908"), ("18", "重存成 5050"), ("19", "放行 5270"), ("20", "放行了，沒問題")] {
+    for (k, pf) in [("10", "草稿 1680 退回：第 3 段沒出處"), ("11", "單 1919 看過了"), ("12", "草稿看過了，沒問題"), ("13", "稿 2415 退回，1 處錯"), ("14", "wiki_verify 2417 核過"), ("15", "試問 15108–15111 都答完"), ("16", "試問過了，沒問題"), ("17", "看過了，單號 4908"), ("18", "重存成 5050"), ("19", "放行 5270"), ("20", "放行了，沒問題"),
+        // (#492) the words cells used and were refused over; a path from this folder, there or not
+        ("21", "6022 已縮範圍重存為 6027（在等核）"), ("22", "改好重送為 5918、5917"), ("23", "試問 natasha 15952、teacher-hardware 487"), ("24", "清單已記下（pages/684/todo.md 等）"), ("25", "清單已記下（pages/684/none.md 等）"), ("26", "試問 natasha 都答完"), ("27", "改了 todo.md")] {
         pv += &format!(" {}", grep_c(t.kit(&["task", "act", "1", k, "done", "--proof", pf]).text(), "只寫一句話不算驗證"));
     }
     back(t, &x);
     t.check(
         "--proof: an answered question's id, a draft's number, a GitHub run id, <machine>:<path>, a version and 出版/released, a page's file name, --shot are evidence; a version alone, an unanswered id, words: refused (#79 action 29)",
-        pv == "0 0 0 0 0 0 1 1 0 0 1 1 0 0 0 1 0 0 0 1",
+        pv == "0 0 0 0 0 0 1 1 0 0 1 1 0 0 0 1 0 0 0 1 0 0 0 0 1 1 1",
         &[&pv],
     );
 
