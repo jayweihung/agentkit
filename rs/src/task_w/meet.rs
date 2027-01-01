@@ -52,15 +52,17 @@ pub(crate) fn unb64(s: &[u8]) -> Option<B> {
 }
 
 impl<'a> Run<'a> {
-    /// split_members CH ME : who a split meeting asks (the channel's agents but ME, each once, up to 6)
+    /// split_members CH ME : who a split meeting asks (the channel's agents but ME and those who can say nothing on a card, each once, up to 6)
     pub(super) fn split_members(&self, ch: &[u8], me: &[u8]) -> Vec<B> {
         let ag = self.chan_conf().into_iter().find(|x| x.0 == ch).map(|x| x.2).unwrap_or_default();
         let mut a: Vec<B> = Vec::new();
         for x in ag.split(|&c| c == b',') {
-            if x.iter().any(|&c| !is_space(c)) && x != me && !a.iter().any(|y| y == x) && a.len() < 6 {
+            if x.iter().any(|&c| !is_space(c)) && x != me && !a.iter().any(|y| y == x) {
                 a.push(x.to_vec());
             }
         }
+        self.mute(&mut a);
+        a.truncate(6);
         a
     }
 
@@ -347,7 +349,7 @@ impl<'a> Run<'a> {
         // root's own core: hc here does not see it, a meeting's question can't be sent there
         not.extend(self.sh.root_tabs());
         if ask.is_empty() {
-            return die("not_found", "hc ls 沒有別的 agent 格".into());
+            return die("not_found", if no.is_empty() { "hc ls 沒有別的 agent 格".into() } else { bb!("別的 agent 格只有 ", no.join("、".as_bytes()), "：只有後端給它的那幾個工具，不能回") });
         }
         let mut ms: Vec<B> = Vec::new();
         for g in ask.chunks(6) {

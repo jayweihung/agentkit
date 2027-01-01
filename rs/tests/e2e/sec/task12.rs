@@ -1935,6 +1935,14 @@ pub fn run(t: &mut Ctx) {
         &[&u[0], &u[1]],
     );
     kt(t, "t43", &["task", "meet", "5", "--close", "用第一個"]);
+    // the meeting a card taken opens by itself: the same
+    let oc = t.read(&c9.join("office.conf"));
+    t.w(&c9.join("office.conf"), format!("{oc}channel.mix.agents={r42},{r40}\n"));
+    let n = J::parse(&kt(t, "", &["task", "new", "分工看誰能回", "--channel", "mix", "--json"]).text()).at("id").n().to_string();
+    let o = kt(t, "t43", &["task", "take", &n]);
+    t.w(&c9.join("office.conf"), oc);
+    let _ = std::fs::remove_file(c9.join(format!("notes/tasks/{n}.tsv"))); // (the cards below go by number)
+    t.check("task take: the split meeting to come does not ask a role that can say nothing on a card (#1149)", o.has(&format!("（問 {r40}）")) && !o.has(&r42), &[&o, &n]);
     // (#693) r40 marks a card but has no shell: a PR's page, a file on some machine: refused; one kept on this card, a public page, --why, one with a shell (r44): as before
     t.w(&c9.join("notes/tasks/5.pages/對照表.md"), "x\n");
     let nb = |t: &mut Ctx, w: &str, to: &str| kt(t, "t42", &["task", "act", "5", w, "--agent", to]);
