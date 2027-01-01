@@ -470,8 +470,12 @@ fn quiet(sh: &Sh, a: &[u8], was: bool) -> Result<(crate::relaunch::G, bool), Str
 /// refuse then, with nothing in the cell
 fn reopens(sh: &Sh, a: &[u8], m: &Mark) -> Result<(), String> {
     ready(sh, a, m.role.as_bytes(), Path::new(&m.dir))?;
+    own_repo(sh, a, m)
+}
+/// (Linux) not with a repo GPT made there: its sandbox cannot shut that one's commondir
+fn own_repo(sh: &Sh, a: &[u8], m: &Mark) -> Result<(), String> {
     match crate::fence::here(sh, a, m.role.as_bytes(), Path::new(&m.dir))?.loose.first() {
-        Some(x) => Err(format!("GPT 在這格另外開了 repo（{}），不能直接換型號：先選 Claude，再選 GPT", x.parent().unwrap_or(x).display())),
+        Some(x) => Err(format!("GPT 在這格另外開了 repo（{}），不能直接重開或換型號：先選 Claude，再選 GPT", x.parent().unwrap_or(x).display())),
         None => Ok(()),
     }
 }
@@ -840,6 +844,8 @@ fn fresh(sh: &Sh, a: &[u8], to: Llm, why: &str) -> Result<String, String> {
     // (another Codex than the one in it: its sandbox is tried before this one is ended)
     if crate::nf::read_to_string(beside(sh, a, ".codex")).unwrap_or_default() != codex_is() {
         reopens(sh, a, &m)?;
+    } else {
+        own_repo(sh, a, &m)?;
     }
     if why != RENEWED {
         return again(sh, a, &m, to, why, false);

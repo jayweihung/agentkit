@@ -1434,12 +1434,18 @@ fn picked(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
         b.rc == 0 && st.has("\"by\": \"patrol\"") && held && go.rc == 0 && key(t, "w1", "pid") != pid && args(t, "cx-w1").contains(&format!("\nresume\n{one}\n")), &[&b, &st, &go, &t.read(conf.join("swap.log"))]);
     let _ = std::fs::remove_file(&kid);
     let _ = t.kit(&["tab", "use", "w1", "codex", "--model", "default"]);
-    let _ = (std::fs::remove_file(fb.join("talk-w1")), std::fs::remove_file(fb.join("screen-w1")));
     let inner = std::path::PathBuf::from(key(t, "w1", "dir")).join("made-by-gpt");
     let _ = Command::new("git").args(["init", "-q"]).arg(&inner).status();
+    // (Linux: the sandbox cannot shut that repo's commondir, so it is not opened again with it there)
+    let (pid, n) = (key(t, "w1", "pid"), t.read(conf.join("swap.log")).lines().count());
+    let r = t.kit(&["tab", "relaunch", "w1"]);
+    let l = t.read(conf.join("swap.log")).lines().skip(n).map(|l| format!("{l}\n")).collect::<String>();
+    let same = key(t, "w1", "pid") == pid && l.contains("沒換：GPT 在這格另外開了 repo") && !again.exists();
+    t.check("kit tab relaunch: with a repo there GPT made: opened again, or said why and GPT not ended",
+        r.rc == 0 && tools(t) == cx && if cfg!(target_os = "linux") { same } else { key(t, "w1", "pid") != pid && l.contains("重開，接回同一段") }, &[&r, &l]);
+    let _ = (std::fs::remove_file(fb.join("talk-w1")), std::fs::remove_file(fb.join("screen-w1")));
     let pid = key(t, "w1", "pid");
     let r = t.kit(&["tab", "use", "w1", "codex", "--model", "gpt-6.2-sol"]);
-    // (Linux: the sandbox cannot shut that repo's commondir, so it is not opened again with it there)
     let fine = if cfg!(target_os = "linux") { r.rc != 0 && r.has("先選 Claude，再選 GPT") && key(t, "w1", "pid") == pid && !t.read(want("w1")).contains("sol") } else { r.rc == 0 && key(t, "w1", "pid") != pid };
     t.check("swap: another GPT with a repo there the first one made: opened, or said before anything is ended", fine && tools(t) == cx, &[&r, &t.read(want("w1"))]);
     let c = t.kit(&["tab", "use", "w1", "claude"]);

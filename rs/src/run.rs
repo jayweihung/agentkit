@@ -1299,6 +1299,8 @@ fn not_opened(sh: &crate::sh::Sh, id: &[u8], tool: Llm, why: &str) -> i32 {
     let rc = die(why.as_bytes());
     #[cfg(unix)]
     if let Some(next) = (tool != Llm::DEFAULT).then(|| crate::swap::after(sh, id, tool)).flatten() {
+        // (what is said on the terminal is gone under the Claude opened next)
+        crate::swap::log(sh, id, &format!("開不起來：{why}"));
         use std::os::unix::process::CommandExt;
         let e = Command::new("kit").args(["open", next, "--tab"]).arg(os(id)).exec();
         warn(&cat(&[b"exec: kit: ", e.to_string().as_bytes()]));
