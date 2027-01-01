@@ -490,7 +490,9 @@ fn only(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     let ua = args(t, "ask");
     t.w(&oc, was.replace("fence.deny=", &format!("fence.deny={own}/, {own}/in, ")));
     let c = t.kit(&["tab", "use", "o1", "codex", "--check"]);
+    t.w(fb.join("screen-o1"), "⏺ 好了\n\n────────\n❯ HALF-TYPED 我的股票\n────────\n");
     let o = t.kit(&["tab", "use", "o1", "codex"]);
+    let _ = std::fs::remove_file(fb.join("screen-o1"));
     t.w(&oc, was);
     let (ca, m) = (args(t, "cx-o1"), t.read(conf.join("ctx/gpt-swap/models.json")));
     t.check("swap: only MCP tools: Codex's own are off, its models bring none; each server is kit mcp-gate; told what to do now in place of a file it cannot read, and that a WebFetch of one site is not there",
@@ -500,7 +502,7 @@ fn only(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
             && mode(&ca, &conf.join("ctx/gpt-swap/models.json")) == "read", &[&c, &o, &ca, &m]);
     // (the record of it, which other cells can read and this one cannot: w1's has what was said, tried further on)
     let said = t.read(conf.join("tabs/o1/handoff.md"));
-    t.check("swap: only MCP tools: nothing of what was said in the record", said.starts_with("# 交接單 ") && !said.contains("請修好 X") && !said.contains("X 修好了"), &[&said]);
+    t.check("swap: only MCP tools: nothing of what was said in the record", said.starts_with("# 交接單 ") && !said.contains("請修好 X") && !said.contains("X 修好了") && said.contains("還沒送出的字") && !said.contains("HALF-TYPED"), &[&said]);
     let own = std::path::Path::new(&own);
     t.check("swap: only MCP tools: its own folder, shut to the others by fence.deny, is not to itself; what is shut in it is, and the rest of a folder it lies in",
         mode(&ca, own) != "deny" && mode(&ca, &own.join("in/x")) == "deny" && mode(&ca, &conf.join("secret/x")) == "deny" && mode(&ua, &own.with_file_name("other/x")) == "deny" && up.rc == 0, &[&ca, &ua, &up]);

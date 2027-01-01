@@ -750,7 +750,7 @@ fn again(sh: &Sh, a: &[u8], m: &Mark, to: Llm, why: &str, busy: bool) -> Result<
     let n = Mark { step: "re".into(), at: sh.now(), why: why.into(), token: token(), ..m.clone() };
     let old = heard(&m.to, m);
     let kids = if busy { crate::relaunch::under(n10(&pid)).unwrap_or_default() } else { Vec::new() };
-    if !crate::provider::write_record(&t, "handoff.md", handoff(sh, a, &n, old.as_deref()).as_bytes()) || !cut_in(sh, a, busy, &kids) || !put(&t, &n) {
+    if !crate::provider::write_record(&t, "handoff.md", handoff(sh, a, &n, old.as_deref()).as_bytes()) || !cut_in(sh, a, &n.role, busy, &kids) || !put(&t, &n) {
         put(&t, m);
         return Err("寫不了交接單，沒有換".into());
     }
@@ -796,7 +796,7 @@ pub(crate) fn cleared(sh: &Sh, a: &[u8]) -> bool {
 /// what the one a person moved at once leaves (#1504), for the first line of the handover: BUSY, that it was stopped at work; the
 /// names of the programs under it (no argument of theirs); the words left in its input box, if that is Claude's: a ❯ in another's
 /// screen is what it wrote itself. Nothing of these: empty
-fn cut_off(sh: &Sh, a: &[u8], busy: bool, kids: &[String]) -> String {
+fn cut_off(sh: &Sh, a: &[u8], role: &str, busy: bool, kids: &[String]) -> String {
     // (Windows says a path with \\, in "" when it has a blank)
     let first = |k: &'_ str| -> String { let k = k.trim(); let x = k.strip_prefix('"').map_or_else(|| k.split_whitespace().next().unwrap_or(""), |k| k.split('"').next().unwrap_or("")); x.rsplit(['/', '\\']).next().unwrap_or(x).trim_end_matches(".exe").into() };
     let mut n: Vec<String> = kids.iter().map(|k| first(k)).filter(|x| !x.is_empty() && !x.starts_with("codex") && !["caffeinate", "zsh", "-zsh", "bash", "sh", "kit", "kit-rs", "sandbox-exec", "bwrap"].contains(&x.as_str())).collect();
@@ -807,6 +807,8 @@ fn cut_off(sh: &Sh, a: &[u8], busy: bool, kids: &[String]) -> String {
     let mine = Llm::of(&sh.tab_get(a, b"tool")) == Some(Llm::DEFAULT);
     let left = l.iter().rposition(|x| x.starts_with('❯')).filter(|_| mine && crate::relaunch::not_waiting(&sc) == Some(crate::relaunch::WORDS)).map(|i| {
         let v: Vec<&str> = l[i..].iter().take_while(|x| !x.starts_with('─')).map(|x| x.trim_start_matches('❯').trim()).collect();
+        // (#1508) as in handoff(): its words are for no other cell to read
+        if crate::mcp_gate::only(role.as_bytes()) { return "輸入框裡有一段還沒送出的字（這種格不寫原文）。".to_string(); }
         format!("輸入框裡有一段還沒送出的字（不是交代你做的，問過再用）：{}。", crate::redact::redact_cut(&v.join(" "), 700))
     });
     let cut = if busy { "上一個程式是做到一半被停掉的：小卡上選了就換，沒有等它做完。最後那一步可能只做了一半，先看改到一半的檔和卡片再接著做。" } else { "" };
@@ -815,8 +817,8 @@ fn cut_off(sh: &Sh, a: &[u8], busy: bool, kids: &[String]) -> String {
     if l.is_empty() { l } else { format!("0. {l}\n") }
 }
 /// that line put first in the handover that lies there (nothing to say: as it is)
-fn cut_in(sh: &Sh, a: &[u8], busy: bool, kids: &[String]) -> bool {
-    let (t, l) = (sh.tab_dir(a), cut_off(sh, a, busy, kids));
+fn cut_in(sh: &Sh, a: &[u8], role: &str, busy: bool, kids: &[String]) -> bool {
+    let (t, l) = (sh.tab_dir(a), cut_off(sh, a, role, busy, kids));
     l.is_empty() || crate::nf::read_to_string(t.join("handoff.md")).is_ok_and(|h| crate::provider::write_record(&t, "handoff.md", h.replacen("## 先做\n", &format!("## 先做\n{l}"), 1).as_bytes()))
 }
 /// cell A to TO now. NOW, a person picked it (#1504): what is there is stopped at whatever it does, once all else is known to
@@ -857,7 +859,7 @@ fn go(sh: &Sh, a: &[u8], to: Llm, why: &str, now: bool) -> Result<String, String
         let pid = pid_own(sh, a).ok_or("認不出這格的 GPT 是哪個程式，不關（在那格打 /exit，會自己換回來）")?;
         // (a reviewer's Claude is told no word of GPT's, so no name of a program it ran either)
         let kids = if now && !crate::gpt_review::ours(m.role.as_bytes()) { r::under(n10(&pid)).unwrap_or_default() } else { Vec::new() };
-        if !put_back(sh, a, &m, why) || now && !cut_in(sh, a, !stops(&g.status), &kids) {
+        if !put_back(sh, a, &m, why) || now && !cut_in(sh, a, &m.role, !stops(&g.status), &kids) {
             return Err("寫不了交接單，沒有換".into());
         }
         r::end_proc(&pid);
@@ -914,7 +916,7 @@ fn go(sh: &Sh, a: &[u8], to: Llm, why: &str, now: bool) -> Result<String, String
         r::hc_anon(sh, &[b"keys", a, b"escape"]);
         std::thread::sleep(Duration::from_millis(1500));
     }
-    if !crate::provider::write_record(&t, "handoff.md", handoff(sh, a, &m, Some(&old)).as_bytes()) || now && !cut_in(sh, a, busy, &kids) || !put(&t, &m) {
+    if !crate::provider::write_record(&t, "handoff.md", handoff(sh, a, &m, Some(&old)).as_bytes()) || now && !cut_in(sh, a, &m.role, busy, &kids) || !put(&t, &m) {
         done(&t);
         return Err(format!("寫不了交接單，沒有換{}", if busy { "；它手上那一步已經停了，要接著做就跟它說一聲" } else { "" }));
     }
