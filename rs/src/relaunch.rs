@@ -114,6 +114,17 @@ pub fn tab_main(a: &[B]) -> i32 {
     if parked(&tool, &pid) && get(&sh, t).is_none_or(|g| !at_lim(&g, &screen(&sh, t))) {
         return die(&format!("{} {}（claude agents --json 看是哪一段，claude stop <那段> 會留著對話），沒有排", s(t), PARKED));
     }
+    if ask.is_none() && crate::swap::gpt_in(&sh, t) {
+        return match crate::swap::renew(&sh, t) {
+            Ok(m) => {
+                // (queued for the Kit mod before: it would quit GPT, and Claude be back)
+                crate::addrm::relaunch_put(&sh.conf.join("relaunch.tsv"), &cat(&[t, b"\t", &tool, b"\t-\t999999999\n"]));
+                crate::sh::put(false, format!("kit：{} {m}\n", s(t)).as_bytes());
+                0
+            }
+            Err(e) => die(&format!("{}：{e}", s(t))),
+        };
+    }
     if let Some(id) = ask {
         if !does(&tool, Llm::has_auto_mode) || sh.root_cell(t) {
             return die("--ask 只給這台 kit open 開的 Claude 格");

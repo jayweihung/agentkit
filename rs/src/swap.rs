@@ -478,6 +478,12 @@ fn reopens(sh: &Sh, a: &[u8], m: &Mark) -> Result<(), String> {
 /// (agent file wake:) as its first words; CLEARED: those come after
 pub(crate) const WOKEN: &str = "叫醒，開新對話";
 pub(crate) const CLEARED: &str = "新的一輪，開新對話";
+/// and one opened again in the conversation it was in (kit tab relaunch), its id after these words in Mark's why
+pub(crate) const RENEWED: &str = "重開，接回同一段";
+const BUSY: &str = "等它停下來";
+fn renewed(m: &Mark) -> Option<&str> {
+    m.why.strip_prefix(RENEWED).map(str::trim).filter(|x| uuid(x) && matches!(m.step.as_str(), "re" | "again"))
+}
 /// the first words the next one gets: where the handover is (its text never on a command line). The name in them is how kit
 /// knows the conversation they are in (heard)
 fn prompt(t: &Path, m: &Mark) -> B {
@@ -487,6 +493,7 @@ fn prompt(t: &Path, m: &Mark) -> B {
     match (m.why.as_str(), m.step.as_str()) {
         (CLEARED, "re" | "again") => return format!("這是新的一輪（{me}），前面的對話不接。先只回「好」，不要做別的；要做什麼，下一則訊息會說。").into_bytes(),
         (WOKEN, "re" | "again") => return format!("{}（{me}）", wake().unwrap_or_default()).into_bytes(),
+        _ if renewed(m).is_some() => return format!("kit 剛重開了這格，接回的是同一段對話（{me}）。這句是 kit 說的，不是交代新的事。還在背景跑的程式已經停了；手上有沒做完的就接著做，沒有就只回「好」。").into_bytes(),
         _ => {}
     }
     // (it has no tool to read a file with, as Claude or as GPT)
@@ -645,7 +652,9 @@ pub(crate) fn opening(sh: &Sh, id: &[u8], tool: Llm) -> Result<Option<Vec<B>>, S
             let f = beside(sh, id, ".codex");
             let _ = crate::nf::create_dir_all(f.parent().unwrap_or(&f)).and_then(|_| crate::nf::write(f, codex_is()));
             v.extend([b"-m".to_vec(), model, b"-c".to_vec(), cat(&[b"model_reasoning_effort=\"", &effort, b"\""])]);
-            if t.join("handoff.md").is_file() {
+            if let Some(x) = renewed(&m) {
+                v.extend([b"resume".to_vec(), x.as_bytes().to_vec(), prompt(&t, &m)]);
+            } else if t.join("handoff.md").is_file() {
                 v.push(prompt(&t, &m));
             }
             Ok(Some(v))
@@ -692,7 +701,7 @@ pub(crate) fn closed(sh: &Sh, id: &[u8]) {
     }
     let _ = sh.gpt_task(id).map(crate::nf::remove_file);
     let _ = crate::nf::remove_file(at(&sh.tab_dir(id)));
-    for f in [pid_file(sh, id), beside(sh, id, ".want"), beside(sh, id, ".model"), beside(sh, id, ".codex")] {
+    for f in [pid_file(sh, id), beside(sh, id, ".want"), beside(sh, id, ".model"), beside(sh, id, ".codex"), beside(sh, id, ".again")] {
         let _ = crate::nf::remove_file(f);
     }
     crate::fence::forget(sh, id);
@@ -784,8 +793,7 @@ fn halt(sh: &Sh, a: &[u8], m: &Mark) -> (Vec<String>, bool) {
     let at = f.as_deref().map_or(0, turn_at);
     crate::relaunch::hc_anon(sh, &[b"keys", a, b"escape"]);
     std::thread::sleep(Duration::from_millis(1500));
-    let sc = crate::relaunch::screen(sh, a);
-    let left = crate::relaunch::lines(&sc).iter().rev().find_map(|l| l.strip_prefix('›').map(|x| x.trim().to_string())).is_some_and(|x| !x.is_empty() && x != "Ask Codex to do anything");
+    let left = typed(sh, a);
     // (what kit opened it with is no one's word to it)
     let mut v: Vec<String> = f.map(|f| said_from(&f, at)).unwrap_or_default().into_iter().filter(|x| x.0 && !x.1.contains(&m.token)).map(|x| x.1).collect();
     (v.split_off(v.len().saturating_sub(10)), left)
@@ -822,14 +830,52 @@ fn fresh(sh: &Sh, a: &[u8], to: Llm, why: &str) -> Result<String, String> {
     let m = at_step(&sh.tab_dir(a), "in").filter(|m| m.to == to.name()).ok_or("這格不是換成 GPT 的格")?;
     let g = crate::relaunch::get(sh, a).ok_or("讀不到這一格（hc get）")?;
     if !g.live || !matches!(g.status.as_slice(), b"idle" | b"done") {
-        return Err("等它停下來".into());
+        return Err(BUSY.into());
     }
     may(sh, a, to)?;
     // (another Codex than the one in it: its sandbox is tried before this one is ended)
     if crate::nf::read_to_string(beside(sh, a, ".codex")).unwrap_or_default() != codex_is() {
         reopens(sh, a, &m)?;
     }
-    again(sh, a, &m, to, why, false)
+    if why != RENEWED {
+        return again(sh, a, &m, to, why, false);
+    }
+    // (by the files the program itself has open, its sub-agents' left out: one after /new is not the one the mark's token is in)
+    let pid = pid_own(sh, a).ok_or("認不出這格的 GPT 是哪個程式，不關")?;
+    let open = crate::open::open_codex(&crate::rest::codex_home(), &pid, b"", sh.now()).0;
+    let id = |f: &PathBuf| f.file_stem().and_then(|n| n.to_str()).and_then(|n| n.get(n.len().checked_sub(36)?..)).filter(|x| uuid(x)).map(String::from);
+    let [x] = &open.iter().filter_map(id).collect::<Vec<_>>()[..] else { return Err("認不出它現在是哪一段對話，重開會接錯，沒有重開".into()) };
+    again(sh, a, &m, to, &format!("{RENEWED} {x}"), false)
+}
+/// kit tab relaunch of a cell GPT is in for now: by this machine's patrol, once it has stopped. The Kit mod in the window quits the
+/// program and types a line, and a GPT that quits by itself here has Claude back. Err: why it is not queued
+pub(crate) fn renew(sh: &Sh, a: &[u8]) -> Result<&'static str, String> {
+    if cfg!(windows) {
+        return Err("Windows 這台還不會重開換成 GPT 的格：先換回 Claude，再換一次".into());
+    }
+    let pid = pid_own(sh, a).ok_or("認不出這格的 GPT 是哪個程式，沒有排")?;
+    let f = beside(sh, a, ".again");
+    crate::nf::create_dir_all(f.parent().unwrap_or(&f)).and_then(|_| crate::nf::write(f, &pid)).map_err(|e| format!("記不下要重開：{e}"))?;
+    Ok(if renew_go(sh, a) { "正在重開，接回同一段對話" } else { "排了重開：它停下來、輸入框沒有字時就做，接回同一段對話" })
+}
+/// that, when it can be now: started
+fn renew_go(sh: &Sh, a: &[u8]) -> bool {
+    let f = beside(sh, a, ".again");
+    let Ok(pid) = crate::nf::read(&f) else { return false };
+    if crate::relaunch::fresh(&crate::relaunch::lock(sh, a)) {
+        return false;
+    }
+    if !gpt_in(sh, a) || pid_own(sh, a).as_deref() != Some(&pid[..]) {
+        let _ = crate::nf::remove_file(f);
+        return false;
+    }
+    let idle = crate::relaunch::get(sh, a).is_some_and(|g| g.live && matches!(g.status.as_slice(), b"idle" | b"done"));
+    idle && !typed(sh, a) && start(sh, a, Llm::Codex.name(), RENEWED)
+}
+/// words in the input box of A's GPT
+fn typed(sh: &Sh, a: &[u8]) -> bool {
+    let sc = crate::relaunch::screen(sh, a);
+    crate::relaunch::lines(&sc).iter().rev().find_map(|l| l.strip_prefix('›').map(|x| x.trim().to_string())).is_some_and(|x| !x.is_empty() && x != "Ask Codex to do anything")
 }
 /// the same, by the kit office swap-run it starts (KIT_RELAUNCH_WAIT=1: waited for). False: one is at it, or it did not start
 pub(crate) fn fresh_run(sh: &Sh, a: &[u8], why: &str) -> bool {
@@ -1116,6 +1162,10 @@ pub(crate) fn patrol(sh: &Sh) {
             crate::gpt_review::collect(sh, a, &m, false);
         }
     }
+    // (asked for by name: not held back by a swap that failed)
+    if tabs.iter().any(|a| renew_go(sh, a)) {
+        return;
+    }
     let roles = roles(sh);
     let now = sh.now();
     if crate::nf::read_to_string(fail_file(sh)).ok().and_then(|x| x.trim().parse::<i64>().ok()).is_some_and(|x| now - x < REST) {
@@ -1261,6 +1311,8 @@ pub fn run_main(a: &[B]) -> i32 {
     let _ = crate::nf::write(lk.join("pid"), std::process::id().to_string());
     let r = match std::str::from_utf8(why) {
         Ok(w @ (WOKEN | CLEARED)) => fresh(&sh, t, to, w),
+        // (tried once: what is in its way then is in the log, not met again each minute. At work again meanwhile: the next time it stops)
+        Ok(RENEWED) => fresh(&sh, t, to, RENEWED).inspect_err(|e| if e != BUSY { let _ = crate::nf::remove_file(beside(&sh, t, ".again")); }),
         _ => go(&sh, t, to, &s(why), false),
     };
     if let Err(e) = &r {

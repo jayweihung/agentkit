@@ -718,7 +718,7 @@ fn open_omp(s: &Path, now_ms: i64) -> (i64, B) {
 }
 
 /// open_codex PID DIR : its own threads' rollouts, and its running sub-agents (None: no sessions folder, or none of its own)
-fn open_codex(cx: &Path, pid: &[u8], dir: &[u8], now: i64) -> (Vec<PathBuf>, i64) {
+pub(crate) fn open_codex(cx: &Path, pid: &[u8], dir: &[u8], now: i64) -> (Vec<PathBuf>, i64) {
     let ses = cx.join("sessions");
     if !ses.is_dir() {
         return (Vec::new(), 0);
@@ -734,8 +734,9 @@ fn open_codex(cx: &Path, pid: &[u8], dir: &[u8], now: i64) -> (Vec<PathBuf>, i64
         let fd = PathBuf::from(format!("/proc/{}/fd", sh::s(pid)));
         let mut ls: Vec<B> = if fd.is_dir() {
             crate::nf::read_dir(&fd).into_iter().flatten().flatten().filter_map(|e| std::fs::read_link(e.path()).ok()).map(|p| sh::pb(&p)).collect()
-        } else if sh::in_path("lsof").is_some() {
-            let o = sh::cmd_out("lsof", &["-n", "-P", "-b", "-w", "-a", "-p", &sh::s(pid), "-d", "^txt,^mem", "-Fn"]).unwrap_or_default();
+        } else if let Some(l) = sh::in_path("lsof").map(|_| "lsof").or(Some("/usr/sbin/lsof").filter(|f| Path::new(f).is_file())) {
+            // (a timer's PATH has no /usr/sbin)
+            let o = sh::cmd_out(l, &["-n", "-P", "-b", "-w", "-a", "-p", &sh::s(pid), "-d", "^txt,^mem", "-Fn"]).unwrap_or_default();
             lines(&o).filter_map(|l| l.strip_prefix(b"n").map(|x| x.to_vec())).collect()
         } else {
             Vec::new()

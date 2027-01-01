@@ -86,6 +86,11 @@ printf '%s\n' "$@" > "$FB/cx-$KIT_TAB.args"; echo "${SOME_API_KEY-unset} $GIT_SS
 for a in "$@"; do last=$a; done
 mkdir -p "$CODEX_HOME/sessions/2026/12/30"
 printf '{"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"%s"}]}}\n{"type":"response_item","payload":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"CX-DID-THIS"}]}}\n' "$last" > "$CODEX_HOME/sessions/2026/12/30/rollout-$KIT_TAB.jsonl"
+# (talk-TAB: the conversations it has open, as Codex keeps its file open; sub: one of a sub-agent's)
+n=3; for i in $(cat "$FB/talk-$KIT_TAB" 2>/dev/null); do
+    f="$CODEX_HOME/sessions/2026/12/30/rollout-2026-12-30T00-00-00-${i#sub:}.jsonl"; n=$((n+1)); x=; case "$i" in sub:*) x=',"parent_thread_id":"p"';; esac
+    [ -f "$f" ] || echo "{\"type\":\"session_meta\",\"payload\":{\"id\":\"${i#sub:}\"$x}}" > "$f"; eval "exec $n>>\"\$f\""
+done
 trap 'exit 0' TERM
 while :; do sleep 0.1; done
 "##;
@@ -1380,6 +1385,8 @@ fn picked(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     let (b1, m) = (args(t, "cx-w1"), t.read(mark("w1")));
     t.check("swap: another GPT while one is in: opened anew in the same tab, fenced, with a handover",
         b.rc == 0 && b1.contains("-m\ngpt-6.3-astra\n") && b1.contains("default_permissions=\"kitfence\"") && b1.contains("handoff.md") && m.starts_with("in\tclaude\tcodex\t") && key(t, "w1", "pid") != pid && tools(t) == cx, &[&b, &b1, &m]);
+    let (one, two) = (sid(7), sid(8));
+    t.w(fb.join("talk-w1"), format!("sub:{two} {one}"));
     let b = t.kit(&["tab", "use", "w1", "codex", "--model", "gpt-6.2-sol"]);
     t.w(fb.join("gst-w1"), "");
     let d = t.kit(&["tab", "use", "w1", "codex", "--model", "default"]);
@@ -1387,6 +1394,31 @@ fn picked(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     let h = t.read(tab("w1").join("handoff.md"));
     t.check("swap: its Claude's pair picked again while GPT is at work: at once, told it was stopped at work",
         b.rc == 0 && d.rc == 0 && !d.has("記住了") && h.contains("## 先做\n0. 上一個程式是做到一半被停掉的") && args(t, "cx-w1").contains("-m\ngpt-6.3-astra\n") && tools(t) == cx, &[&b, &d, &args(t, "cx-w1")]);
+    // ---------- opened again in the conversation it is in ----------
+    let (q, again) = (conf.join("relaunch.tsv"), conf.join("ctx/gpt-swap/.again/w1"));
+    let was = key(t, "w1", "pid");
+    t.w(&q, format!("w1\tcodex\tx\t{was}\n"));
+    t.w(fb.join("gst-w1"), "");
+    let busy = t.kit(&["tab", "relaunch", "w1", "--now"]);
+    std::fs::remove_file(fb.join("gst-w1")).unwrap();
+    t.w(fb.join("screen-w1"), "› 打到一半\n");
+    patrol(t);
+    let kept = key(t, "w1", "pid") == was && again.is_file() && !t.read(&q).contains("w1\t");
+    t.w(fb.join("screen-w1"), "› Ask Codex to do anything\n");
+    patrol(t);
+    let (ra, now) = (args(t, "cx-w1"), key(t, "w1", "pid"));
+    t.check("kit tab relaunch: GPT in the cell: not while it is at work or words wait in its box; then by the patrol, in the conversation it was in (not its sub-agent's), limits and model as before, GPT still",
+        busy.rc == 0 && busy.has("排了重開") && kept && now != was && tools(t) == cx && ra.contains(&format!("\nresume\n{one}\nkit 剛重開了這格")) && ra.contains("default_permissions=\"kitfence\"") && ra.contains("-m\ngpt-6.3-astra\n") && !ra.contains("handoff.md")
+            && t.read(mark("w1")).starts_with("in\tclaude\tcodex\t"), &[&busy, &ra, &t.read(mark("w1")), &t.read(conf.join("swap.log"))]);
+    patrol(t);
+    let once = key(t, "w1", "pid") == now && !again.exists();
+    t.w(fb.join("talk-w1"), format!("{one} {}", sid(9)));
+    let b = t.kit(&["tab", "relaunch", "w1"]);
+    let (pid, n) = (key(t, "w1", "pid"), t.read(conf.join("swap.log")).lines().count());
+    let no = t.kit(&["tab", "relaunch", "w1"]);
+    t.check("kit tab relaunch: GPT in the cell: done once; two conversations open: not ended, said in the log, not tried again",
+        once && b.rc == 0 && pid != now && no.rc == 0 && key(t, "w1", "pid") == pid && !again.exists() && t.read(conf.join("swap.log")).lines().skip(n).any(|l| l.contains("沒換：認不出它現在是哪一段對話")), &[&b, &no, &t.read(conf.join("swap.log"))]);
+    let _ = (std::fs::remove_file(fb.join("talk-w1")), std::fs::remove_file(fb.join("screen-w1")));
     let inner = std::path::PathBuf::from(key(t, "w1", "dir")).join("made-by-gpt");
     let _ = Command::new("git").args(["init", "-q"]).arg(&inner).status();
     let pid = key(t, "w1", "pid");
