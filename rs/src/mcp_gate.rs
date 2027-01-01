@@ -389,9 +389,11 @@ fn run(id: &[u8], n: &str, l: &[B], only: &[B]) -> Result<To, String> {
                 return no(&format!("的程式在換成 GPT 的格寫得到的資料夾裡（{}）", d.display()));
             }
             let env: Vec<(B, B)> = env.into_iter().map(|(k, v)| (k, crate::sync_mcp::home(&v, &home))).collect();
+            let id = id.to_vec();
             Box::new(move || {
                 let mut c = Command::new("/usr/bin/python3");
-                c.arg("-I").arg(&f).env_clear().env("HOME", crate::sh::p(&home)).env("PATH", "/usr/bin:/bin").env("LANG", "C.UTF-8");
+                // (#1508) which cell asks, as a program of Claude's has it: what a cell did itself is no proof of its work
+                c.arg("-I").arg(&f).env_clear().env("HOME", crate::sh::p(&home)).env("PATH", "/usr/bin:/bin").env("LANG", "C.UTF-8").env("HC_TERMINAL_ID", crate::sh::p(&id));
                 c.envs(env.iter().map(|(k, v)| (crate::sh::p(k), crate::sh::p(v))));
                 c
             })

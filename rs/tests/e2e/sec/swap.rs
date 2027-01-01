@@ -109,7 +109,7 @@ esac
 exit 0
 "##;
 const TUT: &str = r##"import json, os, sys
-open(os.environ["HOME"] + "/tut.log", "a").write(json.dumps({"env": sorted(os.environ), "conf": os.environ.get("TUTOR_CONF"), "cwd": os.getcwd(), "alone": sys.flags.isolated}) + "\n")
+open(os.environ["HOME"] + "/tut.log", "a").write(json.dumps({"env": sorted(os.environ), "conf": os.environ.get("TUTOR_CONF"), "who": os.environ.get("HC_TERMINAL_ID"), "cwd": os.getcwd(), "alone": sys.flags.isolated}) + "\n")
 for l in sys.stdin:
     r = json.loads(l)
     if "id" not in r:
@@ -510,16 +510,18 @@ fn only(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     let call = |i: u32, n: &str, x: &str| q(i, "tools/call", &format!("{{\"name\":\"{n}\",\"arguments\":{{\"x\":\"{x}\"}}}}"));
     let _ = std::fs::remove_file(t.home().join("tut.log"));
     t.env("PYTHONPATH", "/LEAK");
+    t.env("HC_TERMINAL_ID", "w1");
     let g = t.kit_in(&[q(1, "tools/list", "{}"), call(2, "hid", ""), call(3, "ask", "1"), call(4, "ask", "die"), call(5, "ask", "2")].concat(), &["mcp-gate", "o1", "tut"]);
     t.unenv("PYTHONPATH");
+    t.unenv("HC_TERMINAL_ID");
     let l: Vec<String> = g.text().lines().map(String::from).collect();
     let at = |i: usize| l.get(i).cloned().unwrap_or_default();
     let ran = t.read(t.home().join("tut.log"));
     // (HOME, PATH, LANG, its own; what the system puts in by itself aside)
     let env = ran.lines().next().unwrap_or("").split("\"conf\"").next().unwrap_or("").to_string();
-    t.check("kit mcp-gate: a server that is a program: the role's tools of it alone; with nothing of the caller's, nothing of its folder; what else it says is no answer; gone, a new one",
+    t.check("kit mcp-gate: a server that is a program: the role's tools of it alone; told which cell it is for, whoever says another; with nothing of the caller's, nothing of its folder; what else it says is no answer; gone, a new one",
         l.len() == 5 && at(0).contains("\"ask\"") && !at(0).contains("\"hid\"") && !at(0).contains("\"scr\"") && at(1).contains("不能用這支工具") && at(2).contains("TUT-DID-ask") && at(3).contains("自己結束了") && at(4).contains("TUT-DID-ask") && !g.has("roots/list") && !g.has("words of")
-            && ran.lines().count() == 2 && !ran.contains("PYTHONPATH") && !env.contains("KIT") && !env.contains("SOME_API_KEY") && ran.contains("\"cwd\": \"/\", \"alone\": 1") && ran.contains("home/tut.env"), &[&g, &ran]);
+            && ran.lines().count() == 2 && !ran.contains("PYTHONPATH") && !env.contains("KIT") && !env.contains("SOME_API_KEY") && ran.matches("\"who\": \"o1\"").count() == 2 && ran.contains("\"cwd\": \"/\", \"alone\": 1") && ran.contains("home/tut.env"), &[&g, &ran]);
     let k = t.kit_in(&[q(1, "tools/list", "{}"), call(2, "reply", ""), call(3, "show", "")].concat(), &["mcp-gate", "o1", "kit-task"]);
     t.check("kit mcp-gate: kit's own cards: the tools the role has of them alone", k.has("\"show\"") && !k.has("\"reply\"") && k.has("不能用這支工具") && k.has("task 要給卡號"), &[&k]);
     // ---------- a conversation of its own for each round ----------
@@ -730,7 +732,14 @@ fn number(o: &str) -> String {
 /// a --fresh rule's round given to GPT in a cell
 fn rounds(t: &mut Ctx, fb: &std::path::Path) {
     let args = |t: &Ctx, x: &str| t.read(fb.join(format!("{x}.args")));
+    // (#809: a fork saved nowhere, as after another login: the conversation it came from is the one to go back to)
+    put(t, "o1", "session", "01b00000-0000-7000-8000-000000000001");
+    let lost = t.kit(&["tab", "use", "o1", "codex", "--check"]);
+    put(t, "o1", "parent", &sid(6));
+    let found = t.kit(&["tab", "use", "o1", "codex", "--check"]);
     let u = t.kit(&["tab", "use", "o1", "codex"]);
+    t.check("swap: a fork nobody spoke in yet: gone to GPT from the conversation it came from; with none saved, --check says so too",
+        lost.rc == 1 && lost.has("找不到它的對話") && key(t, "o1", "parent") == sid(6) && found.rc == 0 && u.rc == 0 && key(t, "o1", "tool") == "codex", &[&lost, &found, &u]);
     t.w(fb.join("ls"), r#"{"terminals": [{"address": "o1", "agent": "codex", "status": "idle"}]}"#);
     let card = t.kit(&["task", "new", "課"]);
     let n = number(card.text());
@@ -748,7 +757,7 @@ fn rounds(t: &mut Ctx, fb: &std::path::Path) {
     t.check("task act --fresh: GPT in the cell: a new conversation first, then the round", u.rc == 0 && card.rc == 0 && e.rc == 0 && ev.rc == 0 && before != after && after.lines().last().is_some_and(|l| l.contains("這是新的一輪")) && show.has("行動 #1：備一課"), &[&u, &card, &e, &ev, &after, &show]);
     let _ = std::fs::remove_file(fb.join("ls"));
     let b = t.kit(&["tab", "use", "o1", "claude"]);
-    t.check("swap: only MCP tools: back after such rounds too", b.rc == 0 && key(t, "o1", "tool") == "claude", &[&b]);
+    t.check("swap: only MCP tools: back after such rounds too, in that conversation", b.rc == 0 && key(t, "o1", "tool") == "claude" && args(t, "cl-o1").contains(&format!("--resume\n{}\n", sid(6))), &[&b, &args(t, "cl-o1")]);
     let _ = std::fs::remove_file(fb.join("keys"));
 }
 fn refused(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {

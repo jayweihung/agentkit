@@ -1720,7 +1720,7 @@ fn fresh_if_other(tool: Llm, here: &[u8], rest: &[B], conf: &Path, tab: Option<(
                 None => {
                     // (#809) a fork (--fork-session) not spoken to yet: the conversation it came from
                     let id = &name.as_encoded_bytes()[..36];
-                    let old = tab.filter(|(sh, a)| sh.tab_get(a, b"session") == id).map(|(sh, a)| sh.tab_get(a, b"parent")).filter(|o| !o.is_empty() && o != id && conv_file(&ps, o).is_some());
+                    let old = tab.and_then(|(sh, a)| came_from(&ps, sh, a, id)).map(|(o, _)| o);
                     if let Some(o) = old {
                         let eq = cat(&[b"--resume=", id]);
                         let r: Vec<B> = rest.iter().map(|x| if x == id { o.clone() } else if *x == eq { cat(&[b"--resume=", &o]) } else { x.clone() }).collect();
@@ -1780,6 +1780,11 @@ fn other_account(conf: &Path, tab: Option<(&crate::sh::Sh, &[u8])>, f: &Path) ->
     }
 }
 /// conversation ID's file, in whichever of Claude's project folders has it
+/// (#809) the saved conversation a fork came from, ID: tab A's, saved nowhere as nobody spoke in it yet
+pub(crate) fn came_from(ps: &crate::sync_files::Paths, sh: &crate::sh::Sh, a: &[u8], id: &[u8]) -> Option<(B, PathBuf)> {
+    let o = Some(sh.tab_get(a, b"parent")).filter(|o| !o.is_empty() && o != id && sh.tab_get(a, b"session") == id)?;
+    conv_file(ps, &o).map(|f| (o, f))
+}
 pub(crate) fn conv_file(ps: &crate::sync_files::Paths, id: &[u8]) -> Option<PathBuf> {
     let name = p(&cat(&[id, b".jsonl"]));
     crate::nf::read_dir(p(&ps.claude_dir).join("projects")).ok()?.flatten().map(|e| e.path().join(&name)).find(|f| f.is_file())

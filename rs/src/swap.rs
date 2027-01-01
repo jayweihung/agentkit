@@ -757,6 +757,13 @@ fn again(sh: &Sh, a: &[u8], m: &Mark, to: Llm, why: &str, busy: bool) -> Result<
     crate::relaunch::end_proc(&pid);
     seen(sh, a, to, &pid)
 }
+/// the conversation tab A's Claude is in, and its file: what it is gone back to
+fn talk(sh: &Sh, a: &[u8]) -> Result<(String, PathBuf), String> {
+    let ps = crate::sync_files::Paths::from_env();
+    let id = crate::agents::claude_sid(&sh.conf, n10(&sh.tab_get(a, b"pid")), &sh.tab_get(a, b"dir")).unwrap_or_else(|| sh.tab_get(a, b"session"));
+    let f = crate::run::conv_file(&ps, &id).map(|f| (id.clone(), f)).or_else(|| crate::run::came_from(&ps, sh, a, &id));
+    f.map(|(id, f)| (s(&id), f)).filter(|(id, _)| uuid(id)).ok_or_else(|| "找不到它的對話，換過去就接不回來，不換".into())
+}
 /// tab A is a GPT's for now (in another's place)
 pub(crate) fn gpt_in(sh: &Sh, a: &[u8]) -> bool {
     at_step(&sh.tab_dir(a), "in").is_some()
@@ -885,9 +892,7 @@ fn go(sh: &Sh, a: &[u8], to: Llm, why: &str, now: bool) -> Result<String, String
         }
     }
     let pid = sh.tab_get(a, b"pid");
-    let sid = crate::agents::claude_sid(&sh.conf, n10(&pid), &sh.tab_get(a, b"dir")).unwrap_or_else(|| sh.tab_get(a, b"session"));
-    let sid = s(&sid);
-    let old = crate::run::conv_file(&crate::sync_files::Paths::from_env(), sid.as_bytes()).filter(|_| uuid(&sid)).ok_or("找不到它的對話，換過去就接不回來，不換")?;
+    let (sid, old) = talk(sh, a)?;
     let (role, dir) = (sh.tab_get(a, b"agent"), sh.tab_get(a, b"dir"));
     if std::str::from_utf8(&dir).map_or(true, |d| !d.starts_with('/') || d.chars().any(char::is_control)) {
         return Err(format!("這格的資料夾寫不進記號，不換：{}", s(&dir)));
@@ -1262,7 +1267,7 @@ pub fn use_main(a: &[B]) -> i32 {
         return 1;
     }
     if check {
-        let r = may(&sh, t, to).and_then(|_| if to == Llm::DEFAULT { Ok(Vec::new()) } else { ready(&sh, t, &sh.tab_get(t, b"agent"), &p(&sh.tab_get(t, b"dir"))) });
+        let r = may(&sh, t, to).and_then(|_| if to == Llm::DEFAULT { Ok(Vec::new()) } else { ready(&sh, t, &sh.tab_get(t, b"agent"), &p(&sh.tab_get(t, b"dir"))) }).and_then(|v| if Llm::of(&sh.tab_get(t, b"tool")) == Some(Llm::DEFAULT) && to != Llm::DEFAULT { talk(&sh, t).map(|_| v) } else { Ok(v) });
         return match r {
             Ok(gone) => {
                 for g in gone {
