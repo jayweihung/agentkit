@@ -259,6 +259,7 @@ pub(crate) const TAKEN_BACK: &str = "收回給過：";
 /// (#693) what a done 「審 K」 tells the action waiting for it, when the verdict on K was 要改
 pub(crate) const SAID_NO: &str = "審完了，但結果是要改";
 /// (#150 action 41) a verdict in the words alone: what it says, flag_how after it
+const PASSED_BEFORE: &str = "這版已經給過，不重記；這次沒驗的照樣記";
 const WORD_ONLY: &str = "沒記成審查：只寫在話裡的給過、要改不算，要用 ";
 /// the shas passed on the card D and not taken back since (#1203: a 要改 after it), each with the tab whose word it was
 pub(crate) fn passed(d: &[u8]) -> Vec<(B, B)> {
@@ -4234,7 +4235,7 @@ impl<'a> Run<'a> {
             }
         };
         if let (Some((k, _)), false) = (self.rvsaid.clone(), self.unv.is_empty()) {
-            if rv.starts_with("記下審查：".as_bytes()) {
+            if rv.starts_with("記下審查：".as_bytes()) || rv.starts_with(PASSED_BEFORE.as_bytes()) {
                 rv.extend_from_slice(&self.unverified_acts(&k, &o0)?);
             } else {
                 rv.extend_from_slice("\n（沒記成審查，--unverified 的項目也沒記成行動）".as_bytes());
@@ -4854,6 +4855,10 @@ impl<'a> Run<'a> {
     fn review_rec(&self, k: &[u8], res: &[u8], tx: &[u8], speaker: &[u8], who: &[B], o: &[(i64, B, B, B)], dry: bool) -> (B, bool) {
         let back = passed(&self.data()).iter().any(|(s1, _)| crate::awk::index(s1, &k) == 1 || crate::awk::index(&k, s1) == 1);
         if back && (res == b"ok" || as_bash()) {
+            // (#693 action 306) a second reviewer of the same version: what it did not look at is its own, no less to be done
+            if !as_bash() && !dry && !self.unv.is_empty() {
+                return self.review_bar(k, true, speaker, who, o).unwrap_or_else(|| (PASSED_BEFORE.into(), false));
+            }
             return (B::new(), false);
         }
         if let Some(x) = self.review_bar(k, res == b"ok", speaker, who, o) {
@@ -4904,10 +4909,10 @@ impl<'a> Run<'a> {
             let (f, ok) = fields(l);
             (ok && f[1] == b"act").then(|| (f[2].to_vec(), f[3].to_vec()))
         }).collect();
-        // (#282) who waits, or did until its run came in, for this commit's own run sent it
+        // (#282) who waits, or did until its run (or the first of two reviews) came in, for this commit sent it
         let ran: Vec<i64> = lines(&d).filter_map(|l| {
             let (f, ok) = fields(l);
-            (ok && f[1] == b"wait" && f[4].strip_prefix(b"scratch:").is_some_and(|x| x.eq_ignore_ascii_case(k))).then(|| k0(pbar(fd(&f, 5), 1))).flatten()
+            (ok && f[1] == b"wait" && f[4].strip_prefix(b"scratch:").or(f[4].strip_prefix(b"review:")).is_some_and(|x| x.eq_ignore_ascii_case(k))).then(|| k0(pbar(fd(&f, 5), 1))).flatten()
         }).collect();
         let sub = o.iter().find(|x| x.2 == rk && !x.1.is_empty()).or_else(|| o.iter().find(|x| ran.contains(&x.0) && !x.1.is_empty())).map(|x| x.1.clone()).or_else(|| {
             // (#1467) no role and not one of the card's: a program wrote it (the CI, as home/<user>), and no cell is there to do

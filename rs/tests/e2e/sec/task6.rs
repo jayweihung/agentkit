@@ -1220,6 +1220,19 @@ pub fn run(t: &mut Ctx) {
             && ua == ["沒驗（審 2468ace0 時說）：沒在 root 實跑\t|t3", "三送審\t|"],
         &[&u2, &u3, &a3, &ua.join("\n")],
     );
+    // (#693 action 306) two reviewers of one version, the second with something of its own not looked at; no reviewer: nothing
+    t.w(&rv.join("conf").join("office.conf"), "reviewer=t6\nreviewer.backup=t7\n");
+    for x in ["t7", "t8"] {
+        as_(t, "KIT_TAB", "t3", &["task", "act", "1", &format!("審 {k7}"), "--agent", x]);
+    }
+    let u4 = both(t, "t7", &["task", "say", "1", "我也看過", "--pass", &k7, "--unverified", "沒跑真機"]);
+    let u5 = both(t, "t8", &["task", "say", "1", "我也看過", "--pass", &k7, "--unverified", "沒跑手機"]);
+    let ua: Vec<String> = file_lines(&rv.join("conf").join("notes").join("tasks").join("1.tsv")).iter().filter(|l| l.split('\t').nth(1) == Some("act")).skip(8).map(|l| cut(l, &[5, 6])).collect();
+    t.check(
+        "a second pass of the same version: its --unverified are actions too, said; one who is no reviewer: none (#693)",
+        u4.contains("這版已經給過") && u4.contains("沒驗的 1 項記成行動 #9，派給 t3") && !u4.contains("沒記成") && u5.contains("t8 不是審查的格") && ua == ["沒驗（審 0eca8642 時說）：沒跑真機\t|t3"],
+        &[&u4, &u5, &ua.join("\n")],
+    );
 
     // (#954) two files in review on one card: the 給過 of one, recorded, then said in the reviewer's own act done, is not the
     // other's old version; an old version of a waited one still is
