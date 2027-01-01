@@ -33,6 +33,7 @@
   - Codex 停在「要不要信任這個資料夾」時，馬上不換並寫出這個原因，不再等一分鐘後只說「沒說它有哪些工具」；信任要使用者自己按。
   - 手動選的會留著（#1504）：`kit tab use <分頁> codex --model gpt-6.3-astra|gpt-6.2-sol|default`，那格就一直用選的 GPT，Claude 有額度也不換回；`kit tab use <分頁> claude` 換回來。格子在忙也馬上換：停掉手上那一步，交接單第一條寫明是做到一半被停的、底下還有哪些程式、輸入框裡沒送出的字；停在問題或權限詢問上的先記住，答完停下來由巡邏換。已經在用 GPT 時選別的型號，會帶著交接單在原地重開。GPT 的額度用完還是會先換回 Claude。選的記在 `ctx/gpt-swap/.want/`，沙箱裡只能讀。`kit status --json` 多 `gpt_models`、`swap_tabs`。
   - 主機管理那一格（`root/t13`，#1504）：`kit tab use root/t13 codex --model …`、`… claude` 只在那台機器的終端機或面板收，從格子裡不收。kit 只寫一個字到 `ctx/root-pick/t13`，要不要換、什麼時候換由 root 自己的程式決定：等那格閒下來才換，一直用到選回 Claude，連續失敗或有人按 Ctrl+C 就換回 Claude，要再用就再選一次。`kit status --json` 的 `swap_tabs` 多一筆 `root/t13`（`root`、`why`、`until`），寫的是 root 說的現況；那台的 root 程式還沒更新就沒有這一筆。
+  - `kit status --json` 的 `swap_tabs`：選了還沒換好時多 `wait_s`（選了幾秒，那台主機算的，半分鐘一格、最多一小時）和 `wait`（這次在等什麼，沒有就是空字串）；換好就沒有這兩欄（#1504）。`why` 照舊是上一次換的原因。
   - 從別台的 Kit 面板換這台的格（#1504）：這台的 `office.conf` 寫 `use_from=<機器>[,<機器>…]`（例如 `use_from=laptop`），那幾台的面板就能叫這台的 `kit tab use <分頁> claude|codex [--check | --model M]`，只收這幾種寫法。那台的格（有 `KIT_TAB`）、經它轉送的別台、沒列的機器照舊擋。沒寫：別台都不能換。
   - 要一格平常就用 Codex（例如長期試相容）：`office.conf` 寫 `swap.stay=<分頁>,<分頁>`，它的角色也要在 `swap.roles`。Claude 有額度也留在 Codex；ChatGPT 額度用到七成就換 Claude Code（剩的留給 Claude 額度用完的格和 root 那格），重置後再換回 Codex。
   - 這台只要還有不會拒絕沙箱的舊 Herdr holder，Mac 和 Linux 都不換。kit 重開一格時，會順便把有角色、閒著的格搬到新的 holder：位址和對話不變，畫面往上捲的舊內容會清掉；root 的格、沒角色的終端機、開過別的終端機的格不搬。

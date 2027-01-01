@@ -1501,6 +1501,14 @@ fn picked(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     let e = far(t, "desk1", "", yes, &["tab", "use", "w1", "claude"]);
     patrol(t);
     t.check("swap: Claude picked: stays Claude's", e.rc == 0 && tools(t) == cl, &[&e]);
+    // picked a minute ago and not so yet: said for how long; Claude picked where Claude is: nothing of it
+    let (is, had) = (t.kit(&["status", "--json"]), t.read(want("w1")));
+    let role = had.trim_end().rsplit('\t').next().unwrap_or("").to_string();
+    let ago = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() - 65;
+    t.w(&want("w1"), format!("codex\tgpt-6.2-sol\t{ago}\t{role}\n"));
+    let st = t.kit(&["status", "--json"]);
+    t.check("swap: picked and not so yet: kit status says for how long", is.has("\"w1\": {\"gpt\": false, \"model\": null, \"want\": \"claude\", \"want_model\": \"\"}")
+        && st.has("\"want\": \"codex\", \"want_model\": \"gpt-6.2-sol\", \"wait_s\": 60, \"wait\": \"\"}"), &[&is, &st]);
     let _ = std::fs::remove_file(want("w1"));
 
     // ---------- root's cell: one word written for root's own program, which moves it; what is so is root's word ----------
@@ -1524,7 +1532,7 @@ fn picked(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     let a = t.kit(&["tab", "use", "root/t13", "codex", "--model", "gpt-6.2-sol"]);
     let (w, st) = (t.read(&pick), t.kit(&["status", "--json"]));
     t.check("swap: root's cell: the word written, and shown as picked, not as moved",
-        a.rc == 0 && w == "gpt-6.2-sol\n" && st.has("\"root/t13\": {\"gpt\": false, \"model\": null, \"want\": \"codex\", \"want_model\": \"gpt-6.2-sol\", \"root\": true, \"why\": \"\", \"until\": 0}"), &[&a, &w, &st]);
+        a.rc == 0 && w == "gpt-6.2-sol\n" && st.has("\"root/t13\": {\"gpt\": false, \"model\": null, \"want\": \"codex\", \"want_model\": \"gpt-6.2-sol\", \"root\": true, \"why\": \"\", \"until\": 0, \"wait_s\": 0, \"wait\": \"\"}"), &[&a, &w, &st]);
     #[cfg(unix)]
     {
         use std::os::unix::fs::MetadataExt;
@@ -1544,6 +1552,25 @@ fn picked(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     }
     let c = t.kit(&["tab", "use", "root/t13", "claude"]);
     t.check("swap: root's cell: Claude picked", c.rc == 0 && t.read(&pick) == "claude\n", &[&c]);
+    // not moved yet: why it went to GPT is not why it is not back; what root wrote after this was picked is
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        let at = std::fs::metadata(&pick).unwrap().mtime();
+        let said = |llm: &str, why: &str, wrote: i64| {
+            t.w(&now, format!("{{\"llm\":\"{llm}\",\"model\":\"gpt-6.2-sol\",\"why\":\"{why}\",\"until\":0,\"used\":\"\",\"at\":{wrote}}}\n"));
+            t.kit(&["status", "--json"])
+        };
+        let (old, twice) = (said("gpt", "Claude 都滿，等 Claude 有額度", at - 9), said("gpt", "小卡選的", at + 1));
+        let (new, back) = (said("gpt", "小卡選回 Claude，等 Claude 有額度", at + 1), said("claude", "小卡選回 Claude", at + 2));
+        t.kit(&["tab", "use", "root/t13", "codex", "--model", "gpt-6.2-sol"]);
+        let over = said("claude", "選了 gpt-6.2-sol，還沒換：剛換過，隔 60 秒才再換", at + 99);
+        t.kit(&["tab", "use", "root/t13", "claude"]);
+        t.check("swap: root's cell: picked and not so yet: for how long, and only what this one waits for; nothing of it once moved",
+            [&old, &twice].iter().all(|o| o.has("\"until\": 0, \"wait_s\": 0, \"wait\": \"\"}")) && new.has("\"wait_s\": 0, \"wait\": \"等 Claude 有額度\"}")
+                && over.has("\"wait\": \"剛換過，隔 60 秒才再換\"}") && back.has("\"why\": \"小卡選回 Claude\", \"until\": 0}"),
+            &[&old, &twice, &new, &over, &back]);
+    }
     t.unenv("KIT_ROOT_NOW");
 
     // opened again while Codex is the one in the tab: fenced again, the caller's words not taken

@@ -140,6 +140,15 @@ fn root_want(sh: &Sh) -> Option<(String, String)> {
     let ok = w == Llm::DEFAULT.name() || GPTS.iter().any(|g| g.0 == w);
     ok.then(|| (w.clone(), format!("{w} {}.{:09}", t.as_secs(), t.subsec_nanos())))
 }
+/// what was picked and is not so yet: since when (this machine's clock, in half minutes up to an hour: kit status --since-hash
+/// would send it all again every second) and what this one waits for, or ""
+fn not_yet(sh: &Sh, at: i64, why: &str) -> B {
+    format!(", \"wait_s\": {}, \"wait\": {}", (sh.now() - at).clamp(0, 3600) / 30 * 30, s(&crate::sh::json_s(why.as_bytes()))).into_bytes()
+}
+/// what root's why says it waits for (「…還沒換：X」, 「…，等 X」); any other why is how it came to be what it is, whenever it was written
+fn root_waits(why: &str) -> &str {
+    why.split_once("還沒換：").map(|w| w.1).or_else(|| why.find("，等 ").map(|i| &why[i + "，".len()..])).unwrap_or("")
+}
 fn root_json(sh: &Sh) -> Option<B> {
     let j = root_now()?;
     let j_s = |k: &str| root_word(&j, k);
@@ -148,9 +157,15 @@ fn root_json(sh: &Sh) -> Option<B> {
     // (a GPT root used and left again: over, picked no more)
     let want = root_want(sh).filter(|(w, id)| gpt || w == Llm::DEFAULT.name() || *id != j_s("used")).map(|w| w.0);
     let to = want.as_deref().map(|w| if w == Llm::DEFAULT.name() { (w, "") } else { ("codex", w) });
-    let until = n10(j_s("until").as_bytes());
+    let (until, why) = (n10(j_s("until").as_bytes()), j_s("why"));
+    // (and not of what was picked before this)
+    let at = root_want(sh).and_then(|w| w.1.rsplit_once(' ')?.1.split_once('.')?.0.parse().ok()).unwrap_or(0);
+    let wait = match to {
+        Some((t, m)) if (t == Llm::DEFAULT.name()) == gpt || gpt && m != model => not_yet(sh, at, if n10(j_s("at").as_bytes()) > at { root_waits(&why) } else { "" }),
+        _ => vec![],
+    };
     Some(cat(&[b"\n    ", &q(ROOT), b": {\"gpt\": ", if gpt { b"true" } else { b"false" }, b", \"model\": ", &if gpt { q(&model) } else { b"null".to_vec() },
-        b", \"want\": ", &to.map_or(b"null".to_vec(), |t| q(t.0)), b", \"want_model\": ", &q(to.map_or("", |t| t.1)), b", \"root\": true, \"why\": ", &q(&j_s("why")), b", \"until\": ", until.to_string().as_bytes(), b"}"]))
+        b", \"want\": ", &to.map_or(b"null".to_vec(), |t| q(t.0)), b", \"want_model\": ", &q(to.map_or("", |t| t.1)), b", \"root\": true, \"why\": ", &q(&why), b", \"until\": ", until.to_string().as_bytes(), &wait, b"}"]))
 }
 /// kit tab use root/t13: from a shell of that machine only, written whole (root may read at any moment)
 fn root_use(sh: &Sh, to: Llm, model: Option<String>, check: bool) -> Result<String, String> {
@@ -188,9 +203,11 @@ pub(crate) fn status_json(sh: &Sh) -> B {
             return None;
         }
         let gpt = m.is_some_and(|m| matches!(m.step.as_str(), "in" | "re" | "again"));
-        let model = if gpt { j(&running(sh, id)) } else { b"null".to_vec() };
+        let on = running(sh, id);
+        let wait = w.as_ref().filter(|w| (w.to == Llm::DEFAULT) == gpt || gpt && !w.model.is_empty() && w.model != on).map_or(vec![], |w| not_yet(sh, w.at, ""));
+        let model = if gpt { j(&on) } else { b"null".to_vec() };
         let (to, pick) = w.map_or((b"null".to_vec(), b"\"\"".to_vec()), |w| (j(w.to.name()), j(&w.model)));
-        Some(cat(&[b"\n    ", &crate::sh::json_s(id), b": {\"gpt\": ", if gpt { b"true" } else { b"false" }, b", \"model\": ", &model, b", \"want\": ", &to, b", \"want_model\": ", &pick, b"}"]))
+        Some(cat(&[b"\n    ", &crate::sh::json_s(id), b": {\"gpt\": ", if gpt { b"true" } else { b"false" }, b", \"model\": ", &model, b", \"want\": ", &to, b", \"want_model\": ", &pick, &wait, b"}"]))
     }).collect();
     l.extend(root_json(sh));
     cat(&[b",\n  \"gpt_models\": [", &g.join(&b", "[..]), b"],\n  \"swap_tabs\": {", &l.join(&b","[..]), if l.is_empty() { b"}" } else { b"\n  }" }])
