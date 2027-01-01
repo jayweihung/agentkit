@@ -888,6 +888,11 @@ pub(crate) fn renew(sh: &Sh, a: &[u8], now: bool) -> Result<&'static str, String
         "排了重開：它停下來、輸入框沒有字、子 agent 和背景跑的程式都完了就做，接回同一段對話"
     })
 }
+/// whether it can at all, said to who asks (renew finds out once GPT has stopped, in the log alone)
+pub(crate) fn renews(sh: &Sh, a: &[u8]) -> Result<(), String> {
+    let Some(m) = at_step(&sh.tab_dir(a), "in") else { return Ok(()) };
+    own_repo(sh, a, &m).map_err(|e| format!("{e}。沒有排，它照原本的限制繼續跑"))
+}
 /// that, when it can be now: started
 fn renew_go(sh: &Sh, a: &[u8]) -> bool {
     let f = beside(sh, a, ".again");

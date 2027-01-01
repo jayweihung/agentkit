@@ -1444,11 +1444,19 @@ fn picked(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     let _ = Command::new("git").args(["init", "-q"]).arg(&inner).status();
     // (Linux: the sandbox cannot shut that repo's commondir, so it is not opened again with it there)
     let (pid, n) = (key(t, "w1", "pid"), t.read(conf.join("swap.log")).lines().count());
-    let r = t.kit(&["tab", "relaunch", "w1"]);
+    let lx = cfg!(target_os = "linux");
+    // (the --now before this one left its own there, to the patrol after it)
+    let old = t.read(&again);
+    let r = t.kit(&["tab", "relaunch", "w1", "--now"]);
+    let p1 = key(t, "w1", "pid");
+    t.check("kit tab relaunch: with a repo there GPT made: opened again, or said to who asks and not queued",
+        tools(t) == cx && if lx { r.rc != 0 && r.has("GPT 在這格另外開了 repo") && r.has("沒有排") && p1 == pid && t.read(&again) == old } else { r.rc == 0 && p1 != pid }, &[&r]);
+    t.w(&q, format!("w1\tcodex\tMCP\t{p1}\n"));
+    patrol(t);
+    patrol(t);
     let l = t.read(conf.join("swap.log")).lines().skip(n).map(|l| format!("{l}\n")).collect::<String>();
-    let same = key(t, "w1", "pid") == pid && l.contains("沒換：GPT 在這格另外開了 repo") && !again.exists();
-    t.check("kit tab relaunch: with a repo there GPT made: opened again, or said why and GPT not ended",
-        r.rc == 0 && tools(t) == cx && if cfg!(target_os = "linux") { same } else { key(t, "w1", "pid") != pid && l.contains("重開，接回同一段") }, &[&r, &l]);
+    t.check("the same by the patrol: opened again, or why in the log and GPT not ended",
+        tools(t) == cx && !t.read(&q).contains("w1\t") && if lx { key(t, "w1", "pid") == p1 && l.contains("沒換：GPT 在這格另外開了 repo") && !again.exists() } else { key(t, "w1", "pid") != p1 && l.contains("重開，接回同一段") }, &[&l]);
     let _ = (std::fs::remove_file(fb.join("talk-w1")), std::fs::remove_file(fb.join("screen-w1")));
     let pid = key(t, "w1", "pid");
     let r = t.kit(&["tab", "use", "w1", "codex", "--model", "gpt-6.2-sol"]);

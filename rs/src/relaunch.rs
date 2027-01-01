@@ -121,7 +121,7 @@ pub fn tab_main(a: &[B]) -> i32 {
         return die(&format!("{} {}（claude agents --json 看是哪一段，claude stop <那段> 會留著對話），沒有排", s(t), PARKED));
     }
     if ask.is_none() && crate::swap::gpt_in(&sh, t) {
-        return match renew(&sh, t, &tool, now) {
+        return match crate::swap::renews(&sh, t).and_then(|()| renew(&sh, t, &tool, now)) {
             Ok(m) => {
                 crate::sh::put(false, format!("kit：{} {m}\n", s(t)).as_bytes());
                 0
