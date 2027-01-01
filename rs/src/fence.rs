@@ -508,10 +508,16 @@ fn end_in(open: &Path, shut: &Path) -> Result<Vec<String>, String> {
     let l = crate::ps_mac::boxed(open, shut)?;
     if l.is_empty() { Ok(was) } else { Err(format!("GPT 開的程式結束不了：{}", l.iter().map(|(p, n)| format!("{n}（{p}）")).collect::<Vec<_>>().join("、"))) }
 }
-/// the GPT of tab ID, process PID, has a program running in its sandbox now: a shell it left at work
+/// the GPT of tab ID, process PID, has a program running in its sandbox now: a shell it left at work. Still under it: what went
+/// off by itself (adb's server, kit's timer for a card's time: wait) is there for hours, and is not waited for
 #[cfg(target_os = "macos")]
-pub(crate) fn at_work(sh: &Sh, id: &[u8], _: &[u8]) -> bool {
-    crate::ps_mac::boxed(&sh.tab_dir(id).join(CACHE), &sh.tab_dir(id)).is_ok_and(|l| !l.is_empty())
+pub(crate) fn at_work(sh: &Sh, id: &[u8], pid: &[u8]) -> bool {
+    under_it(&sh.tab_dir(id).join(CACHE), &sh.tab_dir(id), s(pid).parse().unwrap_or(0))
+}
+#[cfg(target_os = "macos")]
+fn under_it(open: &Path, shut: &Path, top: i64) -> bool {
+    let its = |p: i32| std::iter::successors(Some(i64::from(p)), |&x| crate::relaunch::parent(x).filter(|&x| x > 1)).take(20).any(|x| x == top);
+    crate::ps_mac::boxed(open, shut).is_ok_and(|l| l.iter().any(|x| its(x.0)))
 }
 #[cfg(not(target_os = "macos"))]
 pub(crate) fn at_work(_: &Sh, _: &[u8], pid: &[u8]) -> bool {
@@ -1590,6 +1596,31 @@ mod t {
     use super::*;
     fn v(x: &[&str]) -> Vec<B> {
         x.iter().map(|x| x.as_bytes().to_vec()).collect()
+    }
+    /// the list, of a tab's folder: what is under the GPT (this test stands for it) is at work, what went off by itself is not
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn at_work_is_what_is_still_under_it() {
+        use std::process::{Command, Stdio};
+        let d = crate::os::mktemp_d("kit-at-work").unwrap();
+        let d = std::path::PathBuf::from(Command::new("/bin/realpath").arg(&d).output().map(|o| String::from_utf8(o.stdout).unwrap().trim().to_string()).unwrap());
+        let c = d.join("cache");
+        crate::nf::create_dir_all(&c).unwrap();
+        let rule = format!("(version 1)(allow default)(deny file-write* (subpath \"/\"))(allow file-write* (subpath \"{}\"))", c.display());
+        let go = |sh: &str| Command::new("/bin/sh").args(["-c", sh, "sh", &rule]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap();
+        // (this test in a sandbox itself, a CI's account: macOS puts none in another)
+        if !go("exec /usr/bin/sandbox-exec -p \"$1\" /usr/bin/true").wait().unwrap().success() {
+            return;
+        }
+        let me = i64::from(std::process::id());
+        let seen = |n: usize| (0..100).any(|_| crate::ps_mac::boxed(&c, &d).unwrap().len() >= n || { std::thread::sleep(std::time::Duration::from_millis(100)); false });
+        go("/usr/bin/sandbox-exec -p \"$1\" /bin/sleep 20 &").wait().unwrap();
+        assert!(seen(1) && !under_it(&c, &d, me));
+        let mut k = go("exec /usr/bin/sandbox-exec -p \"$1\" /bin/sleep 20");
+        assert!(seen(2) && under_it(&c, &d, me));
+        k.kill().unwrap();
+        k.wait().unwrap();
+        assert!(!under_it(&c, &d, me));
     }
     /// the team's list as it is
     #[test]
