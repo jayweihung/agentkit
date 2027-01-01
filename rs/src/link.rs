@@ -539,13 +539,17 @@ pub(crate) fn token(name: &str, bad: Option<&str>) -> Result<Option<String>, Str
     Err(format!("換不了 token（HTTP {code}）"))
 }
 
-/// kit link NAME started in the background, unless one is asking already (NAME.asking held)
-fn asking(name: &str) {
-    let busy = crate::nf::OpenOptions::new().create(true).truncate(false).write(true).open(mkdir().unwrap_or_else(|_| dir()).join(format!("{name}.asking"))).map(|f| f.try_lock().is_err()).unwrap_or(true);
-    if !busy {
-        let me = std::env::current_exe().map(|x| x.into_os_string()).unwrap_or_else(|_| "kit".into());
-        let _ = Command::new(me).args(["link", name, "--asking"]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn();
+const UNSENT: &str = "請求沒有送出：這裡寫不到連結的資料夾（agent 的沙箱裡本來就不行，用給你的 MCP 工具就好）";
+/// kit link NAME started in the background, unless one is asking already (NAME.asking held); false: not asked, its
+/// folder is not written to from here (an agent's sandbox)
+fn asking(name: &str) -> bool {
+    let Ok(f) = crate::nf::OpenOptions::new().create(true).truncate(false).write(true).open(mkdir().unwrap_or_else(|_| dir()).join(format!("{name}.asking"))) else { return false };
+    if f.try_lock().is_err() {
+        return true;
     }
+    drop(f);
+    let me = std::env::current_exe().map(|x| x.into_os_string()).unwrap_or_else(|_| "kit".into());
+    Command::new(me).args(["link", name, "--asking"]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().is_ok()
 }
 
 /// kit link header NAME (the MCP's headersHelper): {"Authorization":"Bearer …"} on stdout; none: a link started in the
@@ -562,16 +566,16 @@ fn header(name: &str) -> i32 {
             let sc = scopes(name).unwrap_or_default();
             let m = short(name, &sc);
             if !m.is_empty() && may_ask(name, &sc) {
-                asking(name);
-                say(&format!("{name} 少了 {}：已送出請求，站長在 Nook 按同意後重連（/mcp）就有", m.join(", ")));
+                let sent = asking(name);
+                say(&format!("{name} 少了 {}：{}", m.join(", "), if sent { "已送出請求，站長在 Nook 按同意後重連（/mcp）就有" } else { UNSENT }));
             } else if !m.is_empty() {
                 say(&format!("{name} 少了 {}：上次站長沒核准（或沒按），不再自己問；真的要，手動跑 kit link {name}", m.join(", ")));
             }
             0
         }
         Ok(None) => {
-            asking(name);
-            say(&format!("{name} 還沒連結：已送出請求，到 Nook 按同意後重連（/mcp）"));
+            let sent = asking(name);
+            say(&if sent { format!("{name} 還沒連結：已送出請求，到 Nook 按同意後重連（/mcp）") } else { format!("{name} 還沒連結，或這裡讀不到：{UNSENT}") });
             1
         }
         Err(e) => {

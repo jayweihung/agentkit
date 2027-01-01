@@ -516,8 +516,8 @@ fn sh(t: &mut Ctx, x: &Tk) {
         "task act K done: wakes each that waits only for done ones: its own tab, else the tab bound to its agent, over hc; a notice line each",
         jp(&out).is(r#"{"id":1,"k":2,"woken":[{"k":3,"agent":"dev","tab":"t7","sent":true},{"k":4,"agent":"qa","tab":"t8","sent":true}]}"#)
             && l.iter().filter(|x| x.starts_with("send ")).count() == 2
-            && l.iter().any(|x| x == "send --json --queue --key task:1:act:3 --ttl 21600 t7 [#my-repo #1] 輪到你了：上線（等的 #2 做完了）")
-            && l.iter().any(|x| x.contains(" t8 [#my-repo #1] 輪到你了：通知 qa（等的 #2 做完了）"))
+            && l.iter().any(|x| x == "send --json --queue --key task:1:act:3 --ttl 21600 t7 [#my-repo #1] 輪到你了：上線（等的 #2 做完了；結果：測過#1）")
+            && l.iter().any(|x| x.contains(" t8 [#my-repo #1] 輪到你了：通知 qa（等的 #2 做完了；結果：測過#1）"))
             && c.iter().any(|x| x.contains("\tnotice\t") && x.ends_with("\t叫醒 dev 做行動 #3：上線\tdev"))
             && c.iter().any(|x| x.contains("\tnotice\t") && x.ends_with("\t叫醒 qa 做行動 #4：通知 qa\tqa")),
         &[&out, &l.join("\n")],
@@ -1202,7 +1202,7 @@ fn ps(t: &mut Ctx, x: &Tk) {
     let w = j.at("woken");
     t.check(
         "task act K done: wakes the one that waited, in its own tab over hc; a notice line; twice: exists",
-        j.at("k").is_n(1.0) && w.arr().len() == 1 && w.at("0.k").is_n(2.0) && w.at("0.tab").is_s("t7") && w.at("0.agent").is_s("dev") && w.at("0.sent").t() && l.contains("t7 [#my-repo #1] 輪到你了：上線（等的 #1 做完了）") && has(&c1, "\t叫醒 dev 做行動 #2：上線\tdev\n") && r2.rc != 0 && code(&r2) == "exists",
+        j.at("k").is_n(1.0) && w.arr().len() == 1 && w.at("0.k").is_n(2.0) && w.at("0.tab").is_s("t7") && w.at("0.agent").is_s("dev") && w.at("0.sent").t() && l.contains("t7 [#my-repo #1] 輪到你了：上線（等的 #1 做完了；結果：測過#1）") && has(&c1, "\t叫醒 dev 做行動 #2：上線\tdev\n") && r2.rc != 0 && code(&r2) == "exists",
         &[&l, &r2],
     );
     let j = show(t, "1");

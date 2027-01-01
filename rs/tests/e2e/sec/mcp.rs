@@ -669,6 +669,10 @@ chmod +x "$3/bin/python"
         n1 - n0 == 1 && two.has("lk2 連上了") && two.has("lk2 已經連上了") && t.read(&ld.join("lk2.json")).contains("access_token"),
         &[&two, &(n1 - n0).to_string()],
     );
+    // (#693) its folder not written to (an agent's sandbox): says so, not that it asked
+    std::fs::create_dir_all(ld.join("lk9.asking")).unwrap();
+    let h9 = t.kit2(&["link", "header", "lk9"]);
+    t.check("kit link header: none here and it cannot ask: said as it is", h9.rc == 1 && h9.out.is_empty() && h9.err.contains("請求沒有送出") && !h9.err.contains("已送出請求"), &[&h9.out, &h9.err]);
     // (#829) the pair kept has fewer scopes than the yaml asks (the role's link grew: 12/21 editor-fin had no knowledge:write):
     // header still gives it, and asks a new link in the background at once, its question for jay hung with the site's page
     // one tap away; the new pair (its scope kept) replaces the old, the question taken back; kit link then finds it whole

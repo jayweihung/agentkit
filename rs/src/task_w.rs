@@ -5910,6 +5910,8 @@ impl<'a> Run<'a> {
         let mut keys = vec![bb!("task:", self.tn, ":act:", n(k))];
         keys.extend(self.evkeys(&[k], false));
         self.unqueue_act(k, &keys);
+        // what came of it, in each message of it: who is told need not look the card up (#693)
+        let came = if tpf.is_empty() { B::new() } else { bb!("；結果：", tpf) };
         // an action on a card waiting act:<this>: met (kit event act, not by a reply)
         let x = bb!(self.tn, "#", n(k));
         let cards: Vec<Card> = crate::Kit::from_env().task_files().iter().map(|(id, d)| Card::from_bytes(id, d)).filter(|c| c.waits_on(b"act", &x)).collect();
@@ -5919,7 +5921,7 @@ impl<'a> Run<'a> {
             let p3 = self.p3.clone();
             let bad = if drop { None } else { self.said_no(&tx) };
             let bad = bad.map(|h| bb!(SAID_NO, "（", &h[..8], "），不是給過。")).unwrap_or_default();
-            self.event(&[b"act", &x, &p3, b"--note", &office_cut(&bb!(bad, "#", self.tn, " 行動 #", n(k), "：", tx), 200)], &[("QUIET", b"1")]);
+            self.event(&[b"act", &x, &p3, b"--note", &bb!(bad, "#", self.tn, " 行動 #", n(k), "「", office_cut(&tx, 60), "」", came)], &[("QUIET", b"1")]);
         }
         // (#633) an event card whose PR merged or CI went green while this was still open: closed now, not at the next patrol
         if let Some(ecp) = self.event_close()? {
@@ -5973,7 +5975,7 @@ impl<'a> Run<'a> {
         } else if let Some(cl) = cl {
             let now = self.sh.now();
             if now - cl < 300 && !woken.contains(&cw) && self.hc_here() {
-                let (m, key) = (bb!("[#", self.tn, "] ", who, " 把你寫的行動 #", n(k), " 標成做完了：", self.brief(&tx, &n(k)), "（不對就說一聲、再開一項）"), bb!("task:", self.tn, ":closed:", n(k)));
+                let (m, key) = (bb!("[#", self.tn, "] ", who, " 把你寫的行動 #", n(k), " 標成做完了：", self.brief(&tx, &n(k)), came, "（不對就說一聲、再開一項）"), bb!("task:", self.tn, ":closed:", n(k)));
                 if !crate::later::add(self.sh, &cw, &m, &key) {
                     self.sh.tell_tier("digest", &cw, &m, Some(&key), None);
                 }
@@ -6005,7 +6007,7 @@ impl<'a> Run<'a> {
         let mut a = B::new();
         for (j, ag, t, x, got) in woke {
             let who = if !ag.is_empty() { ag.clone() } else if !t.is_empty() { t.clone() } else { "你".into() };
-            self.wake1(&ag, &t, &bb!("叫醒 ", who, " 做行動 #", n(j), "：", x), &bb!(tag, " 輪到你了：", x, "（等的 #", n(k), " 做完了", got, "）"), &bb!("task:", self.tn, ":act:", n(j)))?;
+            self.wake1(&ag, &t, &bb!("叫醒 ", who, " 做行動 #", n(j), "：", x), &bb!(tag, " 輪到你了：", x, "（等的 #", n(k), " 做完了", came, got, "）"), &bb!("task:", self.tn, ":act:", n(j)))?;
             let (t, ok) = (self.wtab.clone(), self.wok);
             if !a.is_empty() {
                 a.extend_from_slice(b", ");
