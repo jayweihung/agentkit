@@ -3518,9 +3518,8 @@ impl<'a> Run<'a> {
                             return die("usage", bb!(x, " 只給一次，接完整的 sha（commit 40 碼、檔案 sha256 64 碼）：", v));
                         }
                         // (#1508) GPT in a reviewer's cell: what it says is no verdict
-                        let me = env("KIT_TAB");
-                        if !me.is_empty() && !me.contains(&b'/') && crate::swap::mark(&self.sh.tab_dir(&me)).is_some_and(|m| matches!(m.step.as_str(), "go" | "in" | "re" | "again") && crate::gpt_review::ours(m.role.as_bytes())) {
-                            return die("usage", bb!("這格現在是 GPT，", x, " 不算審查：紀錄寫在 ", crate::gpt_review::BOX, "/，kit 會收進審查夾；結論用 kit task say 說"));
+                        if crate::gpt_review::judging(self.sh) {
+                            return die("usage", crate::gpt_review::not_now(&format!("{} 不算審查", s(&x))));
                         }
                         self.rvsaid = Some((v, x == b"--pass"));
                         continue;
@@ -3626,6 +3625,18 @@ impl<'a> Run<'a> {
         }
         if !self.pf.is_empty() && su != b"done" && !(np == 3 && p3 == b"done") {
             return usage();
+        }
+        // (#1508) GPT in a reviewer's cell: what waits for a review looks at the card too (an action done, 審查 OK, the card closed), so
+        // none of these, here or sent to the cards' machine. An action there is not changed at all: given on or reworded, it waits no more
+        let no = match su {
+            b"act" if digits(&self.p2) && !self.dd => Some("不能改已經有的行動（標做完、拿掉、改字、改派、改等什麼）"),
+            b"done" => Some("不能收任務"),
+            b"set" if self.p2 == b"reviewed" => Some("不能記成審查過了"),
+            b"set" if self.p2 == b"state" => Some("不能改任務的狀態"),
+            _ => None,
+        };
+        if let Some(m) = no.filter(|_| crate::gpt_review::judging(self.sh)) {
+            return die("usage", crate::gpt_review::not_now(m));
         }
         // (#932) put off to a time while this cell's Claude account is nearly used up: said here, where it does it
         if su == b"act" && self.wt.starts_with(b"time:") {

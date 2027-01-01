@@ -25,13 +25,33 @@ pub(crate) fn kept() -> Vec<PathBuf> {
 pub(crate) fn ours(role: &[u8]) -> bool {
     crate::agents::locked_roles().iter().any(|r| r == role)
 }
-/// cell A of such a role may be GPT's: a reviewer, one office.conf's swap.review names, on the machine its records are on
+/// the cell this runs in is such a role's and GPT is in it now: what it says or marks on a card lets nothing go on that waits for a
+/// review (a verdict, an action done, a card closed). Coming in counts as in. Its name alone is asked: no wall against one that lies
+pub(crate) fn judging(sh: &Sh) -> bool {
+    let a = sh.addr_here(&sh.here_tab().0);
+    if a.is_empty() || a.contains(&b'/') {
+        return false;
+    }
+    match crate::swap::mark(&sh.tab_dir(&a)) {
+        Some(m) => !matches!(m.step.as_str(), "back" | "undo") && ours(m.role.as_bytes()),
+        None => Llm::of(&sh.tab_get(&a, b"tool")).is_some_and(|l| l != Llm::DEFAULT) && ours(&sh.tab_get(&a, b"agent")),
+    }
+}
+/// what is said to it then, WHAT: what it asked for
+pub(crate) fn not_now(what: &str) -> Vec<u8> {
+    format!("這格現在是 GPT，{what}：看法用 kit task say 說，紀錄寫在 {BOX}/；留給換回來的 Claude").into_bytes()
+}
+/// of those, one that may be GPT's: what it does is write records. server-root acts as root: never
+fn writes(role: &[u8]) -> bool {
+    role == b"reviewer" || role == b"security"
+}
+/// cell A of such a role may be GPT's: a reviewer or security, one office.conf's swap.review names, on a machine that keeps reviews
 pub(crate) fn may(sh: &Sh, a: &[u8], role: &[u8]) -> Result<(), String> {
-    if role != b"reviewer" {
-        return Err(format!("{} 的紀錄還沒有辦法標成 GPT 寫的，先不能換", s(role)));
+    if !writes(role) {
+        return Err(format!("{} 的紀錄沒有辦法標成 GPT 寫的，不能換", s(role)));
     }
     if !crate::fence::list(sh, "swap.review").iter().any(|x| x == a) {
-        return Err("審查的格一格一格開放換 GPT，這格還沒開（office.conf 的 swap.review）".into());
+        return Err("審查和資安的格一格一格開放換 GPT，這格還沒開（office.conf 的 swap.review）".into());
     }
     if !hold().symlink_metadata().is_ok_and(|m| m.is_dir()) {
         return Err("這台沒有放審查紀錄的資料夾（~/reviewer），先不能換".into());
@@ -227,16 +247,20 @@ pub fn void_main(a: &[B]) -> i32 {
     let why = why.trim();
     let role = if id.is_empty() || id.contains(&b'/') { B::new() } else { sh.tab_get(&id, b"agent") };
     let m = crate::swap::mark(&sh.tab_dir(&id));
-    if role == b"reviewer" && m.as_ref().is_some_and(|m| m.step == "back") {
+    if writes(&role) && m.as_ref().is_some_and(|m| m.step == "back") {
         return no("這格剛換回 Claude，還在確認有沒有接好（幾分鐘），等一下再跑一次");
     }
-    if role != b"reviewer" || m.is_some() {
-        return no("只有這台審查角色的 Claude 能作廢 GPT 寫的要改（從它自己的格跑）");
+    if !writes(&role) || m.is_some() {
+        return no("只有這台審查或資安角色的 Claude 能作廢 GPT 寫的要改（從它自己的格跑）");
     }
     if why.is_empty() {
         return no("要寫為什麼作廢");
     }
     let Some(r) = rec(&sh, &name).filter(|r| r.no != VOID && r.no != "-" && named(&name, &r.cell)) else { return no("這個檔不是 kit 收的 GPT 紀錄，或沒有寫要改") };
+    // (security's is not a reviewer's to take back, nor the other way round)
+    if sh.tab_get(r.cell.as_bytes(), b"agent") != role && r.cell != s(&id) {
+        return no("這份是別的角色的 GPT 寫的，要同一個角色的 Claude 才能作廢");
+    }
     let f = hold().join(&name);
     let Some(t) = crate::nf::read(&f).ok().filter(|b| sum(b) == r.out).and_then(|b| String::from_utf8(b).ok()) else { return no("這份紀錄跟 kit 收的時候不一樣了，先看是誰改的") };
     let t = format!("作廢（{}，{}）：{why}\n{}", me(&sh, &id), at(&sh), lines(t.as_bytes()).enumerate().map(|(i, l)| format!("{}{}\n", if i == 0 { "GPT｜" } else { "" }, s(l))).collect::<String>());

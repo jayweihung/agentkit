@@ -671,7 +671,7 @@ impl<'a> Run<'a> {
             return die("usage", bb!("事件的種類只能是 ci、scratch、pr、deploy、review、ask、on、act：", kd));
         }
         // (#1150 action 41) a review typed: nothing of review_rec's own words to it (KIT_EVENT_CARD: "checked on that card") from outside
-        let o = &if o.typed && kd == b"review" { Opt::default() } else { o.clone() };
+        let o = &if o.typed && kd == b"review" { Opt { typed: true, ..Opt::default() } } else { o.clone() };
         self.wkind = kd.clone();
         self.wait_key(&ky)?;
         let wkey = self.wkey.clone();
@@ -687,6 +687,10 @@ impl<'a> Run<'a> {
         // (#1150 action 41) a word of neither met the waits all the same, the list not asked
         if kd == b"review" && !matches!(rs.as_slice(), b"ok" | b"fail") {
             return die("usage", bb!("審查的結果只能是 ok（給過）或 fail（要改）：", rs));
+        }
+        // (a ci green marks the actions it names done, as a review does)
+        if o.typed && kd != b"on" && crate::gpt_review::judging(self.sh) {
+            return die("usage", crate::gpt_review::not_now("不能送這種事件（kit event，只能送 on）"));
         }
         if !note.is_empty() {
             if norm(&note).is_empty() {

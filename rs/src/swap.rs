@@ -409,7 +409,7 @@ fn handoff(sh: &Sh, a: &[u8], m: &Mark, old: Option<&Path>) -> String {
             let w = s(&sh.office_get(&format!("fence.work.{}", m.role)));
             format!("6. {} 只准讀，裡面只有{}寫得進去（裡面兩天沒動的工作樹也只准讀，要接著做就從那個分支另開一個）。要開新的工作樹，開在那以外的資料夾（例如 ~/agents/{}）。要改別的 repo，在卡上交給管那個 repo 的格。\n", s(&sh.office_get("fence.repos")), if w.is_empty() { "現在這個工作資料夾的 repo ".into() } else { format!(" {w} 和現在這個工作資料夾的 repo ") }, s(a))
         },
-        judge = if judge { format!("- 這是審查的格：這格只寫得進 `{0}/` 和 /tmp。紀錄寫成 `{0}/<檔名>-{1}.txt`（檔名只用小寫英文、數字、-），第一行照舊寫「給過 <完整 sha>」或「要改 <完整 sha>」；kit 幾分鐘內收進 ~/reviewer，每行標上 GPT。你寫的給過不算核准，要另一格 Claude 看過；要改會擋。`kit task say --pass`、`--fail` 用不了，結論用 `kit task say` 說。\n- 跑不了、看不到的（GitHub 上的 PR、要在別台跑的測試）在紀錄裡寫「沒跑」「看不到」，不要寫成看過。\n", crate::gpt_review::BOX, s(a)) } else { String::new() },
+        judge = if judge { format!("- 這是審查的格：這格只寫得進 `{0}/` 和 /tmp。紀錄寫成 `{0}/<檔名>-{1}.txt`（檔名只用小寫英文、數字、-），第一行照舊寫「給過 <完整 sha>」或「要改 <完整 sha>」；kit 幾分鐘內收進 ~/reviewer，每行標上 GPT。你寫的給過不算核准，要另一格 Claude 看過；要改會擋。`kit task say --pass`、`--fail` 用不了，結論用 `kit task say` 說。{2}\n- 跑不了、看不到的（GitHub 上的 PR、要在別台跑的測試）在紀錄裡寫「沒跑」「看不到」，不要寫成看過。\n", crate::gpt_review::BOX, s(a), if m.role == "security" { "紀錄只留在這台，別台的關卡看不到：要改的一定也在卡上說。資安的告警、判讀照做，要准、要放寬的寫「等 Claude 定」。" } else { "" }) } else { String::new() },
         lost = match if m.step == "back" { Vec::new() } else { left_out(sh, a) } {
             v if v.is_empty() => String::new(),
             v => format!("7. 現在沒有這幾個 MCP：{}（換回 Claude 才有）。要用到它的事寫成卡上的行動，不要自己另外接。\n", v.join("、")),
