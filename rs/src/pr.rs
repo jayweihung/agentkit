@@ -164,8 +164,14 @@ pub fn main(raw: &[B]) -> i32 {
     0
 }
 const USAGE: &str = "用法：在要送的 repo 裡 kit pr --to <repo> --branch <分支> [--task 卡號] [--title 標題] [--body-file 檔] [--base 主線的 commit] [--again]";
+/// the event of what came of NAME from cell ID: 40 letters at most (task_w.rs's on:), a longer one cut, what it was in the last eight
 fn key(id: &[u8], name: &str) -> String {
-    format!("pr-{}-{name}", s(id))
+    let k = format!("pr-{}-{name}", s(id));
+    if k.len() <= 40 {
+        return k;
+    }
+    let h: String = crate::sha::sha256(k.as_bytes())[..4].iter().map(|b| format!("{b:02x}")).collect();
+    format!("{}-{h}", &k[..31])
 }
 /// cell ID's role, as kit has it where the cell cannot write
 fn of(sh: &Sh, id: &[u8]) -> Result<String, String> {

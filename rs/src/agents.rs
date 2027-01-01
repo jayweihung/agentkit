@@ -655,7 +655,15 @@ pub fn tab_bind_main(a: &[B]) -> i32 {
     if !t.join("tab.tsv").is_file() {
         let _ = crate::nf::write(t.join("tab.tsv"), format!("agent\t\nmade\t{}\n", sh0.now()));
     }
-    let was = crate::swap::role_now(&sh0, &id);
+    // (moved: how many times the tab went from one agent to another, or from one nobody can read. What is in its own memory folder
+    // by then is none of the new one's, in this bind or any later: sync.rs standing too)
+    let mut moved = sh0.tab_get(&id, b"moved");
+    if !crate::swap::role_now(&sh0, &id).is_ok_and(|w| w.is_empty() || w == *ag) {
+        moved = (sh::n10(&moved) + 1).to_string().into_bytes();
+        if !sh0.tab_set(&id, b"moved", &moved) {
+            return die(false, "error", &cat(&["寫不進 ".as_bytes(), &sh::pb(&t.join("tab.tsv")), "（這次什麼都沒改）".as_bytes()]));
+        }
+    }
     sh0.tab_set(&id, b"agent", ag);
     for (key, v) in &sets {
         sh0.tab_set(&id, key, v);
@@ -665,7 +673,7 @@ pub fn tab_bind_main(a: &[B]) -> i32 {
         return die(false, "error", &cat(&["沒辦法建立 ".as_bytes(), &sh::pb(&m)]));
     }
     // the tab's memory joins the agent's: the agent's own files win, the tab keeps its copy. Not what it learnt as another agent
-    if was.is_ok_and(|w| w.is_empty() || w == *ag) && std::fs::symlink_metadata(t.join("memory")).is_ok_and(|x| x.is_dir()) {
+    if moved.is_empty() && std::fs::symlink_metadata(t.join("memory")).is_ok_and(|x| x.is_dir()) {
         copy_n(&t.join("memory"), &m, false);
     }
     sh0.tab_set(&id, b"memory", &sh::pb(&m));

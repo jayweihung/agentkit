@@ -391,14 +391,30 @@ pub fn run(t: &mut Ctx) {
         // what it learnt as one agent is not another's
         t.w(&tb.join("t1b/tab.tsv"), "agent\tother\n");
         t.w(&tb.join("t1b/memory/other.md"), "tab\n");
+        t.w(&tb.join("t1b/memory/standing.md"), "## what other does\nx\n");
         let o = t.kit(&["tab", "bind", "hello", "--tab", "t1b"]);
-        let a = no("other.md");
+        let o4 = t.kit(&["tab", "bind", "hello", "--tab", "t1b"]);
+        let a = o4.rc == 0 && no("other.md") && no("standing.md");
         t.w(&h.join(".config/agentkit/ctx/gpt-swap/t1b"), "broken\n");
         let o3 = t.kit(&["tab", "bind", "hello", "--tab", "t1b"]);
-        let b = no("other.md");
         std::fs::remove_file(h.join(".config/agentkit/ctx/gpt-swap/t1b")).unwrap();
-        t.check(&format!("{tag}: tab bind: a tab that was another agent's (or whose mark cannot be read): its memory stays its own"), o.rc == 0 && o3.rc == 0 && a && b && tb.join("t1b/memory/other.md").is_file() && line(&tt(t, "t1b"), "agent\thello"), &[&o, &o3]);
+        t.kit(&["tab", "bind", "hello", "--tab", "t1b"]);
+        // (one with no agent, its mark broken the first time)
+        t.w(&tb.join("t1c/memory/other.md"), "tab\n");
+        t.w(&h.join(".config/agentkit/ctx/gpt-swap/t1c"), "broken\n");
+        t.kit(&["tab", "bind", "hello", "--tab", "t1c"]);
+        std::fs::remove_file(h.join(".config/agentkit/ctx/gpt-swap/t1c")).unwrap();
+        t.kit(&["tab", "bind", "hello", "--tab", "t1c"]);
+        let b = no("other.md") && no("standing.md");
+        t.env("KIT_TAB", "t1b");
+        let c1 = t.kit_in("{}", &["compact-hook"]).text().to_string();
+        t.w(&tb.join("t1b/memory/standing.2.md"), "## what hello does\nx\n");
+        let c2 = t.kit_in("{}", &["compact-hook"]).text().to_string();
+        t.unenv("KIT_TAB");
+        t.check(&format!("{tag}: tab bind: as it is compacted: the headings of what it keeps as this agent, not the last one's"), !c1.contains("what other does") && c1.contains("這份摘要") && c2.contains("what hello does") && !c2.contains("what other does"), &[&c1, &c2]);
+        t.check(&format!("{tag}: tab bind: a tab that was another agent's (or whose mark cannot be read): its memory stays its own, bound once or again"), o.rc == 0 && o3.rc == 0 && a && b && tb.join("t1b/memory/other.md").is_file() && line(&tt(t, "t1b"), "agent\thello"), &[&o, &o3]);
         t.kit(&["tab", "rm", "t1b"]);
+        t.kit(&["tab", "rm", "t1c"]);
     }
     t.unenv("HC_TERMINAL_ID");
     t.unenv("KIT_TAB");

@@ -174,9 +174,11 @@ fn this_tab() -> Option<B> {
 }
 /// (#1432) the tab's own file of what stays true (how things are done, how its person wants them, what lies behind), beside its
 /// memory: a summary that copies all of it from the last one grows each time (12/31: 70 to 130 thousand letters in three cells).
-/// Never the limits: what may not be done, what to ask first stays in each summary word for word, read or not
+/// Never the limits: what may not be done, what to ask first stays in each summary word for word, read or not. A tab that became
+/// another agent's (agents.rs bind: moved) has a new one: the last one's stays where it is, not told
 fn standing(sh: &Sh, tab: &[u8]) -> std::path::PathBuf {
-    sh.tab_dir(tab).join("memory").join("standing.md")
+    let n = sh.tab_get(tab, b"moved");
+    sh.tab_dir(tab).join("memory").join(if n.is_empty() { "standing.md".to_string() } else { format!("standing.{}.md", crate::sh::n10(&n)) })
 }
 /// its headings (## …), 、 between; none: no such file, or nothing in it
 fn standing_heads(f: &Path) -> Option<String> {

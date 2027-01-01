@@ -104,14 +104,14 @@ fn unix(t: &mut Ctx) {
     let mut same = vec![];
     for x in ["c1", "g1"] {
         t.git(&web, &["checkout", "-q", "-B", "w", "origin/main"]);
-        let b = format!("nook/{x}");
+        let b = format!("nook/{x}-a-change-of-many-words-too-long-for-a-key");
         let h = commit(t, "web", &format!("by {x}"));
         let o = kit(t, x, &web, &["--to", "web", "--branch", &b, "--task", "1", "--title", "t", "--body-file", &body]);
         let early = there(t, "web", &b);
         let ev = o.text().split("on:pr-").nth(1).and_then(|r| r.split(['）', ')', ' ', '\n']).next()).unwrap_or("none").to_string();
         t.kit(&["task", "act", "1", &format!("wait {x}."), "--agent", "n1", "--wait", &format!("on:pr-{ev}")]);
         t.kit_capped(120, &["office", "patrol"]);
-        let pr = t.read(fb.join(format!("nook_{x}")));
+        let pr = t.read(fb.join(b.replace('/', "_")));
         t.check(&format!("pr {x}: its branch is there at that very commit, its PR open, by kit and not before the patrol"),
             o.rc == 0 && early.is_empty() && there(t, "web", &b) == h && pr.starts_with("what it does\n") && pr.contains(&format!("hm/{x}（maker）")) && last(t, x).contains("PR 開好了：https://x/pr/"), &[&o, &early, &h, &pr, &log(t)]);
         // (its cell told, and the action that waited for it goes on)
@@ -143,11 +143,12 @@ fn unix(t: &mut Ctx) {
     let ask = |t: &Ctx, n: &str, r: &str, b: &str, h: &str| t.w(pr.join(format!("{n}.txt")), format!("repo: {r}\nbranch: {b}\nsha: {h}\nrole: maker\ntitle: t\n\n"));
     let h = t.git(&web, &["rev-parse", "HEAD"]).trim().to_string();
     let pack = |t: &Ctx, n: &str| t.git(&web, &["bundle", "create", &pr.join(format!("{n}.bundle")).display().to_string(), "HEAD", "^origin/main"]);
-    for (n, b, s) in [("h-main", "main", h.as_str()), ("h-other", "t1d/x", &h), ("h-sha", "nook/sha", &"1".repeat(40)), ("h-over", "nook/c1", &h)] {
+    let c1 = "nook/c1-a-change-of-many-words-too-long-for-a-key";
+    for (n, b, s) in [("h-main", "main", h.as_str()), ("h-other", "t1d/x", &h), ("h-sha", "nook/sha", &"1".repeat(40)), ("h-over", c1, &h)] {
         ask(t, n, "web", b, s);
         pack(t, n);
     }
-    let before = (there(t, "web", "main"), there(t, "web", "nook/c1"));
+    let before = (there(t, "web", "main"), there(t, "web", c1));
     // (no bundle but a word of where another repo is: one of this machine's the cell was not given)
     let hid = d.join("hidden");
     t.git(&d, &["clone", "-q", &web.display().to_string(), &hid.display().to_string()]);
@@ -167,7 +168,7 @@ fn unix(t: &mut Ctx) {
     t.kit_capped(120, &["office", "patrol"]);
     let l = log(t);
     t.check("pr: left by hand: the main of a repo with PRs, another's branch, another commit than it says, a branch that would lose commits, a link, a repo elsewhere, a torn or lacking bundle, another role's: none sent",
-        before == (there(t, "web", "main"), there(t, "web", "nook/c1")) && ["t1d/x", "nook/sha", "nook/link", "nook/dir", "nook/torn", "nook/gap", "nook/was"].iter().all(|b| there(t, "web", b).is_empty())
+        before == (there(t, "web", "main"), there(t, "web", c1)) && ["t1d/x", "nook/sha", "nook/link", "nook/dir", "nook/torn", "nook/gap", "nook/was"].iter().all(|b| there(t, "web", b).is_empty())
             && l.contains("h-main：沒送成") && l.contains("h-other：沒送成") && l.contains("跟送件單寫的不一樣") && l.contains("推了會蓋掉") && l.contains("h-link.bundle 不是一般的檔案") && l.contains("h-dir.bundle 不是 git bundle") && l.matches("送來的包壞了").count() == 2 && l.contains("送件時是 two"), &[&l]);
     let n = l.lines().count();
     t.kit_capped(120, &["office", "patrol"]);
