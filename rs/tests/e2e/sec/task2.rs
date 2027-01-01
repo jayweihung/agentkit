@@ -1106,6 +1106,21 @@ fn sh(t: &mut Ctx, x: &Tk) {
         od.rc == 0 && !od.has("寫的，它") && l.iter().any(|x| x.contains(&format!("t61 [#{pd}]"))) && l.iter().any(|x| x.contains("把你寫的行動 #1 標成做完了")) && !oe.has("寫的，它"),
         &[&od, &oe, &l.join("\n")],
     );
+    // (#492) it has an action waiting for that one (--after, or --wait act: on another card): woken by it, not told as well
+    let (pa, pb) = (new_id(t, &["等做完的"]), new_id(t, &["別張卡等它的"]));
+    for k in ["給別格一", "給別格二"] {
+        kt(t, "t61", &["task", "act", &pa, k]);
+    }
+    kt(t, "t61", &["task", "act", &pa, "接著一", "--after", "1"]);
+    kt(t, "t61", &["task", "act", &pb, "接著二", "--wait", &format!("act:{pa}#2")]);
+    x.log_clear();
+    t.hc_on();
+    for k in ["1", "2"] {
+        kt(t, "t62", &["task", "act", &pa, k, "done", "--proof", "測過#1"]);
+    }
+    t.hc_off();
+    let l = t.hc_log().join("\n");
+    t.check("act K done that another tab wrote and has an action waiting for: woken once, not also told it is done (#492)", l.contains("接著一") && l.contains("接著二") && !l.contains("把你寫的行動"), &[&l]);
     // kit 0.32.7: act N K --agent X gives action K to X: the card shows X, X is woken, stopcheck counts it for X not the old one
     let ra = new_id(t, &["改派"]);
     tk(t, &["act", &ra, "修測試", "--agent", "dev"]);

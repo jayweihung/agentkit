@@ -5909,7 +5909,10 @@ impl<'a> Run<'a> {
         self.unqueue_act(k, &keys);
         // an action on a card waiting act:<this>: met (kit event act, not by a reply)
         let x = bb!(self.tn, "#", n(k));
-        if crate::Kit::from_env().task_files().iter().any(|(id, d)| Card::from_bytes(id, d).waits_on(b"act", &x)) {
+        let cards: Vec<Card> = crate::Kit::from_env().task_files().iter().map(|(id, d)| Card::from_bytes(id, d)).filter(|c| c.waits_on(b"act", &x)).collect();
+        // (the cells this wakes, here and by an --after below)
+        let mut woken: Vec<B> = cards.iter().flat_map(|c| c.event_acts(b"act", &x)).filter(|h| h.4).map(|h| h.2).collect();
+        if !cards.is_empty() {
             let p3 = self.p3.clone();
             let bad = if drop { None } else { self.said_no(&tx) };
             let bad = bad.map(|h| bb!(SAID_NO, "（", &h[..8], "），不是給過。")).unwrap_or_default();
@@ -5919,7 +5922,9 @@ impl<'a> Run<'a> {
         if let Some(ecp) = self.event_close()? {
             self.say(bb!("任務 #", self.tn, " 自動收了：", ecp));
         }
-        // another tab wrote it and was on this card minutes ago: told
+        let (ch, woke) = self.card().wake(&n(k)).unwrap_or_default();
+        woken.extend(woke.iter().map(|h| h.2.clone()));
+        // another tab wrote it and was on this card minutes ago: told, unless it is woken by this (#492: 65 of 701 in a day told twice)
         let d = self.data();
         let (mut c, mut w, mut tt) = (0, B::new(), std::collections::HashMap::<B, B>::new());
         for l in lines(&d) {
@@ -5964,14 +5969,13 @@ impl<'a> Run<'a> {
             }
         } else if let Some(cl) = cl {
             let now = self.sh.now();
-            if now - cl < 300 && self.hc_here() {
+            if now - cl < 300 && !woken.contains(&cw) && self.hc_here() {
                 let (m, key) = (bb!("[#", self.tn, "] ", who, " 把你寫的行動 #", n(k), " 標成做完了：", self.brief(&tx, &n(k)), "（不對就說一聲、再開一項）"), bb!("task:", self.tn, ":closed:", n(k)));
                 if !crate::later::add(self.sh, &cw, &m, &key) {
                     self.sh.tell_tier("digest", &cw, &m, Some(&key), None);
                 }
             }
         }
-        let (ch, woke) = self.card().wake(&n(k)).unwrap_or_default();
         let tag = self.tag(&ch);
         if !self.json {
             if drop {
