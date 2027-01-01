@@ -1634,6 +1634,9 @@ fn wait_claude(sh: &crate::sh::Sh, id: &[u8], t: &[u8], tool: Llm, mut c: Comman
             return 130;
         }
         if let Some(next) = crate::swap::after(sh, id, tool) {
+            // (it was ended, and may have left the terminal as it had it: on the other screen, which keeps nothing to scroll back to,
+            // the wheel and pastes told as keys)
+            put(false, b"\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1006l\x1b[?1004l\x1b[?2004l\x1b[<u\x1b[?1047l\x1b[r\x1b[0m\x1b[?25h\x1b[999;1H\r\n");
             let e = Command::new("kit").args(["open", next, "--tab"]).arg(os(id)).exec();
             warn(&cat(&[b"exec: kit: ", e.to_string().as_bytes()]));
             return 127;

@@ -322,7 +322,7 @@ fn with(t: &mut Ctx, f: impl Fn(&mut Ctx, &std::path::Path, &std::path::Path, &s
         };
         let at = if tab == "j1" { d.join("jd") } else { work.clone() };
         std::fs::create_dir_all(&at).unwrap();
-        kids.push(c.current_dir(&at).env("HC_TERMINAL_ID", tab).stdin(Stdio::null()).stdout(Stdio::null()).stderr(std::fs::File::create(fb.join(format!("err-{tab}"))).unwrap()).spawn().unwrap());
+        kids.push(c.current_dir(&at).env("HC_TERMINAL_ID", tab).stdin(Stdio::null()).stdout(std::fs::File::create(fb.join(format!("out-{tab}"))).unwrap()).stderr(std::fs::File::create(fb.join(format!("err-{tab}"))).unwrap()).spawn().unwrap());
         let kid = std::cell::RefCell::new(kids.pop().unwrap());
         let up = until(|| !matches!(kid.borrow_mut().try_wait(), Ok(None)) || fb.join(format!("cl-{tab}.args")).is_file() && !key(t, tab, "pid").is_empty());
         let up = up && matches!(kid.borrow_mut().try_wait(), Ok(None));
@@ -1405,11 +1405,17 @@ fn picked(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     patrol(t);
     let kept = key(t, "w1", "pid") == was && again.is_file() && !t.read(&q).contains("w1\t");
     t.w(fb.join("screen-w1"), "› Ask Codex to do anything\n");
+    // (how hard it thinks, picked in its own window)
+    let f = t.dir().join("cx/sessions/2026/12/30").join(format!("rollout-2026-12-30T00-00-00-{one}.jsonl"));
+    t.w(&f, t.read(&f) + "{\"type\":\"turn_context\",\"payload\":{\"effort\":\"low\"}}\n{\"type\":\"turn_context\",\"payload\":{\"effort\":\"high\"}}\n{\"type\":\"event_msg\",\"payload\":{}}\n");
+    let out = t.read(fb.join("out-w1")).len();
     patrol(t);
+    let screen = t.read(fb.join("out-w1")).split_off(out);
     let (ra, now) = (args(t, "cx-w1"), key(t, "w1", "pid"));
     t.check("kit tab relaunch: GPT in the cell: not while it is at work or words wait in its box; then by the patrol, in the conversation it was in (not its sub-agent's), limits and model as before, GPT still",
-        busy.rc == 0 && busy.has("排了重開") && kept && now != was && tools(t) == cx && ra.contains(&format!("\nresume\n{one}\nkit 剛重開了這格")) && ra.contains("default_permissions=\"kitfence\"") && ra.contains("-m\ngpt-6.3-astra\n") && !ra.contains("handoff.md")
+        busy.rc == 0 && busy.has("排了重開") && kept && now != was && tools(t) == cx && ra.contains(&format!("\nresume\n{one}\nkit 剛重開了這格")) && ra.contains("default_permissions=\"kitfence\"") && ra.contains("-m\ngpt-6.3-astra\n") && ra.contains("model_reasoning_effort=\"high\"") && !ra.contains("handoff.md")
             && t.read(mark("w1")).starts_with("in\tclaude\tcodex\t"), &[&busy, &ra, &t.read(mark("w1")), &t.read(conf.join("swap.log"))]);
+    t.check("kit tab relaunch: the GPT ended leaves the terminal on its other screen and with the mouse: put back before the next", screen.contains("\u{1b}[?1006l") && screen.contains("\u{1b}[?1047l"), &[&screen]);
     patrol(t);
     let once = key(t, "w1", "pid") == now && !again.exists();
     t.w(fb.join("talk-w1"), format!("{one} {}", sid(9)));
