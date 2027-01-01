@@ -34,6 +34,7 @@ const NO_SIGN_IN: &str = "登入被拒";
 const FULL: &str = "今天的次數用完了";
 const NO_PAGES: &str = "今天能讀的頁數用完了";
 const BROKEN: &str = "檔案壞了打不開";
+const GONE: &str = "登記的版本沒有留著";
 const NOT_LISTED: &str = "角色沒開這支工具";
 /// how often one cell must meet it in WITHIN: what trying again cannot mend, an agent tries once or twice and leaves
 fn need(why: &str) -> usize {
@@ -58,6 +59,9 @@ fn why(n: &[u8], e: &[u8]) -> Option<&'static str> {
         Some(NO_ANSWER)
     } else if n.ends_with(b"_source") && has(&["抽書的程序失敗", "filedataerror"]) {
         Some(BROKEN)
+    } else if n.ends_with(b"_source") && has(&["檔案快照已經換掉"]) {
+        // (#1150: the version a draft was written from, read by who checks it; hours went by with nobody told)
+        Some(GONE)
     } else if n.ends_with(b"_source") && has(&["not_found"]) && !has(&["目次沒有", "有的是：", "登記的來源不是"]) {
         // (a chapter not in the book, a file not among the page's sources, a draft whose source another *_source reads: the
         // answer names the ones that are)
@@ -214,6 +218,7 @@ mod t {
         assert_eq!(w("lib__wiki_source", "Error executing tool wiki_source: not_found: 沒有這頁，或這頁不能在這裡看"), Some("找不到"));
         assert_eq!(w("lib__book_source", "Error executing tool book_source: 抽書的程序失敗（1）：FileDataError: Failed to open file"), Some("檔案壞了打不開"));
         assert_eq!(w("lib__repo_source", "Error executing tool repo_source: source_error: 這個來源只收 /net 底下的檔"), None);
+        assert_eq!(w("lib__repo_source", "Error executing tool repo_source: source_error: 這個版本的檔案快照已經換掉了，等下一輪比對"), Some("登記的版本沒有留著"));
         assert_eq!(w("lib__page", "Error executing tool page: not_found"), None);
         assert_eq!(w("lib__page", "MCP server \"lib\" rejected the credential from its headersHelper"), Some("登入被拒"));
         assert_eq!(w("lib__page", "Error POSTing to endpoint: <html> <head><title>405 Not Allowed</title>"), Some("服務沒回"));
