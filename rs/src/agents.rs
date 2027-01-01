@@ -656,17 +656,13 @@ pub fn tab_bind_main(a: &[B]) -> i32 {
         let _ = crate::nf::write(t.join("tab.tsv"), format!("agent\t\nmade\t{}\n", sh0.now()));
     }
     // (moved: how many times the tab went from one agent to another, or from one nobody can read. What is in its own memory folder
-    // by then is none of the new one's, in this bind or any later: sync.rs standing too)
+    // by then is none of the new one's, in this bind or any later: swap.rs memory, sync.rs standing)
     let mut moved = sh0.tab_get(&id, b"moved");
     if !crate::swap::role_now(&sh0, &id).is_ok_and(|w| w.is_empty() || w == *ag) {
         moved = (sh::n10(&moved) + 1).to_string().into_bytes();
         if !sh0.tab_set(&id, b"moved", &moved) {
             return die(false, "error", &cat(&["寫不進 ".as_bytes(), &sh::pb(&t.join("tab.tsv")), "（這次什麼都沒改）".as_bytes()]));
         }
-    }
-    sh0.tab_set(&id, b"agent", ag);
-    for (key, v) in &sets {
-        sh0.tab_set(&id, key, v);
     }
     let m = memory_of(&k.conf, ag);
     if crate::nf::create_dir_all(&m).is_err() {
@@ -676,7 +672,12 @@ pub fn tab_bind_main(a: &[B]) -> i32 {
     if moved.is_empty() && std::fs::symlink_metadata(t.join("memory")).is_ok_and(|x| x.is_dir()) {
         copy_n(&t.join("memory"), &m, false);
     }
-    sh0.tab_set(&id, b"memory", &sh::pb(&m));
+    // (the agent last: all that reads where its memory is goes by it, and one cut off here is still the last agent's)
+    for (key, v) in sets.iter().map(|(k, v)| (*k, v.clone())).chain([(&b"memory"[..], sh::pb(&m)), (b"agent", ag.to_vec())]) {
+        if !sh0.tab_set(&id, key, &v) {
+            return die(false, "error", &cat(&["寫不進 ".as_bytes(), &sh::pb(&t.join("tab.tsv")), "：還沒換成 ".as_bytes(), ag, "，再跑一次".as_bytes()]));
+        }
+    }
     // (#485) the agent's rules, skills, MCP and plugins into the tab, as kit open gives them (a tab bound later had none)
     let ch = crate::run::follow_roles(&k.conf).into_iter().find(|(t, _)| *t == id).map(|x| x.1).unwrap_or_default();
     say(false, &cat(&["kit：分頁 ".as_bytes(), &id, " 現在是 ".as_bytes(), ag, "：進度和要你同意的事記在 ".as_bytes(), ag, " 下，重開也還在；這格的 Claude 下次開起來用 ".as_bytes(), ag, " 的記憶".as_bytes()]));

@@ -408,10 +408,26 @@ pub fn run(t: &mut Ctx) {
         let b = no("other.md") && no("standing.md");
         t.env("KIT_TAB", "t1b");
         let c1 = t.kit_in("{}", &["compact-hook"]).text().to_string();
-        t.w(&tb.join("t1b/memory/standing.2.md"), "## what hello does\nx\n");
+        // (names the last one could have put there beforehand)
+        for f in ["standing.1.md", "standing.2.md", "standing.t1b.md", "MEMORY.md"] {
+            t.w(&tb.join("t1b/memory").join(f), "## what other does\nx\n");
+        }
+        let c3 = t.kit_in("{}", &["compact-hook"]).text().to_string();
+        t.w(&mh.join("standing.t1b.md"), "## what hello does\nx\n");
         let c2 = t.kit_in("{}", &["compact-hook"]).text().to_string();
         t.unenv("KIT_TAB");
-        t.check(&format!("{tag}: tab bind: as it is compacted: the headings of what it keeps as this agent, not the last one's"), !c1.contains("what other does") && c1.contains("這份摘要") && c2.contains("what hello does") && !c2.contains("what other does"), &[&c1, &c2]);
+        // (cut off before its memory was written down: still not the last one's)
+        let was = tt(t, "t1b");
+        t.w(&tb.join("t1b/tab.tsv"), was.lines().filter(|l| !l.starts_with("memory\t")).map(|l| format!("{l}\n")).collect::<String>());
+        let c4 = dry(t, &["open", "claude", "--tab", "t1b"]).text().to_string();
+        t.env("KIT_TAB", "t1b");
+        let c5 = t.kit_in("{}", &["compact-hook"]).text().to_string();
+        t.unenv("KIT_TAB");
+        t.w(&tb.join("t1b/tab.tsv"), was);
+        let (role, own) = (mh.display().to_string(), tb.join("t1b/memory").display().to_string());
+        t.check(&format!("{tag}: tab bind: no memory in tab.tsv after it was another agent's: its agent's all the same"), c4.contains(&role) && !c4.contains(&own) && c5.contains("what hello does") && !c5.contains("what other does"), &[&c4, &c5]);
+        std::fs::remove_file(mh.join("standing.t1b.md")).unwrap();
+        t.check(&format!("{tag}: tab bind: as it is compacted: the headings of what it keeps as this agent, not the last one's"), !c1.contains("what other does") && !c3.contains("what other does") && c1.contains("這份摘要") && c2.contains("what hello does") && !c2.contains("what other does"), &[&c1, &c2, &c3]);
         t.check(&format!("{tag}: tab bind: a tab that was another agent's (or whose mark cannot be read): its memory stays its own, bound once or again"), o.rc == 0 && o3.rc == 0 && a && b && tb.join("t1b/memory/other.md").is_file() && line(&tt(t, "t1b"), "agent\thello"), &[&o, &o3]);
         t.kit(&["tab", "rm", "t1b"]);
         t.kit(&["tab", "rm", "t1c"]);

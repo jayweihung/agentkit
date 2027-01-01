@@ -1496,8 +1496,8 @@ fn open_tab(k: &crate::Kit, tool: Llm, agent: &[u8], id: &[u8], rest: &[B]) -> i
         l.body = am;
     }
     if tool.keeps_memory() {
-        let m = sh.tab_get(id, b"memory");
-        l.mem = if m.is_empty() { cat(&[&t, b"/memory"]) } else { m };
+        let sh = crate::sh::Sh::new(conf.clone());
+        l.mem = crate::sh::pb(&crate::swap::memory(&sh, id, &sh.tab_get(id, b"agent")));
         let _ = crate::nf::create_dir_all(p(&l.mem));
     }
     // (the same folder, whichever program is in the cell; one that opens no file is told nothing of it)

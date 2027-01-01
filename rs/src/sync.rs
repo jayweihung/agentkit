@@ -149,7 +149,7 @@ fn after_compact(sh: &Sh, tab: &[u8], j: &[u8]) -> B {
     let notes = if notes.starts_with("（".as_bytes()) { &[] } else { &notes[..end.sum()] }; // （… 還沒有人寫過進度）
     // (a folder with no remote has nothing to push to: none listed)
     let git = cmd_out("git", &["remote"]).filter(|r| !r.is_empty()).and_then(|_| cmd_out("git", &["log", "--oneline", "-n", "10", "HEAD", "--not", "--remotes"])).unwrap_or_default();
-    back_words(&[("輪到你的行動（kit task stopcheck）", &kit(&[b"task", b"stopcheck"])), ("最近的進度（kit note）", notes), ("這個資料夾還沒推的 commit", &git), ("長期的做法和習慣", &keep_words(&standing(sh, tab), summary_len(&crate::task_w::str_of(b"transcript_path", j))))])
+    back_words(&[("輪到你的行動（kit task stopcheck）", &kit(&[b"task", b"stopcheck"])), ("最近的進度（kit note）", notes), ("這個資料夾還沒推的 commit", &git), ("長期的做法和習慣", &standing(sh, tab).map_or_else(B::new, |f| keep_words(&f, summary_len(&crate::task_w::str_of(b"transcript_path", j)))))])
 }
 /// each part that has something, under its name; nothing at all: nothing
 fn back_words(v: &[(&str, &[u8])]) -> B {
@@ -174,11 +174,17 @@ fn this_tab() -> Option<B> {
 }
 /// (#1432) the tab's own file of what stays true (how things are done, how its person wants them, what lies behind), beside its
 /// memory: a summary that copies all of it from the last one grows each time (12/31: 70 to 130 thousand letters in three cells).
-/// Never the limits: what may not be done, what to ask first stays in each summary word for word, read or not. A tab that became
-/// another agent's (agents.rs bind: moved) has a new one: the last one's stays where it is, not told
-fn standing(sh: &Sh, tab: &[u8]) -> std::path::PathBuf {
-    let n = sh.tab_get(tab, b"moved");
-    sh.tab_dir(tab).join("memory").join(if n.is_empty() { "standing.md".to_string() } else { format!("standing.{}.md", crate::sh::n10(&n)) })
+/// Never the limits: what may not be done, what to ask first stays in each summary word for word, read or not. In its role's memory,
+/// where the one in the cell can write whichever program it is, under the tab's name; one in the tab's own folder goes on, unless
+/// the tab was another role's since (agents.rs bind: moved). None: whose the tab is cannot be read
+fn standing(sh: &Sh, tab: &[u8]) -> Option<std::path::PathBuf> {
+    let d = crate::swap::memory(sh, tab, &crate::swap::role_now(sh, tab).ok()?);
+    let own = sh.tab_dir(tab).join("memory");
+    let old = own.join("standing.md");
+    if d == own || sh.tab_get(tab, b"moved").is_empty() && old.is_file() {
+        return Some(old);
+    }
+    Some(d.join(format!("standing.{}.md", String::from_utf8_lossy(tab))))
 }
 /// its headings (## …), 、 between; none: no such file, or nothing in it
 fn standing_heads(f: &Path) -> Option<String> {
@@ -227,8 +233,8 @@ fn keep_words(f: &Path, n: usize) -> B {
 pub fn compact_hook_main() -> i32 {
     let Some(id) = this_tab() else { return 0 };
     let f = standing(&Sh::new(crate::Kit::from_env().conf), &id);
-    let keep = match standing_heads(&f) {
-        Some(h) => format!("- 做法、這個人的習慣、背景：{}（{h}）裡有的不要再抄，寫一行「長期的做法和習慣在 {}，做有關的事前先讀」；標題是限制、安全、條件的不算，照上一行原文留在摘要\n", f.display(), f.display()),
+    let keep = match f.and_then(|f| Some((standing_heads(&f)?, f))) {
+        Some((h, f)) => format!("- 做法、這個人的習慣、背景：{}（{h}）裡有的不要再抄，寫一行「長期的做法和習慣在 {}，做有關的事前先讀」；標題是限制、安全、條件的不算，照上一行原文留在摘要\n", f.display(), f.display()),
         None => String::new(),
     };
     crate::sh::put(false, format!("這份摘要不要比上一份長（上一份整份抄進來，會一次比一次長）：
