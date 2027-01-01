@@ -505,7 +505,7 @@ fn only(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     t.check("swap: only MCP tools: nothing of what was said in the record", said.starts_with("# 交接單 ") && !said.contains("請修好 X") && !said.contains("X 修好了") && said.contains("還沒送出的字") && !said.contains("HALF-TYPED"), &[&said]);
     let own = std::path::Path::new(&own);
     t.check("swap: only MCP tools: its own folder, shut to the others by fence.deny, is not to itself; what is shut in it is, and the rest of a folder it lies in",
-        mode(&ca, own) != "deny" && mode(&ca, &own.join("in/x")) == "deny" && mode(&ca, &conf.join("secret/x")) == "deny" && mode(&ua, &own.with_file_name("other/x")) == "deny" && up.rc == 0, &[&ca, &ua, &up]);
+        mode(&ca, own) != "deny" && mode(&ca, &own.join("in/x")) == "deny" && mode(&ca, &conf.join("secret/x")) == "deny" && [".words-*", ".draft-*"].iter().all(|x| ca.contains(&format!("{}\"=\"deny\"", conf.join("relaunch").join(x).display()))) && mode(&ua, &own.with_file_name("other/x")) == "deny" && up.rc == 0, &[&ca, &ua, &up]);
     let q = |i: u32, m: &str, p: &str| format!("{{\"jsonrpc\":\"2.0\",\"id\":{i},\"method\":\"{m}\",\"params\":{p}}}\n");
     let call = |i: u32, n: &str, x: &str| q(i, "tools/call", &format!("{{\"name\":\"{n}\",\"arguments\":{{\"x\":\"{x}\"}}}}"));
     let _ = std::fs::remove_file(t.home().join("tut.log"));
@@ -736,10 +736,15 @@ fn rounds(t: &mut Ctx, fb: &std::path::Path) {
     put(t, "o1", "session", "01b00000-0000-7000-8000-000000000001");
     let lost = t.kit(&["tab", "use", "o1", "codex", "--check"]);
     put(t, "o1", "parent", &sid(6));
+    // (what its Claude says it is in is not the tab's last one: that one's parent is none of its)
+    let f = t.home().join(format!(".claude/sessions/{}.json", key(t, "o1", "pid")));
+    t.w(&f, format!("{{\"sessionId\":\"01b00000-0000-7000-8000-000000000002\",\"cwd\":\"{}\"}}\n", key(t, "o1", "dir")));
+    let not = t.kit(&["tab", "use", "o1", "codex", "--check"]);
+    std::fs::remove_file(&f).unwrap();
     let found = t.kit(&["tab", "use", "o1", "codex", "--check"]);
     let u = t.kit(&["tab", "use", "o1", "codex"]);
     t.check("swap: a fork nobody spoke in yet: gone to GPT from the conversation it came from; with none saved, --check says so too",
-        lost.rc == 1 && lost.has("找不到它的對話") && key(t, "o1", "parent") == sid(6) && found.rc == 0 && u.rc == 0 && key(t, "o1", "tool") == "codex", &[&lost, &found, &u]);
+        lost.rc == 1 && lost.has("找不到它的對話") && not.rc == 1 && not.has("找不到它的對話") && key(t, "o1", "parent") == sid(6) && found.rc == 0 && u.rc == 0 && key(t, "o1", "tool") == "codex", &[&lost, &not, &found, &u]);
     t.w(fb.join("ls"), r#"{"terminals": [{"address": "o1", "agent": "codex", "status": "idle"}]}"#);
     let card = t.kit(&["task", "new", "課"]);
     let n = number(card.text());

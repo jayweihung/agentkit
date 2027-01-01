@@ -1779,12 +1779,12 @@ fn other_account(conf: &Path, tab: Option<(&crate::sh::Sh, &[u8])>, f: &Path) ->
         (!theirs.zip(mine).is_some_and(|(a, b)| a == b)).then_some("是用另一份 Claude 登入開的（這格換了帳號）")
     }
 }
-/// conversation ID's file, in whichever of Claude's project folders has it
 /// (#809) the saved conversation a fork came from, ID: tab A's, saved nowhere as nobody spoke in it yet
 pub(crate) fn came_from(ps: &crate::sync_files::Paths, sh: &crate::sh::Sh, a: &[u8], id: &[u8]) -> Option<(B, PathBuf)> {
     let o = Some(sh.tab_get(a, b"parent")).filter(|o| !o.is_empty() && o != id && sh.tab_get(a, b"session") == id)?;
     conv_file(ps, &o).map(|f| (o, f))
 }
+/// conversation ID's file, in whichever of Claude's project folders has it
 pub(crate) fn conv_file(ps: &crate::sync_files::Paths, id: &[u8]) -> Option<PathBuf> {
     let name = p(&cat(&[id, b".jsonl"]));
     crate::nf::read_dir(p(&ps.claude_dir).join("projects")).ok()?.flatten().map(|e| e.path().join(&name)).find(|f| f.is_file())
