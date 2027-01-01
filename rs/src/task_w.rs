@@ -3419,6 +3419,11 @@ impl<'a> Run<'a> {
                         }
                         continue;
                     }
+                    // (#1508) GPT in a reviewer's cell on another machine: act_done_cmd's rules for it (no other ever asks for less by it)
+                    (b"act", b"--by-gpt") => {
+                        self.flags.push("by-gpt");
+                        continue;
+                    }
                     (b"new", b"--private") | (b"new", b"--by-owner") | (b"take", b"--off") | (b"done", b"--all") | (b"done", b"--met") | (b"done", b"--keep-ask") => {
                         self.flags.push(match x.as_slice() { b"--private" => "priv", b"--by-owner" => "bown", b"--off" => "off", b"--all" => "all", b"--keep-ask" => "keep-ask", _ => "met" });
                         continue;
@@ -3530,9 +3535,9 @@ impl<'a> Run<'a> {
                         if self.rvsaid.is_some() || !(v.len() == 40 || v.len() == 64) || !v.iter().all(u8::is_ascii_hexdigit) {
                             return die("usage", bb!(x, " 只給一次，接完整的 sha（commit 40 碼、檔案 sha256 64 碼）：", v));
                         }
-                        // (#1508) GPT in a reviewer's cell: what it says is no verdict
-                        if crate::gpt_review::judging(self.sh) {
-                            return die("usage", crate::gpt_review::not_now(&format!("{} 不算審查", s(&x))));
+                        // (#1508) GPT in a reviewer's cell: a file's 給過 is a Claude's (it may be a setup, which root runs)
+                        if x == b"--pass" && v.len() == 64 && crate::gpt_review::judging(self.sh) {
+                            return die("usage", crate::gpt_review::not_now("--pass 只收 commit（40 碼），檔案（64 碼）的給過要 Claude 審"));
                         }
                         self.rvsaid = Some((v, x == b"--pass"));
                         continue;
@@ -3640,9 +3645,16 @@ impl<'a> Run<'a> {
             return usage();
         }
         // (#1508) GPT in a reviewer's cell: what waits for a review looks at the card too (an action done, 審查 OK, the card closed), so
-        // none of these, here or sent to the cards' machine. An action there is not changed at all: given on or reworded, it waits no more
+        // none of these, here or sent to the cards' machine. An action there is not changed: given on or reworded, it waits no more.
+        // Done is its to mark, by act_done_cmd's rules for it, on whichever machine the card is (--by-gpt: an older kit there refuses)
         let no = match su {
-            b"act" if digits(&self.p2) && !self.dd => Some("不能改已經有的行動（標做完、拿掉、改字、改派、改等什麼）"),
+            b"act" if digits(&self.p2) && !self.dd && np == 3 && p3 == b"done" => {
+                if far && !self.flag("by-gpt") && crate::gpt_review::judging(self.sh) {
+                    args.insert(0, b"--by-gpt".to_vec());
+                }
+                None
+            }
+            b"act" if digits(&self.p2) && !self.dd => Some("不能改已經有的行動（拿掉、改字、改派、改等什麼）"),
             b"done" => Some("不能收任務"),
             b"set" if self.p2 == b"reviewed" => Some("不能記成審查過了"),
             b"set" if self.p2 == b"state" => Some("不能改任務的狀態"),
@@ -5830,7 +5842,9 @@ impl<'a> Run<'a> {
             return die("exists", bb!("任務 #", self.tn, " 的行動 #", n(k), " 已經做完了"));
         }
         let (tpf, tpfull) = if drop { self.task_text(&self.pf, PEND_MAX, true)? } else { self.task_proof()? };
-        if far_tab(&self.htab) {
+        // (#1508) GPT in a reviewer's cell, here or there: only one given to it now, whose words now and as opened name no setup
+        let gpt = self.flag("by-gpt") || crate::gpt_review::judging(self.sh);
+        if gpt || far_tab(&self.htab) {
             // another machine's tab: only an action given to it, or one it wrote (#583: home/t1d closes those of the web
             // template tabs it opened, which have no kit of their own)
             let d = self.data();
@@ -5881,6 +5895,14 @@ impl<'a> Run<'a> {
             let own = noag && o == by && (ask(unverified_of(&t0)) || ask(unverified_of(&self.act_text(k))));
             if own {
                 return die("usage", bb!("行動 #", n(k), " 的字裡有「審」，又沒寫給誰，算請人審的：寫它的那格不能自己標（自己的步驟寫成送審、等審、審過後）"));
+            }
+            // (its whole address: j1 of another machine is not j1 here, whatever a name alone may be taken for elsewhere)
+            let at = |x: &[u8]| self.sh.addr_here(&self.atab(x).unwrap_or_else(|| x.to_vec()));
+            if gpt && (o.is_empty() || self.htab.is_empty() || at(&o) != self.sh.addr_here(&self.htab)) {
+                return die("usage", crate::gpt_review::not_now(&format!("只能標派給自己的行動（行動 #{k} 不是）")));
+            }
+            if gpt && (crate::gpt_review::of_setup(&t0) || crate::gpt_review::of_setup(&self.act_text(k))) {
+                return die("usage", crate::gpt_review::not_now(&format!("安裝檔（setup）的行動不能標做完（行動 #{k}）")));
             }
             if !me(&o) && (!me(&by) || rvw()) {
                 return die("usage", bb!("別台的格只能標派給自己、或自己開的行動：行動 #", n(k), " 是 ", if o.is_empty() { "沒指定給誰".as_bytes().to_vec() } else { o }, " 的"));

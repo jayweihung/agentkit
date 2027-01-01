@@ -649,7 +649,7 @@ fn only(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     t.check("swap: only MCP tools: back to the same conversation, not told of a file either", b.rc == 0 && key(t, "o1", "tool") == "claude" && ba.contains(&format!("--resume\n{}", sid(6))) && !ba.contains("handoff.md，") && ba.contains("看有沒有題目"), &[&b, &ba]);
     let _ = std::fs::remove_file(fb.join("keys"));
 }
-/// (#1508) GPT in a reviewer's cell: it writes in one folder, kit puts that with the reviews, marked; no 給過 of its counts
+/// (#1508) GPT in a reviewer's cell: it writes in one folder, kit puts that with the reviews, marked; its 給過 of a commit counts, of a file never
 #[cfg(unix)]
 fn judge(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     let args = |t: &Ctx, x: &str| t.read(fb.join(format!("{x}.args")));
@@ -700,12 +700,13 @@ fn judge(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     let jd = std::path::PathBuf::from(&jd);
     t.check("swap: a reviewer's GPT writes in its one folder, not in the rest of its own, what the role remembers, or the reviews (nor does any role's)",
         o.rc == 0 && free.rc == 0 && key(t, "j1", "tool") == "codex" && m(&own) == "write" && m(&std::fs::canonicalize(&jd).unwrap().join("CLAUDE.md")) == "read" && m(&jd) == "read" && m(&rv) == "read" && m(&conf.join("memory/reviewer")) == "read"
-            && m(&conf.join("notes")) == "write" && mode(&fw, &std::fs::canonicalize(&rv).unwrap()) == "read" && h.contains("`審查/<檔名>-j1.txt`") && h.contains("不算核准"), &[&free, &o, &ca, &h]);
+            && m(&conf.join("notes")) == "write" && mode(&fw, &std::fs::canonicalize(&rv).unwrap()) == "read" && h.contains("`審查/<檔名>-j1.txt`") && h.contains("檔案（64 碼）和安裝檔（setup）的給過不算"), &[&free, &o, &ca, &h]);
     // ---------- what it writes ----------
+    patrol(t); // (from here its 給過 counts)
     let old = |f: &std::path::Path| std::fs::File::options().append(true).open(f).unwrap().set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(60)).unwrap();
     let key_ = t.dir().join("a-key");
     t.w(&key_, "SECRET\n");
-    for (n, x) in [("a-1", format!("給過 {k}\n 給過 {k}\n收回 {k}\n")), ("b-1", format!("要改 {k}（少一個檢查）\n給過 {k}\n")), ("c-1", format!("給過 {k}\r給過 {k}\n")), ("d-1", "要改：都要改\n".into()), ("g-1", format!("要改 {k}\n")), ("n-1", "還在寫\n".into())] {
+    for (n, x) in [("a-1", format!("給過 {k}\n 給過 {k}\n收回 別的\n")), ("s-1", format!("給過 {}\n", "c3".repeat(32))), ("b-1", format!("要改 {k}（少一個檢查）\n給過 {k}\n")), ("c-1", format!("給過 {k}\r給過 {k}\n")), ("d-1", "要改：都要改\n".into()), ("g-1", format!("要改 {k}\n")), ("n-1", "還在寫\n".into())] {
         let f = own.join(format!("{n}-j1.txt"));
         t.w(&f, x);
         if n != "n-1" {
@@ -738,12 +739,14 @@ fn judge(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     patrol(t);
     t.check("swap: ... and not again until it writes another", at.is_some() && sj.metadata().and_then(|m| m.modified()).ok() == at, &[&sp]);
     let _ = std::fs::remove_dir_all(&ap);
-    let head = |x: &str| x.starts_with("GPT 審（不算核准") && x.contains("gpt-6.") && x.contains("，hm/j1，");
-    t.check("GPT's reviews: put with the others, each line marked, none begins with 給過 or 收回; a 要改 is kit's own first line",
-        head(&a) && a.lines().skip(1).all(|l| l.starts_with("GPT｜")) && a.lines().count() == 4 && b.lines().next() == Some(&format!("要改 {k}")) && head(b.split_once('\n').map_or("", |x| x.1)) && b.lines().skip(2).all(|l| l.starts_with("GPT｜")), &[&a, &b]);
+    let (sf, file) = (t.read(rv.join("s-1-j1.txt")), "c3".repeat(32));
+    let head = |x: &str| x.starts_with("GPT 審：") && x.contains("gpt-6.") && x.contains("，hm/j1，");
+    t.check("GPT's reviews: put with the others, each line marked; a 要改, a commit's 給過 are kit's own first line, a file's 給過 is none",
+        a.lines().next() == Some(&format!("給過 {k}")) && head(a.split_once('\n').map_or("", |x| x.1)) && a.lines().skip(2).all(|l| l.starts_with("GPT｜")) && a.lines().count() == 5
+            && sf.starts_with("GPT 審（這份不算核准") && sf.ends_with(&format!("\nGPT｜給過 {file}\n")) && sf.lines().count() == 2 && b.lines().next() == Some(&format!("要改 {k}")) && head(b.split_once('\n').map_or("", |x| x.1)) && b.lines().skip(2).all(|l| l.starts_with("GPT｜")), &[&a, &b]);
     let log = t.read(conf.join("swap.log"));
     t.check("GPT's reviews: a link, a hard link, a pipe, another cell's name, a \\r, a 要改 of no sha, one a Claude wrote: not taken, said; one just written waits",
-        v == ["a-1-j1.txt", "b-1-j1.txt", "g-1-j1.txt", "in"] && t.read(rv.join("g-1-j1.txt")) == mine && ["a-1-t1h", "c-1-j1", "d-1-j1", "g-1-j1", "h-1-j1", "l-1-j1", "p-1-j1"].iter().filter(|x| log.contains(&format!("沒收：{x}"))).count() == 5, &[&v.join(" "), &log]);
+        v == ["a-1-j1.txt", "b-1-j1.txt", "g-1-j1.txt", "in", "s-1-j1.txt"] && t.read(rv.join("g-1-j1.txt")) == mine && ["a-1-t1h", "c-1-j1", "d-1-j1", "g-1-j1", "h-1-j1", "l-1-j1", "p-1-j1"].iter().filter(|x| log.contains(&format!("沒收：{x}"))).count() == 5, &[&v.join(" "), &log]);
     // (its 要改 is not its to take back; the folder become a link)
     t.w(own.join("b-1-j1.txt"), format!("給過 {k}\n"));
     old(&own.join("b-1-j1.txt"));
@@ -760,6 +763,50 @@ fn judge(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     let kept = t.read(rv.join("b-1-j1.txt")) == b && log2.contains("b-1-j1.txt：上一版寫了要改");
     t.check("GPT's reviews: a record of its that a Claude wrote in since: not written over, said",
         t.read(rv.join("a-1-j1.txt")) == claudes && log2.contains("沒收：a-1-j1.txt：審查夾已經有同名的紀錄"), &[&t.read(rv.join("a-1-j1.txt")), &log2]);
+    // (the time before a GPT's 給過 counted: what is there then never does, whatever is added to it or gone; a new name does)
+    t.w(own.join("o-1-j1.txt"), "看過了，都好\n");
+    old(&own.join("o-1-j1.txt"));
+    patrol(t);
+    let lst = conf.join("ctx/gpt-swap/.review");
+    let had = t.read(lst.join("before.list"));
+    std::fs::remove_file(lst.join("before.list")).unwrap();
+    t.w(own.join("0-2-j1.txt"), format!("給過 {k}\n"));
+    old(&own.join("0-2-j1.txt"));
+    // (what GPT was writing in, or a cell's mark, not read: no list made of the rest; read again: 0-2 is on it)
+    let said = lst.join(".no/j1");
+    let was_said = t.read(&said);
+    let (off, zz) = (own.with_file_name("off"), conf.join("ctx/gpt-swap/zz"));
+    std::fs::rename(&own, &off).unwrap();
+    t.w(&own, "x");
+    patrol(t);
+    let part = lst.join("before.list").exists();
+    std::fs::remove_file(&own).unwrap();
+    std::fs::rename(&off, &own).unwrap();
+    t.w(&said, &was_said);
+    t.w(&zz, "x\n");
+    patrol(t);
+    let (part, wait) = (part || lst.join("before.list").exists(), t.read(conf.join("swap.log")).contains("沒收：0-2-j1.txt：更新前有哪些舊紀錄還沒記好"));
+    std::fs::remove_file(&zz).unwrap();
+    t.w(&said, &was_said);
+    patrol(t);
+    let cut = t.read(lst.join("before.list"));
+    std::fs::remove_file(rv.join("b-1-j1.txt")).unwrap();
+    t.w(own.join("o-1-j1.txt"), format!("給過 {k}\n都好\n"));
+    t.w(own.join("o-3-j1.txt"), format!("給過 {k}\n"));
+    for x in ["o-1", "0-2", "o-3"] {
+        old(&own.join(format!("{x}-j1.txt")));
+    }
+    patrol(t);
+    let o1 = t.read(rv.join("o-1-j1.txt"));
+    let _ = std::fs::remove_file(rv.join("o-1-j1.txt"));
+    patrol(t);
+    let now = there(t);
+    t.check("GPT's reviews: one written before its 給過 counted never does (not taken yet, added to since, its record gone); a new name does; a 要改 stays with its record gone",
+        !part && wait && cut.contains("o-1-j1.txt\n") && cut.contains("0-2-j1.txt\n") && !cut.contains("o-3") && o1.starts_with("GPT 審（這份不算核准") && !now.iter().any(|x| x == "o-1-j1.txt" || x == "0-2-j1.txt" || x == "b-1-j1.txt") && t.read(rv.join("o-3-j1.txt")).starts_with(&format!("給過 {k}\n")), &[&had, &cut, &o1, &now.join(" "), &t.read(conf.join("swap.log"))]);
+    t.w(rv.join("b-1-j1.txt"), &b);
+    for x in ["o-1", "0-2", "o-3"] {
+        let _ = (std::fs::remove_file(own.join(format!("{x}-j1.txt"))), std::fs::remove_file(rv.join(format!("{x}-j1.txt"))), std::fs::remove_file(lst.join(format!("{x}-j1.txt"))));
+    }
     let aside = own.with_file_name("aside");
     std::fs::rename(&own, &aside).unwrap();
     std::os::unix::fs::symlink(&far, &own).unwrap();
@@ -770,12 +817,12 @@ fn judge(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
         kept && there(t) == v && t.read(conf.join("swap.log")).matches("沒收：a-1-t1h").count() == 1, &[&log2, &there(t).join(" "), &t.read(conf.join("swap.log"))]);
     let n = number(t.kit(&["task", "new", "審"]).text());
     t.env("KIT_TAB", "j1");
-    let pass = t.kit(&["task", "say", &n, "看過", "--pass", &k]);
+    let pass = t.kit(&["task", "say", &n, "看過", "--pass", &file]);
     let own_void = t.kit(&["office", "review-void", "b-1-j1.txt", "不對"]);
     // (while it comes in, too)
     let (mk, m) = (conf.join("ctx/gpt-swap/j1"), t.read(conf.join("ctx/gpt-swap/j1")));
     t.w(&mk, m.replacen("in\t", "go\t", 1));
-    let first = t.kit(&["task", "say", &n, "看過", "--pass", &k]);
+    let first = t.kit(&["task", "say", &n, "看過", "--pass", &file]);
     t.w(&mk, &m);
     // (whatever waits for a review on a card: none of it done by GPT, known by either name of its cell, security's the same)
     t.unenv("KIT_TAB");
@@ -783,8 +830,9 @@ fn judge(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     t.kit(&["task", "act", &q, "審 setup 1105", "--agent", "j1"]);
     let card = conf.join(format!("notes/tasks/{q}.tsv"));
     let before = t.read(&card);
-    let roads: [&[&str]; 13] = [
-        &["task", "act", &q, "1", "done", "--proof", "看過"],
+    let seen = format!("看過：{k}");
+    let roads: [&[&str]; 12] = [
+        &["task", "act", &q, "1", "done", "--proof", &seen],
         &["task", "act", &q, "1", "drop", "--why", "不用"],
         &["task", "act", &q, "1", "--text", "看 setup"],
         &["task", "act", &q, "1", "--agent", "w1"],
@@ -792,8 +840,7 @@ fn judge(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
         &["task", "done", &q, "好了", "--proof", "看過", "--all"],
         &["task", "set", &q, "state", "done"],
         &["task", "set", &q, "reviewed", &k],
-        &["task", "say", &q, "看過", "--pass", &k],
-        &["task", "say", &q, "看過", "--fail", &k],
+        &["task", "say", &q, "看過", "--pass", &file],
         &["event", "review", &k, "ok", "--task", &q],
         &["event", "ci", &k, "ok", "--task", &q, "--action", "1"],
         &["event", "act", &format!("{q}#1"), "done"],
@@ -822,7 +869,61 @@ fn judge(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     t.unenv("KIT_TAB");
     t.check("GPT in a reviewer's or security's cell: nothing on a card that waits for a review goes on by it; it may say what it thinks, give an action",
         got.is_empty() && before.contains("審 setup 1105") && m.contains("\treviewer\t") && may.iter().all(|o| o.rc == 0), &[&got.join("\n"), &before, &may[0], &may[1]]);
-    t.check("GPT in a reviewer's cell: no verdict on a card, no 要改 taken back", pass.rc != 0 && pass.has("不算審查") && m.starts_with("in\t") && first.rc != 0 && first.has("不算審查") && own_void.rc == 1 && t.read(rv.join("b-1-j1.txt")) == b, &[&pass, &first, &own_void]);
+    // (what it does say: a commit's verdict, its review marked done, as a Claude's)
+    let c = number(t.kit(&["task", "new", "審程式"]).text());
+    let k2 = "d4".repeat(20);
+    let was_oc = t.read(&oc);
+    t.w(&oc, format!("{was_oc}reviewer=j1\n"));
+    t.env("KIT_TAB", "w1");
+    t.kit(&["task", "act", &c, &format!("審 {k}"), "--agent", "j1"]);
+    t.kit(&["task", "act", &c, &format!("審 {k2}"), "--agent", "j1"]);
+    t.env("KIT_TAB", "j1");
+    let yes = [t.kit(&["task", "say", &c, "看過", "--pass", &k]), t.kit(&["task", "say", &c, "少一題", "--fail", &k2]), t.kit(&["task", "act", &c, "1", "done", "--proof", &format!("看過：{k}")])];
+    t.w(&oc, was_oc);
+    t.unenv("KIT_TAB");
+    let ev = t.read(conf.join("notes/tasks/events.tsv"));
+    t.check("GPT in a reviewer's cell: its verdict on a commit is recorded, its review marked done",
+        yes.iter().all(|o| o.rc == 0) && yes[0].has("記下審查：") && ev.contains(&format!("\treview\t{k}\tok\t")) && ev.contains(&format!("\treview\t{k2}\tfail\t")) && !yes[2].has("這格現在是 GPT"), &[&yes[0], &yes[1], &yes[2], &ev]);
+    // (the cards on another machine: the action's words are read there)
+    let (here, sl) = (t.read(&oc), t.dir().join("far-ssh.log"));
+    crate::fake::place(fb, "ssh", "ssh-relay", &sl.to_string_lossy()).expect("fake ssh");
+    t.w(&oc, format!("{here}tasks=cards1\ntasks-ssh=far\n"));
+    t.env("KIT_TAB", "j1");
+    let fa = t.kit(&["task", "act", "7", "1", "done", "--proof", &format!("看過：{k}")]);
+    t.unenv("KIT_TAB");
+    t.w(&oc, here);
+    let sl = t.read(&sl);
+    t.check("GPT in a reviewer's cell: a card on another machine: told there that GPT says so", sl.contains("act --by-gpt 7 1 done"), &[&fa, &sl]);
+    // (there: one given to it now, of no setup; another cell's, one given on since, one that came to name a setup: not)
+    let wc = number(t.kit(&["task", "new", "等審查"]).text());
+    t.env("KIT_TAB", "w1");
+    for (x, to) in [(format!("審 {k}"), "hm2/j1"), ("做別的".into(), "w1"), ("看 PR 9".into(), "hm2/j1"), ("審 setup 1105".into(), "hm2/j1"), ("看 PR 8".into(), "hm2/j1"), ("做別的".into(), "j1"), ("別人的".into(), "w1")] {
+        t.kit(&["task", "act", &wc, &x, "--agent", to]);
+    }
+    t.kit(&["task", "act", &wc, "3", "--agent", "w1"]);
+    t.kit(&["task", "act", &wc, "5", "--text", "看 setup 1105"]);
+    t.kit(&["task", "act", &wc, "等它", "--agent", "w1", "--wait", "act:#7"]);
+    t.unenv("KIT_TAB");
+    let wf = conf.join(format!("notes/tasks/{wc}.tsv"));
+    let (pf, dn) = (format!("看過：{k}"), |t: &Ctx| t.read(&wf).matches("\tactdone\t").count());
+    let mark = |t: &mut Ctx, tab: &str, n: &str, gpt: bool| {
+        (t.env("KIT_TAB", tab), t.env("KIT_TASKS_HERE", "1"));
+        let mut a = vec!["task", "act"];
+        if gpt {
+            a.push("--by-gpt");
+        }
+        a.extend([&wc, n, "done", "--proof", &pf]);
+        let o = t.kit(&a);
+        (t.unenv("KIT_TAB"), t.unenv("KIT_TASKS_HERE"));
+        o
+    };
+    let bad: Vec<_> = [("hm2/j1", "2", true), ("hm2/j1", "3", true), ("hm2/j1", "4", true), ("hm2/j1", "5", true), ("hm2/j1", "6", true), ("j1", "1", false), ("j1", "2", false), ("j1", "7", false)].into_iter().map(|(a, b, c)| mark(t, a, b, c)).collect();
+    let none = dn(t);
+    let waits = !t.read(&wf).contains("\tmet\t");
+    let good = [mark(t, "hm2/j1", "1", true), mark(t, "j1", "6", false)];
+    t.check("GPT in a reviewer's cell, here or there: marks done only what is given to it now and names no setup: nothing written, no one woken",
+        bad.iter().all(|o| o.rc != 0 && o.has("留給換回來的 Claude")) && none == 0 && waits && good.iter().all(|o| o.rc == 0) && dn(t) == 2, &[&bad.iter().map(|o| o.text().to_string()).collect::<Vec<_>>().join("\n"), &good[0], &good[1], &t.read(&wf)]);
+    t.check("GPT in a reviewer's cell: no verdict on a file, no 要改 taken back", pass.rc != 0 && pass.has("要 Claude 審") && m.starts_with("in\t") && first.rc != 0 && first.has("要 Claude 審") && own_void.rc == 1 && t.read(rv.join("b-1-j1.txt")) == b, &[&pass, &first, &own_void]);
     // ---------- back ----------
     t.w(own.join("y-1-j1.txt"), format!("給過 {k}\nY-SAID\n"));
     t.w(own.join("CLAUDE.md"), "GPT-SAYS-SO\n");
@@ -834,8 +935,8 @@ fn judge(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     let c = t.kit(&["tab", "use", "j1", "claude"]);
     let _ = (std::fs::remove_file(fb.join("gst-j1")), std::fs::remove_file(fb.join("screen-j1")));
     let (h, y) = (t.read(conf.join("tabs/j1/handoff.md")), t.read(rv.join("y-1-j1.txt")));
-    t.check("a reviewer's Claude back: what GPT wrote last is taken first; told the records' names and that none counts, no word of GPT's",
-        c.rc == 0 && key(t, "j1", "tool") == "claude" && args(t, "cl-j1").contains(&format!("--resume\n{}", sid(7))) && y.contains("GPT｜Y-SAID") && h.contains("不算數；你要寫給過，就自己從頭看過") && h.contains("~/reviewer/y-1-j1.txt") && h.contains(&format!("b-1-j1.txt：要改 {k}"))
+    t.check("a reviewer's Claude back: what GPT wrote last is taken first; told the records' names and verdicts, no word of GPT's",
+        c.rc == 0 && key(t, "j1", "tool") == "claude" && args(t, "cl-j1").contains(&format!("--resume\n{}", sid(7))) && y.contains("GPT｜Y-SAID") && h.contains("安裝檔和沒寫給過的不算") && h.contains(&format!("y-1-j1.txt：給過 {k}")) && h.contains("~/reviewer/y-1-j1.txt") && h.contains(&format!("b-1-j1.txt：要改 {k}"))
             && !h.contains("CX-DID-THIS") && !h.contains("Y-SAID"), &[&c, &h, &y]);
     t.check("a reviewer's Claude back: what came for GPT and was not read is told, not what GPT said to it", h.contains("：「一送就寫進去的」「LATE-FOR-J1」。它的輸入框裡還有沒送出的字") && !["GPT-AFTER-ESC", "GPT-MID", "OLD-TURN", "BOX-WORDS"].iter().any(|x| h.contains(x)), &[&h]);
     t.env("KIT_TAB", "j1");

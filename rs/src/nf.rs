@@ -4,7 +4,7 @@
 //! Each folder below <conf> (or agent-page's) is opened from the one above it, so none can be made a link in between. Everywhere else, and on
 //! Windows (no such sandbox): std's own. Nothing in kit calls std::fs for these (the test below).
 #[cfg(not(unix))]
-pub use std::fs::{copy, create_dir, create_dir_all, read, read_dir, read_to_string, remove_dir, remove_dir_all, remove_file, rename, set_permissions, write, File, OpenOptions};
+pub use std::fs::{copy, create_dir, create_dir_all, hard_link, read, read_dir, read_to_string, remove_dir, remove_dir_all, remove_file, rename, set_permissions, write, File, OpenOptions};
 #[cfg(unix)]
 pub use unix::*;
 /// where what is open is (its name may have been a link): not asked on Windows, no such sandbox
@@ -304,6 +304,13 @@ mod unix {
     pub fn remove_dir<P: AsRef<Path>>(f: P) -> Result<()> {
         let Some((conf, names)) = inside(f.as_ref()) else { return fs::remove_dir(f) };
         unlink(&conf, &names, c::RMDIR)
+    }
+    /// not in the config: nothing there is made this way
+    pub fn hard_link<P: AsRef<Path>, Q: AsRef<Path>>(a: P, b: Q) -> Result<()> {
+        if inside(a.as_ref()).is_some() || inside(b.as_ref()).is_some() {
+            return Err(std::io::ErrorKind::Unsupported.into());
+        }
+        fs::hard_link(a, b)
     }
     pub fn rename<P: AsRef<Path>, Q: AsRef<Path>>(a: P, b: Q) -> Result<()> {
         let one = |f: &Path| match inside(f) {
