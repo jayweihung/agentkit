@@ -1418,6 +1418,22 @@ fn picked(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     let no = t.kit(&["tab", "relaunch", "w1"]);
     t.check("kit tab relaunch: GPT in the cell: done once; two conversations open: not ended, said in the log, not tried again",
         once && b.rc == 0 && pid != now && no.rc == 0 && key(t, "w1", "pid") == pid && !again.exists() && t.read(conf.join("swap.log")).lines().skip(n).any(|l| l.contains("沒換：認不出它現在是哪一段對話")), &[&b, &no, &t.read(conf.join("swap.log"))]);
+    // (a row kit add or a sync wrote: this patrol's, not the window's; its sub-agent at work is waited for, not when asked for now)
+    let kid = t.dir().join("cx/sessions/2026/12/30").join(format!("rollout-2026-12-30T00-00-00-{}.jsonl", sid(6)));
+    t.w(fb.join("talk-w1"), &one);
+    let b = t.kit(&["tab", "use", "w1", "codex", "--model", "gpt-6.2-sol"]);
+    let pid = key(t, "w1", "pid");
+    t.w(&kid, format!("{{\"type\":\"session_meta\",\"payload\":{{\"id\":\"{}\",\"parent_thread_id\":\"{one}\"}}}}\n{{\"type\":\"event_msg\",\"payload\":{{\"type\":\"task_started\"}}}}\n", sid(6)));
+    t.w(&q, format!("w1\tcodex\tMCP\t{pid}\n"));
+    let st = t.kit(&["status", "--json", "--fields", "relaunch"]);
+    patrol(t);
+    patrol(t);
+    let held = key(t, "w1", "pid") == pid && again.is_file() && !t.read(&q).contains("w1\t");
+    let go = t.kit(&["tab", "relaunch", "w1", "--now"]);
+    t.check("relaunch.tsv's row of a cell GPT is in: by the patrol; waits for its sub-agent, not with --now",
+        b.rc == 0 && st.has("\"by\": \"patrol\"") && held && go.rc == 0 && key(t, "w1", "pid") != pid && args(t, "cx-w1").contains(&format!("\nresume\n{one}\n")), &[&b, &st, &go, &t.read(conf.join("swap.log"))]);
+    let _ = std::fs::remove_file(&kid);
+    let _ = t.kit(&["tab", "use", "w1", "codex", "--model", "default"]);
     let _ = (std::fs::remove_file(fb.join("talk-w1")), std::fs::remove_file(fb.join("screen-w1")));
     let inner = std::path::PathBuf::from(key(t, "w1", "dir")).join("made-by-gpt");
     let _ = Command::new("git").args(["init", "-q"]).arg(&inner).status();

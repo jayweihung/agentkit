@@ -508,6 +508,15 @@ fn end_in(open: &Path, shut: &Path) -> Result<Vec<String>, String> {
     let l = crate::ps_mac::boxed(open, shut)?;
     if l.is_empty() { Ok(was) } else { Err(format!("GPT 開的程式結束不了：{}", l.iter().map(|(p, n)| format!("{n}（{p}）")).collect::<Vec<_>>().join("、"))) }
 }
+/// the GPT of tab ID, process PID, has a program running in its sandbox now: a shell it left at work
+#[cfg(target_os = "macos")]
+pub(crate) fn at_work(sh: &Sh, id: &[u8], _: &[u8]) -> bool {
+    crate::ps_mac::boxed(&sh.tab_dir(id).join(CACHE), &sh.tab_dir(id)).is_ok_and(|l| !l.is_empty())
+}
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn at_work(_: &Sh, _: &[u8], pid: &[u8]) -> bool {
+    crate::relaunch::under(s(pid).parse().unwrap_or(0)).is_some_and(|l| l.iter().any(|k| k.contains("bwrap")))
+}
 #[cfg(not(target_os = "macos"))]
 pub(crate) fn end_left(_: &Sh, _: &[u8]) -> Result<Vec<String>, String> {
     Ok(Vec::new())

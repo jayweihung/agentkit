@@ -85,6 +85,12 @@ const PARKED: &str = "它接在 Claude 的背景工作清單上：打 /exit 只�
 fn parked(tool: &[u8], pid: &[u8]) -> bool {
     does(tool, Llm::parks_jobs) && !pid.is_empty() && pid.iter().all(u8::is_ascii_digit) && crate::hooks::claude_parked(pid) != *pid
 }
+/// swap.rs's, and A's row no longer here: a window's Kit mod would quit GPT, and Claude be back
+fn renew(sh: &Sh, a: &[u8], tool: &[u8], now: bool) -> Result<&'static str, String> {
+    let r = crate::swap::renew(sh, a, now)?;
+    crate::addrm::relaunch_put(&sh.conf.join("relaunch.tsv"), &cat(&[a, b"\t", tool, b"\t-\t999999999\n"]));
+    Ok(r)
+}
 const TUSE: &str = "用法：kit tab relaunch <分頁> [--now [--ask <站長答過的題名>]]";
 /// kit tab relaunch TAB [--now]: TAB (a tab of this machine kit open started) put in relaunch.tsv, its own reason kept when
 /// listed; --now: asked for now (now_path). Who restarts it is as before (this patrol, or the Kit mod in the window)
@@ -115,10 +121,8 @@ pub fn tab_main(a: &[B]) -> i32 {
         return die(&format!("{} {}（claude agents --json 看是哪一段，claude stop <那段> 會留著對話），沒有排", s(t), PARKED));
     }
     if ask.is_none() && crate::swap::gpt_in(&sh, t) {
-        return match crate::swap::renew(&sh, t) {
+        return match renew(&sh, t, &tool, now) {
             Ok(m) => {
-                // (queued for the Kit mod before: it would quit GPT, and Claude be back)
-                crate::addrm::relaunch_put(&sh.conf.join("relaunch.tsv"), &cat(&[t, b"\t", &tool, b"\t-\t999999999\n"]));
                 crate::sh::put(false, format!("kit：{} {m}\n", s(t)).as_bytes());
                 0
             }
@@ -338,6 +342,10 @@ pub(crate) fn on(sh: &Sh) -> bool {
 /// relaunch.tsv's row A TOOL WHAT is this patrol's (a Claude in a tab of this machine kit open started), not the Kit mod's
 pub(crate) fn mine(sh: &Sh, a: &[u8], tool: &[u8], what: &[u8]) -> bool {
     let sc = scope(sh);
+    // (GPT in a cell for now: no one else's, swap.rs renew)
+    if sc != "off" && crate::swap::gpt_in(sh, a) {
+        return true;
+    }
     (sc == "on" || (sc == "token" && (what.starts_with(TOKEN.as_bytes()) || by_task(what) || sh.tab_get(a, b"waits") == b"1"))) && does(tool, Llm::reopened_by_kit) && crate::agents::tab_bad(a).is_none() && sh.tab_dir(a).join("tab.tsv").is_file()
 }
 /// (#927) a row a card's setting made (claude_task.rs): the patrol's on a Mac too, not held back by the hour
@@ -1157,6 +1165,10 @@ fn patrol_one(sh: &Sh) {
         .unwrap_or_default();
     for [a, tool, what, pid] in rs {
         if !mine(sh, &a, &tool, &what) {
+            continue;
+        }
+        if crate::swap::gpt_in(sh, &a) {
+            renew(sh, &a, &tool, asked_now(sh, &a, &pid)).ok();
             continue;
         }
         let lk = lock(sh, &a);

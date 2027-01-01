@@ -849,28 +849,37 @@ fn fresh(sh: &Sh, a: &[u8], to: Llm, why: &str) -> Result<String, String> {
 }
 /// kit tab relaunch of a cell GPT is in for now: by this machine's patrol, once it has stopped. The Kit mod in the window quits the
 /// program and types a line, and a GPT that quits by itself here has Claude back. Err: why it is not queued
-pub(crate) fn renew(sh: &Sh, a: &[u8]) -> Result<&'static str, String> {
+/// NOW: its sub-agents and the programs it has running are not waited for
+pub(crate) fn renew(sh: &Sh, a: &[u8], now: bool) -> Result<&'static str, String> {
     if cfg!(windows) {
         return Err("Windows 這台還不會重開換成 GPT 的格：先換回 Claude，再換一次".into());
     }
     let pid = pid_own(sh, a).ok_or("認不出這格的 GPT 是哪個程式，沒有排")?;
     let f = beside(sh, a, ".again");
-    crate::nf::create_dir_all(f.parent().unwrap_or(&f)).and_then(|_| crate::nf::write(f, &pid)).map_err(|e| format!("記不下要重開：{e}"))?;
-    Ok(if renew_go(sh, a) { "正在重開，接回同一段對話" } else { "排了重開：它停下來、輸入框沒有字時就做，接回同一段對話" })
+    crate::nf::create_dir_all(f.parent().unwrap_or(&f)).and_then(|_| crate::nf::write(f, cat(&[&pid, if now { b" now" } else { b"" }]))).map_err(|e| format!("記不下要重開：{e}"))?;
+    Ok(if renew_go(sh, a) {
+        "正在重開，接回同一段對話"
+    } else if now {
+        "排了重開：它停下來、輸入框沒有字時就做，接回同一段對話（不等子 agent 和它在背景跑的程式）"
+    } else {
+        "排了重開：它停下來、輸入框沒有字、子 agent 和背景跑的程式都完了就做，接回同一段對話"
+    })
 }
 /// that, when it can be now: started
 fn renew_go(sh: &Sh, a: &[u8]) -> bool {
     let f = beside(sh, a, ".again");
-    let Ok(pid) = crate::nf::read(&f) else { return false };
+    let Ok(d) = crate::nf::read(&f) else { return false };
+    let (pid, now) = d.strip_suffix(b" now").map_or((&d[..], false), |p| (p, true));
     if crate::relaunch::fresh(&crate::relaunch::lock(sh, a)) {
         return false;
     }
-    if !gpt_in(sh, a) || pid_own(sh, a).as_deref() != Some(&pid[..]) {
+    if !gpt_in(sh, a) || pid_own(sh, a).as_deref() != Some(pid) {
         let _ = crate::nf::remove_file(f);
         return false;
     }
     let idle = crate::relaunch::get(sh, a).is_some_and(|g| g.live && matches!(g.status.as_slice(), b"idle" | b"done"));
-    idle && !typed(sh, a) && start(sh, a, Llm::Codex.name(), RENEWED)
+    let jobs = || crate::open::open_codex(&crate::rest::codex_home(), pid, b"", sh.now()).1 > 0 || crate::fence::at_work(sh, a, pid);
+    idle && !typed(sh, a) && (now || !jobs()) && start(sh, a, Llm::Codex.name(), RENEWED)
 }
 /// words in the input box of A's GPT
 fn typed(sh: &Sh, a: &[u8]) -> bool {
