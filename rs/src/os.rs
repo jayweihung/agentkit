@@ -51,9 +51,14 @@ pub fn mktemp_d(pre: &str) -> Option<std::path::PathBuf> {
 /// mktemp -d "BASE/PRE.XXXXXX": a folder that was not there, 0700 (none: it could not). What keeps it ours is that create
 /// fails on a name already there, a link too; the name only has to be free
 pub fn mktemp_in(base: &std::path::Path, pre: &str) -> Option<std::path::PathBuf> {
+    mktemp_err(base, pre).ok()
+}
+/// mktemp_in, with why not
+pub fn mktemp_err(base: &std::path::Path, pre: &str) -> std::io::Result<std::path::PathBuf> {
     let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.subsec_nanos()) as u64 ^ ((std::process::id() as u64) << 20);
     const AL: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
-    (0..100u64).find_map(|n| {
+    let mut no = std::io::Error::other("no free name");
+    for n in 0..100u64 {
         let mut x = seed.wrapping_add(n.wrapping_mul(0x9e3779b97f4a7c15)).wrapping_mul(6364136223846793005);
         // (Windows: Join-Path's \, as kit.ps1 names its temporary folders; elsewhere mktemp's TMPDIR/PRE as it is)
         let mut d = if cfg!(windows) { base.join(format!("{pre}.")).into_os_string() } else { base.as_os_str().to_owned() };
@@ -64,8 +69,12 @@ pub fn mktemp_in(base: &std::path::Path, pre: &str) -> Option<std::path::PathBuf
             d.push((AL[(x % AL.len() as u64) as usize] as char).to_string());
             x /= AL.len() as u64;
         }
-        std::fs::DirBuilder::new().mode(0o700).create(&d).ok().map(|_| d.into())
-    })
+        match std::fs::DirBuilder::new().mode(0o700).create(&d) {
+            Ok(()) => return Ok(d.into()),
+            Err(e) => no = e,
+        }
+    }
+    Err(no)
 }
 
 /// stderr as a child's stdout (json_mode's fd 1)

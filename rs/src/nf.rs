@@ -68,7 +68,7 @@ mod unix {
                 None => PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".config/agentkit"),
             };
             let page = PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".config/herdr-app/mods/agent-page");
-            [(c, OPEN), (page, &[".pages"][..])].into_iter().flat_map(|(c, o)| fs::canonicalize(&c).ok().filter(|r| *r != c).into_iter().chain([c]).map(move |c| (c, o))).collect()
+            [(c, OPEN), (page, &[".pages", "pages"][..])].into_iter().flat_map(|(c, o)| fs::canonicalize(&c).ok().filter(|r| *r != c).into_iter().chain([c]).map(move |c| (c, o))).collect()
         })
     }
     #[cfg(test)]

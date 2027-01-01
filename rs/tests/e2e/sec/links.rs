@@ -146,6 +146,21 @@ fn links(t: &mut Ctx) {
     t.check("links: a day of kit leaves its files (what is made a link in turn)", cards && n > 30 && names.iter().any(|x| x.0.ends_with("history.tmp")) && names.iter().any(|x| x.0.ends_with("t7/status.json.tmp")), &[&n.to_string(), &first]);
     t.check("links: none written through", bad.is_empty(), &[&bad.join("\n")]);
     t.check("links: none read through", read.is_empty(), &[&read.join("\n")]);
+    // (a machine with no App: the pages in agent-page's folder itself)
+    let _ = std::fs::remove_file(page.join("main.js"));
+    for (f, is_dir) in [("t7/status.json", false), ("t7/status.json.tmp", false), ("t7", true)] {
+        let _ = std::fs::remove_dir_all(page.join("pages"));
+        let _ = std::fs::remove_dir_all(&out);
+        t.w(out.join("rc"), "his\n");
+        let x = page.join("pages").join(f);
+        std::fs::create_dir_all(x.parent().unwrap()).unwrap();
+        std::os::unix::fs::symlink(if is_dir { out.clone() } else { out.join("rc") }, &x).unwrap();
+        let was = tree(&out);
+        let c = t.kit(&["note", "--page", "查到第三頁；下一步寫完"]);
+        t.check(&format!("links: a machine with no App: pages/{f} not written through (#1362)"), tree(&out) == was, &[&c]);
+    }
+    let _ = std::fs::remove_dir_all(page.join("pages"));
+    t.w(page.join("main.js"), "");
 
     // a file there given to a cell of another machine: hc follows a link, kit gives it a copy it read itself
     for (a, b) in open.iter().zip(&to) {

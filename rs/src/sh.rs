@@ -737,7 +737,13 @@ impl Sh {
         };
         let ctx = self.conf.join("ctx");
         let _ = crate::nf::create_dir_all(&ctx);
-        let (Some(d), Some(name)) = (crate::os::mktemp_in(&ctx, "put"), at.file_name()) else { return no("寫不進 kit 自己的暫存夾，檔沒送".as_bytes()) };
+        // (#1362) not let write there: this kit runs in GPT's own sandbox, where it and hc read only what GPT may read; its own
+        // temporary folder will do. Any other failure: not sent
+        let d = crate::os::mktemp_err(&ctx, "put").or_else(|e| match e.kind() {
+            std::io::ErrorKind::PermissionDenied | std::io::ErrorKind::ReadOnlyFilesystem => crate::os::mktemp_err(&crate::os::tmp(), "kit-put"),
+            _ => Err(e),
+        });
+        let (Ok(d), Some(name)) = (d, at.file_name()) else { return no("寫不進 kit 自己的暫存夾，檔沒送".as_bytes()) };
         let c = d.join(name);
         let r = match crate::nf::write(&c, b) {
             Ok(()) => send(&pb(&c)),

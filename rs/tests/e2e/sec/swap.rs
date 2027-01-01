@@ -677,8 +677,19 @@ fn judge(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
         v.sort();
         v
     };
+    // (#1362) a machine with no App: what GPT wrote of where it is, on its page by the patrol, its sandbox as it was
+    let ap = t.home().join(".config/herdr-app/mods/agent-page");
+    std::fs::create_dir_all(ap.join("pages")).unwrap();
+    t.w(conf.join("notes").join("codex-01a00000-0000-7000-8000-0000000000aa"), "\ncodex\tj1\treviewer\n/x\n1700000000\n看到第三頁；下一步寫完\n");
     patrol(t);
+    let sj = ap.join("pages/j1/status.json");
+    let (sp, at) = (t.read(&sj), sj.metadata().and_then(|m| m.modified()).ok());
+    let n = std::fs::read_dir(ap.join("pages")).unwrap().count();
     let (a, b, v) = (t.read(rv.join("a-1-j1.txt")), t.read(rv.join("b-1-j1.txt")), there(t));
+    t.check("swap: the page of a GPT cell on a machine with no App: made by the patrol from its note, only its own (#1362)", sp.contains("看到第三頁；下一步寫完") && sp.contains("\"by\": \"kit\"") && n == 1, &[&sp, &n.to_string()]);
+    patrol(t);
+    t.check("swap: ... and not again until it writes another", at.is_some() && sj.metadata().and_then(|m| m.modified()).ok() == at, &[&sp]);
+    let _ = std::fs::remove_dir_all(&ap);
     let head = |x: &str| x.starts_with("GPT 審（不算核准") && x.contains("gpt-6.") && x.contains("，hm/j1，");
     t.check("GPT's reviews: put with the others, each line marked, none begins with 給過 or 收回; a 要改 is kit's own first line",
         head(&a) && a.lines().skip(1).all(|l| l.starts_with("GPT｜")) && a.lines().count() == 4 && b.lines().next() == Some(&format!("要改 {k}")) && head(b.split_once('\n').map_or("", |x| x.1)) && b.lines().skip(2).all(|l| l.starts_with("GPT｜")), &[&a, &b]);

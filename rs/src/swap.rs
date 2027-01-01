@@ -1190,6 +1190,28 @@ fn names(sh: &Sh, k: &str) -> Vec<B> {
 const PICKED: &str = "站長選的";
 /// (#1362, security's) a tab of swap.stay leaves the rest of the same ChatGPT account to those Claude has no room for
 const STAY: f64 = 70.0;
+/// (#1362) the page of cell A, whose agent runs in a sandbox with no way to write it: on a machine with no App the pages are in
+/// agent-page's own folder, read only there, and not opened to it (what reads and writes there in no sandbox would follow a link it
+/// left). Made by the patrol from the note it wrote, when that is newer than the page
+fn page_late(sh: &Sh, a: &[u8]) {
+    let at = PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".config/herdr-app/mods/agent-page");
+    if at.join("main.js").is_file() || !at.join("pages").is_dir() {
+        return;
+    }
+    let (nd, when) = (sh.conf.join("notes"), |f: &Path| std::fs::metadata(f).and_then(|m| m.modified()).ok());
+    let its = crate::nf::read_dir(&nd).into_iter().flatten().flatten().filter_map(|e| {
+        let id = e.file_name().into_encoded_bytes().strip_prefix(b"codex-")?.to_vec();
+        let ok = !id.is_empty() && id.iter().all(|c| c.is_ascii_alphanumeric() || *c == b'-') && crate::nf::read(e.path()).is_ok_and(|d| crate::sh::lines(&d).nth(1).and_then(|l| l.split(|c| *c == b'\t').nth(1)) == Some(a));
+        Some((when(&e.path())?, id)).filter(|_| ok)
+    });
+    let Some((t, id)) = its.max() else { return };
+    if when(&at.join("pages").join(s(a)).join("status.json")).is_some_and(|w| w >= t) {
+        return;
+    }
+    let mut c = crate::hooks::kit_cmd(&[b"note", b"--page", b"--tab", a]);
+    c.env("CODEX_THREAD_ID", s(&id)).env("KIT_TAB", s(a)).env("HC_TERMINAL_ID", s(a));
+    let _ = c.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status();
+}
 /// the patrol's: swaps left half way looked at again, then the ones to start
 pub(crate) fn patrol(sh: &Sh) {
     let tabs: Vec<B> = crate::nf::read_dir(sh.conf.join("tabs")).into_iter().flatten().flatten().map(|e| e.file_name().into_encoded_bytes()).filter(|a| !a.starts_with(b".") && crate::agents::tab_bad(a).is_none()).collect();
@@ -1197,6 +1219,7 @@ pub(crate) fn patrol(sh: &Sh) {
         tidy(sh, a);
         if let Some(m) = at_step(&sh.tab_dir(a), "in") {
             crate::gpt_review::collect(sh, a, &m, false);
+            page_late(sh, a);
         }
     }
     // (asked for by name: not held back by a swap that failed)

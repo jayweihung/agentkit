@@ -249,6 +249,27 @@ fn sh(t: &mut Ctx, x: &Tk) {
             && e1.has("沒有這個檔"),
         &[&o1, &e1, &l.join("\n")],
     );
+    // (#1362) kit run by a GPT cell, in its sandbox: not let write in ctx, it sends from its own temporary folder
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let ctx = x.conf.join("ctx");
+        let _ = std::fs::create_dir_all(&ctx);
+        let mode = |m: u32| std::fs::set_permissions(&ctx, std::fs::Permissions::from_mode(m)).unwrap();
+        mode(0o555);
+        x.log_clear();
+        t.hc_on();
+        let o = tk(t, &["say", "2", "看稿", "--page", "草圖.html", "--to", "far1/t5", "--json"]);
+        t.hc_off();
+        mode(0o755);
+        let l = t.hc_log();
+        let sent = l.iter().find_map(|x| x.strip_prefix("put far1/t5 ")).unwrap_or_default().to_string();
+        t.check(
+            "task say --page where kit may not write in ctx (a GPT cell's sandbox): sent from a temporary folder, gone after (#1362)",
+            o.rc == 0 && !o.has("檔沒送") && sent.contains("/kit-put.") && sent.contains("草圖.html") && !std::path::Path::new(sent.trim()).exists(),
+            &[&o, &l.join("\n")],
+        );
+    }
     t.kit(&["pending", "add", "--no-task", "t", "--keep", "--id", "pg1", "要你看：說明頁 1208-1950-三分頁設計稿", "--page", "far1:/home/x/稿.html", "--page", "https://example.com/d/mock/?v=2"]);
     let d = status(t);
     let p = d.at("pending").find_s("id", "pg1").at("pages");
