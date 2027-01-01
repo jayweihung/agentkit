@@ -426,7 +426,10 @@ fn handoff(sh: &Sh, a: &[u8], m: &Mark, old: Option<&Path>) -> String {
 ## 工作資料夾\n{dir}\n分支：{branch}\n沒 commit 的檔：\n{ch}\n\n{SAID}{me}\n\n## 它最後收到的\n{them}\n",
         other = if m.step == "re" { "的另一個型號" } else { "" },
         token = m.token, a = s(a), role = if m.role.is_empty() { "沒有角色".into() } else { format!("角色 {}", m.role) }, f = name(f), t = name(t), why = word(&m.why),
-        ssh = if m.step == "back" { "5. target、node_modules、.build、Pods 這類資料夾和 12 層以下，GPT 有沒有另外開 repo 沒有找過：先不要在那裡面跑 git。\n" } else { "5. 這格現在不能用 ssh：做到 commit 為止，推送寫成卡上的行動，等換回 Claude 再推或交給別格。讀不到的金鑰檔、開不了的外掛是故意擋的，不要繞。也不能裝工具、不能改全域的 git 設定、不能跑 `kit sync`：那些檔只准讀。別格和別台用 `kit task`、`hc send` 交代，`hc run`、`hc exec` 這類不能用。\n" },
+        ssh = if m.step == "back" { String::from("5. target、node_modules、.build、Pods 這類資料夾和 12 層以下，GPT 有沒有另外開 repo 沒有找過：先不要在那裡面跑 git。\n") } else {
+            let send = crate::pr::told(sh, &m.role).map_or_else(|| "這個角色還沒有設定能送哪些 repo：推送寫成卡上的行動，交給管那個 repo 的格".into(), |w| format!("推分支、開 PR 用 `kit pr`（在要送的 repo 裡跑，由 kit 送出；能送：{w}）"));
+            format!("5. {send}。這格現在不能用 ssh。讀不到的金鑰檔、開不了的外掛是故意擋的，不要繞。也不能裝工具、不能改全域的 git 設定、不能跑 `kit sync`：那些檔只准讀。別格和別台用 `kit task`、`hc send` 交代，`hc run`、`hc exec` 這類不能用。\n")
+        },
         repos = if m.step == "back" || sh.office_get("fence.repos").is_empty() { String::new() } else {
             let w = s(&sh.office_get(&format!("fence.work.{}", m.role)));
             format!("6. {} 只准讀，裡面只有{}寫得進去（裡面兩天沒動的工作樹也只准讀，要接著做就從那個分支另開一個）。要開新的工作樹，開在那以外的資料夾（例如 ~/agents/{}）。要改別的 repo，在卡上交給管那個 repo 的格。\n", s(&sh.office_get("fence.repos")), if w.is_empty() { "現在這個工作資料夾的 repo ".into() } else { format!(" {w} 和現在這個工作資料夾的 repo ") }, s(a))
@@ -1223,6 +1226,7 @@ pub(crate) fn patrol(sh: &Sh) {
             page_late(sh, a);
         }
     }
+    crate::pr::patrol(sh, &tabs);
     // (asked for by name: not held back by a swap that failed)
     if tabs.iter().any(|a| renew_go(sh, a)) {
         return;

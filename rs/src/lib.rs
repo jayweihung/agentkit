@@ -57,6 +57,7 @@ pub mod swap;
 pub mod export_self;
 pub mod run;
 pub mod self_up;
+pub mod pr;
 pub mod push;
 pub mod push_send;
 pub mod sync_src;

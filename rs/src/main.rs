@@ -91,6 +91,12 @@ fn main() {
     if raw.len() >= 2 && raw[0] == b"office" && raw[1] == b"review-void" {
         std::process::exit(kit_rs::gpt_review::void_main(&raw[2..])); // (#1508; not on peer.rs's list)
     }
+    if !raw.is_empty() && raw[0] == b"pr" {
+        std::process::exit(kit_rs::pr::main(&raw[1..])); // (#1532) a cell's branch and PR, by its role
+    }
+    if raw.len() >= 2 && raw[0] == b"office" && raw[1] == b"pr-run" {
+        std::process::exit(kit_rs::pr::run_main(&raw[2..])); // what kit pr left, sent (the patrol's, in the background)
+    }
     if raw.len() >= 2 && raw[0] == b"office" && raw[1] == b"swap-run" {
         std::process::exit(kit_rs::swap::run_main(&raw[2..])); // the patrol's own swap of one tab here (swap.rs; not on peer.rs's list)
     }
