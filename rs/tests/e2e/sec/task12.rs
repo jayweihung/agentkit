@@ -1926,6 +1926,15 @@ pub fn run(t: &mut Ctx) {
         u[..2].iter().all(|o| o.rc != 0 && o.has(&format!("t42（{r42}）只有後端給它的那幾個工具")) && o.has("--why")) && !card(t).contains("挑四個範例") && u[2..].iter().all(|o| o.rc == 0),
         &[&u[0], &u[1], &u[2], &u[3], &u[4]],
     );
+    // (#1149) a meeting: the role that can say nothing on a card left out of it and named, the others asked; with no one else, not opened
+    let u = [kt(t, "t43", &["task", "meet", "5", "--with", "t42,t40", "--json", "用哪個？"]), kt(t, "t43", &["task", "meet", "5", "--with", "t42", "再問一次？"])];
+    let with = card(t).lines().filter(|l| l.split('\t').nth(1) == Some("meet")).last().and_then(|l| l.split('\t').nth(5).map(str::to_string));
+    t.check(
+        "task meet: a role with no way to answer on a card is not asked (#1149)",
+        u[0].rc == 0 && u[0].has(r#""mute": ["t42"]"#) && with.as_deref() == Some("t40") && u[1].rc != 0 && u[1].has("t42 只有後端給它的那幾個工具") && !card(t).contains("再問一次？"),
+        &[&u[0], &u[1]],
+    );
+    kt(t, "t43", &["task", "meet", "5", "--close", "用第一個"]);
     // (#693) r40 marks a card but has no shell: a PR's page, a file on some machine: refused; one kept on this card, a public page, --why, one with a shell (r44): as before
     t.w(&c9.join("notes/tasks/5.pages/對照表.md"), "x\n");
     let nb = |t: &mut Ctx, w: &str, to: &str| kt(t, "t42", &["task", "act", "5", w, "--agent", to]);

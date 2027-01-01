@@ -898,6 +898,10 @@ fn fm_body(f: &[u8]) -> B {
 pub(crate) fn blind_agents() -> Vec<B> {
     agents_with(|only| !crate::stop::can_mark(only))
 }
+/// (#1149) the agents whose tools.only lets them say nothing on a card (kit-task's reply is enough): no meeting asks them
+pub(crate) fn mute_agents() -> Vec<B> {
+    agents_with(|only| !crate::stop::can_mark(only) && !only.split(|&c| c == b',').any(|t| t.trim_ascii() == b"mcp__kit-task__reply"))
+}
 /// (#693) the agents whose tools.only names no shell: no gh, no git, and of files only those kept on a card
 pub(crate) fn shell_less() -> Vec<B> {
     agents_with(|only| !only.trim_ascii().is_empty() && !only.split(|&c| c == b',').any(|t| matches!(t.trim_ascii(), b"Bash" | b"PowerShell")))

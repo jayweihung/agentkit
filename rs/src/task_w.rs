@@ -2676,14 +2676,17 @@ impl<'a> Run<'a> {
         if as_bash() || self.nohold || to.is_empty() || self.htab.is_empty() || !blank(&self.wy) {
             return Ok(()); // (NOHOLD: a rule's round, opened by whichever cell's patrol: the rule was let in when it was made)
         }
-        let at = self.sh.addr_here(&self.atab(to).unwrap_or_else(|| to.to_vec()));
-        let its = |l: Vec<B>| l.into_iter().find(|a| to == a.as_slice() || self.atab(a).is_some_and(|t| self.sh.addr_here(&t) == at));
-        let Some(a) = its(crate::agents::blind_agents()) else {
+        let Some(a) = self.one_of(to, &crate::agents::blind_agents()) else {
             let Some(what) = self.out_of_reach(tx) else { return Ok(()) };
-            let Some(a) = its(crate::agents::shell_less()) else { return Ok(()) };
+            let Some(a) = self.one_of(to, &crate::agents::shell_less()) else { return Ok(()) };
             return die("usage", bb!(to, "（", a, "）沒有終端機，看不到「", what, "」（開不了 PR 頁，也讀不到各台的檔）：先把要它看的內容附到卡上：kit task say ", self.tn, " \"…\" --page <檔>（PR 就附差異檔，存成 .txt），行動寫附檔的檔名，它用 kit-task 的 file 讀得到；或改派給有終端機的格。它不用打開也做得了，加 --why \"為什麼\"；還沒記"));
         };
         die("usage", bb!(to, "（", a, "）只有後端給它的那幾個工具：看不到卡、不能回、也不能標做完。這件改派給做得到的格；真的要它（例如只看它的畫面），加 --why \"為什麼找它\"；還沒記"))
+    }
+    /// which of the agents L it is that TO (an agent, a cell) names
+    fn one_of(&self, to: &[u8], l: &[B]) -> Option<B> {
+        let at = self.sh.addr_here(&self.atab(to).unwrap_or_else(|| to.to_vec()));
+        l.iter().find(|a| to == a.as_slice() || self.atab(a).is_some_and(|t| self.sh.addr_here(&t) == at)).cloned()
     }
     /// the first thing in an action's words that takes a shell to open: a PR's page (a link to one, 「看 PR」), a file by its whole
     /// path (~/…, /home/…, /Users/…, its name with an ending) not kept on this card under that name

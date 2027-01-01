@@ -290,6 +290,10 @@ impl<'a> Run<'a> {
         if a.is_empty() || a.len() > 6 {
             return die("usage", bb!("開會要 1 到 6 個 agent：", wi));
         }
+        let no = self.mute(&mut a);
+        if a.is_empty() {
+            return die("usage", bb!(no.join("、".as_bytes()), " 只有後端給它的那幾個工具，看不到卡也不能回，這場會沒有人能回：還沒開"));
+        }
         let d = self.data();
         let k = lines(&d)
             .filter(|l| {
@@ -302,12 +306,26 @@ impl<'a> Run<'a> {
         self.add(b"meet", &tx, &aj, None, b"")?;
         let (ms, ml) = self.meet_send(&tx, &a, "now", true);
         if self.json {
-            self.out_json(bb!("{\"id\": ", self.tn, ", \"meet\": ", n(k), ", \"sent\": [", ms, "]}"));
+            self.out_json(bb!("{\"id\": ", self.tn, ", \"meet\": ", n(k), ", \"sent\": [", ms, "]", if no.is_empty() { B::new() } else { bb!(", \"mute\": [", no.iter().map(|x| json_s(x)).collect::<Vec<_>>().join(&b", "[..]), "]") }, "}"));
         } else {
             self.say(bb!("任務 #", self.tn, " 開了會議 #", n(k), "：", tx));
             self.say(ml);
+            if !no.is_empty() {
+                self.say(bb!("  沒問 ", no.join("、".as_bytes()), "：只有後端給它的那幾個工具，不能回"));
+            }
         }
         Ok(())
+    }
+    /// (#1149: three cells with no way to answer, asked again by each patrol, nine times in a day) those of A who can say nothing on a
+    /// card, taken out of it; not the old kit's way
+    fn mute(&self, a: &mut Vec<B>) -> Vec<B> {
+        if as_bash() {
+            return Vec::new();
+        }
+        let l = crate::agents::mute_agents();
+        let (no, ok) = std::mem::take(a).into_iter().partition(|x| self.one_of(x, &l).is_some());
+        *a = ok;
+        no
     }
     /// (#693, 12/25: 「every cell asked」 was 29 names from memory, all 15 teachers left out) --with all: every agent cell hc has
     /// open, on each machine, not this one, six to a meeting; those it cannot ask named, and how many of how many
@@ -325,6 +343,7 @@ impl<'a> Run<'a> {
             }
             if fd(&f, 2) == b"live" && self.reach_or_die(&a, false).is_ok() { ask.push(a) } else { not.push(a) }
         }
+        let no = self.mute(&mut ask);
         // root's own core: hc here does not see it, a meeting's question can't be sent there
         not.extend(self.sh.root_tabs());
         if ask.is_empty() {
@@ -338,9 +357,12 @@ impl<'a> Run<'a> {
         }
         if self.json {
             let q = |v: &[B]| v.iter().map(|x| json_s(x)).collect::<Vec<_>>().join(&b", "[..]);
-            self.out_json(bb!("{\"id\": ", self.tn, ", \"meets\": [", ms.join(&b", "[..]), "], \"asked\": [", q(&ask), "], \"not_asked\": [", q(&not), "]}"));
+            self.out_json(bb!("{\"id\": ", self.tn, ", \"meets\": [", ms.join(&b", "[..]), "], \"asked\": [", q(&ask), "], \"not_asked\": [", q(&[&not[..], &no[..]].concat()), "]}"));
         } else {
             self.say(bb!("任務 #", self.tn, " 問了 ", n(ask.len() as i64), " 格（會議 #", ms.join("、#".as_bytes()), "）：", ask.join("、".as_bytes())));
+            if !no.is_empty() {
+                self.say(bb!("沒問 ", no.join("、".as_bytes()), "：只有後端給它的那幾個工具，不能回"));
+            }
             if !not.is_empty() {
                 self.say(bb!("沒問到 ", n(not.len() as i64), " 格：", not.join("、".as_bytes()), "；要問就各派一項行動（root 格寫「要 root：…」）"));
             }
