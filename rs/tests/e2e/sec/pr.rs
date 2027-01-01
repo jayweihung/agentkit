@@ -99,18 +99,25 @@ fn unix(t: &mut Ctx) {
     t.w(d.join("body"), "what it does\n");
     let body = d.join("body").display().to_string();
 
+    t.kit(&["task", "new", "a card", "--channel", "c", "--goal", "g", "--bounds", "b", "--verify", "v"]);
     // one role, two programs: the same words, the same end
     let mut same = vec![];
     for x in ["c1", "g1"] {
         t.git(&web, &["checkout", "-q", "-B", "w", "origin/main"]);
         let b = format!("nook/{x}");
         let h = commit(t, "web", &format!("by {x}"));
-        let o = kit(t, x, &web, &["--to", "web", "--branch", &b, "--title", "t", "--body-file", &body]);
+        let o = kit(t, x, &web, &["--to", "web", "--branch", &b, "--task", "1", "--title", "t", "--body-file", &body]);
         let early = there(t, "web", &b);
+        let ev = o.text().split("on:pr-").nth(1).and_then(|r| r.split(['）', ')', ' ', '\n']).next()).unwrap_or("none").to_string();
+        t.kit(&["task", "act", "1", &format!("wait {x}."), "--agent", "n1", "--wait", &format!("on:pr-{ev}")]);
         t.kit_capped(120, &["office", "patrol"]);
         let pr = t.read(fb.join(format!("nook_{x}")));
         t.check(&format!("pr {x}: its branch is there at that very commit, its PR open, by kit and not before the patrol"),
             o.rc == 0 && early.is_empty() && there(t, "web", &b) == h && pr.starts_with("what it does\n") && pr.contains(&format!("hm/{x}（maker）")) && last(t, x).contains("PR 開好了：https://x/pr/"), &[&o, &early, &h, &pr, &log(t)]);
+        // (its cell told, and the action that waited for it goes on)
+        let heard = |t: &Ctx, w: &str| t.hc_log().iter().any(|l| l.contains("send") && l.contains(x) && l.contains("[#1] kit pr") && l.contains(w));
+        let w = t.kit(&["task", "show", "1"]);
+        t.check(&format!("pr {x}: its cell is told the PR opened, the action that waited for it goes on"), heard(t, "https://x/pr/") && w.text().lines().any(|l| l.contains(&format!("wait {x}.")) && l.contains("到了：done")), &[&t.hc_log().join("\n"), &w, &log(t)]);
         // (a later commit: the same PR)
         let h = commit(t, "web", &format!("more by {x}"));
         kit(t, x, &web, &["--to", "web", "--branch", &b, "--title", "t"]);

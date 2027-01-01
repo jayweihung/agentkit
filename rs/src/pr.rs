@@ -267,11 +267,18 @@ pub fn run_main(a: &[B]) -> i32 {
             };
             crate::swap::log(&sh, id, &format!("kit pr {n}：{m}"));
             let (k, note) = (key(id, &n), m.chars().take(400).collect::<String>());
-            let mut v: Vec<&[u8]> = vec![b"event", b"on", k.as_bytes(), if r.is_ok() { b"done" } else { b"fail" }, b"--note", note.as_bytes(), b"--tell", id];
-            if let Some(t) = ask.as_ref().map(|a| a.task.as_bytes()).filter(|t| !t.is_empty() && t.iter().all(u8::is_ascii_digit)) {
+            let task = ask.as_ref().map(|a| a.task.as_bytes()).filter(|t| !t.is_empty() && t.iter().all(u8::is_ascii_digit));
+            // (the cell is told itself: an event goes to who waits for it, and no one may)
+            let to = format!("{}kit pr {n}：{note}", task.map_or(String::new(), |t| format!("[#{}] ", s(t))));
+            let told = sh.tell_send(id, to.as_bytes(), Some(k.as_bytes()), None);
+            let mut v: Vec<&[u8]> = vec![b"event", b"on", k.as_bytes(), if r.is_ok() { b"done" } else { b"fail" }, b"--note", note.as_bytes()];
+            if let Some(t) = task {
                 v.extend([&b"--task"[..], t]);
             }
-            let _ = kit_cmd(&v).status();
+            let kept = kit_cmd(&v).status().is_ok_and(|x| x.success());
+            if !told || !kept {
+                crate::swap::log(&sh, id, &format!("kit pr {n}：結果{}{}", if told { "" } else { "沒送到這格 " }, if kept { "" } else { "沒記成事件" }));
+            }
         }
     }
     0
