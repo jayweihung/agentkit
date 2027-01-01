@@ -383,10 +383,11 @@ fn hook_out(json: bool, kit: &Kit, sh: &Sh, o: B) -> i32 {
 
 /// --hook's side actions, before the list (every machine with an agent): a question's --default whose time came, a --check
 /// that passes (answered, their words nowhere); what agents left in the sources sent in the background (#252); Herdr told
-/// Claude is idle (a block makes it working again); its last words kept on its terminal (#171). The first two not for a cell kit
-/// keeps in a sandbox: this hook runs outside it, and both act on files such a cell may have written; the patrol does them
+/// Claude is idle (a block makes it working again); its last words kept on its terminal (#171). The first two only for a program
+/// known to be in no sandbox (open_cell): this hook runs outside it, and both act on files such a cell may have written; the
+/// patrol does them
 fn side(kit: &Kit, sh: &Sh, tab: &[u8], hin: &[u8]) {
-    if tab.is_empty() || far_tab(tab) || crate::swap::mark(&sh.tab_dir(tab)).is_none() {
+    if open_cell(sh, tab, hin) {
         crate::task_w::patrol::pend_quiet(sh);
         push_auto_bg(kit);
     }
@@ -400,6 +401,18 @@ fn side(kit: &Kit, sh: &Sh, tab: &[u8], hin: &[u8]) {
             }
         }
     }
+}
+
+/// the program whose hook this is is in no sandbox of kit's: kit open said so as it started it (BOXED), or said nothing and it is not
+/// one kit puts in a sandbox; and the cell has no mark of another in its place, one nobody can read taken as there
+fn open_cell(sh: &Sh, tab: &[u8], hin: &[u8]) -> bool {
+    let here = !tab.is_empty() && !far_tab(tab);
+    let said = match env(crate::fence::BOXED).as_slice() {
+        b"0" => true,
+        b"" => !codex_record(hin) && !(here && crate::llm::does(&sh.tab_get(tab, b"tool"), crate::llm::Llm::stands_in)),
+        _ => false,
+    };
+    said && (!here || crate::swap::unmarked(sh, tab))
 }
 
 /// push_auto_bg : unix/kit's kit push --auto in the background (its words in push/auto.log, kept under 100 kB, after a

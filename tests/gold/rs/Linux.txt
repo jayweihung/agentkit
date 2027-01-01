@@ -1,5 +1,5 @@
-@@gold bx.1 1494
-kit: 要你同意：在 Codex 打 /hooks 信任 kit 的 hook（kit sync、context 快滿的提醒、agent 的工具限制）
+@@gold bx.1 1551
+kit: 要你同意：在 Codex 打 /hooks 信任 kit 的 hook（kit sync、context 快滿的提醒、agent 的工具限制、停下前和途中的提醒、子 agent 做完的通知）
 kit：這些不是 kit 放的、也不是公司的，已經讓工具不載入（檔案沒動）：
   Claude skill foreign（~/.claude/skills/foreign）
   omp skill foreign（~/.claude/skills/foreign）
@@ -26,7 +26,6 @@ kit：這些不是 kit 放的、也不是公司的，已經讓工具不載入（
 要用的話收進 kit：有原本網址的用  kit collect <網址>，沒有的用  kit new skill <名字> --from <資料夾>，再  kit add。被擋下的都列在  kit list --json  的 blocked。
 kit：新： rule:r  （要用就 kit add <種類> <名字>）
 .0
-
 @@gold bx.2 590
 kit：這些不是 kit 放的、也不是公司的，已經讓工具不載入（檔案沒動）：
   Codex mcp cm2（~/.codex/config.toml）
@@ -1035,14 +1034,13 @@ plugin.codex	p	791491929
 plugin	p	1918599568
 plugin.codex	p	1918599568
 
-@@gold cpk.1 368
-kit: 要你同意：在 Codex 打 /hooks 信任 kit 的 hook（kit sync、context 快滿的提醒、agent 的工具限制）
+@@gold cpk.1 425
+kit: 要你同意：在 Codex 打 /hooks 信任 kit 的 hook（kit sync、context 快滿的提醒、agent 的工具限制、停下前和途中的提醒、子 agent 做完的通知）
   plugin p → W/conf/plugins
 kit: 要你同意：外掛 p 的 hook 在 Codex 打 /hooks 信任一次（這個版本沒有簽章，kit 不自己信任）
   plugin p → codex
 kit：新： plugin:p  （要用就 kit add <種類> <名字>）
 .0
-
 @@gold cpk.2 83
   外掛 p 的 hook：Codex 已信任（簽過的版本）
   plugin p → codex
@@ -2328,7 +2326,7 @@ statusline	claude	{"type":"command","command":"sh '@KIT@/unix/kit-gone.sh' '@KIT
 == conf/state.tsv
 claude_mcp	account	config
 
-@@gold cx.1 2088
+@@gold cx.1 2145
   mcp a → W/proj/.mcp.json
 kit: MCP a 要用環境變數 TOKEN，這台電腦還沒設定：設定好再重開 agent（只提醒這一次）
 kit: MCP a 要用環境變數 OTHER，這台電腦還沒設定：設定好再重開 agent（只提醒這一次）
@@ -2347,7 +2345,7 @@ kit: Codex 不能用 SSE 的 MCP：s 不放進 Codex（Claude Code 和 omp 照�
 kit: Codex 的 config.toml 已經有自己的 mcp_servers.own，kit 不動它
 kit: mcp ghost not found in any source
 kit：Codex 自己加在 kit 那段裡的設定（例如信任資料夾）搬到那段外面了，kit 更新時不會再洗掉
-kit: 要你同意：在 Codex 打 /hooks 信任 kit 的 hook（kit sync、context 快滿的提醒、agent 的工具限制）
+kit: 要你同意：在 Codex 打 /hooks 信任 kit 的 hook（kit sync、context 快滿的提醒、agent 的工具限制、停下前和途中的提醒、子 agent 做完的通知）
 kit：這些不是 kit 放的、也不是公司的，已經讓工具不載入（檔案沒動）：
   Codex skill zz（~/.agents/skills/zz）
   Codex mcp own（~/.codex/config.toml）
@@ -2357,7 +2355,6 @@ kit：這些不是 kit 放的、也不是公司的，已經讓工具不載入（
   deny Read
 kit：新： mcp:a.b mcp:a mcp:bad mcp:h mcp:own mcp:pk mcp:s  （要用就 kit add <種類> <名字>）
 .0
-
 @@gold cx.2 700
   W/proj：Claude 信任這個資料夾了（kit 放的 MCP 開 Claude 就用，不會再問）
 kit: mcp ghost not found in any source
@@ -3033,7 +3030,7 @@ deny	mcp__aXb__s	1
 claude_mcp	account	config
 W/conf/notes
 
-@@gold dr.1 1148
+@@gold dr.1 1206
   skill s1 → W/d1/.claude/skills
   mcp a → W/d1/.mcp.json
 kit: MCP a 要用環境變數 DR_TOKEN_UNSET，這台電腦還沒設定：設定好再重開 agent（只提醒這一次）
@@ -3047,7 +3044,7 @@ kit: Codex 不會展開 env 裡的 ${…}：a 的 T 照字面放進 Codex（只�
 kit：W/d2 不再是 agent ag（kit place 拿掉了）：它的規則、技能、MCP 留著，是這個資料夾自己的；要開 ag：kit open <工具> --agent ag
   skill s1 → W/d2/.claude/skills
   skill s1 → W/d2/.agents/skills
-kit: 要你同意：在 Codex 打 /hooks 信任 kit 的 hook（kit sync、context 快滿的提醒、agent 的工具限制）
+kit: 要你同意：在 Codex 打 /hooks 信任 kit 的 hook（kit sync、context 快滿的提醒、agent 的工具限制、停下前和途中的提醒、子 agent 做完的通知）
   deny mcp__a__x
   deny WebFetch
   deny Bash(rm -rf:*)
@@ -3683,15 +3680,14 @@ hook.omp	kit.js	1
 @@gold drl.1 29
 "mcp__plugin_kit-mcp-X_a__x"
 
-@@gold fb.1 402
-kit: 要你同意：在 Codex 打 /hooks 信任 kit 的 hook（kit sync、context 快滿的提醒、agent 的工具限制）
+@@gold fb.1 459
+kit: 要你同意：在 Codex 打 /hooks 信任 kit 的 hook（kit sync、context 快滿的提醒、agent 的工具限制、停下前和途中的提醒、子 agent 做完的通知）
   plugin p → W/conf/plugins
 kit: 要你同意：外掛 p 的 hook 在 Codex 打 /hooks 信任一次（這個版本沒有簽章，kit 不自己信任）
   plugin p → codex
   plugin p → omp
 kit：新： rule:r mcp:a.b plugin:p  （要用就 kit add <種類> <名字>）
 .0
-
 @@gold fb.2 105
 json.awk: unexpected end
 kit: 沒辦法更新 W/home/.claude/settings.json（檔案沒有被改動）
@@ -4683,13 +4679,12 @@ d home/.config
 d w
 f w/two.pub 8e5643b488c8045421031e4cbd64b6448f4e3fc2ba129d0be2a08eb73b44a541
 
-@@gold hx.1 220
-kit: 要你同意：在 Codex 打 /hooks 信任 kit 的 hook（kit sync、context 快滿的提醒、agent 的工具限制）
+@@gold hx.1 277
+kit: 要你同意：在 Codex 打 /hooks 信任 kit 的 hook（kit sync、context 快滿的提醒、agent 的工具限制、停下前和途中的提醒、子 agent 做完的通知）
   deny mcp__a__x
   deny Read
 kit：新： rule:r  （要用就 kit add <種類> <名字>）
 .0
-
 @@gold hx.2 3
 .0
 
@@ -4902,7 +4897,7 @@ hook	PreCompact	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' compa
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
 hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 
-@@gold hxf.2 8859
+@@gold hxf.2 8857
 == home/.codex/hooks.json
 {
   "hooks": {
@@ -5075,7 +5070,6 @@ hook.codex	PreToolUse	{"matcher":"Bash|apply_patch","hooks":[{"type":"command","
 hook.codex	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
 hook.codex	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook.codex	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
-told	codex-guard	ask
 compact	omp	70
 compact	claude	70
 statusline	claude	{"type":"command","command":"sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' statusline","padding":0}
@@ -5092,9 +5086,10 @@ hook	PreCompact	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' compa
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
 hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 claude_mcp	account	config
+told	codex-guard	1
 hook.omp	kit.js	1
 
-@@gold hxf.3 3885
+@@gold hxf.3 3883
 == home/.codex/hooks.json
 {
   "hooks": {
@@ -5185,7 +5180,6 @@ hook.codex	PreToolUse	{"matcher":"Bash|apply_patch","hooks":[{"type":"command","
 hook.codex	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
 hook.codex	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook.codex	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
-told	codex-guard	ask
 statusline	claude	{"type":"command","command":"sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' statusline","padding":0}
 deny	mcp__a__x	1
 deny	Read	1
@@ -5199,13 +5193,14 @@ hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sub
 hook	PreCompact	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
 hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
+told	codex-guard	1
 hook.omp	kit.js	1
 claude_mcp	account	config
 told	omp-hook	1
 told	compact-omp	1
 compact	claude	60
 
-@@gold hxf.4 8826
+@@gold hxf.4 8824
 == home/.codex/hooks.json
 {
   "hooks": {
@@ -5376,7 +5371,6 @@ hook.codex	PreToolUse	{"matcher":"Bash|apply_patch","hooks":[{"type":"command","
 hook.codex	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
 hook.codex	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook.codex	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
-told	codex-guard	ask
 statusline	claude	{"type":"command","command":"sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' statusline","padding":0}
 deny	mcp__a__x	1
 deny	Read	1
@@ -5390,12 +5384,13 @@ hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sub
 hook	PreCompact	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
 hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
+told	codex-guard	1
 told	omp-hook	1
 told	compact-omp	1
 claude_mcp	account	config
 hook.omp	kit.js	1
 
-@@gold hxf.5 8841
+@@gold hxf.5 8839
 == home/.codex/hooks.json
 {
   "hooks": {
@@ -5567,7 +5562,6 @@ hook.codex	PreToolUse	{"matcher":"Bash|apply_patch","hooks":[{"type":"command","
 hook.codex	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
 hook.codex	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook.codex	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
-told	codex-guard	ask
 statusline	claude	{"type":"command","command":"sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' statusline","padding":0}
 deny	mcp__a__x	1
 deny	Read	1
@@ -5581,12 +5575,13 @@ hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sub
 hook	PreCompact	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
 hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
+told	codex-guard	1
 told	omp-hook	1
 told	compact-omp	1
 claude_mcp	account	config
 hook.omp	kit.js	1
 
-@@gold hxf.6 6718
+@@gold hxf.6 6716
 == home/.codex/hooks.json
 {"hooks": [1,
 == home/.omp/agent/hooks/pre/kit.js
@@ -5681,7 +5676,6 @@ mcp__a__x
 Read
 == conf/state.tsv
 made	W/home/.codex/hooks.json	1
-told	codex-guard	ask
 statusline	claude	{"type":"command","command":"sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' statusline","padding":0}
 deny	mcp__a__x	1
 deny	Read	1
@@ -5695,6 +5689,7 @@ hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sub
 hook	PreCompact	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
 hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
+told	codex-guard	1
 told	omp-hook	1
 told	compact-omp	1
 hook.omp	kit.js	1
@@ -12607,17 +12602,16 @@ kit: 這台不能驗（沒有 herdr-sign，也沒有 openssl）
 簽過的決定 5 筆：對 1 筆，不對或沒簽 4 筆
 .1
 
-@@gold ru.1 604
+@@gold ru.1 661
 kit: rule ghost not found in any source
 kit: rule ghost not found in any source
 kit: W/home/.codex/AGENTS.md 裡有 kit 的開始標記，但找不到結束標記（<!-- agentkit:end -->）：kit 不動這個檔案，請手動修好（刪掉開始那行，或補上結束那行）
 kit: rule ghost not found in any source
   skill py → W/home/.claude/skills
   skill py → W/home/.agents/skills
-kit: 要你同意：在 Codex 打 /hooks 信任 kit 的 hook（kit sync、context 快滿的提醒、agent 的工具限制）
+kit: 要你同意：在 Codex 打 /hooks 信任 kit 的 hook（kit sync、context 快滿的提醒、agent 的工具限制、停下前和途中的提醒、子 agent 做完的通知）
 kit：新： rule:r1 rule:r2 skill:py  （要用就 kit add <種類> <名字>）
 .0
-
 @@gold ru.2 123
 kit: rule ghost not found in any source
 kit: rule ghost not found in any source
@@ -15265,7 +15259,7 @@ hook	PreCompact	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' compa
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
 hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 
-@@gold vr.1 674
+@@gold vr.1 731
   skill s1 → W/d/.claude/skills
   mcp m2 → W/d/.mcp.json
   skill s1 → W/d/.agents/skills
@@ -15276,10 +15270,9 @@ hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","com
   mcp m → W/home/.omp/agent/mcp.json
   mcp m2 → W/home/.omp/agent/mcp.json
 kit: kit.yaml 的 compact 要是 1 到 99 的整數（對話用到幾 % 就壓縮），150 不算：kit 不動各工具的設定
-kit: 要你同意：在 Codex 打 /hooks 信任 kit 的 hook（kit sync、context 快滿的提醒、agent 的工具限制）
+kit: 要你同意：在 Codex 打 /hooks 信任 kit 的 hook（kit sync、context 快滿的提醒、agent 的工具限制、停下前和途中的提醒、子 agent 做完的通知）
 kit：新： rule:r1 rule:r2 skill:s1 mcp:m mcp:m2 plugin:p1  （要用就 kit add <種類> <名字>）
 .0
-
 @@gold vr.2 225
   W/d：Claude 信任這個資料夾了（kit 放的 MCP 開 Claude 就用，不會再問）
 kit: kit.yaml 的 compact 要是 1 到 99 的整數（對話用到幾 % 就壓縮），150 不算：kit 不動各工具的設定

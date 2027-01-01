@@ -18,6 +18,20 @@ pub fn open_now(f: &std::path::Path) -> std::io::Result<std::fs::File> {
     File::open(f)
 }
 
+/// F's first N bytes, no more of it read; cut there, the letter it is cut in is left out whole
+pub fn read_some(f: impl AsRef<std::path::Path>, n: usize) -> std::io::Result<Vec<u8>> {
+    let mut v = Vec::new();
+    std::io::Read::read_to_end(&mut std::io::Read::take(File::open(f)?, n as u64), &mut v)?;
+    if v.len() == n {
+        let i = v.iter().rposition(|c| c & 0xc0 != 0x80).unwrap_or(0);
+        let long = v.get(i).map_or(0, |c| match c.leading_ones() { 0 => 1, x => x as usize });
+        if i + long > n {
+            v.truncate(i);
+        }
+    }
+    Ok(v)
+}
+
 #[cfg(unix)]
 mod unix {
     use std::ffi::{c_char, CStr, CString, OsStr, OsString};
@@ -377,6 +391,15 @@ mod t {
         let mut bad = vec![];
         go(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), &mut bad);
         assert!(bad.is_empty(), "用 crate::nf 的（nf.rs 開頭寫了為什麼）：\n{}", bad.join("\n"));
+    }
+
+    #[test]
+    fn some_of_it() {
+        let f = std::env::temp_dir().join(format!("kit-nf-some-{}", std::process::id()));
+        std::fs::write(&f, "a記b😀").unwrap();
+        let v: Vec<String> = [0, 1, 2, 3, 4, 5, 6, 8, 9, 20].iter().map(|n| String::from_utf8(super::read_some(&f, *n).unwrap()).unwrap()).collect();
+        std::fs::remove_file(&f).unwrap();
+        assert_eq!(v, ["", "a", "a", "a", "a記", "a記b", "a記b", "a記b", "a記b😀", "a記b😀"]);
     }
 
     #[cfg(unix)]

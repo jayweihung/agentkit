@@ -364,6 +364,42 @@ pub fn run(t: &mut Ctx) {
     t.w(&mh.join("b.md"), "agent\n");
     let o1 = t.kit(&["tab", "bind", "hello", "--tab", "t1"]);
     let o2 = t.kit(&["tab", "bind", "nope", "--tab", "t1"]);
+    // (#1536) what else is under those names: links, a pipe are left; a folder of the agent's that is a link is not gone through
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::symlink;
+        let (own, out) = (tb.join("t1/memory"), d.join(format!("out-{tag}")));
+        t.w(&out.join("secret"), "secret\n");
+        std::fs::create_dir_all(out.join("to")).unwrap();
+        symlink(out.join("secret"), own.join("l.md")).unwrap();
+        symlink(&out, own.join("ld")).unwrap();
+        t.run("mkfifo", &[&own.join("p").display().to_string()]);
+        t.w(&own.join("sub/c.md"), "tab\n");
+        t.w(&own.join("gone/x.md"), "tab\n");
+        symlink(out.join("to"), mh.join("gone")).unwrap();
+        let o = t.kit(&["tab", "bind", "hello", "--tab", "t1"]);
+        let no = |f: &str| std::fs::symlink_metadata(mh.join(f)).is_err();
+        t.check(
+            &format!("{tag}: tab bind: files and folders of the tab's memory alone: no link, no pipe, nothing through a link"),
+            o.rc == 0 && line(&t.read(&mh.join("sub/c.md")), "tab") && no("l.md") && no("ld") && no("p") && std::fs::read_dir(out.join("to")).unwrap().next().is_none() && std::fs::symlink_metadata(own.join("l.md")).is_ok(),
+            &[&o],
+        );
+        for f in ["l.md", "ld", "p"] {
+            std::fs::remove_file(own.join(f)).unwrap();
+        }
+        std::fs::remove_file(mh.join("gone")).unwrap();
+        // what it learnt as one agent is not another's
+        t.w(&tb.join("t1b/tab.tsv"), "agent\tother\n");
+        t.w(&tb.join("t1b/memory/other.md"), "tab\n");
+        let o = t.kit(&["tab", "bind", "hello", "--tab", "t1b"]);
+        let a = no("other.md");
+        t.w(&h.join(".config/agentkit/ctx/gpt-swap/t1b"), "broken\n");
+        let o3 = t.kit(&["tab", "bind", "hello", "--tab", "t1b"]);
+        let b = no("other.md");
+        std::fs::remove_file(h.join(".config/agentkit/ctx/gpt-swap/t1b")).unwrap();
+        t.check(&format!("{tag}: tab bind: a tab that was another agent's (or whose mark cannot be read): its memory stays its own"), o.rc == 0 && o3.rc == 0 && a && b && tb.join("t1b/memory/other.md").is_file() && line(&tt(t, "t1b"), "agent\thello"), &[&o, &o3]);
+        t.kit(&["tab", "rm", "t1b"]);
+    }
     t.unenv("HC_TERMINAL_ID");
     t.unenv("KIT_TAB");
     let o3 = t.kit(&["tab", "bind", "hello"]);

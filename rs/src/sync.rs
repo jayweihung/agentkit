@@ -180,7 +180,7 @@ fn standing(sh: &Sh, tab: &[u8]) -> std::path::PathBuf {
 }
 /// its headings (## …), 、 between; none: no such file, or nothing in it
 fn standing_heads(f: &Path) -> Option<String> {
-    let d = String::from_utf8_lossy(&crate::nf::read(f).ok()?).into_owned();
+    let d = String::from_utf8_lossy(&crate::nf::read_some(f, 256 << 10).ok()?).into_owned();
     (!d.trim().is_empty()).then(|| d.lines().filter_map(|l| l.strip_prefix("## ")).map(|l| l.trim().chars().take(40).collect::<String>()).take(20).collect::<Vec<_>>().join("、"))
 }
 /// a summary of more letters than this: its cell is asked to move what stays true into its file
@@ -205,8 +205,8 @@ fn remembered(sh: &Sh, tab: &[u8]) -> B {
     }
     let Ok(role) = crate::swap::role_now(sh, tab) else { return B::new() };
     let f = crate::swap::memory(sh, tab, &role).join("MEMORY.md");
-    let d = crate::nf::read(&f).unwrap_or_default();
-    let l: B = d.split_inclusive(|&c| c == b'\n').take(200).flatten().copied().take(32768).collect();
+    let d = crate::nf::read_some(&f, 32 << 10).unwrap_or_default();
+    let l: B = d.split_inclusive(|&c| c == b'\n').take(200).flatten().copied().collect();
     if l.trim_ascii().is_empty() {
         return B::new();
     }

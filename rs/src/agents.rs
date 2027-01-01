@@ -439,8 +439,9 @@ pub(crate) fn claude_sid(conf: &Path, pid: i64, dir: &[u8]) -> Option<B> {
     (!sid.is_empty() && sid.iter().all(|c| c.is_ascii_alphanumeric() || *c == b'_' || *c == b'-')).then_some(sid)
 }
 
-/// cp -Rn SRC/. DST/ : what DST does not have yet (its own kept)
-fn copy_n(src: &Path, dst: &Path) {
+/// cp -Rn SRC/. DST/ : what DST does not have yet (its own kept). LINKS: a link in it made again there; not: files and folders
+/// alone, none through a link of DST's either
+fn copy_n(src: &Path, dst: &Path, links: bool) {
     for e in crate::nf::read_dir(src).into_iter().flatten().flatten() {
         let (s, d) = (e.path(), dst.join(e.file_name()));
         let Ok(ft) = e.file_type() else { continue };
@@ -448,9 +449,10 @@ fn copy_n(src: &Path, dst: &Path) {
             if !d.exists() && crate::nf::create_dir(&d).is_err() {
                 continue;
             }
-            if d.is_dir() {
-                copy_n(&s, &d);
+            if if links { d.is_dir() } else { std::fs::symlink_metadata(&d).is_ok_and(|m| m.is_dir()) } {
+                copy_n(&s, &d, links);
             }
+        } else if !links && !ft.is_file() {
         } else if std::fs::symlink_metadata(&d).is_err() {
             #[cfg(unix)]
             if ft.is_symlink() {
@@ -547,7 +549,7 @@ pub(crate) fn follow_was(conf: &Path) -> Vec<(B, B, B)> {
             continue;
         }
         if mn.is_dir() {
-            copy_n(&mo, &mn);
+            copy_n(&mo, &mn, true);
             if covered(&mo, &mn) {
                 let _ = crate::nf::remove_dir_all(&mo);
             } else {
@@ -653,6 +655,7 @@ pub fn tab_bind_main(a: &[B]) -> i32 {
     if !t.join("tab.tsv").is_file() {
         let _ = crate::nf::write(t.join("tab.tsv"), format!("agent\t\nmade\t{}\n", sh0.now()));
     }
+    let was = crate::swap::role_now(&sh0, &id);
     sh0.tab_set(&id, b"agent", ag);
     for (key, v) in &sets {
         sh0.tab_set(&id, key, v);
@@ -661,8 +664,9 @@ pub fn tab_bind_main(a: &[B]) -> i32 {
     if crate::nf::create_dir_all(&m).is_err() {
         return die(false, "error", &cat(&["沒辦法建立 ".as_bytes(), &sh::pb(&m)]));
     }
-    if t.join("memory").is_dir() {
-        copy_n(&t.join("memory"), &m); // the tab's memory joins the agent's: the agent's own files win, the tab keeps its copy
+    // the tab's memory joins the agent's: the agent's own files win, the tab keeps its copy. Not what it learnt as another agent
+    if was.is_ok_and(|w| w.is_empty() || w == *ag) && std::fs::symlink_metadata(t.join("memory")).is_ok_and(|x| x.is_dir()) {
+        copy_n(&t.join("memory"), &m, false);
     }
     sh0.tab_set(&id, b"memory", &sh::pb(&m));
     // (#485) the agent's rules, skills, MCP and plugins into the tab, as kit open gives them (a tab bound later had none)

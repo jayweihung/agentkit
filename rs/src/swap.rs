@@ -57,6 +57,10 @@ pub(crate) fn mark(t: &Path) -> Option<Mark> {
     let ok = ["go", "in", "back", "undo", "re", "again"].contains(&step) && Llm::of(from.as_bytes()).is_some() && Llm::of(to.as_bytes()).is_some() && uuid(sid) && token.bytes().all(|c| c.is_ascii_alphanumeric()) && dir.starts_with('/');
     ok.then(|| Mark { step: step.into(), from: from.into(), to: to.into(), sid: sid.into(), at: at.parse().unwrap_or(0), token: token.into(), role: role.into(), dir: dir.into(), why: why.into() })
 }
+/// tab ID has no mark at all: one that cannot be read, or looked for, is not none
+pub(crate) fn unmarked(sh: &Sh, id: &[u8]) -> bool {
+    std::fs::symlink_metadata(at(&sh.tab_dir(id))).is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
+}
 /// a cell of this machine has another in its own's place (or a mark nobody can read: taken so)
 pub(crate) fn any(sh: &Sh) -> bool {
     crate::nf::read_dir(sh.conf.join("ctx/gpt-swap")).into_iter().flatten().flatten().any(|e| !e.file_name().as_encoded_bytes().starts_with(b"."))
@@ -256,10 +260,9 @@ pub(crate) fn may(sh: &Sh, a: &[u8], to: Llm) -> Result<(), String> {
 }
 /// the role in tab ID, as the mark has it while GPT is there or coming (tab.tsv is GPT's to write); with no mark, tab.tsv's
 pub(crate) fn role_now(sh: &Sh, id: &[u8]) -> Result<B, String> {
-    let t = sh.tab_dir(id);
-    match (mark(&t), std::fs::symlink_metadata(at(&t))) {
-        (Some(m), _) => Ok(m.role.into_bytes()),
-        (None, Err(e)) if e.kind() == std::io::ErrorKind::NotFound => Ok(sh.tab_get(id, b"agent")),
+    match mark(&sh.tab_dir(id)) {
+        Some(m) => Ok(m.role.into_bytes()),
+        None if unmarked(sh, id) => Ok(sh.tab_get(id, b"agent")),
         _ => Err("讀不懂這格的換家記號".into()),
     }
 }

@@ -1547,7 +1547,7 @@ fn open_tab(k: &crate::Kit, tool: Llm, agent: &[u8], id: &[u8], rest: &[B]) -> i
     let mk = if ag.is_empty() { None } else { marker(conf, &ag) };
     let Some(tp) = tp else { return no_tool(tool) };
     let mut c = tool_cmd(&tp, &args);
-    c.env("KIT_TAB", os(id));
+    c.env("KIT_TAB", os(id)).env(crate::fence::BOXED, if gpt { "1" } else { "0" });
     if tool.account_by_kit() {
         crate::claude_token::give(&mut c, conf, Some((&sh, id))); // (#601)
     }

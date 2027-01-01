@@ -31,7 +31,19 @@ fn unix(t: &mut Ctx) {
     }
     // (what the hook of a cell in no sandbox also starts: kit push --auto, its stamp)
     t.unenv("KIT_PUSH_AUTO");
-    let stamp = conf.join("push/auto.stamp");
+    let (log, stamp) = (conf.join("push/auto.log"), conf.join("push/auto.stamp"));
+    // (the log is there as the hook ends, the stamp is written by what it started: waited for, or it would be in the next one's way)
+    let sent = || {
+        let y = log.exists();
+        for _ in 0..200 {
+            if !y || stamp.exists() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        let _ = (std::fs::remove_file(&log), std::fs::remove_file(&stamp));
+        y
+    };
     let roll = d.join("rollout-2027-01-01T00-00-00-x.jsonl");
     t.w(&roll, "{\"type\":\"session_meta\",\"payload\":{}}\n");
     let hook = |t: &mut Ctx, x: &str, a: &[&str], inp: &str| {
@@ -44,12 +56,13 @@ fn unix(t: &mut Ctx) {
     let at = |e: &str, more: &str| format!("{{\"session_id\":\"s\",\"turn_id\":\"1\",\"hook_event_name\":\"{e}\",\"transcript_path\":\"{}\"{more}}}", roll.display());
 
     let mut v = vec![];
-    for x in ["g1", "x1"] {
-        let _ = std::fs::remove_file(&stamp);
+    for (x, boxed) in [("g1", "1"), ("x1", "0")] {
+        t.env("KIT_BOXED", boxed);
         let (a, b) = (hook(t, x, &stop, &at("Stop", ",\"stop_hook_active\":false")), hook(t, x, &stop, &at("Stop", ",\"stop_hook_active\":true")));
-        let sent = stamp.exists();
+        let sent = sent();
         v.push((a.contains("\"decision\": \"block\"") && a.contains(&format!("the work of {x}")) && !b.contains("block") && sent == (x == "x1"), x, a, b, sent));
     }
+    t.unenv("KIT_BOXED");
     t.check("codex-hooks: a stop with work left: held once, told what; from the cell in a sandbox nothing else is done on this machine", v.iter().all(|x| x.0), &[&format!("{v:#?}")]);
     // (by hand in a Claude's cell, and kit's own look at its tools: no cell's work is theirs)
     let (a, b) = (hook(t, "c1", &stop, &at("Stop", ",\"stop_hook_active\":false")), hook(t, ".", &stop, &at("Stop", ",\"stop_hook_active\":false")));
@@ -81,6 +94,15 @@ fn unix(t: &mut Ctx) {
     let (a, b) = (start(t, "g1", "startup"), start(t, "g1", "compact"));
     t.check("codex-hooks: as it starts: what it remembers, from the folder a Claude in that cell has; after a compaction what is left to do too",
         none.is_empty() && a.contains("what was learnt") && a.contains("tabs/g1/memory/MEMORY.md") && !a.contains("the work of g1") && b.contains("對話剛壓縮過") && b.contains("the work of g1") && b.contains("what was learnt"), &[&none, &a, &b]);
+    // no more of it than that: 200 lines, 32 kB, never half a letter; a role with no files of its own hears none of it
+    t.w(&m, format!("x{}the end", "記".repeat(20_000)));
+    let a = start(t, "g1", "startup");
+    t.w(&m, "a line\n".repeat(300));
+    let b = start(t, "g1", "startup");
+    t.env("KIT_ONLY", "WebSearch");
+    let c = start(t, "g1", "startup");
+    t.unenv("KIT_ONLY");
+    t.check("codex-hooks: a long memory: its first 200 lines, 32 kB, no letter halved; none to a role with no files", a.matches('記').count() > 10_900 && a.len() < 34_000 && !a.contains('\u{fffd}') && !a.contains("the end") && b.matches("a line").count() == 200 && c.is_empty(), &[&a.len(), &b.len(), &c]);
     // (a link GPT left there is not followed)
     std::fs::remove_file(&m).unwrap();
     t.w(d.join("secret"), "not to be told\n");
@@ -94,4 +116,29 @@ fn unix(t: &mut Ctx) {
     hook(t, "g1", &["subagent-hook"], &format!("{{\"hook_event_name\":\"SubagentStop\",\"agent_id\":\"{id}\",\"agent_type\":\"x\",\"agent_transcript_path\":\"{}\"}}", roll.display()));
     let c = t.kit(&["task", "show", "1"]);
     t.check("codex-hooks: the action that waits for its subagent goes on as that one ends", w.rc == 0 && c.text().lines().any(|l| l.contains("wait for it") && l.contains("到了")), &[&w, &c]);
+
+    // what kit open said as it started it (KIT_BOXED), and the cell's mark: there, broken, a folder of that name, gone
+    sent();
+    let (mark, good) = (conf.join("ctx/gpt-swap/g1"), t.read(&conf.join("ctx/gpt-swap/g1")));
+    let mut v = vec![];
+    for (x, boxed, m, want) in [
+        ("g1", "1", "good", false), ("g1", "1", "broken", false), ("g1", "1", "folder", false), ("g1", "1", "gone", false),
+        ("g1", "", "good", false), ("g1", "", "broken", false), ("g1", "", "gone", false), ("g1", "0", "broken", false), ("g1", "0", "folder", false),
+        ("g1", "x", "gone", false), ("x1", "", "good", false), ("x1", "0", "good", true), ("c1", "", "good", true), ("c1", "0", "good", true), ("", "1", "good", false), ("", "", "good", false), ("", "0", "good", true),
+    ] {
+        let _ = (std::fs::remove_file(&mark), std::fs::remove_dir(&mark));
+        match m {
+            "good" => t.w(&mark, &good),
+            "broken" => t.w(&mark, "in\tclaude\n"),
+            "folder" => std::fs::create_dir(&mark).unwrap(),
+            _ => {}
+        }
+        t.env("KIT_BOXED", boxed);
+        let inp = if x == "c1" { "{\"session_id\":\"s\",\"stop_hook_active\":false}".to_string() } else { at("Stop", ",\"stop_hook_active\":false") };
+        let a = hook(t, x, &stop, &inp);
+        let sent = sent();
+        v.push((sent == want, x, boxed, m, a, sent));
+    }
+    t.unenv("KIT_BOXED");
+    t.check("codex-hooks: a stop: sources are sent only from a program known to be in no sandbox: said so as it started (or none kit boxes), no mark, not even a broken one", v.iter().all(|x| x.0), &[&format!("{v:#?}")]);
 }

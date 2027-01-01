@@ -1842,7 +1842,7 @@ mod d {
         let hx = s.p("hx");
         let (r, bin) = (hx.join("r"), hx.join("bin"));
         wr(&hx.join("src/rules/r.md"), "r\n"); // (a source with no items: bash's ver_scan has no rows file)
-        exe(&bin.join("codex"), "#!/bin/sh\n[ \"$1\" = app-server ] || exit 1\nwhile IFS= read -r l; do case $l in *'\"id\":2'*) s=untrusted; [ -f \"$HOME/trusted\" ] && s=trusted; o=; for c in 'sync --hook' handoff-hook codex-guard; do o=\"$o,{\\\"key\\\":\\\"$c\\\",\\\"source\\\":\\\"user\\\",\\\"command\\\":\\\"x $c\\\",\\\"trustStatus\\\":\\\"$s\\\"}\"; done; printf '{\"id\":2,\"result\":{\"data\":[{\"hooks\":[%s]}]}}\\n' \"${o#,}\";; esac; done\n");
+        exe(&bin.join("codex"), "#!/bin/sh\n[ \"$1\" = app-server ] || exit 1\nwhile IFS= read -r l; do case $l in *'\"id\":2'*) s=untrusted; [ -f \"$HOME/trusted\" ] && s=trusted; o=; for c in 'sync --hook' handoff-hook codex-guard 'task stopcheck --hook' 'task stopcheck --mid' subagent-hook; do o=\"$o,{\\\"key\\\":\\\"$c\\\",\\\"source\\\":\\\"user\\\",\\\"command\\\":\\\"x $c\\\",\\\"trustStatus\\\":\\\"$s\\\"}\"; done; printf '{\"id\":2,\"result\":{\"data\":[{\"hooks\":[%s]}]}}\\n' \"${o#,}\";; esac; done\n");
         exe(&bin.join("omp"), "#!/bin/sh\nf=$HOME/.omp/agent/config.yml; echo \"omp $*\" >> $HOME/omp.log\ncase $2 in set) printf \"compaction:\\n  thresholdPercent: %s\\n\" \"$4\" > $f;; reset) rm -f $f;; esac\n");
         let hxy = |more: &str| wr(&hx.join("src/kit.yaml"), format!("name: hx\n{more}required:\n  tools:\n    deny: [mcp__a__x, Read]\n"));
         md(&r.join("home/.codex"));

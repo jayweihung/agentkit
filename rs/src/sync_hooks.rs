@@ -263,7 +263,7 @@ fn run() -> R<()> {
                 st.set(b"told", b"codex-guard", Some(b"1"));
             } else if !changed.is_empty() {
                 st.set(b"told", b"codex-guard", Some(if l > 0 { b"ask" } else { b"1" }));
-                pending_ask(b"codex-hooks", "要你同意：在 Codex 打 /hooks 信任 kit 的 hook（kit sync、context 快滿的提醒、agent 的工具限制）".as_bytes());
+                pending_ask(b"codex-hooks", "要你同意：在 Codex 打 /hooks 信任 kit 的 hook（kit sync、context 快滿的提醒、agent 的工具限制、停下前和途中的提醒、子 agent 做完的通知）".as_bytes());
             }
         }
         // the team's tools.deny, kept for kit codex-guard

@@ -28,6 +28,8 @@ const OUTSIDE: [&[&str]; 22] = [
 ];
 /// hc's own words let through by name (put_gate), and nothing else of it: a new one is refused until it is here
 const HC: &str = "ls|get|read|wait|relations|put|report|label|templates|send|help|--help|--version";
+/// what kit open tells the program it starts: 1 it is in kit's sandbox, 0 it is not. Its hooks run outside either way, and read it
+pub(crate) const BOXED: &str = "KIT_BOXED";
 /// git's ssh in such a cell (GIT_SSH_COMMAND)
 pub(crate) const NO_SSH: &str = "sh -c 'echo \"kit: 這格是 GPT，不能用 ssh：做到 commit 為止，換回 Claude 再推\" >&2; exit 1'";
 /// under HOME, run or read by a program that is in no sandbox (a shell, git, launchd, the Claude that comes back) with nobody
