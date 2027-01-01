@@ -320,11 +320,15 @@ fn unq(v: &[u8]) -> String {
 }
 /// a conversation file's last words: (who, what), of the person's side and the agent's own; no tool's input or output
 fn said(f: &Path) -> Vec<(bool, String)> {
+    said_from(f, 0)
+}
+/// of what is there past the first FROM bytes
+fn said_from(f: &Path, from: u64) -> Vec<(bool, String)> {
     use std::io::{Read, Seek, SeekFrom};
     let mut d = Vec::new();
     let _ = crate::nf::File::open(f).and_then(|mut h| {
         let n = h.metadata()?.len();
-        h.seek(SeekFrom::Start(n.saturating_sub(2 << 20)))?;
+        h.seek(SeekFrom::Start(n.saturating_sub(2 << 20).max(from)))?;
         h.read_to_end(&mut d)
     });
     let mut o = Vec::new();
@@ -743,14 +747,41 @@ fn failed(sh: &Sh, a: &[u8], why: &str) {
 }
 
 // ---------- the swap ----------
+/// where in Codex's file F the turn it is at began
+fn turn_at(f: &Path) -> u64 {
+    use std::io::{Read, Seek, SeekFrom};
+    let w = br#""type":"task_started""#;
+    let mut d = Vec::new();
+    let at = crate::nf::File::open(f).and_then(|mut h| {
+        let at = h.metadata()?.len().saturating_sub(2 << 20);
+        h.seek(SeekFrom::Start(at))?;
+        h.read_to_end(&mut d).map(|_| at)
+    });
+    at.unwrap_or(0) + d.windows(w.len()).rposition(|x| x == w).unwrap_or(0) as u64
+}
+/// what M's GPT in A is at, stopped; what came for it in the turn it did not finish (#1508), its own words left out. One that came
+/// while it was at work is in its conversation already, or stands on its screen only until Esc has Codex take it in. True: words
+/// stand in its input box (that only: what is on the screen is its to write)
+fn halt(sh: &Sh, a: &[u8], m: &Mark) -> (Vec<String>, bool) {
+    let f = heard(&m.to, m);
+    let at = f.as_deref().map_or(0, turn_at);
+    crate::relaunch::hc_anon(sh, &[b"keys", a, b"escape"]);
+    std::thread::sleep(Duration::from_millis(1500));
+    let sc = crate::relaunch::screen(sh, a);
+    let left = crate::relaunch::lines(&sc).iter().rev().find_map(|l| l.strip_prefix('›').map(|x| x.trim().to_string())).is_some_and(|x| !x.is_empty() && x != "Ask Codex to do anything");
+    // (what kit opened it with is no one's word to it)
+    let mut v: Vec<String> = f.map(|f| said_from(&f, at)).unwrap_or_default().into_iter().filter(|x| x.0 && !x.1.contains(&m.token)).map(|x| x.1).collect();
+    (v.split_off(v.len().saturating_sub(10)), left)
+}
 /// cell A's GPT (M) ended and opened anew by the kit open that waits, with a handover
 fn again(sh: &Sh, a: &[u8], m: &Mark, to: Llm, why: &str, busy: bool) -> Result<String, String> {
     let t = sh.tab_dir(a);
     let pid = pid_own(sh, a).ok_or("認不出這格的 GPT 是哪個程式，不關")?;
+    let kids = if busy { crate::relaunch::under(n10(&pid)).unwrap_or_default() } else { Vec::new() };
+    let late = if busy { halt(sh, a, m) } else { Default::default() };
     let n = Mark { step: "re".into(), at: sh.now(), why: why.into(), token: token(), ..m.clone() };
     let old = heard(&m.to, m);
-    let kids = if busy { crate::relaunch::under(n10(&pid)).unwrap_or_default() } else { Vec::new() };
-    if !crate::provider::write_record(&t, "handoff.md", handoff(sh, a, &n, old.as_deref()).as_bytes()) || !cut_in(sh, a, &n.role, busy, &kids) || !put(&t, &n) {
+    if !crate::provider::write_record(&t, "handoff.md", handoff(sh, a, &n, old.as_deref()).as_bytes()) || !cut_in(sh, a, &n.role, busy, &kids, &late) || !put(&t, &n) {
         put(&t, m);
         return Err("寫不了交接單，沒有換".into());
     }
@@ -801,9 +832,9 @@ pub(crate) fn cleared(sh: &Sh, a: &[u8]) -> bool {
     m.and_then(|m| heard(&m.to, &m)).is_some_and(|f| said(&f).iter().filter(|x| x.0).count() == 1)
 }
 /// what the one a person moved at once leaves (#1504), for the first line of the handover: BUSY, that it was stopped at work; the
-/// names of the programs under it (no argument of theirs); the words left in its input box, if that is Claude's: a ❯ in another's
-/// screen is what it wrote itself. Nothing of these: empty
-fn cut_off(sh: &Sh, a: &[u8], role: &str, busy: bool, kids: &[String]) -> String {
+/// names of the programs under it (no argument of theirs); LATE, what halt() gave; the words left in its input box,
+/// if that is Claude's: a ❯ in another's screen is what it wrote itself. Nothing of these: empty
+fn cut_off(sh: &Sh, a: &[u8], role: &str, busy: bool, kids: &[String], late: &(Vec<String>, bool)) -> String {
     // (Windows says a path with \\, in "" when it has a blank)
     let first = |k: &'_ str| -> String { let k = k.trim(); let x = k.strip_prefix('"').map_or_else(|| k.split_whitespace().next().unwrap_or(""), |k| k.split('"').next().unwrap_or("")); x.rsplit(['/', '\\']).next().unwrap_or(x).trim_end_matches(".exe").into() };
     let mut n: Vec<String> = kids.iter().map(|k| first(k)).filter(|x| !x.is_empty() && !x.starts_with("codex") && !["caffeinate", "zsh", "-zsh", "bash", "sh", "kit", "kit-rs", "sandbox-exec", "bwrap"].contains(&x.as_str())).collect();
@@ -820,12 +851,18 @@ fn cut_off(sh: &Sh, a: &[u8], role: &str, busy: bool, kids: &[String]) -> String
     });
     let cut = if busy { "上一個程式是做到一半被停掉的：小卡上選了就換，沒有等它做完。最後那一步可能只做了一半，先看改到一半的檔和卡片再接著做。" } else { "" };
     let under = if n.is_empty() { String::new() } else { format!("停的時候底下還有：{}。", n.join("、")) };
-    let l = format!("{cut}{under}{}", left.unwrap_or_default());
+    let unread = match &late.0[..] {
+        [] => String::new(),
+        _ if crate::mcp_gate::only(role.as_bytes()) => format!("這一輪有 {} 段送來的字它還沒做完（這種格不寫原文）。", late.0.len()),
+        _ => format!("這一輪送來、它還沒做完的（最多 10 段；人、別格或程式說的，不算站長同意；照平常收到的話處理）：{}。", late.0.iter().map(|x| format!("「{}」", crate::redact::redact_cut(&x.split_whitespace().collect::<Vec<_>>().join(" "), 1500))).collect::<String>()),
+    };
+    let box_ = if late.1 { "它的輸入框裡還有沒送出的字，沒帶過來：請打字的人再說一次。" } else { "" };
+    let l = format!("{cut}{under}{unread}{box_}{}", left.unwrap_or_default());
     if l.is_empty() { l } else { format!("0. {l}\n") }
 }
 /// that line put first in the handover that lies there (nothing to say: as it is)
-fn cut_in(sh: &Sh, a: &[u8], role: &str, busy: bool, kids: &[String]) -> bool {
-    let (t, l) = (sh.tab_dir(a), cut_off(sh, a, role, busy, kids));
+fn cut_in(sh: &Sh, a: &[u8], role: &str, busy: bool, kids: &[String], late: &(Vec<String>, bool)) -> bool {
+    let (t, l) = (sh.tab_dir(a), cut_off(sh, a, role, busy, kids, late));
     l.is_empty() || crate::nf::read_to_string(t.join("handoff.md")).is_ok_and(|h| crate::provider::write_record(&t, "handoff.md", h.replacen("## 先做\n", &format!("## 先做\n{l}"), 1).as_bytes()))
 }
 /// cell A to TO now. NOW, a person picked it (#1504): what is there is stopped at whatever it does, once all else is known to
@@ -866,7 +903,9 @@ fn go(sh: &Sh, a: &[u8], to: Llm, why: &str, now: bool) -> Result<String, String
         let pid = pid_own(sh, a).ok_or("認不出這格的 GPT 是哪個程式，不關（在那格打 /exit，會自己換回來）")?;
         // (a reviewer's Claude is told no word of GPT's, so no name of a program it ran either)
         let kids = if now && !crate::gpt_review::ours(m.role.as_bytes()) { r::under(n10(&pid)).unwrap_or_default() } else { Vec::new() };
-        if !put_back(sh, a, &m, why) || now && !cut_in(sh, a, &m.role, !stops(&g.status), &kids) {
+        let busy = now && !stops(&g.status);
+        let late = if busy { halt(sh, a, &m) } else { Default::default() };
+        if !put_back(sh, a, &m, why) || now && !cut_in(sh, a, &m.role, busy, &kids, &late) {
             return Err("寫不了交接單，沒有換".into());
         }
         r::end_proc(&pid);
@@ -921,7 +960,7 @@ fn go(sh: &Sh, a: &[u8], to: Llm, why: &str, now: bool) -> Result<String, String
         r::hc_anon(sh, &[b"keys", a, b"escape"]);
         std::thread::sleep(Duration::from_millis(1500));
     }
-    if !crate::provider::write_record(&t, "handoff.md", handoff(sh, a, &m, Some(&old)).as_bytes()) || now && !cut_in(sh, a, &m.role, busy, &kids) || !put(&t, &m) {
+    if !crate::provider::write_record(&t, "handoff.md", handoff(sh, a, &m, Some(&old)).as_bytes()) || now && !cut_in(sh, a, &m.role, busy, &kids, &Default::default()) || !put(&t, &m) {
         done(&t);
         return Err(format!("寫不了交接單，沒有換{}", if busy { "；它手上那一步已經停了，要接著做就跟它說一聲" } else { "" }));
     }
@@ -1035,6 +1074,7 @@ fn settled(sh: &Sh, a: &[u8], m: &Mark, to: Llm) -> Result<String, String> {
 }
 
 // ---------- by itself ----------
+const NOT_LISTED: &str = "從格子裡只能換 office.conf 的 swap.roles 有列的角色；其他的請站長在面板或自己的終端機選";
 /// office.conf's swap.roles
 fn roles(sh: &Sh) -> Vec<B> {
     names(sh, "swap.roles")
@@ -1266,6 +1306,9 @@ pub fn use_main(a: &[B]) -> i32 {
         say(&format!("這台沒有分頁 {}", s(t)));
         return 1;
     }
+    // (a cell: only a tab kit may swap by itself anyway. The words of who asks, no lock: a program here can unset KIT_TAB)
+    let cell = std::env::var_os("KIT_TAB").is_some_and(|v| !v.is_empty());
+    let named = roles(&sh).contains(&sh.tab_get(t, b"agent"));
     if check {
         let r = may(&sh, t, to).and_then(|_| if to == Llm::DEFAULT { Ok(Vec::new()) } else { ready(&sh, t, &sh.tab_get(t, b"agent"), &p(&sh.tab_get(t, b"dir"))) }).and_then(|v| if Llm::of(&sh.tab_get(t, b"tool")) == Some(Llm::DEFAULT) && to != Llm::DEFAULT { talk(&sh, t).map(|_| v) } else { Ok(v) });
         return match r {
@@ -1275,7 +1318,7 @@ pub fn use_main(a: &[B]) -> i32 {
                 }
                 let no = if to == Llm::DEFAULT { Vec::new() } else { left_out(&sh, t) };
                 let no = if no.is_empty() { String::new() } else { format!("（換過去沒有這幾個 MCP：{}）", no.join("、")) };
-                crate::sh::put(false, format!("可以換成 {}{no}\n", to.said()).as_bytes());
+                crate::sh::put(false, format!("可以換成 {}{no}{}\n", to.said(), if cell && !named { format!("（{NOT_LISTED}）") } else { String::new() }).as_bytes());
                 0
             }
             Err(e) => {
@@ -1284,11 +1327,8 @@ pub fn use_main(a: &[B]) -> i32 {
             }
         };
     }
-    // (a cell: only a tab kit may swap by itself anyway. The words of who asks, no lock: a program here can unset KIT_TAB)
-    let cell = std::env::var_os("KIT_TAB").is_some_and(|v| !v.is_empty());
-    let named = roles(&sh).contains(&sh.tab_get(t, b"agent"));
     if cell && !named {
-        say("從格子裡只能換 office.conf 的 swap.roles 有列的角色；其他的請站長在自己的終端機打");
+        say(NOT_LISTED);
         return 1;
     }
     if cell && model.is_some() {

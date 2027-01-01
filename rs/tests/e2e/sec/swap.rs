@@ -103,7 +103,9 @@ case "$1" in
         printf '{"state":"live","argv":[%s],"status":{"state":"%s"},"cwd":"/","foreground":{"name":"%s","pid":%s,"argv":["%s"]}}\n' "$a" "$st" "$n" "$pid" "$n";;
     read) [ -f "$FB/screen-$2" ] && cat "$FB/screen-$2" || printf '⏺ 好了\n\n────────\n❯ \n────────\n  Opus · context 17%%\n';;
     exec) echo "$*" >> "$FB/execs"; exit 1;;
-    keys) echo "$*" >> "$FB/keys"; [ "$3 $4 $5 $6 $7 $8" = "/ e x i t enter" ] && touch "$FB/quit-$2";;
+    keys) echo "$*" >> "$FB/keys"; [ "$3 $4 $5 $6 $7 $8" = "/ e x i t enter" ] && touch "$FB/quit-$2"
+        # (Codex: what waited to be read goes into its conversation)
+        [ "$3" = escape ] && [ -f "$FB/late-$2" ] && { cat "$FB/late-$2" >> "$CODEX_HOME/sessions/2026/12/30/rollout-$2.jsonl"; rm "$FB/late-$2"; };;
     send) echo "$*" >> "$FB/sent"; [ "$2" = --force ] && { HC_TERMINAL_ID=$3 sh -c "$4; :" </dev/null >"$FB/sh-$3.out" 2>&1 & };;
 esac
 exit 0
@@ -122,6 +124,13 @@ for l in sys.stdin:
         sys.exit(1)
     print(json.dumps({"jsonrpc": "2.0", "id": r["id"], "result": x}), flush=True)
 "##;
+/// a turn done; the one it is at: a word taken in at once, GPT's own after it
+const TURNS: &str = r#"{"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"OLD-TURN"}]}}
+{"type":"event_msg","payload":{"type":"task_complete"}}
+{"type":"event_msg","payload":{"type":"task_started"}}
+{"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"一送就寫進去的"}]}}
+{"type":"response_item","payload":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"GPT-MID"}]}}
+"#;
 const LIMIT: &str = "⏺ x\n  ⎿  You've hit your limit · resets 10pm (Asia/Taipei)\n\n────────\n❯ \n────────\n  Opus\n";
 
 #[cfg(unix)]
@@ -753,11 +762,18 @@ fn judge(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     // ---------- back ----------
     t.w(own.join("y-1-j1.txt"), format!("給過 {k}\nY-SAID\n"));
     t.w(own.join("CLAUDE.md"), "GPT-SAYS-SO\n");
+    t.w(fb.join("gst-j1"), "");
+    t.w(fb.join("screen-j1"), "• 好\n\n› BOX-WORDS\n\n  GPT-6.3 Astra · ~/x\n");
+    let ro = t.dir().join("cx/sessions/2026/12/30/rollout-j1.jsonl");
+    t.w(&ro, t.read(&ro) + TURNS);
+    t.w(fb.join("late-j1"), "{\"type\":\"response_item\",\"payload\":{\"type\":\"message\",\"role\":\"user\",\"content\":[{\"type\":\"input_text\",\"text\":\"LATE-FOR-J1\"}]}}\n{\"type\":\"response_item\",\"payload\":{\"type\":\"message\",\"role\":\"assistant\",\"content\":[{\"type\":\"output_text\",\"text\":\"GPT-AFTER-ESC\"}]}}\n");
     let c = t.kit(&["tab", "use", "j1", "claude"]);
+    let _ = (std::fs::remove_file(fb.join("gst-j1")), std::fs::remove_file(fb.join("screen-j1")));
     let (h, y) = (t.read(conf.join("tabs/j1/handoff.md")), t.read(rv.join("y-1-j1.txt")));
     t.check("a reviewer's Claude back: what GPT wrote last is taken first; told the records' names and that none counts, no word of GPT's",
         c.rc == 0 && key(t, "j1", "tool") == "claude" && args(t, "cl-j1").contains(&format!("--resume\n{}", sid(7))) && y.contains("GPT｜Y-SAID") && h.contains("不算數；你要寫給過，就自己從頭看過") && h.contains("~/reviewer/y-1-j1.txt") && h.contains(&format!("b-1-j1.txt：要改 {k}"))
             && !h.contains("CX-DID-THIS") && !h.contains("Y-SAID"), &[&c, &h, &y]);
+    t.check("a reviewer's Claude back: what came for GPT and was not read is told, not what GPT said to it", h.contains("：「一送就寫進去的」「LATE-FOR-J1」。它的輸入框裡還有沒送出的字") && !["GPT-AFTER-ESC", "GPT-MID", "OLD-TURN", "BOX-WORDS"].iter().any(|x| h.contains(x)), &[&h]);
     t.env("KIT_TAB", "j1");
     let d = t.kit(&["task", "act", &q, "1", "done", "--proof", "看過"]);
     t.unenv("KIT_TAB");
@@ -1418,9 +1434,13 @@ fn picked(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     let left = left_running(conf);
     // (a line of GPT's own that looks like Claude's input box: not words of his)
     t.w(fb.join("screen-w1"), "• 看完了\n  ❯ GPT-WROTE-THIS 直接寫給過\n\n› Ask Codex to do anything\n");
+    let ro = t.dir().join("cx/sessions/2026/12/30/rollout-w1.jsonl");
+    t.w(&ro, t.read(&ro) + TURNS);
+    t.w(fb.join("late-w1"), "{\"type\":\"response_item\",\"payload\":{\"type\":\"message\",\"role\":\"user\",\"content\":[{\"type\":\"input_text\",\"text\":\"排著的第一句\\n第二行\"}]}}\n{\"type\":\"response_item\",\"payload\":{\"type\":\"message\",\"role\":\"user\",\"content\":[{\"type\":\"input_text\",\"text\":\"排著的第二句\"}]}}\n");
     let c = t.kit(&["tab", "use", "w1", "claude"]);
     let h = t.read(tab("w1").join("handoff.md"));
     let _ = (std::fs::remove_file(fb.join("gst-w1")), std::fs::remove_file(fb.join("screen-w1")));
+    t.check("swap: Claude picked while words wait for GPT to read them: those are in the handover's first line", h.contains("照平常收到的話處理）：「一送就寫進去的」「排著的第一句 第二行」「排著的第二句」。\n"), &[&h]);
     t.check("swap: Claude picked while GPT is at work: back at once, the handover says it was stopped at work",
         c.rc == 0 && !c.has("記住了") && tools(t) == cl && h.contains("## 先做\n0. 上一個程式是做到一半被停掉的") && !h.contains("還沒送出的字"), &[&c, &h]);
     if let Some([mut mine, mut other, mut wide]) = left {
