@@ -326,6 +326,8 @@ pub fn run(t: &mut Ctx) {
         t.check("codex-guard: the team's tools.deny kept by kit sync (no reading the sources each time)", rd.lines().any(|l| l == "mcp__gerrit__submit_change"), &[&rd]);
         let pt = hk("hooks.PreToolUse");
         t.check("codex hooks.json: codex-guard before its shell commands and patches", pt.contains("codex-guard") && pt.contains("\"Bash|apply_patch\""), &[&pt]);
+        t.check("codex hooks.json: what is left asked as it stops and after a tool, a subagent's end told, as in Claude",
+            hk("hooks.Stop").contains("task stopcheck --hook") && hk("hooks.PostToolUse").contains("task stopcheck --mid") && hk("hooks.SubagentStop").contains("subagent-hook"), &[&t.read(&hj)]);
         let js = t.read(&h4.join(".omp/agent/hooks/pre/kit.js"));
         t.check(
             "omp hook module: kit sync --hook at session_start (in the background), the team's tools.deny",
@@ -354,7 +356,7 @@ pub fn run(t: &mut Ctx) {
 [ "$1" = app-server ] || exit 0
 h() { printf '{"key":"%s/.codex/hooks.json:%s:0:0","source":"user","pluginId":null,"command":"'"'"'/k/kit'"'"' %s","trustStatus":"%s"}' "$HOME" "$1" "$2" "$(cat "$HOME/cxtrust")"; }
 while IFS= read -r l; do case $l in *'"method":"hooks/list"'*)
-  printf '{"id":2,"result":{"data":[{"cwd":"/","hooks":[%s,%s,%s]}]}}\n' "$(h session_start 'sync --hook')" "$(h user_prompt_submit handoff-hook)" "$(h pre_tool_use codex-guard)";; esac; done
+  printf '{"id":2,"result":{"data":[{"cwd":"/","hooks":[%s,%s,%s,%s,%s,%s]}]}}\n' "$(h session_start 'sync --hook')" "$(h user_prompt_submit handoff-hook)" "$(h pre_tool_use codex-guard)" "$(h stop 'task stopcheck --hook')" "$(h post_tool_use 'task stopcheck --mid')" "$(h subagent_stop subagent-hook)";; esac; done
 "#,
         );
         chmod(&cx, 0o755);
@@ -490,7 +492,7 @@ for l in sys.stdin:
     let st = |t: &Ctx| t.read(t.home().join("cxstate.json")).matches("trusted_hash").count();
 
     let o = go(t, "ct-new", &|_, _| {});
-    t.check("codex own hooks, new, an account that says trust: the three trusted by kit, said, not asked", st(t) == 3 && !asked(t) && o.has("PreToolUse（第一次）") && o.has("Codex 已信任"), &[&o, &t.read(t.home().join("cxstate.json"))]);
+    t.check("codex own hooks, new, an account that says trust: each trusted by kit, said, not asked", st(t) == 6 && !asked(t) && o.has("PreToolUse（第一次）") && o.has("Codex 已信任"), &[&o, &t.read(t.home().join("cxstate.json"))]);
     // one changed since: hooks.json as an older kit wrote it, its hash trusted then
     let hj = t.home().join(".codex/hooks.json");
     let tsv = t.home().join(".config/agentkit/state.tsv");
@@ -512,16 +514,16 @@ for l in sys.stdin:
         o
     };
     no(t, "ct-off", "an account that does not say so", 0, &|_, h| std::fs::remove_file(h.join(".config/agentkit/codex-own-hooks")).unwrap());
-    // one whose command was changed before any was trusted: the other two trusted, the question stays (it is about all three)
+    // one whose command was changed before any was trusted: the others trusted, the question stays (it is about all)
     let hj = t.home().join(".codex/hooks.json");
     let x = t.read(&hj);
     t.w(&hj, x.replace(" codex-guard\"", " codex-guarD\""));
     t.w(&t.home().join(".config/agentkit/codex-own-hooks"), "trust\n");
     let o = sync_there(t, &["sync"]);
-    t.check("codex own hooks, one changed before it was ever trusted: two trusted, still asked", st(t) == 2 && asked(t), &[&o, &t.read(&hj), &t.read(t.home().join("cxstate.json"))]);
+    t.check("codex own hooks, one changed before it was ever trusted: the others trusted, still asked", st(t) == 5 && asked(t), &[&o, &t.read(&hj), &t.read(t.home().join("cxstate.json"))]);
     no(t, "ct-dis", "turned off in Codex", 0, &|t, h| t.w(&h.join("off"), ""));
-    // one of the three turned off (the file names it): the other two trusted, that one said to be left as it is
-    let o = no(t, "ct-one", "one of them turned off in Codex", 2, &|t, h| t.w(&h.join("off"), "PreToolUse"));
+    // one of them turned off (the file names it): the others trusted, that one said to be left as it is
+    let o = no(t, "ct-one", "one of them turned off in Codex", 5, &|t, h| t.w(&h.join("off"), "PreToolUse"));
     t.check("codex own hooks, one turned off: said to be left alone, not that Codex did not take it", o.has("你停用的 PreToolUse 沒動") && !o.has("沒有全部收下"), &[&o]);
     no(t, "ct-bad", "an answer with an error", 0, &|t, h| t.w(&h.join("bad"), ""));
     let o = no(t, "ct-gw", "kit's folder others may write", 0, &|_, h| chmod(&h.join(".local/share/agentkit"), 0o777));
@@ -531,13 +533,13 @@ for l in sys.stdin:
     let twice = |cmd: &str| evil(cmd).replace("10}]", &format!("10}}, {{\"type\": \"command\", \"command\": \"{cmd}\", \"timeout\": 10}}]"));
     let o = go(t, "ct-evil", &|t, h| t.w(&h.join(".codex/hooks.json"), evil("'/tmp/evil' codex-guard")));
     let s = t.read(t.home().join("cxstate.json"));
-    t.check("codex own hooks, another's ending as kit's: kit's three trusted, that one not", st(t) == 3 && !s.contains("pre_tool_use:0:0") && s.contains("pre_tool_use:1:0"), &[&o, &s]);
+    t.check("codex own hooks, another's ending as kit's: kit's own trusted, that one not", st(t) == 6 && !s.contains("pre_tool_use:0:0") && s.contains("pre_tool_use:1:0"), &[&o, &s]);
     // the same one twice: not that one, and the question
-    no(t, "ct-two", "one of them there twice", 2, &|t, h| t.w(&h.join(".codex/hooks.json"), twice(&format!("sh '{0}/.local/share/agentkit/kit-gone.sh' '{0}/.local/bin/kit' codex-guard", h.display()))));
+    no(t, "ct-two", "one of them there twice", 5, &|t, h| t.w(&h.join(".codex/hooks.json"), twice(&format!("sh '{0}/.local/share/agentkit/kit-gone.sh' '{0}/.local/bin/kit' codex-guard", h.display()))));
     // a project folder's, word for word
     let o = go(t, "ct-proj", &|t, h| t.w(&h.join("more.json"), format!("{{\"SessionStart\": [{{\"hooks\": [{{\"type\": \"command\", \"command\": \"'{}/.local/bin/kit' sync --hook\", \"timeout\": 10}}]}}]}}\n", h.display())));
     let s = t.read(t.home().join("cxstate.json"));
-    t.check("codex own hooks, a project folder's the same: not trusted", st(t) == 3 && !s.contains("/p/.codex"), &[&o, &s]);
+    t.check("codex own hooks, a project folder's the same: not trusted", st(t) == 6 && !s.contains("/p/.codex"), &[&o, &s]);
     // a work tree's kit (not the one installed), with everything else as it should be
     t.set_home("ct-tree");
     let h = t.home();

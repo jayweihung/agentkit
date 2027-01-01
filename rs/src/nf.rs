@@ -79,7 +79,9 @@ mod unix {
         let at = |c: &Path, open: &[&str]| {
             let r = f.strip_prefix(c).ok()?;
             let first = r.components().next()?;
-            open.iter().any(|o| first.as_os_str() == *o).then(|| (c.to_path_buf(), r.components().map(|x| x.as_os_str().to_owned()).collect::<Vec<_>>()))
+            // (and each tab's own memory: tabs/<tab>/memory)
+            let own = || open == OPEN && first.as_os_str() == "tabs" && r.components().nth(2).is_some_and(|x| x.as_os_str() == "memory");
+            (open.iter().any(|o| first.as_os_str() == *o) || own()).then(|| (c.to_path_buf(), r.components().map(|x| x.as_os_str().to_owned()).collect::<Vec<_>>()))
         };
         #[cfg(test)]
         if let Some(x) = MINE.with(|m| m.borrow().as_deref().and_then(|c| at(c, OPEN))) {

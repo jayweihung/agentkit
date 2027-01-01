@@ -37,9 +37,10 @@ pub(crate) struct Mark {
     pub dir: String,
     pub why: String,
 }
-/// where cell ID of ROLE keeps its memory; with no role its own folder's (the folder of none is that of every role)
+/// where cell ID of ROLE keeps its memory, whichever program is in it: its role's when kit gave the tab that one (tab.tsv's memory),
+/// else its own folder's (the folder of no role is that of every role)
 pub(crate) fn memory(sh: &Sh, id: &[u8], role: &[u8]) -> PathBuf {
-    if role.is_empty() { sh.tab_dir(id).join("memory") } else { crate::agents::memory_of(&sh.conf, role) }
+    if role.is_empty() || sh.tab_get(id, b"memory").is_empty() { sh.tab_dir(id).join("memory") } else { crate::agents::memory_of(&sh.conf, role) }
 }
 fn word(x: &str) -> String {
     x.chars().map(|c| if c.is_control() { ' ' } else { c }).collect()

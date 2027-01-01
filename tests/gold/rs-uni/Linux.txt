@@ -131,7 +131,7 @@ D home drwxr-xr-x
 D home/.config drwxr-xr-x
 D home/.config/agentkit drwxr-xr-x
 
-@@gold case.3 6569
+@@gold case.3 6910
 == rc 1
 == stdout
 == stderr
@@ -176,7 +176,7 @@ F home/.config/agentkit/machine.yaml -rw-r--r-- 2844578338 285
 D home/.config/agentkit/notes drwxr-xr-x
 D home/.config/agentkit/notes/pending drwxr-xr-x
 F home/.config/agentkit/notes/pending/codex-hooks (made by the setup: its time)
-F home/.config/agentkit/state.tsv (mode) 1890019181 2710
+F home/.config/agentkit/state.tsv (mode) 120028831 3052
 D home/.config/agentkit/store drwxr-xr-x
 D home/.config/agentkit/store/mcp drwxr-xr-x
 F home/.config/agentkit/store/mcp/gerrit.yaml -rw-r--r-- 3565884583 197
@@ -268,6 +268,9 @@ told	claude-mcp-json	1
 hook.codex	SessionStart	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' sync --hook","timeout":10}]}
 hook.codex	UserPromptSubmit	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' handoff-hook","timeout":5}]}
 hook.codex	PreToolUse	{"matcher":"Bash|apply_patch","hooks":[{"type":"command","command":"sh 'KIT/unix/kit-gone.sh' 'KIT/unix/kit-rs' codex-guard","timeout":10}]}
+hook.codex	Stop	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task stopcheck --hook","timeout":10}]}
+hook.codex	PostToolUse	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task stopcheck --mid","timeout":10}]}
+hook.codex	SubagentStop	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' subagent-hook","timeout":10}]}
 told	codex-guard	1
 statusline	claude	{"type":"command","command":"sh 'KIT/unix/kit-gone.sh' 'KIT/unix/kit-rs' statusline","padding":0}
 deny	mcp__gerrit__submit_change	1
@@ -309,7 +312,7 @@ ver	codex:mcp:gerrit	0685dc37 NOW =
 compact	claude	80
 
 
-@@gold case.4 6910
+@@gold case.4 7251
 == rc 1
 == stdout
 == stderr
@@ -355,7 +358,7 @@ F home/.config/agentkit/machine.yaml -rw-r--r-- 2844578338 285
 D home/.config/agentkit/notes drwxr-xr-x
 D home/.config/agentkit/notes/pending drwxr-xr-x
 F home/.config/agentkit/notes/pending/codex-hooks (made by the setup: its time)
-F home/.config/agentkit/state.tsv (mode) 1890019181 2710
+F home/.config/agentkit/state.tsv (mode) 120028831 3052
 D home/.config/agentkit/store drwxr-xr-x
 D home/.config/agentkit/store/mcp drwxr-xr-x
 F home/.config/agentkit/store/mcp/gerrit.yaml -rw-r--r-- 3565884583 197
@@ -460,6 +463,9 @@ told	claude-mcp-json	1
 hook.codex	SessionStart	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' sync --hook","timeout":10}]}
 hook.codex	UserPromptSubmit	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' handoff-hook","timeout":5}]}
 hook.codex	PreToolUse	{"matcher":"Bash|apply_patch","hooks":[{"type":"command","command":"sh 'KIT/unix/kit-gone.sh' 'KIT/unix/kit-rs' codex-guard","timeout":10}]}
+hook.codex	Stop	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task stopcheck --hook","timeout":10}]}
+hook.codex	PostToolUse	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task stopcheck --mid","timeout":10}]}
+hook.codex	SubagentStop	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' subagent-hook","timeout":10}]}
 told	codex-guard	1
 statusline	claude	{"type":"command","command":"sh 'KIT/unix/kit-gone.sh' 'KIT/unix/kit-rs' statusline","padding":0}
 deny	mcp__gerrit__submit_change	1
@@ -1489,7 +1495,7 @@ compaction:
   thresholdPercent: 80
 
 
-@@gold case.13 13439
+@@gold case.13 14427
 == rc 1
 == stdout
 == stderr
@@ -1527,7 +1533,7 @@ F home/.claude/skills/npxed/SKILL.md -rw-r--r-- 3661787910 37
 D home/.codex drwxr-xr-x
 F home/.codex/AGENTS.md -rw-r--r-- 232285763 181
 F home/.codex/config.toml -rw-r--r-- 1344011171 539
-F home/.codex/hooks.json -rw-r--r-- 1173048106 720
+F home/.codex/hooks.json -rw-r--r-- 1772379260 1365
 D home/.config drwxr-xr-x
 D home/.config/agentkit drwxr-xr-x
 F home/.config/agentkit/blocked.tsv -rw-r--r-- 3362370255 923
@@ -1545,7 +1551,7 @@ F home/.config/agentkit/plugins/demo/.claude-plugin/plugin.json -rw-r--r-- 59706
 D home/.config/agentkit/plugins/kit-mcp drwxr-xr-x
 D home/.config/agentkit/plugins/kit-mcp/.claude-plugin drwxr-xr-x
 F home/.config/agentkit/plugins/kit-mcp/.claude-plugin/plugin.json -rw-r--r-- 2789307164 19
-F home/.config/agentkit/state.tsv (mode) 1644089143 3057
+F home/.config/agentkit/state.tsv (mode) 2745548967 3399
 D home/.config/agentkit/store drwxr-xr-x
 D home/.config/agentkit/store/mcp drwxr-xr-x
 F home/.config/agentkit/store/mcp/gerrit.yaml -rw-r--r-- 3565884583 197
@@ -1814,6 +1820,39 @@ Use 4 spaces.
           }
         ]
       }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'KIT/unix/kit-rs' task stopcheck --hook",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'KIT/unix/kit-rs' task stopcheck --mid",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'KIT/unix/kit-rs' subagent-hook",
+            "timeout": 10
+          }
+        ]
+      }
     ]
   }
 }
@@ -1866,6 +1905,9 @@ made	T/un/home/.codex/hooks.json	1
 hook.codex	SessionStart	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' sync --hook","timeout":10}]}
 hook.codex	UserPromptSubmit	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' handoff-hook","timeout":5}]}
 hook.codex	PreToolUse	{"matcher":"Bash|apply_patch","hooks":[{"type":"command","command":"sh 'KIT/unix/kit-gone.sh' 'KIT/unix/kit-rs' codex-guard","timeout":10}]}
+hook.codex	Stop	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task stopcheck --hook","timeout":10}]}
+hook.codex	PostToolUse	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task stopcheck --mid","timeout":10}]}
+hook.codex	SubagentStop	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' subagent-hook","timeout":10}]}
 told	codex-guard	1
 statusline	claude	{"type":"command","command":"sh 'KIT/unix/kit-gone.sh' 'KIT/unix/kit-rs' statusline","padding":0}
 deny	mcp__gerrit__submit_change	1
@@ -1929,7 +1971,7 @@ codex	mcp	cxmine	account	-	T/un/home/.codex/config.toml	T/un/home/.codex/config.
 omp	mcp	ompmine	account	-	T/un/home/.omp/agent/mcp.json	T/un/home/.omp/agent/mcp.json	none
 
 
-@@gold case.14 13471
+@@gold case.14 14459
 == rc 1
 == stdout
 == stderr
@@ -1968,7 +2010,7 @@ F home/.claude/skills/npxed/SKILL.md -rw-r--r-- 3661787910 37
 D home/.codex drwxr-xr-x
 F home/.codex/AGENTS.md -rw-r--r-- 232285763 181
 F home/.codex/config.toml -rw-r--r-- 1344011171 539
-F home/.codex/hooks.json -rw-r--r-- 1173048106 720
+F home/.codex/hooks.json -rw-r--r-- 1772379260 1365
 D home/.config drwxr-xr-x
 D home/.config/agentkit drwxr-xr-x
 F home/.config/agentkit/blocked.tsv -rw-r--r-- 3362370255 923
@@ -1986,7 +2028,7 @@ F home/.config/agentkit/plugins/demo/.claude-plugin/plugin.json -rw-r--r-- 59706
 D home/.config/agentkit/plugins/kit-mcp drwxr-xr-x
 D home/.config/agentkit/plugins/kit-mcp/.claude-plugin drwxr-xr-x
 F home/.config/agentkit/plugins/kit-mcp/.claude-plugin/plugin.json -rw-r--r-- 2789307164 19
-F home/.config/agentkit/state.tsv (mode) 1644089143 3057
+F home/.config/agentkit/state.tsv (mode) 2745548967 3399
 D home/.config/agentkit/store drwxr-xr-x
 D home/.config/agentkit/store/mcp drwxr-xr-x
 F home/.config/agentkit/store/mcp/gerrit.yaml -rw-r--r-- 3565884583 197
@@ -2255,6 +2297,39 @@ Use 4 spaces.
           }
         ]
       }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'KIT/unix/kit-rs' task stopcheck --hook",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'KIT/unix/kit-rs' task stopcheck --mid",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'KIT/unix/kit-rs' subagent-hook",
+            "timeout": 10
+          }
+        ]
+      }
     ]
   }
 }
@@ -2307,6 +2382,9 @@ made	T/un/home/.codex/hooks.json	1
 hook.codex	SessionStart	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' sync --hook","timeout":10}]}
 hook.codex	UserPromptSubmit	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' handoff-hook","timeout":5}]}
 hook.codex	PreToolUse	{"matcher":"Bash|apply_patch","hooks":[{"type":"command","command":"sh 'KIT/unix/kit-gone.sh' 'KIT/unix/kit-rs' codex-guard","timeout":10}]}
+hook.codex	Stop	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task stopcheck --hook","timeout":10}]}
+hook.codex	PostToolUse	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task stopcheck --mid","timeout":10}]}
+hook.codex	SubagentStop	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' subagent-hook","timeout":10}]}
 told	codex-guard	1
 statusline	claude	{"type":"command","command":"sh 'KIT/unix/kit-gone.sh' 'KIT/unix/kit-rs' statusline","padding":0}
 deny	mcp__gerrit__submit_change	1
@@ -2490,7 +2568,7 @@ compaction:
   thresholdPercent: 80
 
 
-@@gold case.16 6986
+@@gold case.16 7328
 == rc 1
 == stdout
 == stderr
@@ -2533,7 +2611,7 @@ F home/.config/agentkit/machine.yaml -rw-r--r-- 2844578338 285
 D home/.config/agentkit/notes drwxr-xr-x
 D home/.config/agentkit/notes/pending drwxr-xr-x
 F home/.config/agentkit/notes/pending/codex-hooks (made by the setup: its time)
-F home/.config/agentkit/state.tsv (mode) 4221362758 3214
+F home/.config/agentkit/state.tsv (mode) 1654506169 3556
 D home/.config/agentkit/store drwxr-xr-x
 D home/.config/agentkit/store/mcp drwxr-xr-x
 F home/.config/agentkit/store/mcp/gerrit.yaml -rw-r--r-- 3565884583 197
@@ -2624,6 +2702,9 @@ told	claude-mcp-json	1
 hook.codex	SessionStart	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' sync --hook","timeout":10}]}
 hook.codex	UserPromptSubmit	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' handoff-hook","timeout":5}]}
 hook.codex	PreToolUse	{"matcher":"Bash|apply_patch","hooks":[{"type":"command","command":"sh 'KIT/unix/kit-gone.sh' 'KIT/unix/kit-rs' codex-guard","timeout":10}]}
+hook.codex	Stop	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task stopcheck --hook","timeout":10}]}
+hook.codex	PostToolUse	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task stopcheck --mid","timeout":10}]}
+hook.codex	SubagentStop	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' subagent-hook","timeout":10}]}
 told	codex-guard	1
 statusline	claude	{"type":"command","command":"sh 'KIT/unix/kit-gone.sh' 'KIT/unix/kit-rs' statusline","padding":0}
 deny	mcp__gerrit__submit_change	1
@@ -2798,7 +2879,7 @@ compaction:
   thresholdPercent: 80
 
 
-@@gold case.18 10561
+@@gold case.18 11549
 == rc 1
 == stdout
 == stderr
@@ -2836,7 +2917,7 @@ F home/.claude/skills/npxed/SKILL.md -rw-r--r-- 3661787910 37
 D home/.codex drwxr-xr-x
 F home/.codex/AGENTS.md -rw-r--r-- 232285763 181
 F home/.codex/config.toml -rw-r--r-- 1344011171 539
-F home/.codex/hooks.json -rw-r--r-- 1173048106 720
+F home/.codex/hooks.json -rw-r--r-- 1772379260 1365
 D home/.config drwxr-xr-x
 D home/.config/agentkit drwxr-xr-x
 F home/.config/agentkit/blocked.tsv -rw-r--r-- 3362370255 923
@@ -2854,7 +2935,7 @@ F home/.config/agentkit/plugins/demo/.claude-plugin/plugin.json -rw-r--r-- 59706
 D home/.config/agentkit/plugins/kit-mcp drwxr-xr-x
 D home/.config/agentkit/plugins/kit-mcp/.claude-plugin drwxr-xr-x
 F home/.config/agentkit/plugins/kit-mcp/.claude-plugin/plugin.json -rw-r--r-- 2789307164 19
-F home/.config/agentkit/state.tsv (mode) 1644089143 3057
+F home/.config/agentkit/state.tsv (mode) 2745548967 3399
 D home/.config/agentkit/store drwxr-xr-x
 D home/.config/agentkit/store/mcp drwxr-xr-x
 F home/.config/agentkit/store/mcp/gerrit.yaml -rw-r--r-- 3565884583 197
@@ -2974,6 +3055,39 @@ Use 4 spaces.
           }
         ]
       }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'KIT/unix/kit-rs' task stopcheck --hook",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'KIT/unix/kit-rs' task stopcheck --mid",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'KIT/unix/kit-rs' subagent-hook",
+            "timeout": 10
+          }
+        ]
+      }
     ]
   }
 }
@@ -3026,6 +3140,9 @@ made	T/un/home/.codex/hooks.json	1
 hook.codex	SessionStart	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' sync --hook","timeout":10}]}
 hook.codex	UserPromptSubmit	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' handoff-hook","timeout":5}]}
 hook.codex	PreToolUse	{"matcher":"Bash|apply_patch","hooks":[{"type":"command","command":"sh 'KIT/unix/kit-gone.sh' 'KIT/unix/kit-rs' codex-guard","timeout":10}]}
+hook.codex	Stop	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task stopcheck --hook","timeout":10}]}
+hook.codex	PostToolUse	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task stopcheck --mid","timeout":10}]}
+hook.codex	SubagentStop	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' subagent-hook","timeout":10}]}
 told	codex-guard	1
 statusline	claude	{"type":"command","command":"sh 'KIT/unix/kit-gone.sh' 'KIT/unix/kit-rs' statusline","padding":0}
 deny	mcp__gerrit__submit_change	1
@@ -3089,7 +3206,7 @@ codex	mcp	cxmine	account	-	T/un/home/.codex/config.toml	T/un/home/.codex/config.
 omp	mcp	ompmine	account	-	T/un/home/.omp/agent/mcp.json	T/un/home/.omp/agent/mcp.json	none
 
 
-@@gold case.19 13439
+@@gold case.19 14427
 == rc 1
 == stdout
 == stderr
@@ -3127,7 +3244,7 @@ F home/.claude/skills/npxed/SKILL.md -rw-r--r-- 3661787910 37
 D home/.codex drwxr-xr-x
 F home/.codex/AGENTS.md -rw-r--r-- 232285763 181
 F home/.codex/config.toml -rw-r--r-- 1344011171 539
-F home/.codex/hooks.json -rw-r--r-- 1173048106 720
+F home/.codex/hooks.json -rw-r--r-- 1772379260 1365
 D home/.config drwxr-xr-x
 D home/.config/agentkit drwxr-xr-x
 F home/.config/agentkit/blocked.tsv -rw-r--r-- 3362370255 923
@@ -3145,7 +3262,7 @@ F home/.config/agentkit/plugins/demo/.claude-plugin/plugin.json -rw-r--r-- 59706
 D home/.config/agentkit/plugins/kit-mcp drwxr-xr-x
 D home/.config/agentkit/plugins/kit-mcp/.claude-plugin drwxr-xr-x
 F home/.config/agentkit/plugins/kit-mcp/.claude-plugin/plugin.json -rw-r--r-- 2789307164 19
-F home/.config/agentkit/state.tsv (mode) 2648206745 3068
+F home/.config/agentkit/state.tsv (mode) 2778302358 3410
 D home/.config/agentkit/store drwxr-xr-x
 D home/.config/agentkit/store/mcp drwxr-xr-x
 F home/.config/agentkit/store/mcp/gerrit.yaml -rw-r--r-- 3565884583 197
@@ -3413,6 +3530,39 @@ Use 4 spaces.
           }
         ]
       }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'KIT/unix/kit-rs' task stopcheck --hook",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'KIT/unix/kit-rs' task stopcheck --mid",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'KIT/unix/kit-rs' subagent-hook",
+            "timeout": 10
+          }
+        ]
+      }
     ]
   }
 }
@@ -3465,6 +3615,9 @@ made	T/un/home/.codex/hooks.json	1
 hook.codex	SessionStart	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' sync --hook","timeout":10}]}
 hook.codex	UserPromptSubmit	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' handoff-hook","timeout":5}]}
 hook.codex	PreToolUse	{"matcher":"Bash|apply_patch","hooks":[{"type":"command","command":"sh 'KIT/unix/kit-gone.sh' 'KIT/unix/kit-rs' codex-guard","timeout":10}]}
+hook.codex	Stop	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task stopcheck --hook","timeout":10}]}
+hook.codex	PostToolUse	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task stopcheck --mid","timeout":10}]}
+hook.codex	SubagentStop	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' subagent-hook","timeout":10}]}
 told	codex-guard	1
 statusline	claude	{"type":"command","command":"sh 'KIT/unix/kit-gone.sh' 'KIT/unix/kit-rs' statusline","padding":0}
 deny	mcp__gerrit__submit_change	1
@@ -3529,7 +3682,7 @@ codex	mcp	cxmine	account	-	T/un/home/.codex/config.toml	T/un/home/.codex/config.
 omp	mcp	ompmine	account	-	T/un/home/.omp/agent/mcp.json	T/un/home/.omp/agent/mcp.json	none
 
 
-@@gold case.20 13370
+@@gold case.20 14358
 == rc 1
 == stdout
 == stderr
@@ -3567,7 +3720,7 @@ F home/.claude/skills/npxed/SKILL.md -rw-r--r-- 3661787910 37
 D home/.codex drwxr-xr-x
 F home/.codex/AGENTS.md -rw-r--r-- 232285763 181
 F home/.codex/config.toml -rw-r--r-- 1344011171 539
-F home/.codex/hooks.json -rw-r--r-- 1173048106 720
+F home/.codex/hooks.json -rw-r--r-- 1772379260 1365
 D home/.config drwxr-xr-x
 D home/.config/agentkit drwxr-xr-x
 F home/.config/agentkit/blocked.tsv -rw-r--r-- 3362370255 923
@@ -3585,7 +3738,7 @@ F home/.config/agentkit/plugins/demo/.claude-plugin/plugin.json -rw-r--r-- 59706
 D home/.config/agentkit/plugins/kit-mcp drwxr-xr-x
 D home/.config/agentkit/plugins/kit-mcp/.claude-plugin drwxr-xr-x
 F home/.config/agentkit/plugins/kit-mcp/.claude-plugin/plugin.json -rw-r--r-- 2789307164 19
-F home/.config/agentkit/state.tsv (mode) 1644089143 3057
+F home/.config/agentkit/state.tsv (mode) 2745548967 3399
 D home/.config/agentkit/store drwxr-xr-x
 D home/.config/agentkit/store/mcp drwxr-xr-x
 F home/.config/agentkit/store/mcp/gerrit.yaml -rw-r--r-- 3565884583 197
@@ -3853,6 +4006,39 @@ Use 4 spaces.
           }
         ]
       }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'KIT/unix/kit-rs' task stopcheck --hook",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'KIT/unix/kit-rs' task stopcheck --mid",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'KIT/unix/kit-rs' subagent-hook",
+            "timeout": 10
+          }
+        ]
+      }
     ]
   }
 }
@@ -3902,6 +4088,9 @@ made	T/un/home/.codex/hooks.json	1
 hook.codex	SessionStart	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' sync --hook","timeout":10}]}
 hook.codex	UserPromptSubmit	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' handoff-hook","timeout":5}]}
 hook.codex	PreToolUse	{"matcher":"Bash|apply_patch","hooks":[{"type":"command","command":"sh 'KIT/unix/kit-gone.sh' 'KIT/unix/kit-rs' codex-guard","timeout":10}]}
+hook.codex	Stop	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task stopcheck --hook","timeout":10}]}
+hook.codex	PostToolUse	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task stopcheck --mid","timeout":10}]}
+hook.codex	SubagentStop	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' subagent-hook","timeout":10}]}
 told	codex-guard	1
 statusline	claude	{"type":"command","command":"sh 'KIT/unix/kit-gone.sh' 'KIT/unix/kit-rs' statusline","padding":0}
 deny	mcp__gerrit__submit_change	1
@@ -3965,7 +4154,7 @@ codex	mcp	cxmine	account	-	T/un/home/.codex/config.toml	T/un/home/.codex/config.
 omp	mcp	ompmine	account	-	T/un/home/.omp/agent/mcp.json	T/un/home/.omp/agent/mcp.json	none
 
 
-@@gold case.21 13571
+@@gold case.21 14559
 == rc 1
 == stdout
 == stderr
@@ -4003,7 +4192,7 @@ F home/.claude/skills/npxed/SKILL.md -rw-r--r-- 3661787910 37
 D home/.codex drwxr-xr-x
 F home/.codex/AGENTS.md -rw-r--r-- 232285763 181
 F home/.codex/config.toml -rw-r--r-- 1344011171 539
-F home/.codex/hooks.json -rw-r--r-- 1173048106 720
+F home/.codex/hooks.json -rw-r--r-- 1772379260 1365
 D home/.config drwxr-xr-x
 D home/.config/agentkit drwxr-xr-x
 F home/.config/agentkit/blocked.tsv -rw-r--r-- 2636108295 991
@@ -4021,7 +4210,7 @@ F home/.config/agentkit/plugins/demo/.claude-plugin/plugin.json -rw-r--r-- 59706
 D home/.config/agentkit/plugins/kit-mcp drwxr-xr-x
 D home/.config/agentkit/plugins/kit-mcp/.claude-plugin drwxr-xr-x
 F home/.config/agentkit/plugins/kit-mcp/.claude-plugin/plugin.json -rw-r--r-- 2789307164 19
-F home/.config/agentkit/state.tsv (mode) 1644089143 3057
+F home/.config/agentkit/state.tsv (mode) 2745548967 3399
 D home/.config/agentkit/store drwxr-xr-x
 D home/.config/agentkit/store/mcp drwxr-xr-x
 F home/.config/agentkit/store/mcp/gerrit.yaml -rw-r--r-- 3565884583 197
@@ -4290,6 +4479,39 @@ Use 4 spaces.
           }
         ]
       }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'KIT/unix/kit-rs' task stopcheck --hook",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'KIT/unix/kit-rs' task stopcheck --mid",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'KIT/unix/kit-rs' subagent-hook",
+            "timeout": 10
+          }
+        ]
+      }
     ]
   }
 }
@@ -4342,6 +4564,9 @@ made	T/un/home/.codex/hooks.json	1
 hook.codex	SessionStart	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' sync --hook","timeout":10}]}
 hook.codex	UserPromptSubmit	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' handoff-hook","timeout":5}]}
 hook.codex	PreToolUse	{"matcher":"Bash|apply_patch","hooks":[{"type":"command","command":"sh 'KIT/unix/kit-gone.sh' 'KIT/unix/kit-rs' codex-guard","timeout":10}]}
+hook.codex	Stop	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task stopcheck --hook","timeout":10}]}
+hook.codex	PostToolUse	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task stopcheck --mid","timeout":10}]}
+hook.codex	SubagentStop	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' subagent-hook","timeout":10}]}
 told	codex-guard	1
 statusline	claude	{"type":"command","command":"sh 'KIT/unix/kit-gone.sh' 'KIT/unix/kit-rs' statusline","padding":0}
 deny	mcp__gerrit__submit_change	1
@@ -4406,7 +4631,7 @@ omp	mcp	ompmine	account	-	T/un/home/.omp/agent/mcp.json	T/un/home/.omp/agent/mcp
 claude	skill	z	folder	T/un/home	T/un/home/z	T/un/home/bad.json	none
 
 
-@@gold case.22 13435
+@@gold case.22 14421
 == rc 1
 == stdout
 == stderr
@@ -4444,7 +4669,7 @@ F home/.claude/skills/npxed/SKILL.md -rw-r--r-- 3661787910 37
 D home/.codex drwxr-xr-x
 F home/.codex/AGENTS.md -rw-r--r-- 232285763 181
 F home/.codex/config.toml -rw-r--r-- 1344011171 539
-F home/.codex/hooks.json -rw-r--r-- 1173048106 720
+F home/.codex/hooks.json -rw-r--r-- 1772379260 1365
 D home/.config drwxr-xr-x
 D home/.config/agentkit drwxr-xr-x
 F home/.config/agentkit/blocked.tsv -rw-r--r-- 3362370255 923
@@ -4462,7 +4687,7 @@ F home/.config/agentkit/plugins/demo/.claude-plugin/plugin.json -rw-r--r-- 59706
 D home/.config/agentkit/plugins/kit-mcp drwxr-xr-x
 D home/.config/agentkit/plugins/kit-mcp/.claude-plugin drwxr-xr-x
 F home/.config/agentkit/plugins/kit-mcp/.claude-plugin/plugin.json -rw-r--r-- 2789307164 19
-F home/.config/agentkit/state.tsv (mode) 1012002510 3068
+F home/.config/agentkit/state.tsv (mode) 68158657 3410
 D home/.config/agentkit/store drwxr-xr-x
 D home/.config/agentkit/store/mcp drwxr-xr-x
 F home/.config/agentkit/store/mcp/gerrit.yaml -rw-r--r-- 3565884583 197
@@ -4730,6 +4955,39 @@ Use 4 spaces.
           }
         ]
       }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'KIT/unix/kit-rs' task stopcheck --hook",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'KIT/unix/kit-rs' task stopcheck --mid",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'KIT/unix/kit-rs' subagent-hook",
+            "timeout": 10
+          }
+        ]
+      }
     ]
   }
 }
@@ -4782,6 +5040,9 @@ made	T/un/home/.codex/hooks.json	1
 hook.codex	SessionStart	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' sync --hook","timeout":10}]}
 hook.codex	UserPromptSubmit	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' handoff-hook","timeout":5}]}
 hook.codex	PreToolUse	{"matcher":"Bash|apply_patch","hooks":[{"type":"command","command":"sh 'KIT/unix/kit-gone.sh' 'KIT/unix/kit-rs' codex-guard","timeout":10}]}
+hook.codex	Stop	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task stopcheck --hook","timeout":10}]}
+hook.codex	PostToolUse	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task stopcheck --mid","timeout":10}]}
+hook.codex	SubagentStop	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' subagent-hook","timeout":10}]}
 told	codex-guard	1
 statusline	claude	{"type":"command","command":"sh 'KIT/unix/kit-gone.sh' 'KIT/unix/kit-rs' statusline","padding":0}
 deny	mcp__gerrit__submit_change	1
@@ -4846,7 +5107,7 @@ codex	mcp	cxmine	account	-	T/un/home/.codex/config.toml	T/un/home/.codex/config.
 omp	mcp	ompmine	account	-	T/un/home/.omp/agent/mcp.json	T/un/home/.omp/agent/mcp.json	none
 
 
-@@gold case.23 13081
+@@gold case.23 14069
 == rc 1
 == stdout
 == stderr
@@ -4884,7 +5145,7 @@ F home/.claude/skills/npxed/SKILL.md -rw-r--r-- 3661787910 37
 D home/.codex drwxr-xr-x
 F home/.codex/AGENTS.md -rw-r--r-- 232285763 181
 F home/.codex/config.toml -rw-r--r-- 1344011171 539
-F home/.codex/hooks.json -rw-r--r-- 1173048106 720
+F home/.codex/hooks.json -rw-r--r-- 1772379260 1365
 D home/.config drwxr-xr-x
 D home/.config/agentkit drwxr-xr-x
 F home/.config/agentkit/blocked.tsv -rw-r--r-- 3362370255 923
@@ -4902,7 +5163,7 @@ F home/.config/agentkit/plugins/demo/.claude-plugin/plugin.json -rw-r--r-- 59706
 D home/.config/agentkit/plugins/kit-mcp drwxr-xr-x
 D home/.config/agentkit/plugins/kit-mcp/.claude-plugin drwxr-xr-x
 F home/.config/agentkit/plugins/kit-mcp/.claude-plugin/plugin.json -rw-r--r-- 2789307164 19
-F home/.config/agentkit/state.tsv (mode) 1644089143 3057
+F home/.config/agentkit/state.tsv (mode) 2745548967 3399
 D home/.config/agentkit/store drwxr-xr-x
 D home/.config/agentkit/store/mcp drwxr-xr-x
 F home/.config/agentkit/store/mcp/gerrit.yaml -rw-r--r-- 3565884583 197
@@ -5152,6 +5413,39 @@ Use 4 spaces.
           }
         ]
       }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'KIT/unix/kit-rs' task stopcheck --hook",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'KIT/unix/kit-rs' task stopcheck --mid",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'KIT/unix/kit-rs' subagent-hook",
+            "timeout": 10
+          }
+        ]
+      }
     ]
   }
 }
@@ -5204,6 +5498,9 @@ made	T/un/home/.codex/hooks.json	1
 hook.codex	SessionStart	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' sync --hook","timeout":10}]}
 hook.codex	UserPromptSubmit	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' handoff-hook","timeout":5}]}
 hook.codex	PreToolUse	{"matcher":"Bash|apply_patch","hooks":[{"type":"command","command":"sh 'KIT/unix/kit-gone.sh' 'KIT/unix/kit-rs' codex-guard","timeout":10}]}
+hook.codex	Stop	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task stopcheck --hook","timeout":10}]}
+hook.codex	PostToolUse	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task stopcheck --mid","timeout":10}]}
+hook.codex	SubagentStop	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' subagent-hook","timeout":10}]}
 told	codex-guard	1
 statusline	claude	{"type":"command","command":"sh 'KIT/unix/kit-gone.sh' 'KIT/unix/kit-rs' statusline","padding":0}
 deny	mcp__gerrit__submit_change	1
@@ -5519,7 +5816,7 @@ compaction:
   thresholdPercent: 80
 
 
-@@gold case.26 11616
+@@gold case.26 12604
 == rc 1
 == stdout
 == stderr
@@ -5555,7 +5852,7 @@ F home/.claude/skills/npxed/SKILL.md -rw-r--r-- 3661787910 37
 D home/.codex drwxr-xr-x
 F home/.codex/AGENTS.md -rw-r--r-- 232285763 181
 F home/.codex/config.toml -rw-r--r-- 1344011171 539
-F home/.codex/hooks.json -rw-r--r-- 1173048106 720
+F home/.codex/hooks.json -rw-r--r-- 1772379260 1365
 D home/.config drwxr-xr-x
 D home/.config/agentkit drwxr-xr-x
 F home/.config/agentkit/codex-block.toml -rw-r--r-- 3538305865 408
@@ -5565,7 +5862,7 @@ F home/.config/agentkit/machine.yaml -rw-r--r-- 2844578338 285
 D home/.config/agentkit/notes drwxr-xr-x
 D home/.config/agentkit/notes/pending drwxr-xr-x
 F home/.config/agentkit/notes/pending/codex-hooks (made by the setup: its time)
-F home/.config/agentkit/state.tsv (mode) 309414013 2917
+F home/.config/agentkit/state.tsv (mode) 337270431 3259
 D home/.config/agentkit/store drwxr-xr-x
 D home/.config/agentkit/store/mcp drwxr-xr-x
 F home/.config/agentkit/store/mcp/gerrit.yaml -rw-r--r-- 3565884583 197
@@ -5830,6 +6127,39 @@ Use 4 spaces.
           }
         ]
       }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'KIT/unix/kit-rs' task stopcheck --hook",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'KIT/unix/kit-rs' task stopcheck --mid",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'KIT/unix/kit-rs' subagent-hook",
+            "timeout": 10
+          }
+        ]
+      }
     ]
   }
 }
@@ -5882,6 +6212,9 @@ made	T/un/home/.codex/hooks.json	1
 hook.codex	SessionStart	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' sync --hook","timeout":10}]}
 hook.codex	UserPromptSubmit	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' handoff-hook","timeout":5}]}
 hook.codex	PreToolUse	{"matcher":"Bash|apply_patch","hooks":[{"type":"command","command":"sh 'KIT/unix/kit-gone.sh' 'KIT/unix/kit-rs' codex-guard","timeout":10}]}
+hook.codex	Stop	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task stopcheck --hook","timeout":10}]}
+hook.codex	PostToolUse	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task stopcheck --mid","timeout":10}]}
+hook.codex	SubagentStop	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' subagent-hook","timeout":10}]}
 told	codex-guard	1
 statusline	claude	{"type":"command","command":"sh 'KIT/unix/kit-gone.sh' 'KIT/unix/kit-rs' statusline","padding":0}
 deny	mcp__gerrit__submit_change	1

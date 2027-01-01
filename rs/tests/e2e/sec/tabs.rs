@@ -256,7 +256,7 @@ pub fn run(t: &mut Ctx) {
         line(&t2, "agent\t")
             && line(&t2, "item\tskill\tta\ttab")
             && t.read(&tb.join("t2/run/prompt.md")).contains(&tbs("t2/.claude/skills/ta/SKILL.md"))
-            && o.text().split('\n').any(|l| l.starts_with("developer_instructions="))
+            && o.text().split('\n').any(|l| l.starts_with("developer_instructions=") && (t.win() || l.contains("# 記憶") && l.contains(&tbs("t2/memory"))))
             && nt[nt.len().saturating_sub(2)..].join(" ") == "resume x1",
         &[&o, &t2],
     );

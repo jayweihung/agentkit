@@ -336,6 +336,7 @@ struct L {
     allow: Vec<B>,
     seen: Vec<B>, // (#643) tools.seen_urls
     mem: B,
+    told: String, // what it is told of its memory, when it has none of its own
     gate: Option<B>, // (#1508) the tab's name: its servers go to GPT by way of kit mcp-gate
     refuse: Option<B>, // (#1120) this tab: a call that would ask is refused (denyInsteadOfPrompting)
 }
@@ -488,7 +489,7 @@ fn omp_limits_warn(deny: &[B]) {
         }
     }
 }
-/// (#854) KIT_ONLY: tools.only, for the Stop hook of the Claude started (stop.rs, can_mark); none: not the one of the cell kit ran in
+/// (#854) KIT_ONLY: tools.only, for the Stop hook of the program started (stop.rs, can_mark); none: not the one of the cell kit ran in
 fn only_env(c: &mut std::process::Command, only: &[u8]) {
     if only.is_empty() {
         c.env_remove("KIT_ONLY");
@@ -496,11 +497,22 @@ fn only_env(c: &mut std::process::Command, only: &[u8]) {
         c.env("KIT_ONLY", os(only));
     }
 }
+/// what Claude knows by itself of a memory, said to a program that has none: where (M) and how it is written. What is in it, each
+/// start: sync.rs remembered. READ: it may only be read (a reviewer's, with GPT in it)
+fn remember(m: &Path, read: bool) -> String {
+    let how = if read {
+        "這格現在只能讀，不能寫。".to_string()
+    } else {
+        "學到以後還用得到、程式和卡片上查不到的（這個人的習慣、他糾正過的做法和為什麼、專案的決定）就寫進去：先看有沒有講同一件事的檔，有就改那個，沒有才開新檔，一個檔一件事，開頭是\n---\nname: <英文小寫-短名>\ndescription: <一句，看得出什麼時候用得到>\nmetadata:\n  type: user|feedback|project|reference\n---\n再到 MEMORY.md 加一行「- [標題](檔名.md) — 一句」。錯的刪掉。金鑰、密碼、個資不寫。".to_string()
+    };
+    format!("\n\n# 記憶\n這格長期記得的事在 {}，MEMORY.md 是目錄；這格換成哪一家的模型都用這一份。{how}\n", m.display())
+}
 /// tools.only and tools.deny in the environment of TOOL's program, for the hook of kit's it runs
 fn limits_env(c: &mut std::process::Command, tool: Llm, l: &L) {
     match tool {
         Llm::Claude => only_env(c, &l.only),
         Llm::Codex => {
+            only_env(c, &l.only);
             c.env("KIT_CODEX_ONLY", os(&l.only)).env("KIT_CODEX_DENY", os(&chomp(l.deny.join(&b'\n'))));
         }
         Llm::Omp => {}
@@ -703,6 +715,7 @@ fn launch_args(tool: Llm, out: &[u8], skdir: &[u8], l: &L, conf: &Path, lib: &Pa
         }
         Llm::Codex => {
             let mut pr = if cfg!(windows) { pr.clone() } else { chomp(pr) };
+            pr.extend_from_slice(l.told.as_bytes());
             if let Some(id) = l.gate.as_ref().filter(|_| !l.only.is_empty()) {
                 pr.extend_from_slice(crate::mcp_gate::told(&crate::swap::role_now(&crate::sh::Sh::new(conf.to_path_buf()), id).unwrap_or_default()).as_bytes());
             }
@@ -1486,6 +1499,13 @@ fn open_tab(k: &crate::Kit, tool: Llm, agent: &[u8], id: &[u8], rest: &[B]) -> i
         let m = sh.tab_get(id, b"memory");
         l.mem = if m.is_empty() { cat(&[&t, b"/memory"]) } else { m };
         let _ = crate::nf::create_dir_all(p(&l.mem));
+    }
+    // (the same folder, whichever program is in the cell; one that opens no file is told nothing of it)
+    if !tool.keeps_memory() && tool.told_at_start() && l.only.is_empty() {
+        let (sh, role) = (crate::sh::Sh::new(conf.clone()), sh.tab_get(id, b"agent"));
+        let m = crate::swap::memory(&sh, id, &role);
+        let _ = crate::nf::create_dir_all(&m);
+        l.told = remember(&m, swap.is_some() && crate::gpt_review::ours(&role));
     }
     if tool.asks_at_start() {
         // (#601) the tab's folder kit made (--add-dir, the memory): a session taken on with --fork-session (another login)

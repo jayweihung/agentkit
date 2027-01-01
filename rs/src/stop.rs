@@ -53,6 +53,10 @@ pub fn main(args: &[B]) -> i32 {
             }
         }
     }
+    // (kit's own look at what a program offers, no cell: gpt_tools.rs)
+    if (hook || mid) && env("KIT_TAB") == b"." {
+        return 0;
+    }
     let kit = Kit::from_env();
     let sh = Sh::new(kit.conf.clone());
     let env = |k: &str| std::env::var_os(k).map(|v| v.into_encoded_bytes()).unwrap_or_default();
@@ -64,18 +68,23 @@ pub fn main(args: &[B]) -> i32 {
     let mut hin = B::new();
     if hook {
         hin = crate::hooks::stdin_all();
-        side(&kit, &sh, &hin);
+    } else if mid && !std::io::IsTerminal::is_terminal(&std::io::stdin()) {
+        hin = crate::hooks::stdin_all();
     }
     let (htab, hagent) = sh.here_tab();
+    // (a Codex started by hand in another program's cell has its name: not the one the cards speak to)
+    if (hook || mid) && codex_record(&hin) && !htab.is_empty() && !far_tab(&htab) && !crate::llm::does(&sh.tab_get(&htab, b"tool"), crate::llm::Llm::stands_in) {
+        return 0;
+    }
+    if hook {
+        side(&kit, &sh, &htab, &hin);
+    }
     let hhave = if far_tab(&htab) { env("KIT_TAB_TASK") } else { sh.tab_get(&htab, b"task") };
     let mut h = Here { htab, hagent, hhave, agents: B::new(), mach: sh.office_get("machine") };
-    // --mid (Claude's PostToolUse, #454): a long turn sees what came for it since (a root cell no message reaches); at most once
+    // --mid (Claude's and Codex's PostToolUse, #454): a long turn sees what came for it since (a root cell no message reaches); at most once
     // in KIT_MID_EVERY seconds (300), a tab with a tab.tsv only
     let mut web = B::new(); // (#831) each time, whatever the tab: a page a site kept from this very tool call
     if mid {
-        if !std::io::IsTerminal::is_terminal(&std::io::stdin()) {
-            hin = crate::hooks::stdin_all();
-        }
         web = crate::webfetch::blocked(&hin).map(|u| crate::webfetch::hint(&u)).unwrap_or_default();
         if web.is_empty() {
             web = crate::miss::after(&sh, &h.htab, &h.hagent, &hin); // (#1150) a source this call could not reach
@@ -374,10 +383,13 @@ fn hook_out(json: bool, kit: &Kit, sh: &Sh, o: B) -> i32 {
 
 /// --hook's side actions, before the list (every machine with an agent): a question's --default whose time came, a --check
 /// that passes (answered, their words nowhere); what agents left in the sources sent in the background (#252); Herdr told
-/// Claude is idle (a block makes it working again); its last words kept on its terminal (#171)
-fn side(kit: &Kit, sh: &Sh, hin: &[u8]) {
-    crate::task_w::patrol::pend_quiet(sh);
-    push_auto_bg(kit);
+/// Claude is idle (a block makes it working again); its last words kept on its terminal (#171). The first two not for a cell kit
+/// keeps in a sandbox: this hook runs outside it, and both act on files such a cell may have written; the patrol does them
+fn side(kit: &Kit, sh: &Sh, tab: &[u8], hin: &[u8]) {
+    if tab.is_empty() || far_tab(tab) || crate::swap::mark(&sh.tab_dir(tab)).is_none() {
+        crate::task_w::patrol::pend_quiet(sh);
+        push_auto_bg(kit);
+    }
     herdr("idle");
     let hc = if cfg!(windows) { in_path("hc").is_some() } else { sh.hc_path().is_some() };
     if env("CLAUDECODE") == b"1" && !env("HC_TERMINAL_ID").is_empty() && hc {
@@ -435,6 +447,11 @@ fn push_auto_bg(kit: &Kit) {
     }
     let Ok(me) = std::env::current_exe() else { return };
     crate::os::spawn_detached(&me, "push --auto --bg");
+}
+
+/// the hook is Codex's: its record is a rollout-….jsonl
+fn codex_record(hin: &[u8]) -> bool {
+    transcript(hin).is_some_and(|t| t.rsplit(|&c| c == b'/' || c == b'\\').next().unwrap_or(b"").starts_with(b"rollout-"))
 }
 
 /// the hook's transcript_path, the file there (Windows: as kit.ps1's ConvertFrom-Json has it, its JSON escapes undone)
@@ -635,7 +652,7 @@ pub(crate) fn kit_behind(kit: &Kit) -> B {
     cat(&["這台 kit ".as_bytes(), &ver, "，最新 ".as_bytes(), &vv, "：kit self-update".as_bytes()])
 }
 
-/// the messages that came into the cell, in the last 128 KB of its transcript F (Claude's: a prompt, or one put in during a turn)
+/// the messages that came into the cell, in the last 128 KB of its transcript F (Claude's: a prompt, or one put in during a turn; Codex's: a user's)
 fn came_in(f: &[u8]) -> Vec<B> {
     use std::io::{Read as _, Seek as _, SeekFrom};
     let Ok(mut r) = crate::nf::File::open(p(f)) else { return Vec::new() };
@@ -645,7 +662,7 @@ fn came_in(f: &[u8]) -> Vec<B> {
         return Vec::new();
     }
     let has = |l: &[u8], w: &str| index_of(l, w.as_bytes()).is_some();
-    lines(&d).filter(|l| has(l, "\"queued_command\"") || has(l, "\"type\":\"user\"") && !has(l, "\"tool_result\"")).map(<[u8]>::to_vec).collect()
+    lines(&d).filter(|l| has(l, "\"queued_command\"") || has(l, "\"type\":\"user\"") && !has(l, "\"tool_result\"") || has(l, "\"type\":\"response_item\"") && has(l, "\"role\":\"user\"")).map(<[u8]>::to_vec).collect()
 }
 /// one of the messages SAID gives the action KEY (card:act:K) to the cell, or says what it waited for came
 fn gave(said: &[B], key: &[u8]) -> bool {

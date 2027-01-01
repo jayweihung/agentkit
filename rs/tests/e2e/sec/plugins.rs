@@ -34,7 +34,7 @@ if ($tool -eq 'codex' -and $rest[0] -eq 'plugin' -and $rest[1] -eq 'add') {
 function Own-Hooks { # kit's own hooks in hooks.json, trusted or not as $FAKE_DIR/cxown says (none without it)
     $f = Join-Path $env:FAKE_DIR 'cxown'; if (-not (Test-Path -LiteralPath $f)) { return '' }
     $ts = ([IO.File]::ReadAllText($f)).Trim()
-    (@('session_start|sync --hook', 'user_prompt_submit|handoff-hook', 'pre_tool_use|codex-guard') | ForEach-Object { $e, $c = $_ -split '\|'
+    (@('session_start|sync --hook', 'user_prompt_submit|handoff-hook', 'pre_tool_use|codex-guard', 'stop|task stopcheck --hook', 'post_tool_use|task stopcheck --mid', 'subagent_stop|subagent-hook') | ForEach-Object { $e, $c = $_ -split '\|'
         ',{"key":"/h/.codex/hooks.json:' + $e + ':0:0","source":"user","pluginId":null,"command":"kit ' + $c + '","trustStatus":"' + $ts + '"}' }) -join ''
 }
 if ($tool -eq 'codex' -and $rest[0] -eq 'app-server') {   # Codex's JSON-RPC on stdin/stdout: hooks/list, config/batchWrite

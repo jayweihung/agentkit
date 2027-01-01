@@ -417,7 +417,8 @@ pub fn statusline_main() -> i32 {
     0
 }
 
-/// kit subagent-hook : Claude's SubagentStop: kit event on subagent-<its agent_id> done when an action waits for it (says nothing)
+/// kit subagent-hook : Claude's and Codex's SubagentStop: kit event on subagent-<its agent_id> done when an action waits for it (says
+/// nothing). (Codex's record has nothing of a command left running: each stop of its subagent is done)
 pub fn subagent_main() -> i32 {
     let inp = chomp(stdin_all());
     let k: B = str_of(b"agent_id", &inp).iter().map(|c| c.to_ascii_lowercase()).filter(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || *c == b'-').collect();

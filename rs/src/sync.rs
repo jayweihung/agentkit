@@ -27,19 +27,19 @@ pub(crate) fn comm(p: i64) -> B {
     let c = cmd_out("ps", &["-o", "comm=", "-p", &p.to_string()]).unwrap_or_default();
     c[c.iter().rposition(|&x| x == b'/').map_or(0, |i| i + 1)..].to_vec()
 }
-/// the claude above (6 at most, from bash's $PPID): its pid
-fn claude_above() -> Option<i64> {
+/// the program above (6 at most, from bash's $PPID) that does F: its pid
+fn above(f: fn(Llm) -> bool) -> Option<i64> {
     let (mut p, mut i) = (bash_ppid(), 0);
     let mut c = B::new();
     while i < 6 && p > 1 {
         c = comm(p);
-        if does(&c, Llm::session_kept) {
+        if does(&c, f) {
             break;
         }
         p = proc_ppid(p);
         i += 1;
     }
-    does(&c, Llm::session_kept).then_some(p)
+    does(&c, f).then_some(p)
 }
 
 const NO_TRANSCRIPT: &str = r#"{"systemMessage":"⚠ 這個 session 沒有在存對話紀錄：關掉之後 /resume 找不回來。請先叫它寫交接檔，再用會存檔的方式重開（env -u CLAUDE_CODE_CHILD_SESSION CLAUDE_CODE_FORCE_SESSION_PERSISTENCE=1 claude）。","hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":"WARNING: transcript saving is OFF for this session (the claude process was started with CLAUDE_CODE_CHILD_SESSION=1 and without CLAUDE_CODE_FORCE_SESSION_PERSISTENCE=1). If the user closes it, the conversation is lost and cannot be resumed. Tell the user this in your first reply (in Traditional Chinese), commit work often, and before the user closes it write a HANDOFF.md. Any Claude you launch yourself (in a new terminal or pane) must be started with: env -u CLAUDE_CODE_CHILD_SESSION CLAUDE_CODE_FORCE_SESSION_PERSISTENCE=1 claude ..."}}
@@ -56,7 +56,7 @@ fn transcript_check() {
     if st.windows(16).any(|w| w == b"transcript-check") {
         return;
     }
-    let Some(p) = claude_above() else { return };
+    let Some(p) = above(Llm::session_kept) else { return };
     let e = proc_env(p.to_string().as_bytes());
     let has = |x: &[u8]| e.split(|&c| c == b'\n').any(|l| l == x);
     if !has(b"CLAUDE_CODE_CHILD_SESSION=1") || has(b"CLAUDE_CODE_FORCE_SESSION_PERSISTENCE=1") {
@@ -197,6 +197,21 @@ fn summary_len(f: &[u8]) -> usize {
     let l = d.split(|&c| c == b'\n').rev().find(|l| l.windows(23).any(|w| w == b"\"isCompactSummary\":true"));
     l.map_or(0, |l| String::from_utf8_lossy(&crate::hook::json_unq(&crate::hook::json_at(l, &[b"message", b"content"]))).chars().count())
 }
+/// what the cell of TAB remembers, as Claude reads it by itself: its index, 200 lines at most. Nothing: none yet, or a role that
+/// opens no file (KIT_ONLY)
+fn remembered(sh: &Sh, tab: &[u8]) -> B {
+    if !env("KIT_ONLY").is_empty() {
+        return B::new();
+    }
+    let Ok(role) = crate::swap::role_now(sh, tab) else { return B::new() };
+    let f = crate::swap::memory(sh, tab, &role).join("MEMORY.md");
+    let d = crate::nf::read(&f).unwrap_or_default();
+    let l: B = d.split_inclusive(|&c| c == b'\n').take(200).flatten().copied().take(32768).collect();
+    if l.trim_ascii().is_empty() {
+        return B::new();
+    }
+    [format!("（kit：這格記得的事，{}：每行指到同一個資料夾的一個檔，跟手上的事有關的先打開讀；是寫的時候的情況，用之前核對）\n", f.display()).as_bytes(), &l, b"\n"].concat()
+}
 /// after the compact: where the file is; none yet and a long summary: to write it
 fn keep_words(f: &Path, n: usize) -> B {
     let at = f.display();
@@ -223,14 +238,18 @@ pub fn compact_hook_main() -> i32 {
     0
 }
 
-/// tab_session : the session_id of Claude's SessionStart JSON (stdin) in the tab.tsv of the tab whose agent this claude is
+/// tab_session : the session_id of Claude's SessionStart JSON (stdin) in the tab.tsv of the tab whose agent this claude is. Codex's:
+/// what it is told there alone (after a compaction; its memory, which it does not look at by itself)
 fn tab_session(sh: &Sh) {
     let Some(id) = this_tab() else { return };
     let q = sh.tab_get(&id, b"pid");
-    if q.is_empty() || !does(&sh.tab_get(&id, b"tool"), Llm::session_kept) {
+    let tool = sh.tab_get(&id, b"tool");
+    let kept = does(&tool, Llm::session_kept);
+    let f = if kept { Llm::session_kept } else { Llm::told_at_start };
+    if q.is_empty() || !does(&tool, f) {
         return;
     }
-    let Some(mut p) = claude_above() else { return };
+    let Some(mut p) = above(f) else { return };
     loop {
         if p.to_string().as_bytes() == q.as_slice() {
             break;
@@ -239,17 +258,23 @@ fn tab_session(sh: &Sh) {
         if i.to_string().as_bytes() == q.as_slice() {
             break;
         }
-        if !(i > 1 && does(&comm(i), Llm::session_kept)) {
+        if !(i > 1 && does(&comm(i), f)) {
             return;
         }
         p = i;
     }
     let j = read_stdin();
-    if crate::task_w::str_of(b"source", &j) != b"compact" {
-        herdr_idle();
-    } else {
+    let say = |x: B| {
         use std::io::Write;
-        let _ = std::io::stdout().lock().write_all(&after_compact(sh, &id, &j));
+        let _ = std::io::stdout().lock().write_all(&x);
+    };
+    if crate::task_w::str_of(b"source", &j) == b"compact" {
+        say(after_compact(sh, &id, &j));
+    } else if kept {
+        herdr_idle();
+    }
+    if !kept {
+        return say(remembered(sh, &id));
     }
     let s = crate::task_w::str_of(b"session_id", &j);
     if s.is_empty() || s.iter().any(|&c| !(c.is_ascii_alphanumeric() || c == b'_' || c == b'-')) {

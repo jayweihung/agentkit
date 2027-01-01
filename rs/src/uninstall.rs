@@ -332,7 +332,7 @@ fn run(p: &Paths, me: bool) -> i32 {
     if !b.is_empty() && is_file(&hf) {
         let ed = Edit { f: bp(&hf), code: C };
         left |= ed.apply(&b).is_err();
-        for x in [&b"hooks.SessionStart"[..], b"hooks.UserPromptSubmit", b"hooks.PreToolUse", b"hooks"] {
+        for x in [&b"hooks.SessionStart"[..], b"hooks.UserPromptSubmit", b"hooks.PreToolUse", b"hooks.Stop", b"hooks.PostToolUse", b"hooks.SubagentStop", b"hooks"] {
             let v = get_tr(&ed.f, x, b" \n");
             if is_file(&hf) && (v == b"[]" || v == b"{}") && ed.apply(&cat(&[b"del\t", x, b"\n"])).is_err() {
                 left = true;

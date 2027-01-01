@@ -211,6 +211,13 @@ impl Llm {
             Codex | Omp => false,
         }
     }
+    /// its SessionStart hook says why it starts (a compaction too), and what kit prints there is put before it
+    pub const fn told_at_start(self) -> bool {
+        match self {
+            Claude | Codex => true,
+            Omp => false,
+        }
+    }
     /// its conversations belong to the login that had them: another's stops at a question only a person answers
     pub const fn convs_by_account(self) -> bool {
         match self {

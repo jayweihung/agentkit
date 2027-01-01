@@ -79,6 +79,21 @@ pub(crate) struct Edit {
     /// kit-rs's exit-3 code when it cannot read or write the file; STOP: kit stops there, said (bash's json_edit dies)
     pub code: &'static str,
 }
+/// kit's hooks in Claude: event, kit's words, seconds, matcher. Codex's: sync_hooks.rs, which says why each it lacks is not there
+pub(crate) const HOOKS: [(&str, &str, &str, Option<&str>); 10] = [
+    ("SessionStart", "sync --hook", "10", None),
+    ("UserPromptSubmit", "handoff-hook", "5", None),
+    ("Stop", "task stopcheck --hook", "10", None),
+    ("PostToolUse", "task stopcheck --mid", "10", None), // (#454: what came in a long turn)
+    // (#831) a page a site kept back, when the tool itself failed (curl -f, no answer in time); (#1150) a source an MCP tool did not reach
+    ("PostToolUseFailure", "task stopcheck --mid", "10", Some("WebFetch|Bash|mcp__.*")),
+    ("PreToolUse", "task sendcheck --hook", "10", Some("Bash")),
+    ("SubagentStop", "subagent-hook", "10", None),
+    ("PreCompact", "compact-hook", "5", None), // (#1432: how to write the summary)
+    ("StopFailure", "claude-token hit --hook", "10", None), // (#601: at the usage limit, the switch at once)
+    // (#633) stopped at a permission prompt: the question for its person KIT_PROMPT_MIN minutes on, not at the cards' patrol
+    ("Notification", "office patrol --stuck-hook", "10", Some("permission_prompt")),
+];
 /// Edit's code for kit sync's parts: a file it cannot read or write stops kit as bash's json_edit's die does (its words kit-rs's)
 pub(crate) const STOP: &str = "stop";
 impl Edit {
@@ -240,20 +255,13 @@ fn run() -> R<()> {
         say(&mut out, &cat(&[b"  removed deny ", &n]));
     }
     // kit's hooks, each replaced when its command changes
-    let hooks: Vec<(&[u8], B)> = vec![
-        (b"SessionStart", hook_json(&lib, b"sync --hook", b"10")),
-        (b"UserPromptSubmit", hook_json(&lib, b"handoff-hook", b"5")),
-        (b"Stop", hook_json(&lib, b"task stopcheck --hook", b"10")),
-        (b"PostToolUse", hook_json(&lib, b"task stopcheck --mid", b"10")), // (#454: what came in a long turn)
-        // (#831) a page a site kept back, when the tool itself failed (curl -f, no answer in time); (#1150) a source an MCP tool did not reach
-        (b"PostToolUseFailure", cat(&[b"{\"matcher\":\"WebFetch|Bash|mcp__.*\",", &hook_json(&lib, b"task stopcheck --mid", b"10")[1..]])),
-        (b"PreToolUse", cat(&[b"{\"matcher\":\"Bash\",", &hook_json(&lib, b"task sendcheck --hook", b"10")[1..]])),
-        (b"SubagentStop", hook_json(&lib, b"subagent-hook", b"10")),
-        (b"PreCompact", hook_json(&lib, b"compact-hook", b"5")), // (#1432: how to write the summary)
-        (b"StopFailure", hook_json(&lib, b"claude-token hit --hook", b"10")), // (#601: at the usage limit, the switch at once)
-        // (#633) stopped at a permission prompt: the question for jay KIT_PROMPT_MIN minutes on, not at the cards' patrol
-        (b"Notification", cat(&[b"{\"matcher\":\"permission_prompt\",", &hook_json(&lib, b"office patrol --stuck-hook", b"10")[1..]])),
-    ];
+    let hooks: Vec<(&[u8], B)> = HOOKS
+        .iter()
+        .map(|(ev, a, secs, m)| {
+            let h = hook_json(&lib, a.as_bytes(), secs.as_bytes());
+            (ev.as_bytes(), m.map_or_else(|| h.clone(), |m| cat(&[b"{\"matcher\":\"", m.as_bytes(), b"\",", &h[1..]])))
+        })
+        .collect();
     let mut hook_new = Vec::new();
     for (ev, hj) in &hooks {
         let old = st.get(b"hook", ev);

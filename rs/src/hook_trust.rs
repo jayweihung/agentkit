@@ -1,4 +1,4 @@
-//! kit's own three hooks in ~/.codex/hooks.json trusted by kit itself (#1382): Codex stops a cell at "Hooks need review" when
+//! kit's own hooks in ~/.codex/hooks.json trusted by kit itself (#1382): Codex stops a cell at "Hooks need review" when
 //! they are new or changed. Only on an account that says so (the file codex-own-hooks in kit's config folder, its first line
 //! "trust"; no such file: the question for you, as before), never root, only by the kit installed there and written by nobody
 //! else, and only for an entry of Codex's hooks/list that is, field for field, what this kit writes (WANT). One listed twice,

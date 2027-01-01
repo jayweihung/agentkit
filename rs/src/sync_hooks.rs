@@ -1,4 +1,4 @@
-//! kit sync's hooks for Codex and omp (apply_claude's part, unix/kit's codex_hooks, omp_hook, omp_compact): kit's three
+//! kit sync's hooks for Codex and omp (apply_claude's part, unix/kit's codex_hooks, omp_hook, omp_compact): kit's
 //! entries in ~/.codex/hooks.json (one json_edit, state.tsv after), whether Codex trusts them (codex_own_trust: Codex's
 //! app-server asked, else a question once), the team's deny rules kept for kit codex-guard (ctx/required-deny.txt), omp's
 //! hook module (templates/omp-hook.txt) and the team's compact in omp's config (omp config set / reset). As bash: the yaml
@@ -15,8 +15,24 @@ use std::process::{Command, Stdio};
 
 pub(crate) const OMP_HOOK_HEAD: &[u8] = b"// kit's omp hook: written by kit (agentkit); edits here are overwritten.";
 
-/// kit's hooks in Codex: event, kit's words, seconds, matcher
-const OWN: [(&str, &str, &str, Option<&str>); 3] = [("SessionStart", "sync --hook", "10", None), ("UserPromptSubmit", "handoff-hook", "5", None), ("PreToolUse", "codex-guard", "10", Some("Bash|apply_patch"))];
+/// kit's hooks in Codex: event, kit's words, seconds, matcher. The same as Claude's (claude.rs HOOKS) but what LACKS says
+const OWN: [(&str, &str, &str, Option<&str>); 6] = [
+    ("SessionStart", "sync --hook", "10", None),
+    ("UserPromptSubmit", "handoff-hook", "5", None),
+    ("PreToolUse", "codex-guard", "10", Some("Bash|apply_patch")),
+    ("Stop", "task stopcheck --hook", "10", None),
+    ("PostToolUse", "task stopcheck --mid", "10", None),
+    ("SubagentStop", "subagent-hook", "10", None),
+];
+/// Claude's that Codex is without, each with why: one more in Claude goes into OWN, or here
+#[cfg(test)]
+const LACKS: [(&str, &str, &str); 5] = [
+    ("PostToolUseFailure", "task stopcheck --mid", "Codex has no such event: its PostToolUse runs after a command that failed too"),
+    ("PreToolUse", "task sendcheck --hook", "codex-guard asks the same (hook.rs sendcheck) and the role's tools besides"),
+    ("PreCompact", "compact-hook", "Codex runs one but takes no words for its summary from it; what a summary loses is given back after it (SessionStart, compact)"),
+    ("StopFailure", "claude-token hit --hook", "Codex has no such event: the patrol reads its limit from its own record (hooks.rs codex_limit)"),
+    ("Notification", "office patrol --stuck-hook", "a cell kit puts Codex in asks nobody (approval never); kit does not read its prompts"),
+];
 
 fn warn(m: &[u8]) {
     let _ = std::io::stderr().lock().write_all(&cat(&[b"kit: ", m, b"\n"]));
@@ -118,7 +134,7 @@ fn split_on<'a>(s: &'a [u8], t: &[u8]) -> Vec<&'a [u8]> {
     o.push(&s[st..]);
     o
 }
-/// /"command":"([^"\\]|\\.)*( sync --hook| handoff-hook| codex-guard)"/
+/// "command":"… <one of OWN's words>"
 fn cmd_ours(p: &[u8]) -> bool {
     let k = b"\"command\":\"";
     let mut i = 0;
@@ -136,7 +152,7 @@ fn cmd_ours(p: &[u8]) -> bool {
         }
         if e < p.len() && p[e] == b'"' {
             let body = &p[s..e];
-            if [&b" sync --hook"[..], b" handoff-hook", b" codex-guard"].iter().any(|x| body.ends_with(x)) {
+            if OWN.iter().any(|x| body.strip_suffix(x.1.as_bytes()).is_some_and(|b| b.ends_with(b" "))) {
                 return true;
             }
         }
@@ -342,5 +358,16 @@ mod t {
         let a = br#"{"id":2,"result":{"data":[{"hooks":[{"key":"a","source":"user","command":"'/k/kit' sync --hook","trustStatus":"trusted"},{"key":"b","source":"user","command":"'/k/kit' codex-guard","trustStatus":"modified"},{"key":"c","source":"user","command":"x \"q\" handoff-hook","trustStatus":"trusted"},{"key":"d","source":"system","command":"kit sync --hook"}]}]}}"#;
         assert_eq!(super::own_hooks(a), (3, 1));
         assert_eq!(super::own_hooks(b""), (0, 0));
+        let a = br#"{"hooks":[{"key":"a","source":"user","command":"'/k/kit' task stopcheck --hook","trustStatus":"trusted"},{"key":"b","source":"user","command":"'/k/kit' task stopcheck --mid","trustStatus":"trusted"},{"key":"c","source":"user","command":"/x/my-subagent-hook","trustStatus":"trusted"}]}"#;
+        assert_eq!(super::own_hooks(a), (2, 0));
+    }
+    /// what runs in a cell does not go by the program in it: each of Claude's hooks is Codex's too, or it is said why not
+    #[test]
+    fn each_hook_of_claudes_is_codexs_or_said_why_not() {
+        for (ev, a, ..) in crate::claude::HOOKS {
+            let (own, lacks) = (super::OWN.iter().any(|x| (x.0, x.1) == (ev, a)), super::LACKS.iter().filter(|x| (x.0, x.1) == (ev, a) && !x.2.is_empty()).count());
+            assert!(own != (lacks == 1), "{ev} {a}: in Codex {own}, said why not {lacks}");
+        }
+        assert!(super::LACKS.iter().all(|x| crate::claude::HOOKS.iter().any(|h| (h.0, h.1) == (x.0, x.1))));
     }
 }

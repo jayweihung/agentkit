@@ -7236,8 +7236,13 @@ impl<'a> Run<'a> {
                 }
             }
             b"on" => {
-                if key.is_empty() || key.iter().any(|&c| !(c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-')) || key.len() > 40 {
+                // (a subagent's id as it is given, a longer one cut as its hook cuts it: hooks.rs subagent_main)
+                let sub = key.starts_with(b"subagent-");
+                if key.is_empty() || key.iter().any(|&c| !(c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-')) || key.len() > if sub { 64 } else { 40 } {
                     return bad();
+                }
+                if key.len() > 40 {
+                    self.wkey = key[..40].to_vec();
                 }
             }
             b"act" => {
