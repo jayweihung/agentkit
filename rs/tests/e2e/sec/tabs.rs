@@ -260,6 +260,13 @@ pub fn run(t: &mut Ctx) {
             && nt[nt.len().saturating_sub(2)..].join(" ") == "resume x1",
         &[&o, &t2],
     );
+    // (#1511) in Codex's own full screen the wheel did nothing outside the conversation and the phone read nothing above; and it
+    // compacted at a third of what Claude holds
+    t.check(
+        &format!("{tag}: Codex: what was said stays in the terminal's history, a context as long as Claude's"),
+        line(o.text(), "tui.alternate_screen=\"never\"") && line(o.text(), "model_context_window=1000000"),
+        &[&o],
+    );
     let o = dry(t, &["open", "omp", "--agent", "hello", "--tab", "t3"]);
     t.check(
         &format!("{tag}: omp: its skills folder is the tab's, the agent's tools"),

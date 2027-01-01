@@ -707,6 +707,13 @@ fn launch_args(tool: Llm, out: &[u8], skdir: &[u8], l: &L, conf: &Path, lib: &Pa
                 pr.extend_from_slice(crate::mcp_gate::told(&crate::swap::role_now(&crate::sh::Sh::new(conf.to_path_buf()), id).unwrap_or_default()).as_bytes());
             }
             la.extend([b"-c".to_vec(), cat(&[b"developer_instructions=", &arg_toml(&pr)])]);
+            // (#1511) its full screen takes the wheel only over the conversation, and the phone can't read back in it: what was said stays
+            // in the terminal's own history instead. As long a conversation as Claude's before it compacts: Codex makes it the model's most
+            let sc = cat(&[b"tui.alternate_screen=", &arg_toml(b"never")]);
+            la.extend([b"-c".to_vec(), sc, b"-c".to_vec(), b"model_context_window=1000000".to_vec()]);
+            if let Some(n) = crate::nf::read(crate::rest::codex_home().join("config.toml")).ok().and_then(|c| compact_as_claude(&c)) {
+                la.extend([b"-c".to_vec(), format!("model_post_turn_compact_threshold_percent={n}").into_bytes()]);
+            }
             let st = State::from_conf(conf);
             let mut o = crate::sync_codex::Out::new(State::from_conf(conf));
             for (n, f) in &l.mcp {
@@ -780,6 +787,14 @@ fn launch_args(tool: Llm, out: &[u8], skdir: &[u8], l: &L, conf: &Path, lib: &Pa
         }
     }
     Some(la)
+}
+
+/// (#1511) the percent in Codex's config.toml C it compacts at, for a cell of GPT's: as many tokens as Claude's same percent of 1M. Codex
+/// counts it of the most a model takes: 828400 (GPT-6.x: 95% of 872000)
+fn compact_as_claude(c: &[u8]) -> Option<u32> {
+    let c = String::from_utf8_lossy(c);
+    let n: u32 = c.lines().take_while(|l| !l.starts_with('[')).find_map(|l| l.strip_prefix("model_post_turn_compact_threshold_percent")?.trim_start().strip_prefix('=')?.trim().parse().ok())?;
+    Some((n.min(99) * 10000).div_ceil(8284).clamp(1, 90))
 }
 
 // ---------- copies ----------
@@ -2109,6 +2124,13 @@ mod t {
 "#;
     fn b(v: &[&str]) -> Vec<B> {
         v.iter().map(|x| x.as_bytes().to_vec()).collect()
+    }
+    #[test]
+    fn a_gpt_cell_compacts_where_claude_does() {
+        let f = |c: &str| super::compact_as_claude(c.as_bytes());
+        assert_eq!(f("# kit\nmodel_post_turn_compact_threshold_percent = 37\n[tui]\n"), Some(45));
+        assert_eq!(f("model_post_turn_compact_threshold_percent=99\n"), Some(90));
+        assert_eq!(f("model = \"x\"\n[a]\nmodel_post_turn_compact_threshold_percent = 37\n"), None);
     }
     #[test]
     fn once_refused() {

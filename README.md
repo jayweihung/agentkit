@@ -359,6 +359,7 @@ Claude 撞到方案的用量上限停下來（「You've hit your 5-hour limit ·
 
 - Claude：`~/.claude/settings.json` 的 `env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE` 設成 `"60"`。
 - Codex：`~/.codex/config.toml` 開頭 kit 管的那段加 `model_post_turn_compact_threshold_percent = 60`：一輪回完時 context 超過 60% 就壓縮。Codex 沒有「一輪做到一半」用百分比的設定（`model_auto_compact_token_limit` 是某個模型的 token 數，換模型就不對），所以做到一半還是照 Codex 自己的上限。
+  kit 開的 Codex 格（`kit open`、換成 GPT 的）另外帶 `model_context_window=1000000`：跟 Claude 一樣長，Codex 自己壓到那個型號的最大值（GPT-6.3 Astra 可用約 82.8 萬，不帶的話是 25.8 萬）；壓縮點換算成跟 Claude 一樣多 token（37% 的話帶 45，都約 37 萬）；也帶 `tui.alternate_screen="never"`，說過的話留在終端機的歷史裡，電腦、手機都能往上捲。
 - omp：用 `omp config set compaction.thresholdPercent 60` 寫進 `~/.omp/agent/config.yml`（值沒變就不跑）。
 
 你自己已經設了別的值（不是 kit 寫的），kit 不動它，只提醒一次。`kit.yaml` 拿掉 `compact`，下次 `kit sync` 只收回 kit 寫的那個值（Codex 那行跟著 kit 那段一起拿掉、omp 用 `omp config reset`）；`kit uninstall` 也會收回。設了 60% 之後，上面 80%、90% 的交接提醒通常不會出現（還沒到就壓縮了）。
