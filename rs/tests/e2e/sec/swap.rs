@@ -220,6 +220,7 @@ pub fn role(t: &mut Ctx) {
     with(t, |t, conf, fb, log| {
         limits(t, conf, fb, log);
         only(t, conf, fb);
+        open_role(t, conf, fb);
         #[cfg(unix)]
         judge(t, conf, fb);
     });
@@ -243,6 +244,8 @@ fn with(t: &mut Ctx, f: impl Fn(&mut Ctx, &std::path::Path, &std::path::Path, &s
     let port = site(log.clone());
     t.w(tp.join("agents/lim.md"), "---\nname: lim\ntitle: 研究\ndescription: x\nmcp: [site]\ntools:\n  deny: [mcp__site__b]\n---\n做事\n");
     t.w(tp.join("mcp/site.yaml"), format!("description: x\ntype: http\nurl: http://127.0.0.1:{port}/mcp\nheaders_helper: kit link header site\nlink_scopes: [a:read]\n"));
+    // (#1362: no limits, and a server of each kind)
+    t.w(tp.join("agents/opn.md"), "---\nname: opn\ntitle: 後端\ndescription: x\nmcp: [site, tut]\n---\n做事\n");
     // (and nothing but MCP tools: kit's own cards, a script of this machine's, that site)
     t.w(tp.join("agents/oly.md"), "---\nname: oly\ntitle: 老師\ndescription: x\nmcp: [kit-task, tut, site]\nwake: 看有沒有題目\ntools:\n  only: [mcp__kit-task__show, mcp__tut__ask, mcp__tut__scr, mcp__site__a, WebFetch(domain:x.co)]\n  deny: [Bash]\n---\n教\n");
     t.w(tp.join("mcp/kit-task.yaml"), "description: x\ncommand: kit\nargs: [mcp-task]\n");
@@ -302,7 +305,7 @@ fn with(t: &mut Ctx, f: impl Fn(&mut Ctx, &std::path::Path, &std::path::Path, &s
     std::fs::create_dir_all(&work).unwrap();
     // w1, w2, h1: the tab's program is kit open itself; s1: opened from a shell
     let (mut kids, mut ok): (Vec<Child>, bool) = (Vec::new(), true);
-    for (n, tab, role) in [(1, "w1", "free"), (2, "s1", "free"), (3, "h1", "held"), (4, "n0", ""), (5, "l1", "lim"), (6, "o1", "oly"), (7, "j1", "reviewer")] {
+    for (n, tab, role) in [(1, "w1", "free"), (2, "s1", "free"), (3, "h1", "held"), (4, "n0", ""), (5, "l1", "lim"), (6, "o1", "oly"), (7, "j1", "reviewer"), (8, "p1", "opn")] {
         let conv = t.home().join(format!(".claude/projects/p/{}.jsonl", sid(n)));
         t.w(&conv, concat!(
             r#"{"type":"user","message":{"role":"user","content":"請修好 X"}}"#, "\n",
@@ -342,7 +345,7 @@ fn with(t: &mut Ctx, f: impl Fn(&mut Ctx, &std::path::Path, &std::path::Path, &s
     if ok {
         f(t, &conf, &fb, &log);
     }
-    for tab in ["w1", "s1", "h1", "n0", "l1", "o1", "j1"] {
+    for tab in ["w1", "s1", "h1", "n0", "l1", "o1", "j1", "p1"] {
         t.w(fb.join(format!("quit-{tab}")), "");
         let _ = std::fs::remove_file(conf.join(format!("tabs/{tab}/swap")));
         if let Ok(p) = key(t, tab, "pid").parse::<u32>() {
@@ -470,6 +473,51 @@ fn limits(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path, log: &std::
     let b = t.kit(&["tab", "use", "l1", "claude"]);
     t.check("kit mcp-gate: no login it can read: said, no tools; back to the same conversation", shut.has("還沒連結") && b.rc == 0 && key(t, "l1", "tool") == "claude" && args(t, "cl-l1").contains(&format!("--resume\n{}", sid(5))), &[&shut, &b]);
     let _ = std::fs::remove_file(fb.join("keys"));
+}
+/// (#1362) a role with no limits: its server over http goes with it by way of kit mcp-gate, when fence.gate names it and this machine
+/// is signed in to it; its program never; else it is opened as any other, fence.mcp's servers with it
+fn open_role(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
+    let args = |t: &Ctx, x: &str| t.read(fb.join(format!("{x}.args")));
+    let (oc, cx, yaml) = (conf.join("office.conf"), t.dir().join("cx/config.toml"), std::path::PathBuf::from(t.team()).join("mcp/site.yaml"));
+    let (was_oc, was_cx, was_y) = (t.read(&oc), t.read(&cx), t.read(&yaml));
+    t.w(&cx, format!("{was_cx}\n[mcp_servers.loc]\ncommand = \"x\"\n"));
+    let (with, link) = (format!("{was_oc}\nfence.mcp=loc\nfence.gate=site, tut\n"), conf.join("secret/link/site.json"));
+    let check = |t: &mut Ctx| {
+        let _ = std::fs::remove_file(fb.join("ask.args"));
+        let c = t.kit(&["tab", "use", "p1", "codex", "--check"]);
+        (c, t.read(fb.join("ask.args")))
+    };
+    let as_any = |a: &str| a.contains("mcp_servers.files.enabled=false") && !a.contains("mcp-gate") && !a.contains("mcp_servers.loc.enabled=false");
+    // (signed in to by the program's name too: it is not taken all the same)
+    let tut = conf.join("secret/link/tut.json");
+    std::fs::copy(&link, &tut).unwrap();
+    t.w(&oc, format!("{was_oc}\nfence.mcp=loc\nfence.gate=other\n"));
+    let (c, a) = check(t);
+    t.check("swap: a role with no limits, its server not in fence.gate: none of its servers, those of fence.mcp as for any (#1362)", c.rc == 0 && c.has("site") && as_any(&a), &[&c, &a]);
+    t.w(&oc, &with);
+    std::fs::rename(&link, conf.join("secret/link/x")).unwrap();
+    let (c, a) = check(t);
+    std::fs::rename(conf.join("secret/link/x"), &link).unwrap();
+    t.check("swap: ... nor when this machine is not signed in to it", c.rc == 0 && c.has("site") && as_any(&a), &[&c, &a]);
+    t.w(fb.join("extra"), "mcp__site__zz");
+    let (c, _) = check(t);
+    std::fs::remove_file(fb.join("extra")).unwrap();
+    t.check("swap: ... not changed when Codex has one tool of it more", c.rc == 1 && c.has("mcp__site__zz"), &[&c]);
+    t.w(&yaml, was_y.lines().map(|l| if l.starts_with("url:") { "url: http://127.0.0.1:1/mcp\n".into() } else { format!("{l}\n") }).collect::<String>());
+    let (c, _) = check(t);
+    t.w(&yaml, was_y);
+    t.check("swap: ... nor when the server cannot be asked which it has", c.rc == 1 && c.has("連不上 site"), &[&c]);
+    let o = t.kit(&["tab", "use", "p1", "codex"]);
+    let a = args(t, "cx-p1");
+    let q = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\",\"params\":{}}\n";
+    let (s, r) = (t.kit_in(q, &["mcp-gate", "p1", "site"]), t.kit_in(q, &["mcp-gate", "p1", "tut"]));
+    let b = t.kit(&["tab", "use", "p1", "claude"]);
+    let _ = std::fs::remove_file(tut);
+    t.w(&oc, was_oc);
+    t.w(&cx, was_cx);
+    t.check("swap: a role with no limits: its server by way of kit mcp-gate, all its tools; no program of its, no other server; Codex's own tools as they were",
+        o.rc == 0 && a.contains("args=[\"mcp-gate\", \"p1\", \"site\"]") && !a.contains("\"tut\"") && !a.contains("tut.py") && a.contains("mcp_servers.loc.enabled=false") && !a.contains("features.image_generation=false") && !a.contains("disabled_tools") && !a.contains(TOK) && mode(&a, &link) == "deny"
+            && ["\"a\"", "\"b\"", "\"c\""].iter().all(|x| s.has(x)) && !s.has(TOK) && r.rc == 1 && r.has("fence.gate") && b.rc == 0 && key(t, "p1", "tool") == "claude", &[&o, &a, &s, &r, &b]);
 }
 /// (#1508) a role with nothing but MCP tools: Codex's own are off, its servers all go by way of kit mcp-gate, a program's too
 fn only(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {

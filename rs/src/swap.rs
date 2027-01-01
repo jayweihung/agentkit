@@ -262,8 +262,8 @@ pub(crate) fn role_now(sh: &Sh, id: &[u8]) -> Result<B, String> {
         _ => Err("讀不懂這格的換家記號".into()),
     }
 }
-/// the MCP servers GPT may have in a cell of ROLE: office.conf's fence.mcp; a role with tool limits: its own that kit mcp-gate
-/// keeps them on (#1508), no other
+/// the MCP servers GPT may have in a cell of ROLE: office.conf's fence.mcp; a role whose own go through kit
+/// mcp-gate (#1508): those, no other
 fn goes(sh: &Sh, role: &[u8]) -> Vec<B> {
     crate::mcp_gate::servers(role).unwrap_or_else(|| crate::fence::list(sh, "fence.mcp"))
 }

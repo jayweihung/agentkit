@@ -477,6 +477,10 @@ pub(crate) fn stop(name: &str) -> bool {
 pub(crate) fn is_stopped(name: &str) -> bool {
     stopped(name).is_file()
 }
+/// this machine is signed in to NAME, as far as its files say: nothing is asked
+pub(crate) fn has(name: &str) -> bool {
+    !is_stopped(name) && dir().join(format!("{name}.json")).is_file()
+}
 /// when the hand-over's link was last asked of him; none: never set up here
 fn asked() -> PathBuf {
     dir().join(format!("{HAND}.asked"))

@@ -6,6 +6,8 @@
 //! So far: roles with tools.deny of MCP tools only, or tools.only of MCP tools and the web (Codex's own are then off but the web's:
 //! OFF, web; what is left is asked). Servers: over https that kit link signs in to; kit mcp-task; a Python script that asks curl (Run). Any other:
 //! not swapped.
+//! A role with no limits has a server of its own this way too (#1362), one over https that this machine is signed in to, when
+//! office.conf's fence.gate names it; the rest of its servers stay shut with GPT, those of fence.mcp aside.
 use crate::json::Doc;
 use crate::mcp_task::{live, raw, unstr};
 use crate::sh::{cat, json_s, Sh, B};
@@ -161,14 +163,19 @@ pub(crate) fn fm(role: &[u8]) -> Option<Vec<B>> {
     let (l, ok) = crate::agents::fm_of(&f);
     ok.then_some(l)
 }
-/// ROLE's servers that go through here (its file not read: none may); None: no role or one with no limits, whose servers are
-/// fence.mcp's alone
+/// ROLE has limits, or its file cannot be read
+pub(crate) fn held(role: &[u8]) -> bool {
+    !role.is_empty() && fm(role).is_none_or(|f| limited(&f))
+}
+/// ROLE's servers that go through here (its file not read: none may); None: no role, or one with no limits and no server Gate::of
+/// lets it have: its servers are fence.mcp's alone
 pub(crate) fn servers(role: &[u8]) -> Option<Vec<B>> {
     if role.is_empty() {
         return None;
     }
     let Some(f) = fm(role) else { return Some(vec![]) };
-    limited(&f).then(|| words(&f, b"mcp").into_iter().filter(|n| Gate::of(b"", role, n).is_ok_and(|g| g.some())).collect())
+    let v: Vec<B> = words(&f, b"mcp").into_iter().filter(|n| Gate::of(b"", role, n).is_ok_and(|g| g.some())).collect();
+    (limited(&f) || !v.is_empty()).then_some(v)
 }
 /// a role with nothing but MCP tools has them all with GPT, or why one of its servers cannot be: with one gone it could not do its work
 pub(crate) fn whole(role: &[u8]) -> Result<(), String> {
@@ -242,6 +249,9 @@ impl Gate {
             return Err(format!("看不懂 MCP「{n}」的設定"));
         }
         let to = if l.iter().any(|x| x.starts_with(b"command\t")) { run(id, &n, &l, &only)? } else { url(&n, &l)? };
+        if !limited(&f) && !(matches!(to, To::Url(_)) && crate::fence::list(&Sh::new(crate::Kit::from_env().conf), "fence.gate").iter().any(|x| x == server) && crate::link::has(&n)) {
+            return Err(format!("MCP「{n}」給沒有工具限制的角色，要是這台連結過的網址（kit link {n}）、也寫在 office.conf 的 fence.gate"));
+        }
         Ok(Gate { name: n, to, deny: mine(&crate::agents::fm_val(&f, b"tools.deny")), only: (!only.is_empty()).then(|| mine(&only)), seen: mine(&crate::seen::names(&crate::agents::fm_val(&f, b"tools.seen_urls")).map(<[u8]>::to_vec).collect::<Vec<_>>()) })
     }
     /// it has a tool the role may use, as far as its file says

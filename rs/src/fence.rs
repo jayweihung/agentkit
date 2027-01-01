@@ -71,8 +71,10 @@ pub(crate) struct Fence {
     base: Vec<B>,
     /// Linux: where the terminal's core has its socket, in the folder that is shut but for it
     core: Option<PathBuf>,
-    /// its role has tool limits (#1508): none of the account's own MCP servers, those of fence.mcp neither
+    /// its role's servers go through kit mcp-gate (#1508): none of the account's own MCP servers, those of fence.mcp neither
     bare: bool,
+    /// its role has tool limits
+    held: bool,
     /// and nothing but the MCP tools its file names: Codex's own are off
     only: bool,
     /// all but the web's, for a role that may search and open pages
@@ -869,6 +871,7 @@ pub(crate) fn here(sh: &Sh, id: &[u8], role: &[u8], dir: &Path) -> Result<Fence,
     let shut = shut(sh, &own.iter().filter(|x| !(mine && named(x, &home).is_some_and(|x| p(&x) == dir))).cloned().collect::<Vec<_>>())?;
     let mut f = of(&rules, &home, &shut)?;
     f.bare = crate::mcp_gate::servers(role).is_some();
+    f.held = crate::mcp_gate::held(role);
     f.only = crate::mcp_gate::only(role);
     f.web = crate::mcp_gate::web(role);
     f.gone = own.iter().filter(|x| named(x, &home).is_none_or(|x| found(&x).is_empty())).cloned().collect();
@@ -1298,7 +1301,7 @@ impl Fence {
         v.extend(others_off(&crate::nf::read(crate::rest::codex_home().join("config.toml")).unwrap_or_default(), &if self.bare { vec![] } else { list(sh, "fence.mcp") })?);
         let codex = crate::provider_usage::codex().ok_or("這台沒有裝 Codex")?;
         v.extend(screen_shut(&codex)?);
-        if self.bare && !self.only {
+        if self.held && !self.only {
             v.extend([b"-c".to_vec(), b"features.image_generation=false".to_vec()]); // (its Claude has no such tool)
         }
         if self.only {
@@ -1310,7 +1313,7 @@ impl Fence {
     /// asked of CODEX itself, with those arguments, in DIR: the servers it would open are let, none is a project's own .codex's
     /// (whatever its name: the command behind it is the project's), and plugins and apps are off
     /// ARGS: all it is opened with, kit open's own -c mcp_servers.X (its role's, its tab's) among them
-    /// ROLE's (#1508), when it has tool limits: only those of its servers that go through kit mcp-gate for tab ID, as kit wrote them
+    /// ROLE's (#1508), when mcp_gate::servers has them: only those of its servers that go through kit mcp-gate for tab ID, as kit wrote them
     /// to the letter, and the tools they are to have
     pub(crate) fn servers(sh: &Sh, codex: &Path, args: &[B], dir: &Path, id: &[u8], role: &[u8]) -> Result<(), String> {
         let gated = crate::mcp_gate::servers(role);
@@ -1356,7 +1359,7 @@ impl Fence {
         }
         match &gated {
             Some(g) => match on.iter().find(|n| !g.contains(n)) {
-                Some(n) => return Err(format!("這個角色有工具限制，Codex 卻多開了 MCP「{}」，不換", s(n))),
+                Some(n) => return Err(format!("這個角色只能用經過 kit 的 MCP，Codex 卻多開了 MCP「{}」，不換", s(n))),
                 None => {}
             },
             None => mcp(sh, &on)?,
