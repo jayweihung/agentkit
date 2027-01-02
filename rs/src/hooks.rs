@@ -2081,8 +2081,12 @@ pub fn codex_guard_main() -> i32 {
     if why.is_empty() && !(o.is_empty() && d.is_empty()) {
         why = codex_guard_says(&tool, &cmd, &o, &d);
     }
+    let sh = Sh::new(kit.conf.clone());
+    // (a command: sendcheck asks the same, Claude's too)
+    if why.is_empty() && tool == b"apply_patch" {
+        why = crate::shut::says(&sh, &tool, &cmd, &crate::shut::cwd_of(&inp)).unwrap_or_default();
+    }
     if why.is_empty() {
-        let sh = Sh::new(kit.conf.clone());
         put(false, &crate::hook::sendcheck(&kit, &sh, false, &inp));
         return 0;
     }

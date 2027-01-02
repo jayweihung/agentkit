@@ -64,6 +64,7 @@ pub mod push_send;
 pub mod sync_src;
 pub mod sync_plan;
 pub mod sh;
+pub(crate) mod shut;
 pub mod sha;
 pub mod show;
 pub mod status;

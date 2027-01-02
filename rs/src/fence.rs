@@ -93,7 +93,7 @@ pub(crate) struct Fence {
 }
 
 /// `~/x/**` as a folder of HOME's; None: a pattern a sandbox rule cannot say
-fn folder(x: &[u8], home: &[u8]) -> Option<B> {
+pub(crate) fn folder(x: &[u8], home: &[u8]) -> Option<B> {
     let x = x.strip_suffix(b"/**").or(x.strip_suffix(b"/*")).unwrap_or(x);
     let full = match x.strip_prefix(b"~/") {
         Some(r) => cat(&[home, b"/", r]),
@@ -130,7 +130,7 @@ fn found(x: &[u8]) -> Vec<B> {
     dirs.flat_map(|e| found(&cat(&[&pb(&e.path()), &x[i + 2..]]))).collect()
 }
 /// NAME is one PAT says, each * in it any letters
-fn fits(name: &[u8], pat: &[u8]) -> bool {
+pub(crate) fn fits(name: &[u8], pat: &[u8]) -> bool {
     match pat.iter().position(|&c| c == b'*') {
         None => name == pat,
         Some(i) => name.strip_prefix(&pat[..i]).is_some_and(|r| (0..=r.len()).any(|k| fits(&r[k..], &pat[i + 1..]))),
@@ -812,6 +812,14 @@ fn works(sh: &Sh, role: &[u8]) -> Result<(Vec<PathBuf>, Vec<PathBuf>), String> {
 }
 /// the folders of Codex's own in its home with what was said in every cell
 const TALKS: [&str; 3] = ["sessions", "archived_sessions", "log"];
+/// what no agent here reads, whichever program it is (shut.rs): kit's keys, the logins, office.conf's fence.deny
+pub(crate) fn keys(sh: &Sh) -> Vec<B> {
+    let (home, codex) = (crate::run::home(), crate::rest::codex_home());
+    let claude = p(&crate::sync_files::Paths::from_env().claude_dir).to_path_buf();
+    let mut v = vec![pb(&sh.conf.join("secret")), pb(&sh.conf.join("tabs/*/run/mcp.json")), pb(&codex.join("auth.json")), pb(&claude.join(".credentials.json"))];
+    v.extend([&b"~/Library/Keychains"[..], b"~/.config/gh/hosts.yml", b"~/.claude-accounts"].into_iter().map(<[u8]>::to_vec).chain(list(sh, "fence.deny")).filter_map(|x| named(&x, &home)));
+    v
+}
 /// neither read nor written by GPT here, the team's list apart: kit's own keys, the logins, what was said with Codex in any cell
 /// (its databases' files come and go: a *, looked up at each command), and OWN (office.conf's fence.deny)
 fn shut(sh: &Sh, own: &[B]) -> Result<Vec<B>, String> {

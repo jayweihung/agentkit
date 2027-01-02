@@ -142,7 +142,7 @@ fn heavy_here(cmd: &[u8]) -> bool {
 /// shell_c R : the string of a command R (the rest of the whole command from its start) that is sh, bash or zsh (a path too)
 /// with an option -…c… among its options (-o NAME, +o NAME and --long ones too, on its line) and then a quoted string (up to
 /// its closing quote, new lines and all, else the command's end; in "…" \ \" \$ \` as that character); None: not one
-fn shell_c(r: &[u8]) -> Option<B> {
+pub(crate) fn shell_c(r: &[u8]) -> Option<B> {
     let wd = |i: usize| r[i..].iter().position(|&c| bl(c) || c == b'\n').map_or(r.len(), |p| i + p);   // (a word's end)
     let n = wd(0);
     let name = &r[r[..n].iter().rposition(|&c| c == b'/').map_or(0, |p| p + 1)..n];
@@ -687,7 +687,7 @@ fn runs_hc_send(cmd: &[u8]) -> bool {
 
 /// HC_SEND_AT's walk (awk -v pr=1: each start printed): F at each place a command starts, not in quotes, a heredoc or a
 /// comment, its leading sudo, env, VAR=x taken off (the rest of that line, 1000 bytes at most); true: F said so at one
-fn cmd_starts(cmd: &[u8], f: &mut dyn FnMut(&[u8]) -> bool) -> bool {
+pub(crate) fn cmd_starts(cmd: &[u8], f: &mut dyn FnMut(&[u8]) -> bool) -> bool {
     cmd_walk(cmd, &mut |w| matches!(w, Walk::Start(r) if f(r)))
 }
 /// what cmd_walk meets, in order
@@ -1012,6 +1012,9 @@ pub(crate) fn sendcheck(kit: &Kit, sh: &Sh, claude: bool, hin: &[u8]) -> B {
     }
     if let Some(x) = env_dump(&cmd) {
         return deny(&cat(&["這個指令會把整個環境變數（或 kit 的 secret/）印進對話紀錄：Claude 格的環境裡有登入 token（CLAUDE_CODE_OAUTH_TOKEN），印出來就外洩了（#601）。要看某個變數用 echo \"$名字\"，看有沒有設用 [ -n \"$名字\" ] && echo 有；看有哪些名字、有幾個用 bash -c 'compgen -e'（只印名字）；token 本身用 kit claude-token status 看（只印 sha256 前 8 碼）。擋下的是這段：「".as_bytes(), &x, "」。只是要寫進檔案的文字，用 cat > 檔 <<'E'（E 要加引號；檔名 .md、.txt、.html 或 .csv），那個檔名在同一個指令裡不要再用到".as_bytes()]));
+    }
+    if let Some(x) = crate::shut::says(sh, b"Bash", &cmd, &crate::shut::cwd_of(hin)) {
+        return deny(&x);
     }
     if let Some(x) = takes_work(&cmd).filter(|_| in_subagent(hin)) {
         return deny(&cat(&["「".as_bytes(), &x, "」會改掉主對話手上的卡：你是它開的子代理，它不知道你接了或標了，會跟你同時做同一件（#829）。做完就把結果（做了什麼、看到什麼）回報給主對話，由它接、由它標。查卡（kit task show、list）、在卡上說話（kit task say）照常可以".as_bytes()]));
