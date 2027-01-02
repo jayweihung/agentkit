@@ -1638,6 +1638,30 @@ fn there(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     used(t, 37);
     let (cl, cx) = CELLS;
     t.check("swap by itself: a tab of swap.stay is GPT's while it has room, also when Claude has, its role in swap.roles too; no other tab of its role; Claude's again when 70% of GPT's is used, what is left kept for the others", s0 == cl && s1 == cx && s2 == cx && s3 == cl && s4 == cl, &[&format!("{s0:?} {s1:?} {s2:?} {s3:?} {s4:?}"), &t.read(conf.join("swap.log"))]);
+    // (#1559) picked once, moved off it at the limit since: what was picked is back as soon as it can be, at work or not,
+    // whichever of the two it is; a cell nobody picked for (s1) is let finish first
+    let pick = |t: &Ctx, to: &str| t.w(conf.join("ctx/gpt-swap/.want/w1"), format!("{to}\t\t1\tfree\n"));
+    let long_ago = |t: &Ctx| ["w1", "s1"].iter().for_each(|x| put(t, x, "swapped", "5"));
+    let rounds = |t: &Ctx| (0..3).for_each(|_| patrol(t));
+    t.w(conf.join("office.conf"), format!("{was}swap.roles=free,held\nswap.stay=s1\n"));
+    pick(t, "codex");
+    long_ago(t);
+    t.w(fb.join("st-w1"), "working");
+    rounds(t);
+    let (p1, h1) = (tools(t), t.read(conf.join("tabs/w1/handoff.md")));
+    let _ = std::fs::remove_file(fb.join("st-w1"));
+    t.w(conf.join("office.conf"), format!("{was}swap.roles=free,held\n"));
+    pick(t, "claude");
+    long_ago(t);
+    ["w1", "s1"].iter().for_each(|x| t.w(fb.join(format!("gst-{x}")), ""));
+    rounds(t);
+    let (p2, h2) = (tools(t), t.read(conf.join("tabs/w1/handoff.md")));
+    ["w1", "s1"].iter().for_each(|x| std::fs::remove_file(fb.join(format!("gst-{x}"))).unwrap());
+    rounds(t);
+    let p3 = tools(t);
+    let _ = std::fs::remove_file(conf.join("ctx/gpt-swap/.want/w1"));
+    let cut = "做到一半被停掉的";
+    t.check("swap by itself: a cell moved off what was picked for it goes back at once, at work or not, either program; one nobody picked for when it stops", p1 == ["codex", "codex"] && h1.contains(cut) && p2 == ["claude", "codex"] && h2.contains(cut) && p3 == cl, &[&format!("{p1:?} {p2:?} {p3:?}"), &h1, &h2, &t.read(conf.join("swap.log"))]);
 }
 /// what is picked for a cell by hand (#1504): the GPT, another of them, Claude again; and for root's
 /// (#1536) a new cell of a role opens as what was last picked for a cell of it, GPT in its sandbox from the start
