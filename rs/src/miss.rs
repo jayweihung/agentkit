@@ -55,7 +55,7 @@ fn why(n: &[u8], e: &[u8]) -> Option<&'static str> {
         Some(NO_PAGES)
     } else if has(&["rejected the credential", "unauthorized", "requires re-auth", "http 401"]) {
         Some(NO_SIGN_IN)
-    } else if has(&["timed out", "did not connect", "unreachable", "econnrefused", "econnreset", "fetch failed", "error posting to endpoint: <html>", "bad gateway", "service unavailable"]) {
+    } else if has(&["timed out", "逾時", "did not connect", "unreachable", "econnrefused", "econnreset", "fetch failed", "error posting to endpoint: <html>", "bad gateway", "service unavailable"]) {
         Some(NO_ANSWER)
     } else if n.ends_with(b"_source") && has(&["抽書的程序失敗", "filedataerror"]) {
         Some(BROKEN)
@@ -222,6 +222,7 @@ mod t {
         assert_eq!(w("lib__page", "Error executing tool page: not_found"), None);
         assert_eq!(w("lib__page", "MCP server \"lib\" rejected the credential from its headersHelper"), Some("登入被拒"));
         assert_eq!(w("lib__page", "Error POSTing to endpoint: <html> <head><title>405 Not Allowed</title>"), Some("服務沒回"));
+        assert_eq!(w("lib__site_source", "Error executing tool site_source: 逾時"), Some("服務沒回"));
         assert_eq!(w("lib__save", "Error POSTing to endpoint: {\"error\":\"write_quota: 今天一般的寫入已滿 540 次\"}"), Some("今天的次數用完了"));
         assert_eq!(w("lib__site_source", "Error executing tool site_source: rate_limited: 今天抓外站的次數用完了（每天 200 頁）"), Some("今天能讀的頁數用完了"));
         assert_eq!(w("lib__page", "Error executing tool page: rate_limited: 太快了，等 5 秒"), None);
