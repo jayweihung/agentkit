@@ -861,7 +861,7 @@ pub(crate) fn check_known(r: &Run, pi: &Item) -> bool {
 }
 /// (t9 on 90b5387a) a check may run a file of a folder GPT writes: none is run while GPT is in a cell here (whichever: the
 /// question's own tab is a word in a file it writes too)
-const GPT_IN: &str = "這台有格由 GPT 代班，檢查先不自動跑（它改得到檢查會跑的檔）；換回來就照跑";
+const GPT_IN: &str = "這台有格在用 GPT，檢查先不自動跑（它改得到檢查會跑的檔）；那格換走或關了就照跑";
 const UNKNOWN: &str = "這題的檢查不是掛題時記下的那一句（題目檔被改過，或是 kit 更新前掛的），kit 不跑：請出題的格重掛一次";
 
 /// pend_check : the question's --check run (10 s at most, in its folder), its result kept on it (checkres); Err: why not passed. Not

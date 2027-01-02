@@ -30,7 +30,7 @@ const OUTSIDE: [&[&str]; 22] = [
 const HC: &str = "ls|get|read|wait|relations|put|report|label|templates|send|help|--help|--version";
 /// what kit open tells the program it starts: 1 it is in kit's sandbox, 0 it is not. Its hooks run outside either way, and read it
 pub(crate) const BOXED: &str = "KIT_BOXED";
-pub(crate) const BOXED_TAB_CONTROL: &str = "這格現在是 GPT，不能自己重開或換家；請從小卡按，或請這台的 Claude 格跑同一條";
+pub(crate) const BOXED_TAB_CONTROL: &str = "這格在沙箱裡，不能自己重開或換家；請從小卡按，或請這台不在沙箱裡的格跑同一條";
 #[cfg(target_os = "macos")]
 pub(crate) fn caller_is_sandboxed() -> bool {
     crate::ps_mac::self_may_not_write(&crate::Kit::from_env().conf)
@@ -40,7 +40,7 @@ pub(crate) fn caller_is_sandboxed() -> bool {
     false
 }
 /// git's ssh in such a cell (GIT_SSH_COMMAND)
-pub(crate) const NO_SSH: &str = "sh -c 'echo \"kit: 這格是 GPT，不能用 ssh：做到 commit 為止，換回 Claude 再推\" >&2; exit 1'";
+pub(crate) const NO_SSH: &str = "sh -c 'echo \"kit: 這格在沙箱裡，不能直接用 ssh：要推分支或開 PR 跑 kit pr，由 kit 在外面代送\" >&2; exit 1'";
 /// under HOME, run or read by a program that is in no sandbox (a shell, git, launchd, the Claude that comes back) with nobody
 /// deciding it: read only. Programs too: the folders of PATH, and where what kit starts really is, are added (here)
 const STARTS: &[&str] = &[
@@ -1407,14 +1407,14 @@ impl Fence {
             let mut t = b"#!/bin/sh\n# kit: this cell is GPT's: the team's deny list (kit writes this file)\n".to_vec();
             if n == b"hc" {
                 // (every word but those let through; --force wherever it stands)
-                let no = "echo \"kit: 這格是 GPT，不能跑：hc $*（要用就寫成卡上的行動，等換回 Claude 或交給別格）\" >&2; exit 1";
+                let no = "echo \"kit: 這格在沙箱裡，不能跑：hc $*（要用就寫成卡上的行動，交給管那件事的格）\" >&2; exit 1";
                 t.extend_from_slice(format!("[ \"$1\" = --json ] && c=$2 || c=$1\ncase \"$c\" in {HC}) ;; *) {no};; esac\nfor a in \"$@\"; do case \"$a\" in --force|--force=*) {no};; esac; done\n").as_bytes());
             }
             t.extend_from_slice(b"case \" $* \" in\n");
             for w in self.never.iter().filter(|w| w.first() == Some(n)) {
                 let rest: B = w[1..].iter().flat_map(|w| cat(&[b" ", w])).collect();
                 t.extend_from_slice(&if rest.is_empty() { b"*) ".to_vec() } else { cat(&[b"\"", &rest, b" \"*) "]) });
-                t.extend_from_slice(&cat(&["echo 'kit: 這格是 GPT，不能跑：".as_bytes(), &w.join(&b' '), "（要用就寫成卡上的行動，等換回 Claude 或交給別格）' >&2; exit 1;;\n".as_bytes()]));
+                t.extend_from_slice(&cat(&["echo 'kit: 這格在沙箱裡，不能跑：".as_bytes(), &w.join(&b' '), "（要用就寫成卡上的行動，交給管那件事的格）' >&2; exit 1;;\n".as_bytes()]));
             }
             t.extend_from_slice(b"esac\n");
             t.extend_from_slice(&match &real {

@@ -317,7 +317,7 @@ pub fn void_main(a: &[B]) -> i32 {
     let role = if id.is_empty() || id.contains(&b'/') { B::new() } else { sh.tab_get(&id, b"agent") };
     let m = crate::swap::mark(&sh.tab_dir(&id));
     if writes(&role) && m.as_ref().is_some_and(|m| m.step == "back") {
-        return no("這格剛換回 Claude，還在確認有沒有接好（幾分鐘），等一下再跑一次");
+        return no("這格剛換過程式，還在確認有沒有接好（幾分鐘），等一下再跑一次");
     }
     if !writes(&role) || m.is_some() {
         return no("只有這台審查或資安角色的 Claude 能作廢 GPT 寫的給過或要改（從它自己的格跑）");

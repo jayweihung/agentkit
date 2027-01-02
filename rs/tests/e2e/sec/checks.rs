@@ -58,7 +58,7 @@ pub fn run(t: &mut Ctx) {
     t.w(pd.join("ck1"), &was);
     t.w(conf.join("ctx/gpt-swap/t9"), "in\tclaude\tcodex\t\t1\t\t\t\t\n");
     let o = all(t, "ck1");
-    let held = !real.exists() && o.contains("GPT 代班");
+    let held = !real.exists() && o.contains("在用 GPT");
     let _ = std::fs::remove_file(conf.join("ctx/gpt-swap/t9"));
     all(t, "ck1");
     t.check("no --check run while GPT is in a cell here; run again once it is out", held && real.exists(), &[&o]);

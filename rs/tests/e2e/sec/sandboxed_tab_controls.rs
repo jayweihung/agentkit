@@ -34,8 +34,8 @@ pub fn run(t: &mut Ctx) {
         "sandboxed kit tab relaunch and kit tab use stop before writing a marker and name the permitted caller",
         relaunch.status.code() == Some(1)
             && use_gpt.status.code() == Some(1)
-            && relaunch_text.contains("現在是 GPT")
-            && use_text.contains("現在是 GPT")
+            && relaunch_text.contains("在沙箱裡")
+            && use_text.contains("在沙箱裡")
             && !conf.join("relaunch.tsv").exists()
             && !conf.join("ctx/gpt-swap/.want/t1").exists()
             && !conf.join("relaunch/.now-t1").exists(),

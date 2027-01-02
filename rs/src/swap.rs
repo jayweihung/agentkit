@@ -516,7 +516,7 @@ fn handoff(sh: &Sh, a: &[u8], m: &Mark, old: Option<&Path>) -> String {
         judge = if judge { format!("- 這是審查的格：這格只寫得進 `{0}/` 和 /tmp。紀錄寫成 `{0}/<檔名>-{1}.txt`（檔名只用小寫英文、數字、-），第一行照舊寫「給過 <完整 sha>」或「要改 <完整 sha>」；那一行後面不接別的字，說明寫下一行；kit 幾分鐘內收進 ~/reviewer，標上是哪個型號審的。你審 commit（40 碼）的給過、要改都算正式結論，審完照舊 `kit task say N \"…\" --pass <完整 sha>` 或 `--fail`，再標自己那項做完。每份審查意見檔（.md）第一行寫「GPT 寫的意見，不是核准」，再附到它所屬的卡：在該卡的 `kit task say` 加 `--page <絕對路徑>`，讓卡保留副本；不要只留下會隨 `{0}/` 搬走的路徑。檔案（64 碼）和安裝檔（setup）的給過不算，寫「等 Claude 審」。自己寫的不能自己審。{2}\n- 跑不了、看不到的（GitHub 上的 PR、要在別台跑的測試）在紀錄裡寫「沒跑」「看不到」，不要寫成看過。\n", crate::gpt_review::BOX, s(a), if m.role == "security" { "紀錄只留在這台，別台的關卡看不到：結論一定也在卡上說。" } else { "" }) } else { String::new() },
         lost = match if m.step == "back" { Vec::new() } else { left_out(sh, a) } {
             v if v.is_empty() => String::new(),
-            v => format!("7. 現在沒有這幾個 MCP：{}（換回 Claude 才有）。要用到它的事寫成卡上的行動，不要自己另外接。\n", v.join("、")),
+            v => format!("7. 現在沒有這幾個 MCP：{}（這次沒帶過來）。要用到它的事寫成卡上的行動，不要自己另外接。\n", v.join("、")),
         },
         card = if !task.is_empty() && task.bytes().all(|c| c.is_ascii_digit()) { format!("，`kit task show {task}` 看主要那張卡") } else { String::new() },
         branch = or(vec![git(&dir, &["branch", "--show-current"])].into_iter().filter(|x| !x.is_empty()).collect(), "（不是 git，或沒有分支）"),
