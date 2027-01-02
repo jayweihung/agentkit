@@ -87,7 +87,7 @@ esac
 printf '%s\n' "$@" > "$FB/cx-$KIT_TAB.args"; echo "${SOME_API_KEY-unset} $GIT_SSH_COMMAND" > "$FB/cx-$KIT_TAB.env"; echo "boxed=$KIT_BOXED $PATH" > "$FB/cx-$KIT_TAB.box"; printf '%s\n' "$GIT_CONFIG_GLOBAL" "$KIT_NO_PIDS" > "$FB/cx-$KIT_TAB.git"; printf '%s\n' "$CARGO_HOME" "$GRADLE_USER_HOME" "$ANDROID_USER_HOME" "$npm_config_cache" "$XDG_CACHE_HOME" > "$FB/cx-$KIT_TAB.build"
 { bash -c "ssh -V"; bash -c "hc run x"; bash -c "hc ls"; bash -c "hc send a --force b"; bash -c "hc send --force a b"; bash -c "hc file read x"; bash -c "hc newword"; AGENTKIT_CONFIG="$FB/c2" kit task say 1 hi; } > "$FB/gate-$KIT_TAB" 2>&1
 [ -f "$FB/cx-dead" ] && exit 1
-[ -f "$FB/leaves" ] && { nohup sleep 300 </dev/null >/dev/null 2>&1 & echo $! > "$FB/left"; }
+[ -f "$FB/leaves" ] && { (trap '' HUP; exec sleep 300) </dev/null >/dev/null 2>&1 & echo $! > "$FB/left"; }
 for a in "$@"; do last=$a; done
 mkdir -p "$CODEX_HOME/sessions/2026/12/30"
 printf '{"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"%s"}]}}\n{"type":"response_item","payload":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"CX-DID-THIS"}]}}\n' "$last" > "$CODEX_HOME/sessions/2026/12/30/rollout-$KIT_TAB.jsonl"
@@ -601,7 +601,7 @@ fn unboxed(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     t.check("swap: a role that is in no sandbox with GPT: not changed while Codex has not all of kit's own hooks trusted (#1536)",
         all.matches("trusted").count() == 6 && [&none, &part].iter().all(|x| x.rc == 1 && x.has("kit 自己的掛鉤")) && key(t, "w1", "tool") == "claude", &[&all, &none, &part]);
     t.w(&own, &all);
-    // (it leaves a program running, let go of)
+    // (it leaves a program running, let go of. By trap: macOS's nohup runs nothing where there is no console, as in a CI's account)
     t.w(fb.join("leaves"), "");
     let o = go(t, "w1");
     std::fs::remove_file(fb.join("leaves")).unwrap();
