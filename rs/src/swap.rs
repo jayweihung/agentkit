@@ -1266,7 +1266,13 @@ fn seen(sh: &Sh, a: &[u8], to: Llm, was: &[u8]) -> Result<String, String> {
     let most = if std::env::var_os("KIT_RELAUNCH_WAIT").is_some_and(|v| v == "1") { 20 } else { 90 }; // (the tests: 20)
     while t0.elapsed() < Duration::from_secs(most) {
         std::thread::sleep(Duration::from_secs(1));
-        let Some(m) = mark(&t).filter(|m| matches!(m.step.as_str(), "go" | "re" | "again") || m.step == "back" && to.name() == m.from) else { return Err(format!("{} 沒有起來，用原本的對話開回來了", to.said())) };
+        let Some(m) = mark(&t).filter(|m| matches!(m.step.as_str(), "go" | "re" | "again") || m.step == "back" && to.name() == m.from) else {
+            // (no mark: another program was opened there by hand or by the panel, opening() took it away. Not tried again each round)
+            if mark(&t).is_none() && sh.tab_get(a, b"tool") != to.bytes() {
+                failed(sh, a, &format!("{} 沒有起來", to.said()));
+            }
+            return Err(format!("{} 沒有起來，用原本的對話開回來了", to.said()));
+        };
         let pid = sh.tab_get(a, b"pid");
         if pid != was && sh.tab_get(a, b"tool") == to.bytes() && crate::pending::alive(&pid) && heard(to.name(), &m).is_some() {
             return settled(sh, a, &m, to);

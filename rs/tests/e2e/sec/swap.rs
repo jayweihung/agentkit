@@ -116,7 +116,10 @@ case "$1" in
     keys) echo "$*" >> "$FB/keys"; [ "$3 $4 $5 $6 $7 $8" = "/ e x i t enter" ] && touch "$FB/quit-$2"
         # (Codex: what waited to be read goes into its conversation)
         [ "$3" = escape ] && [ -f "$FB/late-$2" ] && { cat "$FB/late-$2" >> "$CODEX_HOME/sessions/2026/12/30/rollout-$2.jsonl"; rm "$FB/late-$2"; };;
-    send) echo "$*" >> "$FB/sent"; [ "$2" = --force ] && { HC_TERMINAL_ID=$3 sh -c "$4; :" </dev/null >"$FB/sh-$3.out" 2>&1 & };;
+    send) echo "$*" >> "$FB/sent"
+        # (steal-TAB: another line is in its shell first)
+        [ "$2" = --force ] && [ -f "$FB/steal-$3" ] && { l=$(cat "$FB/steal-$3"); rm "$FB/steal-$3"; set -- send --force "$3" "$l"; }
+        [ "$2" = --force ] && { HC_TERMINAL_ID=$3 sh -c "$4; :" </dev/null >"$FB/sh-$3.out" 2>&1 & };;
 esac
 exit 0
 "##;
@@ -1662,6 +1665,18 @@ fn there(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     let _ = std::fs::remove_file(conf.join("ctx/gpt-swap/.want/w1"));
     let cut = "做到一半被停掉的";
     t.check("swap by itself: a cell moved off what was picked for it goes back at once, at work or not, either program; one nobody picked for when it stops", p1 == ["codex", "codex"] && h1.contains(cut) && p2 == ["claude", "codex"] && h2.contains(cut) && p3 == cl, &[&format!("{p1:?} {p2:?} {p3:?}"), &h1, &h2, &t.read(conf.join("swap.log"))]);
+    // (#1559) the old one started again in its shell before the new one's line: a failed try, the hour kept
+    rested(t);
+    t.w(conf.join("ctx/gpt-swap/.want/s1"), "codex\t\t1\tfree\n");
+    put(t, "s1", "swapped", "5");
+    t.w(fb.join("steal-s1"), format!("kit open claude --agent free --tab s1 -- --resume {}", sid(2)));
+    patrol(t);
+    let (q1, n1) = (tools(t), t.read(fb.join("sent")).lines().count());
+    patrol(t);
+    let (q2, n2) = (tools(t), t.read(fb.join("sent")).lines().count());
+    let fail = conf.join("relaunch/.swap-fail");
+    t.check("swap by itself: another program opened in its shell meanwhile: a failed try, not stopped again the next round", !fb.join("steal-s1").exists() && fail.is_file() && q1 == cl && q2 == cl && n1 == n2, &[&format!("{q1:?} {q2:?} {n1} {n2}"), &t.read(conf.join("swap.log")), &t.read(fb.join("sh-s1.out"))]);
+    let _ = (std::fs::remove_file(fail), std::fs::remove_file(conf.join("ctx/gpt-swap/.want/s1")));
 }
 /// what is picked for a cell by hand (#1504): the GPT, another of them, Claude again; and for root's
 /// (#1536) a new cell of a role opens as what was last picked for a cell of it, GPT in its sandbox from the start
