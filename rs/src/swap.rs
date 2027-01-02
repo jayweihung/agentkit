@@ -193,7 +193,7 @@ fn want_put(sh: &Sh, id: &[u8], to: Llm, model: &str) -> bool {
 pub(crate) fn chosen(sh: &Sh, role: &[u8]) -> Option<(Llm, String)> {
     let d = crate::nf::read_to_string(beside(sh, role, ".role")).ok()?;
     let (to, model) = d.trim_end_matches('\n').split_once('\t')?;
-    Some((Llm::of(to.as_bytes())?, model.to_string())).filter(|_| model.is_empty() || GPTS.iter().any(|g| g.0 == model))
+    Some((Llm::of(to.as_bytes())?, model.to_string())).filter(|c| (c.0 == Llm::DEFAULT || c.0.usage_from_cli()) && (model.is_empty() || GPTS.iter().any(|g| g.0 == model)))
 }
 fn chose(sh: &Sh, role: &[u8], to: Llm, model: &str) {
     let f = beside(sh, role, ".role");
@@ -1652,7 +1652,11 @@ pub fn use_main(a: &[B]) -> i32 {
         }
     }
     if !cell && r.is_ok() {
-        chose(&sh, &role, to, &want(&sh, t).map_or(String::new(), |w| w.model));
+        let model = want(&sh, t).map_or(String::new(), |w| w.model);
+        chose(&sh, &role, to, &model);
+        if !role.is_empty() {
+            log(&sh, t, &format!("角色 {} 之後開的新格照這次選的：{} {model}", s(&role), to.name()).trim_end());
+        }
     }
     let _ = crate::nf::remove_dir_all(&lk);
     match r {

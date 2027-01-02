@@ -6807,7 +6807,7 @@ json.awk: expected , or ]
 @@gold kb.1 18721
 {
   "kit": "@VER@",
-  "api": "1.77",
+  "api": "1.78",
   "user": "@U@",
   "at": 1796700100,
   "pending": [
@@ -6833,7 +6833,7 @@ json.awk: expected , or ]
 @@gold kb.2 14599
 {
   "kit": "@VER@",
-  "api": "1.77",
+  "api": "1.78",
   "user": "@U@",
   "at": 1796700100,
   "tasks": [
@@ -6852,7 +6852,7 @@ json.awk: expected , or ]
 @@gold kb.3 18697
 {
   "kit": "@VER@",
-  "api": "1.77",
+  "api": "1.78",
   "user": "@U@",
   "at": 1796704000,
   "pending": [
@@ -6878,7 +6878,7 @@ json.awk: expected , or ]
 @@gold kb.4 14575
 {
   "kit": "@VER@",
-  "api": "1.77",
+  "api": "1.78",
   "user": "@U@",
   "at": 1796704000,
   "tasks": [
@@ -6897,7 +6897,7 @@ json.awk: expected , or ]
 @@gold kb.5 18693
 {
   "kit": "@VER@",
-  "api": "1.77",
+  "api": "1.78",
   "user": "@U@",
   "at": 1796707300,
   "pending": [
@@ -6923,7 +6923,7 @@ json.awk: expected , or ]
 @@gold kb.6 14571
 {
   "kit": "@VER@",
-  "api": "1.77",
+  "api": "1.78",
   "user": "@U@",
   "at": 1796707300,
   "tasks": [
@@ -6942,7 +6942,7 @@ json.awk: expected , or ]
 @@gold kb.7 18678
 {
   "kit": "@VER@",
-  "api": "1.77",
+  "api": "1.78",
   "user": "@U@",
   "at": 1796790000,
   "pending": [
@@ -6968,7 +6968,7 @@ json.awk: expected , or ]
 @@gold kb.8 14556
 {
   "kit": "@VER@",
-  "api": "1.77",
+  "api": "1.78",
   "user": "@U@",
   "at": 1796790000,
   "tasks": [
@@ -6987,7 +6987,7 @@ json.awk: expected , or ]
 @@gold kb.9 18678
 {
   "kit": "@VER@",
-  "api": "1.77",
+  "api": "1.78",
   "user": "@U@",
   "at": 1797100000,
   "pending": [
@@ -7013,7 +7013,7 @@ json.awk: expected , or ]
 @@gold kb.10 14556
 {
   "kit": "@VER@",
-  "api": "1.77",
+  "api": "1.78",
   "user": "@U@",
   "at": 1797100000,
   "tasks": [
@@ -7032,7 +7032,7 @@ json.awk: expected , or ]
 @@gold kb.11 18721
 {
   "kit": "@VER@",
-  "api": "1.77",
+  "api": "1.78",
   "user": "@U@",
   "at": 1796700100,
   "pending": [
@@ -7058,7 +7058,7 @@ json.awk: expected , or ]
 @@gold kb.12 14599
 {
   "kit": "@VER@",
-  "api": "1.77",
+  "api": "1.78",
   "user": "@U@",
   "at": 1796700100,
   "tasks": [
@@ -7077,7 +7077,7 @@ json.awk: expected , or ]
 @@gold kb.13 18697
 {
   "kit": "@VER@",
-  "api": "1.77",
+  "api": "1.78",
   "user": "@U@",
   "at": 1796704000,
   "pending": [
@@ -7103,7 +7103,7 @@ json.awk: expected , or ]
 @@gold kb.14 14575
 {
   "kit": "@VER@",
-  "api": "1.77",
+  "api": "1.78",
   "user": "@U@",
   "at": 1796704000,
   "tasks": [
@@ -7122,7 +7122,7 @@ json.awk: expected , or ]
 @@gold kb.15 18693
 {
   "kit": "@VER@",
-  "api": "1.77",
+  "api": "1.78",
   "user": "@U@",
   "at": 1796707300,
   "pending": [
@@ -7148,7 +7148,7 @@ json.awk: expected , or ]
 @@gold kb.16 14571
 {
   "kit": "@VER@",
-  "api": "1.77",
+  "api": "1.78",
   "user": "@U@",
   "at": 1796707300,
   "tasks": [
@@ -7167,7 +7167,7 @@ json.awk: expected , or ]
 @@gold kb.17 18678
 {
   "kit": "@VER@",
-  "api": "1.77",
+  "api": "1.78",
   "user": "@U@",
   "at": 1796790000,
   "pending": [
@@ -7193,7 +7193,7 @@ json.awk: expected , or ]
 @@gold kb.18 14556
 {
   "kit": "@VER@",
-  "api": "1.77",
+  "api": "1.78",
   "user": "@U@",
   "at": 1796790000,
   "tasks": [
@@ -7212,7 +7212,7 @@ json.awk: expected , or ]
 @@gold kb.19 18678
 {
   "kit": "@VER@",
-  "api": "1.77",
+  "api": "1.78",
   "user": "@U@",
   "at": 1797100000,
   "pending": [
@@ -7238,7 +7238,7 @@ json.awk: expected , or ]
 @@gold kb.20 14556
 {
   "kit": "@VER@",
-  "api": "1.77",
+  "api": "1.78",
   "user": "@U@",
   "at": 1797100000,
   "tasks": [
@@ -7257,7 +7257,7 @@ json.awk: expected , or ]
 @@gold kb.21 18721
 {
   "kit": "@VER@",
-  "api": "1.77",
+  "api": "1.78",
   "user": "@U@",
   "at": 1796700100,
   "pending": [
@@ -7283,7 +7283,7 @@ json.awk: expected , or ]
 @@gold kb.22 14599
 {
   "kit": "@VER@",
-  "api": "1.77",
+  "api": "1.78",
   "user": "@U@",
   "at": 1796700100,
   "tasks": [
@@ -7302,7 +7302,7 @@ json.awk: expected , or ]
 @@gold kb.23 18697
 {
   "kit": "@VER@",
-  "api": "1.77",
+  "api": "1.78",
   "user": "@U@",
   "at": 1796704000,
   "pending": [
@@ -7328,7 +7328,7 @@ json.awk: expected , or ]
 @@gold kb.24 14575
 {
   "kit": "@VER@",
-  "api": "1.77",
+  "api": "1.78",
   "user": "@U@",
   "at": 1796704000,
   "tasks": [
@@ -7347,7 +7347,7 @@ json.awk: expected , or ]
 @@gold kb.25 18693
 {
   "kit": "@VER@",
-  "api": "1.77",
+  "api": "1.78",
   "user": "@U@",
   "at": 1796707300,
   "pending": [
@@ -7373,7 +7373,7 @@ json.awk: expected , or ]
 @@gold kb.26 14571
 {
   "kit": "@VER@",
-  "api": "1.77",
+  "api": "1.78",
   "user": "@U@",
   "at": 1796707300,
   "tasks": [
@@ -7392,7 +7392,7 @@ json.awk: expected , or ]
 @@gold kb.27 18678
 {
   "kit": "@VER@",
-  "api": "1.77",
+  "api": "1.78",
   "user": "@U@",
   "at": 1796790000,
   "pending": [
@@ -7418,7 +7418,7 @@ json.awk: expected , or ]
 @@gold kb.28 14556
 {
   "kit": "@VER@",
-  "api": "1.77",
+  "api": "1.78",
   "user": "@U@",
   "at": 1796790000,
   "tasks": [
@@ -7437,7 +7437,7 @@ json.awk: expected , or ]
 @@gold kb.29 18678
 {
   "kit": "@VER@",
-  "api": "1.77",
+  "api": "1.78",
   "user": "@U@",
   "at": 1797100000,
   "pending": [
@@ -7463,7 +7463,7 @@ json.awk: expected , or ]
 @@gold kb.30 14556
 {
   "kit": "@VER@",
-  "api": "1.77",
+  "api": "1.78",
   "user": "@U@",
   "at": 1797100000,
   "tasks": [
@@ -7504,7 +7504,7 @@ json.awk: expected , or ]
 @@gold kb.37 981
 {
   "kit": "@VER@",
-  "api": "1.77",
+  "api": "1.78",
   "user": "@U@",
   "at": 1796704000,
   "channels": [{"name": "empty", "repos": [], "agents": [], "configured": true, "tasks": {"new": 0, "doing": 0, "review": 0, "verify": 0, "done": 0}, "lead": "rev", "lead_tab": "t3"}, {"name": "herdr", "repos": [], "agents": [], "configured": false, "tasks": {"new": 1, "doing": 1, "review": 0, "verify": 0, "done": 0}, "lead": "rev", "lead_tab": "t3"}, {"name": "infra", "repos": [], "agents": [], "configured": false, "tasks": {"new": 0, "doing": 1, "review": 0, "verify": 0, "done": 0}, "lead": "rev", "lead_tab": "t3"}, {"name": "ops", "repos": [], "agents": ["rev", "dev"], "configured": true, "tasks": {"new": 0, "doing": 3, "review": 1, "verify": 0, "done": 1}, "lead": "t2", "lead_tab": "t2"}, {"name": "qt-app", "repos": ["qt-app", "herdr-jay"], "agents": ["dev", "t3"], "configured": true, "tasks": {"new": 0, "doing": 0, "review": 0, "verify": 0, "done": 0}, "lead": "dev", "lead_tab": "t2"}]
@@ -7513,7 +7513,7 @@ json.awk: expected , or ]
 @@gold kb.38 16393
 {
   "kit": "@VER@",
-  "api": "1.77",
+  "api": "1.78",
   "user": "@U@",
   "at": 1796704000,
   "tasks": [
@@ -14936,7 +14936,7 @@ t2	claude	dev	/w/a "q"	2 項
 .0
 
 @@gold tab.2 371
-{"kit": "@VER@", "api": "1.77", "tabs": [
+{"kit": "@VER@", "api": "1.78", "tabs": [
   {"tab": "a b", "tool": "omp", "agent": null, "dir": null, "made": 0, "live": false, "items": 0},
   {"tab": "t10", "tool": "codex", "agent": null, "dir": null, "made": 0, "live": false, "items": 0},
   {"tab": "t2", "tool": "claude", "agent": "dev", "dir": "/w/a \x5C"q\x5C"", "made": 1796700000, "live": true, "items": 2}
@@ -14952,7 +14952,7 @@ kit: 用法：kit tab list [--json] | kit tab show <分頁> [--json] | kit tab b
 .1
 
 @@gold tab.5 368
-{"kit": "@VER@", "api": "1.77", "tabs": [
+{"kit": "@VER@", "api": "1.78", "tabs": [
   {"tab": "a b", "tool": "omp", "agent": null, "dir": null, "made": 0, "live": false, "items": 0},
   {"tab": "t10", "tool": "codex", "agent": null, "dir": null, "made": 0, "live": false, "items": 0},
   {"tab": "t2", "tool": "claude", "agent": "dev", "dir": "/w/a \x5C"q\x5C"", "made": 1796700000, "live": true, "items": 2}

@@ -6,7 +6,7 @@
 
 ## 下一版
 
-- **新開的格用那個角色上次選的那一家（#1536）**：在小卡（`kit tab use <分頁> claude|codex [--model …]`）選了哪一家、哪個型號，也照角色記一份。`kit open --agent <角色> --tab <分頁>`（或 `--tab-env <變數>`）不寫哪一家，就開上次選的那一家；沒選過、或現在開不了（額度用完、沙箱守不住、這個角色還不能換），開 Claude 並說原因。選的是 GPT 時，從第一秒就在沙箱裡，跟換過去的一樣；不用先開 Claude 再換。`kit open codex --agent <角色>` 在 Herdr 的終端機裡、這台有設辦公室（office.conf 的 `machine=`）時也走同一條，以前這樣開的 Codex 沒有沙箱；後面只准接 `--no-daemon`，守不住就不開。沒有角色的、不在 Herdr 裡的照舊。Windows 還沒有沙箱：不寫哪一家時開 Claude，`kit open codex --agent` 照舊沒有沙箱。`kit api` 1.78。
+- **新開的格用那個角色上次選的那一家（#1536）**：在小卡（`kit tab use <分頁> claude|codex [--model …]`）選了哪一家、哪個型號，也照角色記一份。`kit open --agent <角色> --tab <分頁>`（或 `--tab-env <變數>`）不寫哪一家，就開上次選的那一家；沒選過、或現在開不了（額度用完、沙箱守不住、這個角色還不能換），開 Claude 並說原因。選的是 GPT 時，從第一秒就在沙箱裡，跟換過去的一樣；不用先開 Claude 再換。`kit open codex --agent <角色>` 在 Herdr 的終端機裡、這台有設辦公室（office.conf 的 `machine=`）時也走同一條，以前這樣開的 Codex 沒有沙箱；後面只准接 `--no-daemon`，守不住就不開。沒帶 `--tab`／`--tab-env` 的不開，會說要加什麼。誰選的哪一家記一行在 `swap.log`。沒有角色的、不在 Herdr 裡的照舊。Windows 還沒有沙箱：不寫哪一家時開 Claude，`kit open codex --agent` 照舊沒有沙箱。`kit api` 1.78。
 - **推分支、開 PR 用 `kit pr`，Claude、GPT 一樣（#1532）**：以前換成 GPT 的格碰不到登入，只能做到 commit，推送要等換回 Claude。現在每一格都用同一個指令：在要送的 repo 裡跑 `kit pr --to <repo> --branch <分支> --task <卡號> --title "…" --body-file <檔>`，由這台的 kit（巡邏，幾分鐘內）推上去、開 PR，結果送回那一格。能送哪些只看角色，寫在 office.conf：
   - `send.repo.<名字>=pr <git 位址> <主線>`（走 PR 的，用 `gh` 開；主線不能直接推）或 `send.repo.<名字>=push <git 位址> <主線>`（沒有 PR 的；推主線要那張卡上這個 commit 審過）。
   - `send.<角色>=<repo> <分支>, <repo> <開頭/>, …`；沒寫的角色什麼都不能送。push 的 repo 可以寫整個 ref（例如 `refs/scratch/`，CI 試跑用）。`send.ssh=<ssh 設定檔>`：推的時候用哪一份 ssh 設定。

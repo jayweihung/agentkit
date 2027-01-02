@@ -999,6 +999,10 @@ pub fn main(cmd: &[u8], a: &[B]) -> i32 {
         return bad_name_die(&agent);
     }
     if id.is_empty() {
+        #[cfg(unix)]
+        if !agent.is_empty() && kept_in(&crate::sh::Sh::new(k.conf.clone()), tool) {
+            return die(format!("角色的 {} 要開在沙箱裡，要有分頁才行：加上 --tab-env HC_TERMINAL_ID", tool.said()).as_bytes());
+        }
         return open_temp(&k, tool, &agent, &a[i..]);
     }
     // (words for a program nobody named)
@@ -1336,6 +1340,11 @@ fn not_opened(sh: &crate::sh::Sh, id: &[u8], tool: Llm, why: &str) -> i32 {
     let _ = (sh, id, tool);
     rc
 }
+/// (#1536) a role's TOOL opens here in the sandbox only: Codex, in a terminal of Herdr's on a machine of an office
+#[cfg(unix)]
+fn kept_in(sh: &crate::sh::Sh, tool: Llm) -> bool {
+    tool.usage_from_cli() && env("KIT_DRY_RUN").is_empty() && !env("HC_TERMINAL_ID").is_empty() && !sh.office_get("machine").is_empty()
+}
 /// (#1536) what tab ID is to open as instead of TOOL, in the sandbox a swap opens it in, with the model: LAST, what was last picked
 /// for its role; Codex named for a role, in a terminal of Herdr's on a machine of an office (elsewhere nobody is there to have the
 /// other back: as before)
@@ -1349,8 +1358,7 @@ fn boxed(sh: &crate::sh::Sh, id: &[u8], tool: Llm, last: bool) -> Option<(Llm, S
     if last {
         return was;
     }
-    let here = tool.usage_from_cli() && !env("HC_TERMINAL_ID").is_empty() && !sh.office_get("machine").is_empty();
-    here.then(|| (tool, was.filter(|c| c.0 == tool).map_or(String::new(), |c| c.1)))
+    kept_in(sh, tool).then(|| (tool, was.filter(|c| c.0 == tool).map_or(String::new(), |c| c.1)))
 }
 /// kit open TOOL --tab ID : the tab's own (made from its agent, its agent's part taken again on every open), then the tool in this process
 /// LAST: no tool was named, TOOL is the default one

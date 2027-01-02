@@ -1251,9 +1251,8 @@ fn refused(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
         t.env("KIT_RS_LIB", was);
         o
     };
-    // (in the machine's folder for temporary files, whatever TMPDIR says: the cell may write there, so only a rule of its own shuts it)
-    let tmp = Command::new("getconf").arg("DARWIN_USER_TEMP_DIR").output().ok().filter(|o| cfg!(target_os = "macos") && o.status.success()).map_or("/tmp".into(), |o| String::from_utf8_lossy(&o.stdout).trim().to_string());
-    let apart = std::fs::canonicalize(tmp).unwrap().join(format!("kit-repo-{}", std::process::id()));
+    // (in /tmp: every cell may write there, so only a rule of its own shuts it. Not in the folder getconf says: a sandbox can have it say another)
+    let apart = std::fs::canonicalize("/tmp").unwrap().join(format!("kit-repo-{}", std::process::id()));
     std::fs::create_dir_all(&apart).unwrap();
     let other = upd(t, apart.to_str().unwrap(), "a");
     let fu = args(t, "fence");
@@ -1622,7 +1621,7 @@ fn born(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     let none = a.rc != 0 && !role.with_file_name("held").exists();
     put(t, "b0", "session", &sid(1));
     let a = t.kit(&["tab", "use", "b0", "codex", "--model", "gpt-6.2-sol"]);
-    t.check("tab use: what a person picked is kept for the role too, not a pick that came to nothing", none && a.rc == 0 && t.read(&role) == "codex\tgpt-6.2-sol\n", &[&a, &t.read(&role)]);
+    t.check("tab use: what a person picked is kept for the role too, not a pick that came to nothing", none && a.rc == 0 && t.read(&role) == "codex\tgpt-6.2-sol\n" && t.read(conf.join("swap.log")).contains("之後開的新格照這次選的：codex gpt-6.2-sol\n"), &[&a, &t.read(&role), &t.read(conf.join("swap.log"))]);
     let c1 = open(t, "b1", true, &["--agent", "free", "--tab-env", "HC_TERMINAL_ID"]);
     ran(&c1, "b1");
     let cx = args(t, "cx-b1");
@@ -1656,7 +1655,17 @@ fn born(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     ran(&c6, "b6");
     t.check("open codex --agent in a terminal of Herdr's: in the sandbox too, no word of the caller's passed on; outside Herdr as before",
         args(t, "cx-b4").contains("default_permissions=\"kitfence\"") && is("b5") == [false, false] && t.read(fb.join("err-b5")).contains("不能再接參數") && is("b6") == [false, true] && !args(t, "cx-b6").contains("kitfence"), &[&args(t, "cx-b4"), &t.read(fb.join("err-b5")), &args(t, "cx-b6"), &t.read(fb.join("err-b4"))]);
-    for (n, c) in [("b0", c0), ("b1", c1), ("b2", c2), ("b3", c3), ("b4", c4), ("b5", c5), ("b6", c6)] {
+    let c7 = open(t, "b7", true, &["codex", "--agent", "free"]);
+    ran(&c7, "b7");
+    t.check("open codex --agent with no tab, in a terminal of Herdr's: not opened, and what to add",
+        is("b7") == [false, false] && t.read(fb.join("err-b7")).contains("加上 --tab-env HC_TERMINAL_ID"), &[&t.read(fb.join("err-b7"))]);
+    let was = t.read(&role);
+    t.w(&role, "omp\t\n");
+    let c8 = open(t, "b8", true, &["--agent", "free", "--tab-env", "HC_TERMINAL_ID"]);
+    ran(&c8, "b8");
+    t.w(&role, was);
+    t.check("open --agent: a program no swap opens is in the role's file: Claude", is("b8") == [true, false], &[&t.read(fb.join("err-b8"))]);
+    for (n, c) in [("b0", c0), ("b1", c1), ("b2", c2), ("b3", c3), ("b4", c4), ("b5", c5), ("b6", c6), ("b7", c7), ("b8", c8)] {
         end(t, c, n);
     }
 }

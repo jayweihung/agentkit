@@ -1718,11 +1718,12 @@ d work/w1/.claude/skills
 d work/w1/.claude/skills/s2
 f work/w1/.claude/skills/s2/SKILL.md 8371513110b1806d129cfff8383fb86e7cdce817b9d3ba017de3f8e0bfa5303a
 
-@@gold step.18 4850
+@@gold step.18 4957
 @@ o
 
 @@ e
 kit: 用法：kit open claude|codex|omp [--agent <名字>] [--tab <分頁> | --tab-env <變數>] [--] [工具的參數...]
+      kit open --agent <名字> --tab <分頁> | --tab-env <變數>   開那個角色上次選的那一家
 
 @@ c
 1
@@ -1818,11 +1819,12 @@ d work/w1/.claude/skills
 d work/w1/.claude/skills/s2
 f work/w1/.claude/skills/s2/SKILL.md 8371513110b1806d129cfff8383fb86e7cdce817b9d3ba017de3f8e0bfa5303a
 
-@@gold step.19 4850
+@@gold step.19 4957
 @@ o
 
 @@ e
 kit: 用法：kit open claude|codex|omp [--agent <名字>] [--tab <分頁> | --tab-env <變數>] [--] [工具的參數...]
+      kit open --agent <名字> --tab <分頁> | --tab-env <變數>   開那個角色上次選的那一家
 
 @@ c
 1
@@ -1918,11 +1920,12 @@ d work/w1/.claude/skills
 d work/w1/.claude/skills/s2
 f work/w1/.claude/skills/s2/SKILL.md 8371513110b1806d129cfff8383fb86e7cdce817b9d3ba017de3f8e0bfa5303a
 
-@@gold step.20 4850
+@@gold step.20 4957
 @@ o
 
 @@ e
 kit: 用法：kit open claude|codex|omp [--agent <名字>] [--tab <分頁> | --tab-env <變數>] [--] [工具的參數...]
+      kit open --agent <名字> --tab <分頁> | --tab-env <變數>   開那個角色上次選的那一家
 
 @@ c
 1
@@ -2218,11 +2221,12 @@ d work/w1/.claude/skills
 d work/w1/.claude/skills/s2
 f work/w1/.claude/skills/s2/SKILL.md 8371513110b1806d129cfff8383fb86e7cdce817b9d3ba017de3f8e0bfa5303a
 
-@@gold step.23 4850
+@@gold step.23 4957
 @@ o
 
 @@ e
 kit: 用法：kit open claude|codex|omp [--agent <名字>] [--tab <分頁> | --tab-env <變數>] [--] [工具的參數...]
+      kit open --agent <名字> --tab <分頁> | --tab-env <變數>   開那個角色上次選的那一家
 
 @@ c
 1
