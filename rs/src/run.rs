@@ -1936,20 +1936,50 @@ fn own_dir(d: &[u8]) -> Result<bool, B> {
         Err(e) => Err(cat(&["沒辦法建 ".as_bytes(), d, b": ", e.to_string().as_bytes()])),
     }
 }
-/// (#1536) the conversation Claude is sent back to by its id (REST) is in TO's too, as it was in HERE's: a copy, the first left. False: none
-/// named by its id, or not copied
-fn talk_to(here: &[u8], to: &[u8], rest: &[B]) -> bool {
+/// (#1536) the conversation Claude is sent back to by its id (REST) is in TO's too, as it was in HERE's: a copy, the first left. Made aside,
+/// put there when whole and only where nothing is. Err: not there, why
+fn talk_to(here: &[u8], to: &[u8], rest: &[B]) -> Result<(), String> {
     let id = rest.iter().enumerate().find_map(|(i, x)| x.strip_prefix(b"--resume=").or_else(|| matches!(&x[..], b"-r" | b"--resume").then(|| rest.get(i + 1).map(Vec::as_slice)).flatten()));
-    let Some(id) = id.filter(|x| x.len() == 36 && x.iter().all(|c| c.is_ascii_hexdigit() || *c == b'-')) else { return false };
-    let at = |d: &[u8]| p(&crate::sync_files::Paths::from_env().claude_dir).join("projects").join(p(&crate::hooks::claude_mangle(d)));
-    let (from, to, file) = (at(here), at(to), crate::sh::s(id) + ".jsonl");
-    let (talk, part) = (to.join(&file), to.join(format!(".{file}.part")));
-    if talk.is_file() {
-        return true;
+    let id = id.filter(|x| x.len() == 36 && x.iter().all(|c| c.is_ascii_hexdigit() || *c == b'-')).ok_or("沒有寫是哪一段對話（--resume <編號>）")?;
+    let at = |d: &[u8]| crate::ctx_detail::join(&crate::ctx_detail::join(&crate::sync_files::Paths::from_env().claude_dir, b"projects"), &crate::hooks::claude_mangle(d));
+    let (from, to) = (at(here), at(to));
+    own_dir(&to).map_err(|e| crate::sh::s(&e))?;
+    let (from, to, file) = (p(&from), p(&to), crate::sh::s(id) + ".jsonl");
+    let kind = |f: &Path| std::fs::symlink_metadata(f).ok().map(|m| m.file_type());
+    let (side, talk) = (&p(id), from.join(&file));
+    if !kind(&talk).is_some_and(|k| k.is_file()) {
+        return Err(format!("找不到那段對話的檔 {}", talk.display()));
     }
-    // (its sub-agents and long outputs beside it; the conversation last: there means whole)
-    let side = from.join(p(id));
-    crate::nf::create_dir_all(&to).is_ok() && (!side.is_dir() || to.join(p(id)).is_dir() || crate::os::cp_r(&side, &to.join(p(id)))) && crate::nf::copy(from.join(&file), &part).is_ok() && crate::nf::rename(part, talk).is_ok()
+    let has = kind(&from.join(side));
+    if has.is_some_and(|k| !k.is_dir()) {
+        return Err(format!("{} 不是資料夾", from.join(side).display()));
+    }
+    // (there already: kit ended just before it said so in tab.tsv. The same to the letter, or it is somebody else's)
+    match kind(&to.join(&file)) {
+        None => {}
+        Some(k) if k.is_file() && crate::nf::read(to.join(&file)).ok() == crate::nf::read(&talk).ok() && kind(&to.join(side)).map(|k| k.is_dir()) == has.map(|_| true) => return Ok(()),
+        Some(_) => return Err(format!("{} 已經有了，跟原本的不一樣", to.join(&file).display())),
+    }
+    if kind(&to.join(side)).is_some() {
+        return Err(format!("{} 已經有了，不知道是不是完整的", to.join(side).display()));
+    }
+    let aside = to.join(format!(".move-{}-{}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos())));
+    crate::nf::create_dir(&aside).map_err(|e| format!("建不了 {}：{e}", aside.display()))?;
+    let go = || -> std::io::Result<()> {
+        crate::nf::copy(&talk, aside.join(&file))?;
+        if has.is_some() {
+            // (its sub-agents and long outputs)
+            if !crate::os::cp_r(&from.join(side), &aside.join(side)) {
+                return Err(std::io::Error::other("複製不完"));
+            }
+            crate::nf::rename(aside.join(side), to.join(side))?;
+        }
+        // (the conversation last, and never over another: there means whole)
+        std::fs::hard_link(aside.join(&file), to.join(&file))
+    };
+    let r = go().map_err(|e| format!("對話複製不過去：{e}"));
+    let _ = crate::nf::remove_dir_all(&aside);
+    r
 }
 /// (#296) kit open --tab ID in the home folder: Claude reads all of it as it starts (on macOS other apps' data too: "wants to
 /// access data from other apps") and never keeps its trust there. A fresh start goes to ~/agents/ID (made 0700; a link there:
@@ -1986,11 +2016,15 @@ fn home_move(tool: Llm, id: &[u8], here: &[u8], kept: &[u8], rest: &[B], taken: 
     let d = crate::sh::join(&top, id);
     if !root && resumes(tool, rest) {
         let first = !same_dir(kept, &d);
-        if first && !(judge && tool == Llm::DEFAULT && talk_to(here, &d, rest)) {
+        if first && !(judge && tool == Llm::DEFAULT) {
             return Ok(None);
         }
         own_dir(&top)?;
         let made = own_dir(&d)?;
+        if let Some(e) = first.then(|| talk_to(here, &d, rest).err()).flatten() {
+            put(true, &cat(&["kit：審查的格不該開在放審查紀錄的資料夾（".as_bytes(), here, "），但這次沒有搬：".as_bytes(), e.as_bytes(), "。還開在這裡，原本的對話沒動\n".as_bytes()]));
+            return Ok(None);
+        }
         trust_cell(&d, made);
         if first {
             return Ok(Some((d.clone(), cat(&["kit：審查的格不開在放審查紀錄的資料夾（".as_bytes(), here, "），改在 ".as_bytes(), &d, " 接回同一段對話。紀錄照舊寫到 ".as_bytes(), here, "，要寫完整路徑".as_bytes()]))));

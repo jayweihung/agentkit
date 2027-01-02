@@ -961,19 +961,45 @@ fn home_dir(t: &mut Ctx, tb: &Path, src: &Path, p: &str) {
         t.w(&tb.join(x).join("tab.tsv"), format!("agent\t{role}\nmade\t1\ntool\tclaude\ndir\t{}\n", rv.display()));
     }
     t.cd(&rv);
+    // (not moved over what is there: another conversation of that id, a link, half of what is beside it; what one before left aside is nothing)
+    let to = pd(&std::fs::canonicalize(&h).unwrap().join("agents/rv1"));
+    let (talk, side) = (to.join(format!("{sid}.jsonl")), to.join(sid));
+    let mut stays: Vec<Out> = Vec::new();
+    let mut kept_dir = true;
+    for k in 0..3 {
+        match k {
+            0 => t.w(&talk, "another\n"),
+            #[cfg(unix)]
+            1 => std::os::unix::fs::symlink(pd(&real).join(format!("{sid}.jsonl")), &talk).unwrap(),
+            _ => t.w(&side.join("half"), ""),
+        }
+        stays.push(dry(t, &["open", "claude", "--tab", "rv1", "--", "--resume", sid]));
+        kept_dir &= dir_of(&tt(t, "rv1")) == sl(&rv) && t.read(pd(&real).join(format!("{sid}.jsonl"))) == "said before\n";
+        let _ = (std::fs::remove_file(&talk), std::fs::remove_dir_all(&side));
+    }
+    t.check(
+        &format!("{p}a reviewer's cell where reviews are kept (#1536): another conversation, a link or a half one where its own would go: it stays, told why, neither touched"),
+        kept_dir && stays.iter().all(|o| o.rc == 0 && o.has("這次沒有搬")),
+        &[&stays[0], &stays[1], &stays[2]],
+    );
+    t.w(&to.join(".move-1-1").join(sid).join("half"), "");
     let r1 = dry(t, &["open", "claude", "--tab", "rv1", "--", "--resume", sid]);
+    // (ended before tab.tsv said where it is: the same again is no clash)
+    let tv = tb.join("rv1/tab.tsv");
+    let moved = t.read(&tv);
+    t.w(&tv, moved.replace(&format!("dir\t{}", sl(&ag.join("rv1"))), &format!("dir\t{}", sl(&rv))));
+    let twice = dry(t, &["open", "claude", "--tab", "rv1", "--", "--resume", sid]);
     let again = dry(t, &["open", "claude", "--tab", "rv1", "--", "--resume", sid]);
     let r2 = dry(t, &["open", "claude", "--tab", "rv2", "--", "--resume", sid]);
     let r3 = dry(t, &["open", "claude", "--tab", "rv3", "--", "-c"]);
     let r4 = dry(t, &["open", "claude", "--agent", "reviewer", "--tab", "rv4"]);
     t.cd(&h);
-    let to = pd(&std::fs::canonicalize(ag.join("rv1")).unwrap_or_default());
     t.check(
         &format!("{p}a reviewer's cell where reviews are kept (#1536): its own folder from then on, the same conversation there, the first copy left; another role's, and -c: stay"),
-        [&r1, &again, &r2, &r3, &r4].iter().all(|o| o.rc == 0) && r1.has("不開在放審查紀錄的資料夾") && again.has("接回對話") && dir_of(&tt(t, "rv1")) == sl(&ag.join("rv1"))
+        [&r1, &twice, &again, &r2, &r3, &r4].iter().all(|o| o.rc == 0) && !twice.has("沒有搬") && r1.has("不開在放審查紀錄的資料夾") && again.has("接回對話") && dir_of(&tt(t, "rv1")) == sl(&ag.join("rv1"))
             && t.read(to.join(format!("{sid}.jsonl"))) == "said before\n" && to.join(sid).join("subagents/a.jsonl").is_file() && pd(&real).join(format!("{sid}.jsonl")).is_file()
             && dir_of(&tt(t, "rv2")) == sl(&rv) && dir_of(&tt(t, "rv3")) == sl(&rv) && dir_of(&tt(t, "rv4")) == sl(&ag.join("rv4")),
-        &[&r1, &again, &r2, &r3, &r4, &tt(t, "rv1"), &tt(t, "rv3"), &tt(t, "rv4")],
+        &[&r1, &twice, &again, &r2, &r3, &r4, &tt(t, "rv1"), &tt(t, "rv3"), &tt(t, "rv4")],
     );
     t.kit(&["tab", "rm", "rv1", "rv2", "rv3", "rv4"]);
     for x in ["reviewer", "other"] {
