@@ -221,9 +221,10 @@ fn is_repo(d: &Path) -> bool {
     has(".git") || (has("HEAD") && (has("commondir") || (has("objects") && has("refs"))))
 }
 /// is_repo, less what bwrap leaves in a folder that has none while a command of Codex's runs: an empty .git and HEAD, to shut
-/// them over (/dev/null, seen from in there). No git takes an empty one, and both are shut all the same
+/// them over (/dev/null, seen from in there), or an empty folder; they stay when it was killed. No git takes an empty one, and both are
+/// shut all the same
 fn holds_repo(d: &Path) -> bool {
-    let none = |x: &str| d.join(x).symlink_metadata().map_or(true, |m| !m.is_dir() && !m.is_symlink() && m.len() == 0);
+    let none = |x: &str| d.join(x).symlink_metadata().map_or(true, |m| if m.is_dir() { crate::nf::read_dir(d.join(x)).is_ok_and(|mut l| l.next().is_none()) } else { !m.is_symlink() && m.len() == 0 });
     is_repo(d) && !(none(".git") && none("HEAD"))
 }
 /// the repo D is in
@@ -1882,6 +1883,13 @@ mod t {
         assert_eq!(["no", "r/sub"].map(|x| (keep_inner(&sh, b"t9", b"x", &d.join(x)), forget(&sh, b"t9")).0), [Ok(()), Ok(())]);
         assert!(writes(&sh, b"x", &d.join("r/sub")).unwrap().contains(&d.join("r")), "the repo it is in is still that one");
         assert!(look_in(&d.join("no")).0.is_empty(), "nor is it kept as one that was there");
+        crate::nf::remove_file(d.join("no/.git")).unwrap();
+        crate::nf::create_dir(d.join("no/.git")).unwrap();
+        assert!(git(&d.join("no")).is_ok(), "an empty folder is none either");
+        crate::nf::write(d.join("no/.git/config"), "").unwrap();
+        assert!(git(&d.join("no")).is_err(), "one with something in it is not taken for none");
+        crate::nf::remove_file(d.join("no/.git/config")).unwrap();
+        crate::nf::remove_dir(d.join("no/.git")).unwrap();
         crate::nf::write(d.join("no/.git"), "gitdir: nowhere").unwrap();
         assert!(git(&d.join("no")).is_err(), "one that says something git cannot read: not taken for none");
         for x in ["no/.git", "no/HEAD", "r/sub/.git", "r/sub/HEAD"] {
