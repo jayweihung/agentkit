@@ -26,8 +26,26 @@ struct Lists {
     no: Vec<B>,
     still: Vec<B>,
     keys: Vec<B>,
-    /// office.conf's shut.cells: a folder with one cell's own in it (Natasha's letters), and that cell
+    /// office.conf's shut.cells: a folder with one cell's own in it (Natasha's letters), and that cell (home/t4b: each machine has a t4b)
     cells: Vec<(B, B)>,
+    /// that one cannot be read, and no good one was ever kept: why
+    lost: Option<String>,
+}
+/// shut.cells' value D: each folder and whose it is; - : none. Err: an item that is not <machine>/<tab>:<folder>, or nothing at all
+fn cells_of(d: &[u8], home: &[u8]) -> Result<Vec<(B, B)>, String> {
+    if d.trim_ascii() == b"-" {
+        return Ok(Vec::new());
+    }
+    let v: Vec<&[u8]> = d.split(|&c| c == b',').map(<[u8]>::trim_ascii).filter(|x| !x.is_empty()).collect();
+    if v.is_empty() {
+        return Err("office.conf 沒有 shut.cells（哪些資料夾是某一格自己的；沒有就寫 -）".into());
+    }
+    let one = |x: &[u8]| {
+        let (who, dir) = x.iter().position(|&c| c == b':').map(|i| (&x[..i], x[i + 1..].trim_ascii()))?;
+        let whole = who.split(|&c| c == b'/').filter(|w| !w.is_empty()).count() == 2 && who.iter().filter(|&&c| c == b'/').count() == 1;
+        Some((who.to_vec(), crate::fence::named(dir, home).filter(|_| whole)?))
+    };
+    v.into_iter().map(|x| one(x).ok_or_else(|| format!("office.conf 的 shut.cells 有一條看不懂（要寫 機器/格:資料夾）：{}", s(x)))).collect()
 }
 impl Lists {
     /// those of this machine, and what is wrong with them: a list not there, empty, or with a line kit cannot read
@@ -50,7 +68,9 @@ impl Lists {
             }
             _ => wrong("讀不到共用禁止清單（ctx/required-deny.txt），或它是空的".into()),
         }
-        if crate::nf::read(sh.conf.join("office.conf")).is_err() {
+        let oc = crate::nf::read(sh.conf.join("office.conf"));
+        let unread = oc.as_ref().is_err_and(|e| e.kind() != std::io::ErrorKind::NotFound);
+        if oc.is_err() {
             wrong("讀不到 office.conf".into());
         }
         let own = crate::fence::list(sh, "shut.deny");
@@ -64,10 +84,24 @@ impl Lists {
                 None => wrong(format!("office.conf 的 shut.deny 有一條看不懂：{}", s(&x))),
             }
         }
-        for x in crate::fence::list(sh, "shut.cells") {
-            match x.iter().position(|&c| c == b':').filter(|&i| i > 0).and_then(|i| Some((x[..i].to_vec(), crate::fence::named(x[i + 1..].trim_ascii(), home)?))) {
-                Some(c) => l.cells.push(c),
-                None => wrong(format!("office.conf 的 shut.cells 有一條看不懂（要寫 格:資料夾）：{}", s(&x))),
+        // (taken whole or not at all: with an item kit cannot read, or none any more, the last good one goes on)
+        let (now, kept) = (sh.office_get("shut.cells"), sh.conf.join("ctx/shut-cells"));
+        let was = crate::nf::read(&kept).ok();
+        match cells_of(&now, home) {
+            Ok(c) => {
+                if was.as_deref() != Some(&now[..]) {
+                    let _ = kept.parent().is_some_and(|d| crate::provider::write_record(d, "shut-cells", &now));
+                }
+                l.cells = c;
+            }
+            Err(e) => {
+                match was.and_then(|d| cells_of(&d, home).ok()) {
+                    Some(c) => l.cells = c,
+                    // (a machine that never had one has nothing to keep)
+                    None if now.is_empty() && !unread => {}
+                    None => l.lost = Some(e.clone()),
+                }
+                wrong(e);
             }
         }
         (l, bad)
@@ -77,11 +111,12 @@ impl Lists {
 pub(crate) fn whole_lists(sh: &Sh) -> Result<(), String> {
     Lists::new(sh, &crate::run::home()).1.map_or(Ok(()), Err)
 }
-/// who asks: GPT or not, its tab, its role (none known: empty), its folder
+/// who asks: GPT or not, its tab (whole: <machine>/<tab>; not known: empty), its role (none known: empty), its folder
 struct Who<'a> {
     sh: &'a Sh,
     gpt: bool,
     id: B,
+    me: B,
     role: B,
     own: B,
     home: B,
@@ -95,10 +130,11 @@ impl Who<'_> {
         let home = crate::run::home();
         let (l, bad) = Lists::new(sh, &home);
         let (id, _) = sh.here_tab();
+        let me = if id.is_empty() || id.contains(&b'/') { id.clone() } else { cat(&[&sh.this_machine(), b"/", &id]) };
         let (role, own) = if id.is_empty() { Default::default() } else { (crate::swap::role_now(sh, &id).unwrap_or_default(), sh.tab_get(&id, b"dir")) };
         let (codex, claude) = (crate::rest::codex_home(), p(&crate::sync_files::Paths::from_env().claude_dir).to_path_buf());
         let guards = if gpt { vec![pb(&codex.join("hooks.json")), pb(&codex.join("config.toml")), pb(&codex.join("rules")), pb(&claude.join("settings*.json")), pb(&sh.conf.join("ctx"))] } else { Vec::new() };
-        Who { sh, gpt, id, role, own, home, l, bad, guards }
+        Who { sh, gpt, id, me, role, own, home, l, bad, guards }
     }
     /// why X, a whole path, may not be read (WRITE: nor changed); none: it may
     fn path(&self, x: &[u8], write: bool) -> Option<B> {
@@ -108,8 +144,12 @@ impl Who<'_> {
             return say(KEY);
         }
         // (whose it is goes by the tab: another cell may lie in that folder too)
-        if self.l.cells.iter().any(|(c, d)| is_in(x, d) && *c != self.id) {
+        if self.l.cells.iter().any(|(c, d)| is_in(x, d) && *c != self.me) {
             return say("是別格的私人資料（office.conf 的 shut.cells），只有那一格自己能讀，哪一家都一樣。要用就在卡上請那一格做");
+        }
+        // (whose is whose is not known: none of the home but its own folder, and the file to put right)
+        if let Some(why) = self.l.lost.as_ref().filter(|_| is_in(x, &self.home) && !(is_in(x, &self.own) && !self.own.is_empty()) && *x != pb(&self.sh.conf.join("office.conf"))) {
+            return say(&format!("先不能讀寫：{why}，也沒有上一份好的，不知道哪些是別格的私人資料。把 office.conf 那一行改好馬上就能用"));
         }
         if any(&self.l.keys) {
             if self.gpt || self.sh.office_get("shut.claude") == b"deny" {
@@ -426,9 +466,9 @@ mod t {
     fn who(sh: &Sh, gpt: bool, role: &str) -> Who<'static> {
         let l = |x: &[&str]| x.iter().map(|x| x.as_bytes().to_vec()).collect::<Vec<B>>();
         let sh: &'static Sh = Box::leak(Box::new(Sh::new(sh.conf.clone())));
-        let cells = [("t1", "/h/agents/t1"), ("t1", "/h/.c/projects/-h-agents-t1"), ("t2", "/h/agents/t2")].map(|(a, b)| (a.into(), b.into())).to_vec();
-        let lists = Lists { no: l(&["/h/.ssh", "/h/.kube"]), still: l(&["/h/dev"]), keys: l(&["/h/k/keep", "/h/k/tabs/*/run/mcp.json"]), cells };
-        Who { sh, gpt, id: b"t1".to_vec(), role: role.into(), own: b"/h/agents/t1".to_vec(), home: b"/h".to_vec(), l: lists, bad: None, guards: if gpt { l(&["/h/.codex/rules", "/h/.claude/settings*.json"]) } else { vec![] } }
+        let cells = [("m/t1", "/h/agents/t1"), ("m/t1", "/h/.c/projects/-h-agents-t1"), ("m/t2", "/h/agents/t2"), ("far/t1", "/h/agents/natasha")].map(|(a, b)| (a.into(), b.into())).to_vec();
+        let lists = Lists { no: l(&["/h/.ssh", "/h/.kube"]), still: l(&["/h/dev"]), keys: l(&["/h/k/keep", "/h/k/tabs/*/run/mcp.json"]), cells, lost: None };
+        Who { sh, gpt, id: b"t1".to_vec(), me: b"m/t1".to_vec(), role: role.into(), own: b"/h/agents/t1".to_vec(), home: b"/h".to_vec(), l: lists, bad: None, guards: if gpt { l(&["/h/.codex/rules", "/h/.claude/settings*.json"]) } else { vec![] } }
     }
     fn says(w: &Who, c: &str) -> Option<String> {
         each(c.as_bytes(), b"/h/w", &w.home, &|v, d| touched(v, &|x, wr| d.iter().find_map(|d| w.path(&whole(x, &w.home, d), wr)))).map(|x| s(&x))
@@ -463,16 +503,16 @@ mod t {
         }
         assert!(log().lines().count() == 3 && log().contains("\t/h/k/keep/a"), "{}", log());
         // another cell's own: neither of them at once, from in it too, what was said there too; its own it may; lying there makes no owner
-        let other = |gpt| Who { id: b"t3".to_vec(), ..who(&sh, gpt, "x") };
+        let other = |gpt, me: &str| Who { me: me.into(), ..who(&sh, gpt, "x") };
         for g in [true, false] {
-            for x in ["cat ../agents/t2/notes", "cd ~/agents/t2/a && cat b", "echo x > ~/agents/t2/a"] {
+            for x in ["cat ../agents/t2/notes", "cd ~/agents/t2/a && cat b", "echo x > ~/agents/t2/a", "cat ~/agents/natasha/a", "hc exec --on far -- cat ~/agents/natasha/a"] {
                 assert!(says(&who(&sh, g, "x"), x).is_some_and(|m| m.contains("別格的私人資料")), "{x}");
             }
             for x in ["cat ~/agents/t1/notes", "cat ~/.c/projects/-h-agents-t1/a.jsonl", "cd ~/agents/t1 && echo x > a"] {
-                assert!(says(&who(&sh, g, "x"), x).is_none() && says(&other(g), x).is_some(), "{x}");
+                assert!(says(&who(&sh, g, "x"), x).is_none() && ["m/t3", "far/t1", ""].iter().all(|o| says(&other(g, o), x).is_some()), "{x}");
             }
         }
-        assert!(says(&other(true), "cat ~/k/keep").is_some() && log().lines().count() == 3);
+        assert!(says(&other(true, "m/t3"), "cat ~/k/keep").is_some() && log().lines().count() == 3);
         crate::nf::write(sh.conf.join("office.conf"), "machine=x\nshut.claude=deny\n").unwrap();
         assert!(says(&who(&sh, false, "x"), "cat ~/k/keep").is_some() && log().lines().count() == 3);
         let _ = crate::nf::remove_dir_all(&sh.conf);
@@ -503,9 +543,9 @@ mod t {
         let sh = crate::os::mktemp_d("kit-shut").unwrap();
         let (team, oc) = (sh.join("ctx/required-deny.txt"), sh.join("office.conf"));
         crate::nf::create_dir_all(sh.join("ctx")).unwrap();
-        let (good, ok) = ("Read(~/.ssh/**)\nBash(gh auth token:*)\n", "shut.deny=~/.a, ~/b/*/c\nshut.cells=t1:~/agents/t1\n");
+        let (good, ok) = ("Read(~/.ssh/**)\nBash(gh auth token:*)\n", "shut.deny=~/.a, ~/b/*/c\nshut.cells=m/t1:~/agents/t1\n");
         let bad = || Lists::new(&Sh::new(sh.clone()), b"/h").1;
-        for (a, b, why) in [(None, Some(ok), "共用禁止清單"), (Some(""), Some(ok), "共用禁止清單"), (Some("Read(~/.ssh/**)\nRead(x)\n"), Some(ok), "看不懂：Read(x)"), (Some("~/.ssh"), Some(ok), "看不懂"), (Some(good), None, "office.conf"), (Some(good), Some("machine=x\n"), "沒有 shut.deny"), (Some(good), Some("shut.deny=~/.a, b\n"), "shut.deny 有一條看不懂：b"), (Some(good), Some("shut.deny=~/.a\nshut.cells=~/agents/t1\n"), "shut.cells")] {
+        for (a, b, why) in [(None, Some(ok), "共用禁止清單"), (Some(""), Some(ok), "共用禁止清單"), (Some("Read(~/.ssh/**)\nRead(x)\n"), Some(ok), "看不懂：Read(x)"), (Some("~/.ssh"), Some(ok), "看不懂"), (Some(good), None, "office.conf"), (Some(good), Some("machine=x\n"), "沒有 shut.deny"), (Some(good), Some("shut.deny=~/.a, b\n"), "shut.deny 有一條看不懂：b"), (Some(good), Some("shut.deny=~/.a\nshut.cells=t1:~/agents/t1\n"), "shut.cells 有一條看不懂"), (Some(good), Some("shut.deny=~/.a\n"), "沒有 shut.cells")] {
             for (f, x) in [(&team, a), (&oc, b)] {
                 let _ = crate::nf::remove_file(f);
                 x.map(|x| crate::nf::write(f, x).unwrap());
@@ -517,6 +557,36 @@ mod t {
         }
         assert_eq!(bad(), None);
         let _ = crate::nf::remove_dir_all(&sh);
+    }
+    /// shut.cells is taken whole: one item wrong, or the line gone, and the last good one goes on; with none ever, no file of the home
+    #[test]
+    fn whose_is_whose_is_not_lost() {
+        let dir = crate::os::mktemp_d("kit-shut").unwrap();
+        let oc = dir.join("office.conf");
+        crate::nf::create_dir_all(dir.join("ctx")).unwrap();
+        let ask = |conf: &str, gpt: bool, c: &str| {
+            crate::nf::write(&oc, format!("machine=m\n{conf}")).unwrap();
+            let sh = Sh::new(dir.clone());
+            let (l, _) = Lists::new(&sh, b"/h");
+            let w = Who { l, ..who(&sh, gpt, "x") };
+            says(&w, c)
+        };
+        let (good, half) = ("shut.cells=m/t1:~/agents/t1, m/t2:~/agents/t2\n", "shut.cells=m/t1:~/agents/t1, t2:~/agents/t2\n");
+        for gpt in [true, false] {
+            let _ = crate::nf::remove_file(dir.join("ctx/shut-cells"));
+            // (never had one: as ever. A wrong one first: nothing of the home but its own, and what is not in it)
+            assert_eq!(ask("", gpt, "cat ~/agents/t2/a"), None);
+            for x in ["cat ~/agents/t2/a", "cat ~/src/a", "echo x > ~/b"] {
+                assert!(ask(half, gpt, x).is_some_and(|m| m.contains("先不能讀寫")), "{x}");
+            }
+            assert!(ask(half, gpt, "cat ~/agents/t1/a; cat /etc/hosts; git status").is_none());
+            for conf in [good, half, "", "shut.cells=\n", good] {
+                assert!(ask(conf, gpt, "cat ~/agents/t2/a").is_some_and(|m| m.contains("別格的私人資料")) && ask(conf, gpt, "cat ~/agents/t1/a ~/src/a").is_none(), "{conf}");
+            }
+            // (none any more: said so)
+            assert_eq!(ask("shut.cells=-\n", gpt, "cat ~/agents/t2/a"), None);
+        }
+        let _ = crate::nf::remove_dir_all(&dir);
     }
     #[test]
     fn a_machine_is_reached_by_its_name() {

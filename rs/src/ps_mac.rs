@@ -77,8 +77,9 @@ fn name_of(i: &Info) -> String {
     let n: &[u8] = if i.name[0] == 0 { &i.comm } else { &i.name };
     String::from_utf8_lossy(n.split(|&c| c == 0).next().unwrap_or_default()).into_owned()
 }
-/// PID was started with WANT (NAME=value) in its environment: asked for that one alone, nothing else of it kept or said. None: macOS
-/// does not show it (its own programs: sh, sleep), or it has ended
+/// PID was started with WANT (NAME=value) in its environment: macOS gives all its words and all its environment
+/// into this function's own memory; only whether that one is there leaves it. None: macOS does not show it (its own programs: sh, sleep), or
+/// it has ended
 pub(crate) fn told(pid: i32, want: &[u8]) -> Option<bool> {
     // (1, 49: CTL_KERN, KERN_PROCARGS2: how many words, the program, its words, its environment, each ended by a 0)
     let (mut mib, mut n) = ([1, 49, pid], 1usize << 20);

@@ -131,7 +131,7 @@ fn procs() -> Option<Vec<Proc>> {
     (!v.is_empty()).then_some(v)
 }
 
-/// PID was started with WANT in its environment (asked for that one name alone: nothing else of it is kept or said). None: cannot be read
+/// PID was started with WANT in its environment (all of it is read here; only whether that one is there is kept). None: cannot be read
 #[cfg(target_os = "linux")]
 fn told(pid: i32, want: &[u8]) -> Option<bool> {
     crate::nf::read(format!("/proc/{pid}/environ")).ok().map(|d| d.split(|&c| c == 0).any(|x| x == want))

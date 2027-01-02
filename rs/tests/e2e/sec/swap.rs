@@ -590,11 +590,11 @@ fn unboxed(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     // (its two lists: none there, one it cannot read)
     t.w(&oc, format!("{was}\nfence.open=*\n"));
     let bare = go(t, "w1");
-    t.w(&oc, format!("{was}\nfence.open=*\nshut.deny=~/.netrc, here\n"));
+    t.w(&oc, format!("{was}\nfence.open=*\nshut.deny=~/.netrc, here\nshut.cells=-\n"));
     let odd = go(t, "w1");
     t.check("swap: a role that is in no sandbox with GPT: not opened without office.conf's shut.deny, nor with a line of it kit cannot read (#1536)",
         bare.rc == 1 && bare.has("沒有 shut.deny") && odd.rc == 1 && odd.has("看不懂：here") && key(t, "w1", "tool") == "claude", &[&bare, &odd]);
-    t.w(&oc, format!("{was}\nfence.open=*\nshut.deny=~/.netrc\n"));
+    t.w(&oc, format!("{was}\nfence.open=*\nshut.deny=~/.netrc\nshut.cells=-\n"));
     let none = go(t, "w1");
     t.w(&own, all.replacen("\"trustStatus\": \"trusted\"", "\"trustStatus\": \"modified\"", 1));
     let part = go(t, "w1");
@@ -623,7 +623,7 @@ fn unboxed(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     let n = t.kit(&["tab", "use", "n0", "codex", "--check"]);
     let na = t.read(fb.join("fence.args"));
     let _ = std::fs::remove_file(fb.join("fence.args"));
-    t.w(&oc, format!("{was}\nfence.open=*\nshut.deny=~/.netrc\nswap.review=j1\n"));
+    t.w(&oc, format!("{was}\nfence.open=*\nshut.deny=~/.netrc\nshut.cells=-\nswap.review=j1\n"));
     let rv = t.home().join("reviewer");
     std::fs::create_dir_all(&rv).unwrap();
     let j = t.kit(&["tab", "use", "j1", "codex", "--check"]);
@@ -631,7 +631,7 @@ fn unboxed(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     let _ = std::fs::remove_dir(&rv);
     t.check("swap: ... never one with tool limits, a reviewer, one with no role: in the sandbox as before",
         [&l, &n, &j].iter().all(|x| x.rc == 0) && [&la, &na, &ja].iter().all(|x| x.contains("permissions")), &[&l, &la, &n, &na, &j, &ja]);
-    t.w(&oc, format!("{was}\nfence.open=other\nshut.deny=~/.netrc\n"));
+    t.w(&oc, format!("{was}\nfence.open=other\nshut.deny=~/.netrc\nshut.cells=-\n"));
     let o = go(t, "w1");
     let (a, e) = (args(t, "cx-w1"), t.read(fb.join("cx-w1.box")));
     let b = back(t, "w1");
@@ -660,7 +660,7 @@ fn unboxed(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     let _ = std::fs::remove_file(&note);
     let inside = ls(t, "1");
     t.w(&note, "1\n");
-    t.w(&oc, format!("{was}\nfence.open=*\nshut.deny=~/.netrc\n"));
+    t.w(&oc, format!("{was}\nfence.open=*\nshut.deny=~/.netrc\nshut.cells=-\n"));
     let again = ls(t, "0");
     t.check("codex-guard: in no sandbox, with a list it cannot read: no command at all; there again: runs", gone.has("沒有 shut.deny") && !inside.has("deny") && !again.has("deny"), &[&gone, &inside, &again]);
     t.unenv("KIT_BOXED");
