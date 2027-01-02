@@ -55,7 +55,7 @@ fn why(n: &[u8], e: &[u8]) -> Option<&'static str> {
         Some(NO_PAGES)
     } else if has(&["rejected the credential", "unauthorized", "requires re-auth", "http 401"]) {
         Some(NO_SIGN_IN)
-    } else if has(&["timed out", "逾時", "did not connect", "unreachable", "econnrefused", "econnreset", "fetch failed", "error posting to endpoint: <html>", "bad gateway", "service unavailable"]) {
+    } else if has(&["timed out", "逾時", "did not connect", "unreachable", "econnrefused", "econnreset", "fetch failed", "error posting to endpoint: <html>", "bad gateway", "service unavailable"]) && !has(&["not_found"]) {
         Some(NO_ANSWER)
     } else if n.ends_with(b"_source") && has(&["抽書的程序失敗", "filedataerror"]) {
         Some(BROKEN)
@@ -216,6 +216,7 @@ mod t {
         assert_eq!(w("lib__wiki_source", "Error executing tool wiki_source: not_found: 這頁登記的來源沒有「a.h」；有的是：a.c、b.c"), None);
         assert_eq!(w("lib__site_source", "Error executing tool site_source: not_found: 稿 12 登記的來源不是 site，是 book：用 book_source(book_id=34)。稿裡引用的外部網址可帶 url 讀：https://a.example/b"), None);
         assert_eq!(w("lib__wiki_source", "Error executing tool wiki_source: not_found: 沒有這頁，或這頁不能在這裡看"), Some("找不到"));
+        assert_eq!(w("lib__site_source", "Error executing tool site_source: not_found: 章名文字剛好有逾時二字"), Some("找不到"));
         assert_eq!(w("lib__book_source", "Error executing tool book_source: 抽書的程序失敗（1）：FileDataError: Failed to open file"), Some("檔案壞了打不開"));
         assert_eq!(w("lib__repo_source", "Error executing tool repo_source: source_error: 這個來源只收 /net 底下的檔"), None);
         assert_eq!(w("lib__repo_source", "Error executing tool repo_source: source_error: 這個版本的檔案快照已經換掉了，等下一輪比對"), Some("登記的版本沒有留著"));
