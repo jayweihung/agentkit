@@ -131,7 +131,7 @@ D home drwxr-xr-x
 D home/.config drwxr-xr-x
 D home/.config/agentkit drwxr-xr-x
 
-@@gold case.3 6910
+@@gold case.3 6950
 == rc 1
 == stdout
 == stderr
@@ -176,7 +176,7 @@ F home/.config/agentkit/machine.yaml -rw-r--r-- 2844578338 285
 D home/.config/agentkit/notes drwxr-xr-x
 D home/.config/agentkit/notes/pending drwxr-xr-x
 F home/.config/agentkit/notes/pending/codex-hooks (made by the setup: its time)
-F home/.config/agentkit/state.tsv (mode) 120028831 3052
+F home/.config/agentkit/state.tsv (mode) 3722199115 3091
 D home/.config/agentkit/store drwxr-xr-x
 D home/.config/agentkit/store/mcp drwxr-xr-x
 F home/.config/agentkit/store/mcp/gerrit.yaml -rw-r--r-- 3565884583 197
@@ -279,7 +279,7 @@ hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' h
 hook	Stop	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task stopcheck --hook","timeout":10}]}
 hook	PostToolUse	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task stopcheck --mid","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash|Read|Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	PreCompact	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' claude-token hit --hook","timeout":10}]}
@@ -312,7 +312,7 @@ ver	codex:mcp:gerrit	0685dc37 NOW =
 compact	claude	80
 
 
-@@gold case.4 7251
+@@gold case.4 7291
 == rc 1
 == stdout
 == stderr
@@ -358,7 +358,7 @@ F home/.config/agentkit/machine.yaml -rw-r--r-- 2844578338 285
 D home/.config/agentkit/notes drwxr-xr-x
 D home/.config/agentkit/notes/pending drwxr-xr-x
 F home/.config/agentkit/notes/pending/codex-hooks (made by the setup: its time)
-F home/.config/agentkit/state.tsv (mode) 120028831 3052
+F home/.config/agentkit/state.tsv (mode) 3722199115 3091
 D home/.config/agentkit/store drwxr-xr-x
 D home/.config/agentkit/store/mcp drwxr-xr-x
 F home/.config/agentkit/store/mcp/gerrit.yaml -rw-r--r-- 3565884583 197
@@ -474,7 +474,7 @@ hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' h
 hook	Stop	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task stopcheck --hook","timeout":10}]}
 hook	PostToolUse	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task stopcheck --mid","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash|Read|Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	PreCompact	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' claude-token hit --hook","timeout":10}]}
@@ -1495,7 +1495,7 @@ compaction:
   thresholdPercent: 80
 
 
-@@gold case.13 14427
+@@gold case.13 14505
 == rc 1
 == stdout
 == stderr
@@ -1518,7 +1518,7 @@ F home/.claude.json.kit-backup -rw-r--r-- 912189494 90
 F home/.claude/CLAUDE.md -rw-r--r-- 570696760 206
 D home/.claude/plugins drwxr-xr-x
 F home/.claude/plugins/installed_plugins.json -rw-r--r-- 2703638872 53
-F home/.claude/settings.json -rw-r--r-- 2592407422 2910
+F home/.claude/settings.json -rw-r--r-- 2208682154 2949
 F home/.claude/settings.json.kit-backup -rw-r--r-- 2908233332 268
 D home/.claude/skills drwxr-xr-x
 D home/.claude/skills/gerrit-review drwxr-xr-x
@@ -1551,7 +1551,7 @@ F home/.config/agentkit/plugins/demo/.claude-plugin/plugin.json -rw-r--r-- 59706
 D home/.config/agentkit/plugins/kit-mcp drwxr-xr-x
 D home/.config/agentkit/plugins/kit-mcp/.claude-plugin drwxr-xr-x
 F home/.config/agentkit/plugins/kit-mcp/.claude-plugin/plugin.json -rw-r--r-- 2789307164 19
-F home/.config/agentkit/state.tsv (mode) 2745548967 3399
+F home/.config/agentkit/state.tsv (mode) 3093332581 3438
 D home/.config/agentkit/store drwxr-xr-x
 D home/.config/agentkit/store/mcp drwxr-xr-x
 F home/.config/agentkit/store/mcp/gerrit.yaml -rw-r--r-- 3565884583 197
@@ -1653,7 +1653,7 @@ Be brief.
     ],
     "PreToolUse": [
       {
-        "matcher": "Bash",
+        "matcher": "Bash|Read|Write|Edit|MultiEdit|NotebookEdit",
         "hooks": [
           {
             "type": "command",
@@ -1916,7 +1916,7 @@ hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' h
 hook	Stop	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task stopcheck --hook","timeout":10}]}
 hook	PostToolUse	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task stopcheck --mid","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash|Read|Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	PreCompact	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' claude-token hit --hook","timeout":10}]}
@@ -1971,7 +1971,7 @@ codex	mcp	cxmine	account	-	T/un/home/.codex/config.toml	T/un/home/.codex/config.
 omp	mcp	ompmine	account	-	T/un/home/.omp/agent/mcp.json	T/un/home/.omp/agent/mcp.json	none
 
 
-@@gold case.14 14459
+@@gold case.14 14537
 == rc 1
 == stdout
 == stderr
@@ -1995,7 +1995,7 @@ F home/.claude.json.kit-backup -rw-r--r-- 912189494 90
 F home/.claude/CLAUDE.md -rw-r--r-- 570696760 206
 D home/.claude/plugins drwxr-xr-x
 F home/.claude/plugins/installed_plugins.json -rw-r--r-- 2703638872 53
-F home/.claude/settings.json -rw-r--r-- 2592407422 2910
+F home/.claude/settings.json -rw-r--r-- 2208682154 2949
 F home/.claude/settings.json.kit-backup -rw-r--r-- 2908233332 268
 D home/.claude/skills drwxr-xr-x
 D home/.claude/skills/gerrit-review drwxr-xr-x
@@ -2028,7 +2028,7 @@ F home/.config/agentkit/plugins/demo/.claude-plugin/plugin.json -rw-r--r-- 59706
 D home/.config/agentkit/plugins/kit-mcp drwxr-xr-x
 D home/.config/agentkit/plugins/kit-mcp/.claude-plugin drwxr-xr-x
 F home/.config/agentkit/plugins/kit-mcp/.claude-plugin/plugin.json -rw-r--r-- 2789307164 19
-F home/.config/agentkit/state.tsv (mode) 2745548967 3399
+F home/.config/agentkit/state.tsv (mode) 3093332581 3438
 D home/.config/agentkit/store drwxr-xr-x
 D home/.config/agentkit/store/mcp drwxr-xr-x
 F home/.config/agentkit/store/mcp/gerrit.yaml -rw-r--r-- 3565884583 197
@@ -2130,7 +2130,7 @@ Be brief.
     ],
     "PreToolUse": [
       {
-        "matcher": "Bash",
+        "matcher": "Bash|Read|Write|Edit|MultiEdit|NotebookEdit",
         "hooks": [
           {
             "type": "command",
@@ -2393,7 +2393,7 @@ hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' h
 hook	Stop	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task stopcheck --hook","timeout":10}]}
 hook	PostToolUse	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task stopcheck --mid","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash|Read|Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	PreCompact	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' claude-token hit --hook","timeout":10}]}
@@ -2568,7 +2568,7 @@ compaction:
   thresholdPercent: 80
 
 
-@@gold case.16 7328
+@@gold case.16 7367
 == rc 1
 == stdout
 == stderr
@@ -2611,7 +2611,7 @@ F home/.config/agentkit/machine.yaml -rw-r--r-- 2844578338 285
 D home/.config/agentkit/notes drwxr-xr-x
 D home/.config/agentkit/notes/pending drwxr-xr-x
 F home/.config/agentkit/notes/pending/codex-hooks (made by the setup: its time)
-F home/.config/agentkit/state.tsv (mode) 1654506169 3556
+F home/.config/agentkit/state.tsv (mode) 1881650982 3595
 D home/.config/agentkit/store drwxr-xr-x
 D home/.config/agentkit/store/mcp drwxr-xr-x
 F home/.config/agentkit/store/mcp/gerrit.yaml -rw-r--r-- 3565884583 197
@@ -2713,7 +2713,7 @@ hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' h
 hook	Stop	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task stopcheck --hook","timeout":10}]}
 hook	PostToolUse	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task stopcheck --mid","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash|Read|Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	PreCompact	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' claude-token hit --hook","timeout":10}]}
@@ -2879,7 +2879,7 @@ compaction:
   thresholdPercent: 80
 
 
-@@gold case.18 11549
+@@gold case.18 11588
 == rc 1
 == stdout
 == stderr
@@ -2935,7 +2935,7 @@ F home/.config/agentkit/plugins/demo/.claude-plugin/plugin.json -rw-r--r-- 59706
 D home/.config/agentkit/plugins/kit-mcp drwxr-xr-x
 D home/.config/agentkit/plugins/kit-mcp/.claude-plugin drwxr-xr-x
 F home/.config/agentkit/plugins/kit-mcp/.claude-plugin/plugin.json -rw-r--r-- 2789307164 19
-F home/.config/agentkit/state.tsv (mode) 2745548967 3399
+F home/.config/agentkit/state.tsv (mode) 3093332581 3438
 D home/.config/agentkit/store drwxr-xr-x
 D home/.config/agentkit/store/mcp drwxr-xr-x
 F home/.config/agentkit/store/mcp/gerrit.yaml -rw-r--r-- 3565884583 197
@@ -3151,7 +3151,7 @@ hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' h
 hook	Stop	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task stopcheck --hook","timeout":10}]}
 hook	PostToolUse	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task stopcheck --mid","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash|Read|Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	PreCompact	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' claude-token hit --hook","timeout":10}]}
@@ -3206,7 +3206,7 @@ codex	mcp	cxmine	account	-	T/un/home/.codex/config.toml	T/un/home/.codex/config.
 omp	mcp	ompmine	account	-	T/un/home/.omp/agent/mcp.json	T/un/home/.omp/agent/mcp.json	none
 
 
-@@gold case.19 14427
+@@gold case.19 14505
 == rc 1
 == stdout
 == stderr
@@ -3229,7 +3229,7 @@ F home/.claude.json.kit-backup -rw-r--r-- 912189494 90
 F home/.claude/CLAUDE.md -rw-r--r-- 570696760 206
 D home/.claude/plugins drwxr-xr-x
 F home/.claude/plugins/installed_plugins.json -rw-r--r-- 2703638872 53
-F home/.claude/settings.json -rw-r--r-- 2592407422 2910
+F home/.claude/settings.json -rw-r--r-- 2208682154 2949
 F home/.claude/settings.json.kit-backup -rw-r--r-- 2908233332 268
 D home/.claude/skills drwxr-xr-x
 D home/.claude/skills/gerrit-review drwxr-xr-x
@@ -3262,7 +3262,7 @@ F home/.config/agentkit/plugins/demo/.claude-plugin/plugin.json -rw-r--r-- 59706
 D home/.config/agentkit/plugins/kit-mcp drwxr-xr-x
 D home/.config/agentkit/plugins/kit-mcp/.claude-plugin drwxr-xr-x
 F home/.config/agentkit/plugins/kit-mcp/.claude-plugin/plugin.json -rw-r--r-- 2789307164 19
-F home/.config/agentkit/state.tsv (mode) 2778302358 3410
+F home/.config/agentkit/state.tsv (mode) 1650730783 3449
 D home/.config/agentkit/store drwxr-xr-x
 D home/.config/agentkit/store/mcp drwxr-xr-x
 F home/.config/agentkit/store/mcp/gerrit.yaml -rw-r--r-- 3565884583 197
@@ -3363,7 +3363,7 @@ Be brief.
     ],
     "PreToolUse": [
       {
-        "matcher": "Bash",
+        "matcher": "Bash|Read|Write|Edit|MultiEdit|NotebookEdit",
         "hooks": [
           {
             "type": "command",
@@ -3626,7 +3626,7 @@ hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' h
 hook	Stop	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task stopcheck --hook","timeout":10}]}
 hook	PostToolUse	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task stopcheck --mid","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash|Read|Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	PreCompact	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' claude-token hit --hook","timeout":10}]}
@@ -3682,7 +3682,7 @@ codex	mcp	cxmine	account	-	T/un/home/.codex/config.toml	T/un/home/.codex/config.
 omp	mcp	ompmine	account	-	T/un/home/.omp/agent/mcp.json	T/un/home/.omp/agent/mcp.json	none
 
 
-@@gold case.20 14358
+@@gold case.20 14436
 == rc 1
 == stdout
 == stderr
@@ -3705,7 +3705,7 @@ F home/.claude.json.kit-backup -rw-r--r-- 912189494 90
 F home/.claude/CLAUDE.md -rw-r--r-- 570696760 206
 D home/.claude/plugins drwxr-xr-x
 F home/.claude/plugins/installed_plugins.json -rw-r--r-- 2703638872 53
-F home/.claude/settings.json -rw-r--r-- 2592407422 2910
+F home/.claude/settings.json -rw-r--r-- 2208682154 2949
 F home/.claude/settings.json.kit-backup -rw-r--r-- 2908233332 268
 D home/.claude/skills drwxr-xr-x
 D home/.claude/skills/gerrit-review drwxr-xr-x
@@ -3738,7 +3738,7 @@ F home/.config/agentkit/plugins/demo/.claude-plugin/plugin.json -rw-r--r-- 59706
 D home/.config/agentkit/plugins/kit-mcp drwxr-xr-x
 D home/.config/agentkit/plugins/kit-mcp/.claude-plugin drwxr-xr-x
 F home/.config/agentkit/plugins/kit-mcp/.claude-plugin/plugin.json -rw-r--r-- 2789307164 19
-F home/.config/agentkit/state.tsv (mode) 2745548967 3399
+F home/.config/agentkit/state.tsv (mode) 3093332581 3438
 D home/.config/agentkit/store drwxr-xr-x
 D home/.config/agentkit/store/mcp drwxr-xr-x
 F home/.config/agentkit/store/mcp/gerrit.yaml -rw-r--r-- 3565884583 197
@@ -3839,7 +3839,7 @@ Be brief.
     ],
     "PreToolUse": [
       {
-        "matcher": "Bash",
+        "matcher": "Bash|Read|Write|Edit|MultiEdit|NotebookEdit",
         "hooks": [
           {
             "type": "command",
@@ -4099,7 +4099,7 @@ hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' h
 hook	Stop	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task stopcheck --hook","timeout":10}]}
 hook	PostToolUse	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task stopcheck --mid","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash|Read|Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	PreCompact	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' claude-token hit --hook","timeout":10}]}
@@ -4154,7 +4154,7 @@ codex	mcp	cxmine	account	-	T/un/home/.codex/config.toml	T/un/home/.codex/config.
 omp	mcp	ompmine	account	-	T/un/home/.omp/agent/mcp.json	T/un/home/.omp/agent/mcp.json	none
 
 
-@@gold case.21 14559
+@@gold case.21 14637
 == rc 1
 == stdout
 == stderr
@@ -4177,7 +4177,7 @@ F home/.claude.json.kit-backup -rw-r--r-- 912189494 90
 F home/.claude/CLAUDE.md -rw-r--r-- 570696760 206
 D home/.claude/plugins drwxr-xr-x
 F home/.claude/plugins/installed_plugins.json -rw-r--r-- 2703638872 53
-F home/.claude/settings.json -rw-r--r-- 2592407422 2910
+F home/.claude/settings.json -rw-r--r-- 2208682154 2949
 F home/.claude/settings.json.kit-backup -rw-r--r-- 2908233332 268
 D home/.claude/skills drwxr-xr-x
 D home/.claude/skills/gerrit-review drwxr-xr-x
@@ -4210,7 +4210,7 @@ F home/.config/agentkit/plugins/demo/.claude-plugin/plugin.json -rw-r--r-- 59706
 D home/.config/agentkit/plugins/kit-mcp drwxr-xr-x
 D home/.config/agentkit/plugins/kit-mcp/.claude-plugin drwxr-xr-x
 F home/.config/agentkit/plugins/kit-mcp/.claude-plugin/plugin.json -rw-r--r-- 2789307164 19
-F home/.config/agentkit/state.tsv (mode) 2745548967 3399
+F home/.config/agentkit/state.tsv (mode) 3093332581 3438
 D home/.config/agentkit/store drwxr-xr-x
 D home/.config/agentkit/store/mcp drwxr-xr-x
 F home/.config/agentkit/store/mcp/gerrit.yaml -rw-r--r-- 3565884583 197
@@ -4312,7 +4312,7 @@ Be brief.
     ],
     "PreToolUse": [
       {
-        "matcher": "Bash",
+        "matcher": "Bash|Read|Write|Edit|MultiEdit|NotebookEdit",
         "hooks": [
           {
             "type": "command",
@@ -4575,7 +4575,7 @@ hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' h
 hook	Stop	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task stopcheck --hook","timeout":10}]}
 hook	PostToolUse	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task stopcheck --mid","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash|Read|Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	PreCompact	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' claude-token hit --hook","timeout":10}]}
@@ -4631,7 +4631,7 @@ omp	mcp	ompmine	account	-	T/un/home/.omp/agent/mcp.json	T/un/home/.omp/agent/mcp
 claude	skill	z	folder	T/un/home	T/un/home/z	T/un/home/bad.json	none
 
 
-@@gold case.22 14421
+@@gold case.22 14501
 == rc 1
 == stdout
 == stderr
@@ -4654,7 +4654,7 @@ F home/.claude.json.kit-backup -rw-r--r-- 912189494 90
 F home/.claude/CLAUDE.md -rw-r--r-- 570696760 206
 D home/.claude/plugins drwxr-xr-x
 F home/.claude/plugins/installed_plugins.json -rw-r--r-- 2703638872 53
-F home/.claude/settings.json -rw-r--r-- 2592407422 2910
+F home/.claude/settings.json -rw-r--r-- 2208682154 2949
 F home/.claude/settings.json.kit-backup -rw-r--r-- 2908233332 268
 D home/.claude/skills drwxr-xr-x
 D home/.claude/skills/gerrit-review drwxr-xr-x
@@ -4687,7 +4687,7 @@ F home/.config/agentkit/plugins/demo/.claude-plugin/plugin.json -rw-r--r-- 59706
 D home/.config/agentkit/plugins/kit-mcp drwxr-xr-x
 D home/.config/agentkit/plugins/kit-mcp/.claude-plugin drwxr-xr-x
 F home/.config/agentkit/plugins/kit-mcp/.claude-plugin/plugin.json -rw-r--r-- 2789307164 19
-F home/.config/agentkit/state.tsv (mode) 68158657 3410
+F home/.config/agentkit/state.tsv (mode) 3287131208 3449
 D home/.config/agentkit/store drwxr-xr-x
 D home/.config/agentkit/store/mcp drwxr-xr-x
 F home/.config/agentkit/store/mcp/gerrit.yaml -rw-r--r-- 3565884583 197
@@ -4788,7 +4788,7 @@ Be brief.
     ],
     "PreToolUse": [
       {
-        "matcher": "Bash",
+        "matcher": "Bash|Read|Write|Edit|MultiEdit|NotebookEdit",
         "hooks": [
           {
             "type": "command",
@@ -5051,7 +5051,7 @@ hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' h
 hook	Stop	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task stopcheck --hook","timeout":10}]}
 hook	PostToolUse	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task stopcheck --mid","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash|Read|Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	PreCompact	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' claude-token hit --hook","timeout":10}]}
@@ -5107,7 +5107,7 @@ codex	mcp	cxmine	account	-	T/un/home/.codex/config.toml	T/un/home/.codex/config.
 omp	mcp	ompmine	account	-	T/un/home/.omp/agent/mcp.json	T/un/home/.omp/agent/mcp.json	none
 
 
-@@gold case.23 14069
+@@gold case.23 14147
 == rc 1
 == stdout
 == stderr
@@ -5130,7 +5130,7 @@ F home/.claude.json.kit-backup -rw-r--r-- 912189494 90
 F home/.claude/CLAUDE.md -rw-r--r-- 570696760 206
 D home/.claude/plugins drwxr-xr-x
 F home/.claude/plugins/installed_plugins.json -rw-r--r-- 2703638872 53
-F home/.claude/settings.json -rw-r--r-- 2592407422 2910
+F home/.claude/settings.json -rw-r--r-- 2208682154 2949
 F home/.claude/settings.json.kit-backup -rw-r--r-- 2908233332 268
 D home/.claude/skills drwxr-xr-x
 D home/.claude/skills/gerrit-review drwxr-xr-x
@@ -5163,7 +5163,7 @@ F home/.config/agentkit/plugins/demo/.claude-plugin/plugin.json -rw-r--r-- 59706
 D home/.config/agentkit/plugins/kit-mcp drwxr-xr-x
 D home/.config/agentkit/plugins/kit-mcp/.claude-plugin drwxr-xr-x
 F home/.config/agentkit/plugins/kit-mcp/.claude-plugin/plugin.json -rw-r--r-- 2789307164 19
-F home/.config/agentkit/state.tsv (mode) 2745548967 3399
+F home/.config/agentkit/state.tsv (mode) 3093332581 3438
 D home/.config/agentkit/store drwxr-xr-x
 D home/.config/agentkit/store/mcp drwxr-xr-x
 F home/.config/agentkit/store/mcp/gerrit.yaml -rw-r--r-- 3565884583 197
@@ -5264,7 +5264,7 @@ Be brief.
     ],
     "PreToolUse": [
       {
-        "matcher": "Bash",
+        "matcher": "Bash|Read|Write|Edit|MultiEdit|NotebookEdit",
         "hooks": [
           {
             "type": "command",
@@ -5509,7 +5509,7 @@ hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' h
 hook	Stop	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task stopcheck --hook","timeout":10}]}
 hook	PostToolUse	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task stopcheck --mid","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash|Read|Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	PreCompact	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' claude-token hit --hook","timeout":10}]}
@@ -5816,7 +5816,7 @@ compaction:
   thresholdPercent: 80
 
 
-@@gold case.26 12604
+@@gold case.26 12682
 == rc 1
 == stdout
 == stderr
@@ -5837,7 +5837,7 @@ D home/.claude drwxr-xr-x
 F home/.claude.json -rw-r--r-- 2040508422 349
 F home/.claude.json.kit-backup -rw-r--r-- 912189494 90
 F home/.claude/CLAUDE.md -rw-r--r-- 570696760 206
-F home/.claude/settings.json -rw-r--r-- 3473084518 2834
+F home/.claude/settings.json -rw-r--r-- 120687084 2873
 F home/.claude/settings.json.kit-backup -rw-r--r-- 2908233332 268
 D home/.claude/skills drwxr-xr-x
 D home/.claude/skills/gerrit-review drwxr-xr-x
@@ -5862,7 +5862,7 @@ F home/.config/agentkit/machine.yaml -rw-r--r-- 2844578338 285
 D home/.config/agentkit/notes drwxr-xr-x
 D home/.config/agentkit/notes/pending drwxr-xr-x
 F home/.config/agentkit/notes/pending/codex-hooks (made by the setup: its time)
-F home/.config/agentkit/state.tsv (mode) 337270431 3259
+F home/.config/agentkit/state.tsv (mode) 3858414633 3298
 D home/.config/agentkit/store drwxr-xr-x
 D home/.config/agentkit/store/mcp drwxr-xr-x
 F home/.config/agentkit/store/mcp/gerrit.yaml -rw-r--r-- 3565884583 197
@@ -5963,7 +5963,7 @@ Be brief.
     ],
     "PreToolUse": [
       {
-        "matcher": "Bash",
+        "matcher": "Bash|Read|Write|Edit|MultiEdit|NotebookEdit",
         "hooks": [
           {
             "type": "command",
@@ -6223,7 +6223,7 @@ hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' h
 hook	Stop	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task stopcheck --hook","timeout":10}]}
 hook	PostToolUse	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task stopcheck --mid","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash|Read|Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	PreCompact	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' claude-token hit --hook","timeout":10}]}

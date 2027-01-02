@@ -40,7 +40,7 @@ kit：這些已經刪掉了，不用再擋：
 @@gold bx.3 3
 .0
 
-@@gold bxf.1 7825
+@@gold bxf.1 7903
 == home/.claude/settings.json
 {
   "skillOverrides": {
@@ -117,7 +117,7 @@ kit：這些已經刪掉了，不用再擋：
     ],
     "PreToolUse": [
       {
-        "matcher": "Bash",
+        "matcher": "Bash|Read|Write|Edit|MultiEdit|NotebookEdit",
         "hooks": [
           {
             "type": "command",
@@ -279,13 +279,13 @@ hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs'
 hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
 hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash|Read|Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	PreCompact	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
 hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 
-@@gold bxf.2 7592
+@@gold bxf.2 7670
 == home/.claude/settings.json
 {
   "skillOverrides": {
@@ -361,7 +361,7 @@ hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","com
     ],
     "PreToolUse": [
       {
-        "matcher": "Bash",
+        "matcher": "Bash|Read|Write|Edit|MultiEdit|NotebookEdit",
         "hooks": [
           {
             "type": "command",
@@ -517,7 +517,7 @@ hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs'
 hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
 hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash|Read|Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	PreCompact	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
@@ -525,7 +525,7 @@ hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","com
 claude_mcp	account	config
 hook.omp	kit.js	1
 
-@@gold bxf.3 7592
+@@gold bxf.3 7670
 == home/.claude/settings.json
 {
   "skillOverrides": {
@@ -601,7 +601,7 @@ hook.omp	kit.js	1
     ],
     "PreToolUse": [
       {
-        "matcher": "Bash",
+        "matcher": "Bash|Read|Write|Edit|MultiEdit|NotebookEdit",
         "hooks": [
           {
             "type": "command",
@@ -757,7 +757,7 @@ hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs'
 hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
 hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash|Read|Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	PreCompact	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
@@ -1095,7 +1095,7 @@ json.awk: unexpected end
 kit: 沒辦法更新 W/home/.claude/settings.json（檔案沒有被改動）
 .1
 
-@@gold csf.1 4261
+@@gold csf.1 4339
 == home/.claude/settings.json
 {
   "permissions": {
@@ -1169,7 +1169,7 @@ kit: 沒辦法更新 W/home/.claude/settings.json（檔案沒有被改動）
     ],
     "PreToolUse": [
       {
-        "matcher": "Bash",
+        "matcher": "Bash|Read|Write|Edit|MultiEdit|NotebookEdit",
         "hooks": [
           {
             "type": "command",
@@ -1247,13 +1247,13 @@ hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs'
 hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
 hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash|Read|Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	PreCompact	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
 hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 
-@@gold csf.2 4261
+@@gold csf.2 4339
 == home/.claude/settings.json
 {
   "permissions": {
@@ -1327,7 +1327,7 @@ hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","com
     ],
     "PreToolUse": [
       {
-        "matcher": "Bash",
+        "matcher": "Bash|Read|Write|Edit|MultiEdit|NotebookEdit",
         "hooks": [
           {
             "type": "command",
@@ -1404,14 +1404,14 @@ hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs'
 hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
 hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash|Read|Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	PreCompact	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
 hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 claude_mcp	account	config
 
-@@gold csf.3 4088
+@@gold csf.3 4166
 == home/.claude/settings.json
 {
   "permissions": {
@@ -1482,7 +1482,7 @@ claude_mcp	account	config
     ],
     "PreToolUse": [
       {
-        "matcher": "Bash",
+        "matcher": "Bash|Read|Write|Edit|MultiEdit|NotebookEdit",
         "hooks": [
           {
             "type": "command",
@@ -1556,14 +1556,14 @@ hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs'
 hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
 hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash|Read|Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	PreCompact	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
 hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 claude_mcp	account	config
 
-@@gold csf.4 3854
+@@gold csf.4 3932
 == home/.claude/settings.json
 {
   "permissions": {
@@ -1634,7 +1634,7 @@ claude_mcp	account	config
     ],
     "PreToolUse": [
       {
-        "matcher": "Bash",
+        "matcher": "Bash|Read|Write|Edit|MultiEdit|NotebookEdit",
         "hooks": [
           {
             "type": "command",
@@ -1702,7 +1702,7 @@ hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs'
 hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
 hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash|Read|Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	PreCompact	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
@@ -1710,7 +1710,7 @@ hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","com
 claude_mcp	account	config
 told	statusline-removed	1
 
-@@gold csf.5 3962
+@@gold csf.5 4040
 == home/.claude/settings.json
 {
   "permissions": {
@@ -1783,7 +1783,7 @@ told	statusline-removed	1
     ],
     "PreToolUse": [
       {
-        "matcher": "Bash",
+        "matcher": "Bash|Read|Write|Edit|MultiEdit|NotebookEdit",
         "hooks": [
           {
             "type": "command",
@@ -1851,7 +1851,7 @@ hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs'
 hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
 hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash|Read|Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	PreCompact	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
@@ -1861,7 +1861,7 @@ claude_mcp	account	config
 deny	Bash(git push --force)	1
 deny	Bash(rm -rf *)	1
 
-@@gold csf.6 3962
+@@gold csf.6 4040
 == home/.claude/settings.json
 {
   "permissions": {
@@ -1934,7 +1934,7 @@ deny	Bash(rm -rf *)	1
     ],
     "PreToolUse": [
       {
-        "matcher": "Bash",
+        "matcher": "Bash|Read|Write|Edit|MultiEdit|NotebookEdit",
         "hooks": [
           {
             "type": "command",
@@ -2002,7 +2002,7 @@ hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs'
 hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
 hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash|Read|Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	PreCompact	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
@@ -2012,7 +2012,7 @@ deny	Bash(git push --force)	1
 deny	Bash(rm -rf *)	1
 claude_mcp	account	config
 
-@@gold csf.7 3854
+@@gold csf.7 3932
 == home/.claude/settings.json
 {
   "permissions": {
@@ -2083,7 +2083,7 @@ claude_mcp	account	config
     ],
     "PreToolUse": [
       {
-        "matcher": "Bash",
+        "matcher": "Bash|Read|Write|Edit|MultiEdit|NotebookEdit",
         "hooks": [
           {
             "type": "command",
@@ -2151,7 +2151,7 @@ hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs'
 hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
 hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash|Read|Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	PreCompact	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
@@ -2159,7 +2159,7 @@ hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","com
 told	statusline-removed	1
 claude_mcp	account	config
 
-@@gold csf.8 4146
+@@gold csf.8 4224
 == home/.claude/settings.json
 {
   "permissions": {
@@ -2230,7 +2230,7 @@ claude_mcp	account	config
     ],
     "PreToolUse": [
       {
-        "matcher": "Bash",
+        "matcher": "Bash|Read|Write|Edit|MultiEdit|NotebookEdit",
         "hooks": [
           {
             "type": "command",
@@ -2303,7 +2303,7 @@ hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs'
 hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
 hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash|Read|Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	PreCompact	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
@@ -2427,7 +2427,7 @@ kit: W/conf/store/mcp/bad.yaml has no command
 kit: mcp gold not found in any source
 .0
 
-@@gold cxf.1 4125
+@@gold cxf.1 4164
 == home/.codex/config.toml
 # agentkit:top:begin (managed by kit, do not edit)
 project_root_markers = [".git", ".agentkit"]
@@ -2537,14 +2537,14 @@ hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs'
 hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
 hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash|Read|Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	PreCompact	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
 hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 W/conf/notes
 
-@@gold cxf.2 4058
+@@gold cxf.2 4097
 == home/.codex/config.toml
 model = "x"
 
@@ -2647,7 +2647,7 @@ hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs'
 hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
 hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash|Read|Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	PreCompact	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
@@ -2659,7 +2659,7 @@ told	codex-markers	1
 told	compact-codex	1
 W/conf/notes
 
-@@gold cxf.3 3569
+@@gold cxf.3 3608
 == home/.codex/config.toml
 model = "x"
 
@@ -2739,7 +2739,7 @@ hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs'
 hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
 hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash|Read|Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	PreCompact	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
@@ -2751,7 +2751,7 @@ told	compact-codex	1
 claude_mcp	account	config
 W/conf/notes
 
-@@gold cxf.4 3538
+@@gold cxf.4 3577
 == home/.codex/config.toml
 model = "x"
 
@@ -2829,7 +2829,7 @@ hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs'
 hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
 hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash|Read|Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	PreCompact	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
@@ -2841,7 +2841,7 @@ told	compact-codex	1
 claude_mcp	account	config
 W/conf/notes
 
-@@gold cxf.5 3758
+@@gold cxf.5 3797
 == home/.codex/config.toml
 model = "x"
 
@@ -2918,7 +2918,7 @@ hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs'
 hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
 hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash|Read|Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	PreCompact	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
@@ -2936,7 +2936,7 @@ deny	mcp__a.b__q r	1
 deny	mcp__aXb__s	1
 W/conf/notes
 
-@@gold cxf.6 3740
+@@gold cxf.6 3779
 == home/.codex/config.toml
 model = "x"
 
@@ -3013,7 +3013,7 @@ hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs'
 hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
 hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash|Read|Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	PreCompact	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
@@ -3097,7 +3097,7 @@ kit: 要你同意：在 Codex 打 /hooks 信任 kit 的 hook（kit sync、contex
 kit：新： rule:r1 rule:r2 skill:s1 mcp:a agent:ag plugin:p1  （要用就 kit add <種類> <名字>）
 .0
 
-@@gold drf.1 4753
+@@gold drf.1 4792
 == d1/.agentkit
 rule:r2
 skill:s1
@@ -3224,13 +3224,13 @@ hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs'
 hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
 hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash|Read|Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	PreCompact	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
 hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 
-@@gold drf.2 4680
+@@gold drf.2 4719
 == d1/.agentkit
 rule:r2
 skill:s1
@@ -3348,7 +3348,7 @@ hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs'
 hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
 hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash|Read|Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	PreCompact	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
@@ -3358,7 +3358,7 @@ dir:W/d1:allow	a	1
 claude_mcp	account	config
 hook.omp	kit.js	1
 
-@@gold drf.3 3912
+@@gold drf.3 3951
 == d1/.agentkit
 rule:r2
 == d1/CLAUDE.md
@@ -3431,7 +3431,7 @@ hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs'
 hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
 hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash|Read|Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	PreCompact	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
@@ -3440,7 +3440,7 @@ told	claude-mcp-json	1
 claude_mcp	account	config
 hook.omp	kit.js	1
 
-@@gold drf.4 3680
+@@gold drf.4 3719
 == d1/.agentkit
 == d1/CLAUDE.md
 == d1/AGENTS.md
@@ -3502,7 +3502,7 @@ hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs'
 hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
 hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash|Read|Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	PreCompact	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
@@ -3511,7 +3511,7 @@ told	claude-mcp-json	1
 claude_mcp	account	config
 hook.omp	kit.js	1
 
-@@gold drf.5 3921
+@@gold drf.5 3960
 == d1/.agentkit
 rule:r2
 skill:-x
@@ -3585,7 +3585,7 @@ hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs'
 hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
 hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash|Read|Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	PreCompact	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
@@ -3594,7 +3594,7 @@ told	claude-mcp-json	1
 claude_mcp	account	config
 hook.omp	kit.js	1
 
-@@gold drf.6 3923
+@@gold drf.6 3962
 == d1/.agentkit
 rule:r2
 skill:g*zz
@@ -3668,7 +3668,7 @@ hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs'
 hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
 hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash|Read|Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	PreCompact	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
@@ -3701,7 +3701,7 @@ yaml: W/home/.omp/agent/config.yml:2: list must end with ]
 kit: 你拿掉了 kit 放的 statusLine：kit 不會再加回來，畫面程式看 Claude 的 context 用量改從對話紀錄估（要加回來：kit sync --force）
 .0
 
-@@gold fbf.1 4892
+@@gold fbf.1 4970
 == home/.codex/config.toml
 # agentkit:begin (managed by kit, do not edit)
 [sandbox_workspace_write]
@@ -3768,7 +3768,7 @@ writable_roots = ["W/conf/notes"]
     ],
     "PreToolUse": [
       {
-        "matcher": "Bash",
+        "matcher": "Bash|Read|Write|Edit|MultiEdit|NotebookEdit",
         "hooks": [
           {
             "type": "command",
@@ -3850,13 +3850,13 @@ hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs'
 hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
 hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash|Read|Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	PreCompact	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
 hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 
-@@gold fbf.2 2533
+@@gold fbf.2 2572
 == home/.codex/config.toml
 # agentkit:begin (managed by kit, do not edit)
 [sandbox_workspace_write]
@@ -3883,7 +3883,7 @@ hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs'
 hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
 hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash|Read|Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	PreCompact	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
@@ -3891,7 +3891,7 @@ hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","com
 claude_mcp	account	config
 hook.omp	kit.js	1
 
-@@gold fbf.3 2334
+@@gold fbf.3 2373
 == home/.codex/config.toml
 # agentkit:begin (managed by kit, do not edit)
 [sandbox_workspace_write]
@@ -3915,7 +3915,7 @@ hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs'
 hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
 hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash|Read|Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	PreCompact	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
@@ -4705,7 +4705,7 @@ json.awk: unexpected end
 kit: 沒辦法更新 W/home/.codex/hooks.json（檔案沒有被改動）
 .1
 
-@@gold hxf.1 8859
+@@gold hxf.1 8898
 == home/.codex/hooks.json
 {
   "hooks": {
@@ -4891,13 +4891,13 @@ hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs'
 hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
 hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash|Read|Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	PreCompact	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
 hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 
-@@gold hxf.2 8857
+@@gold hxf.2 8896
 == home/.codex/hooks.json
 {
   "hooks": {
@@ -5080,7 +5080,7 @@ hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs'
 hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
 hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash|Read|Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	PreCompact	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
@@ -5089,7 +5089,7 @@ claude_mcp	account	config
 told	codex-guard	1
 hook.omp	kit.js	1
 
-@@gold hxf.3 3883
+@@gold hxf.3 3922
 == home/.codex/hooks.json
 {
   "hooks": {
@@ -5188,7 +5188,7 @@ hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs'
 hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
 hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash|Read|Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	PreCompact	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
@@ -5200,7 +5200,7 @@ told	omp-hook	1
 told	compact-omp	1
 compact	claude	60
 
-@@gold hxf.4 8824
+@@gold hxf.4 8863
 == home/.codex/hooks.json
 {
   "hooks": {
@@ -5379,7 +5379,7 @@ hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs'
 hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
 hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash|Read|Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	PreCompact	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
@@ -5390,7 +5390,7 @@ told	compact-omp	1
 claude_mcp	account	config
 hook.omp	kit.js	1
 
-@@gold hxf.5 8839
+@@gold hxf.5 8878
 == home/.codex/hooks.json
 {
   "hooks": {
@@ -5570,7 +5570,7 @@ hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs'
 hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
 hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash|Read|Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	PreCompact	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
@@ -5581,7 +5581,7 @@ told	compact-omp	1
 claude_mcp	account	config
 hook.omp	kit.js	1
 
-@@gold hxf.6 6716
+@@gold hxf.6 6755
 == home/.codex/hooks.json
 {"hooks": [1,
 == home/.omp/agent/hooks/pre/kit.js
@@ -5684,7 +5684,7 @@ hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs'
 hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
 hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash|Read|Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	PreCompact	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
@@ -11530,7 +11530,7 @@ kit: plugin ghost not found in any source
   removed plugin p1 ← omp
 .0
 
-@@gold pxf.1 2828
+@@gold pxf.1 2867
 conf/plugins
 conf/plugins/.agents
 conf/plugins/.agents/plugins
@@ -11568,13 +11568,13 @@ hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs'
 hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
 hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash|Read|Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	PreCompact	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
 hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 
-@@gold pxf.2 3336
+@@gold pxf.2 3375
 conf/plugins
 conf/plugins/.agents
 conf/plugins/.agents/plugins
@@ -11619,7 +11619,7 @@ hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs'
 hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
 hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash|Read|Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	PreCompact	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
@@ -11630,7 +11630,7 @@ plugin	p1	2182453430
 plugin.claude	p1	2182453430
 plugin.omp	p1	2182453430
 
-@@gold pxf.3 2712
+@@gold pxf.3 2751
 conf/plugins
 conf/plugins/.agents
 conf/plugins/.agents/plugins
@@ -11669,7 +11669,7 @@ hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs'
 hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
 hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash|Read|Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	PreCompact	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
@@ -11677,7 +11677,7 @@ hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","com
 claude_mcp	account	config
 hook.omp	kit.js	1
 
-@@gold pxf.4 2712
+@@gold pxf.4 2751
 conf/plugins
 conf/plugins/.agents
 conf/plugins/.agents/plugins
@@ -11716,7 +11716,7 @@ hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs'
 hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
 hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash|Read|Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	PreCompact	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
@@ -11724,7 +11724,7 @@ hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","com
 claude_mcp	account	config
 hook.omp	kit.js	1
 
-@@gold pxf.5 3361
+@@gold pxf.5 3400
 conf/plugins
 conf/plugins/.agents
 conf/plugins/.agents/plugins
@@ -11773,7 +11773,7 @@ hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs'
 hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
 hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash|Read|Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	PreCompact	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
@@ -11784,7 +11784,7 @@ plugin	p1	2182453430
 plugin.claude	p1	2182453430
 plugin.omp	p1	2182453430
 
-@@gold pxf.6 3827
+@@gold pxf.6 3866
 conf/plugins
 conf/plugins/.agents
 conf/plugins/.agents/plugins
@@ -11841,7 +11841,7 @@ hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs'
 hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
 hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash|Read|Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	PreCompact	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
@@ -11946,7 +11946,7 @@ yaml: @T@/qx/src/mcp/b.yaml:1: list must end with ]
 yaml: @T@/qx/src/mcp/b.yaml:1: list must end with ]
 .0
 
-@@gold qxf.1 2143
+@@gold qxf.1 2182
 == home/.claude.json
 {"mcpServers": {"mine": {"command": "own"}}}
 == conf/plugins/kit-mcp/.mcp.json
@@ -11971,13 +11971,13 @@ hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs'
 hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
 hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash|Read|Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	PreCompact	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
 hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 
-@@gold qxf.2 2162
+@@gold qxf.2 2201
 == home/.claude.json
 {
   "mcpServers": {
@@ -12014,7 +12014,7 @@ hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs'
 hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
 hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash|Read|Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	PreCompact	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
@@ -12023,7 +12023,7 @@ told	claude-mcp-json	1
 mcp	a	1284736947
 claude_mcp	account	config
 
-@@gold qxf.3 2430
+@@gold qxf.3 2469
 == home/.claude.json
 {
   "mcpServers": {
@@ -12057,7 +12057,7 @@ hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs'
 hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
 hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash|Read|Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	PreCompact	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
@@ -12066,7 +12066,7 @@ told	claude-mcp-json	1
 mcp.claude	a	kit-mcp
 claude_mcp	account	plugin
 
-@@gold qxf.4 2246
+@@gold qxf.4 2285
 == home/.claude.json
 {
   "mcpServers": {
@@ -12099,7 +12099,7 @@ hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs'
 hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
 hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash|Read|Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	PreCompact	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
@@ -12107,7 +12107,7 @@ hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","com
 told	claude-mcp-json	1
 claude_mcp	account	plugin
 
-@@gold qxf.5 2773
+@@gold qxf.5 2812
 == home/.claude.json
 {
   "mcpServers": {
@@ -12119,7 +12119,7 @@ claude_mcp	account	plugin
 == conf/plugins/kit-mcp/.mcp.json
 {"mcpServers":{"a":{"command":"node","args":["a.js"],"env":{"T":"${QX_TOKEN_UNSET}"}},"pk":{"command":"node","args":["W/conf/mcp-deps/pk/node_modules/@x/pk/cli.js"]}}}
 == conf/plugins/kit-mcp/.claude-plugin/plugin.json
-{"name":"kit-mcp","version":"2537500793","description":"kit: MCP servers for Claude"}
+{"name":"kit-mcp","version":"3385422137","description":"kit: MCP servers for Claude"}
 == conf/plugins/.claude-plugin/marketplace.json
 {"name":"kit","owner":{"name":"kit"},"plugins":[{"name":"kit-mcp","source":"./kit-mcp"}]}
 == home/tools.log
@@ -12146,7 +12146,7 @@ hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs'
 hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
 hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash|Read|Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	PreCompact	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
@@ -12156,7 +12156,7 @@ mcp.claude	a	kit-mcp
 mcp.claude	pk	kit-mcp
 claude_mcp	account	plugin
 
-@@gold qxf.6 2773
+@@gold qxf.6 2812
 == home/.claude.json
 {
   "mcpServers": {
@@ -12168,7 +12168,7 @@ claude_mcp	account	plugin
 == conf/plugins/kit-mcp/.mcp.json
 {"mcpServers":{"a":{"command":"node","args":["a.js"],"env":{"T":"${QX_TOKEN_UNSET}"}},"pk":{"command":"node","args":["W/conf/mcp-deps/pk/node_modules/@x/pk/cli.js"]}}}
 == conf/plugins/kit-mcp/.claude-plugin/plugin.json
-{"name":"kit-mcp","version":"2537500793","description":"kit: MCP servers for Claude"}
+{"name":"kit-mcp","version":"3385422137","description":"kit: MCP servers for Claude"}
 == conf/plugins/.claude-plugin/marketplace.json
 {"name":"kit","owner":{"name":"kit"},"plugins":[{"name":"kit-mcp","source":"./kit-mcp"}]}
 == home/tools.log
@@ -12195,7 +12195,7 @@ hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs'
 hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
 hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash|Read|Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	PreCompact	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
@@ -13125,7 +13125,7 @@ kit: 沒辦法刪掉 skill s4（W/home/.claude/skills）
   removed skill s4 ← W/home/.claude/skills
 .0
 
-@@gold skf.1 2718
+@@gold skf.1 2757
 conf/backups: conf/backups:
 drwxr-xr-x skills
  
@@ -13194,13 +13194,13 @@ hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs'
 hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
 hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash|Read|Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	PreCompact	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
 hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 
-@@gold skf.2 2718
+@@gold skf.2 2757
 conf/backups: conf/backups:
 drwxr-xr-x skills
  
@@ -13265,7 +13265,7 @@ hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs'
 hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
 hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash|Read|Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	PreCompact	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
@@ -13275,7 +13275,7 @@ claude_mcp	account	config
 skill.agents	s2	3386518420
 hook.omp	kit.js	1
 
-@@gold skf.3 2829
+@@gold skf.3 2868
 conf/backups: conf/backups:
 drwxr-xr-x skills
  
@@ -13344,7 +13344,7 @@ hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs'
 hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
 hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash|Read|Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	PreCompact	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
@@ -13355,7 +13355,7 @@ skill	s1	611505425
 claude_mcp	account	config
 hook.omp	kit.js	1
 
-@@gold skf.4 2605
+@@gold skf.4 2644
 conf/backups: conf/backups:
 drwxr-xr-x skills
  
@@ -13415,7 +13415,7 @@ hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs'
 hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
 hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash|Read|Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	PreCompact	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
@@ -13424,7 +13424,7 @@ claude_mcp	account	config
 hook.omp	kit.js	1
 made	W/home/.omp/agent/config.yml	1
 
-@@gold skf.5 2605
+@@gold skf.5 2644
 conf/backups: conf/backups:
 drwxr-xr-x skills
  
@@ -13484,7 +13484,7 @@ hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs'
 hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
 hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash|Read|Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	PreCompact	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
@@ -13493,7 +13493,7 @@ made	W/home/.omp/agent/config.yml	1
 claude_mcp	account	config
 hook.omp	kit.js	1
 
-@@gold skf.6 2547
+@@gold skf.6 2586
 conf/backups: conf/backups:
 drwxr-xr-x skills
  
@@ -13550,7 +13550,7 @@ hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs'
 hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
 hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash|Read|Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	PreCompact	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
@@ -13562,7 +13562,7 @@ skill.agents	s1	611505425
 skill.agents	s2	3386518420
 hook.omp	kit.js	1
 
-@@gold skf.7 2232
+@@gold skf.7 2271
 conf/backups: conf/backups:
 drwxr-xr-x skills
  
@@ -13606,7 +13606,7 @@ hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs'
 hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
 hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash|Read|Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	PreCompact	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
@@ -13615,7 +13615,7 @@ skill	dp	64867671
 claude_mcp	account	config
 hook.omp	kit.js	1
 
-@@gold skf.8 2902
+@@gold skf.8 2941
 conf/backups: conf/backups:
 drwxr-xr-x skills
  
@@ -13684,7 +13684,7 @@ hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs'
 hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
 hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash|Read|Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	PreCompact	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
@@ -13698,7 +13698,7 @@ skill.agents	s3	582120214
 skill.agents	s4	551256794
 hook.omp	kit.js	1
 
-@@gold skf.9 2792
+@@gold skf.9 2831
 conf/backups: conf/backups:
 drwxr-xr-x skills
  
@@ -13763,7 +13763,7 @@ hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs'
 hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
 hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash|Read|Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	PreCompact	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
@@ -13776,7 +13776,7 @@ claude_mcp	account	config
 skill.agents	s3	419000564
 hook.omp	kit.js	1
 
-@@gold skf.10 2689
+@@gold skf.10 2728
 conf/backups: conf/backups:
 drwxr-xr-x skills
  
@@ -13837,7 +13837,7 @@ hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs'
 hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
 hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash|Read|Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	PreCompact	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
@@ -13969,7 +13969,7 @@ json.awk: unexpected end
 kit: 沒辦法更新 W/home/.claude.json（檔案沒有被改動）
 .1
 
-@@gold smf.1 2701
+@@gold smf.1 2740
 == home/.claude.json
 {
   "mcpServers": {
@@ -14046,7 +14046,7 @@ hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs'
 hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
 hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash|Read|Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	PreCompact	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
@@ -14061,7 +14061,7 @@ h.yaml
 mine.yaml
 nocmd.yaml
 
-@@gold smf.2 2701
+@@gold smf.2 2740
 == home/.claude.json
 {
   "mcpServers": {
@@ -14136,7 +14136,7 @@ hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs'
 hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
 hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash|Read|Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	PreCompact	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
@@ -14153,7 +14153,7 @@ h.yaml
 mine.yaml
 nocmd.yaml
 
-@@gold smf.3 2085
+@@gold smf.3 2124
 == home/.claude.json
 {
   "mcpServers": {
@@ -14194,7 +14194,7 @@ hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs'
 hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
 hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash|Read|Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	PreCompact	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
@@ -14213,7 +14213,7 @@ h.yaml
 mine.yaml
 nocmd.yaml
 
-@@gold smf.4 1827
+@@gold smf.4 1866
 == home/.claude.json
 {
   "mcpServers": {
@@ -14242,7 +14242,7 @@ hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs'
 hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
 hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash|Read|Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	PreCompact	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
@@ -14259,7 +14259,7 @@ h.yaml
 mine.yaml
 nocmd.yaml
 
-@@gold smf.5 1897
+@@gold smf.5 1936
 == home/.claude.json
 {
   "mcpServers": {
@@ -14291,7 +14291,7 @@ hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs'
 hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
 hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash|Read|Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	PreCompact	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
@@ -14309,7 +14309,7 @@ h.yaml
 mine.yaml
 nocmd.yaml
 
-@@gold smf.6 2387
+@@gold smf.6 2426
 == home/.claude.json
 {
   "mcpServers": {
@@ -14364,7 +14364,7 @@ hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs'
 hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
 hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash|Read|Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	PreCompact	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
@@ -14386,7 +14386,7 @@ mine.yaml
 nocmd.yaml
 pk.yaml
 
-@@gold smf.7 2027
+@@gold smf.7 2066
 == home/.claude.json
 {
   "mcpServers": {
@@ -14425,7 +14425,7 @@ hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs'
 hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
 hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash|Read|Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	PreCompact	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
@@ -14445,7 +14445,7 @@ mine.yaml
 nocmd.yaml
 pk.yaml
 
-@@gold smf.8 1951
+@@gold smf.8 1990
 == home/.claude.json
 {
   "mcpServers": {
@@ -14484,7 +14484,7 @@ hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs'
 hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
 hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash|Read|Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	PreCompact	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
@@ -14495,7 +14495,7 @@ claude_mcp	account	config
 hook.omp	kit.js	1
 W/conf/store
 
-@@gold smf.9 1869
+@@gold smf.9 1908
 == home/.claude.json
 {"mcpServers": [1,
 == home/.claude.json.kit-backup
@@ -14523,7 +14523,7 @@ hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs'
 hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
 hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash|Read|Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	PreCompact	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
@@ -14779,7 +14779,7 @@ d:
 home/.claude:
 grep: conf/state.tsv: No such file or directory
 
-@@gold swf.16 1523
+@@gold swf.16 1562
 
 cat: d/.agentkit: No such file or directory
 d:
@@ -14802,13 +14802,13 @@ hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs'
 hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
 hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash|Read|Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	PreCompact	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
 hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 
-@@gold swf.17 1523
+@@gold swf.17 1562
 
 cat: d/.agentkit: No such file or directory
 d:
@@ -14830,14 +14830,14 @@ hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs'
 hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
 hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash|Read|Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	PreCompact	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
 hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 claude_mcp	account	config
 
-@@gold swf.18 1523
+@@gold swf.18 1562
 
 cat: d/.agentkit: No such file or directory
 d:
@@ -14859,14 +14859,14 @@ hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs'
 hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
 hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash|Read|Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	PreCompact	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
 hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 claude_mcp	account	config
 
-@@gold swf.19 1523
+@@gold swf.19 1562
 
 cat: d/.agentkit: No such file or directory
 d:
@@ -14888,14 +14888,14 @@ hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs'
 hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
 hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash|Read|Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	PreCompact	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
 hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' office patrol --stuck-hook","timeout":10}]}
 claude_mcp	account	config
 
-@@gold swf.20 1693
+@@gold swf.20 1732
 
 W/d
 # kit：這個資料夾自己的規則、skill、MCP、外掛。只有在這裡（含子資料夾）開的 agent 會讀到，整個帳號和別的資料夾不受影響。
@@ -14916,7 +14916,7 @@ hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs'
 hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
 hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash|Read|Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	PreCompact	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
@@ -14992,7 +14992,7 @@ kit: W/home/code/repo3：commit-msg 鉤子在 git 裡（W/home/code/repo3/hk/com
 @@gold tx.6 3
 .0
 
-@@gold txf.1 2814
+@@gold txf.1 2853
 -rwxr-xr-x repo2/.git/hooks/commit-msg
 -rw-r--r-- repo2/.git/hooks/commit-msg.pre-kit
 -rwxr-xr-x repo2/.git/hooks/commit-msg.sample
@@ -15021,7 +15021,7 @@ hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs'
 hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
 hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash|Read|Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	PreCompact	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
@@ -15030,7 +15030,7 @@ seen	rule:r	1
 seen	rule:s	1
 nag	kit_version	99.1.0 @VER@
 
-@@gold txf.2 2828
+@@gold txf.2 2867
 -rwxr-xr-x repo2/.git/hooks/commit-msg
 -rw-r--r-- repo2/.git/hooks/commit-msg.pre-kit
 -rwxr-xr-x repo2/.git/hooks/commit-msg.sample
@@ -15058,7 +15058,7 @@ hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs'
 hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
 hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash|Read|Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	PreCompact	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
@@ -15069,7 +15069,7 @@ seen	rule:r	1
 seen	rule:s	1
 seen	rule:t	1
 
-@@gold txf.3 2799
+@@gold txf.3 2838
 -rwxr-xr-x repo2/.git/hooks/commit-msg
 -rw-r--r-- repo2/.git/hooks/commit-msg.pre-kit
 -rwxr-xr-x repo2/.git/hooks/commit-msg.sample
@@ -15097,7 +15097,7 @@ hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs'
 hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
 hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash|Read|Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	PreCompact	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
@@ -15107,7 +15107,7 @@ seen	rule:r	1
 seen	rule:s	1
 seen	rule:t	1
 
-@@gold txf.4 2837
+@@gold txf.4 2876
 -rwxr-xr-x repo2/.git/hooks/commit-msg
 -rw-r--r-- repo2/.git/hooks/commit-msg.pre-kit
 -rwxr-xr-x repo2/.git/hooks/commit-msg.sample
@@ -15135,7 +15135,7 @@ hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs'
 hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
 hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash|Read|Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	PreCompact	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
@@ -15148,7 +15148,7 @@ seen	rule:r	1
 seen	rule:s	1
 seen	rule:t	1
 
-@@gold txf.5 2837
+@@gold txf.5 2876
 -rwxr-xr-x repo2/.git/hooks/commit-msg
 -rw-r--r-- repo2/.git/hooks/commit-msg.pre-kit
 -rwxr-xr-x repo2/.git/hooks/commit-msg.sample
@@ -15176,7 +15176,7 @@ hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs'
 hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
 hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash|Read|Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	PreCompact	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
@@ -15189,7 +15189,7 @@ seen	rule:r	1
 seen	rule:s	1
 seen	rule:t	1
 
-@@gold txf.6 2837
+@@gold txf.6 2876
 -rwxr-xr-x repo2/.git/hooks/commit-msg
 -rw-r--r-- repo2/.git/hooks/commit-msg.pre-kit
 -rwxr-xr-x repo2/.git/hooks/commit-msg.sample
@@ -15217,7 +15217,7 @@ hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs'
 hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
 hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash|Read|Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	PreCompact	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
@@ -15238,7 +15238,7 @@ kit: kit.yaml 的 compact 要是 1 到 99 的整數（對話用到幾 % 就壓�
 kit：完成。打  kit list  看有哪些
 .0
 
-@@gold vif.1 1585
+@@gold vif.1 1624
 # written by kit - use kit add / kit rm instead of editing
 sources:            # earlier sources win when names repeat
   - @T@/vr/src
@@ -15253,7 +15253,7 @@ hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs'
 hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
 hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash|Read|Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	PreCompact	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
@@ -15287,7 +15287,7 @@ kit: kit.yaml 的 compact 要是 1 到 99 的整數（對話用到幾 % 就壓�
 kit：新： skill:s 2  （要用就 kit add <種類> <名字>）
 .0
 
-@@gold vrf.1 3627
+@@gold vrf.1 3666
 dir:W/d:ver	claude:mcp:m2	570564c1 T =
 dir:W/d:ver	claude:rule:r2	9a6c8d12 T =
 dir:W/d:ver	claude:skill:s1	90116b16 T 2953629756
@@ -15340,7 +15340,7 @@ hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs'
 hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
 hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash|Read|Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	PreCompact	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
@@ -15361,7 +15361,7 @@ hook	Notification	{"matcher":"permission_prompt","hooks":[{"type":"command","com
 @W/conf/store/rules/r2.md
 <!-- agentkit:end -->
 
-@@gold vrf.2 3653
+@@gold vrf.2 3692
 dir:W/d:ver	claude:mcp:m2	570564c1 T =
 dir:W/d:ver	claude:rule:r2	9a6c8d12 T =
 dir:W/d:ver	claude:skill:s1	90116b16 T 2953629756
@@ -15412,7 +15412,7 @@ hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs'
 hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
 hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash|Read|Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	PreCompact	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
@@ -15436,7 +15436,7 @@ hook.omp	kit.js	1
 @W/conf/store/rules/r2.md
 <!-- agentkit:end -->
 
-@@gold vrf.3 3653
+@@gold vrf.3 3692
 dir:W/d:ver	claude:mcp:m2	570564c1 T =
 dir:W/d:ver	claude:rule:r2	9a6c8d12 T =
 dir:W/d:ver	claude:skill:s1	90116b16 T 1746264427
@@ -15483,7 +15483,7 @@ hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs'
 hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
 hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash|Read|Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	PreCompact	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}

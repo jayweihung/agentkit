@@ -15,7 +15,7 @@ f conf/ctx/required-deny.txt 01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8
 f conf/dirs 20d08e1bf05c626d6b1011dc802d3c836ea9a1843266aa18c46293b8e5da10ac
 f conf/machine.yaml 04f0d5748021dc7a0d275c3b22a340b31cfb5623964ec01e834c6b8159fbb299
 d conf/notes
-f conf/state.tsv 1345190b448269e4c836b7cffce156495d23426de511b1ed1bbd74bb39f2448e
+f conf/state.tsv d5cb0e361844f108cd1266c0d0ca788f1fb95d75c04126b68cdd084558a534cb
 d conf/store
 d conf/store/rules
 f conf/store/rules/r2.md bd7c97d889236914fd6262beae96ab9167cedfe7d32f048d19be6697e3cf7e73
@@ -28,7 +28,7 @@ f elsewhere/tl/tab.tsv b463a7d257f8ed30ba6ab9d71ad01520a1bdb77a9aebb872728307e2c
 d home
 d home/.claude
 f home/.claude/CLAUDE.md ffbaf51ea0e6649af6458dd7457464be87d84d33ff441be48159f7ad5a959133
-f home/.claude/settings.json 8f434e2d3cfc05942cf9b1554eb66212165c76ce967c38d46778c626037cddc1
+f home/.claude/settings.json 3fb15fd21c6f67787c1897d2296d3b70d6539802686d4edeeb40b408127189b6
 d home/.codex
 f home/.codex/AGENTS.md cda19741cf1744e8fa248a01f36ae1c90b65093d767a94df240cc60f6f51ad49
 f home/.codex/config.toml e7915951f10148eee41bfa8a2aa428314faf91af8e5174c3973860ae2258c819
@@ -106,7 +106,7 @@ d conf/ctx
 f conf/ctx/required-deny.txt 01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b
 f conf/dirs 20d08e1bf05c626d6b1011dc802d3c836ea9a1843266aa18c46293b8e5da10ac
 d conf/notes
-f conf/state.tsv 1345190b448269e4c836b7cffce156495d23426de511b1ed1bbd74bb39f2448e
+f conf/state.tsv d5cb0e361844f108cd1266c0d0ca788f1fb95d75c04126b68cdd084558a534cb
 d conf/store
 d conf/store/rules
 f conf/store/rules/r2.md bd7c97d889236914fd6262beae96ab9167cedfe7d32f048d19be6697e3cf7e73
@@ -119,7 +119,7 @@ f elsewhere/tl/tab.tsv b463a7d257f8ed30ba6ab9d71ad01520a1bdb77a9aebb872728307e2c
 d home
 d home/.claude
 f home/.claude/CLAUDE.md ffbaf51ea0e6649af6458dd7457464be87d84d33ff441be48159f7ad5a959133
-f home/.claude/settings.json 8f434e2d3cfc05942cf9b1554eb66212165c76ce967c38d46778c626037cddc1
+f home/.claude/settings.json 3fb15fd21c6f67787c1897d2296d3b70d6539802686d4edeeb40b408127189b6
 d home/.codex
 f home/.codex/AGENTS.md cda19741cf1744e8fa248a01f36ae1c90b65093d767a94df240cc60f6f51ad49
 f home/.codex/config.toml e7915951f10148eee41bfa8a2aa428314faf91af8e5174c3973860ae2258c819
@@ -198,7 +198,7 @@ f conf/ctx/required-deny.txt 01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8
 f conf/dirs 20d08e1bf05c626d6b1011dc802d3c836ea9a1843266aa18c46293b8e5da10ac
 f conf/machine.yaml 04f0d5748021dc7a0d275c3b22a340b31cfb5623964ec01e834c6b8159fbb299
 d conf/notes
-f conf/state.tsv 1345190b448269e4c836b7cffce156495d23426de511b1ed1bbd74bb39f2448e
+f conf/state.tsv d5cb0e361844f108cd1266c0d0ca788f1fb95d75c04126b68cdd084558a534cb
 d conf/store
 d conf/store/rules
 f conf/store/rules/r2.md bd7c97d889236914fd6262beae96ab9167cedfe7d32f048d19be6697e3cf7e73
@@ -211,7 +211,7 @@ f elsewhere/tl/tab.tsv b463a7d257f8ed30ba6ab9d71ad01520a1bdb77a9aebb872728307e2c
 d home
 d home/.claude
 f home/.claude/CLAUDE.md ffbaf51ea0e6649af6458dd7457464be87d84d33ff441be48159f7ad5a959133
-f home/.claude/settings.json 8f434e2d3cfc05942cf9b1554eb66212165c76ce967c38d46778c626037cddc1
+f home/.claude/settings.json 3fb15fd21c6f67787c1897d2296d3b70d6539802686d4edeeb40b408127189b6
 d home/.codex
 f home/.codex/AGENTS.md cda19741cf1744e8fa248a01f36ae1c90b65093d767a94df240cc60f6f51ad49
 f home/.codex/config.toml e7915951f10148eee41bfa8a2aa428314faf91af8e5174c3973860ae2258c819
@@ -290,7 +290,7 @@ f conf/ctx/required-deny.txt 01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8
 f conf/dirs 20d08e1bf05c626d6b1011dc802d3c836ea9a1843266aa18c46293b8e5da10ac
 f conf/machine.yaml 04f0d5748021dc7a0d275c3b22a340b31cfb5623964ec01e834c6b8159fbb299
 d conf/notes
-f conf/state.tsv 1345190b448269e4c836b7cffce156495d23426de511b1ed1bbd74bb39f2448e
+f conf/state.tsv d5cb0e361844f108cd1266c0d0ca788f1fb95d75c04126b68cdd084558a534cb
 d conf/store
 d conf/store/rules
 f conf/store/rules/r2.md bd7c97d889236914fd6262beae96ab9167cedfe7d32f048d19be6697e3cf7e73
@@ -303,7 +303,7 @@ f elsewhere/tl/tab.tsv b463a7d257f8ed30ba6ab9d71ad01520a1bdb77a9aebb872728307e2c
 d home
 d home/.claude
 f home/.claude/CLAUDE.md ffbaf51ea0e6649af6458dd7457464be87d84d33ff441be48159f7ad5a959133
-f home/.claude/settings.json 8f434e2d3cfc05942cf9b1554eb66212165c76ce967c38d46778c626037cddc1
+f home/.claude/settings.json 3fb15fd21c6f67787c1897d2296d3b70d6539802686d4edeeb40b408127189b6
 d home/.codex
 f home/.codex/AGENTS.md cda19741cf1744e8fa248a01f36ae1c90b65093d767a94df240cc60f6f51ad49
 f home/.codex/config.toml e7915951f10148eee41bfa8a2aa428314faf91af8e5174c3973860ae2258c819
@@ -382,7 +382,7 @@ f conf/ctx/required-deny.txt 01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8
 f conf/dirs 20d08e1bf05c626d6b1011dc802d3c836ea9a1843266aa18c46293b8e5da10ac
 f conf/machine.yaml 04f0d5748021dc7a0d275c3b22a340b31cfb5623964ec01e834c6b8159fbb299
 d conf/notes
-f conf/state.tsv 1345190b448269e4c836b7cffce156495d23426de511b1ed1bbd74bb39f2448e
+f conf/state.tsv d5cb0e361844f108cd1266c0d0ca788f1fb95d75c04126b68cdd084558a534cb
 d conf/store
 d conf/store/rules
 f conf/store/rules/r2.md bd7c97d889236914fd6262beae96ab9167cedfe7d32f048d19be6697e3cf7e73
@@ -395,7 +395,7 @@ f elsewhere/tl/tab.tsv b463a7d257f8ed30ba6ab9d71ad01520a1bdb77a9aebb872728307e2c
 d home
 d home/.claude
 f home/.claude/CLAUDE.md ffbaf51ea0e6649af6458dd7457464be87d84d33ff441be48159f7ad5a959133
-f home/.claude/settings.json 8f434e2d3cfc05942cf9b1554eb66212165c76ce967c38d46778c626037cddc1
+f home/.claude/settings.json 3fb15fd21c6f67787c1897d2296d3b70d6539802686d4edeeb40b408127189b6
 d home/.codex
 f home/.codex/AGENTS.md cda19741cf1744e8fa248a01f36ae1c90b65093d767a94df240cc60f6f51ad49
 f home/.codex/config.toml e7915951f10148eee41bfa8a2aa428314faf91af8e5174c3973860ae2258c819
@@ -474,7 +474,7 @@ f conf/ctx/required-deny.txt 01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8
 f conf/dirs 20d08e1bf05c626d6b1011dc802d3c836ea9a1843266aa18c46293b8e5da10ac
 f conf/machine.yaml 04f0d5748021dc7a0d275c3b22a340b31cfb5623964ec01e834c6b8159fbb299
 d conf/notes
-f conf/state.tsv 1345190b448269e4c836b7cffce156495d23426de511b1ed1bbd74bb39f2448e
+f conf/state.tsv d5cb0e361844f108cd1266c0d0ca788f1fb95d75c04126b68cdd084558a534cb
 d conf/store
 d conf/store/rules
 f conf/store/rules/r2.md bd7c97d889236914fd6262beae96ab9167cedfe7d32f048d19be6697e3cf7e73
@@ -487,7 +487,7 @@ f elsewhere/tl/tab.tsv b463a7d257f8ed30ba6ab9d71ad01520a1bdb77a9aebb872728307e2c
 d home
 d home/.claude
 f home/.claude/CLAUDE.md ffbaf51ea0e6649af6458dd7457464be87d84d33ff441be48159f7ad5a959133
-f home/.claude/settings.json 8f434e2d3cfc05942cf9b1554eb66212165c76ce967c38d46778c626037cddc1
+f home/.claude/settings.json 3fb15fd21c6f67787c1897d2296d3b70d6539802686d4edeeb40b408127189b6
 d home/.codex
 f home/.codex/AGENTS.md cda19741cf1744e8fa248a01f36ae1c90b65093d767a94df240cc60f6f51ad49
 f home/.codex/config.toml e7915951f10148eee41bfa8a2aa428314faf91af8e5174c3973860ae2258c819
@@ -598,7 +598,7 @@ f conf/ctx/required-deny.txt 01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8
 f conf/dirs 20d08e1bf05c626d6b1011dc802d3c836ea9a1843266aa18c46293b8e5da10ac
 f conf/machine.yaml 04f0d5748021dc7a0d275c3b22a340b31cfb5623964ec01e834c6b8159fbb299
 d conf/notes
-f conf/state.tsv a27930049a74d430a37feab798b2ce0ad5f891fd4c2c41a84fea92201081e11a
+f conf/state.tsv 37a6ae8b85240c8cde30d001e44233baf3c4b2a59d6ce44c83771fa2d7c2d4dd
 d conf/store
 d conf/store/rules
 f conf/store/rules/r2.md bd7c97d889236914fd6262beae96ab9167cedfe7d32f048d19be6697e3cf7e73
@@ -611,7 +611,7 @@ f elsewhere/tl/tab.tsv b463a7d257f8ed30ba6ab9d71ad01520a1bdb77a9aebb872728307e2c
 d home
 d home/.claude
 f home/.claude/CLAUDE.md ffbaf51ea0e6649af6458dd7457464be87d84d33ff441be48159f7ad5a959133
-f home/.claude/settings.json 8f434e2d3cfc05942cf9b1554eb66212165c76ce967c38d46778c626037cddc1
+f home/.claude/settings.json 3fb15fd21c6f67787c1897d2296d3b70d6539802686d4edeeb40b408127189b6
 d home/.codex
 f home/.codex/AGENTS.md cda19741cf1744e8fa248a01f36ae1c90b65093d767a94df240cc60f6f51ad49
 f home/.codex/config.toml e7915951f10148eee41bfa8a2aa428314faf91af8e5174c3973860ae2258c819
@@ -718,7 +718,7 @@ f conf/ctx/required-deny.txt 01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8
 f conf/dirs 20d08e1bf05c626d6b1011dc802d3c836ea9a1843266aa18c46293b8e5da10ac
 f conf/machine.yaml 04f0d5748021dc7a0d275c3b22a340b31cfb5623964ec01e834c6b8159fbb299
 d conf/notes
-f conf/state.tsv 2066e98a2b873427011da54b62e771b36cd37f75e814727dd159059b0f9ab708
+f conf/state.tsv 7ea7714ec2c28bfb4915117f0e581fa1f4d948cf98ee594181f1cde4fda4d182
 d conf/store
 d conf/store/rules
 f conf/store/rules/r2.md bd7c97d889236914fd6262beae96ab9167cedfe7d32f048d19be6697e3cf7e73
@@ -731,7 +731,7 @@ f elsewhere/tl/tab.tsv b463a7d257f8ed30ba6ab9d71ad01520a1bdb77a9aebb872728307e2c
 d home
 d home/.claude
 f home/.claude/CLAUDE.md ffbaf51ea0e6649af6458dd7457464be87d84d33ff441be48159f7ad5a959133
-f home/.claude/settings.json 8f434e2d3cfc05942cf9b1554eb66212165c76ce967c38d46778c626037cddc1
+f home/.claude/settings.json 3fb15fd21c6f67787c1897d2296d3b70d6539802686d4edeeb40b408127189b6
 d home/.codex
 f home/.codex/AGENTS.md cda19741cf1744e8fa248a01f36ae1c90b65093d767a94df240cc60f6f51ad49
 f home/.codex/config.toml e7915951f10148eee41bfa8a2aa428314faf91af8e5174c3973860ae2258c819
@@ -835,7 +835,7 @@ f conf/ctx/required-deny.txt 01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8
 f conf/dirs 20d08e1bf05c626d6b1011dc802d3c836ea9a1843266aa18c46293b8e5da10ac
 f conf/machine.yaml 04f0d5748021dc7a0d275c3b22a340b31cfb5623964ec01e834c6b8159fbb299
 d conf/notes
-f conf/state.tsv cdd3b4725ea37187bdf94cbdd40e3b75775f09297c8ce89889803bed6c942a22
+f conf/state.tsv e460b2fbaf954eb622ff3732c794e501fa3fa66673682a5ab3fad8090b8cdeb7
 d conf/store
 d conf/store/rules
 f conf/store/rules/r2.md bd7c97d889236914fd6262beae96ab9167cedfe7d32f048d19be6697e3cf7e73
@@ -848,7 +848,7 @@ f elsewhere/tl/tab.tsv b463a7d257f8ed30ba6ab9d71ad01520a1bdb77a9aebb872728307e2c
 d home
 d home/.claude
 f home/.claude/CLAUDE.md ffbaf51ea0e6649af6458dd7457464be87d84d33ff441be48159f7ad5a959133
-f home/.claude/settings.json 8f434e2d3cfc05942cf9b1554eb66212165c76ce967c38d46778c626037cddc1
+f home/.claude/settings.json 3fb15fd21c6f67787c1897d2296d3b70d6539802686d4edeeb40b408127189b6
 d home/.codex
 f home/.codex/AGENTS.md cda19741cf1744e8fa248a01f36ae1c90b65093d767a94df240cc60f6f51ad49
 f home/.codex/config.toml e7915951f10148eee41bfa8a2aa428314faf91af8e5174c3973860ae2258c819
@@ -937,7 +937,7 @@ f conf/dirs 20d08e1bf05c626d6b1011dc802d3c836ea9a1843266aa18c46293b8e5da10ac
 f conf/machine.yaml 04f0d5748021dc7a0d275c3b22a340b31cfb5623964ec01e834c6b8159fbb299
 d conf/notes
 d conf/run
-f conf/state.tsv cdd3b4725ea37187bdf94cbdd40e3b75775f09297c8ce89889803bed6c942a22
+f conf/state.tsv e460b2fbaf954eb622ff3732c794e501fa3fa66673682a5ab3fad8090b8cdeb7
 d conf/store
 d conf/store/rules
 f conf/store/rules/r2.md bd7c97d889236914fd6262beae96ab9167cedfe7d32f048d19be6697e3cf7e73
@@ -950,7 +950,7 @@ f elsewhere/tl/tab.tsv b463a7d257f8ed30ba6ab9d71ad01520a1bdb77a9aebb872728307e2c
 d home
 d home/.claude
 f home/.claude/CLAUDE.md ffbaf51ea0e6649af6458dd7457464be87d84d33ff441be48159f7ad5a959133
-f home/.claude/settings.json 8f434e2d3cfc05942cf9b1554eb66212165c76ce967c38d46778c626037cddc1
+f home/.claude/settings.json 3fb15fd21c6f67787c1897d2296d3b70d6539802686d4edeeb40b408127189b6
 d home/.codex
 f home/.codex/AGENTS.md cda19741cf1744e8fa248a01f36ae1c90b65093d767a94df240cc60f6f51ad49
 f home/.codex/config.toml e7915951f10148eee41bfa8a2aa428314faf91af8e5174c3973860ae2258c819
@@ -1043,7 +1043,7 @@ f conf/dirs 20d08e1bf05c626d6b1011dc802d3c836ea9a1843266aa18c46293b8e5da10ac
 f conf/machine.yaml 04f0d5748021dc7a0d275c3b22a340b31cfb5623964ec01e834c6b8159fbb299
 d conf/notes
 d conf/run
-f conf/state.tsv cdd3b4725ea37187bdf94cbdd40e3b75775f09297c8ce89889803bed6c942a22
+f conf/state.tsv e460b2fbaf954eb622ff3732c794e501fa3fa66673682a5ab3fad8090b8cdeb7
 d conf/store
 d conf/store/rules
 f conf/store/rules/r2.md bd7c97d889236914fd6262beae96ab9167cedfe7d32f048d19be6697e3cf7e73
@@ -1056,7 +1056,7 @@ f elsewhere/tl/tab.tsv b463a7d257f8ed30ba6ab9d71ad01520a1bdb77a9aebb872728307e2c
 d home
 d home/.claude
 f home/.claude/CLAUDE.md ffbaf51ea0e6649af6458dd7457464be87d84d33ff441be48159f7ad5a959133
-f home/.claude/settings.json 8f434e2d3cfc05942cf9b1554eb66212165c76ce967c38d46778c626037cddc1
+f home/.claude/settings.json 3fb15fd21c6f67787c1897d2296d3b70d6539802686d4edeeb40b408127189b6
 d home/.codex
 f home/.codex/AGENTS.md cda19741cf1744e8fa248a01f36ae1c90b65093d767a94df240cc60f6f51ad49
 f home/.codex/config.toml e7915951f10148eee41bfa8a2aa428314faf91af8e5174c3973860ae2258c819
@@ -1147,7 +1147,7 @@ f conf/dirs 20d08e1bf05c626d6b1011dc802d3c836ea9a1843266aa18c46293b8e5da10ac
 f conf/machine.yaml 04f0d5748021dc7a0d275c3b22a340b31cfb5623964ec01e834c6b8159fbb299
 d conf/notes
 d conf/run
-f conf/state.tsv cdd3b4725ea37187bdf94cbdd40e3b75775f09297c8ce89889803bed6c942a22
+f conf/state.tsv e460b2fbaf954eb622ff3732c794e501fa3fa66673682a5ab3fad8090b8cdeb7
 d conf/store
 d conf/store/rules
 f conf/store/rules/r2.md bd7c97d889236914fd6262beae96ab9167cedfe7d32f048d19be6697e3cf7e73
@@ -1160,7 +1160,7 @@ f elsewhere/tl/tab.tsv b463a7d257f8ed30ba6ab9d71ad01520a1bdb77a9aebb872728307e2c
 d home
 d home/.claude
 f home/.claude/CLAUDE.md ffbaf51ea0e6649af6458dd7457464be87d84d33ff441be48159f7ad5a959133
-f home/.claude/settings.json 8f434e2d3cfc05942cf9b1554eb66212165c76ce967c38d46778c626037cddc1
+f home/.claude/settings.json 3fb15fd21c6f67787c1897d2296d3b70d6539802686d4edeeb40b408127189b6
 d home/.codex
 f home/.codex/AGENTS.md cda19741cf1744e8fa248a01f36ae1c90b65093d767a94df240cc60f6f51ad49
 f home/.codex/config.toml e7915951f10148eee41bfa8a2aa428314faf91af8e5174c3973860ae2258c819
@@ -1246,7 +1246,7 @@ f conf/dirs 20d08e1bf05c626d6b1011dc802d3c836ea9a1843266aa18c46293b8e5da10ac
 f conf/machine.yaml 04f0d5748021dc7a0d275c3b22a340b31cfb5623964ec01e834c6b8159fbb299
 d conf/notes
 d conf/run
-f conf/state.tsv cdd3b4725ea37187bdf94cbdd40e3b75775f09297c8ce89889803bed6c942a22
+f conf/state.tsv e460b2fbaf954eb622ff3732c794e501fa3fa66673682a5ab3fad8090b8cdeb7
 d conf/store
 d conf/store/rules
 f conf/store/rules/r2.md bd7c97d889236914fd6262beae96ab9167cedfe7d32f048d19be6697e3cf7e73
@@ -1259,7 +1259,7 @@ f elsewhere/tl/tab.tsv b463a7d257f8ed30ba6ab9d71ad01520a1bdb77a9aebb872728307e2c
 d home
 d home/.claude
 f home/.claude/CLAUDE.md ffbaf51ea0e6649af6458dd7457464be87d84d33ff441be48159f7ad5a959133
-f home/.claude/settings.json 8f434e2d3cfc05942cf9b1554eb66212165c76ce967c38d46778c626037cddc1
+f home/.claude/settings.json 3fb15fd21c6f67787c1897d2296d3b70d6539802686d4edeeb40b408127189b6
 d home/.codex
 f home/.codex/AGENTS.md cda19741cf1744e8fa248a01f36ae1c90b65093d767a94df240cc60f6f51ad49
 f home/.codex/config.toml e7915951f10148eee41bfa8a2aa428314faf91af8e5174c3973860ae2258c819
@@ -1346,7 +1346,7 @@ f conf/dirs 20d08e1bf05c626d6b1011dc802d3c836ea9a1843266aa18c46293b8e5da10ac
 f conf/machine.yaml 04f0d5748021dc7a0d275c3b22a340b31cfb5623964ec01e834c6b8159fbb299
 d conf/notes
 d conf/run
-f conf/state.tsv cdd3b4725ea37187bdf94cbdd40e3b75775f09297c8ce89889803bed6c942a22
+f conf/state.tsv e460b2fbaf954eb622ff3732c794e501fa3fa66673682a5ab3fad8090b8cdeb7
 d conf/store
 d conf/store/rules
 f conf/store/rules/r2.md bd7c97d889236914fd6262beae96ab9167cedfe7d32f048d19be6697e3cf7e73
@@ -1359,7 +1359,7 @@ f elsewhere/tl/tab.tsv b463a7d257f8ed30ba6ab9d71ad01520a1bdb77a9aebb872728307e2c
 d home
 d home/.claude
 f home/.claude/CLAUDE.md ffbaf51ea0e6649af6458dd7457464be87d84d33ff441be48159f7ad5a959133
-f home/.claude/settings.json 8f434e2d3cfc05942cf9b1554eb66212165c76ce967c38d46778c626037cddc1
+f home/.claude/settings.json 3fb15fd21c6f67787c1897d2296d3b70d6539802686d4edeeb40b408127189b6
 d home/.codex
 f home/.codex/AGENTS.md cda19741cf1744e8fa248a01f36ae1c90b65093d767a94df240cc60f6f51ad49
 f home/.codex/config.toml e7915951f10148eee41bfa8a2aa428314faf91af8e5174c3973860ae2258c819
@@ -1446,7 +1446,7 @@ f conf/dirs 20d08e1bf05c626d6b1011dc802d3c836ea9a1843266aa18c46293b8e5da10ac
 f conf/machine.yaml 04f0d5748021dc7a0d275c3b22a340b31cfb5623964ec01e834c6b8159fbb299
 d conf/notes
 d conf/run
-f conf/state.tsv cdd3b4725ea37187bdf94cbdd40e3b75775f09297c8ce89889803bed6c942a22
+f conf/state.tsv e460b2fbaf954eb622ff3732c794e501fa3fa66673682a5ab3fad8090b8cdeb7
 d conf/store
 d conf/store/rules
 f conf/store/rules/r2.md bd7c97d889236914fd6262beae96ab9167cedfe7d32f048d19be6697e3cf7e73
@@ -1459,7 +1459,7 @@ f elsewhere/tl/tab.tsv b463a7d257f8ed30ba6ab9d71ad01520a1bdb77a9aebb872728307e2c
 d home
 d home/.claude
 f home/.claude/CLAUDE.md ffbaf51ea0e6649af6458dd7457464be87d84d33ff441be48159f7ad5a959133
-f home/.claude/settings.json 8f434e2d3cfc05942cf9b1554eb66212165c76ce967c38d46778c626037cddc1
+f home/.claude/settings.json 3fb15fd21c6f67787c1897d2296d3b70d6539802686d4edeeb40b408127189b6
 d home/.codex
 f home/.codex/AGENTS.md cda19741cf1744e8fa248a01f36ae1c90b65093d767a94df240cc60f6f51ad49
 f home/.codex/config.toml e7915951f10148eee41bfa8a2aa428314faf91af8e5174c3973860ae2258c819
@@ -1546,7 +1546,7 @@ f conf/dirs 20d08e1bf05c626d6b1011dc802d3c836ea9a1843266aa18c46293b8e5da10ac
 f conf/machine.yaml 04f0d5748021dc7a0d275c3b22a340b31cfb5623964ec01e834c6b8159fbb299
 d conf/notes
 d conf/run
-f conf/state.tsv cdd3b4725ea37187bdf94cbdd40e3b75775f09297c8ce89889803bed6c942a22
+f conf/state.tsv e460b2fbaf954eb622ff3732c794e501fa3fa66673682a5ab3fad8090b8cdeb7
 d conf/store
 d conf/store/rules
 f conf/store/rules/r2.md bd7c97d889236914fd6262beae96ab9167cedfe7d32f048d19be6697e3cf7e73
@@ -1559,7 +1559,7 @@ f elsewhere/tl/tab.tsv b463a7d257f8ed30ba6ab9d71ad01520a1bdb77a9aebb872728307e2c
 d home
 d home/.claude
 f home/.claude/CLAUDE.md ffbaf51ea0e6649af6458dd7457464be87d84d33ff441be48159f7ad5a959133
-f home/.claude/settings.json 8f434e2d3cfc05942cf9b1554eb66212165c76ce967c38d46778c626037cddc1
+f home/.claude/settings.json 3fb15fd21c6f67787c1897d2296d3b70d6539802686d4edeeb40b408127189b6
 d home/.codex
 f home/.codex/AGENTS.md cda19741cf1744e8fa248a01f36ae1c90b65093d767a94df240cc60f6f51ad49
 f home/.codex/config.toml e7915951f10148eee41bfa8a2aa428314faf91af8e5174c3973860ae2258c819
@@ -1645,7 +1645,7 @@ f conf/dirs 20d08e1bf05c626d6b1011dc802d3c836ea9a1843266aa18c46293b8e5da10ac
 f conf/machine.yaml 04f0d5748021dc7a0d275c3b22a340b31cfb5623964ec01e834c6b8159fbb299
 d conf/notes
 d conf/run
-f conf/state.tsv cdd3b4725ea37187bdf94cbdd40e3b75775f09297c8ce89889803bed6c942a22
+f conf/state.tsv e460b2fbaf954eb622ff3732c794e501fa3fa66673682a5ab3fad8090b8cdeb7
 d conf/store
 d conf/store/rules
 f conf/store/rules/r2.md bd7c97d889236914fd6262beae96ab9167cedfe7d32f048d19be6697e3cf7e73
@@ -1658,7 +1658,7 @@ f elsewhere/tl/tab.tsv b463a7d257f8ed30ba6ab9d71ad01520a1bdb77a9aebb872728307e2c
 d home
 d home/.claude
 f home/.claude/CLAUDE.md ffbaf51ea0e6649af6458dd7457464be87d84d33ff441be48159f7ad5a959133
-f home/.claude/settings.json 8f434e2d3cfc05942cf9b1554eb66212165c76ce967c38d46778c626037cddc1
+f home/.claude/settings.json 3fb15fd21c6f67787c1897d2296d3b70d6539802686d4edeeb40b408127189b6
 d home/.codex
 f home/.codex/AGENTS.md cda19741cf1744e8fa248a01f36ae1c90b65093d767a94df240cc60f6f51ad49
 f home/.codex/config.toml e7915951f10148eee41bfa8a2aa428314faf91af8e5174c3973860ae2258c819
@@ -1746,7 +1746,7 @@ f conf/dirs 20d08e1bf05c626d6b1011dc802d3c836ea9a1843266aa18c46293b8e5da10ac
 f conf/machine.yaml 04f0d5748021dc7a0d275c3b22a340b31cfb5623964ec01e834c6b8159fbb299
 d conf/notes
 d conf/run
-f conf/state.tsv cdd3b4725ea37187bdf94cbdd40e3b75775f09297c8ce89889803bed6c942a22
+f conf/state.tsv e460b2fbaf954eb622ff3732c794e501fa3fa66673682a5ab3fad8090b8cdeb7
 d conf/store
 d conf/store/rules
 f conf/store/rules/r2.md bd7c97d889236914fd6262beae96ab9167cedfe7d32f048d19be6697e3cf7e73
@@ -1759,7 +1759,7 @@ f elsewhere/tl/tab.tsv b463a7d257f8ed30ba6ab9d71ad01520a1bdb77a9aebb872728307e2c
 d home
 d home/.claude
 f home/.claude/CLAUDE.md ffbaf51ea0e6649af6458dd7457464be87d84d33ff441be48159f7ad5a959133
-f home/.claude/settings.json 8f434e2d3cfc05942cf9b1554eb66212165c76ce967c38d46778c626037cddc1
+f home/.claude/settings.json 3fb15fd21c6f67787c1897d2296d3b70d6539802686d4edeeb40b408127189b6
 d home/.codex
 f home/.codex/AGENTS.md cda19741cf1744e8fa248a01f36ae1c90b65093d767a94df240cc60f6f51ad49
 f home/.codex/config.toml e7915951f10148eee41bfa8a2aa428314faf91af8e5174c3973860ae2258c819
@@ -1847,7 +1847,7 @@ f conf/dirs 20d08e1bf05c626d6b1011dc802d3c836ea9a1843266aa18c46293b8e5da10ac
 f conf/machine.yaml 04f0d5748021dc7a0d275c3b22a340b31cfb5623964ec01e834c6b8159fbb299
 d conf/notes
 d conf/run
-f conf/state.tsv cdd3b4725ea37187bdf94cbdd40e3b75775f09297c8ce89889803bed6c942a22
+f conf/state.tsv e460b2fbaf954eb622ff3732c794e501fa3fa66673682a5ab3fad8090b8cdeb7
 d conf/store
 d conf/store/rules
 f conf/store/rules/r2.md bd7c97d889236914fd6262beae96ab9167cedfe7d32f048d19be6697e3cf7e73
@@ -1860,7 +1860,7 @@ f elsewhere/tl/tab.tsv b463a7d257f8ed30ba6ab9d71ad01520a1bdb77a9aebb872728307e2c
 d home
 d home/.claude
 f home/.claude/CLAUDE.md ffbaf51ea0e6649af6458dd7457464be87d84d33ff441be48159f7ad5a959133
-f home/.claude/settings.json 8f434e2d3cfc05942cf9b1554eb66212165c76ce967c38d46778c626037cddc1
+f home/.claude/settings.json 3fb15fd21c6f67787c1897d2296d3b70d6539802686d4edeeb40b408127189b6
 d home/.codex
 f home/.codex/AGENTS.md cda19741cf1744e8fa248a01f36ae1c90b65093d767a94df240cc60f6f51ad49
 f home/.codex/config.toml e7915951f10148eee41bfa8a2aa428314faf91af8e5174c3973860ae2258c819
@@ -1948,7 +1948,7 @@ f conf/dirs 20d08e1bf05c626d6b1011dc802d3c836ea9a1843266aa18c46293b8e5da10ac
 f conf/machine.yaml 04f0d5748021dc7a0d275c3b22a340b31cfb5623964ec01e834c6b8159fbb299
 d conf/notes
 d conf/run
-f conf/state.tsv cdd3b4725ea37187bdf94cbdd40e3b75775f09297c8ce89889803bed6c942a22
+f conf/state.tsv e460b2fbaf954eb622ff3732c794e501fa3fa66673682a5ab3fad8090b8cdeb7
 d conf/store
 d conf/store/rules
 f conf/store/rules/r2.md bd7c97d889236914fd6262beae96ab9167cedfe7d32f048d19be6697e3cf7e73
@@ -1961,7 +1961,7 @@ f elsewhere/tl/tab.tsv b463a7d257f8ed30ba6ab9d71ad01520a1bdb77a9aebb872728307e2c
 d home
 d home/.claude
 f home/.claude/CLAUDE.md ffbaf51ea0e6649af6458dd7457464be87d84d33ff441be48159f7ad5a959133
-f home/.claude/settings.json 8f434e2d3cfc05942cf9b1554eb66212165c76ce967c38d46778c626037cddc1
+f home/.claude/settings.json 3fb15fd21c6f67787c1897d2296d3b70d6539802686d4edeeb40b408127189b6
 d home/.codex
 f home/.codex/AGENTS.md cda19741cf1744e8fa248a01f36ae1c90b65093d767a94df240cc60f6f51ad49
 f home/.codex/config.toml e7915951f10148eee41bfa8a2aa428314faf91af8e5174c3973860ae2258c819
@@ -2048,7 +2048,7 @@ f conf/dirs 20d08e1bf05c626d6b1011dc802d3c836ea9a1843266aa18c46293b8e5da10ac
 f conf/machine.yaml 04f0d5748021dc7a0d275c3b22a340b31cfb5623964ec01e834c6b8159fbb299
 d conf/notes
 d conf/run
-f conf/state.tsv cdd3b4725ea37187bdf94cbdd40e3b75775f09297c8ce89889803bed6c942a22
+f conf/state.tsv e460b2fbaf954eb622ff3732c794e501fa3fa66673682a5ab3fad8090b8cdeb7
 d conf/store
 d conf/store/rules
 f conf/store/rules/r2.md bd7c97d889236914fd6262beae96ab9167cedfe7d32f048d19be6697e3cf7e73
@@ -2061,7 +2061,7 @@ f elsewhere/tl/tab.tsv b463a7d257f8ed30ba6ab9d71ad01520a1bdb77a9aebb872728307e2c
 d home
 d home/.claude
 f home/.claude/CLAUDE.md ffbaf51ea0e6649af6458dd7457464be87d84d33ff441be48159f7ad5a959133
-f home/.claude/settings.json 8f434e2d3cfc05942cf9b1554eb66212165c76ce967c38d46778c626037cddc1
+f home/.claude/settings.json 3fb15fd21c6f67787c1897d2296d3b70d6539802686d4edeeb40b408127189b6
 d home/.codex
 f home/.codex/AGENTS.md cda19741cf1744e8fa248a01f36ae1c90b65093d767a94df240cc60f6f51ad49
 f home/.codex/config.toml e7915951f10148eee41bfa8a2aa428314faf91af8e5174c3973860ae2258c819
@@ -2148,7 +2148,7 @@ f conf/dirs 20d08e1bf05c626d6b1011dc802d3c836ea9a1843266aa18c46293b8e5da10ac
 f conf/machine.yaml 04f0d5748021dc7a0d275c3b22a340b31cfb5623964ec01e834c6b8159fbb299
 d conf/notes
 d conf/run
-f conf/state.tsv cdd3b4725ea37187bdf94cbdd40e3b75775f09297c8ce89889803bed6c942a22
+f conf/state.tsv e460b2fbaf954eb622ff3732c794e501fa3fa66673682a5ab3fad8090b8cdeb7
 d conf/store
 d conf/store/rules
 f conf/store/rules/r2.md bd7c97d889236914fd6262beae96ab9167cedfe7d32f048d19be6697e3cf7e73
@@ -2161,7 +2161,7 @@ f elsewhere/tl/tab.tsv b463a7d257f8ed30ba6ab9d71ad01520a1bdb77a9aebb872728307e2c
 d home
 d home/.claude
 f home/.claude/CLAUDE.md ffbaf51ea0e6649af6458dd7457464be87d84d33ff441be48159f7ad5a959133
-f home/.claude/settings.json 8f434e2d3cfc05942cf9b1554eb66212165c76ce967c38d46778c626037cddc1
+f home/.claude/settings.json 3fb15fd21c6f67787c1897d2296d3b70d6539802686d4edeeb40b408127189b6
 d home/.codex
 f home/.codex/AGENTS.md cda19741cf1744e8fa248a01f36ae1c90b65093d767a94df240cc60f6f51ad49
 f home/.codex/config.toml e7915951f10148eee41bfa8a2aa428314faf91af8e5174c3973860ae2258c819
@@ -2249,7 +2249,7 @@ f conf/dirs 20d08e1bf05c626d6b1011dc802d3c836ea9a1843266aa18c46293b8e5da10ac
 f conf/machine.yaml 04f0d5748021dc7a0d275c3b22a340b31cfb5623964ec01e834c6b8159fbb299
 d conf/notes
 d conf/run
-f conf/state.tsv cdd3b4725ea37187bdf94cbdd40e3b75775f09297c8ce89889803bed6c942a22
+f conf/state.tsv e460b2fbaf954eb622ff3732c794e501fa3fa66673682a5ab3fad8090b8cdeb7
 d conf/store
 d conf/store/rules
 f conf/store/rules/r2.md bd7c97d889236914fd6262beae96ab9167cedfe7d32f048d19be6697e3cf7e73
@@ -2262,7 +2262,7 @@ f elsewhere/tl/tab.tsv b463a7d257f8ed30ba6ab9d71ad01520a1bdb77a9aebb872728307e2c
 d home
 d home/.claude
 f home/.claude/CLAUDE.md ffbaf51ea0e6649af6458dd7457464be87d84d33ff441be48159f7ad5a959133
-f home/.claude/settings.json 8f434e2d3cfc05942cf9b1554eb66212165c76ce967c38d46778c626037cddc1
+f home/.claude/settings.json 3fb15fd21c6f67787c1897d2296d3b70d6539802686d4edeeb40b408127189b6
 d home/.codex
 f home/.codex/AGENTS.md cda19741cf1744e8fa248a01f36ae1c90b65093d767a94df240cc60f6f51ad49
 f home/.codex/config.toml e7915951f10148eee41bfa8a2aa428314faf91af8e5174c3973860ae2258c819
@@ -2348,7 +2348,7 @@ f conf/dirs 20d08e1bf05c626d6b1011dc802d3c836ea9a1843266aa18c46293b8e5da10ac
 f conf/machine.yaml 04f0d5748021dc7a0d275c3b22a340b31cfb5623964ec01e834c6b8159fbb299
 d conf/notes
 d conf/run
-f conf/state.tsv cdd3b4725ea37187bdf94cbdd40e3b75775f09297c8ce89889803bed6c942a22
+f conf/state.tsv e460b2fbaf954eb622ff3732c794e501fa3fa66673682a5ab3fad8090b8cdeb7
 d conf/store
 d conf/store/rules
 f conf/store/rules/r2.md bd7c97d889236914fd6262beae96ab9167cedfe7d32f048d19be6697e3cf7e73
@@ -2361,7 +2361,7 @@ f elsewhere/tl/tab.tsv b463a7d257f8ed30ba6ab9d71ad01520a1bdb77a9aebb872728307e2c
 d home
 d home/.claude
 f home/.claude/CLAUDE.md ffbaf51ea0e6649af6458dd7457464be87d84d33ff441be48159f7ad5a959133
-f home/.claude/settings.json 8f434e2d3cfc05942cf9b1554eb66212165c76ce967c38d46778c626037cddc1
+f home/.claude/settings.json 3fb15fd21c6f67787c1897d2296d3b70d6539802686d4edeeb40b408127189b6
 d home/.codex
 f home/.codex/AGENTS.md cda19741cf1744e8fa248a01f36ae1c90b65093d767a94df240cc60f6f51ad49
 f home/.codex/config.toml e7915951f10148eee41bfa8a2aa428314faf91af8e5174c3973860ae2258c819
@@ -2448,7 +2448,7 @@ f conf/dirs 20d08e1bf05c626d6b1011dc802d3c836ea9a1843266aa18c46293b8e5da10ac
 f conf/machine.yaml 04f0d5748021dc7a0d275c3b22a340b31cfb5623964ec01e834c6b8159fbb299
 d conf/notes
 d conf/run
-f conf/state.tsv cdd3b4725ea37187bdf94cbdd40e3b75775f09297c8ce89889803bed6c942a22
+f conf/state.tsv e460b2fbaf954eb622ff3732c794e501fa3fa66673682a5ab3fad8090b8cdeb7
 d conf/store
 d conf/store/rules
 f conf/store/rules/r2.md bd7c97d889236914fd6262beae96ab9167cedfe7d32f048d19be6697e3cf7e73
@@ -2461,7 +2461,7 @@ f elsewhere/tl/tab.tsv b463a7d257f8ed30ba6ab9d71ad01520a1bdb77a9aebb872728307e2c
 d home
 d home/.claude
 f home/.claude/CLAUDE.md ffbaf51ea0e6649af6458dd7457464be87d84d33ff441be48159f7ad5a959133
-f home/.claude/settings.json 8f434e2d3cfc05942cf9b1554eb66212165c76ce967c38d46778c626037cddc1
+f home/.claude/settings.json 3fb15fd21c6f67787c1897d2296d3b70d6539802686d4edeeb40b408127189b6
 d home/.codex
 f home/.codex/AGENTS.md cda19741cf1744e8fa248a01f36ae1c90b65093d767a94df240cc60f6f51ad49
 f home/.codex/config.toml e7915951f10148eee41bfa8a2aa428314faf91af8e5174c3973860ae2258c819
@@ -2547,7 +2547,7 @@ f conf/dirs 20d08e1bf05c626d6b1011dc802d3c836ea9a1843266aa18c46293b8e5da10ac
 f conf/machine.yaml 04f0d5748021dc7a0d275c3b22a340b31cfb5623964ec01e834c6b8159fbb299
 d conf/notes
 d conf/run
-f conf/state.tsv cdd3b4725ea37187bdf94cbdd40e3b75775f09297c8ce89889803bed6c942a22
+f conf/state.tsv e460b2fbaf954eb622ff3732c794e501fa3fa66673682a5ab3fad8090b8cdeb7
 d conf/store
 d conf/store/rules
 f conf/store/rules/r2.md bd7c97d889236914fd6262beae96ab9167cedfe7d32f048d19be6697e3cf7e73
@@ -2560,7 +2560,7 @@ f elsewhere/tl/tab.tsv b463a7d257f8ed30ba6ab9d71ad01520a1bdb77a9aebb872728307e2c
 d home
 d home/.claude
 f home/.claude/CLAUDE.md ffbaf51ea0e6649af6458dd7457464be87d84d33ff441be48159f7ad5a959133
-f home/.claude/settings.json 8f434e2d3cfc05942cf9b1554eb66212165c76ce967c38d46778c626037cddc1
+f home/.claude/settings.json 3fb15fd21c6f67787c1897d2296d3b70d6539802686d4edeeb40b408127189b6
 d home/.codex
 f home/.codex/AGENTS.md cda19741cf1744e8fa248a01f36ae1c90b65093d767a94df240cc60f6f51ad49
 f home/.codex/config.toml e7915951f10148eee41bfa8a2aa428314faf91af8e5174c3973860ae2258c819
@@ -2666,7 +2666,7 @@ f conf/dirs 20d08e1bf05c626d6b1011dc802d3c836ea9a1843266aa18c46293b8e5da10ac
 f conf/machine.yaml 04f0d5748021dc7a0d275c3b22a340b31cfb5623964ec01e834c6b8159fbb299
 d conf/notes
 d conf/run
-f conf/state.tsv cdd3b4725ea37187bdf94cbdd40e3b75775f09297c8ce89889803bed6c942a22
+f conf/state.tsv e460b2fbaf954eb622ff3732c794e501fa3fa66673682a5ab3fad8090b8cdeb7
 d conf/store
 d conf/store/rules
 f conf/store/rules/r2.md bd7c97d889236914fd6262beae96ab9167cedfe7d32f048d19be6697e3cf7e73
@@ -2679,7 +2679,7 @@ f elsewhere/tl/tab.tsv b463a7d257f8ed30ba6ab9d71ad01520a1bdb77a9aebb872728307e2c
 d home
 d home/.claude
 f home/.claude/CLAUDE.md ffbaf51ea0e6649af6458dd7457464be87d84d33ff441be48159f7ad5a959133
-f home/.claude/settings.json 8f434e2d3cfc05942cf9b1554eb66212165c76ce967c38d46778c626037cddc1
+f home/.claude/settings.json 3fb15fd21c6f67787c1897d2296d3b70d6539802686d4edeeb40b408127189b6
 d home/.codex
 f home/.codex/AGENTS.md cda19741cf1744e8fa248a01f36ae1c90b65093d767a94df240cc60f6f51ad49
 f home/.codex/config.toml e7915951f10148eee41bfa8a2aa428314faf91af8e5174c3973860ae2258c819
@@ -2769,7 +2769,7 @@ f conf/machine.yaml 04f0d5748021dc7a0d275c3b22a340b31cfb5623964ec01e834c6b8159fb
 d conf/notes
 d conf/run
 f conf/run/PID.ag c13cf05ed3424bd73328fa0f2c7e93a219de74ee2c16cfedfbb3fe719bd11036
-f conf/state.tsv cdd3b4725ea37187bdf94cbdd40e3b75775f09297c8ce89889803bed6c942a22
+f conf/state.tsv e460b2fbaf954eb622ff3732c794e501fa3fa66673682a5ab3fad8090b8cdeb7
 d conf/store
 d conf/store/rules
 f conf/store/rules/r2.md bd7c97d889236914fd6262beae96ab9167cedfe7d32f048d19be6697e3cf7e73
@@ -2807,7 +2807,7 @@ f elsewhere/tl/tab.tsv b463a7d257f8ed30ba6ab9d71ad01520a1bdb77a9aebb872728307e2c
 d home
 d home/.claude
 f home/.claude/CLAUDE.md ffbaf51ea0e6649af6458dd7457464be87d84d33ff441be48159f7ad5a959133
-f home/.claude/settings.json 8f434e2d3cfc05942cf9b1554eb66212165c76ce967c38d46778c626037cddc1
+f home/.claude/settings.json 3fb15fd21c6f67787c1897d2296d3b70d6539802686d4edeeb40b408127189b6
 d home/.codex
 f home/.codex/AGENTS.md cda19741cf1744e8fa248a01f36ae1c90b65093d767a94df240cc60f6f51ad49
 f home/.codex/config.toml e7915951f10148eee41bfa8a2aa428314faf91af8e5174c3973860ae2258c819
@@ -2894,7 +2894,7 @@ f conf/machine.yaml 04f0d5748021dc7a0d275c3b22a340b31cfb5623964ec01e834c6b8159fb
 d conf/notes
 d conf/run
 f conf/run/PID.ag c13cf05ed3424bd73328fa0f2c7e93a219de74ee2c16cfedfbb3fe719bd11036
-f conf/state.tsv cdd3b4725ea37187bdf94cbdd40e3b75775f09297c8ce89889803bed6c942a22
+f conf/state.tsv e460b2fbaf954eb622ff3732c794e501fa3fa66673682a5ab3fad8090b8cdeb7
 d conf/store
 d conf/store/rules
 f conf/store/rules/r2.md bd7c97d889236914fd6262beae96ab9167cedfe7d32f048d19be6697e3cf7e73
@@ -2932,7 +2932,7 @@ f elsewhere/tl/tab.tsv b463a7d257f8ed30ba6ab9d71ad01520a1bdb77a9aebb872728307e2c
 d home
 d home/.claude
 f home/.claude/CLAUDE.md ffbaf51ea0e6649af6458dd7457464be87d84d33ff441be48159f7ad5a959133
-f home/.claude/settings.json 8f434e2d3cfc05942cf9b1554eb66212165c76ce967c38d46778c626037cddc1
+f home/.claude/settings.json 3fb15fd21c6f67787c1897d2296d3b70d6539802686d4edeeb40b408127189b6
 d home/.codex
 f home/.codex/AGENTS.md cda19741cf1744e8fa248a01f36ae1c90b65093d767a94df240cc60f6f51ad49
 f home/.codex/config.toml e7915951f10148eee41bfa8a2aa428314faf91af8e5174c3973860ae2258c819
@@ -3023,7 +3023,7 @@ f conf/machine.yaml 04f0d5748021dc7a0d275c3b22a340b31cfb5623964ec01e834c6b8159fb
 d conf/notes
 d conf/run
 f conf/run/PID.ag c13cf05ed3424bd73328fa0f2c7e93a219de74ee2c16cfedfbb3fe719bd11036
-f conf/state.tsv cdd3b4725ea37187bdf94cbdd40e3b75775f09297c8ce89889803bed6c942a22
+f conf/state.tsv e460b2fbaf954eb622ff3732c794e501fa3fa66673682a5ab3fad8090b8cdeb7
 d conf/store
 d conf/store/rules
 f conf/store/rules/r2.md bd7c97d889236914fd6262beae96ab9167cedfe7d32f048d19be6697e3cf7e73
@@ -3060,7 +3060,7 @@ f elsewhere/tl/tab.tsv b463a7d257f8ed30ba6ab9d71ad01520a1bdb77a9aebb872728307e2c
 d home
 d home/.claude
 f home/.claude/CLAUDE.md ffbaf51ea0e6649af6458dd7457464be87d84d33ff441be48159f7ad5a959133
-f home/.claude/settings.json 8f434e2d3cfc05942cf9b1554eb66212165c76ce967c38d46778c626037cddc1
+f home/.claude/settings.json 3fb15fd21c6f67787c1897d2296d3b70d6539802686d4edeeb40b408127189b6
 d home/.codex
 f home/.codex/AGENTS.md cda19741cf1744e8fa248a01f36ae1c90b65093d767a94df240cc60f6f51ad49
 f home/.codex/config.toml e7915951f10148eee41bfa8a2aa428314faf91af8e5174c3973860ae2258c819
@@ -3152,7 +3152,7 @@ f conf/machine.yaml 04f0d5748021dc7a0d275c3b22a340b31cfb5623964ec01e834c6b8159fb
 d conf/notes
 d conf/run
 f conf/run/PID.ag c13cf05ed3424bd73328fa0f2c7e93a219de74ee2c16cfedfbb3fe719bd11036
-f conf/state.tsv cdd3b4725ea37187bdf94cbdd40e3b75775f09297c8ce89889803bed6c942a22
+f conf/state.tsv e460b2fbaf954eb622ff3732c794e501fa3fa66673682a5ab3fad8090b8cdeb7
 d conf/store
 d conf/store/rules
 f conf/store/rules/r2.md bd7c97d889236914fd6262beae96ab9167cedfe7d32f048d19be6697e3cf7e73
@@ -3219,7 +3219,7 @@ f elsewhere/tl/tab.tsv b463a7d257f8ed30ba6ab9d71ad01520a1bdb77a9aebb872728307e2c
 d home
 d home/.claude
 f home/.claude/CLAUDE.md ffbaf51ea0e6649af6458dd7457464be87d84d33ff441be48159f7ad5a959133
-f home/.claude/settings.json 8f434e2d3cfc05942cf9b1554eb66212165c76ce967c38d46778c626037cddc1
+f home/.claude/settings.json 3fb15fd21c6f67787c1897d2296d3b70d6539802686d4edeeb40b408127189b6
 d home/.codex
 f home/.codex/AGENTS.md cda19741cf1744e8fa248a01f36ae1c90b65093d767a94df240cc60f6f51ad49
 f home/.codex/config.toml e7915951f10148eee41bfa8a2aa428314faf91af8e5174c3973860ae2258c819
@@ -3309,7 +3309,7 @@ f conf/machine.yaml 04f0d5748021dc7a0d275c3b22a340b31cfb5623964ec01e834c6b8159fb
 d conf/notes
 d conf/run
 f conf/run/PID.ag c13cf05ed3424bd73328fa0f2c7e93a219de74ee2c16cfedfbb3fe719bd11036
-f conf/state.tsv cdd3b4725ea37187bdf94cbdd40e3b75775f09297c8ce89889803bed6c942a22
+f conf/state.tsv e460b2fbaf954eb622ff3732c794e501fa3fa66673682a5ab3fad8090b8cdeb7
 d conf/store
 d conf/store/rules
 f conf/store/rules/r2.md bd7c97d889236914fd6262beae96ab9167cedfe7d32f048d19be6697e3cf7e73
@@ -3402,7 +3402,7 @@ f elsewhere/tl/tab.tsv b463a7d257f8ed30ba6ab9d71ad01520a1bdb77a9aebb872728307e2c
 d home
 d home/.claude
 f home/.claude/CLAUDE.md ffbaf51ea0e6649af6458dd7457464be87d84d33ff441be48159f7ad5a959133
-f home/.claude/settings.json 8f434e2d3cfc05942cf9b1554eb66212165c76ce967c38d46778c626037cddc1
+f home/.claude/settings.json 3fb15fd21c6f67787c1897d2296d3b70d6539802686d4edeeb40b408127189b6
 d home/.codex
 f home/.codex/AGENTS.md cda19741cf1744e8fa248a01f36ae1c90b65093d767a94df240cc60f6f51ad49
 f home/.codex/config.toml e7915951f10148eee41bfa8a2aa428314faf91af8e5174c3973860ae2258c819
@@ -3490,7 +3490,7 @@ f conf/machine.yaml 04f0d5748021dc7a0d275c3b22a340b31cfb5623964ec01e834c6b8159fb
 d conf/notes
 d conf/run
 f conf/run/PID.ag c13cf05ed3424bd73328fa0f2c7e93a219de74ee2c16cfedfbb3fe719bd11036
-f conf/state.tsv cdd3b4725ea37187bdf94cbdd40e3b75775f09297c8ce89889803bed6c942a22
+f conf/state.tsv e460b2fbaf954eb622ff3732c794e501fa3fa66673682a5ab3fad8090b8cdeb7
 d conf/store
 d conf/store/rules
 f conf/store/rules/r2.md bd7c97d889236914fd6262beae96ab9167cedfe7d32f048d19be6697e3cf7e73
@@ -3583,7 +3583,7 @@ f elsewhere/tl/tab.tsv b463a7d257f8ed30ba6ab9d71ad01520a1bdb77a9aebb872728307e2c
 d home
 d home/.claude
 f home/.claude/CLAUDE.md ffbaf51ea0e6649af6458dd7457464be87d84d33ff441be48159f7ad5a959133
-f home/.claude/settings.json 8f434e2d3cfc05942cf9b1554eb66212165c76ce967c38d46778c626037cddc1
+f home/.claude/settings.json 3fb15fd21c6f67787c1897d2296d3b70d6539802686d4edeeb40b408127189b6
 d home/.codex
 f home/.codex/AGENTS.md cda19741cf1744e8fa248a01f36ae1c90b65093d767a94df240cc60f6f51ad49
 f home/.codex/config.toml e7915951f10148eee41bfa8a2aa428314faf91af8e5174c3973860ae2258c819
@@ -3671,7 +3671,7 @@ f conf/machine.yaml 04f0d5748021dc7a0d275c3b22a340b31cfb5623964ec01e834c6b8159fb
 d conf/notes
 d conf/run
 f conf/run/PID.ag c13cf05ed3424bd73328fa0f2c7e93a219de74ee2c16cfedfbb3fe719bd11036
-f conf/state.tsv cdd3b4725ea37187bdf94cbdd40e3b75775f09297c8ce89889803bed6c942a22
+f conf/state.tsv e460b2fbaf954eb622ff3732c794e501fa3fa66673682a5ab3fad8090b8cdeb7
 d conf/store
 d conf/store/rules
 f conf/store/rules/r2.md bd7c97d889236914fd6262beae96ab9167cedfe7d32f048d19be6697e3cf7e73
@@ -3765,7 +3765,7 @@ f elsewhere/tl/tab.tsv b463a7d257f8ed30ba6ab9d71ad01520a1bdb77a9aebb872728307e2c
 d home
 d home/.claude
 f home/.claude/CLAUDE.md ffbaf51ea0e6649af6458dd7457464be87d84d33ff441be48159f7ad5a959133
-f home/.claude/settings.json 8f434e2d3cfc05942cf9b1554eb66212165c76ce967c38d46778c626037cddc1
+f home/.claude/settings.json 3fb15fd21c6f67787c1897d2296d3b70d6539802686d4edeeb40b408127189b6
 d home/.codex
 f home/.codex/AGENTS.md cda19741cf1744e8fa248a01f36ae1c90b65093d767a94df240cc60f6f51ad49
 f home/.codex/config.toml e7915951f10148eee41bfa8a2aa428314faf91af8e5174c3973860ae2258c819
@@ -3871,7 +3871,7 @@ f conf/machine.yaml 04f0d5748021dc7a0d275c3b22a340b31cfb5623964ec01e834c6b8159fb
 d conf/notes
 d conf/run
 f conf/run/PID.ag c13cf05ed3424bd73328fa0f2c7e93a219de74ee2c16cfedfbb3fe719bd11036
-f conf/state.tsv cdd3b4725ea37187bdf94cbdd40e3b75775f09297c8ce89889803bed6c942a22
+f conf/state.tsv e460b2fbaf954eb622ff3732c794e501fa3fa66673682a5ab3fad8090b8cdeb7
 d conf/store
 d conf/store/rules
 f conf/store/rules/r2.md bd7c97d889236914fd6262beae96ab9167cedfe7d32f048d19be6697e3cf7e73
@@ -3994,7 +3994,7 @@ f elsewhere/tl/tab.tsv b463a7d257f8ed30ba6ab9d71ad01520a1bdb77a9aebb872728307e2c
 d home
 d home/.claude
 f home/.claude/CLAUDE.md ffbaf51ea0e6649af6458dd7457464be87d84d33ff441be48159f7ad5a959133
-f home/.claude/settings.json 8f434e2d3cfc05942cf9b1554eb66212165c76ce967c38d46778c626037cddc1
+f home/.claude/settings.json 3fb15fd21c6f67787c1897d2296d3b70d6539802686d4edeeb40b408127189b6
 d home/.codex
 f home/.codex/AGENTS.md cda19741cf1744e8fa248a01f36ae1c90b65093d767a94df240cc60f6f51ad49
 f home/.codex/config.toml e7915951f10148eee41bfa8a2aa428314faf91af8e5174c3973860ae2258c819
@@ -4082,7 +4082,7 @@ f conf/machine.yaml 04f0d5748021dc7a0d275c3b22a340b31cfb5623964ec01e834c6b8159fb
 d conf/notes
 d conf/run
 f conf/run/PID.ag c13cf05ed3424bd73328fa0f2c7e93a219de74ee2c16cfedfbb3fe719bd11036
-f conf/state.tsv cdd3b4725ea37187bdf94cbdd40e3b75775f09297c8ce89889803bed6c942a22
+f conf/state.tsv e460b2fbaf954eb622ff3732c794e501fa3fa66673682a5ab3fad8090b8cdeb7
 d conf/store
 d conf/store/rules
 f conf/store/rules/r2.md bd7c97d889236914fd6262beae96ab9167cedfe7d32f048d19be6697e3cf7e73
@@ -4214,7 +4214,7 @@ f elsewhere/tl/tab.tsv b463a7d257f8ed30ba6ab9d71ad01520a1bdb77a9aebb872728307e2c
 d home
 d home/.claude
 f home/.claude/CLAUDE.md ffbaf51ea0e6649af6458dd7457464be87d84d33ff441be48159f7ad5a959133
-f home/.claude/settings.json 8f434e2d3cfc05942cf9b1554eb66212165c76ce967c38d46778c626037cddc1
+f home/.claude/settings.json 3fb15fd21c6f67787c1897d2296d3b70d6539802686d4edeeb40b408127189b6
 d home/.codex
 f home/.codex/AGENTS.md cda19741cf1744e8fa248a01f36ae1c90b65093d767a94df240cc60f6f51ad49
 f home/.codex/config.toml e7915951f10148eee41bfa8a2aa428314faf91af8e5174c3973860ae2258c819
@@ -4302,7 +4302,7 @@ f conf/machine.yaml 04f0d5748021dc7a0d275c3b22a340b31cfb5623964ec01e834c6b8159fb
 d conf/notes
 d conf/run
 f conf/run/PID.ag c13cf05ed3424bd73328fa0f2c7e93a219de74ee2c16cfedfbb3fe719bd11036
-f conf/state.tsv cdd3b4725ea37187bdf94cbdd40e3b75775f09297c8ce89889803bed6c942a22
+f conf/state.tsv e460b2fbaf954eb622ff3732c794e501fa3fa66673682a5ab3fad8090b8cdeb7
 d conf/store
 d conf/store/rules
 f conf/store/rules/r2.md bd7c97d889236914fd6262beae96ab9167cedfe7d32f048d19be6697e3cf7e73
@@ -4436,7 +4436,7 @@ f elsewhere/tl/tab.tsv b463a7d257f8ed30ba6ab9d71ad01520a1bdb77a9aebb872728307e2c
 d home
 d home/.claude
 f home/.claude/CLAUDE.md ffbaf51ea0e6649af6458dd7457464be87d84d33ff441be48159f7ad5a959133
-f home/.claude/settings.json 8f434e2d3cfc05942cf9b1554eb66212165c76ce967c38d46778c626037cddc1
+f home/.claude/settings.json 3fb15fd21c6f67787c1897d2296d3b70d6539802686d4edeeb40b408127189b6
 d home/.codex
 f home/.codex/AGENTS.md cda19741cf1744e8fa248a01f36ae1c90b65093d767a94df240cc60f6f51ad49
 f home/.codex/config.toml e7915951f10148eee41bfa8a2aa428314faf91af8e5174c3973860ae2258c819
@@ -4524,7 +4524,7 @@ f conf/machine.yaml 04f0d5748021dc7a0d275c3b22a340b31cfb5623964ec01e834c6b8159fb
 d conf/notes
 d conf/run
 f conf/run/PID.ag c13cf05ed3424bd73328fa0f2c7e93a219de74ee2c16cfedfbb3fe719bd11036
-f conf/state.tsv cdd3b4725ea37187bdf94cbdd40e3b75775f09297c8ce89889803bed6c942a22
+f conf/state.tsv e460b2fbaf954eb622ff3732c794e501fa3fa66673682a5ab3fad8090b8cdeb7
 d conf/store
 d conf/store/rules
 f conf/store/rules/r2.md bd7c97d889236914fd6262beae96ab9167cedfe7d32f048d19be6697e3cf7e73
@@ -4658,7 +4658,7 @@ f elsewhere/tl/tab.tsv b463a7d257f8ed30ba6ab9d71ad01520a1bdb77a9aebb872728307e2c
 d home
 d home/.claude
 f home/.claude/CLAUDE.md ffbaf51ea0e6649af6458dd7457464be87d84d33ff441be48159f7ad5a959133
-f home/.claude/settings.json 8f434e2d3cfc05942cf9b1554eb66212165c76ce967c38d46778c626037cddc1
+f home/.claude/settings.json 3fb15fd21c6f67787c1897d2296d3b70d6539802686d4edeeb40b408127189b6
 d home/.codex
 f home/.codex/AGENTS.md cda19741cf1744e8fa248a01f36ae1c90b65093d767a94df240cc60f6f51ad49
 f home/.codex/config.toml e7915951f10148eee41bfa8a2aa428314faf91af8e5174c3973860ae2258c819
@@ -4745,7 +4745,7 @@ f conf/machine.yaml 04f0d5748021dc7a0d275c3b22a340b31cfb5623964ec01e834c6b8159fb
 d conf/notes
 d conf/run
 f conf/run/PID.ag c13cf05ed3424bd73328fa0f2c7e93a219de74ee2c16cfedfbb3fe719bd11036
-f conf/state.tsv cdd3b4725ea37187bdf94cbdd40e3b75775f09297c8ce89889803bed6c942a22
+f conf/state.tsv e460b2fbaf954eb622ff3732c794e501fa3fa66673682a5ab3fad8090b8cdeb7
 d conf/store
 d conf/store/rules
 f conf/store/rules/r2.md bd7c97d889236914fd6262beae96ab9167cedfe7d32f048d19be6697e3cf7e73
@@ -4880,7 +4880,7 @@ f elsewhere/tl/tab.tsv b463a7d257f8ed30ba6ab9d71ad01520a1bdb77a9aebb872728307e2c
 d home
 d home/.claude
 f home/.claude/CLAUDE.md ffbaf51ea0e6649af6458dd7457464be87d84d33ff441be48159f7ad5a959133
-f home/.claude/settings.json 8f434e2d3cfc05942cf9b1554eb66212165c76ce967c38d46778c626037cddc1
+f home/.claude/settings.json 3fb15fd21c6f67787c1897d2296d3b70d6539802686d4edeeb40b408127189b6
 d home/.codex
 f home/.codex/AGENTS.md cda19741cf1744e8fa248a01f36ae1c90b65093d767a94df240cc60f6f51ad49
 f home/.codex/config.toml e7915951f10148eee41bfa8a2aa428314faf91af8e5174c3973860ae2258c819

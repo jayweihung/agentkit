@@ -6322,7 +6322,7 @@ skill	both	x
 skill.agents	both	x
 dir:@T@/tl/proj:skill	both	x
 
-@@gold dcase.67 6083
+@@gold dcase.67 6122
 == rc 0
 == stdout
 kit：在 @T@/tl/home/.config/agentkit/mcp-deps/mnpm 執行 npm install --ignore-scripts --omit=dev --no-audit --no-fund（不跑套件自己的安裝程式）
@@ -6357,7 +6357,7 @@ home/.agents/skills/pyskill/
 home/.agents/skills/pyskill/SKILL.md 674817152 39
 home/.agents/skills/pyskill/requirements.txt 1545458172 148
 home/.claude/
-home/.claude/settings.json 2695344665 2487
+home/.claude/settings.json 3292888851 2526
 home/.claude/settings.json.kit-backup 3938434677 50
 home/.claude/skills/
 home/.claude/skills/both/
@@ -6428,7 +6428,7 @@ hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs'
 hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
 hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash|Read|Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	PreCompact	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
@@ -6437,7 +6437,7 @@ ver	claude:skill:packed	3bae7606 T x
 ver	claude:skill:pyskill	de705cb0 T x
 ver	claude:skill:both	d32ce1f7 T x
 
-@@gold dcase.68 4834
+@@gold dcase.68 4873
 == rc 0
 == stdout
 kit：mcp mnpm 的套件已經裝好了（mcp-thing 1.2.3）
@@ -6462,7 +6462,7 @@ home/.agents/skills/pyskill/
 home/.agents/skills/pyskill/SKILL.md 674817152 39
 home/.agents/skills/pyskill/requirements.txt 1545458172 148
 home/.claude/
-home/.claude/settings.json 2695344665 2487
+home/.claude/settings.json 3292888851 2526
 home/.claude/settings.json.kit-backup 3938434677 50
 home/.claude/skills/
 home/.claude/skills/both/
@@ -6532,7 +6532,7 @@ hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs'
 hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
 hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash|Read|Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	PreCompact	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}
@@ -6542,7 +6542,7 @@ ver	claude:skill:packed	3bae7606 T x
 ver	claude:skill:pyskill	de705cb0 T x
 ver	claude:skill:both	d32ce1f7 T x
 
-@@gold dcase.69 6089
+@@gold dcase.69 6128
 == rc 0
 == stdout
 kit：在 @T@/tl/home/.config/agentkit/mcp-deps/mpip 執行 python3 -m venv venv，再用它的 python -m pip install --only-binary=:all: --no-input --disable-pip-version-check -r requirements.txt（只裝現成的 wheel，不跑套件的安裝程式）
@@ -6578,7 +6578,7 @@ home/.agents/skills/pyskill/
 home/.agents/skills/pyskill/SKILL.md 674817152 39
 home/.agents/skills/pyskill/requirements.txt 1545458172 148
 home/.claude/
-home/.claude/settings.json 2695344665 2487
+home/.claude/settings.json 3292888851 2526
 home/.claude/settings.json.kit-backup 3938434677 50
 home/.claude/skills/
 home/.claude/skills/both/
@@ -6647,7 +6647,7 @@ hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs'
 hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
 hook	PostToolUse	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --mid","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash|Read|Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 hook	PreCompact	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' claude-token hit --hook","timeout":10}]}

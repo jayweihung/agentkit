@@ -41,7 +41,7 @@ pub(crate) fn caller_is_sandboxed() -> bool {
 }
 /// the words of OUTSIDE that CMD, a command of a cell in kit's sandbox, starts with somewhere (in bash -c '…' too); none: fine
 pub(crate) fn outside(cmd: &[u8]) -> Option<String> {
-    crate::shut::each(cmd, &|v| {
+    crate::shut::each(cmd, b"/", b"/", &|v, _| {
         let w: Vec<&[u8]> = v.iter().filter(|x| x.1 == 0).map(|x| x.0.as_slice()).collect();
         let w0 = w.first().map(|x| &x[x.iter().rposition(|&c| c == b'/').map_or(0, |i| i + 1)..])?;
         OUTSIDE.iter().find(|o| o[0].as_bytes() == w0 && o.iter().skip(1).zip(w.iter().skip(1)).filter(|(a, b)| a.as_bytes() == **b).count() == o.len() - 1).map(|o| o.join(" ").into_bytes())
@@ -125,7 +125,7 @@ pub(crate) fn folder(x: &[u8], home: &[u8]) -> Option<B> {
 /// a path of kit's own, or of office.conf's fence.deny (this machine's: names no public list should have): one * in a folder's
 /// place is let through (the sandbox takes it, files made later too). All of a folder (x/, x/*, x/**): the folder, as folder()
 /// says it, so that the sandbox and give() go by the same words
-fn named(x: &[u8], home: &[u8]) -> Option<B> {
+pub(crate) fn named(x: &[u8], home: &[u8]) -> Option<B> {
     let mut x = x;
     while let Some(r) = [&b"/**"[..], b"/*", b"/"].iter().find_map(|e| x.strip_suffix(*e)) {
         x = r;
@@ -841,13 +841,13 @@ fn works(sh: &Sh, role: &[u8]) -> Result<(Vec<PathBuf>, Vec<PathBuf>), String> {
 }
 /// the folders of Codex's own in its home with what was said in every cell
 const TALKS: [&str; 3] = ["sessions", "archived_sessions", "log"];
-/// what no agent here reads, whichever program it is (shut.rs): kit's keys, the logins, office.conf's shut.deny. Not fence.deny, which
-/// has the talks and the shells' histories too: who looks after kit reads those
+/// what no agent here reads, whichever program it is: kit's keys, the logins (shut.rs adds office.conf's shut.deny). Not fence.deny,
+/// which has the talks and the shells' histories too: who looks after kit reads those
 pub(crate) fn keys(sh: &Sh) -> Vec<B> {
     let (home, codex) = (crate::run::home(), crate::rest::codex_home());
     let claude = p(&crate::sync_files::Paths::from_env().claude_dir).to_path_buf();
     let mut v = vec![pb(&sh.conf.join("secret")), pb(&sh.conf.join("tabs/*/run/mcp.json")), pb(&codex.join("auth.json")), pb(&claude.join(".credentials.json"))];
-    v.extend([&b"~/Library/Keychains"[..], b"~/.config/gh/hosts.yml", b"~/.claude-accounts"].into_iter().map(<[u8]>::to_vec).chain(list(sh, "shut.deny")).filter_map(|x| named(&x, &home)));
+    v.extend([&b"~/Library/Keychains"[..], b"~/.config/gh/hosts.yml", b"~/.claude-accounts"].into_iter().filter_map(|x| named(x, &home)));
     v
 }
 /// neither read nor written by GPT here, the team's list apart: kit's own keys, the logins, what was said with Codex in any cell
@@ -914,6 +914,7 @@ pub(crate) fn twice(_: &std::fs::File) -> bool {
 pub(crate) fn here(sh: &Sh, id: &[u8], role: &[u8], dir: &Path) -> Result<Fence, String> {
     let conf = &sh.conf;
     if unboxed(sh, id, role) {
+        crate::shut::whole_lists(sh).map_err(|e| format!("{e}：不關沙箱的格靠這份名單擋，不開"))?;
         return Ok(Fence { bare: crate::mcp_gate::servers(role).is_some(), off: true, ..Fence::default() });
     }
     let Ok(l) = crate::nf::read(conf.join("ctx").join("required-deny.txt")) else { return Err("讀不到共用禁止清單（ctx/required-deny.txt）".into()) };
@@ -1702,17 +1703,17 @@ mod t {
     fn v(x: &[&str]) -> Vec<B> {
         x.iter().map(|x| x.as_bytes().to_vec()).collect()
     }
-    /// the list, of a tab's folder: what is under the GPT (this test stands for it) is at work, what went off by itself is not
-    #[cfg(target_os = "macos")]
     #[test]
     fn what_gets_out_of_the_sandbox_is_known_however_it_is_started() {
-        for x in ["ssh home", "/usr/bin/ssh home", "bash -c 'ssh home'", "bash -lc \"cd x && /usr/bin/ssh home\"", "env A=1 ssh home", "env -i ssh home", "command ssh home", "nohup ssh home &", "echo home | xargs ssh", "xargs -n 1 -I {} ssh {}", "timeout 9 launchctl list", "sudo -u x crontab -l", "ls; hc exec --on home -- ls", "hc send --force t1 x", "nice -n 5 bash -c 'herdr-app ls'", "echo 1 | at now", "eval 'ssh home'", "x=$(ssh home)", "scp a b:", "rsync a b:"] {
+        for x in ["ssh home", "/usr/bin/ssh home", "bash -c 'ssh home'", "bash -lc \"cd x && /usr/bin/ssh home\"", "env A=1 ssh home", "env -i ssh home", "command ssh home", "nohup ssh home &", "echo home | xargs ssh", "xargs -n 1 -I {} ssh {}", "timeout 9 launchctl list", "sudo -u x crontab -l", "ls; hc exec --on home -- ls", "hc send --force t1 x", "nice -n 5 bash -c 'herdr-app ls'", "echo 1 | at now", "eval 'ssh home'", "x=$(ssh home)", "scp a b:", "rsync a b:", "! ssh home", "while ssh home; do :; done", "if ssh home true; then ls; fi", "find . -exec ssh home \\;"] {
             assert!(outside(x.as_bytes()).is_some(), "{x}");
         }
         for x in ["hc ls", "hc send t1 'ssh home'", "git commit -m 'ssh home'", "echo ssh", "kit pr --repo x", "cat at", "ls launchctl"] {
             assert_eq!(outside(x.as_bytes()), None, "{x}");
         }
     }
+    /// the list, of a tab's folder: what is under the GPT (this test stands for it) is at work, what went off by itself is not
+    #[cfg(target_os = "macos")]
     #[test]
     fn at_work_is_what_is_still_under_it() {
         use std::process::{Command, Stdio};

@@ -94,6 +94,8 @@ pub(crate) fn pid_own(sh: &Sh, id: &[u8]) -> Option<B> {
 fn end_gpt(sh: &Sh, a: &[u8], pid: &[u8]) {
     #[cfg(unix)]
     crate::left::note(sh, a, pid);
+    #[cfg(not(unix))]
+    let _ = (sh, a);
     crate::relaunch::end_proc(pid);
 }
 /// (#1504) the GPTs a cell can be given by hand, and what the panel calls them
@@ -637,7 +639,7 @@ pub(crate) fn opening(sh: &Sh, id: &[u8], tool: Llm) -> Result<Option<Vec<B>>, S
         if !kept.is_empty() {
             let (f, x) = (t.join("handoff.md"), kept.join("、"));
             let mut h = crate::nf::read(&f).unwrap_or_default();
-            h.extend_from_slice(format!("\n## 還開著、沒有停的程式\n上一個程式開的，別格可能也在用，kit 沒有動：{x}。不用了就自己停。\n").as_bytes());
+            h.extend_from_slice(format!("\n## 還開著、沒有停的程式\n可能是上一個程式開的，kit 沒有動：{x}。先看是誰的；是你這格的、不用了才停。\n").as_bytes());
             crate::provider::write_record(&t, "handoff.md", &h);
             log(sh, id, &format!("GPT 開的、別格可能也在用，沒有停：{x}"));
         }
@@ -794,8 +796,13 @@ pub(crate) fn closed(sh: &Sh, id: &[u8]) {
     }
     #[cfg(unix)]
     match crate::left::end(sh, id) {
-        Ok((was, _)) if was.is_empty() => {}
-        Ok((was, _)) => log(sh, id, &format!("分頁關了，GPT 留下的程式結束了：{}", was.join("、"))),
+        Ok((was, kept)) => {
+            for (x, l) in [("分頁關了，GPT 留下的程式結束了：", was), ("分頁關了，可能是 GPT 開的，沒有停：", kept)] {
+                if !l.is_empty() {
+                    log(sh, id, &format!("{x}{}", l.join("、")));
+                }
+            }
+        }
         Err(e) => {
             log(sh, id, &format!("分頁關了，{e}"));
             eprintln!("kit: {e}");

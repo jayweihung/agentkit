@@ -77,6 +77,24 @@ fn name_of(i: &Info) -> String {
     let n: &[u8] = if i.name[0] == 0 { &i.comm } else { &i.name };
     String::from_utf8_lossy(n.split(|&c| c == 0).next().unwrap_or_default()).into_owned()
 }
+/// PID was started with WANT (NAME=value) in its environment: asked for that one alone, nothing else of it kept or said. None: macOS
+/// does not show it (its own programs: sh, sleep), or it has ended
+pub(crate) fn told(pid: i32, want: &[u8]) -> Option<bool> {
+    // (1, 49: CTL_KERN, KERN_PROCARGS2: how many words, the program, its words, its environment, each ended by a 0)
+    let (mut mib, mut n) = ([1, 49, pid], 1usize << 20);
+    let mut b = vec![0u8; n];
+    // SAFETY: three numbers, and at most n bytes into b
+    if unsafe { sysctl(mib.as_mut_ptr(), 3, b.as_mut_ptr().cast(), &mut n, std::ptr::null_mut(), 0) } != 0 || n < 4 {
+        return None;
+    }
+    let words = i32::from_ne_bytes(b[..4].try_into().ok()?) as usize;
+    let d = &b[4..n.min(b.len())];
+    let d = &d[d.iter().position(|&c| c == 0)?..];
+    let d = &d[d.iter().position(|&c| c != 0)?..];
+    let mut env = d.split(|&c| c == 0).skip(words).take_while(|x| !x.is_empty()).peekable();
+    env.peek()?;
+    Some(env.any(|x| x == want))
+}
 /// the folder PID is in
 pub(crate) fn cwd(pid: i32) -> Option<std::path::PathBuf> {
     // struct proc_vnodepathinfo: two of a vnode_info (152 bytes) and a path (1024), the folder's first

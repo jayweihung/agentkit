@@ -399,7 +399,7 @@ hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd hando
 hook	Stop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --hook","timeout":10}]}
 hook	PostToolUse	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash|Read|Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd subagent-hook","timeout":10}]}
 hook	PreCompact	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd claude-token hit --hook","timeout":10}]}
@@ -432,7 +432,7 @@ hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd hando
 hook	Stop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --hook","timeout":10}]}
 hook	PostToolUse	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash|Read|Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd subagent-hook","timeout":10}]}
 hook	PreCompact	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd claude-token hit --hook","timeout":10}]}
@@ -466,7 +466,7 @@ hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd hando
 hook	Stop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --hook","timeout":10}]}
 hook	PostToolUse	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash|Read|Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd subagent-hook","timeout":10}]}
 hook	PreCompact	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd claude-token hit --hook","timeout":10}]}
@@ -499,7 +499,7 @@ hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd hando
 hook	Stop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --hook","timeout":10}]}
 hook	PostToolUse	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash|Read|Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd subagent-hook","timeout":10}]}
 hook	PreCompact	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd claude-token hit --hook","timeout":10}]}
@@ -532,7 +532,7 @@ hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd hando
 hook	Stop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --hook","timeout":10}]}
 hook	PostToolUse	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash|Read|Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd subagent-hook","timeout":10}]}
 hook	PreCompact	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd claude-token hit --hook","timeout":10}]}
@@ -565,7 +565,7 @@ hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd hando
 hook	Stop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --hook","timeout":10}]}
 hook	PostToolUse	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash|Read|Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd subagent-hook","timeout":10}]}
 hook	PreCompact	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd claude-token hit --hook","timeout":10}]}
@@ -598,7 +598,7 @@ hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd hando
 hook	Stop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --hook","timeout":10}]}
 hook	PostToolUse	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash|Read|Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd subagent-hook","timeout":10}]}
 hook	PreCompact	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd claude-token hit --hook","timeout":10}]}
@@ -631,7 +631,7 @@ hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd hando
 hook	Stop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --hook","timeout":10}]}
 hook	PostToolUse	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash|Read|Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd subagent-hook","timeout":10}]}
 hook	PreCompact	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd claude-token hit --hook","timeout":10}]}
@@ -664,7 +664,7 @@ hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd hando
 hook	Stop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --hook","timeout":10}]}
 hook	PostToolUse	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash|Read|Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd subagent-hook","timeout":10}]}
 hook	PreCompact	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd claude-token hit --hook","timeout":10}]}
@@ -697,7 +697,7 @@ hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd hando
 hook	Stop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --hook","timeout":10}]}
 hook	PostToolUse	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash|Read|Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd subagent-hook","timeout":10}]}
 hook	PreCompact	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd claude-token hit --hook","timeout":10}]}
@@ -730,7 +730,7 @@ hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd hando
 hook	Stop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --hook","timeout":10}]}
 hook	PostToolUse	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
 hook	PostToolUseFailure	{"matcher":"WebFetch|Bash|mcp__.*","hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --mid","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash|Read|Write|Edit|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd subagent-hook","timeout":10}]}
 hook	PreCompact	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd compact-hook","timeout":5}]}
 hook	StopFailure	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd claude-token hit --hook","timeout":10}]}

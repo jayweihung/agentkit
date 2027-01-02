@@ -1,8 +1,8 @@
 //! (#1536) what the GPT of a cell in no sandbox left running is ended before Claude is there, or both change the same folder. In
-//! kit's sandbox a program is known by that (fence::end_left); here by what was under Codex as it was ended, and one that has
-//! let go of it by the cell it is from: Linux, KIT_TAB in its environment; a Mac (which shows the environment of few), no parent and
-//! the cell's own folder, where no other cell is. Only what began while that GPT was there. What others may be using (adb, an
-//! emulator, hc, a shared ssh) is named and left; one that went to another folder on a Mac is not known.
+//! kit's sandbox a program is known by that (fence::end_left); here only one that shows it is from this cell: it was under Codex as
+//! that was ended, or has KIT_TAB in its own environment. What does not show it (a Mac tells nothing of its own programs: sh, sleep)
+//! and is in the cell's folder with no parent may be another terminal's: it is named to who comes next and left alone, as is what
+//! others may be using (adb, an emulator, hc, a shared ssh). Only what began while that GPT was there.
 use crate::sh::Sh;
 use std::path::PathBuf;
 
@@ -66,7 +66,7 @@ pub(crate) fn note(sh: &Sh, id: &[u8], pid: &[u8]) {
     let first = crate::nf::read_to_string(&f).unwrap_or_default().lines().next().unwrap_or_default().to_string();
     let _ = crate::nf::write(f, format!("{first}\n{l}"));
 }
-/// what tab ID's GPT left: those ended; those named and left alone. Err: some do not end, or the list cannot be read
+/// what tab ID's GPT left: those ended; those named and left alone, each with why. Err: some do not end, or the list cannot be read
 pub(crate) fn end(sh: &Sh, id: &[u8]) -> Result<(Vec<String>, Vec<String>), String> {
     let f = file(sh, id);
     let Ok(d) = crate::nf::read_to_string(&f) else { return Ok(Default::default()) };
@@ -74,20 +74,27 @@ pub(crate) fn end(sh: &Sh, id: &[u8]) -> Result<(Vec<String>, Vec<String>), Stri
     let since: i64 = l.next().and_then(|x| x.parse().ok()).unwrap_or(i64::MAX);
     let noted: Vec<(i32, i64)> = l.filter_map(|x| x.split_once(' ')).filter_map(|(p, s)| Some((p.parse().ok()?, s.parse().ok()?))).collect();
     let own = sh.tab_get(id, b"dir");
-    let of = Of { id, own: &own, alone: alone(sh, id, &own) };
-    let (jobs, me) = (jobs(), std::process::id() as i32);
+    let own = std::fs::canonicalize(crate::sh::p(&own)).ok().filter(|d| d.as_path() != crate::sh::p(&crate::run::home()));
+    let (want, me) = (crate::sh::cat(&[b"KIT_TAB=", id]), std::process::id() as i32);
     let (mut was, mut kept): (Vec<String>, Vec<String>) = Default::default();
     for n in 0..40 {
         let t = procs().ok_or("讀不到這台在跑的程式，不知道 GPT 有沒有留下程式")?;
         let mine = above(&t, me);
         let in_shared = |x: i32| above(&t, x)[1..].iter().any(|u| t.iter().any(|p| p.pid == *u && shared(&p.name)));
         let mut go: Vec<i32> = Vec::new();
-        for p in t.iter().filter(|p| !mine.contains(&p.pid) && !jobs.contains(&p.pid)) {
-            if !(noted.contains(&(p.pid, p.start)) || p.start >= since && of.its(p)) || in_shared(p.pid) {
+        for p in t.iter().filter(|p| !mine.contains(&p.pid)) {
+            let its = if noted.contains(&(p.pid, p.start)) { Some(true) } else if p.start >= since { told(p.pid, &want) } else { Some(false) };
+            let why = match its {
+                Some(true) if shared(&p.name) => "別格可能也在用",
+                Some(true) => "",
+                None if p.ppid == 1 && !shared(&p.name) && own.as_ref().is_some_and(|o| cwd(p.pid).is_some_and(|d| d.starts_with(o))) => "在這格的資料夾裡，看不出是誰開的",
+                _ => continue,
+            };
+            if in_shared(p.pid) {
                 continue;
             }
-            if shared(&p.name) {
-                let x = format!("{}（{}）", p.name, p.pid);
+            if !why.is_empty() {
+                let x = format!("{}（{}，{why}）", p.name, p.pid);
                 if !p.name.starts_with("kit") && !kept.contains(&x) {
                     kept.push(x);
                 }
@@ -116,52 +123,22 @@ pub(crate) fn end(sh: &Sh, id: &[u8]) -> Result<(Vec<String>, Vec<String>), Stri
     }
     Err(format!("GPT 開的程式結束不了：{}", was.join("、")))
 }
-/// no other cell with a program in it has its folder in OWN, or around it
-fn alone(sh: &Sh, id: &[u8], own: &[u8]) -> bool {
-    let inside = |a: &[u8], b: &[u8]| a == b || a.strip_prefix(b).is_some_and(|r| r.starts_with(b"/"));
-    own.len() > 1 && own != crate::run::home() && !crate::nf::read_dir(sh.conf.join("tabs")).into_iter().flatten().flatten().map(|e| e.file_name().into_encoded_bytes()).filter(|x| x != id).any(|x| {
-        let d = sh.tab_get(&x, b"dir");
-        !d.is_empty() && (inside(&d, own) || inside(own, &d)) && crate::relaunch::live_pid(sh, &x).is_some()
-    })
-}
-/// tab ID, its folder, whether that is its alone
-#[allow(dead_code)] // (Linux asks the first, a Mac the others)
-struct Of<'a> {
-    id: &'a [u8],
-    own: &'a [u8],
-    alone: bool,
-}
-
 #[cfg(target_os = "macos")]
-impl Of<'_> {
-    fn its(&self, p: &Proc) -> bool {
-        let own = std::fs::canonicalize(crate::sh::p(self.own)).unwrap_or_else(|_| crate::sh::p(self.own).to_path_buf());
-        p.ppid == 1 && self.alone && crate::ps_mac::cwd(p.pid).is_some_and(|d| d.starts_with(own))
-    }
-}
-/// the services launchd keeps: no parent either, and nobody left them
-#[cfg(target_os = "macos")]
-fn jobs() -> Vec<i32> {
-    let o = crate::sh::cmd_out("launchctl", &["list"]).unwrap_or_default();
-    crate::sh::s(&o).lines().filter_map(|l| l.split('\t').next()?.parse().ok()).collect()
-}
+use crate::ps_mac::{cwd, told};
 #[cfg(target_os = "macos")]
 fn procs() -> Option<Vec<Proc>> {
     let v: Vec<Proc> = crate::ps_mac::mine().into_iter().map(|(pid, ppid, start, name)| Proc { pid, ppid, start, name }).collect();
     (!v.is_empty()).then_some(v)
 }
 
+/// PID was started with WANT in its environment (asked for that one name alone: nothing else of it is kept or said). None: cannot be read
 #[cfg(target_os = "linux")]
-impl Of<'_> {
-    /// (asked for that one name alone: nothing else of it is kept or said)
-    fn its(&self, p: &Proc) -> bool {
-        let want = crate::sh::cat(&[b"KIT_TAB=", self.id]);
-        crate::nf::read(format!("/proc/{}/environ", p.pid)).is_ok_and(|d| d.split(|&c| c == 0).any(|x| x == want))
-    }
+fn told(pid: i32, want: &[u8]) -> Option<bool> {
+    crate::nf::read(format!("/proc/{pid}/environ")).ok().map(|d| d.split(|&c| c == 0).any(|x| x == want))
 }
 #[cfg(target_os = "linux")]
-fn jobs() -> Vec<i32> {
-    Vec::new()
+fn cwd(pid: i32) -> Option<PathBuf> {
+    std::fs::read_link(format!("/proc/{pid}/cwd")).ok()
 }
 #[cfg(target_os = "linux")]
 fn procs() -> Option<Vec<Proc>> {
@@ -186,27 +163,37 @@ fn procs() -> Option<Vec<Proc>> {
 mod t {
     use super::*;
     use std::process::{Command, Stdio};
+    /// (stands for a program of nobody's system: a Mac shows what it was started with)
+    #[test]
+    #[ignore]
+    fn sleeps() {
+        std::thread::sleep(std::time::Duration::from_secs(120));
+    }
     #[test]
     fn what_a_gpt_in_no_sandbox_left_is_ended_and_no_other() {
         let sh = Sh::new(std::fs::canonicalize(crate::os::mktemp_d("kit-left").unwrap()).unwrap());
         let (id, no) = (format!("l{}", std::process::id()), format!("m{}", std::process::id()));
-        let (own, out) = (sh.conf.join("own"), sh.conf.join("out"));
-        for (t, d) in [(&id, &own), (&no, &out)] {
-            crate::nf::create_dir_all(d).unwrap();
-            crate::nf::create_dir_all(sh.tab_dir(t.as_bytes())).unwrap();
-            crate::nf::write(sh.tab_dir(t.as_bytes()).join("tab.tsv"), format!("dir\t{}\n", d.display())).unwrap();
-        }
-        // (let go of: its shell is gone at once)
-        let go = |tab: &str, dir: &PathBuf| -> i32 {
-            let o = Command::new("sh").args(["-c", "nohup sleep 300 >/dev/null 2>&1 & echo $!"]).current_dir(dir).env("KIT_TAB", tab).stderr(Stdio::null()).output().unwrap();
-            String::from_utf8_lossy(&o.stdout).trim().parse().unwrap()
+        let own = sh.conf.join("own");
+        crate::nf::create_dir_all(&own).unwrap();
+        crate::nf::create_dir_all(sh.tab_dir(id.as_bytes())).unwrap();
+        crate::nf::write(sh.tab_dir(id.as_bytes()).join("tab.tsv"), format!("dir\t{}\n", own.display())).unwrap();
+        // (let go of: its shell is gone at once. TAB empty: a terminal of no cell)
+        let go = |tab: &str, what: &str| -> i32 {
+            let mut c = Command::new("sh");
+            c.args(["-c", &format!("nohup {what} >/dev/null 2>&1 & echo $!")]).current_dir(&own).env("KIT_TAB", tab).env("ME", std::env::current_exe().unwrap()).stderr(Stdio::null());
+            if tab.is_empty() {
+                c.env_remove("KIT_TAB");
+            }
+            String::from_utf8_lossy(&c.output().unwrap().stdout).trim().parse().unwrap()
         };
+        const PROG: &str = "\"$ME\" --ignored --exact left::t::sleeps";
         let alive = |p: i32| procs().unwrap().iter().any(|x| x.pid == p);
-        let before = go(&id, &own);
+        let before = go(&id, PROG);
         std::thread::sleep(std::time::Duration::from_millis(3100));
         assert!(end(&sh, id.as_bytes()).unwrap().0.is_empty() && alive(before), "no GPT was open");
         assert!(opened(&sh, id.as_bytes(), true) && is_open(&sh, id.as_bytes()));
-        let (left, others) = (go(&id, &own), go(&no, &out));
+        // (all in the cell's folder: its own, another cell's, another terminal's, and a program of the system's there)
+        let (left, others, his, plain) = (go(&id, PROG), go(&no, PROG), go("", PROG), go("", "sleep 120"));
         // (and one under it as it is ended, in another folder)
         let mut top = Command::new("sh").args(["-c", "cd /; sleep 300 & wait"]).env("KIT_TAB", "x").spawn().unwrap();
         let kid = (0..50).find_map(|_| {
@@ -216,11 +203,13 @@ mod t {
         note(&sh, id.as_bytes(), top.id().to_string().as_bytes());
         let _ = (top.kill(), top.wait());
         let (was, kept) = end(&sh, id.as_bytes()).unwrap();
-        let now = [before, left, others, kid].map(alive);
-        for p in [before, others] {
+        let now = [before, left, others, his, plain, kid].map(alive);
+        for p in [before, others, his, plain] {
             crate::relaunch::kill(p, 9);
         }
-        assert!(now == [true, false, true, false] && was.len() == 2 && kept.is_empty() && !is_open(&sh, id.as_bytes()), "{now:?} {was:?} {kept:?}");
+        assert!(now == [true, false, true, true, true, false] && was.len() == 2 && !is_open(&sh, id.as_bytes()), "{now:?} {was:?} {kept:?}");
+        // (Linux shows each one's: that one is known not to be the cell's)
+        assert!(if cfg!(target_os = "macos") { matches!(&kept[..], [x] if x.contains(&format!("（{plain}，"))) } else { kept.is_empty() }, "{kept:?}");
         let _ = crate::nf::remove_dir_all(&sh.conf);
     }
 }
