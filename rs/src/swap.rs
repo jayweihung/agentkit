@@ -84,7 +84,7 @@ pub(crate) fn pid_put(sh: &Sh, id: &[u8], pid: u32) {
     let _ = crate::nf::create_dir_all(f.parent().unwrap_or(&f)).and_then(|_| crate::nf::write(f, format!("{pid} {}\n", std::process::id())));
 }
 /// that process, still under that kit open: what tab.tsv names could be any program of this account, and kit would end it
-fn pid_own(sh: &Sh, id: &[u8]) -> Option<B> {
+pub(crate) fn pid_own(sh: &Sh, id: &[u8]) -> Option<B> {
     let l = crate::nf::read_to_string(pid_file(sh, id)).ok()?;
     let (pid, kit) = l.trim().split_once(' ')?;
     (crate::relaunch::parent(pid.parse().ok()?)? == kit.parse::<i64>().ok()?).then(|| pid.as_bytes().to_vec())

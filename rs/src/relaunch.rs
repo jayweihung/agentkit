@@ -853,6 +853,11 @@ pub(crate) fn live_pid(sh: &Sh, id: &[u8]) -> Option<B> {
     if !pid.is_empty() && crate::pending::alive(&pid) {
         return Some(pid);
     }
+    if crate::swap::gpt_in(sh, id) {
+        if let Some(pid) = crate::swap::pid_own(sh, id) {
+            return Some(pid);
+        }
+    }
     let g = get(sh, id)?;
     let a0 = g.fargv0.rsplit(|&c| c == b'/' || c == b'\\').next().unwrap_or(b"");
     let a0 = a0.strip_suffix(b".exe").unwrap_or(a0);
@@ -1908,6 +1913,37 @@ pub(crate) fn end_proc(pid: &[u8]) {
 
 #[cfg(all(test, unix))]
 mod tests {
+    #[test]
+    fn live_pid_uses_the_swapped_gpt_pid_when_tab_tsv_has_none() {
+        let dir = crate::os::mktemp_d("kit-relaunch-gpt-pid").unwrap();
+        let sh = crate::sh::Sh::new(dir.clone());
+        let tab = format!("gpt{}", std::process::id());
+        let tab_dir = sh.tab_dir(tab.as_bytes());
+        crate::nf::create_dir_all(&tab_dir).unwrap();
+        crate::nf::write(
+            tab_dir.join("tab.tsv"),
+            format!("agent\treviewer\ntool\tcodex\ndir\t{}\n", dir.display()),
+        ).unwrap();
+        let mut child = std::process::Command::new("sleep").arg("30").spawn().unwrap();
+        let swap = dir.join("ctx/gpt-swap");
+        crate::nf::create_dir_all(&swap).unwrap();
+        crate::nf::write(
+            swap.join(&tab),
+            format!("in\tclaude\tcodex\t01a00000-0000-7000-8000-000000000001\t{}\tab12\treviewer\t{}\tGPT\n", sh.now(), dir.display()),
+        ).unwrap();
+        crate::nf::write(swap.join(format!(".pid-{tab}")), format!("{} {}\n", child.id(), std::process::id())).unwrap();
+        assert_eq!(crate::swap::mark(&tab_dir).unwrap().step, "in");
+        assert!(crate::swap::gpt_in(&sh, tab.as_bytes()));
+        assert_eq!(super::parent(child.id() as i64), Some(std::process::id() as i64));
+
+        let found = super::live_pid(&sh, tab.as_bytes());
+
+        let _ = child.kill();
+        let _ = child.wait();
+        crate::nf::remove_dir_all(dir).unwrap();
+        assert_eq!(found, Some(child.id().to_string().into_bytes()));
+    }
+
     #[test]
     fn a_shell_with_anything_of_roots_under_it_is_not_ended() {
         // (one of this account's; not this test itself: ps is under it, and is root's on a Mac)
