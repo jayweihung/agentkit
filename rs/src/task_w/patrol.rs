@@ -7,6 +7,9 @@ use super::*;
 use crate::awk;
 use crate::llm::{app_does, Llm};
 
+#[cfg(unix)]
+mod pacct;
+
 const US: u8 = 0x1f;
 
 /// bash's IFS=$US read -r of N names: the first N-1 fields, the rest in the last (one delimiter at its end dropped when it is
@@ -1258,6 +1261,12 @@ fn disk_upkeep(sh: &Sh) {
     let pct = num_env("KIT_DISK_LOW_PCT", 10).min(90);
     if pct <= 0 {
         return; // (the tests: their machine's disk is not theirs to judge)
+    }
+    #[cfg(unix)]
+    if cfg!(target_os = "linux") {
+        if let Err(e) = pacct::check(sh) {
+            eprintln!("kit: pacct: {e}");
+        }
     }
     let pct = pct as u64;
     let Some((a0, size)) = df() else { return };
