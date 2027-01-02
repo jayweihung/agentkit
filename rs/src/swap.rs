@@ -101,6 +101,80 @@ pub(crate) struct Want {
 fn beside(sh: &Sh, id: &[u8], what: &str) -> PathBuf {
     sh.conf.join("ctx/gpt-swap").join(what).join(p(id))
 }
+pub(crate) const SETUP_RETURN: &str = "GPT setup 審查交回原 Claude";
+const SETUP_RETRY: i64 = 300;
+/// Stop hook records one request. The patrol owns the actual provider swap after the cell is quiet.
+pub(crate) fn setup_return_request(sh: &Sh, a: &[u8]) -> Result<Option<String>, String> {
+    let t = sh.tab_dir(a);
+    let Some(m) = at_step(&t, "in").filter(|m| m.from == Llm::DEFAULT.name()) else { return Ok(None) };
+    let request = beside(sh, a, ".setup-back");
+    let pending = format!("pending\t{}\n", m.token);
+    if crate::nf::read_to_string(&request).is_ok_and(|v| v == pending || v == format!("done\t{}\n", m.token)) {
+        return Ok(Some("已記下回 Claude 的一次性要求；等巡邏確認這格閒下來".into()));
+    }
+    crate::nf::create_dir_all(request.parent().unwrap_or(&request))
+        .and_then(|_| crate::nf::write(&request, pending.as_bytes()))
+        .map_err(|e| format!("記不下回 Claude 的一次性要求：{e}"))?;
+    Ok(Some("已記下回 Claude 的一次性要求；等巡邏確認這格閒下來".into()))
+}
+fn setup_request(sh: &Sh, a: &[u8], m: &Mark) -> Option<PathBuf> {
+    let f = beside(sh, a, ".setup-back");
+    crate::nf::read_to_string(&f).ok().is_some_and(|v| v == format!("pending\t{}\n", m.token)).then_some(f)
+}
+fn setup_quiet(sh: &Sh, a: &[u8], m: &Mark) -> bool {
+    if mark(&sh.tab_dir(a)).as_ref() != Some(m) || !gpt_in(sh, a) {
+        return false;
+    }
+    let Some(pid) = pid_own(sh, a) else { return false };
+    let Some(g) = crate::relaunch::get(sh, a).filter(|g| g.live && !g.fname.is_empty() && !crate::relaunch::shell(&g.fname)) else { return false };
+    setup_quiet_state(
+        &g.status,
+        g.helpers,
+        crate::relaunch::menu_up(sh, a),
+        crate::relaunch::asks_leave(sh, a),
+        typed(sh, a),
+        crate::open::open_codex(&crate::rest::codex_home(), &pid, b"", sh.now()).1 > 0 || crate::fence::at_work(sh, a, &pid),
+    )
+}
+pub(crate) fn setup_quiet_state(status: &[u8], helpers: bool, menu: bool, waiting: bool, input: bool, background: bool) -> bool {
+    matches!(status, b"idle" | b"done" | b"error") && !helpers && !menu && !waiting && !input && !background
+}
+pub(crate) fn setup_back_started(sh: &Sh, a: &[u8], m: &Mark, why: &str) -> bool {
+    if !put_back(sh, a, m, why) {
+        return false;
+    }
+    let f = beside(sh, a, ".setup-back");
+    let _ = crate::nf::write(f, format!("done\t{}\n", m.token));
+    true
+}
+pub(crate) fn setup_patrol_if_ready<F, Q>(sh: &Sh, a: &[u8], m: &Mark, free: bool, retry_ready: bool, quiet: F, queue: Q) -> bool
+where
+    F: FnOnce() -> bool,
+    Q: FnOnce() -> bool,
+{
+    if setup_request(sh, a, m).is_none() || !free || !retry_ready || !quiet() {
+        return false;
+    }
+    sh.tab_set(a, b"swaptry", sh.now().to_string().as_bytes());
+    queue()
+}
+fn setup_patrol<F>(sh: &Sh, a: &[u8], queue: F) -> bool
+where
+    F: FnOnce() -> bool,
+{
+    let Some(m) = at_step(&sh.tab_dir(a), "in") else { return false };
+    if setup_request(sh, a, &m).is_none() {
+        return false;
+    }
+    let now = sh.now();
+    let last = n10(&sh.tab_get(a, b"swaptry"));
+    let retry_ready = now.saturating_sub(last) >= SETUP_RETRY;
+    if !retry_ready {
+        return false;
+    }
+    let free = crate::claude_token::any_room(sh);
+    setup_patrol_if_ready(sh, a, &m, free, retry_ready, || !crate::relaunch::fresh(&crate::relaunch::lock(sh, a)) && setup_quiet(sh, a, &m), queue)
+}
 pub(crate) fn want(sh: &Sh, id: &[u8]) -> Option<Want> {
     let d = crate::nf::read_to_string(beside(sh, id, ".want")).ok()?;
     let f: Vec<&str> = d.trim_end_matches('\n').split('\t').collect();
@@ -767,7 +841,7 @@ fn not_up(sh: &Sh, id: &[u8], m: &Mark, why: &str) {
     failed(sh, id, why);
 }
 /// the mark and the handover for the way back
-fn put_back(sh: &Sh, id: &[u8], m: &Mark, why: &str) -> bool {
+pub(crate) fn put_back(sh: &Sh, id: &[u8], m: &Mark, why: &str) -> bool {
     let t = sh.tab_dir(id);
     let n = Mark { step: "back".into(), at: sh.now(), why: why.into(), token: token(), ..m.clone() };
     let old = heard(&m.to, m);
@@ -1003,6 +1077,12 @@ fn go(sh: &Sh, a: &[u8], to: Llm, why: &str, now: bool) -> Result<String, String
     }
     if let Some(m) = at_step(&t, "in").filter(|m| m.to == from.name() && m.from == to.name()) {
         // back: its kit open waits, and opens the other when it is gone
+        if why == SETUP_RETURN && !setup_quiet(sh, a, &m) {
+            return Err("setup 交接要求仍保留；這格還沒安靜下來，不結束 GPT 行程".into());
+        }
+        if why == SETUP_RETURN && !crate::claude_token::any_room(sh) {
+            return Err("Claude 額度沒有空位；保留 setup 交接要求，稍後再試".into());
+        }
         if now {
             asked()?;
         } else if !stops(&g.status) {
@@ -1013,7 +1093,7 @@ fn go(sh: &Sh, a: &[u8], to: Llm, why: &str, now: bool) -> Result<String, String
         let kids = if now && !crate::gpt_review::ours(m.role.as_bytes()) { r::under(n10(&pid)).unwrap_or_default() } else { Vec::new() };
         let busy = now && !stops(&g.status);
         let late = if busy { halt(sh, a, &m) } else { Default::default() };
-        if !put_back(sh, a, &m, why) || now && !cut_in(sh, a, &m.role, busy, &kids, &late) {
+        if !(if why == SETUP_RETURN { setup_back_started(sh, a, &m, why) } else { put_back(sh, a, &m, why) }) || now && !cut_in(sh, a, &m.role, busy, &kids, &late) {
             return Err(no_handover(busy));
         }
         r::end_proc(&pid);
@@ -1232,6 +1312,11 @@ pub(crate) fn patrol(sh: &Sh) {
         }
     }
     crate::pr::patrol(sh, &tabs);
+    for a in &tabs {
+        if setup_patrol(sh, a, || start(sh, a, Llm::DEFAULT.name(), SETUP_RETURN)) {
+            return;
+        }
+    }
     // (asked for by name: not held back by a swap that failed)
     if tabs.iter().any(|a| renew_go(sh, a)) {
         return;
@@ -1254,6 +1339,9 @@ pub(crate) fn patrol(sh: &Sh) {
             continue;
         }
         let m = mark(&sh.tab_dir(a));
+        if m.as_ref().is_some_and(|m| m.step == "in" && setup_request(sh, a, m).is_some()) {
+            continue;
+        }
         // (asked of a cell that stays only: whether GPT has room is a question to its server)
         let stay = match &w {
             Some(w) => w.to != Llm::DEFAULT && crate::provider_usage::room(&sh.conf).is_ok(),

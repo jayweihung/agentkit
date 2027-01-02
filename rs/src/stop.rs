@@ -21,6 +21,25 @@ fn can_pause(l: &[u8]) -> bool {
     matches!(l.split(|&c| c == US).nth(1), Some(b"act" | b"split" | b"splitq" | b"goal" | b"brief"))
 }
 
+/// A setup action left to a GPT reviewer/security cell must take the existing swap-back route to Claude.
+fn setup_action(line: &[u8]) -> bool {
+    let f: Vec<&[u8]> = line.split(|&c| c == US).collect();
+    f.get(1) == Some(&&b"act"[..]) && f.get(3).is_some_and(|text| crate::gpt_review::of_setup(text))
+}
+
+/// Stopcheck's provider handoff seam: queue the existing swap-back path only for a protected action in a GPT reviewer cell.
+fn handoff_setup<F>(gpt_reviewer: bool, gpt_in: bool, claude_room: bool, left: &[B], queue: F) -> Result<Option<String>, String>
+where
+    F: FnOnce() -> Result<String, String>,
+{
+    if gpt_reviewer && gpt_in && claude_room && left.iter().any(|line| setup_action(line)) { queue().map(Some) } else { Ok(None) }
+}
+
+/// Stopcheck's real setup-return path: a GPT reviewer/security action returns through the provider swap route.
+fn setup_return(sh: &Sh, tab: &[u8], gpt_reviewer: bool, claude_room: bool, left: &[B]) -> Result<Option<String>, String> {
+    handoff_setup(gpt_reviewer, crate::swap::gpt_in(sh, tab), claude_room, left, || crate::swap::setup_return_request(sh, tab).map(|v| v.unwrap_or_else(|| "換回要求已交給巡邏".into())))
+}
+
 /// kit task stopcheck [--hook|--mid] [--json] (ARGS: the words after stopcheck): its exit code
 pub fn main(args: &[B]) -> i32 {
     if let [f, at] = args {
@@ -156,6 +175,17 @@ pub fn main(args: &[B]) -> i32 {
         if let Some(x) = stop.filter(|_| !paused.is_empty() && (hook || mid || !env("KIT_TASKS_HERE").is_empty())) {
             x.hold(&sh, &h.htab);
         }
+        if hook && !hook_active(&hin) && !h.htab.is_empty() {
+            let reviewer_setup = crate::gpt_review::judging(&sh)
+                && crate::swap::gpt_in(&sh, &h.htab)
+                && out.iter().any(|line| setup_action(line));
+            let room = reviewer_setup && crate::claude_token::any_room(&sh);
+            match setup_return(&sh, &h.htab, crate::gpt_review::judging(&sh), room, &out) {
+                Ok(Some(_)) => return 0,
+                Err(_) => put(true, "kit: setup 行動仍未完成；回 Claude 的受管換家未排成，沒有自動完成行動\n".as_bytes()),
+                Ok(None) => {}
+            }
+        }
         if jobs.iter().all(|j| j.want.none()) {
             jobs.clear();
         }
@@ -225,7 +255,13 @@ pub fn main(args: &[B]) -> i32 {
         k.extend_from_slice(&cat(&[j, b":", t, b":", ag]));
         let came = t == b"act" && ((sfx.starts_with("（等的 ".as_bytes()) && index_of(&sfx["（等的 ".len()..], " 到了".as_bytes()).is_some()) || sfx == "（等的時間到了）".as_bytes());
         let r = rank.iter().find(|x| x.0 == j).map_or(2, |x| x.1);
-        let aside = if (hook || mid) && t == b"act" { crate::claude_task::aside(&sh, &h.htab, &jobs, j, ag) } else { B::new() };
+        let aside = if t == b"act" && crate::gpt_review::judging(&sh) && crate::gpt_review::of_setup(w) {
+            "（setup 行動保留未完成；GPT 不能標完，需由原格 Claude 接手）".into()
+        } else if (hook || mid) && t == b"act" {
+            crate::claude_task::aside(&sh, &h.htab, &jobs, j, ag)
+        } else {
+            B::new()
+        };
         let w2 = cat(&[&w2, &aside]);
         let line = if came { cat(&["先做（等的到了）：".as_bytes(), &w2]) } else { w2 };
         if mid {
@@ -1146,6 +1182,80 @@ pub fn mine(kit: &Kit, h: &Here) -> Vec<B> {
 #[cfg(test)]
 mod t {
     use super::*;
+    #[test]
+    fn protected_setup_handoff_only_queues_for_swapped_gpt_reviewers() {
+        let setup = cat(&[b"1547", &[US], b"act", &[US], b"1", &[US], b"read setup receipts"]);
+        let ordinary = cat(&[b"1547", &[US], b"act", &[US], b"2", &[US], b"read source status"]);
+        let mut calls = 0;
+        assert_eq!(handoff_setup(true, true, true, &[setup.clone()], || { calls += 1; Ok("queued".into()) }), Ok(Some("queued".into())));
+        assert_eq!(calls, 1);
+        assert_eq!(handoff_setup(false, true, true, &[setup.clone()], || { calls += 1; Ok("queued".into()) }), Ok(None));
+        assert_eq!(handoff_setup(true, false, true, &[setup.clone()], || { calls += 1; Ok("queued".into()) }), Ok(None));
+        assert_eq!(handoff_setup(true, true, false, &[setup.clone()], || { calls += 1; Ok("queued".into()) }), Ok(None));
+        assert!(setup_action(&setup), "no Claude room leaves the setup action in the ordinary pending list");
+        assert_eq!(handoff_setup(true, true, true, &[ordinary], || { calls += 1; Ok("queued".into()) }), Ok(None));
+        assert_eq!(calls, 1);
+    }
+    #[test]
+    fn stopcheck_requests_once_then_patrol_returns_to_mark_from_provider() {
+        let dir = crate::os::mktemp_d("kit-stop-setup-return").unwrap();
+        let sh = Sh::new(dir.clone());
+        let tab = b"t9";
+        let swap_dir = dir.join("ctx/gpt-swap");
+        crate::nf::create_dir_all(&swap_dir).unwrap();
+        crate::nf::create_dir_all(sh.tab_dir(tab)).unwrap();
+        crate::nf::write(
+            swap_dir.join("t9"),
+            format!("in\tclaude\tcodex\t01a00000-0000-7000-8000-000000000001\t{}\tab12\tsecurity\t{}\tGPT\n", sh.now(), dir.display()),
+        ).unwrap();
+        let line = cat(&[b"1547", &[US], b"act", &[US], b"1", &[US], b"read setup receipts"]);
+        let mut calls = 0;
+        let returned = handoff_setup(true, crate::swap::gpt_in(&sh, tab), true, &[line.clone()], || {
+            calls += 1;
+            Ok(crate::swap::setup_return_request(&sh, tab).unwrap().unwrap())
+        });
+        assert!(returned.as_ref().is_ok_and(|v| v.as_ref().is_some_and(|s| s.contains("等巡邏"))));
+        assert_eq!(crate::swap::mark(&sh.tab_dir(tab)).unwrap().step, "in");
+        assert_eq!(crate::nf::read_to_string(swap_dir.join(".setup-back/t9")).unwrap(), format!("pending\t{}\n", crate::swap::mark(&sh.tab_dir(tab)).unwrap().token));
+        let mut starts = 0;
+        let mut quiet_checks = 0;
+        let request = crate::swap::mark(&sh.tab_dir(tab)).unwrap();
+        assert!(!crate::swap::setup_patrol_if_ready(&sh, tab, &request, false, true, || { quiet_checks += 1; true }, || { starts += 1; true }), "no Claude room must not inspect or consume the request");
+        assert_eq!(quiet_checks, 0);
+        assert!(!crate::swap::setup_patrol_if_ready(&sh, tab, &request, true, false, || panic!("cooldown must skip quiet checks"), || panic!("cooldown must not queue")));
+        assert!(!crate::swap::setup_patrol_if_ready(&sh, tab, &request, true, true, || { quiet_checks += 1; false }, || { starts += 1; true }), "a working cell must not consume the request");
+        assert_eq!(quiet_checks, 1);
+        assert_eq!(starts, 0);
+        assert!(crate::nf::read_to_string(swap_dir.join(".setup-back/t9")).unwrap().starts_with("pending\t"));
+        assert!(crate::swap::setup_patrol_if_ready(&sh, tab, &request, true, true, || true, || {
+            starts += 1;
+            crate::swap::setup_back_started(&sh, tab, &request, crate::swap::SETUP_RETURN)
+        }));
+        assert_eq!(crate::swap::mark(&sh.tab_dir(tab)).unwrap().step, "back");
+        assert_eq!(crate::swap::after(&sh, tab, crate::llm::Llm::Codex), Some("claude"));
+        assert!(!crate::swap::setup_quiet_state(b"working", false, false, false, false, false));
+        assert!(!crate::swap::setup_quiet_state(b"idle", false, false, false, true, false));
+        assert!(!crate::swap::setup_quiet_state(b"idle", false, false, false, false, true));
+        assert!(crate::swap::setup_quiet_state(b"idle", false, false, false, false, false));
+        assert!(!crate::swap::setup_patrol_if_ready(&sh, tab, &request, true, true, || true, || panic!("completed request must not queue again")));
+        assert_eq!(crate::nf::read_to_string(swap_dir.join(".setup-back/t9")).unwrap(), format!("done\t{}\n", request.token));
+        assert_eq!(calls, 1, "the same setup handoff must not be queued twice");
+        assert_eq!(starts, 1);
+        let fail_dir = crate::os::mktemp_d("kit-stop-setup-return-fail").unwrap();
+        let fail_sh = Sh::new(fail_dir.clone());
+        let fail_tab = b"t9";
+        crate::nf::create_dir_all(fail_sh.tab_dir(fail_tab)).unwrap();
+        crate::nf::create_dir_all(fail_dir.join("ctx/gpt-swap")).unwrap();
+        crate::nf::write(
+            fail_dir.join("ctx/gpt-swap/t9"),
+            format!("in\tclaude\tcodex\t01a00000-0000-7000-8000-000000000001\t{}\tab13\tsecurity\t{}\tGPT\n", fail_sh.now(), fail_dir.display()),
+        ).unwrap();
+        assert!(crate::swap::setup_return_request(&fail_sh, fail_tab).unwrap().is_some());
+        assert!(crate::swap::setup_return_request(&fail_sh, fail_tab).unwrap().is_some());
+        assert_eq!(crate::swap::mark(&fail_sh.tab_dir(fail_tab)).unwrap().step, "in");
+        crate::nf::remove_dir_all(fail_dir).unwrap();
+        crate::nf::remove_dir_all(dir).unwrap();
+    }
     #[test]
     fn small() {
         assert!(hook_active(b"{\"x\": 1,\n\"stop_hook_active\":   true}") && !hook_active(b"{\"stop_hook_active\": false}"));
