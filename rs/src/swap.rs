@@ -1485,6 +1485,10 @@ const USE: &str = "用法：kit tab use <分頁> claude|codex [--model 型號|de
 /// could not be moved then is by the patrol once it stops
 pub fn use_main(a: &[B]) -> i32 {
     let say = |m: &str| crate::sh::put(true, format!("kit: {m}\n").as_bytes());
+    if crate::fence::caller_is_sandboxed() {
+        say(crate::fence::BOXED_TAB_CONTROL);
+        return 1;
+    }
     let check = a.iter().any(|x| x == b"--check");
     let mut w: Vec<&B> = a.iter().filter(|x| *x != b"--check").collect();
     let mut model = None;

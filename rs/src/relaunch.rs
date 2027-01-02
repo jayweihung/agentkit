@@ -99,6 +99,9 @@ pub fn tab_main(a: &[B]) -> i32 {
         crate::sh::put(true, format!("kit: {m}\n").as_bytes());
         1
     };
+    if crate::fence::caller_is_sandboxed() {
+        return die(crate::fence::BOXED_TAB_CONTROL);
+    }
     let (t, now, ask) = match a {
         [t] => (t, false, None),
         [t, f] if f == b"--now" => (t, true, None),

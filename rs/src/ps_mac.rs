@@ -18,6 +18,14 @@ extern "C" {
     fn sandbox_check(pid: c_int, op: *const c_char, kind: c_int, ...) -> c_int;
     static SANDBOX_CHECK_NO_REPORT: c_int;
 }
+/// this process is in a sandbox, and one in which it may not write X: both, or no. X not there, or not known: no
+pub(crate) fn self_may_not_write(x: &std::path::Path) -> bool {
+    let (Some(up), Some(n)) = (x.parent().and_then(|u| std::fs::canonicalize(u).ok()), x.file_name()) else { return false };
+    let Ok(x) = std::ffi::CString::new(crate::sh::pb(&up.join(n))) else { return false };
+    let me = std::process::id() as c_int;
+    // SAFETY: plain questions about a pid; the string outlives the calls
+    unsafe { sandbox_check(me, std::ptr::null(), 0) == 1 && sandbox_check(me, c"file-write-data".as_ptr(), 1 | SANDBOX_CHECK_NO_REPORT, x.as_ptr()) == 1 }
+}
 /// (#1504) this account's processes in a sandbox that may write in OPEN and not in SHUT, both there: pid and name. A process
 /// cannot leave its sandbox, nor say it is in another: nohup, setsid, another name change nothing here. Err: one is not there to ask
 /// about
