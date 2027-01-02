@@ -11,7 +11,7 @@
 //!   re    TO is being ended to be opened again as another of its models (#1504), again: opened so, with a handover of its own
 //! ctx/gpt-swap/.want/TAB: what was picked for the cell by hand (Want), .model/TAB: the GPT it was last opened with,
 //! .role/ROLE: what was last picked by hand for a cell of ROLE (chosen): a new one of it opens as that.
-//! No file: no swap. By itself only for the roles office.conf swap.roles names (none: never), and only where fence.rs holds. A
+//! No file: no swap. By itself only for the roles office.conf swap.roles names (none: never; *: all but swap.never's), and only where fence.rs holds. A
 //! role with limits on its tools: only those mcp_gate.rs can keep (a Codex hook that fails lets the tool run, #1382).
 use crate::llm::{does, Llm};
 use crate::sh::{cat, n10, p, pb, s, Sh, B};
@@ -1236,6 +1236,11 @@ const NOT_LISTED: &str = "從格子裡只能換 office.conf 的 swap.roles 有�
 fn roles(sh: &Sh) -> Vec<B> {
     names(sh, "swap.roles")
 }
+/// ROLE is one that swaps by itself: V (swap.roles) names it, or has * and swap.never does not. * is no role whose word is an approval:
+/// those by name only (and cell by cell, swap.review), and no cell without a role
+fn by_itself(sh: &Sh, v: &[B], role: &[u8]) -> bool {
+    v.iter().any(|x| x == role) || !role.is_empty() && !crate::gpt_review::ours(role) && v.iter().any(|x| x == b"*") && !names(sh, "swap.never").iter().any(|x| x == role)
+}
 /// office.conf's swap.stay (#1362: one cell in Codex, to see what does not work there): tabs here that are GPT's while
 /// it has room, also when Claude has. What a swap asks is asked of them all the same, their role in swap.roles too
 fn stays(sh: &Sh, a: &[u8]) -> bool {
@@ -1306,7 +1311,7 @@ pub(crate) fn patrol(sh: &Sh) {
         // (asked of a cell that stays only: whether GPT has room is a question to its server)
         let stay = match &w {
             Some(w) => w.to != Llm::DEFAULT && crate::provider_usage::room(&sh.conf).is_ok(),
-            None => stays(sh, a) && roles.contains(&role) && !crate::gpt_review::ours(&role) && crate::provider_usage::room_under(&sh.conf, STAY).is_ok(),
+            None => stays(sh, a) && by_itself(sh, &roles, &role) && crate::provider_usage::room_under(&sh.conf, STAY).is_ok(),
         };
         let by = if w.is_some() { PICKED } else { "這格平常用 Codex（office.conf 的 swap.stay）" };
         let (to, why) = match m {
@@ -1314,7 +1319,7 @@ pub(crate) fn patrol(sh: &Sh) {
             Some(m) if m.step == "in" && free && !stay => (m.from, if w.as_ref().is_some_and(|w| w.to == Llm::DEFAULT) { PICKED } else { "Claude 有額度了" }),
             Some(m) if m.step == "in" && stay && w.is_some() && pair(sh, a).0 != running(sh, a).as_bytes() => (m.to, PICKED),
             None if stay && does(&tool, Llm::account_by_kit) && crate::claude_pipe::sealed(sh, &role).is_ok() && may(sh, a, Llm::Codex).is_ok() => (Llm::Codex.name().into(), by),
-            None if !free && does(&tool, Llm::account_by_kit) && roles.contains(&role) && !crate::gpt_review::ours(&role) && crate::claude_pipe::sealed(sh, &role).is_ok() && may(sh, a, Llm::Codex).is_ok() && crate::relaunch::stopped(sh, a, &crate::relaunch::screen(sh, a)) => (Llm::Codex.name().into(), "Claude 每個帳號的額度都用完了"),
+            None if !free && does(&tool, Llm::account_by_kit) && by_itself(sh, &roles, &role) && crate::claude_pipe::sealed(sh, &role).is_ok() && may(sh, a, Llm::Codex).is_ok() && crate::relaunch::stopped(sh, a, &crate::relaunch::screen(sh, a)) => (Llm::Codex.name().into(), "Claude 每個帳號的額度都用完了"),
             _ => continue,
         };
         sh.tab_set(a, b"swaptry", now.to_string().as_bytes());

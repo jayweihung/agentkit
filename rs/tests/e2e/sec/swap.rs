@@ -923,13 +923,21 @@ fn judge(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     let b = t.read(rv.join("b-1-j1.txt"));
     t.check("kit office review-void: a reviewer's Claude takes GPT's 要改 back, who and why kept; not another role (security's neither), not a Claude's",
         no.rc == 1 && cross.rc == 1 && cross.has("別的角色") && not.rc == 1 && t.read(rv.join("g-1-j1.txt")) == mine && ok.rc == 0 && b.starts_with("作廢（hm/j1，") && b.contains("）：看過 給過，不用改\nGPT｜要改 ") && !b.lines().any(|l| l.starts_with("要改") || l.starts_with("給過")), &[&no, &not, &cross, &ok, &b]);
-    // (never by itself, though swap.roles has the role)
+    // (by itself when swap.roles has the role by name and swap.review the cell: * is not it)
     put(t, "j1", "swapped", "0");
     let _ = std::fs::remove_dir_all(conf.join("ctx/gpt-swap/.want"));
     t.w(fb.join("st-j1"), "error");
     t.w(fb.join("screen-j1"), LIMIT);
+    let named = t.read(&oc);
+    t.w(&oc, format!("{was}\nswap.review=j1\nswap.roles=*\n"));
     patrol(t);
-    t.check("swap by itself: a reviewer's cell never", key(t, "j1", "tool") == "claude", &[&t.read(conf.join("swap.log"))]);
+    let star = key(t, "j1", "tool");
+    t.w(&oc, format!("{was}\nswap.roles=reviewer\n"));
+    patrol(t);
+    let shut = key(t, "j1", "tool");
+    t.w(&oc, named);
+    patrol(t);
+    t.check("swap by itself: a reviewer's cell only when swap.roles has the role by name and swap.review the cell", star == "claude" && shut == "claude" && key(t, "j1", "tool") == "codex", &[&star, &shut, &t.read(conf.join("swap.log"))]);
     for x in ["st-j1", "screen-j1", "keys"] {
         let _ = std::fs::remove_file(fb.join(x));
     }
@@ -1457,7 +1465,11 @@ fn there(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     patrol(t);
     t.check("swap by itself: a role of swap.sealed not while a login can be read here", ["w1", "s1"].iter().all(|x| key(t, x, "tool") == "claude"), &[&t.read(conf.join("swap.log"))]);
     put(t, "h1", "oauth", "");
-    t.w(conf.join("office.conf"), format!("{was}swap.roles=free,held\n"));
+    // (#1536) every role but those swap.never names
+    t.w(conf.join("office.conf"), format!("{was}swap.roles=*\nswap.never=free,held\n"));
+    patrol(t);
+    t.check("swap by itself: with * none of swap.never, no cell of no role", ["w1", "s1", "n0"].iter().all(|x| key(t, x, "tool") == "claude"), &[&t.read(conf.join("swap.log"))]);
+    t.w(conf.join("office.conf"), format!("{was}swap.roles=*\n"));
     let n = number(t.kit(&["task", "new", "等第一次自己換", "--to", "h1"]).text());
     let w = t.kit(&["task", "act", &n, "看第一次自己換", "--agent", "h1", "--wait", "on:gpt-swap"]);
     patrol(t);
