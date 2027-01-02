@@ -68,6 +68,15 @@ fn info(pid: i32) -> Option<Info> {
     // SAFETY: flavor 3 is PROC_PIDTBSDINFO: at most n bytes into i, all of them plain numbers
     (unsafe { proc_pidinfo(pid, 3, 0, i.as_mut_ptr().cast(), n) } == n).then(|| unsafe { i.assume_init() })
 }
+/// A Mac sandbox can deny kill(pid, 0) even for the caller's own live tab (#693).
+pub(crate) fn tab_live(pid: &[u8], signal_ok: bool) -> bool {
+    if signal_ok {
+        return true;
+    }
+    let Ok(n) = crate::sh::s(pid).parse::<i32>() else { return false };
+    // SAFETY: getuid takes no arguments. Only accept this account's exact PID.
+    n > 0 && info(n).is_some_and(|i| i.pid == n as u32 && i.uid == unsafe { getuid() })
+}
 fn pids() -> Vec<i32> {
     // SAFETY: a null buffer asks for the count
     let n = unsafe { proc_listallpids(std::ptr::null_mut(), 0) }.max(0) as usize + 64;
@@ -188,6 +197,15 @@ pub(crate) fn run(a: &[&str]) -> Option<B> {
 mod t {
     use super::*;
     use crate::awk::words;
+
+    #[test]
+    fn tab_when_signal_probe_is_denied() {
+        let me = std::process::id().to_string();
+        assert!(tab_live(me.as_bytes(), false));
+        assert!(!tab_live(b"999999999", false));
+        assert!(!tab_live(b"-1", false));
+        assert!(!tab_live(b"", false));
+    }
 
     /// the system's own ps and this one say the same of processes that stay as they are
     #[test]

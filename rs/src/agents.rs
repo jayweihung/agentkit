@@ -217,7 +217,10 @@ pub(crate) fn tab_alive(d: &[u8]) -> bool {
         let (s, n) = (tget(d, b"start"), sh::proc_start(&p));
         return s.is_empty() || n.is_empty() || n == s;
     }
-    !p.is_empty() && (p == b"0" || crate::pending::alive(&p))
+    let live = p == b"0" || crate::pending::alive(&p);
+    #[cfg(target_os = "macos")]
+    let live = crate::ps_mac::tab_live(&p, live);
+    live
 }
 fn say(json: bool, m: &[u8]) {
     if env("QUIET").is_empty() {

@@ -876,7 +876,7 @@ kit 不附任何畫面程式，那些程式的裝法看它們自己的說明。
      "account": [{"kind": "rule", "name": "zh-tw"}]}
 
 - `tool`：上次用哪個工具開；`agent`：一開始從哪個 agent 開（`--agent`），沒有是 `null`；`dir`：上次開在哪個資料夾；`made`：建立的時間（Unix 秒數）；
-  `live`：上次開的工具還在跑（macOS、Linux 是工具本身，Windows 是等它的 kit）。
+  `live`：上次開的工具還在跑（macOS、Linux 是工具本身，Windows 是等它的 kit）。macOS 沙箱裡若訊號檢查失敗，會再核對系統是否有同一使用者的該行程。
 - `items`：分頁自己的。`from`：`agent`（一開始那個 agent 帶的）或 `tab`（`kit add --tab` 加的）。`below`：資料夾（`folder`）或整個帳號（`account`）也有，開的時候不帶，不然是 `null`。
   `restart`：開著時改了它，要重開那個 agent 才讀得到（Claude 的技能是 `false`）。
 - `folder`：分頁開在的資料夾自己加的（`kit add --dir`；沒有是 `{"dir": null, "items": []}`）。`account`：整個帳號的（`kit add`、團隊必備的）。
