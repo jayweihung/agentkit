@@ -861,6 +861,8 @@ fn judge(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     t.check("GPT's reviews: a 要改 stays when the next is of another sha; its folder become a link: nothing taken from there; said once",
         kept && there(t) == v && t.read(conf.join("swap.log")).matches("沒收：a-1-t1h").count() == 1, &[&log2, &there(t).join(" "), &t.read(conf.join("swap.log"))]);
     let n = number(t.kit(&["task", "new", "審"]).text());
+    t.env("KIT_TAB", "w1");
+    t.kit(&["task", "act", &n, &format!("審 {file}"), "--agent", "j1"]);
     t.env("KIT_TAB", "j1");
     let pass = t.kit(&["task", "say", &n, "看過", "--pass", &file]);
     let own_void = t.kit(&["office", "review-void", "b-1-j1.txt", "不對"]);

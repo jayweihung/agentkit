@@ -242,14 +242,15 @@ pub(crate) fn collect(sh: &Sh, id: &[u8], m: &Mark, all: bool) {
     v.sort();
     let model = crate::swap::running(sh, id);
     let no = list(sh).join(".no").join(p(id));
-    let (was, mut now) = (crate::nf::read_to_string(&no).unwrap_or_default(), String::new());
+    let (was, mut now, mut told) = (crate::nf::read_to_string(&no).unwrap_or_default(), String::new(), 0);
     for n in v.iter().take(200).filter(|n| all || old(&from.join(n))) {
         match take(sh, id, &from, n, &model) {
             Ok(true) => crate::swap::log(sh, id, &format!("GPT 的審查紀錄放到 ~/reviewer/{n}")),
             Ok(false) => {}
             Err(e) => {
                 let l = format!("{}：{e}", n.chars().filter(|c| !c.is_control()).take(80).collect::<String>());
-                if !was.lines().any(|x| x == l) && now.lines().count() < 5 {
+                if !was.lines().any(|x| x == l) && told < 5 {
+                    told += 1;
                     crate::swap::log(sh, id, &format!("GPT 的審查紀錄沒收：{l}"));
                     crate::relaunch::office_say(id, format!("審查紀錄沒收進審查夾：{l}").as_bytes());
                 }
