@@ -1866,10 +1866,12 @@ fn picked(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     patrol(t);
     let still = tools(t);
     let keys = t.read(fb.join("keys"));
-    let _ = (std::fs::remove_file(fb.join("st-w1")), std::fs::remove_file(fb.join("screen-w1")));
+    // (answered: it goes on with its work, and never stops for the patrol to find it idle)
+    let _ = std::fs::remove_file(fb.join("screen-w1"));
     patrol(t);
-    t.check("swap: picked while a question stands there: kept, no key typed, and done by the patrol once it stops, the hour between two swaps not waited for",
-        d.rc == 0 && d.has("記住了") && d.has("問題") && before == cl && still == cl && !keys.contains("w1") && tools(t) == cx, &[&d, &format!("{before:?} {still:?} {:?}", tools(t)), &keys, &t.read(conf.join("swap.log"))]);
+    let (h, _) = (t.read(tab("w1").join("handoff.md")), std::fs::remove_file(fb.join("st-w1")));
+    t.check("swap: picked while a question stands there: kept, no key typed, and done by the patrol as soon as it is answered, at work or not, the hour between two swaps not waited for",
+        d.rc == 0 && d.has("記住了") && d.has("問題") && before == cl && still == cl && !keys.contains("w1") && tools(t) == cx && h.contains("做到一半被停掉的"), &[&h, &d, &format!("{before:?} {still:?} {:?}", tools(t)), &keys, &t.read(conf.join("swap.log"))]);
     // back from a GPT: a question waits for him there too; at work it is stopped, Claude told so
     t.w(fb.join("gst-w1"), "");
     t.w(fb.join("screen-w1"), "› 1. Yes\n  2. No\n\n  Press Enter to confirm or Esc to cancel\n");
