@@ -15,7 +15,7 @@
 - **關在沙箱裡的格也能開自己的模擬器、收用完的工作樹（#1536）**：換成 GPT 的格碰不到 `launchctl` 和 repo 的 `.git`，這兩件要別格代做。現在 kit 多一個自己的 MCP（`kit-out`，程式是 `kit mcp-out <分頁>`），在沙箱外面只做寫死的幾件事；Claude 的格拿到的是同一份。哪個角色有，寫在 office.conf：`out.<角色>=emu, worktree, pr`，沒寫的沒有。
   - `emu`：`emu_start`（哪一台、最多幾分鐘）、`emu_stop`（只能關自己開的）、`emu_list`，要這台有 `~/bin/emu-own`。裝 APK、點、截圖照舊在 shell 裡用 `adb`，沙箱裡本來就連得到。
   - `worktree`：`worktree_remove`（完整路徑）。已經進主線（去 `send.repo.<名字>` 寫的那個 repo 抓現在的主線來比，squash 的也認）、沒有還沒 commit 或沒追蹤的檔、沒有程式開著、在這個角色寫得到的資料夾裡、沒有別格開在裡面才收，不收會說為什麼；分支和 commit 留著。
-  - `pr`：`pr_status`（開著還是合併了、檢查過幾個、第一個沒過的最後 60 行）、`pr_close`、`pr_hold`／`pr_unhold`（`do-not-auto-merge`）。能看的是這個角色能用 `kit pr` 送的分支；關和貼只限這格自己用 `kit pr` 開的，別人貼的標籤拿不掉。這版以前開的 PR 沒有記是誰開的，在原本那格再送一次 `kit pr` 就有。
+  - `pr`：`pr_status`（開著還是合併了、檢查過幾個、第一個沒過的最後 60 行）、`pr_close`、`pr_hold`／`pr_unhold`（`do-not-auto-merge`）。能看的是這個角色能用 `kit pr` 送的分支；關和貼只限這格自己用 `kit pr` 開的，別人貼的標籤拿不掉。人在網頁開的、這版以前開的，kit 不知道是誰的，只能看。
   - 有工具限制的角色和 root 一律沒有，寫了也沒有。寫錯字就整個沒有，開格時會說。換成 GPT 前照樣問 Codex 本人，多一支、少一支都不換。
   - 更新後寫好 office.conf，重開那一格才有。還不支援 Windows。
 - **Codex 的格也有停下前的檢查、途中提醒、自己的記憶（#1536）**：以前只有 Claude 的格會在停下來前被問「還有輪到你的事」、做很久時聽到新派來的事、壓縮後補回進度；換成 GPT 就沒有。現在 `kit sync` 在 `~/.codex/hooks.json` 從三個 hook 變六個，多的是停下來（`kit task stopcheck --hook`）、每次用完工具（`--mid`）、子 agent 結束（`kit subagent-hook`），做的事跟 Claude 一樣；開始和壓縮後（SessionStart）會把這格記得的事的目錄和還沒做完的告訴它。

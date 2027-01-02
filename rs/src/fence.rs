@@ -961,10 +961,15 @@ pub(crate) fn here(sh: &Sh, id: &[u8], role: &[u8], dir: &Path) -> Result<Fence,
     open.extend(work.iter().filter_map(|w| tree(w)).flat_map(|(own, common)| [own, common]));
     // (#1536: nor the repo kit updates itself from: what is in it is run then, in no sandbox)
     if let Some(r) = updates_from()? {
-        if let Some(w) = open.iter().map(PathBuf::as_path).chain([dir]).filter_map(|w| std::fs::canonicalize(w).ok()).find(|w| w.starts_with(&r) || r.starts_with(w)) {
+        // (a worktree of another repo: what its git runs is in that one)
+        let of = [Some(r.clone()), tree(&r).map(|t| t.1)];
+        let over = |w: &PathBuf| of.iter().flatten().any(|r| w.starts_with(r) || r.starts_with(w));
+        // (this cell's own folder in a worktree: its repo's .git is written too, below)
+        let own = tree(dir.ancestors().find(|d| is_repo(d)).unwrap_or(dir)).map(|t| t.1);
+        if let Some(w) = open.iter().map(PathBuf::as_path).chain([dir]).chain(own.as_deref()).filter_map(|w| std::fs::canonicalize(w).ok()).find(over) {
             return Err(format!("{} 是 kit 更新自己用的那份（或在它裡面、包著它），沙箱裡不能寫：office.conf 的 fence.work 和這格的資料夾要用另外 clone 的一份", w.display()));
         }
-        still.push(pb(&r));
+        still.extend(of.iter().flatten().map(|r| pb(r)));
     }
     f.open = open.iter().map(|w| pb(w)).collect();
     let mut all = Vec::new();

@@ -1237,7 +1237,7 @@ fn refused(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     let fg = args(t, "fence");
     t.w(conf.join("office.conf"), format!("{was_conf}\nfence.repos={}\n", src.display()));
     let idle = t.kit(&["tab", "use", "w1", "codex", "--check"]);
-    // (#1536: the repo kit updates itself from: one where nothing else says so, then the one the role works in, then the one its worktree is of)
+    // (#1536: the repo kit updates itself from (Linux says no rule for what nothing above it may be written in): one where nothing else says so, then the one the role works in, then the one its worktree is of)
     let lib = wk.with_file_name("kit-lib");
     let upd = |t: &mut Ctx, of: &str, work: &str| {
         t.w(lib.join(".repo"), format!("{}\n", src.join(of).display()));
@@ -1253,8 +1253,21 @@ fn refused(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     let (other, same) = (upd(t, "../kit-repo", "a"), upd(t, "a", "a"));
     let fu = args(t, "fence");
     let of_it = upd(t, "c", "w");
+    // (kit's is a worktree, of the repo another one the role works in is of too)
+    let twin = gits(&["worktree", "add", "-q", "-b", "k", "../k"], &src.join("c"));
+    let by_git = upd(t, "k", "w");
+    // (one outside fence.repos: what it is given to write is said in another place)
+    let out = wk.with_file_name("kit-tree");
+    let twin = twin && gits(&["worktree", "add", "-q", "-b", "o", "../../kit-tree"], &src.join("c"));
+    let tab = conf.join("tabs/w1/tab.tsv");
+    let was_tab = t.read(&tab);
+    t.w(&tab, was_tab.lines().map(|l| if l.starts_with("dir\t") { format!("dir\t{}\n", out.display()) } else { format!("{l}\n") }).collect::<String>());
+    let in_it = upd(t, "c", "a");
+    t.w(&tab, was_tab);
+    t.check("swap: ... nor a cell that is opened in a worktree of it", twin && in_it.rc != 0 && in_it.has("kit 更新自己用的那份"), &[&in_it]);
+    t.check("swap: ... nor one whose git is in the repo that one is a worktree of", twin && by_git.rc != 0 && by_git.has("kit 更新自己用的那份"), &[&by_git]);
     t.check("swap: the repo kit updates itself from: read only in the sandbox; a role that works in it, or in a worktree of it, is not changed over, and why",
-        other.rc == 0 && fu.contains("/kit-repo\"=\"read\"") && [&same, &of_it].iter().all(|o| o.rc != 0 && o.has("kit 更新自己用的那份")), &[&other, &same, &of_it, &fu]);
+        other.rc == 0 && mode(&fu, &std::fs::canonicalize(&apart).unwrap()) == "read" && (cfg!(target_os = "linux") || fu.contains("/kit-repo\"=\"read\"")) && [&same, &of_it].iter().all(|o| o.rc != 0 && o.has("kit 更新自己用的那份")), &[&other, &same, &of_it, &fu]);
     t.w(conf.join("office.conf"), was_conf);
     let ro = |x: std::path::PathBuf| mode(&fg, &x) == "read";
     t.check("swap: other cells' folders: read only", c.rc == 0 && ro(o1.clone()) && ro(o2.clone()), &[&c, &fg]);

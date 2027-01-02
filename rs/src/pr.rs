@@ -415,6 +415,8 @@ fn send(sh: &Sh, id: &[u8], a: &Ask, as_: &Right, f: &Path) -> Result<String, St
     let noted = asked.join(&mark);
     let clear = || crate::nf::remove_file(&noted).map_err(|e| format!("清不掉上次開 PR 的紀錄：{e}"));
     let mut was_open = false;
+    // (the one there is another's, or a person's, unless it was asked for here: whose it is then)
+    let mut asker = None;
     if r.pr {
         let all = prs().map_err(|e| format!("問不到這個分支有哪些 PR：{e}。什麼都沒送"))?;
         was_open = all.iter().any(|x| x.0 == "OPEN");
@@ -431,6 +433,7 @@ fn send(sh: &Sh, id: &[u8], a: &Ask, as_: &Right, f: &Path) -> Result<String, St
                 return Err(format!("上次由 {who}（{role}）在 {} 開這個 PR 沒等到回答，現在查不到那一個，所以什麼都沒送、也沒有再開。上網看過確定沒有，由 {who} 在同一個 commit 用同一個指令加 --again 再跑一次", &old[..8]));
             }
             clear()?;
+            asker = seen.is_some().then(|| (who.to_string(), role.to_string()));
             if let Some(Some(m)) = seen {
                 return Err(format!("上次那個 {m}。這次什麼都沒送；後面還有新的 commit 要送，就再跑一次"));
             }
@@ -460,7 +463,9 @@ fn send(sh: &Sh, id: &[u8], a: &Ask, as_: &Right, f: &Path) -> Result<String, St
         return Ok(format!("推上 {} 的 {} 了（{}）", r.name, a.branch, &a.sha[..8]));
     }
     if let Some(u) = open(was_open).map_err(|e| format!("分支推上去了，PR 的狀況不明（沒有開新的）：{e}"))? {
-        kept(sh, &mark, &u, id, &as_.role);
+        if let Some((who, role)) = asker {
+            kept(sh, &mark, &u, who.as_bytes(), &role);
+        }
         return Ok(format!("分支在 {}，PR 是原本那個：{u}", &a.sha[..8]));
     }
     if there().ok().as_deref() != Some(&a.sha) {
@@ -594,11 +599,21 @@ fn told_of(sh: &Sh, at: &str, d: &crate::json::Doc, held: bool) -> String {
     if let Some((n, j)) = job {
         o += &format!("\n\n{n} 最後說的：");
         match gh(sh, at, &["run", "view", "--job", &j, "--log-failed"]) {
-            // (each line whole when a key is looked for in it; its first two columns are the job and the step)
+            // (each line whole when a key is looked for in it; its first two columns are the job and the step. Its end is what is wanted:
+            // lines from there up, as many as an answer has room for)
             Ok(l) => {
                 let l = s(&l);
                 let l: Vec<&str> = l.lines().collect();
-                l[l.len().saturating_sub(60)..].iter().for_each(|x| o += &format!("\n{}", crate::redact::redact(x.splitn(3, '\t').last().unwrap_or_default()).chars().take(300).collect::<String>()));
+                let (mut v, mut n) = (Vec::new(), 0);
+                for x in l.iter().rev().take(60) {
+                    let x: String = crate::redact::redact(x.splitn(3, '\t').last().unwrap_or_default()).chars().take(300).collect();
+                    n += x.chars().count() + 1;
+                    if n > 5000 {
+                        break;
+                    }
+                    v.push(x);
+                }
+                v.iter().rev().for_each(|x| o += &format!("\n{x}"));
             }
             Err(e) => o += &format!("拿不到（{e}）"),
         }

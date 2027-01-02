@@ -156,6 +156,13 @@ fn unix(t: &mut Ctx) {
     // (#1536) looked at, held and closed by kit mcp-out: what this cell sent, no other's
     let call = |t: &Ctx, x: &str, n: &str, b: &str| t.kit_in(&format!("{{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{{\"name\":\"pr_{n}\",\"arguments\":{{\"repo\":\"web\",\"branch\":\"{b}\"}}}}}}\n"), &["mcp-out", x]).text().to_string();
     let b = |x: &str| format!("nook/{x}-a-change-of-many-words-too-long-for-a-key");
+    // (#1536) one already open that kit has no note of: sent to again, it is still not that cell's
+    let note = conf.join("ctx/pr/sent").join(format!("web-{}", b("g1").replace('/', "..")));
+    std::fs::rename(&note, d.join("note")).unwrap();
+    kit(t, "c1", &web, &["--to", "web", "--branch", &b("g1"), "--title", "t"]);
+    t.kit_capped(120, &["office", "patrol"]);
+    t.check("mcp-out pr: one that was open before, and kit does not know by whom: sending to it makes it nobody's", last(t, "c1").contains("PR 是原本那個") && !note.exists(), &[&last(t, "c1")]);
+    std::fs::rename(d.join("note"), &note).unwrap();
     let none = call(t, "g1", "status", &b("g1"));
     let was = t.read(conf.join("office.conf"));
     t.w(conf.join("office.conf"), format!("{was}out.maker=pr\n"));
@@ -290,6 +297,8 @@ fn unix(t: &mut Ctx) {
     kit(t, "g1", &web, &lost);
     t.kit_capped(120, &["office", "patrol"]);
     let l3 = last(t, "g1");
+    let whose = t.read(conf.join("ctx/pr/sent/web-nook..lost"));
+    t.check("mcp-out pr: one opened with its answer lost is the cell's that asked for it", whose.ends_with("\tg1\tmaker\n"), &[&whose]);
     let n = t.read(fb.join("log")).lines().filter(|l| l.contains("pr create") && l.contains("nook/lost")).count();
     // (taken there, and not seen by any look since: still not asked for again)
     t.w(fb.join("blank"), "");
