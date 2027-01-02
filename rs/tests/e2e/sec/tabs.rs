@@ -952,7 +952,8 @@ fn home_dir(t: &mut Ctx, tb: &Path, src: &Path, p: &str) {
     for x in ["reviewer", "other"] {
         t.w(&src.join(format!("agents/{x}.md")), format!("---\nname: {x}\ndescription: w\n---\nYou are {x}.\n"));
     }
-    let pd = |d: &Path| h.join(".claude/projects").join(d.to_string_lossy().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect::<String>());
+    // (Windows: canonicalize puts \\?\ before it, Claude's name for the folder has none)
+    let pd = |d: &Path| h.join(".claude/projects").join(d.to_string_lossy().trim_start_matches(r"\\?\").chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect::<String>());
     let sid = "0a1b2c3d-0000-4000-8000-00000000000a";
     let real = std::fs::canonicalize(&rv).unwrap();
     t.w(&pd(&real).join(format!("{sid}.jsonl")), "said before\n");
