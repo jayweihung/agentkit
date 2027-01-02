@@ -2333,7 +2333,7 @@ mod t {
         #[cfg(unix)]
         {
             let b = mk("b");
-            let shut = |m| std::fs::set_permissions(b.join("s/t/f"), std::os::unix::fs::PermissionsExt::from_mode(m)).unwrap();
+            let shut = |m| crate::nf::set_permissions(b.join("s/t/f"), std::os::unix::fs::PermissionsExt::from_mode(m)).unwrap();
             shut(0o000);
             // (root reads it all the same)
             assert!(crate::nf::read(b.join("s/t/f")).is_ok() || !same_tree(&b, &b), "one that cannot be read");
