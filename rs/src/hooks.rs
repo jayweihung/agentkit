@@ -301,7 +301,9 @@ fn herdr_state(st: &str, top: &mut Top) {
     let dev = crate::sh::p(&cat(&[b"/dev/", &t]));
     if let Ok(mut f) = crate::nf::OpenOptions::new().write(true).open(dev) {
         use std::io::Write;
-        let _ = write!(f, "\x1b]7501;state={st}:app={app}\x1b\\");
+        // (in one write: write! on a file is one for each piece, and what the program draws in between cuts the sequence,
+        // its tail then shown as text in the input box)
+        let _ = f.write_all(format!("\x1b]7501;state={st}:app={app}\x1b\\").as_bytes());
     }
 }
 /// mkdir -p DIR; printf ... > DIR/.NAME.$$ && mv -f it DIR/NAME (errors: nothing)
