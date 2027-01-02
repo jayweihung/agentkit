@@ -424,7 +424,11 @@ fn reaches(v: &[Word]) -> bool {
         "nc" | "ncat" | "netcat" | "telnet" => args().any(|w| w == b"22" || bare(w)),
         // (not what is sent or said: a header, a body, a commit's message)
         "curl" | "wget" | "git" => v.windows(2).any(|w| {
-            let said = matches!(&w[0].0[..], b"-H" | b"--header" | b"-d" | b"--data" | b"--data-raw" | b"--data-binary" | b"--json" | b"-A" | b"--user-agent" | b"-e" | b"--referer" | b"-m" | b"--message");
+            let said = match name.as_str() {
+                "curl" => matches!(&w[0].0[..], b"-H" | b"--header" | b"-d" | b"--data" | b"--data-raw" | b"--data-binary" | b"--json" | b"-A" | b"--user-agent" | b"-e" | b"--referer"),
+                "git" => matches!(&w[0].0[..], b"-m" | b"--message"),
+                _ => matches!(&w[0].0[..], b"--header" | b"-U"),
+            };
             let x = &w[1].0[..];
             let x = if x.starts_with(b"--") { x.iter().position(|&c| c == b'=').map_or(&b""[..], |i| &x[i + 1..]) } else { x };
             w[1].1 == 0 && !said && !x.starts_with(b"-") && goes_to(x, name != "git")
@@ -646,7 +650,7 @@ mod t {
             "ssh 203.0.113.7", "ssh me@203.0.113.7 ls", "ssh -p 22 home", "ssh -p22 home", "ssh -o Port=22 home", "ssh -oPort=22 home", "ssh -o 'Port 22' home", "ssh -J 203.0.113.7 x", "ssh -o HostName=203.0.113.7 x", "ssh me@[2001:db8::1]", "ssh ssh://me@203.0.113.7:2222",
             "scp a me@203.0.113.7:b", "scp -P 22 a home:b", "sftp 203.0.113.7", "rsync -a x 203.0.113.7:y", "rsync -e 'ssh -p 22' x home:y", "nc -z 203.0.113.7 443", "nc -zv example.org 22", "telnet 203.0.113.7", "nmap home", "bash -c 'nc -z 203.0.113.7 22'", "timeout 3 nc -z 203.0.113.7 80",
             "echo > /dev/tcp/203.0.113.7/22", "hc exec --on home -- ssh 203.0.113.7", "nohup ssh 203.0.113.7 &", "sudo nmap x", "while ssh 203.0.113.7; do :; done", "find . -exec nc -z 203.0.113.7 80 \\;",
-            "curl telnet://home:22", "curl -v telnet://203.0.113.7:443", "curl http://203.0.113.7:22", "curl http://203.0.113.7/", "curl -m 3 203.0.113.7", "curl http://10.0.0.3:22/", "curl --url=http://203.0.113.7/", "curl sftp://me@10.0.0.3/a", "curl 'http://[2001:db8::1]/'", "wget -q https://203.0.113.7/a", "bash -c 'curl -s http://203.0.113.7:8080'",
+            "curl telnet://home:22", "curl -v telnet://203.0.113.7:443", "curl http://203.0.113.7:22", "curl http://203.0.113.7/", "curl -m 3 203.0.113.7", "curl http://10.0.0.3:22/", "curl --url=http://203.0.113.7/", "curl sftp://me@10.0.0.3/a", "curl 'http://[2001:db8::1]/'", "wget -q https://203.0.113.7/a", "wget -d https://203.0.113.7/a", "wget -m http://203.0.113.7/", "wget -e robots=off http://203.0.113.7/", "bash -c 'curl -s http://203.0.113.7:8080'",
             "git clone ssh://203.0.113.7/r", "git clone ssh://me@home:22/r", "git -C /a fetch me@203.0.113.7:r", "git push 203.0.113.7:r", "git remote add x ssh://me@10.0.0.3/r", "git clone https://203.0.113.7/r",
         ] {
             assert!(t(x), "{x}");

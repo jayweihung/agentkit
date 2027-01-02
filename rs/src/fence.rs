@@ -226,6 +226,10 @@ fn holds_repo(d: &Path) -> bool {
     let none = |x: &str| d.join(x).symlink_metadata().map_or(true, |m| !m.is_dir() && !m.is_symlink() && m.len() == 0);
     is_repo(d) && !(none(".git") && none("HEAD"))
 }
+/// the repo D is in
+fn repo_of(d: &Path) -> Option<&Path> {
+    d.ancestors().find(|d| holds_repo(d))
+}
 /// how far down a folder is looked through for repos: a git run anywhere in it takes the nearest
 const DEEP: usize = 12;
 /// the repos in DIR, itself left out, down to DEEP folders below it (a cell works in one of its folder's worktrees, not in the
@@ -410,7 +414,7 @@ fn each<T: Send>(l: &[PathBuf], f: impl Fn(&Path) -> T + Sync) -> Vec<T> {
 /// the folders GPT writes in as ROLE in DIR: the repo DIR is in, else DIR, and office.conf's fence.work of that role
 pub(crate) fn writes(sh: &Sh, role: &[u8], dir: &Path) -> Result<Vec<PathBuf>, String> {
     let mut v = works(sh, role)?.1;
-    v.push(dir.ancestors().find(|d| holds_repo(d)).unwrap_or(dir).to_path_buf());
+    v.push(repo_of(dir).unwrap_or(dir).to_path_buf());
     v.push(dir.to_path_buf());
     v.retain(|d| d.is_dir());
     v.sort();
@@ -430,7 +434,7 @@ pub(crate) fn gpt_writes(sh: &Sh) -> Vec<PathBuf> {
         // (tab.tsv is the cell's to write: the folder its mark says as well)
         let dirs = [p(&sh.tab_get(&pb(Path::new(&t.file_name())), b"dir")).to_path_buf(), crate::swap::mark(&t.path()).map(|m| m.dir.into()).unwrap_or_default()];
         for d in dirs.iter().filter(|d| d.is_absolute()) {
-            let top = d.ancestors().find(|d| is_repo(d)).unwrap_or(d);
+            let top = repo_of(d).unwrap_or(d);
             v.extend([d.clone(), top.to_path_buf()]);
             v.extend(tree(top).map(|(own, common)| [own, common]).into_iter().flatten()); // (a worktree's: in another repo's .git)
         }
@@ -447,7 +451,7 @@ fn all_in(top: &Path) -> (Vec<PathBuf>, bool) {
 }
 /// (and the links in it to a folder)
 fn look_in(top: &Path) -> (Vec<PathBuf>, Vec<PathBuf>, bool) {
-    let (mut v, mut l) = (if is_repo(top) { vec![top.to_path_buf()] } else { vec![] }, vec![]);
+    let (mut v, mut l) = (if holds_repo(top) { vec![top.to_path_buf()] } else { vec![] }, vec![]);
     let whole = !p(&crate::run::home()).starts_with(top) && repos(top, &mut 0, DEEP, &mut v, &mut l);
     (v, l, whole)
 }
@@ -462,7 +466,7 @@ pub(crate) fn keep_inner(sh: &Sh, id: &[u8], role: &[u8], dir: &Path) -> Result<
         // (not gone over since the last time: what came then is not there from before)
         return put(&l.split(|&c| c == 0).filter_map(|x| x.strip_prefix(b"+")).map(|x| p(x).to_path_buf()).filter(|f| f.parent().is_some_and(Path::is_dir)).collect::<Vec<_>>());
     }
-    let own = dir.ancestors().find(|d| is_repo(d));
+    let own = repo_of(dir);
     let (mut l, mut all): (Vec<B>, Vec<PathBuf>) = Default::default();
     for (d, (v, links, whole)) in writes(sh, role, dir)?.iter().map(|d| (d, look_in(d))) {
         add(&mut l, cat(&[if whole { b"=" } else { b"?" }, &pb(d)]));
@@ -999,7 +1003,7 @@ pub(crate) fn here(sh: &Sh, id: &[u8], role: &[u8], dir: &Path) -> Result<Fence,
         crate::nf::create_dir_all(d).map_err(|e| format!("{}：{e}，不換", d.display()))?;
     }
     if !judge && tops.iter().any(|t| dir.starts_with(t)) {
-        let top = dir.ancestors().find(|d| is_repo(d)).unwrap_or(dir);
+        let top = repo_of(dir).unwrap_or(dir);
         work.push(top.to_path_buf());
     }
     f.idle = !tops.is_empty() && work.is_empty();
@@ -1013,7 +1017,7 @@ pub(crate) fn here(sh: &Sh, id: &[u8], role: &[u8], dir: &Path) -> Result<Fence,
         let of = [Some(r.clone()), tree(&r).map(|t| t.1)];
         let over = |w: &PathBuf| of.iter().flatten().any(|r| w.starts_with(r) || r.starts_with(w));
         // (this cell's own folder in a worktree: its repo's .git is written too, below)
-        let own = tree(dir.ancestors().find(|d| is_repo(d)).unwrap_or(dir)).map(|t| t.1);
+        let own = tree(repo_of(dir).unwrap_or(dir)).map(|t| t.1);
         if let Some(w) = open.iter().map(PathBuf::as_path).chain([dir]).chain(own.as_deref()).filter_map(|w| std::fs::canonicalize(w).ok()).find(over) {
             return Err(format!("{} 是 kit 更新自己用的那份（或在它裡面、包著它），沙箱裡不能寫：office.conf 的 fence.work 和這格的資料夾要用另外 clone 的一份", w.display()));
         }
@@ -1032,7 +1036,7 @@ pub(crate) fn here(sh: &Sh, id: &[u8], role: &[u8], dir: &Path) -> Result<Fence,
         all.push(d.clone());
     }
     // (the repos in the cell's own folder, and in those it works in)
-    let mut run: Vec<PathBuf> = dir.ancestors().find(|d| is_repo(d)).map(Path::to_path_buf).into_iter().collect();
+    let mut run: Vec<PathBuf> = repo_of(dir).map(Path::to_path_buf).into_iter().collect();
     for d in work.iter().map(PathBuf::as_path).chain([dir]) {
         all.push(d.to_path_buf()); // (no repo: none made there or above)
         let (v, whole) = all_in(d);
@@ -1091,7 +1095,7 @@ pub(crate) fn here(sh: &Sh, id: &[u8], role: &[u8], dir: &Path) -> Result<Fence,
     // (what is written at all, and nothing else of the machine: a program put in HOME tomorrow is read only without a line here. Not
     // HOME: what starts by itself from there and is not there yet would, on Linux, be an empty file to every program of this account
     // while a command runs. podman stops at a ~/.config/containers that is one, 12/31. What a tool keeps: CACHE)
-    let top = dir.ancestors().find(|d| is_repo(d)).unwrap_or(dir);
+    let top = repo_of(dir).unwrap_or(dir);
     // (nor by a link: its own folder, one in its repo, GPT can put a link in the place of)
     if judge {
         still.extend([top, dir].map(pb)); // (whatever is written above it)
@@ -1874,6 +1878,10 @@ mod t {
             crate::nf::write(d.join(x), "").unwrap();
         }
         assert_eq!((git(&d.join("no")), has("r/sub")), (Ok(no), was));
+        let sh = Sh::new(d.join("conf"));
+        assert_eq!(["no", "r/sub"].map(|x| (keep_inner(&sh, b"t9", b"x", &d.join(x)), forget(&sh, b"t9")).0), [Ok(()), Ok(())]);
+        assert!(writes(&sh, b"x", &d.join("r/sub")).unwrap().contains(&d.join("r")), "the repo it is in is still that one");
+        assert!(look_in(&d.join("no")).0.is_empty(), "nor is it kept as one that was there");
         crate::nf::write(d.join("no/.git"), "gitdir: nowhere").unwrap();
         assert!(git(&d.join("no")).is_err(), "one that says something git cannot read: not taken for none");
         for x in ["no/.git", "no/HEAD", "r/sub/.git", "r/sub/HEAD"] {
