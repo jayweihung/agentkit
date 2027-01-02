@@ -13,7 +13,7 @@ SEC=${KIT_MAC_SEC:-240} b=${CI_PUSHED:-} day=$HOME/.cache/kit-e2e-day K=$PWD/rs/
 NOT=" rs-win claude-task context hand list-json mcp mech note open plugins push relaunch review rs-notab signed task2 transcript versions "
 # a Mac that is someone's own (CI falls back to one when its Mac can't be reached): not run there. $USER: id can't look a
 # name up in the step's sandbox
-case ${USER:-} in qtrel | qtci) ;; *) say "CI 的 Mac 連不上，這次不在別台跑" 10 ;; esac
+case ${USER:-} in qtrel | qtci | qtmt) ;; *) say "CI 的 Mac 連不上，這次不在別台跑" 10 ;; esac
 t0=$(date +%s)
 # each step starts with an empty CI_OUT: kit-rs.sh first, so the release still finds its kit-rs there (built already: a copy)
 krs() { /bin/bash .ci/mac/kit-rs.sh; }
