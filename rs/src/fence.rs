@@ -220,6 +220,12 @@ fn is_repo(d: &Path) -> bool {
     let has = |x: &str| d.join(x).symlink_metadata().is_ok();
     has(".git") || (has("HEAD") && (has("commondir") || (has("objects") && has("refs"))))
 }
+/// is_repo, less what bwrap leaves in a folder that has none while a command of Codex's runs: an empty .git and HEAD, to shut
+/// them over (/dev/null, seen from in there). No git takes an empty one, and both are shut all the same
+fn holds_repo(d: &Path) -> bool {
+    let none = |x: &str| d.join(x).symlink_metadata().map_or(true, |m| !m.is_dir() && !m.is_symlink() && m.len() == 0);
+    is_repo(d) && !(none(".git") && none("HEAD"))
+}
 /// how far down a folder is looked through for repos: a git run anywhere in it takes the nearest
 const DEEP: usize = 12;
 /// the repos in DIR, itself left out, down to DEEP folders below it (a cell works in one of its folder's worktrees, not in the
@@ -404,7 +410,7 @@ fn each<T: Send>(l: &[PathBuf], f: impl Fn(&Path) -> T + Sync) -> Vec<T> {
 /// the folders GPT writes in as ROLE in DIR: the repo DIR is in, else DIR, and office.conf's fence.work of that role
 pub(crate) fn writes(sh: &Sh, role: &[u8], dir: &Path) -> Result<Vec<PathBuf>, String> {
     let mut v = works(sh, role)?.1;
-    v.push(dir.ancestors().find(|d| is_repo(d)).unwrap_or(dir).to_path_buf());
+    v.push(dir.ancestors().find(|d| holds_repo(d)).unwrap_or(dir).to_path_buf());
     v.push(dir.to_path_buf());
     v.retain(|d| d.is_dir());
     v.sort();
@@ -698,7 +704,7 @@ pub(crate) fn drop_inner(sh: &Sh, id: &[u8]) -> Vec<String> {
 /// git cannot read: Err
 fn git(dir: &Path) -> Result<Vec<B>, String> {
     let near = |n: usize| dir.ancestors().take(n).flat_map(|d| [d.join(".git"), d.join("HEAD")]).collect::<Vec<PathBuf>>();
-    let n = dir.ancestors().position(is_repo);
+    let n = dir.ancestors().position(holds_repo);
     let Some((n, top)) = n.and_then(|n| Some((n, dir.ancestors().nth(n)?))) else { return Ok(near(usize::MAX).iter().map(|x| pb(x)).collect()) };
     let bad = || format!("看不懂這個資料夾的 .git，不換：{}", top.display());
     let ask = |a: &[&str]| git_in(top, a);
@@ -1862,6 +1868,17 @@ mod t {
         assert_eq!((miss("r/sub", &["r/sub/.git", "r/sub/HEAD"]), has("r").contains(&"r/.git".to_string())), (vec![], false), "no repo nearer than its own, which is written");
         let no = git(&d.join("no")).unwrap();
         assert!(["no/.git", "no/HEAD", ".git", "HEAD"].iter().all(|x| no.contains(&pb(&d.join(x)))) && no.contains(&b"/.git".to_vec()), "no repo: none made there or above");
+        // (a command of Codex's is running there: what bwrap left is no repo, and is shut as before)
+        let was = has("r/sub");
+        for x in ["no/.git", "no/HEAD", "r/sub/.git", "r/sub/HEAD"] {
+            crate::nf::write(d.join(x), "").unwrap();
+        }
+        assert_eq!((git(&d.join("no")), has("r/sub")), (Ok(no), was));
+        crate::nf::write(d.join("no/.git"), "gitdir: nowhere").unwrap();
+        assert!(git(&d.join("no")).is_err(), "one that says something git cannot read: not taken for none");
+        for x in ["no/.git", "no/HEAD", "r/sub/.git", "r/sub/HEAD"] {
+            crate::nf::remove_file(d.join(x)).unwrap();
+        }
         assert!(!has("w").iter().any(|x| x.ends_with("config.worktree")), "git does not read it here");
         g("r", &["config", "extensions.worktreeConfig", "true"]);
         assert_eq!(miss("w", &["r/.git/config.worktree", "r/.git/worktrees/w/config.worktree"]), [""; 0], "{:?}", has("w"));

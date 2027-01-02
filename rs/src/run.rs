@@ -79,7 +79,7 @@ pub(crate) fn allow_unlisted(ck: &Ck, d: &[u8], allow: &[B]) -> Option<(B, &'sta
         return Some((first, "來源簽過的版本裡沒有 security/tools-allow.txt"));
     };
     let names: Vec<&[u8]> = lines(&list).map(|l| l.strip_suffix(b"\r").unwrap_or(l).trim_ascii()).filter(|l| !l.is_empty() && !l.starts_with(b"#")).collect();
-    allow.into_iter().find(|a| !names.contains(a)).map(|a| (a.to_vec(), "不在來源簽過的 security/tools-allow.txt（加名字要 security 給過）"))
+    allow.into_iter().find(|a| !names.contains(a)).map(|a| (a.to_vec(), "不在來源簽過的 security/tools-allow.txt（加名字要審查給過）"))
 }
 /// the source folder of the role file F (…/agents/NAME.md)
 pub(crate) fn src_of_agent(f: &[u8]) -> &[u8] {

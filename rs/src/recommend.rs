@@ -116,7 +116,7 @@ pub fn main(args: &[B]) -> i32 {
             // taking one in: an action on the card that found it, for kit's architect (kit collect, security looks, kit agent add)
             if w == b"take" && !r[7].is_empty() {
                 let to = if r[2].is_empty() { "整個帳號".as_bytes().to_vec() } else { r[2].clone() };
-                let what = bb!("收推薦 #", r[0], " ", r[3], " 給 ", to, "：kit collect 收進來、security 看過，再 kit agent ", if r[2].is_empty() { "<角色>".as_bytes() } else { &r[2] }, " add …");
+                let what = bb!("收推薦 #", r[0], " ", r[3], " 給 ", to, "：kit collect 收進來、reviewer 看過，再 kit agent ", if r[2].is_empty() { "<角色>".as_bytes() } else { &r[2] }, " add …");
                 let t = String::from_utf8_lossy(&r[7]).into_owned();
                 let w = String::from_utf8_lossy(&what).into_owned();
                 let ok = std::process::Command::new(std::env::current_exe().unwrap_or_else(|_| "kit".into())).args(["task", "act", &t, &w, "--agent", "herdr-kit-architecture"]).stdout(std::process::Stdio::null()).status().is_ok_and(|s| s.success());

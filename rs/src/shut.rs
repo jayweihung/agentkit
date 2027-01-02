@@ -366,12 +366,36 @@ fn host(v: &[Word]) -> Option<usize> {
 }
 /// X, a host as it is written (user@ and :path, [ ] off), is an address and not a name; this machine's own is none
 fn bare(x: &[u8]) -> bool {
+    addr(x).is_some_and(|i| !i.is_loopback())
+}
+fn addr(x: &[u8]) -> Option<std::net::IpAddr> {
     let x = &x[x.iter().rposition(|&c| c == b'@').map_or(0, |i| i + 1)..];
     let x = x.strip_prefix(b"ssh://").unwrap_or(x);
     let t = s(x);
     let t = t.strip_prefix('[').and_then(|t| t.split(']').next()).unwrap_or(&t);
-    let ip = t.parse::<std::net::IpAddr>().ok().or_else(|| t.split([':', '/']).next().and_then(|t| t.parse::<std::net::IpAddr>().ok()));
-    ip.is_some_and(|i| !i.is_loopback())
+    t.parse().ok().or_else(|| t.split([':', '/']).next().and_then(|t| t.parse().ok()))
+}
+/// an address only the house's own machines have (Tailscale's among them)
+fn inside(i: &std::net::IpAddr) -> bool {
+    match i {
+        std::net::IpAddr::V4(i) => i.is_loopback() || i.is_private() || i.is_link_local() || i.is_unspecified() || i.octets()[0] == 100 && i.octets()[1] & 0xc0 == 64,
+        std::net::IpAddr::V6(i) => i.is_loopback() || i.is_unspecified() || matches!(i.segments()[0] & 0xffc0, 0xfe80) || i.segments()[0] & 0xfe00 == 0xfc00,
+    }
+}
+/// X, where curl or git is told to go, is port 22, or an address: any for what is no web page, one from outside for what is
+/// (some of our servers trap 80 and 443 as well). PLAIN: one with no scheme is a web page (curl), else host:path by ssh (git)
+fn goes_to(x: &[u8], plain: bool) -> bool {
+    let t = s(x).to_ascii_lowercase();
+    if t.contains(char::is_whitespace) {
+        return false;
+    }
+    let (scheme, rest) = t.split_once("://").unwrap_or(("", &t));
+    let host = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    let web = matches!(scheme, "http" | "https" | "ws" | "wss") || scheme.is_empty() && plain;
+    if scheme.is_empty() && !plain {
+        return host.contains(':') && bare(host.as_bytes());
+    }
+    host.ends_with(":22") || if web { addr(host.as_bytes()).is_some_and(|i| !inside(&i)) } else { bare(host.as_bytes()) }
 }
 /// V reaches a machine by its bare address, or at port 22: that one is a trap on our servers, which ban the whole house for it
 fn reaches(v: &[Word]) -> bool {
@@ -398,6 +422,13 @@ fn reaches(v: &[Word]) -> bool {
         "scp" | "rsync" => at_22(v) || args().any(|w| (w.contains(&b':')) && bare(w)),
         "sftp" => at_22(v) || args().any(bare),
         "nc" | "ncat" | "netcat" | "telnet" => args().any(|w| w == b"22" || bare(w)),
+        // (not what is sent or said: a header, a body, a commit's message)
+        "curl" | "wget" | "git" => v.windows(2).any(|w| {
+            let said = matches!(&w[0].0[..], b"-H" | b"--header" | b"-d" | b"--data" | b"--data-raw" | b"--data-binary" | b"--json" | b"-A" | b"--user-agent" | b"-e" | b"--referer" | b"-m" | b"--message");
+            let x = &w[1].0[..];
+            let x = if x.starts_with(b"--") { x.iter().position(|&c| c == b'=').map_or(&b""[..], |i| &x[i + 1..]) } else { x };
+            w[1].1 == 0 && !said && !x.starts_with(b"-") && goes_to(x, name != "git")
+        }),
         _ => false,
     }
 }
@@ -454,7 +485,7 @@ pub(crate) fn says(sh: &Sh, gpt: bool, tool: &[u8], hin: &[u8]) -> Option<B> {
         _ => None,
     }
 }
-const PORT: &str = "kit: 我們伺服器的 22 埠是陷阱，碰一下整個家的對外 IP 就被封（封過兩次），所以不准直接寫 IP、不准連 22 埠、不准掃埠。連線用別名（ssh 設定檔裡的名字，例如 ssh home），埠和位址都設好了；想知道那台在聽什麼，連進去跑 ss -ltn";
+const PORT: &str = "kit: 我們伺服器的 22 埠是陷阱，碰一下整個家的對外 IP 就被封（封過兩次），所以不准直接寫 IP、不准連 22 埠、不准掃埠。連線用別名（ssh 設定檔裡的名字，例如 ssh home），埠和位址都設好了；想知道那台在聽什麼，連進去跑 ss -ltn。curl、git 也一樣：寫名字，不寫對外的 IP（內網的 IP 開網頁可以）";
 /// either says so: what its Codex was started with, kit's own note
 fn in_the_open(sh: &Sh, id: &[u8]) -> bool {
     #[cfg(unix)]
@@ -615,13 +646,20 @@ mod t {
             "ssh 203.0.113.7", "ssh me@203.0.113.7 ls", "ssh -p 22 home", "ssh -p22 home", "ssh -o Port=22 home", "ssh -oPort=22 home", "ssh -o 'Port 22' home", "ssh -J 203.0.113.7 x", "ssh -o HostName=203.0.113.7 x", "ssh me@[2001:db8::1]", "ssh ssh://me@203.0.113.7:2222",
             "scp a me@203.0.113.7:b", "scp -P 22 a home:b", "sftp 203.0.113.7", "rsync -a x 203.0.113.7:y", "rsync -e 'ssh -p 22' x home:y", "nc -z 203.0.113.7 443", "nc -zv example.org 22", "telnet 203.0.113.7", "nmap home", "bash -c 'nc -z 203.0.113.7 22'", "timeout 3 nc -z 203.0.113.7 80",
             "echo > /dev/tcp/203.0.113.7/22", "hc exec --on home -- ssh 203.0.113.7", "nohup ssh 203.0.113.7 &", "sudo nmap x", "while ssh 203.0.113.7; do :; done", "find . -exec nc -z 203.0.113.7 80 \\;",
+            "curl telnet://home:22", "curl -v telnet://203.0.113.7:443", "curl http://203.0.113.7:22", "curl http://203.0.113.7/", "curl -m 3 203.0.113.7", "curl http://10.0.0.3:22/", "curl --url=http://203.0.113.7/", "curl sftp://me@10.0.0.3/a", "curl 'http://[2001:db8::1]/'", "wget -q https://203.0.113.7/a", "bash -c 'curl -s http://203.0.113.7:8080'",
+            "git clone ssh://203.0.113.7/r", "git clone ssh://me@home:22/r", "git -C /a fetch me@203.0.113.7:r", "git push 203.0.113.7:r", "git remote add x ssh://me@10.0.0.3/r", "git clone https://203.0.113.7/r",
         ] {
             assert!(t(x), "{x}");
         }
         for x in [
-            "ssh home", "ssh -F f -L 8080:127.0.0.1:80 home", "ssh home 'curl http://10.0.0.3:80'", "ssh home 'ss -ltn | grep 22'", "ssh -p 2222 home", "scp a home:b", "scp 1.2.3.4 home:", "rsync -e 'ssh -p 2222' x home:y", "nc -z 127.0.0.1 8766", "nc -z localhost 80", "echo ssh 203.0.113.7", "git commit -m 'ssh -p 22 x'", "curl http://203.0.113.7/", "head -22 a",
+            "ssh home", "ssh -F f -L 8080:127.0.0.1:80 home", "ssh home 'curl http://10.0.0.3:80'", "ssh home 'ss -ltn | grep 22'", "ssh -p 2222 home", "scp a home:b", "scp 1.2.3.4 home:", "rsync -e 'ssh -p 2222' x home:y", "nc -z 127.0.0.1 8766", "nc -z localhost 80", "echo ssh 203.0.113.7", "git commit -m 'ssh -p 22 x'", "head -22 a",
+            "curl http://10.0.0.3:8080/a", "curl http://192.168.1.2/", "curl http://127.0.0.1:22222", "curl 'http://[::1]:80/'", "curl https://example.org/203.0.113.7:22", "curl -H 'X-A: 203.0.113.7' -d 203.0.113.7 https://example.org", "curl -o 22 https://example.org:2222/",
+            "git tag 1.2.3.4", "git commit -m ssh://203.0.113.7:22", "git push home:r a:22", "git clone ssh://home/r", "git clone home:r", "git show HEAD:a", "git log --since=1.day", "git fetch origin",
         ] {
             assert!(!t(x), "{x}");
+        }
+        for (a, b, its) in [(100, 64, true), (100, 127, true), (100, 63, false), (100, 128, false), (172, 16, true), (172, 32, false)] {
+            assert_eq!(t(&format!("curl http://{}/", std::net::Ipv4Addr::new(a, b, 0, 1))), !its, "{a}.{b}");
         }
     }
 }
