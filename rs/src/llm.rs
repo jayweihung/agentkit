@@ -72,6 +72,17 @@ impl Llm {
             Omp => Some("pi"),
         }
     }
+    /// who it is in a report of its state (OSC 7501's app, hc report --app): the name it gives itself there
+    pub fn reports_as(self) -> &'static str {
+        self.app().unwrap_or(self.name())
+    }
+    /// its state is told by kit's hooks too: one that asked the terminal too late as it started says nothing of it by itself
+    pub const fn state_by_hooks(self) -> bool {
+        match self {
+            Claude | Codex => true,
+            Omp => false,
+        }
+    }
     /// by hc's name or kit's
     pub fn of_app(t: &[u8]) -> Option<Llm> {
         Self::of(t).or_else(|| Self::ALL.into_iter().find(|l| l.app().is_some_and(|a| a.as_bytes() == t)))

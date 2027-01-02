@@ -422,6 +422,8 @@ while IFS= read -r l; do case $l in *'"method":"hooks/list"'*)
             &[],
         );
     }
+    #[cfg(unix)]
+    state_told(t);
 }
 
 /// (#1382) kit trusts its own three hooks itself: an installed kit, an account that says so, entries field for field its own
@@ -558,4 +560,28 @@ fn sync_there(t: &mut Ctx, a: &[&str]) -> crate::ctx::Out {
     let o = t.run(&k.to_string_lossy(), a);
     old.iter().for_each(|(v, x)| t.env(v, x));
     o
+}
+/// (#1536) what runs in a cell tells Herdr it is at work, and that it stopped, whichever it is: its hooks write it on its terminal
+#[cfg(unix)]
+fn state_told(t: &mut Ctx) {
+    let d = t.home().join("state-told");
+    std::fs::create_dir_all(&d).unwrap();
+    let kit = t.kit_sh();
+    // (each under its own name, as ps gives it: a link to bash is started by the link's)
+    for (name, app, want) in [("codex", "codex", true), ("claude", "claude-code", true), ("omp", "", false)] {
+        std::os::unix::fs::symlink("/bin/bash", d.join(name)).unwrap();
+        t.w(&d.join("go"), format!("printf '{{\"session_id\":\"a\",\"prompt\":\"hi\"}}' | '{0}' handoff-hook >/dev/null 2>&1\nprintf '{{\"hook_event_name\":\"Stop\"}}' | '{0}' task stopcheck --hook >/dev/null 2>&1\ntrue\n", kit.display()));
+        let (run, go) = (d.join(name), d.join("go"));
+        let mut c = std::process::Command::new("script");
+        if cfg!(target_os = "macos") {
+            c.args(["-q", "/dev/null"]).arg(&run).arg(&go);
+        } else {
+            c.args(["-qec", &format!("'{}' '{}'", run.display(), go.display()), "/dev/null"]);
+        }
+        c.env("HOME", t.home()).env("AGENTKIT_CONFIG", t.home().join(".config/agentkit")).env("HC_TERMINAL_ID", "t999").env_remove("CLAUDECODE").env_remove("KIT_TAB");
+        let o = c.stdin(std::process::Stdio::null()).output().unwrap();
+        let o = String::from_utf8_lossy(&o.stdout).into_owned();
+        let said = |st: &str| o.contains(&format!("]7501;state={st}:app={app}"));
+        t.check(&format!("{name}: its state told by its hooks: {want}"), if want { said("working") && said("idle") } else { !o.contains("]7501;") }, &[&o.replace('\u{1b}', "ESC")]);
+    }
 }

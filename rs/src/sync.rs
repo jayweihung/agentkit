@@ -28,7 +28,7 @@ pub(crate) fn comm(p: i64) -> B {
     c[c.iter().rposition(|&x| x == b'/').map_or(0, |i| i + 1)..].to_vec()
 }
 /// the program above (6 at most, from bash's $PPID) that does F: its pid
-fn above(f: fn(Llm) -> bool) -> Option<i64> {
+pub(crate) fn above(f: fn(Llm) -> bool) -> Option<i64> {
     let (mut p, mut i) = (bash_ppid(), 0);
     let mut c = B::new();
     while i < 6 && p > 1 {
@@ -97,43 +97,6 @@ fn read_stdin() -> B {
     let _ = rx.recv_timeout(std::time::Duration::from_secs(2));
     let g = buf.lock().unwrap();
     crate::hooks::no_bom(g.clone())
-}
-
-/// herdr_state idle : Herdr told (OSC 7501) on the terminal of the first parent that has one
-fn herdr_idle() {
-    if env("CLAUDECODE") != b"1" {
-        return;
-    }
-    if cfg!(windows) {
-        // (Claude's hooks run in a hidden console there: hc report, as kit.ps1's Herdr-State)
-        if !env("HC_TERMINAL_ID").is_empty() {
-            let _ = Sh::new(crate::Kit::from_env().conf).hc(&[b"report", b"idle", b"--app", b"claude-code"]);
-        }
-        return;
-    }
-    if env("HC_TERMINAL_ID").is_empty() && crate::sh::tab_of_parents().is_empty() {
-        return;
-    }
-    let (mut p, mut i) = (bash_ppid(), 0);
-    let mut t = B::new();
-    while i < 6 && p > 1 {
-        t = cmd_out("ps", &["-o", "tty=", "-p", &p.to_string()]).unwrap_or_default().into_iter().filter(|&c| c != b' ').collect();
-        if matches!(t.as_slice(), b"" | b"?" | b"??") {
-            t.clear();
-            p = proc_ppid(p);
-            i += 1;
-        } else {
-            break;
-        }
-    }
-    if t.is_empty() {
-        return;
-    }
-    let dev = format!("/dev/{}", String::from_utf8_lossy(&t));
-    if let Ok(mut f) = crate::nf::OpenOptions::new().append(true).open(&dev) {
-        use std::io::Write;
-        let _ = f.write_all(b"\x1b]7501;state=idle:app=claude-code\x1b\\");
-    }
 }
 
 /// (#308) what a summary loses, given back after Claude's compact (SessionStart's stdout goes into its context): this tab's
@@ -278,8 +241,8 @@ fn tab_session(sh: &Sh) {
     };
     if crate::task_w::str_of(b"source", &j) == b"compact" {
         say(after_compact(sh, &id, &j));
-    } else if kept {
-        herdr_idle();
+    } else {
+        crate::hooks::herdr_now("idle");
     }
     if !kept {
         return say(remembered(sh, &id));

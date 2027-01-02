@@ -264,16 +264,24 @@ impl Top {
 pub(crate) fn herdr_now(st: &str) {
     herdr_state(st, &mut Top(None));
 }
-/// herdr_state STATE : Claude's state to Herdr (OSC 7501 on the terminal of the first parent that has one)
+/// the program whose hook this is, of those whose state is told here. Claude says so itself; another is looked for above
+fn hook_of() -> Option<Llm> {
+    if env("CLAUDECODE") == b"1" {
+        return Some(Llm::DEFAULT);
+    }
+    // (the nearest one, whichever: what another is run from is not it)
+    Llm::of(&crate::sync::comm(crate::sync::above(|_| true)?)).filter(|l| l.state_by_hooks())
+}
+/// herdr_state STATE : its state to Herdr (OSC 7501 on the terminal of the first parent that has one)
 fn herdr_state(st: &str, top: &mut Top) {
-    if cfg!(windows) {
-        // (Claude's hooks run in a hidden console there: hc report, as kit.ps1's Herdr-State; an older hc: nothing)
-        if env("CLAUDECODE") == b"1" && !env("HC_TERMINAL_ID").is_empty() {
-            let _ = Sh::new(Kit::from_env().conf).hc(&[b"report", st.as_bytes(), b"--app", b"claude-code"]);
-        }
+    let here = !env("HC_TERMINAL_ID").is_empty();
+    if !here && (cfg!(windows) || top.get().is_empty()) {
         return;
     }
-    if env("CLAUDECODE") != b"1" || (env("HC_TERMINAL_ID").is_empty() && top.get().is_empty()) {
+    let Some(app) = hook_of().map(Llm::reports_as) else { return };
+    if cfg!(windows) {
+        // (hooks run in a hidden console there: hc report, as kit.ps1's Herdr-State; an older hc: nothing)
+        let _ = Sh::new(Kit::from_env().conf).hc(&[b"report", st.as_bytes(), b"--app", app.as_bytes()]);
         return;
     }
     let (mut p, mut t) = (kit_ppid(), B::new());
@@ -293,7 +301,7 @@ fn herdr_state(st: &str, top: &mut Top) {
     let dev = crate::sh::p(&cat(&[b"/dev/", &t]));
     if let Ok(mut f) = crate::nf::OpenOptions::new().write(true).open(dev) {
         use std::io::Write;
-        let _ = write!(f, "\x1b]7501;state={st}:app=claude-code\x1b\\");
+        let _ = write!(f, "\x1b]7501;state={st}:app={app}\x1b\\");
     }
 }
 /// mkdir -p DIR; printf ... > DIR/.NAME.$$ && mv -f it DIR/NAME (errors: nothing)
