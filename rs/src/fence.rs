@@ -236,6 +236,8 @@ pub(crate) fn sweep(dir: &Path) {
     }
 }
 fn swept(dir: &Path, held: &dyn Fn(&Path) -> bool) {
+    // (a mount is listed by where it really is: by a link to it, one in use would not be found)
+    let Ok(dir) = std::fs::canonicalize(dir) else { return };
     for x in [".git", "HEAD", ".codex", ".agents", ".claude", ".aws", ".mcp.json"].map(|x| dir.join(x)) {
         let Ok(m) = x.symlink_metadata() else { continue };
         // (a folder with something in it is not removed by this)
@@ -1891,6 +1893,13 @@ mod t {
         assert_eq!([".codex", "HEAD"].map(here), [false; 2]);
         assert!(here(".git"), "shut in a sandbox that runs");
         assert!([".claude", ".mcp.json", "other", "empty"].into_iter().all(here), "not one with something in it, nor of another name");
+        #[cfg(unix)]
+        {
+            let (real, by) = (std::fs::canonicalize(&d).unwrap().join(".git"), d.join("by"));
+            std::os::unix::fs::symlink(&d, &by).unwrap();
+            swept(&by, &|x| x == real);
+            assert!(here(".git"), "found by where it really is");
+        }
         crate::nf::remove_dir_all(&d).unwrap();
         let l = b"31 1 0:5 / / rw - ext4 a b\n32 31 0:6 /null /h/a\\040b/.git ro - devtmpfs c d\n";
         assert!(mounted(l, Path::new("/h/a b/.git")) && !mounted(l, Path::new("/h/a b")) && !mounted(l, Path::new("/null")));
