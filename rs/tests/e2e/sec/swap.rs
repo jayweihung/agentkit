@@ -700,7 +700,7 @@ fn judge(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     let jd = std::path::PathBuf::from(&jd);
     t.check("swap: a reviewer's GPT writes in its one folder, not in the rest of its own, what the role remembers, or the reviews (nor does any role's)",
         o.rc == 0 && free.rc == 0 && key(t, "j1", "tool") == "codex" && m(&own) == "write" && m(&std::fs::canonicalize(&jd).unwrap().join("CLAUDE.md")) == "read" && m(&jd) == "read" && m(&rv) == "read" && m(&conf.join("memory/reviewer")) == "read"
-            && m(&conf.join("notes")) == "write" && mode(&fw, &std::fs::canonicalize(&rv).unwrap()) == "read" && h.contains("`審查/<檔名>-j1.txt`") && h.contains("審查意見檔（.md）也要附到它所屬的卡") && h.contains("--page <絕對路徑>") && h.contains("檔案（64 碼）和安裝檔（setup）的給過不算"), &[&free, &o, &ca, &h]);
+            && m(&conf.join("notes")) == "write" && mode(&fw, &std::fs::canonicalize(&rv).unwrap()) == "read" && h.contains("`審查/<檔名>-j1.txt`") && h.contains("審查意見檔（.md）第一行寫「GPT 寫的意見，不是核准」") && h.contains("--page <絕對路徑>") && h.contains("檔案（64 碼）和安裝檔（setup）的給過不算"), &[&free, &o, &ca, &h]);
     // ---------- what it writes ----------
     patrol(t); // (from here its 給過 counts)
     let old = |f: &std::path::Path| std::fs::File::options().append(true).open(f).unwrap().set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(60)).unwrap();
