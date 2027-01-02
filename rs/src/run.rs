@@ -999,10 +999,6 @@ pub fn main(cmd: &[u8], a: &[B]) -> i32 {
         return bad_name_die(&agent);
     }
     if id.is_empty() {
-        #[cfg(unix)]
-        if !agent.is_empty() && kept_in(&crate::sh::Sh::new(k.conf.clone()), tool) {
-            return die(format!("角色的 {} 要開在沙箱裡，要有分頁才行：加上 --tab-env HC_TERMINAL_ID", tool.said()).as_bytes());
-        }
         return open_temp(&k, tool, &agent, &a[i..]);
     }
     // (words for a program nobody named)
@@ -1102,6 +1098,10 @@ fn tool_path(tool: Llm) -> Option<PathBuf> {
 /// open_temp TOOL AGENT ARGS : the tool in a folder of its own, gone when it ends (kit run; kit open without a tab)
 fn open_temp(k: &crate::Kit, tool: Llm, name: &[u8], rest: &[B]) -> i32 {
     let conf = &k.conf;
+    #[cfg(unix)]
+    if !name.is_empty() && kept_in(&crate::sh::Sh::new(conf.clone()), tool) {
+        return die(format!("角色的 {0} 要開在沙箱裡，要有分頁才行：kit open {1} --agent {2} --tab-env HC_TERMINAL_ID", tool.said(), tool.name(), String::from_utf8_lossy(name)).as_bytes());
+    }
     let mut ck = Ck::from_env();
     let f = if name.is_empty() { None } else {
         match ck.find_item(b"agent", name) {

@@ -1657,8 +1657,13 @@ fn born(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
         args(t, "cx-b4").contains("default_permissions=\"kitfence\"") && is("b5") == [false, false] && t.read(fb.join("err-b5")).contains("不能再接參數") && is("b6") == [false, true] && !args(t, "cx-b6").contains("kitfence"), &[&args(t, "cx-b4"), &t.read(fb.join("err-b5")), &args(t, "cx-b6"), &t.read(fb.join("err-b4"))]);
     let c7 = open(t, "b7", true, &["codex", "--agent", "free"]);
     ran(&c7, "b7");
-    t.check("open codex --agent with no tab, in a terminal of Herdr's: not opened, and what to add",
-        is("b7") == [false, false] && t.read(fb.join("err-b7")).contains("加上 --tab-env HC_TERMINAL_ID"), &[&t.read(fb.join("err-b7"))]);
+    let run = {
+        let mut c = t.cmd(t.kit_exe());
+        c.args(["run", "free", "--tool", "codex"]).current_dir(&work).env("HC_TERMINAL_ID", "b9").stdin(Stdio::null());
+        String::from_utf8_lossy(&c.output().unwrap().stderr).to_string()
+    };
+    t.check("open codex --agent with no tab, kit run --tool codex, in a terminal of Herdr's: not opened, and what opens it",
+        is("b7") == [false, false] && is("b9") == [false, false] && [&t.read(fb.join("err-b7")), &run].iter().all(|x| x.contains("kit open codex --agent free --tab-env HC_TERMINAL_ID")), &[&t.read(fb.join("err-b7")), &run]);
     let was = t.read(&role);
     t.w(&role, "omp\t\n");
     let c8 = open(t, "b8", true, &["--agent", "free", "--tab-env", "HC_TERMINAL_ID"]);
