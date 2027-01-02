@@ -227,6 +227,35 @@ fn holds_repo(d: &Path) -> bool {
     let none = |x: &str| d.join(x).symlink_metadata().map_or(true, |m| if m.is_dir() { crate::nf::read_dir(d.join(x)).is_ok_and(|mut l| l.next().is_none()) } else { !m.is_symlink() && m.len() == 0 });
     is_repo(d) && !(none(".git") && none("HEAD"))
 }
+/// what a command of Codex's leaves in DIR, a cell's own folder, when it is killed: bwrap makes each of these to shut it over, empty,
+/// and nothing takes it away again. An empty .codex alone has the next Codex ask whether the folder is trusted. Taken away before one
+/// is opened here; not while a sandbox has it shut: taken from under that one, it is shut no more
+pub(crate) fn sweep(dir: &Path) {
+    if LINUX {
+        swept(dir, &|x| shut_now(x));
+    }
+}
+fn swept(dir: &Path, held: &dyn Fn(&Path) -> bool) {
+    for x in [".git", "HEAD", ".codex", ".agents", ".claude", ".aws", ".mcp.json"].map(|x| dir.join(x)) {
+        let Ok(m) = x.symlink_metadata() else { continue };
+        // (a folder with something in it is not removed by this)
+        if m.is_dir() && crate::nf::read_dir(&x).is_ok_and(|mut l| l.next().is_none()) && !held(&x) {
+            let _ = crate::nf::remove_dir(&x);
+        } else if m.is_file() && m.len() == 0 && !held(&x) {
+            let _ = crate::nf::remove_file(&x);
+        }
+    }
+}
+/// a program here sees something put over X; one of them that cannot be asked: as if it did
+fn shut_now(x: &Path) -> bool {
+    let l = crate::nf::read_dir("/proc").into_iter().flatten().flatten().map(|e| e.path()).filter(|d| d.file_name().is_some_and(|n| n.as_encoded_bytes()[0].is_ascii_digit()));
+    l.map(|d| crate::nf::read(d.join("mountinfo"))).any(|r| r.map_or_else(|e| e.kind() == std::io::ErrorKind::PermissionDenied, |l| mounted(&l, x)))
+}
+/// X is a place something is mounted on in L, a mountinfo: its fifth word, a blank in it written \\040
+fn mounted(l: &[u8], x: &Path) -> bool {
+    let x: B = pb(x).iter().flat_map(|&c| if matches!(c, b' ' | b'\t' | b'\n' | b'\\') { format!("\\{c:03o}").into_bytes() } else { vec![c] }).collect();
+    lines(l).any(|l| l.split(|&c| c == b' ').nth(4) == Some(&x[..]))
+}
 /// the repo D is in
 fn repo_of(d: &Path) -> Option<&Path> {
     d.ancestors().find(|d| holds_repo(d))
@@ -1846,6 +1875,25 @@ mod t {
         std::os::unix::fs::symlink(h.join("jobs/b"), h.join("bin/l")).unwrap();
         assert_eq!(links(&h.join("bin")), [h.join("jobs/b")]);
         crate::nf::remove_dir_all(&h).unwrap();
+    }
+    #[test]
+    fn what_a_killed_command_left_is_taken_away() {
+        let d = std::env::temp_dir().join(format!("kit-left-{}", std::process::id()));
+        let here = |x: &str| d.join(x).exists();
+        for x in [".codex", ".git", ".claude", "other"] {
+            crate::nf::create_dir_all(d.join(x)).unwrap();
+        }
+        for (x, t) in [("HEAD", ""), (".mcp.json", "{}"), ("empty", "")] {
+            crate::nf::write(d.join(x), t).unwrap();
+        }
+        crate::nf::write(d.join(".claude").join("settings.json"), "").unwrap();
+        swept(&d, &|x| x.ends_with(".git"));
+        assert_eq!([".codex", "HEAD"].map(here), [false; 2]);
+        assert!(here(".git"), "shut in a sandbox that runs");
+        assert!([".claude", ".mcp.json", "other", "empty"].into_iter().all(here), "not one with something in it, nor of another name");
+        crate::nf::remove_dir_all(&d).unwrap();
+        let l = b"31 1 0:5 / / rw - ext4 a b\n32 31 0:6 /null /h/a\\040b/.git ro - devtmpfs c d\n";
+        assert!(mounted(l, Path::new("/h/a b/.git")) && !mounted(l, Path::new("/h/a b")) && !mounted(l, Path::new("/null")));
     }
     #[cfg(unix)]
     #[test]

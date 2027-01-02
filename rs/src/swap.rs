@@ -335,6 +335,7 @@ fn ready(sh: &Sh, id: &[u8], role: &[u8], dir: &Path) -> Result<Vec<String>, Str
         return Err(format!("這格的資料夾不在了：{}", dir.display()));
     }
     crate::provider_usage::room(&sh.conf)?;
+    crate::fence::sweep(dir);
     // (what it asks the terminal's core for from its sandbox is refused by the holder its terminal is in: every one, a cell may move)
     if cfg!(unix) {
         let (ok, o, _) = sh.hc(&[b"--json", b"server", b"status"]);
@@ -704,6 +705,7 @@ pub(crate) fn opening(sh: &Sh, id: &[u8], tool: Llm) -> Result<Option<Vec<B>>, S
             // (kit open is told by the mark alone, and any program here can write one: looked at again)
             may(sh, id, tool)?;
             let dir = std::env::current_dir().map_err(|e| format!("讀不到現在的資料夾：{e}"))?;
+            crate::fence::sweep(&dir);
             // (not at re, again: a repo GPT made meanwhile would be taken for one that was there before it)
             if m.step == "go" && !crate::fence::unboxed(sh, id, m.role.as_bytes()) {
                 crate::fence::keep_inner(sh, id, m.role.as_bytes(), &dir).map_err(|e| format!("記不了寫得到的資料夾裡有哪些 repo：{e}"))?;
