@@ -1659,8 +1659,21 @@ fn born(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     ran(&c7, "b7");
     let run = {
         let mut c = t.cmd(t.kit_exe());
-        c.args(["run", "free", "--tool", "codex"]).current_dir(&work).env("HC_TERMINAL_ID", "b9").stdin(Stdio::null());
-        String::from_utf8_lossy(&c.output().unwrap().stderr).to_string()
+        c.args(["run", "free", "--tool", "codex"]).current_dir(&work).env("HC_TERMINAL_ID", "b9").stdin(Stdio::null()).stdout(Stdio::null());
+        // (one that opens stays open: its group ended after 30 seconds, and the check below is red)
+        let c = std::os::unix::process::CommandExt::process_group(&mut c, 0).stderr(std::fs::File::create(fb.join("err-b9")).unwrap()).spawn().unwrap();
+        let id = c.id();
+        let (done, over) = std::sync::mpsc::channel();
+        let w = std::thread::spawn(move || {
+            let mut c = c;
+            let _ = c.wait();
+            let _ = done.send(());
+        });
+        if over.recv_timeout(std::time::Duration::from_secs(30)).is_err() {
+            let _ = std::process::Command::new("/bin/kill").args(["-KILL", "--", &format!("-{id}")]).status();
+        }
+        w.join().unwrap();
+        t.read(fb.join("err-b9"))
     };
     t.check("open codex --agent with no tab, kit run --tool codex, in a terminal of Herdr's: not opened, and what opens it",
         is("b7") == [false, false] && is("b9") == [false, false] && [&t.read(fb.join("err-b7")), &run].iter().all(|x| x.contains("kit open codex --agent free --tab-env HC_TERMINAL_ID")), &[&t.read(fb.join("err-b7")), &run]);
