@@ -11893,11 +11893,11 @@ permissions	deny	"Read(./.env)"
 permissions	deny	"WebFetch"
 permissions	deny	"mcp__a__x"
 
-@@gold pzl.2 781
+@@gold pzl.2 820
 hooks	PreToolUse	hooks	1	command	"'@KIT@/unix/kit-rs' task sendcheck --hook"
 hooks	PreToolUse	hooks	1	timeout	10
 hooks	PreToolUse	hooks	1	type	"command"
-hooks	PreToolUse	matcher	"Bash"
+hooks	PreToolUse	matcher	"Bash|Read|Write|Edit|MultiEdit|NotebookEdit"
 hooks	SessionStart	hooks	1	command	"'@KIT@/unix/kit-rs' sync --hook"
 hooks	SessionStart	hooks	1	timeout	10
 hooks	SessionStart	hooks	1	type	"command"

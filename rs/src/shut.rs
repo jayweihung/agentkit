@@ -86,20 +86,29 @@ impl Lists {
         }
         // (taken whole or not at all: with an item kit cannot read, or none any more, the last good one goes on)
         let (now, kept) = (sh.office_get("shut.cells"), sh.conf.join("ctx/shut-cells"));
-        let was = crate::nf::read(&kept).ok();
+        // (not there is one thing: this machine never had one. There and not read, or not what kit wrote, is another)
+        let was = match crate::nf::read(&kept) {
+            Ok(d) => Some(Some(d)),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+            Err(_) => Some(None),
+        };
         match cells_of(&now, home) {
             Ok(c) => {
-                if was.as_deref() != Some(&now[..]) {
-                    let _ = kept.parent().is_some_and(|d| crate::provider::write_record(d, "shut-cells", &now));
-                }
                 l.cells = c;
+                // (not kept: an item lost later would bring back an older one, or none. In kit's sandbox nobody can keep it: that one
+                // has fence.rs)
+                let same = matches!(&was, Some(Some(d)) if *d == now);
+                if !same && !kept.parent().is_some_and(|d| crate::provider::write_record(d, "shut-cells", &now)) && std::env::var_os(crate::fence::BOXED).is_none_or(|x| x != "1") {
+                    let e = format!("shut.cells 的備份存不了（{}）", kept.display());
+                    l.lost = Some(e.clone());
+                    wrong(e);
+                }
             }
             Err(e) => {
-                match was.and_then(|d| cells_of(&d, home).ok()) {
-                    Some(c) => l.cells = c,
-                    // (a machine that never had one has nothing to keep)
+                match was {
                     None if now.is_empty() && !unread => {}
-                    None => l.lost = Some(e.clone()),
+                    Some(Some(d)) if cells_of(&d, home).is_ok() => l.cells = cells_of(&d, home).unwrap_or_default(),
+                    _ => l.lost = Some(e.clone()),
                 }
                 wrong(e);
             }
@@ -149,7 +158,7 @@ impl Who<'_> {
         }
         // (whose is whose is not known: none of the home but its own folder, and the file to put right)
         if let Some(why) = self.l.lost.as_ref().filter(|_| is_in(x, &self.home) && !(is_in(x, &self.own) && !self.own.is_empty()) && *x != pb(&self.sh.conf.join("office.conf"))) {
-            return say(&format!("先不能讀寫：{why}，也沒有上一份好的，不知道哪些是別格的私人資料。把 office.conf 那一行改好馬上就能用"));
+            return say(&format!("先不能讀寫：{why}，也沒有上一份好的能用，不知道哪些是別格的私人資料。修好馬上就能用（office.conf 改得到）"));
         }
         if any(&self.l.keys) {
             if self.gpt || self.sh.office_get("shut.claude") == b"deny" {
@@ -583,6 +592,17 @@ mod t {
             for conf in [good, half, "", "shut.cells=\n", good] {
                 assert!(ask(conf, gpt, "cat ~/agents/t2/a").is_some_and(|m| m.contains("別格的私人資料")) && ask(conf, gpt, "cat ~/agents/t1/a ~/src/a").is_none(), "{conf}");
             }
+            // (what was kept cannot be read, is not what kit wrote, or cannot be kept: as if nobody knew. Put right: as ever)
+            let kept = dir.join("ctx/shut-cells");
+            crate::nf::write(&kept, "t2:~/agents/t2").unwrap();
+            assert!(ask("", gpt, "cat ~/src/a").is_some_and(|m| m.contains("先不能讀寫")));
+            crate::nf::remove_file(&kept).unwrap();
+            crate::nf::create_dir(&kept).unwrap();
+            for conf in ["", half, good] {
+                assert!(ask(conf, gpt, "cat ~/src/a").is_some_and(|m| m.contains("先不能讀寫")) && ask(conf, gpt, "cat ~/agents/t1/a").is_none(), "{conf}");
+            }
+            crate::nf::remove_dir(&kept).unwrap();
+            assert!(ask(good, gpt, "cat ~/src/a").is_none() && ask("", gpt, "cat ~/agents/t2/a").is_some_and(|m| m.contains("別格的私人資料")));
             // (none any more: said so)
             assert_eq!(ask("shut.cells=-\n", gpt, "cat ~/agents/t2/a"), None);
         }

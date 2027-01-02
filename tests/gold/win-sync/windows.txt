@@ -1,4 +1,4 @@
-@@gold same: add --dir mcp 12822
+@@gold same: add --dir mcp 12900
 rc 0
 -- out
   mcp gerrit → @T@\x5Cfproj\x5C.mcp.json
@@ -175,7 +175,7 @@ kit: Codex 不會展開 env 裡的 ${…}：gerrit 的 GERRIT_CONFIG 照字面�
 + f /fproj/.mcp.json 16: 
 
 
-@@gold same: add --dir rule 8984
+@@gold same: add --dir rule 9062
 rc 0
 -- out
 kit：rule:gerrit-flow 加到 @T@\x5Cfproj（只有在這裡和子資料夾開的 agent 讀得到，開新的才會讀到）
@@ -285,7 +285,7 @@ kit：rule:gerrit-flow 加到 @T@\x5Cfproj（只有在這裡和子資料夾開�
 + f /fproj/CLAUDE.md 6: 
 
 
-@@gold same: add --dir skill 9677
+@@gold same: add --dir skill 9755
 rc 0
 -- out
   skill gerrit-review → @T@\x5Cfproj\x5C.claude\x5Cskills
@@ -588,7 +588,7 @@ kit: 找不到 skill:nope（打 kit list 看有哪些）
 -- after
 
 
-@@gold same: codex, omp: add mcp 12088
+@@gold same: codex, omp: add mcp 12166
 rc 0
 -- out
   mcp gerrit → @T@\x5Chome\x5C.claude.json
@@ -750,7 +750,7 @@ kit: Codex 不會展開 env 裡的 ${…}：gerrit 的 GERRIT_CONFIG 照字面�
 + f /home/.omp/agent/mcp.json 16: 
 
 
-@@gold same: codex, omp: sync 33793
+@@gold same: codex, omp: sync 33910
 rc 0
 -- out
 
@@ -1237,7 +1237,7 @@ rc 0
 = f /fproj/CLAUDE.md 2: 
 
 
-@@gold same: init 13841
+@@gold same: init 13919
 rc 0
 -- out
 kit：設定好 2 個來源
@@ -1524,7 +1524,7 @@ kit: rule:security 是團隊必備，拿不掉
 -- after
 
 
-@@gold same: rm skill 6016
+@@gold same: rm skill 6094
 rc 0
 -- out
   removed skill gerrit-workflow ← @T@\x5Chome\x5C.claude\x5Cskills
@@ -1593,7 +1593,7 @@ rc 0
 + f /home/.config/agentkit/state.tsv 22: 
 
 
-@@gold same: sync 13827
+@@gold same: sync 13905
 rc 0
 -- out
 
@@ -1837,7 +1837,7 @@ kit sync 會這樣改 skill（只看 skill；rule、MCP 等照常更新）：
 -- after
 
 
-@@gold same: sync --force: a hand edit backed up 6399
+@@gold same: sync --force: a hand edit backed up 6477
 rc 0
 -- out
   你改過的 skill gerrit-workflow 備份在 @T@\x5Chome\x5C.config\x5Cagentkit\x5Cbackups\x5Cskills\x5Cgerrit-workflow-<DAY>

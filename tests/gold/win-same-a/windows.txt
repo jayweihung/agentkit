@@ -383,7 +383,7 @@ kit: 用法：kit decisions verify [--pub <公鑰 base64|@檔案>] [--json]
 -- after
 
 
-@@gold same: hold rule --off 1714
+@@gold same: hold rule --off 1753
 rc 0
 -- out
 kit：rule security 不再固定，kit sync 會換成來源最新的
@@ -416,7 +416,7 @@ seen	agent:gerrit	1
 seen	skill:gerrit-workflow	1
 
 
-@@gold same: hold skill 1812
+@@gold same: hold skill 1851
 rc 0
 -- out
 kit：skill gerrit-workflow 固定在這台現在用的這一版：kit sync 也不換它；要換：kit sync --only skill:gerrit-workflow
@@ -450,7 +450,7 @@ seen	skill:gerrit-workflow	1
 held	skill:gerrit-workflow	T
 
 
-@@gold same: hold: hold 1707
+@@gold same: hold: hold 1746
 rc 1
 -- out
 
@@ -483,7 +483,7 @@ seen	agent:gerrit	1
 seen	skill:gerrit-workflow	1
 
 
-@@gold same: hold: hold skill 1707
+@@gold same: hold: hold skill 1746
 rc 1
 -- out
 
@@ -516,7 +516,7 @@ seen	agent:gerrit	1
 seen	skill:gerrit-workflow	1
 
 
-@@gold same: hold: hold skill  1707
+@@gold same: hold: hold skill  1746
 rc 1
 -- out
 
@@ -549,7 +549,7 @@ seen	agent:gerrit	1
 seen	skill:gerrit-workflow	1
 
 
-@@gold same: hold: hold skill ..\x 1705
+@@gold same: hold: hold skill ..\x 1744
 rc 1
 -- out
 
@@ -582,7 +582,7 @@ seen	agent:gerrit	1
 seen	skill:gerrit-workflow	1
 
 
-@@gold same: hold: hold skill gerrit-workflow. 1714
+@@gold same: hold: hold skill gerrit-workflow. 1753
 rc 1
 -- out
 
@@ -615,7 +615,7 @@ seen	agent:gerrit	1
 seen	skill:gerrit-workflow	1
 
 
-@@gold same: hold: hold skill nope 1702
+@@gold same: hold: hold skill nope 1741
 rc 1
 -- out
 
@@ -648,7 +648,7 @@ seen	agent:gerrit	1
 seen	skill:gerrit-workflow	1
 
 
-@@gold same: hold: hold skill x --of 1707
+@@gold same: hold: hold skill x --of 1746
 rc 1
 -- out
 
@@ -681,7 +681,7 @@ seen	agent:gerrit	1
 seen	skill:gerrit-workflow	1
 
 
-@@gold same: hold: hold thing x 1707
+@@gold same: hold: hold thing x 1746
 rc 1
 -- out
 
@@ -714,7 +714,7 @@ seen	agent:gerrit	1
 seen	skill:gerrit-workflow	1
 
 
-@@gold same: hold: no machine.yaml 1703
+@@gold same: hold: no machine.yaml 1742
 rc 1
 -- out
 
