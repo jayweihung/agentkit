@@ -12,6 +12,11 @@
   - 登入只由 kit 用，不交給格子。會蓋掉別人 commit 的不推。沒送成會說原因，改好再跑一次。開 PR 沒等到回答時只記著，之後只查不再開；要看到當初那個 commit 的 PR 才算結束；上網看過確定沒有，由同一格在同一個 commit 加 `--again` 才會再開。那個 PR 已經關掉或合併的會說，不再開。
   - 送完那一格會收到一句結果（開好了附網址，沒送成寫原因）；第一版只記在 `swap.log`，那格收不到。
   - 更新後要先在 office.conf 寫好這幾行才能用；已經換成 GPT 的格重開後，交接單才會寫這個做法。還不支援 Windows。
+- **關在沙箱裡的格也能開自己的模擬器、收用完的工作樹（#1536）**：換成 GPT 的格碰不到 `launchctl` 和 repo 的 `.git`，這兩件要別格代做。現在 kit 多一個自己的 MCP（`kit-out`，程式是 `kit mcp-out <分頁>`），在沙箱外面只做寫死的幾件事；Claude 的格拿到的是同一份。哪個角色有，寫在 office.conf：`out.<角色>=emu, worktree`，沒寫的沒有。
+  - `emu`：`emu_start`（哪一台、最多幾分鐘）、`emu_stop`（只能關自己開的）、`emu_list`，要這台有 `~/bin/emu-own`。裝 APK、點、截圖照舊在 shell 裡用 `adb`，沙箱裡本來就連得到。
+  - `worktree`：`worktree_remove`（完整路徑）。已經進主線（去 `send.repo.<名字>` 寫的那個 repo 抓現在的主線來比，squash 的也認）、沒有還沒 commit 或沒追蹤的檔、沒有程式開著、在這個角色寫得到的資料夾裡才收，不收會說為什麼；分支和 commit 留著。
+  - 有工具限制的角色和 root 一律沒有，寫了也沒有。寫錯字就整個沒有，開格時會說。換成 GPT 前照樣問 Codex 本人，多一支、少一支都不換。
+  - 更新後寫好 office.conf，重開那一格才有。還不支援 Windows。
 - **Codex 的格也有停下前的檢查、途中提醒、自己的記憶（#1536）**：以前只有 Claude 的格會在停下來前被問「還有輪到你的事」、做很久時聽到新派來的事、壓縮後補回進度；換成 GPT 就沒有。現在 `kit sync` 在 `~/.codex/hooks.json` 從三個 hook 變六個，多的是停下來（`kit task stopcheck --hook`）、每次用完工具（`--mid`）、子 agent 結束（`kit subagent-hook`），做的事跟 Claude 一樣；開始和壓縮後（SessionStart）會把這格記得的事的目錄和還沒做完的告訴它。
   - 記憶：一格不管換成哪一家，都用同一個資料夾（有寫 `memory` 的格照寫的，沒有就是 `tabs/<格>/memory`）。以前 GPT 寫到角色的資料夾，換回 Claude 讀不到。審查的格用 GPT 時照舊只能讀。只有 MCP 工具的角色開不了檔，不說。
   - Codex 沒有、做不到的，連原因列在 `rs/src/sync_hooks.rs` 的 `LACKS`；以後 Claude 加一個 hook，那裡或 Codex 沒跟上，測試會紅。

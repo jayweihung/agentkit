@@ -39,6 +39,12 @@ fn repo(sh: &Sh, name: &str) -> Option<Repo> {
     let [how @ ("pr" | "push"), url, main] = l.split_whitespace().collect::<Vec<_>>()[..] else { return None };
     Some(Repo { name: name.into(), pr: how == "pr", url: url.into(), main: main.into() })
 }
+/// each repo office.conf says where it is: (name, address, main branch)
+pub(crate) fn repos(sh: &Sh) -> Vec<(String, String, String)> {
+    let c = crate::nf::read(sh.conf.join("office.conf")).unwrap_or_default();
+    let names = crate::sh::lines(&c).filter_map(|l| s(l).trim().strip_prefix("send.repo.")?.split_once('=').map(|x| x.0.trim().to_string())).collect::<Vec<_>>();
+    names.iter().filter_map(|n| repo(sh, n)).map(|r| (r.name, r.url, r.main)).collect()
+}
 /// what ROLE may send: (repo, branch or its beginning)
 fn rights(sh: &Sh, role: &str) -> Vec<(String, String)> {
     if role.is_empty() || !role.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-') {

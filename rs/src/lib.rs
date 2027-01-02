@@ -15,6 +15,7 @@ pub mod items;
 pub mod json;
 pub mod mcp;
 pub mod mcp_gate;
+pub mod mcp_out;
 pub mod mcp_task;
 pub mod check;
 pub mod claude;

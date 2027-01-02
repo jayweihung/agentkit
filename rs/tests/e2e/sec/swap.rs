@@ -31,6 +31,9 @@ case "$*" in *model_provider=\"kit_ask\"*)
     l=$(cat "$FB/extra" 2>/dev/null)
     printf '%s\n' "$@" | sed -n 's/^mcp_servers[.]\([^.=]*\)={command="\([^"]*\)", args=\["mcp-gate", "\([^"]*\)", "\([^"]*\)"\].*/\1 \2 \3 \4/p' > "$FB/ask.mcp"
     while read -r n c i s; do for t in $(echo '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | "$c" mcp-gate "$i" "$s" | grep -oE '"name": ?"[a-z]+"' | sed 's/.*"\(.*\)"/\1/'); do l="$l mcp__${n}__$t"; done; done < "$FB/ask.mcp"
+    # (#1536: and kit mcp-out)
+    printf '%s\n' "$@" | sed -n 's/^mcp_servers[.]kit-out={command="\([^"]*\)", args=\["mcp-out", "\([^"]*\)"\].*/\1 \2/p' > "$FB/ask.out"
+    while read -r c i; do for t in $(echo '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | "$c" mcp-out "$i" | grep -oE '"name": ?"[a-z_]+"' | sed 's/.*"\(.*\)"/\1/'); do l="$l mcp__kit_out__$t"; done; done < "$FB/ask.out"
     # (Codex names a server's tools with _ for its other signs; its own shell only while that is not turned off)
     l=$(echo "$l" | tr - _); j='\"mcp__codex_tui__list_threads\"'; case "$*" in *features.shell_tool=false*web_search=\"disabled\"*model_catalog_json=*) j="$j,\\\"read_mcp_resource\\\"";; *features.shell_tool=false*model_catalog_json=*) j="$j,\\\"web__run\\\"";; *) j="$j,\\\"exec_command\\\"";; esac; for t in $l; do j="$j,\\\"$t\\\""; done
     ask "$h"',{"type":"custom_tool_call_output","output":[{"type":"input_text","text":"Script completed"},{"type":"input_text","text":"{\"names\":['"$j"'],\"tried\":\"'"$x"'\"}"}]}'
@@ -221,6 +224,7 @@ pub fn role(t: &mut Ctx) {
         limits(t, conf, fb, log);
         only(t, conf, fb);
         open_role(t, conf, fb);
+        out_role(t, conf, fb);
         #[cfg(unix)]
         judge(t, conf, fb);
     });
@@ -518,6 +522,39 @@ fn open_role(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     t.check("swap: a role with no limits: its server by way of kit mcp-gate, all its tools; no program of its, no other server; Codex's own tools as they were",
         o.rc == 0 && a.contains("args=[\"mcp-gate\", \"p1\", \"site\"]") && !a.contains("\"tut\"") && !a.contains("tut.py") && a.contains("mcp_servers.loc.enabled=false") && !a.contains("features.image_generation=false") && !a.contains("disabled_tools") && !a.contains(TOK) && mode(&a, &link) == "deny"
             && ["\"a\"", "\"b\"", "\"c\""].iter().all(|x| s.has(x)) && !s.has(TOK) && r.rc == 1 && r.has("fence.gate") && b.rc == 0 && key(t, "p1", "tool") == "claude", &[&o, &a, &s, &r, &b]);
+}
+/// (#1536) kit's own server of fixed actions goes to GPT with a role office.conf's out. names, beside what it has; to Claude too
+fn out_role(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
+    let args = |t: &Ctx, x: &str| t.read(fb.join(format!("{x}.args")));
+    let oc = conf.join("office.conf");
+    let was = t.read(&oc);
+    let check = |t: &mut Ctx, x: &str| t.kit(&["tab", "use", x, "codex", "--check"]);
+    t.w(&oc, format!("{was}\nfence.gate=site\nout.opn=emu\nout.lim=emu\n"));
+    let c = check(t, "p1");
+    let a = t.read(fb.join("ask.args"));
+    let l = check(t, "l1");
+    let la = t.read(fb.join("ask.args"));
+    t.check("swap: a role with a line of out. has kit mcp-out with GPT, beside its own server; one with tool limits has not (#1536)",
+        c.rc == 0 && a.contains("args=[\"mcp-out\", \"p1\"]") && a.contains("args=[\"mcp-gate\", \"p1\", \"site\"]") && l.rc == 0 && !la.contains("mcp-out"), &[&c, &a, &l, &la]);
+    t.w(fb.join("extra"), "mcp__kit_out__sh");
+    let m = check(t, "p1");
+    std::fs::remove_file(fb.join("extra")).unwrap();
+    t.w(fb.join("odd"), "");
+    let o = check(t, "p1");
+    std::fs::remove_file(fb.join("odd")).unwrap();
+    t.w(&oc, format!("{was}\nfence.gate=site\n"));
+    t.w(fb.join("plus"), "kit-out");
+    let p = check(t, "p1");
+    std::fs::remove_file(fb.join("plus")).unwrap();
+    t.check("swap: ... not changed when Codex has a tool of it more, another command by its name, or it with no such line",
+        m.rc == 1 && m.has("多了 mcp__kit_out__sh") && o.rc == 1 && o.has("跟 kit 給的不一樣") && p.rc == 1 && p.has("kit-out"), &[&m, &o, &p]);
+    t.w(&oc, format!("{was}\nfence.gate=site\nout.opn=emu\n"));
+    let g = t.kit(&["tab", "use", "p1", "codex"]);
+    let ga = args(t, "cx-p1");
+    let b = t.kit(&["tab", "use", "p1", "claude"]);
+    let mj = t.read(conf.join("tabs/p1/run/mcp.json"));
+    t.w(&oc, was);
+    t.check("swap: ... opened with it, and Claude after it too", g.rc == 0 && ga.contains("args=[\"mcp-out\", \"p1\"]") && b.rc == 0 && mj.contains("\"kit-out\"") && mj.contains("[\"mcp-out\", \"p1\"]"), &[&g, &ga, &b, &mj]);
 }
 /// (#1508) a role with nothing but MCP tools: Codex's own are off, its servers all go by way of kit mcp-gate, a program's too
 fn only(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {

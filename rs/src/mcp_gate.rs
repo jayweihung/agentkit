@@ -205,13 +205,16 @@ pub(crate) fn setting(id: &[u8], server: &[u8]) -> Vec<B> {
 /// what Codex says its server SERVER is (KEYS under mcp_servers.SERVER, their values) is that command to the letter, with
 /// nothing beside it but what narrows it
 pub(crate) fn is_ours(id: &[u8], server: &[u8], said: &[(Vec<B>, B)]) -> bool {
-    let Some(c) = command(id, server) else { return false };
+    command(id, server).is_some_and(|c| is(&c, said))
+}
+/// the same of command C
+pub(crate) fn is(c: &[B], said: &[(Vec<B>, B)]) -> bool {
     let mut want: Vec<(Vec<B>, B)> = vec![(vec![b"command".to_vec()], json_s(&c[0]))];
     want.extend(c[1..].iter().enumerate().map(|(i, x)| (vec![b"args".to_vec(), (i + 1).to_string().into_bytes()], json_s(x))));
     let more = |k: &[B], v: &[u8]| match k[0].as_slice() {
         b"enabled" => v == b"true",
         b"environment_id" => v == b"\"local\"",
-        b"default_tools_approval_mode" | b"disabled_tools" => true,
+        b"default_tools_approval_mode" | b"disabled_tools" | b"tool_timeout_sec" => true,
         _ => v == b"null",
     };
     want.iter().all(|w| said.contains(w)) && said.iter().all(|x| want.contains(x) || more(&x.0, &x.1))
@@ -506,7 +509,7 @@ pub(crate) fn proof(id: &[u8], role: &[u8], tools: &[String]) -> Result<(), Stri
     for n in &mine {
         want.extend(Gate::of(id, role, n)?.tools()?.iter().map(|(t, _)| as_said(&cat(&[b"mcp__", n, b"__", t]))));
     }
-    let have: Vec<String> = tools.iter().filter(|t| t.starts_with("mcp__") && !t.starts_with(crate::gpt_tools::SCREEN)).map(|t| as_said(t.as_bytes())).collect();
+    let have: Vec<String> = tools.iter().filter(|t| t.starts_with("mcp__") && !t.starts_with(crate::gpt_tools::SCREEN) && !t.starts_with(crate::mcp_out::AS_SAID)).map(|t| as_said(t.as_bytes())).collect();
     if let Some(x) = have.iter().find(|x| !want.contains(x)) {
         return Err(format!("Codex 多了這個角色不能用的工具 {x}，不換"));
     }

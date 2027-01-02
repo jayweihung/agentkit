@@ -338,6 +338,7 @@ struct L {
     mem: B,
     told: String, // what it is told of its memory, when it has none of its own
     gate: Option<B>, // (#1508) the tab's name: its servers go to GPT by way of kit mcp-gate
+    out: Option<B>, // (#1536) the tab's name: kit mcp-out goes with it
     refuse: Option<B>, // (#1120) this tab: a call that would ask is refused (denyInsteadOfPrompting)
 }
 fn toml_str(s: &[u8]) -> B {
@@ -650,6 +651,9 @@ fn launch_args(tool: Llm, out: &[u8], skdir: &[u8], l: &L, conf: &Path, lib: &Pa
             }
             mcps.extend_from_slice(&cat(&[&crate::claude::json_str(n), b":", &k]));
         }
+        if let Some(k) = l.out.as_ref().and_then(|id| crate::mcp_out::json(id)) {
+            mcps.extend_from_slice(&cat(&[if mcps.is_empty() { b"" } else { b"," }, &k]));
+        }
         crate::nf::write(p(&cat(&[out, b"/mcp.json"])), cat(&[b"{\"mcpServers\":{", &mcps, b"}}\n"])).ok()?;
     }
     match tool {
@@ -758,6 +762,9 @@ fn launch_args(tool: Llm, out: &[u8], skdir: &[u8], l: &L, conf: &Path, lib: &Pa
                 // (Windows: as kit.ps1's, one argument with no blank: each string as Arg-TomlStr, no spaces between)
                 let (k, key) = if cfg!(windows) { (arg_inline(&k), arg_inline(&crate::sync_codex::toml_key(n))) } else { (k, crate::sync_codex::toml_key(n)) };
                 la.extend([b"-c".to_vec(), cat(&[b"mcp_servers.", &key, b"=", &k])]);
+            }
+            if let Some(id) = &l.out {
+                la.extend(crate::mcp_out::setting(id));
             }
             for k in &o.told {
                 st.set(b"told", k, Some(b"1"));
@@ -1522,6 +1529,12 @@ fn open_tab(k: &crate::Kit, tool: Llm, agent: &[u8], id: &[u8], rest: &[B]) -> i
     let gpt = swap.is_some() && tool != Llm::DEFAULT;
     if gpt {
         l.gate = crate::swap::let_in(&sh, id, &mut l.mcp).then(|| id.to_vec());
+    }
+    // (#1536) one of that name is kit's own, whatever a role's file calls so
+    l.mcp.retain(|(n, _)| n != crate::mcp_out::NAME);
+    match crate::swap::role_now(&sh, id).and_then(|r| crate::mcp_out::of(&sh, &r)) {
+        Ok(v) => l.out = (!v.is_empty()).then(|| id.to_vec()),
+        Err(e) => warn(e.as_bytes()),
     }
     if let Some(rc) = unasked_die(tool, &l) {
         return rc;

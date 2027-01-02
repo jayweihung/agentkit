@@ -142,6 +142,9 @@ fn main() {
     if !raw.is_empty() && raw[0] == b"mcp-gate" {
         std::process::exit(kit_rs::mcp_gate::main(&raw[1..])); // (#1508) a GPT cell's way to the MCP servers of a role with limits
     }
+    if !raw.is_empty() && raw[0] == b"mcp-out" {
+        std::process::exit(kit_rs::mcp_out::main(&raw[1..])); // (#1536) what a cell's sandbox does not let it do, as tools with fixed words
+    }
     if raw.len() == 1 && raw[0] == b"mcp-task" {
         std::process::exit(kit_rs::mcp_task::main()); // (#570) the kit-task MCP: reply on a card that asked this cell, show a card
     }

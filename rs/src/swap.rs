@@ -404,6 +404,9 @@ fn ready(sh: &Sh, id: &[u8], role: &[u8], dir: &Path) -> Result<Vec<String>, Str
     for n in crate::mcp_gate::servers(role).unwrap_or_default() {
         args.extend(crate::mcp_gate::setting(id, &n));
     }
+    if !crate::mcp_out::of(sh, role)?.is_empty() {
+        args.extend(crate::mcp_out::setting(id));
+    }
     asked(sh, id, role, &codex, &args, dir)?;
     // (#693: one line, not one each: 40 of them hid what else was said)
     let gone = (!f.gone.is_empty()).then(|| format!("fence.deny 有 {} 個現在不存在（照樣擋；確認一下是不是打錯字）：{}", f.gone.len(), f.gone.iter().map(|g| s(g)).collect::<Vec<_>>().join("、")));

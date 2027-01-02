@@ -238,7 +238,7 @@ fn makes(d: &Path) -> PathBuf {
 }
 /// D a worktree: where its repo keeps it, and that repo's own folder. As its files say, no git run; only the line ends off, as git
 /// has it: a blank there is part of the name, of another folder
-fn tree(d: &Path) -> Option<(PathBuf, PathBuf)> {
+pub(crate) fn tree(d: &Path) -> Option<(PathBuf, PathBuf)> {
     let end = |x: &[u8]| x[..x.iter().rposition(|c| !b"\r\n".contains(c)).map_or(0, |i| i + 1)].to_vec();
     let g = crate::nf::read(d.join(".git")).ok()?;
     let g = d.join(p(&end(g.strip_prefix(b"gitdir: ")?)));
@@ -381,7 +381,7 @@ fn each<T: Send>(l: &[PathBuf], f: impl Fn(&Path) -> T + Sync) -> Vec<T> {
     })
 }
 /// the folders GPT writes in as ROLE in DIR: the repo DIR is in, else DIR, and office.conf's fence.work of that role
-fn writes(sh: &Sh, role: &[u8], dir: &Path) -> Result<Vec<PathBuf>, String> {
+pub(crate) fn writes(sh: &Sh, role: &[u8], dir: &Path) -> Result<Vec<PathBuf>, String> {
     let mut v = works(sh, role)?.1;
     v.push(dir.ancestors().find(|d| is_repo(d)).unwrap_or(dir).to_path_buf());
     v.push(dir.to_path_buf());
@@ -1368,15 +1368,25 @@ impl Fence {
                 return Err(format!("Codex 開的 MCP「{}」跟 kit 給的不一樣，不換", s(n)));
             }
         }
+        // (#1536) kit's own, for a role that has any of it
+        let out = crate::mcp_out::of(sh, role)?;
+        let own = |n: &B| !out.is_empty() && n == crate::mcp_out::NAME;
+        if !out.is_empty() {
+            let l: Vec<(Vec<B>, B)> = table.iter().filter(|(x, _)| own(x)).map(|(_, l)| l.clone()).collect();
+            if !crate::mcp_out::command(id).is_some_and(|c| crate::mcp_gate::is(&c, &l)) {
+                return Err("Codex 開的 MCP「kit-out」跟 kit 給的不一樣，不換".into());
+            }
+        }
         match &gated {
-            Some(g) => match on.iter().find(|n| !g.contains(n)) {
+            Some(g) => match on.iter().find(|n| !g.contains(n) && !own(n)) {
                 Some(n) => return Err(format!("這個角色只能用經過 kit 的 MCP，Codex 卻多開了 MCP「{}」，不換", s(n))),
                 None => {}
             },
-            None => mcp(sh, &on)?,
+            None => mcp(sh, &on.iter().filter(|n| !own(n)).cloned().collect::<Vec<_>>())?,
         }
         let has = crate::gpt_tools::asked(codex, all, dir)?;
         crate::gpt_tools::known(&has, &on, SAYS, crate::mcp_gate::only(role).then(|| crate::mcp_gate::web(role)))?;
+        crate::mcp_out::proof(&out, &has.tools)?;
         crate::mcp_gate::proof(id, role, &has.tools)
     }
     /// what goes in Codex's own rules file: not hc's words. That file is every Codex's of this account, and one the person opened
