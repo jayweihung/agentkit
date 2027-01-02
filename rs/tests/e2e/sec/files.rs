@@ -172,11 +172,11 @@ fn unix(t: &mut Ctx) {
         &pd8.join(sid8).join("subagents/agent-x.jsonl"),
         log(&[r#"{"parentUuid":null,"isSidechain":true,"agentId":"x","message":{"content":[{"id":"s1","input":{"file_path":"@P/b.txt"},"name":"Read","type":"tool_use"}]},"type":"assistant","uuid":"s1","timestamp":"2026-11-13T02:00:00.000Z"}"#], &p),
     );
-    let fl = format!("{}, {}, {}, {}, {}", fe(&p, "made.txt", "write", "false"), fe(&p, "sub/c.txt", "write", "true"), fe(&p, "b.txt", "read", "true"), fe(&p, "nb.ipynb", "edit", "true"), fe(&p, "a.txt", "read", "true"));
+    let fl = format!("{}, {}, {}, {}, {}", fe(&p, "made.txt", "write", "false"), fe(&p, "sub/c.txt", "write", "true"), fe(&p, "b.txt", "edit", "true"), fe(&p, "nb.ipynb", "edit", "true"), fe(&p, "a.txt", "read", "true"));
     let t0 = format!("\"turns\": [{{\"n\": 0, \"at\": \"\", \"text\": \"\", \"files\": [{fl}]}}]");
     let o = kf(t, &["--pid", &me, "--tool", "claude", "--dir", &p, "--json"]);
     t.check(
-        "files (claude): newest first, one per path, its sub-agent's merged by time; a relative path under the folder; Read/Edit/NotebookEdit/Write",
+        "files (claude): newest first, one per path, a sub-agent's later read keeps the edit tag; a relative path under the folder; Read/Edit/NotebookEdit/Write",
         o.rc == 0 && o.text() == format!("{{\"tool\": \"claude\", \"log\": \"{ts8}\", \"dir\": \"{p}\", \"files\": [{fl}], {t0}}}"),
         &[&o],
     );
@@ -578,11 +578,11 @@ fn win(t: &mut Ctx) {
         &pd8.join(sid8).join("subagents/agent-x.jsonl"),
         log(&[r#"{"isSidechain":true,"message":{"content":[{"id":"s1","input":{"file_path":"@P/b.txt"},"name":"Read","type":"tool_use"}]},"type":"assistant","timestamp":"2026-11-13T02:00:00.000Z"}"#], &jpf),
     );
-    let fl = format!("{}, {}, {}, {}, {}", fe(&pfs, "made.txt", "write", "false"), fe(&pfs, "sub/c.txt", "write", "true"), fe(&pfs, "b.txt", "read", "true"), fe(&pfs, "nb.ipynb", "edit", "true"), fe(&pfs, "a.txt", "read", "true"));
+    let fl = format!("{}, {}, {}, {}, {}", fe(&pfs, "made.txt", "write", "false"), fe(&pfs, "sub/c.txt", "write", "true"), fe(&pfs, "b.txt", "edit", "true"), fe(&pfs, "nb.ipynb", "edit", "true"), fe(&pfs, "a.txt", "read", "true"));
     let t0 = |l: &str| format!("\"turns\": [{{\"n\": 0, \"at\": \"\", \"text\": \"\", \"files\": [{l}]}}]"); // (no message in the log: all in turn 0)
     let o = t.kit_out(&["files", "--pid", &me, "--tool", "claude", "--dir", &p, "--json"]);
     t.check(
-        "files (claude): newest first, one per path, its sub-agent's merged by time, a relative path under the folder; no api-request, no content",
+        "files (claude): newest first, one per path, a sub-agent's later read keeps the edit tag, a relative path under the folder; no api-request, no content",
         o.rc == 0
             && o.text().starts_with("{\"tool\": \"claude\", \"log\": \"")
             && o.text().ends_with(&format!("{sid8}.jsonl\", \"dir\": \"{jpf}\", \"files\": [{fl}], {}}}", t0(&fl)))

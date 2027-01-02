@@ -1144,6 +1144,26 @@ fn args(a: &[B], git_ok: bool, use_: &str) -> Result<(B, B, B, bool, bool), i32>
     Ok((pid, tool, dir, git, json))
 }
 
+// Newest first: a later read sets the position but keeps the most recent change (#766).
+#[derive(Default)]
+struct FileList {
+    index: std::collections::HashMap<B, usize>,
+    rows: Vec<(B, B)>,
+}
+impl FileList {
+    fn add(&mut self, tag: &[u8], path: B) {
+        if path.is_empty() {
+            return;
+        }
+        let i = *self.index.entry(key(&path)).or_insert(self.rows.len());
+        if i == self.rows.len() {
+            self.rows.push((tag.to_vec(), path));
+        } else if self.rows[i].0 == b"read" && matches!(tag, b"edit" | b"write") {
+            self.rows[i].0 = tag.to_vec();
+        }
+    }
+}
+
 /// kit files --pid PID [--tool claude|codex|omp] [--dir DIR] [--git] [--json]
 pub fn files_main(a: &[B]) -> i32 {
     let (pid, tool, dir, git, json) = match args(a, true, "用法：kit files --pid <pid> [--tool claude|codex|omp] [--dir 資料夾] [--git] [--json]") {
@@ -1172,41 +1192,24 @@ pub fn files_main(a: &[B]) -> i32 {
         fr.push((rest[4].to_vec(), rest.get(5).unwrap_or(&&b""[..]).to_vec(), tu));
     }
     let mut picked: Vec<(u8, B, B)> = Vec::new(); // F / T / P
-    let mut seen: Vec<B> = Vec::new();
-    let mut pick = |g: &[u8], p: &[u8], picked: &mut Vec<(u8, B, B)>| {
-        let p = abs(p, &ag.dir, &home);
-        if p.is_empty() {
-            return;
-        }
-        let k = key(&p);
-        if seen.contains(&k) {
-            return;
-        }
-        seen.push(k);
-        picked.push((b'F', g.to_vec(), p));
-    };
-    for (g, p, _) in fr.iter().rev() {
-        pick(g, p, &mut picked);
-    }
-    for g in &gits {
-        pick(b"git", &g[4..], &mut picked);
-    }
-    let mut tl: std::collections::BTreeMap<i64, Vec<(B, B)>> = std::collections::BTreeMap::new();
-    let mut ts: std::collections::HashSet<(i64, B)> = std::collections::HashSet::new();
+    let mut all = FileList::default();
+    let mut tl: std::collections::BTreeMap<i64, FileList> = std::collections::BTreeMap::new();
     for (g, p, tu) in fr.iter().rev() {
         let p = abs(p, &ag.dir, &home);
-        if p.is_empty() || !ts.insert((*tu, key(&p))) {
-            continue;
-        }
-        tl.entry(*tu).or_default().push((g.clone(), p));
+        all.add(g, p.clone());
+        tl.entry(*tu).or_default().add(g, p);
     }
+    for g in &gits {
+        all.add(b"git", abs(&g[4..], &ag.dir, &home));
+    }
+    picked.extend(all.rows.into_iter().map(|(g, p)| (b'F', g, p)));
     for (u, fs) in tl.iter().rev() {
         if *u > top || *u < 0 {
             continue;
         }
         let (a, x) = at.get(u).cloned().unwrap_or_default();
         picked.push((b'T', u.to_string().into_bytes(), cat(&[&a, b"\t", &x])));
-        for (g, p) in fs {
+        for (g, p) in &fs.rows {
             picked.push((b'P', g.clone(), p.clone()));
         }
     }
