@@ -556,7 +556,8 @@ pub(crate) fn act(sh: &Sh, id: &[u8], role: &str, what: &str, repo: &str, branch
             if crate::nf::create_dir_all(&kept).is_err() || !crate::provider::write_record(&kept, &mark, format!("{url}\t{}\t{role}\n", s(id)).as_bytes()) {
                 return Err("記不下是誰貼的，沒貼".into());
             }
-            gh(sh, &at, &["pr", "edit", &url, "--add-label", HOLD])?;
+            // (not put on: one another puts on later is not this cell's)
+            gh(sh, &at, &["pr", "edit", &url, "--add-label", HOLD]).inspect_err(|_| drop(crate::nf::remove_file(kept.join(&mark))))?;
             Ok(format!("貼上 {HOLD}，不會自己合併：{url}"))
         }
         "unhold" if !held(d) => Err(format!("沒有貼 {HOLD}")),

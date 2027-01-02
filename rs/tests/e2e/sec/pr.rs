@@ -12,7 +12,7 @@ case "$*" in
         echo "[{\"state\":\"$st\",\"url\":\"https://x/pr/$f\",\"headRefOid\":\"$(git -C "$FARWEB" rev-parse "refs/heads/$h")\",\"isCrossRepository\":false,\"isDraft\":false,\"labels\":[$b],\"mergeStateStatus\":\"BLOCKED\",\"statusCheckRollup\":[{\"name\":\"fine\",\"conclusion\":\"SUCCESS\",\"status\":\"COMPLETED\"},{\"name\":\"slow\",\"conclusion\":\"\",\"status\":\"QUEUED\"},{\"name\":\"unit\",\"conclusion\":\"FAILURE\",\"detailsUrl\":\"https://x/actions/runs/1/job/77\"}]}]"; exit 0;;
     "run view --job 77 --log-failed"*) printf 'unit\tstep\tassert 1 == 2\nunit\tstep\tkey qtk_a1B2c3D4a1B2c3D4a1B2c3D4\n'; exit 0;;
     "pr close "*) touch "$GHD/$(basename "$3").shut"; exit 0;;
-    "pr edit "*--add-label*) touch "$GHD/$(basename "$3").held"; exit 0;;
+    "pr edit "*--add-label*) [ -e "$GHD/no-label" ] && exit 1; touch "$GHD/$(basename "$3").held"; exit 0;;
     "pr edit "*--remove-label*) mv "$GHD/$(basename "$3").held" "$GHD/was-held"; exit 0;;
 esac
 b=; h=; l=; for a in "$@"; do case "$l" in --head) h=$a;; --body-file) b=$a;; esac; l=$a; done
@@ -175,6 +175,13 @@ fn unix(t: &mut Ctx) {
     let there_ = held.exists();
     let off = call(t, "g1", "unhold", &b("g1"));
     t.check("mcp-out pr: only a label it put there itself is taken off", no.contains("不是這次貼的") && no2.contains("要貼的人") && stays && on.contains("貼上") && there_ && off.contains("拿掉") && !held.exists(), &[&no, &no2, &on, &off]);
+    t.w(fb.join("no-label"), "");
+    let on = call(t, "g1", "hold", &b("g1"));
+    std::fs::remove_file(fb.join("no-label")).unwrap();
+    t.w(&held, "");
+    let off = call(t, "g1", "unhold", &b("g1"));
+    t.check("mcp-out pr: one it could not put there is another's when it is there later", on.contains("isError") && off.contains("要貼的人") && held.exists(), &[&on, &off]);
+    std::fs::remove_file(&held).unwrap();
     let o = call(t, "g1", "close", &b("g1"));
     let again = call(t, "g1", "close", &b("g1"));
     t.check("mcp-out pr: its own closed, once", o.contains("關掉了") && shut.exists() && again.contains("不是開著的"), &[&o, &again]);

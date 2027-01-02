@@ -783,6 +783,19 @@ fn around(f: &Path, home: &Path, dir: &Path) -> Option<B> {
     let d = if wide(d) { f.as_path() } else { d };
     (!wide(d)).then(|| pb(d).to_vec())
 }
+/// the repo kit updates itself from (.repo in kit's own folder), as it really is. Err: there is one, and where cannot be told
+fn updates_from() -> Result<Option<PathBuf>, String> {
+    let f = crate::status::kit_lib().join(".repo");
+    match crate::nf::read(&f) {
+        Ok(t) if t.trim_ascii().is_empty() => Ok(None),
+        Ok(t) => match std::fs::canonicalize(p(t.trim_ascii())) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            r => r.map(Some).map_err(|e| format!("查不出 kit 更新用的那份在哪（{}）：{e}，不換", f.display())),
+        },
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(format!("讀不到 {}：{e}，不換", f.display())),
+    }
+}
 /// office.conf's fence.repos (where the repos are), and of those what ROLE works in, fence.work.ROLE
 fn works(sh: &Sh, role: &[u8]) -> Result<(Vec<PathBuf>, Vec<PathBuf>), String> {
     let home = crate::run::home();
@@ -946,6 +959,13 @@ pub(crate) fn here(sh: &Sh, id: &[u8], role: &[u8], dir: &Path) -> Result<Fence,
     // (Codex shuts the .git of a folder it is told may be written, and where that one says a worktree has its own)
     open.extend(work.iter().flat_map(|w| [w.clone(), w.join(".git")]).filter(|w| w.is_dir()));
     open.extend(work.iter().filter_map(|w| tree(w)).flat_map(|(own, common)| [own, common]));
+    // (#1536: nor the repo kit updates itself from: what is in it is run then, in no sandbox)
+    if let Some(r) = updates_from()? {
+        if let Some(w) = open.iter().map(PathBuf::as_path).chain([dir]).filter_map(|w| std::fs::canonicalize(w).ok()).find(|w| w.starts_with(&r) || r.starts_with(w)) {
+            return Err(format!("{} 是 kit 更新自己用的那份（或在它裡面、包著它），沙箱裡不能寫：office.conf 的 fence.work 和這格的資料夾要用另外 clone 的一份", w.display()));
+        }
+        still.push(pb(&r));
+    }
     f.open = open.iter().map(|w| pb(w)).collect();
     let mut all = Vec::new();
     for d in &dirs {

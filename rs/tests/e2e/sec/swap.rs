@@ -1237,6 +1237,24 @@ fn refused(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     let fg = args(t, "fence");
     t.w(conf.join("office.conf"), format!("{was_conf}\nfence.repos={}\n", src.display()));
     let idle = t.kit(&["tab", "use", "w1", "codex", "--check"]);
+    // (#1536: the repo kit updates itself from: one where nothing else says so, then the one the role works in, then the one its worktree is of)
+    let lib = wk.with_file_name("kit-lib");
+    let upd = |t: &mut Ctx, of: &str, work: &str| {
+        t.w(lib.join(".repo"), format!("{}\n", src.join(of).display()));
+        t.w(conf.join("office.conf"), format!("{was_conf}\nfence.repos={0}\nfence.work.free={0}/{work}\n", src.display()));
+        let was = t.getenv("KIT_RS_LIB").map(|v| v.to_os_string()).unwrap_or_default();
+        t.env("KIT_RS_LIB", &lib);
+        let o = t.kit(&["tab", "use", "w1", "codex", "--check"]);
+        t.env("KIT_RS_LIB", was);
+        o
+    };
+    let apart = wk.with_file_name("kit-repo");
+    std::fs::create_dir_all(&apart).unwrap();
+    let (other, same) = (upd(t, "../kit-repo", "a"), upd(t, "a", "a"));
+    let fu = args(t, "fence");
+    let of_it = upd(t, "c", "w");
+    t.check("swap: the repo kit updates itself from: read only in the sandbox; a role that works in it, or in a worktree of it, is not changed over, and why",
+        other.rc == 0 && fu.contains("/kit-repo\"=\"read\"") && [&same, &of_it].iter().all(|o| o.rc != 0 && o.has("kit 更新自己用的那份")), &[&other, &same, &of_it, &fu]);
     t.w(conf.join("office.conf"), was_conf);
     let ro = |x: std::path::PathBuf| mode(&fg, &x) == "read";
     t.check("swap: other cells' folders: read only", c.rc == 0 && ro(o1.clone()) && ro(o2.clone()), &[&c, &fg]);
