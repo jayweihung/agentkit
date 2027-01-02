@@ -102,80 +102,6 @@ pub(crate) struct Want {
 fn beside(sh: &Sh, id: &[u8], what: &str) -> PathBuf {
     sh.conf.join("ctx/gpt-swap").join(what).join(p(id))
 }
-pub(crate) const SETUP_RETURN: &str = "GPT setup 審查交回原 Claude";
-const SETUP_RETRY: i64 = 300;
-/// Stop hook records one request. The patrol owns the actual provider swap after the cell is quiet.
-pub(crate) fn setup_return_request(sh: &Sh, a: &[u8]) -> Result<Option<String>, String> {
-    let t = sh.tab_dir(a);
-    let Some(m) = at_step(&t, "in").filter(|m| m.from == Llm::DEFAULT.name()) else { return Ok(None) };
-    let request = beside(sh, a, ".setup-back");
-    let pending = format!("pending\t{}\n", m.token);
-    if crate::nf::read_to_string(&request).is_ok_and(|v| v == pending || v == format!("done\t{}\n", m.token)) {
-        return Ok(Some("已記下回 Claude 的一次性要求；等巡邏確認這格閒下來".into()));
-    }
-    crate::nf::create_dir_all(request.parent().unwrap_or(&request))
-        .and_then(|_| crate::nf::write(&request, pending.as_bytes()))
-        .map_err(|e| format!("記不下回 Claude 的一次性要求：{e}"))?;
-    Ok(Some("已記下回 Claude 的一次性要求；等巡邏確認這格閒下來".into()))
-}
-fn setup_request(sh: &Sh, a: &[u8], m: &Mark) -> Option<PathBuf> {
-    let f = beside(sh, a, ".setup-back");
-    crate::nf::read_to_string(&f).ok().is_some_and(|v| v == format!("pending\t{}\n", m.token)).then_some(f)
-}
-fn setup_quiet(sh: &Sh, a: &[u8], m: &Mark) -> bool {
-    if mark(&sh.tab_dir(a)).as_ref() != Some(m) || !gpt_in(sh, a) {
-        return false;
-    }
-    let Some(pid) = pid_own(sh, a) else { return false };
-    let Some(g) = crate::relaunch::get(sh, a).filter(|g| g.live && !g.fname.is_empty() && !crate::relaunch::shell(&g.fname)) else { return false };
-    setup_quiet_state(
-        &g.status,
-        g.helpers,
-        crate::relaunch::menu_up(sh, a),
-        crate::relaunch::asks_leave(sh, a),
-        typed(sh, a),
-        crate::open::open_codex(&crate::rest::codex_home(), &pid, b"", sh.now()).1 > 0 || crate::fence::at_work(sh, a, &pid),
-    )
-}
-pub(crate) fn setup_quiet_state(status: &[u8], helpers: bool, menu: bool, waiting: bool, input: bool, background: bool) -> bool {
-    matches!(status, b"idle" | b"done" | b"error") && !helpers && !menu && !waiting && !input && !background
-}
-pub(crate) fn setup_back_started(sh: &Sh, a: &[u8], m: &Mark, why: &str) -> bool {
-    if !put_back(sh, a, m, why) {
-        return false;
-    }
-    let f = beside(sh, a, ".setup-back");
-    let _ = crate::nf::write(f, format!("done\t{}\n", m.token));
-    true
-}
-pub(crate) fn setup_patrol_if_ready<F, Q>(sh: &Sh, a: &[u8], m: &Mark, free: bool, retry_ready: bool, quiet: F, queue: Q) -> bool
-where
-    F: FnOnce() -> bool,
-    Q: FnOnce() -> bool,
-{
-    if setup_request(sh, a, m).is_none() || !free || !retry_ready || !quiet() {
-        return false;
-    }
-    sh.tab_set(a, b"swaptry", sh.now().to_string().as_bytes());
-    queue()
-}
-fn setup_patrol<F>(sh: &Sh, a: &[u8], queue: F) -> bool
-where
-    F: FnOnce() -> bool,
-{
-    let Some(m) = at_step(&sh.tab_dir(a), "in") else { return false };
-    if setup_request(sh, a, &m).is_none() {
-        return false;
-    }
-    let now = sh.now();
-    let last = n10(&sh.tab_get(a, b"swaptry"));
-    let retry_ready = now.saturating_sub(last) >= SETUP_RETRY;
-    if !retry_ready {
-        return false;
-    }
-    let free = crate::claude_token::any_room(sh);
-    setup_patrol_if_ready(sh, a, &m, free, retry_ready, || !crate::relaunch::fresh(&crate::relaunch::lock(sh, a)) && setup_quiet(sh, a, &m), queue)
-}
 pub(crate) fn want(sh: &Sh, id: &[u8]) -> Option<Want> {
     let d = crate::nf::read_to_string(beside(sh, id, ".want")).ok()?;
     let f: Vec<&str> = d.trim_end_matches('\n').split('\t').collect();
@@ -529,7 +455,7 @@ fn handoff(sh: &Sh, a: &[u8], m: &Mark, old: Option<&Path>) -> String {
             let w = s(&sh.office_get(&format!("fence.work.{}", m.role)));
             format!("6. {} 只准讀，裡面只有{}寫得進去（裡面兩天沒動的工作樹也只准讀，要接著做就從那個分支另開一個）。要開新的工作樹，開在那以外的資料夾（例如 ~/agents/{}）。要改別的 repo，在卡上交給管那個 repo 的格。\n", s(&sh.office_get("fence.repos")), if w.is_empty() { "現在這個工作資料夾的 repo ".into() } else { format!(" {w} 和現在這個工作資料夾的 repo ") }, s(a))
         },
-        judge = if judge { format!("- 這是審查的格：這格只寫得進 `{0}/` 和 /tmp。紀錄寫成 `{0}/<檔名>-{1}.txt`（檔名只用小寫英文、數字、-），第一行照舊寫「給過 <完整 sha>」或「要改 <完整 sha>」；那一行後面不接別的字，說明寫下一行；kit 幾分鐘內收進 ~/reviewer，標上是哪個型號審的。你審 commit（40 碼）的給過、要改都算正式結論，審完照舊 `kit task say N \"…\" --pass <完整 sha>` 或 `--fail`，再標自己那項做完。每份審查意見檔（.md）第一行寫「GPT 寫的意見，不是核准」，再附到它所屬的卡：在該卡的 `kit task say` 加 `--page <絕對路徑>`，讓卡保留副本；不要只留下會隨 `{0}/` 搬走的路徑。檔案（64 碼）和安裝檔（setup）的給過不算，寫「等 Claude 審」。自己寫的不能自己審。{2}\n- 跑不了、看不到的（GitHub 上的 PR、要在別台跑的測試）在紀錄裡寫「沒跑」「看不到」，不要寫成看過。\n", crate::gpt_review::BOX, s(a), if m.role == "security" { "紀錄只留在這台，別台的關卡看不到：結論一定也在卡上說。" } else { "" }) } else { String::new() },
+        judge = if judge { format!("- 這是審查的格：這格只寫得進 `{0}/` 和 /tmp。紀錄寫成 `{0}/<檔名>-{1}.txt`（檔名只用小寫英文、數字、-），第一行照舊寫「給過 <完整 sha>」或「要改 <完整 sha>」；那一行後面不接別的字，說明寫下一行；kit 幾分鐘內收進 ~/reviewer，標上是哪個型號審的。你的給過、要改都算正式結論，commit（40 碼）和檔案（64 碼，安裝檔也是）一樣，審完照舊 `kit task say N \"…\" --pass <完整 sha>` 或 `--fail`，再標自己那項做完。每份審查意見檔（.md）第一行寫「GPT 寫的意見，不是核准」，再附到它所屬的卡：在該卡的 `kit task say` 加 `--page <絕對路徑>`，讓卡保留副本；不要只留下會隨 `{0}/` 搬走的路徑。自己寫的不能自己審。{2}\n- 跑不了、看不到的（GitHub 上的 PR、要在別台跑的測試）在紀錄裡寫「沒跑」「看不到」，不要寫成看過。\n", crate::gpt_review::BOX, s(a), if m.role == "security" { "紀錄只留在這台，別台的關卡看不到：結論一定也在卡上說。" } else { "" }) } else { String::new() },
         lost = match if m.step == "back" { Vec::new() } else { left_out(sh, a) } {
             v if v.is_empty() => String::new(),
             v => format!("7. 現在沒有這幾個 MCP：{}（這次沒帶過來）。要用到它的事寫成卡上的行動，不要自己另外接。\n", v.join("、")),
@@ -1126,12 +1052,6 @@ fn go(sh: &Sh, a: &[u8], to: Llm, why: &str, now: bool) -> Result<String, String
     }
     if let Some(m) = at_step(&t, "in").filter(|m| m.to == from.name() && m.from == to.name()) {
         // back: its kit open waits, and opens the other when it is gone
-        if why == SETUP_RETURN && !setup_quiet(sh, a, &m) {
-            return Err("setup 交接要求仍保留；這格還沒安靜下來，不結束 GPT 行程".into());
-        }
-        if why == SETUP_RETURN && !crate::claude_token::any_room(sh) {
-            return Err("Claude 額度沒有空位；保留 setup 交接要求，稍後再試".into());
-        }
         if now {
             asked()?;
         } else if !stops(&g.status) {
@@ -1142,7 +1062,7 @@ fn go(sh: &Sh, a: &[u8], to: Llm, why: &str, now: bool) -> Result<String, String
         let kids = if now && !crate::gpt_review::ours(m.role.as_bytes()) { r::under(n10(&pid)).unwrap_or_default() } else { Vec::new() };
         let busy = now && !stops(&g.status);
         let late = if busy { halt(sh, a, &m) } else { Default::default() };
-        if !(if why == SETUP_RETURN { setup_back_started(sh, a, &m, why) } else { put_back(sh, a, &m, why) }) || now && !cut_in(sh, a, &m.role, busy, &kids, &late) {
+        if !put_back(sh, a, &m, why) || now && !cut_in(sh, a, &m.role, busy, &kids, &late) {
             return Err(no_handover(busy));
         }
         r::end_proc(&pid);
@@ -1361,11 +1281,6 @@ pub(crate) fn patrol(sh: &Sh) {
         }
     }
     crate::pr::patrol(sh, &tabs);
-    for a in &tabs {
-        if setup_patrol(sh, a, || start(sh, a, Llm::DEFAULT.name(), SETUP_RETURN)) {
-            return;
-        }
-    }
     // (asked for by name: not held back by a swap that failed)
     if tabs.iter().any(|a| renew_go(sh, a)) {
         return;
@@ -1388,9 +1303,6 @@ pub(crate) fn patrol(sh: &Sh) {
             continue;
         }
         let m = mark(&sh.tab_dir(a));
-        if m.as_ref().is_some_and(|m| m.step == "in" && setup_request(sh, a, m).is_some()) {
-            continue;
-        }
         // (asked of a cell that stays only: whether GPT has room is a question to its server)
         let stay = match &w {
             Some(w) => w.to != Llm::DEFAULT && crate::provider_usage::room(&sh.conf).is_ok(),

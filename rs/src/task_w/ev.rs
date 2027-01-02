@@ -688,10 +688,6 @@ impl<'a> Run<'a> {
         if kd == b"review" && !matches!(rs.as_slice(), b"ok" | b"fail") {
             return die("usage", bb!("審查的結果只能是 ok（給過）或 fail（要改）：", rs));
         }
-        // (a ci green marks the actions it names done, as a review does)
-        if o.typed && kd != b"on" && crate::gpt_review::judging(self.sh) {
-            return die("usage", crate::gpt_review::not_now("不能送這種事件（kit event，只能送 on）"));
-        }
         if !note.is_empty() {
             if norm(&note).is_empty() {
                 return u();
