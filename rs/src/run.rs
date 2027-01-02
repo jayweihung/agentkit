@@ -116,7 +116,7 @@ fn chomp(mut v: B) -> B {
     v
 }
 /// a name that reaches out of its folder (bad_name)
-fn bad_name(n: &[u8]) -> bool {
+pub(crate) fn bad_name(n: &[u8]) -> bool {
     n.is_empty() || n.contains(&b'/') || n.contains(&b'\\') || crate::sh::index_of(n, b"..").is_some()
 }
 fn bad_name_die(n: &[u8]) -> i32 {
@@ -948,9 +948,11 @@ pub fn main(cmd: &[u8], a: &[B]) -> i32 {
         }
         return open_temp(&k, tool, &name, &a[i..]);
     }
-    let use_ = "用法：kit open claude|codex|omp [--agent <名字>] [--tab <分頁> | --tab-env <變數>] [--] [工具的參數...]".as_bytes();
-    let Some(tool) = a.first().and_then(|t| Llm::of(t)) else { return die(use_) };
-    let (mut agent, mut id, mut i) = (B::new(), B::new(), 1);
+    let use_ = "用法：kit open claude|codex|omp [--agent <名字>] [--tab <分頁> | --tab-env <變數>] [--] [工具的參數...]\n      kit open --agent <名字> --tab <分頁> | --tab-env <變數>   開那個角色上次選的那一家".as_bytes();
+    // (#1536) no program named: the one last picked for the role
+    let last = a.first().is_some_and(|x| x == b"--agent");
+    let Some(tool) = (if last { Some(Llm::DEFAULT) } else { a.first().and_then(|t| Llm::of(t)) }) else { return die(use_) };
+    let (mut agent, mut id, mut i) = (B::new(), B::new(), usize::from(!last));
     while i < a.len() {
         match a[i].as_slice() {
             b"--agent" => {
@@ -999,7 +1001,11 @@ pub fn main(cmd: &[u8], a: &[B]) -> i32 {
     if id.is_empty() {
         return open_temp(&k, tool, &agent, &a[i..]);
     }
-    open_tab(&k, tool, &agent, &id, &a[i..])
+    // (words for a program nobody named)
+    if last && i < a.len() {
+        return die(use_);
+    }
+    open_tab(&k, tool, last, &agent, &id, &a[i..])
 }
 /// the agent's file and frontmatter, what it lists; None: a source line kit cannot read
 struct Agent {
@@ -1330,8 +1336,25 @@ fn not_opened(sh: &crate::sh::Sh, id: &[u8], tool: Llm, why: &str) -> i32 {
     let _ = (sh, id, tool);
     rc
 }
+/// (#1536) what tab ID is to open as instead of TOOL, in the sandbox a swap opens it in, with the model: LAST, what was last picked
+/// for its role; Codex named for a role, in a terminal of Herdr's on a machine of an office (elsewhere nobody is there to have the
+/// other back: as before)
+#[cfg(unix)]
+fn boxed(sh: &crate::sh::Sh, id: &[u8], tool: Llm, last: bool) -> Option<(Llm, String)> {
+    let role = sh.tab_get(id, b"agent");
+    let was = crate::swap::chosen(sh, &role).filter(|c| c.0 != Llm::DEFAULT);
+    if role.is_empty() || !env("KIT_DRY_RUN").is_empty() {
+        return None;
+    }
+    if last {
+        return was;
+    }
+    let here = tool.usage_from_cli() && !env("HC_TERMINAL_ID").is_empty() && !sh.office_get("machine").is_empty();
+    here.then(|| (tool, was.filter(|c| c.0 == tool).map_or(String::new(), |c| c.1)))
+}
 /// kit open TOOL --tab ID : the tab's own (made from its agent, its agent's part taken again on every open), then the tool in this process
-fn open_tab(k: &crate::Kit, tool: Llm, agent: &[u8], id: &[u8], rest: &[B]) -> i32 {
+/// LAST: no tool was named, TOOL is the default one
+fn open_tab(k: &crate::Kit, tool: Llm, last: bool, agent: &[u8], id: &[u8], rest: &[B]) -> i32 {
     let conf = &k.conf;
     // (#1362) a swap brings TOOL into this tab: opened with what that says, and waited for
     let swap = if env("KIT_DRY_RUN").is_empty() { crate::swap::opening(&crate::sh::Sh::new(conf.clone()), id, tool) } else { Ok(None) };
@@ -1430,6 +1453,26 @@ fn open_tab(k: &crate::Kit, tool: Llm, agent: &[u8], id: &[u8], rest: &[B]) -> i
     sh.tab_set(id, b"dir", &here);
     sh.tab_set(id, b"pid", std::process::id().to_string().as_bytes()); // (Windows: its start with it, tab_set)
     role_label(&sh, &sh.tab_get(id, b"agent"));
+    #[cfg(unix)]
+    if let Some((to, model)) = boxed(&sh, id, tool, last).filter(|_| swap.is_none()) {
+        // (the panel names Codex with --no-daemon; any other word could take it out of the sandbox, and none is passed on)
+        if rest.iter().any(|x| x != b"--no-daemon") {
+            return die(format!("這個角色的 {} 要開在沙箱裡，後面不能再接參數", to.said()).as_bytes());
+        }
+        match crate::swap::born(&sh, id, to, &model) {
+            Ok(()) => {
+                use std::os::unix::process::CommandExt;
+                let e = Command::new("kit").args(["open", to.name(), "--tab"]).arg(os(id)).exec();
+                warn(&cat(&[b"exec: kit: ", e.to_string().as_bytes()]));
+                return 127;
+            }
+            Err(e) if last => {
+                crate::swap::log(&sh, id, &format!("這個角色上次選的是 {}，現在開不了：{e}；開 {}", to.said(), tool.said()));
+                warn(format!("這個角色上次選的是 {}，現在開不了：{e}。先開 {}", to.said(), tool.said()).as_bytes());
+            }
+            Err(e) => return die(format!("開不了 {}：{e}", to.said()).as_bytes()),
+        }
+    }
     // tab_load: what the tab has and no layer below has (such a skill waits in hidden/)
     let mut l = L::default();
     let _ = crate::nf::create_dir_all(p(&cat(&[&t, b"/.claude/skills"])));

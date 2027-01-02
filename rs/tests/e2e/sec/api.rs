@@ -39,7 +39,7 @@ pub fn run(t: &mut Ctx) {
     }
     // ---------- api: the output format programs read ----------
     let o = t.kit(&["api"]);
-    t.check("api: one line, major.minor (1.77)", o.rc == 0 && o.text() == "1.77", &[&o]);
+    t.check("api: one line, major.minor (1.78)", o.rc == 0 && o.text() == "1.78", &[&o]);
     packed(t);
     // errors of the commands programs read: JSON on stdout, the words on stderr, exit not 0
     t.env("AGENTKIT_CONFIG", t.dir().join("noconf"));

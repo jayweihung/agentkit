@@ -916,6 +916,8 @@ while read -r msg; do :; done
                         #[cfg(unix)]
                         {
                             let target = dir.join("target");
+                            // (Linux's ctime moves 1 ms at a time: renamed in the same one, it looks like the login before)
+                            std::thread::sleep(Duration::from_millis(20));
                             crate::nf::rename(&path, &target).unwrap();
                             std::os::unix::fs::symlink(&target, &path).unwrap();
                             target

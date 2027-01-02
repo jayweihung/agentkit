@@ -13,6 +13,7 @@ rm -f "$FB/quit-$KIT_TAB"
 printf '%s\n' "$@" > "$FB/cl-$KIT_TAB.args"; echo x >> "$FB/cl-$KIT_TAB.n"
 sid=; last=; say=; for a in "$@"; do [ "$last" = --resume ] && sid=$a; case "$a" in *交接單*) say=$a;; --fork-session) sid=$sid-fork;; esac; last=$a; done
 [ -n "$sid" ] && printf '{"type":"user","message":{"role":"user","content":"%s"}}\n' "$say" >> "$HOME/.claude/projects/p/$sid.jsonl"
+[ -z "$sid" ] && [ -n "$say" ] && printf '{"type":"user","message":{"role":"user","content":"%s"}}\n' "$say" >> "$HOME/.claude/projects/p/new-$KIT_TAB.jsonl"
 while [ ! -f "$FB/quit-$KIT_TAB" ]; do sleep 0.1; done
 exit 0
 "##;
@@ -217,6 +218,8 @@ pub fn go(t: &mut Ctx) {
     with(t, |t, conf, fb, _| {
         rounds(t, fb);
         there(t, conf, fb);
+        #[cfg(unix)]
+        born(t, conf, fb);
     });
 }
 pub fn role(t: &mut Ctx) {
@@ -1589,6 +1592,74 @@ fn there(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     t.check("swap by itself: a tab of swap.stay is GPT's while it has room, also when Claude has, its role in swap.roles too; no other tab of its role; Claude's again when 70% of GPT's is used, what is left kept for the others", s0 == cl && s1 == cx && s2 == cx && s3 == cl && s4 == cl, &[&format!("{s0:?} {s1:?} {s2:?} {s3:?} {s4:?}"), &t.read(conf.join("swap.log"))]);
 }
 /// what is picked for a cell by hand (#1504): the GPT, another of them, Claude again; and for root's
+/// (#1536) a new cell of a role opens as what was last picked for a cell of it, GPT in its sandbox from the start
+#[cfg(unix)]
+fn born(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
+    let args = |t: &Ctx, x: &str| t.read(fb.join(format!("{x}.args")));
+    let role = conf.join("ctx/gpt-swap/.role/free");
+    let work = t.dir().join("born");
+    std::fs::create_dir_all(&work).unwrap();
+    let open = |t: &Ctx, tab: &str, herdr: bool, a: &[&str]| {
+        let mut c = t.cmd(t.kit_exe());
+        c.arg("open").args(a).current_dir(&work).stdin(Stdio::null()).stdout(Stdio::null()).stderr(std::fs::File::create(fb.join(format!("err-{tab}"))).unwrap());
+        if herdr {
+            c.env("HC_TERMINAL_ID", tab);
+        }
+        std::cell::RefCell::new(c.spawn().unwrap())
+    };
+    let ran = |c: &std::cell::RefCell<Child>, tab: &str| until(|| !matches!(c.borrow_mut().try_wait(), Ok(None)) || ["cl", "cx"].iter().any(|x| fb.join(format!("{x}-{tab}.args")).is_file()));
+    let is = |tab: &str| ["cl", "cx"].map(|x| fb.join(format!("{x}-{tab}.args")).is_file());
+    let end = |t: &Ctx, c: std::cell::RefCell<Child>, tab: &str| {
+        let mut c = c.into_inner();
+        let _ = (c.kill(), c.wait());
+        let _ = Command::new("kill").arg(key(t, tab, "pid")).stderr(Stdio::null()).status();
+    };
+    let _ = (std::fs::remove_file(conf.join("relaunch/.swap-fail")), std::fs::remove_file(&role));
+    let c0 = open(t, "b0", true, &["--agent", "free", "--tab-env", "HC_TERMINAL_ID"]);
+    ran(&c0, "b0");
+    t.check("open --agent, no program named: nothing picked for the role yet: Claude", is("b0") == [true, false] && args(t, "cl-b0").contains("--settings"), &[&t.read(fb.join("err-b0"))]);
+    let a = t.kit(&["tab", "use", "h1", "codex"]);
+    let none = a.rc != 0 && !role.with_file_name("held").exists();
+    put(t, "b0", "session", &sid(1));
+    let a = t.kit(&["tab", "use", "b0", "codex", "--model", "gpt-6.2-sol"]);
+    t.check("tab use: what a person picked is kept for the role too, not a pick that came to nothing", none && a.rc == 0 && t.read(&role) == "codex\tgpt-6.2-sol\n", &[&a, &t.read(&role)]);
+    let c1 = open(t, "b1", true, &["--agent", "free", "--tab-env", "HC_TERMINAL_ID"]);
+    ran(&c1, "b1");
+    let cx = args(t, "cx-b1");
+    t.check("open --agent: GPT was picked for the role: that model of it, in the sandbox, no Claude before it, nothing to do yet",
+        is("b1") == [false, true] && cx.contains("default_permissions=\"kitfence\"") && cx.contains("-m\ngpt-6.2-sol\n") && cx.lines().last().is_some_and(|l| l.contains("這格剛開好") && l.contains("先只回「好」")), &[&cx, &t.read(fb.join("err-b1"))]);
+    let mark = |t: &Ctx, n: &str| t.read(conf.join("ctx/gpt-swap").join(n));
+    let before = mark(t, "b1");
+    let heard = until(|| { patrol(t); mark(t, "b1").starts_with("in\t") });
+    rested(t);
+    put(t, "b1", "swapped", "1");
+    patrol(t);
+    t.check("open --agent: ... the patrol sees it came up, and leaves it there though Claude has room", before.starts_with("go\tclaude\tcodex\t") && heard && key(t, "b1", "tool") == "codex" && mark(t, "b1").starts_with("in\t"), &[&before, &mark(t, "b1"), &t.read(conf.join("swap.log"))]);
+    let b = t.kit(&["tab", "use", "b1", "claude"]);
+    let cl = args(t, "cl-b1");
+    t.check("open --agent: ... to Claude, which was never there: a conversation of its own, with the handover; the role's pick is Claude now",
+        b.rc == 0 && key(t, "b1", "tool") == "claude" && !cl.contains("--resume") && cl.contains("交接單") && t.read(&role).starts_with("claude\t"), &[&b, &cl, &t.read(&role)]);
+    t.w(&role, "codex\t\n");
+    t.w(fb.join("old-holder"), "");
+    let c2 = open(t, "b2", true, &["--agent", "free", "--tab-env", "HC_TERMINAL_ID"]);
+    ran(&c2, "b2");
+    let c3 = open(t, "b3", true, &["codex", "--agent", "free", "--tab-env", "HC_TERMINAL_ID", "--", "--no-daemon"]);
+    ran(&c3, "b3");
+    std::fs::remove_file(fb.join("old-holder")).unwrap();
+    t.check("open --agent: GPT cannot be held here now: Claude, and why; Codex named: not opened at all",
+        is("b2") == [true, false] && t.read(fb.join("err-b2")).contains("現在開不了") && !conf.join("ctx/gpt-swap/b2").exists() && is("b3") == [false, false] && t.read(fb.join("err-b3")).contains("開不了 Codex"), &[&t.read(fb.join("err-b2")), &t.read(fb.join("err-b3"))]);
+    let c4 = open(t, "b4", true, &["codex", "--agent", "free", "--tab-env", "HC_TERMINAL_ID", "--", "--no-daemon"]);
+    ran(&c4, "b4");
+    let c5 = open(t, "b5", true, &["codex", "--agent", "free", "--tab-env", "HC_TERMINAL_ID", "--", "--sandbox", "danger-full-access"]);
+    ran(&c5, "b5");
+    let c6 = open(t, "b6", false, &["codex", "--agent", "free", "--tab", "b6", "--", "--no-daemon"]);
+    ran(&c6, "b6");
+    t.check("open codex --agent in a terminal of Herdr's: in the sandbox too, no word of the caller's passed on; outside Herdr as before",
+        args(t, "cx-b4").contains("default_permissions=\"kitfence\"") && is("b5") == [false, false] && t.read(fb.join("err-b5")).contains("不能再接參數") && is("b6") == [false, true] && !args(t, "cx-b6").contains("kitfence"), &[&args(t, "cx-b4"), &t.read(fb.join("err-b5")), &args(t, "cx-b6"), &t.read(fb.join("err-b4"))]);
+    for (n, c) in [("b0", c0), ("b1", c1), ("b2", c2), ("b3", c3), ("b4", c4), ("b5", c5), ("b6", c6)] {
+        end(t, c, n);
+    }
+}
 fn picked(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     let tab = |n: &str| conf.join("tabs").join(n);
     let mark = |n: &str| conf.join("ctx/gpt-swap").join(n);

@@ -9,7 +9,8 @@
 //!   back  TO is being ended, FROM's conversation SID opened with a handover of its own
 //!   undo  TO did not come up: FROM's conversation as it was
 //!   re    TO is being ended to be opened again as another of its models (#1504), again: opened so, with a handover of its own
-//! ctx/gpt-swap/.want/TAB: what was picked for the cell by hand (Want), .model/TAB: the GPT it was last opened with.
+//! ctx/gpt-swap/.want/TAB: what was picked for the cell by hand (Want), .model/TAB: the GPT it was last opened with,
+//! .role/ROLE: what was last picked by hand for a cell of ROLE (chosen): a new one of it opens as that.
 //! No file: no swap. By itself only for the roles office.conf swap.roles names (none: never), and only where fence.rs holds. A
 //! role with limits on its tools: only those mcp_gate.rs can keep (a Codex hook that fails lets the tool run, #1382).
 use crate::llm::{does, Llm};
@@ -187,6 +188,18 @@ fn want_put(sh: &Sh, id: &[u8], to: Llm, model: &str) -> bool {
     let f = beside(sh, id, ".want");
     let (Some(d), Some(n)) = (f.parent(), f.file_name().and_then(|n| n.to_str())) else { return false };
     crate::nf::create_dir_all(d).is_ok() && crate::provider::write_record(d, n, format!("{}\t{model}\t{}\t{}\n", to.name(), sh.now(), s(&sh.tab_get(id, b"agent"))).as_bytes())
+}
+/// (#1536) which program, and which of its models (empty: the pair), was last picked by hand for a cell of ROLE
+pub(crate) fn chosen(sh: &Sh, role: &[u8]) -> Option<(Llm, String)> {
+    let d = crate::nf::read_to_string(beside(sh, role, ".role")).ok()?;
+    let (to, model) = d.trim_end_matches('\n').split_once('\t')?;
+    Some((Llm::of(to.as_bytes())?, model.to_string())).filter(|_| model.is_empty() || GPTS.iter().any(|g| g.0 == model))
+}
+fn chose(sh: &Sh, role: &[u8], to: Llm, model: &str) {
+    let f = beside(sh, role, ".role");
+    if let (false, Some(d), Some(n)) = (role.is_empty() || crate::run::bad_name(role), f.parent(), f.file_name().and_then(|n| n.to_str())) {
+        let _ = crate::nf::create_dir_all(d).is_ok() && crate::provider::write_record(d, n, format!("{}\t{model}\n", to.name()).as_bytes());
+    }
 }
 /// the GPT that is in tab ID, as kit opened it
 pub(crate) fn running(sh: &Sh, id: &[u8]) -> String {
@@ -568,6 +581,8 @@ fn own_repo(sh: &Sh, a: &[u8], m: &Mark) -> Result<(), String> {
 /// (agent file wake:) as its first words; CLEARED: those come after
 pub(crate) const WOKEN: &str = "叫醒，開新對話";
 pub(crate) const CLEARED: &str = "新的一輪，開新對話";
+/// a cell with no conversation before this one
+const BORN: &str = "開這格時選的";
 /// and one opened again in the conversation it was in (kit tab relaunch), its id after these words in Mark's why
 pub(crate) const RENEWED: &str = "重開，接回同一段";
 const BUSY: &str = "等它停下來";
@@ -592,6 +607,7 @@ fn prompt(t: &Path, m: &Mark) -> B {
     let me = &m.token;
     match (m.why.as_str(), m.step.as_str()) {
         (CLEARED, "re" | "again") => return format!("這是新的一輪（{me}），前面的對話不接。先只回「好」，不要做別的；要做什麼，下一則訊息會說。").into_bytes(),
+        (BORN, "go") => return format!("這格剛開好（{me}），前面沒有對話。先只回「好」，不要做別的；要做什麼，下一則訊息會說。").into_bytes(),
         (WOKEN, "re" | "again") => return format!("{}（{me}）", wake().unwrap_or_default()).into_bytes(),
         _ if renewed(m).is_some() => return format!("kit 剛重開了這格，接回的是同一段對話（{me}）。這句是 kit 說的，不是交代新的事。還在背景跑的程式已經停了；手上有沒做完的就接著做，沒有就只回「好」。").into_bytes(),
         _ => {}
@@ -757,7 +773,7 @@ pub(crate) fn opening(sh: &Sh, id: &[u8], tool: Llm) -> Result<Option<Vec<B>>, S
             v.extend([b"-m".to_vec(), model, b"-c".to_vec(), cat(&[b"model_reasoning_effort=\"", &effort, b"\""])]);
             if let Some((x, _)) = renewed(&m) {
                 v.extend([b"resume".to_vec(), x.as_bytes().to_vec(), prompt(&t, &m)]);
-            } else if t.join("handoff.md").is_file() {
+            } else if m.why == BORN && m.step == "go" || t.join("handoff.md").is_file() {
                 v.push(prompt(&t, &m));
             }
             Ok(Some(v))
@@ -770,6 +786,36 @@ pub(crate) fn opening(sh: &Sh, id: &[u8], tool: Llm) -> Result<Option<Vec<B>>, S
             Ok(None)
         }
     }
+}
+/// (#1536) tab ID, made and with no program in it yet, is to open as TO (MODEL of it, empty: the pair) from the start: asked all
+/// that a swap asks, then marked as one half way, so that kit open TO there goes in by the same door (opening). Err: nothing
+/// was marked. Nobody waits to see it come up: after() when it does not, the patrol (tidy) when it does
+pub(crate) fn born(sh: &Sh, id: &[u8], to: Llm, model: &str) -> Result<(), String> {
+    let t = sh.tab_dir(id);
+    if cfg!(windows) {
+        return Err(format!("Windows 上還不能把 {} 關在沙箱裡", to.said()));
+    }
+    may(sh, id, to)?;
+    let (role, dir) = (sh.tab_get(id, b"agent"), sh.tab_get(id, b"dir"));
+    crate::claude_pipe::sealed(sh, &role)?;
+    if std::str::from_utf8(&dir).map_or(true, |d| !d.starts_with('/') || d.chars().any(char::is_control)) {
+        return Err(format!("這格的資料夾寫不進記號：{}", s(&dir)));
+    }
+    ready(sh, id, &role, &p(&dir))?;
+    // (the conversation it had, or an id that is none's: kit open claude --resume of that one starts a new one)
+    let had = talk(sh, id).ok();
+    let h = crate::rootd::hex(&crate::sha::sha256(format!("{:?}{}{}", std::time::SystemTime::now(), std::process::id(), s(id)).as_bytes()));
+    let sid = had.as_ref().map_or_else(|| format!("{}-{}-{}-{}-{}", &h[..8], &h[8..12], &h[12..16], &h[16..20], &h[20..32]), |x| x.0.clone());
+    let why = if had.is_some() { PICKED } else { BORN };
+    let m = Mark { step: "go".into(), from: Llm::DEFAULT.name().into(), to: to.name().into(), sid, at: sh.now(), token: token(), role: s(&role), dir: s(&dir), why: why.into() };
+    let told = had.is_none_or(|x| crate::provider::write_record(&t, "handoff.md", handoff(sh, id, &m, Some(&x.1)).as_bytes()));
+    // (kept for the tab: else the patrol has the other back as soon as that one has room)
+    if told && want_put(sh, id, to, model) && put(&t, &m) {
+        return Ok(());
+    }
+    done(&t);
+    let _ = crate::nf::remove_file(beside(sh, id, ".want"));
+    Err("寫不了換家的記號".into())
 }
 fn done(t: &Path) {
     // (the card it took meanwhile: tab.tsv says it again)
@@ -1594,6 +1640,7 @@ pub fn use_main(a: &[B]) -> i32 {
         say("記不下選的，沒有換");
         return 1;
     }
+    let role = role_now(&sh, t).unwrap_or_default();
     let mut r = go(&sh, t, to, &why, !cell);
     if let (false, Err(e)) = (cell, &r) {
         r = kept(&sh, t, to, e);
@@ -1603,6 +1650,9 @@ pub fn use_main(a: &[B]) -> i32 {
                 None => crate::nf::remove_file(beside(&sh, t, ".want")).is_ok(),
             };
         }
+    }
+    if !cell && r.is_ok() {
+        chose(&sh, &role, to, &want(&sh, t).map_or(String::new(), |w| w.model));
     }
     let _ = crate::nf::remove_dir_all(&lk);
     match r {
