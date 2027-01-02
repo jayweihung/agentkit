@@ -735,8 +735,9 @@ pub fn main(args: &[B]) -> i32 {
                 let _ = st.page(false, &text, &d, &pt);
                 std::process::exit(0);
             }
-        } else if st.page(pg, &text, &d, &ptab()).is_none() && pg {
-            put(true, if sess.is_some() { "kit: 說明頁這裡寫不到，kit 巡邏會照這句更新（幾分鐘內），不用再寫一次\n" } else { "kit: 寫不了說明頁的 status.json（要在 Herdr 的格子裡跑）\n" }.as_bytes());
+        } else if st.page(pg, &text, &d, &ptab()).is_none() && pg && sess.is_none() {
+            // (in a sandbox the patrol writes the page from this note: nothing to do about it, so nothing said)
+            put(true, "kit: 寫不了說明頁的 status.json（要在 Herdr 的格子裡跑）\n".as_bytes());
         }
         if json {
             put(false, &cat(&[&st.json(&pid, sess.as_deref(), Some(&tn)), b"\n"]));

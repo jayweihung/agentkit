@@ -1,6 +1,6 @@
 //! (#1536) kit mcp-out TAB: what a cell needs done and its sandbox does not let it do, as tools with fixed words: an emulator of its own
-//! started and ended (emu-own, by launchd), a worktree of its own taken away once it is merged. Which of them is the role's
-//! (office.conf's out.<role>=emu, worktree), the same with Claude and GPT; kit open gives the server to a role that has any.
+//! started and ended (emu-own, by launchd), a worktree of its own taken away once it is merged, a PR it sent with kit pr looked at,
+//! closed or held. Which of them is the role's (office.conf's out.<role>=emu, worktree, pr), the same with Claude and GPT; kit open gives the server to a role that has any.
 //! It runs outside the sandbox, so nothing the cell can write is believed or run: TAB is in the command kit wrote, the role is the
 //! mark's, a program is run from where no cell writes, with its own few variables, and git with none of the repo's own settings.
 //! Installing on the emulator, tapping, a picture of it: adb reaches it from the sandbox, no tool here. Not on Windows yet.
@@ -24,6 +24,8 @@ enum Arg {
     /// whole, from .0 to .1
     Num(u32, u32),
     Path,
+    /// a repo's or a branch's name
+    Word,
 }
 struct Tool {
     set: &'static str,
@@ -31,11 +33,16 @@ struct Tool {
     says: &'static str,
     args: &'static [(&'static str, Arg, &'static str)],
 }
-const TOOLS: [Tool; 4] = [
+const PR: &[(&str, Arg, &str)] = &[("repo", Arg::Word, "kit pr --to 的那個名字"), ("branch", Arg::Word, "分支名")];
+const TOOLS: [Tool; 8] = [
     Tool { set: "emu", name: "emu_start", says: "開一台自己的 Android 模擬器（這台 Mac 共三台，一次最多用幾分鐘就寫幾分鐘，到時自己關）。回的字有埠和 adb 埠：在 shell 先 export ANDROID_ADB_SERVER_PORT，再用 adb 裝 APK、點、截圖。都有人用時會說誰在用、到幾點；位子留 30 分鐘，過一會再叫一次。只操作自己開的那台，用完馬上 emu_stop。", args: &[("avd", Arg::Emu, "哪一台"), ("minutes", Arg::Num(5, 120), "最多用幾分鐘")] },
     Tool { set: "emu", name: "emu_stop", says: "關掉自己開的那台模擬器。別格開的不能關。", args: &[("avd", Arg::Emu, "哪一台")] },
     Tool { set: "emu", name: "emu_list", says: "這台的模擬器：哪台、誰開的、幾點到期（idle 是閒著，可以直接開）。", args: &[] },
     Tool { set: "worktree", name: "worktree_remove", says: "收掉一個用完的 git 工作樹（資料夾整個刪掉，分支和 commit 留著）。已經進主線、裡面沒有還沒 commit 或沒追蹤的檔、沒有程式開著才收；不收會說為什麼。編譯輸出（target、node_modules、build 這類）一起刪。", args: &[("path", Arg::Path, "工作樹的完整路徑")] },
+    Tool { set: "pr", name: "pr_status", says: "看這個角色的分支的 PR：開著、合併了還是關了，檢查過幾個、哪個沒過，第一個沒過的最後 60 行。", args: PR },
+    Tool { set: "pr", name: "pr_close", says: "關掉這格用 kit pr 開的 PR（分支留著）。", args: PR },
+    Tool { set: "pr", name: "pr_hold", says: "在這格開的 PR 貼 do-not-auto-merge，不讓它自己合併。", args: PR },
+    Tool { set: "pr", name: "pr_unhold", says: "拿掉這格自己貼的 do-not-auto-merge。審查或資安貼的拿不掉，要貼的人拿。", args: PR },
 ];
 
 /// the sets of tools ROLE has here. Err: its line cannot be read; then it has none
@@ -139,7 +146,7 @@ fn listed(t: &Tool) -> String {
         let of = match a {
             Arg::Emu => format!("\"type\":\"string\",\"enum\":[{}]", EMUS.map(|e| q(e.0)).join(",")),
             Arg::Num(a, b) => format!("\"type\":\"integer\",\"minimum\":{a},\"maximum\":{b}"),
-            Arg::Path => "\"type\":\"string\"".into(),
+            Arg::Path | Arg::Word => "\"type\":\"string\"".into(),
         };
         format!("{}:{{{of},\"description\":{}}}", q(k), q(says))
     };
@@ -158,6 +165,7 @@ fn given(t: &Tool, a: &[u8]) -> Result<Vec<String>, String> {
         let ok = match kind {
             Arg::Emu => unstr(&v).filter(|x| EMUS.iter().any(|e| e.0 == x)),
             Arg::Num(a, b) => s(&v).trim().parse::<u32>().ok().filter(|n| (a..=b).contains(&n)).map(|n| n.to_string()),
+            Arg::Word => unstr(&v).filter(|x| !x.is_empty() && x.len() <= 120 && !x.starts_with('-') && x.bytes().all(|c| c.is_ascii_alphanumeric() || b"-_./".contains(&c))),
             Arg::Path => unstr(&v).filter(|x| x.len() < 1000 && !x.chars().any(|c| c.is_control() || crate::sh::unseen(c))),
         };
         ok.ok_or_else(|| format!("{k} 寫得不對"))
@@ -175,9 +183,10 @@ fn run(sh: &Sh, id: &[u8], role: &[u8], tool: &str, a: &[String]) -> Result<Stri
         ("emu_stop", [avd]) => stop(sh, id, avd),
         ("emu_list", []) => emus(sh, id).map(|v| if v.is_empty() { "沒有開著的".into() } else { v.iter().map(|e| format!("{}（{}）：{}，{}到期", e.avd, e.port, e.who, at(e.ends))).collect::<Vec<_>>().join("\n") }),
         ("worktree_remove", [path]) => remove(sh, id, role, Path::new(path), &d),
+        (t, [repo, branch]) if t.starts_with("pr_") => crate::pr::act(sh, id, &s(role), &t[3..], repo, branch),
         _ => Err("沒有這支工具".into()),
     };
-    if tool != "emu_list" {
+    if tool != "emu_list" && tool != "pr_status" {
         crate::swap::log(sh, id, &format!("kit mcp-out {tool} {}：{}", a.join(" "), match &r { Ok(m) => m.clone(), Err(e) => format!("沒做：{e}") }));
     }
     r
@@ -185,7 +194,7 @@ fn run(sh: &Sh, id: &[u8], role: &[u8], tool: &str, a: &[String]) -> Result<Stri
 
 // ---------- a program run ----------
 /// C run with nothing of the cell's but what it is given here: (it ended well, all it said). Past SECS it and all it started are ended
-fn go(mut c: Command, env: &[(&str, B)], secs: u64) -> Result<(bool, B), String> {
+pub(crate) fn go(mut c: Command, env: &[(&str, B)], secs: u64) -> Result<(bool, B), String> {
     c.env_clear().env("HOME", p(&crate::run::home())).env("PATH", "/usr/bin:/bin:/usr/sbin:/sbin").env("LANG", if cfg!(target_os = "macos") { "en_US.UTF-8" } else { "C.UTF-8" });
     c.envs(env.iter().map(|(k, v)| (k, p(v)))).current_dir("/").stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
     #[cfg(unix)]
@@ -291,7 +300,7 @@ struct Part {
     head: String,
 }
 /// made again by a build, so it goes with the worktree; any other file git does not look after keeps it
-const MADE: [&str; 20] = ["target", "node_modules", "build", "dist", ".gradle", ".kotlin", ".cxx", ".build", "Pods", "DerivedData", "__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache", ".venv", ".next", ".turbo", ".swiftpm", ".DS_Store", "local.properties"];
+const MADE: [&str; 19] = ["target", "node_modules", "build", "dist", ".gradle", ".kotlin", ".cxx", ".build", "Pods", "DerivedData", "__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache", ".venv", ".next", ".turbo", ".swiftpm", ".DS_Store"];
 
 /// git with A: no setting of the person's or the system's, nothing of the repo's run (its hooks, its file watcher; nothing fetched
 /// that is not there: where from and how is the repo's to say)
@@ -320,16 +329,22 @@ fn plain(part: &Part, d: &Path) -> Result<PathBuf, String> {
     crate::nf::write(d.join("info/exclude"), crate::nf::read(part.common.join("info/exclude")).unwrap_or_default()).map_err(e)?;
     Ok(d.to_path_buf())
 }
+/// an Android local.properties with nothing in it but where this machine's SDK is (some keep a signing password there)
+fn only_where(f: &Path) -> bool {
+    crate::nf::read(f).is_ok_and(|t| crate::sh::lines(&t).map(|l| l.trim_ascii()).all(|l| l.is_empty() || l.starts_with(b"#") || [&b"sdk.dir="[..], b"ndk.dir=", b"cmake.dir="].iter().any(|k| l.starts_with(k))))
+}
 /// what keeps PART, its worktree now in TOP, from being taken away: each file, as git status says it
 fn left(part: &Part, top: &Path, d: &Path) -> Result<Vec<String>, String> {
     let env = [("GIT_DIR", pb(&plain(part, d)?)), ("GIT_WORK_TREE", pb(&top.join(&part.at)))];
-    // (a file git was told to take for unchanged would not be in the list)
+    // (a file git was told to take for unchanged, or not to look at, would not be in the list)
     let told = git(&["ls-files", "-v", "-z"], &env)?;
-    let mut v: Vec<String> = told.split(|&c| c == 0).filter(|l| l.first().is_some_and(u8::is_ascii_lowercase)).map(|l| format!("{}（git 被設成不看它有沒有改）", s(&l[2..]))).collect();
+    let there = |f: &[u8]| top.join(&part.at).join(p(f)).symlink_metadata().is_ok();
+    let mut v: Vec<String> = told.split(|&c| c == 0).filter(|l| l.len() > 2 && (l[0].is_ascii_lowercase() || l[0] == b'S') && there(&l[2..])).map(|l| format!("{}（git 被設成不看它有沒有改）", s(&l[2..]))).collect();
     let o = git(&["status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=all", "--ignored=matching", "--ignore-submodules=all"], &env)?;
     for l in o.split(|&c| c == 0).filter(|l| l.len() > 3) {
         let f = p(&l[3..]);
-        if !(l.starts_with(b"!!") && f.components().any(|c| MADE.iter().any(|m| c.as_os_str() == *m))) {
+        let made = f.components().any(|c| MADE.iter().any(|m| c.as_os_str() == *m)) || f.file_name().is_some_and(|n| n == "local.properties") && only_where(&top.join(&part.at).join(&f));
+        if !(l.starts_with(b"!!") && made) {
             v.push(format!("{} {}", s(&l[..2]), part.at.join(f).display()));
         }
     }
@@ -440,6 +455,31 @@ fn busy(d: &Path) -> Result<Vec<String>, String> {
 fn few(v: &[String]) -> String {
     format!("{}{}", v.iter().take(10).cloned().collect::<Vec<_>>().join("\n"), if v.len() > 10 { format!("\n…共 {} 個", v.len()) } else { String::new() })
 }
+/// W and its repo's own G moved by what they are to AT.moved and AT.moved-git, where no cell writes; each looked at there (OK, SAYS);
+/// then deleted under another name, so that one of those left is known to have been looked at. What is not it, or not clean, goes back
+fn away(w: &crate::nf::Held, g: &crate::nf::Held, at: &Path, ok: impl Fn(&Path) -> Result<(), String>, says: impl Fn(&Path) -> bool) -> Result<(), String> {
+    let n = |x: &str| PathBuf::from(format!("{}.{x}", at.display()));
+    let (to, own, gone, gone_g) = (n("moved"), n("moved-git"), n("gone"), n("gone-git"));
+    let there = |x: &Path| x.symlink_metadata().is_ok();
+    if let Some(x) = [&to, &own].into_iter().find(|x| there(x)) {
+        return Err(format!("上次搬開、沒放回去的還在 {}：先看過是什麼，這次不做", x.display()));
+    }
+    let del = |x: &Path| if there(x) { crate::nf::remove_dir_all(x).map_err(|e| format!("沒刪完（{}）：{e}", x.display())) } else { Ok(()) };
+    del(&gone).and_then(|()| del(&gone_g))?;
+    let back = |h: &crate::nf::Held, x: &Path, e: String| match h.back(x) {
+        Ok(()) => e,
+        Err(_) => format!("{e}（放不回原處，現在在 {}）", x.display()),
+    };
+    w.take(&to).map_err(|e| format!("搬不開：{e}"))?;
+    ok(&to).map_err(|e| back(w, &to, e))?;
+    g.take(&own).map_err(|e| back(w, &to, format!("搬不開 repo 裡的那份：{e}")))?;
+    if !says(&own) {
+        let e = back(g, &own, "檢查的時候 repo 裡的那份被換掉了".into());
+        return Err(back(w, &to, e));
+    }
+    crate::nf::rename(&own, &gone_g).and_then(|()| crate::nf::rename(&to, &gone)).map_err(|e| format!("看過了，沒刪成：{e}（在 {}）", to.display()))?;
+    del(&gone_g).and_then(|()| del(&gone))
+}
 /// worktree W of cell ID taken away: looked at where it is, put where no cell writes, looked at once more there, and only then deleted
 fn remove(sh: &Sh, id: &[u8], role: &[u8], w: &Path, d: &Path) -> Result<String, String> {
     if !w.is_absolute() || std::fs::canonicalize(w).ok().as_deref() != Some(w) || !w.is_dir() {
@@ -454,14 +494,25 @@ fn remove(sh: &Sh, id: &[u8], role: &[u8], w: &Path, d: &Path) -> Result<String,
     if dir.starts_with(w) {
         return Err("這格自己就開在裡面".into());
     }
+    // (a cell that is shut now too: with its folder gone it cannot go on with what it was at)
+    for t in crate::nf::read_dir(sh.conf.join("tabs")).into_iter().flatten().flatten() {
+        let n = pb(Path::new(&t.file_name()));
+        let dirs = [p(&sh.tab_get(&n, b"dir")), crate::swap::mark(&t.path()).map(|m| m.dir.into()).unwrap_or_default()];
+        if dirs.iter().any(|x| std::fs::canonicalize(x).is_ok_and(|x| x.starts_with(w))) {
+            return Err(format!("{} 那格開在裡面", s(&n)));
+        }
+    }
     let no = "這不是 git 的工作樹";
+    let held = crate::nf::Held::of(w).map_err(|_| "要寫工作樹真正的完整路徑（不能經過連結）")?;
     let dot = w.join(".git").symlink_metadata().ok().filter(|m| m.is_file()).and_then(|_| crate::nf::read(w.join(".git")).ok()).ok_or(no)?;
     let (g, c) = crate::fence::tree(w).ok_or(no)?;
     let g = std::fs::canonicalize(g).map_err(|_| no)?;
+    let held_g = crate::nf::Held::of(&g).map_err(|_| no)?;
+    let says = |g: &Path| crate::nf::read(g.join("gitdir")).is_ok_and(|x| p(x.trim_ascii_end()) == w.join(".git"));
     // (the repo's own list has it there, by that name: one that only says it is of a repo is not)
     let l = git(&["worktree", "list", "--porcelain", "-z"], &[("GIT_DIR", pb(&c))])?;
     let listed = l.split(|&c| c == 0).any(|x| x.strip_prefix(b"worktree ").is_some_and(|x| p(x) == w));
-    if !listed || g.parent() != Some(&c.join("worktrees")) || !crate::nf::read(g.join("gitdir")).is_ok_and(|x| p(x.trim_ascii_end()) == w.join(".git")) {
+    if !listed || g.parent() != Some(&c.join("worktrees")) || !says(&g) {
         return Err("它的 repo 沒有列這個工作樹".into());
     }
     if g.join("locked").exists() {
@@ -483,26 +534,9 @@ fn remove(sh: &Sh, id: &[u8], role: &[u8], w: &Path, d: &Path) -> Result<String,
         if !b.is_empty() {
             return Err(format!("還有程式開著它，不收：\n{}", few(&b)));
         }
-        let (to, own) = (d.join(format!("{}.gone", s(id))), d.join(format!("{}.gone-git", s(id))));
-        for x in [&to, &own] {
-            if x.symlink_metadata().is_ok() {
-                crate::nf::remove_dir_all(x).map_err(|e| format!("上次沒刪完的還在 {}：{e}", x.display()))?;
-            }
-        }
-        let back = |e: String| match w.symlink_metadata() {
-            Err(_) if crate::nf::rename(&to, w).is_ok() => e,
-            _ => format!("{e}（放不回原處，現在在 {}）", to.display()),
-        };
-        crate::nf::rename(w, &to).map_err(|e| format!("搬不開：{e}"))?;
-        if !to.symlink_metadata().is_ok_and(|m| m.is_dir()) || crate::nf::read(to.join(".git")).ok() != Some(dot) {
-            return Err(back("檢查的時候它被換掉了".into()));
-        }
-        dirty(&to).map_err(back)?;
+        // (the name first: where it is read goes with it)
         let name = word(git(&["rev-parse", "--abbrev-ref", "HEAD"], &[("GIT_DIR", pb(&g))]).unwrap_or_default());
-        let e = |e: std::io::Error| format!("沒刪完（{}）：{e}", to.display());
-        crate::nf::rename(&g, &own).map_err(|x| back(format!("搬不開 repo 裡的那份：{x}")))?;
-        crate::nf::remove_dir_all(&own).map_err(e)?;
-        crate::nf::remove_dir_all(&to).map_err(e)?;
+        away(&held, &held_g, &d.join(s(id)), |to| if crate::nf::read(to.join(".git")).ok().as_ref() == Some(&dot) { dirty(to) } else { Err("檢查的時候它被換掉了".into()) }, says)?;
         Ok(format!("收掉了 {}（在 {}）{}", w.display(), &v[0].head[..9], if name.is_empty() || name == "HEAD" { String::new() } else { format!("，分支 {name} 還在") }))
     })();
     let _ = crate::nf::remove_dir_all(&tmp);
@@ -531,6 +565,65 @@ mod t {
         let w = shown(&format!("{}{key}\nx", "字 ".repeat(3995)));
         assert!(!w.contains("qtk_a1") && w.chars().count() <= 8000, "{}", &w[w.len() - 60..]);
         assert_eq!(shown("a\nb"), "a\nb");
+    }
+    /// once it was looked at, a name above either is made a link to where another of that name lies: that one stays as it was
+    #[cfg(unix)]
+    #[test]
+    fn only_what_was_looked_at_goes() {
+        use crate::nf::{create_dir_all, read_to_string, rename, write, Held};
+        let d = std::fs::canonicalize(std::env::temp_dir()).unwrap().join(format!("kit-away-{}", std::process::id()));
+        let (wt, gt, home, kit) = (d.join("wt"), d.join("git"), d.join("home"), d.join("kit"));
+        let mk = |x: &Path| {
+            create_dir_all(x).unwrap();
+            write(x.join("f"), x.display().to_string()).unwrap();
+        };
+        let link = |x: &Path| {
+            rename(x, x.with_extension("aside")).unwrap();
+            std::os::unix::fs::symlink(&home, x).unwrap();
+        };
+        let unlink = |x: &Path| {
+            crate::nf::remove_file(x).unwrap();
+            rename(x.with_extension("aside"), x).unwrap();
+        };
+        mk(&home.join("Documents"));
+        create_dir_all(&kit).unwrap();
+        let fine = || read_to_string(home.join("Documents/f")).unwrap() == home.join("Documents").display().to_string() && crate::nf::read_dir(&home).unwrap().count() == 1;
+        let at = kit.join("t1");
+        let held = || (Held::of(&wt.join("Documents")).unwrap(), Held::of(&gt.join("Documents")).unwrap());
+        // the worktree's, before it is moved
+        (mk(&wt.join("Documents")), mk(&gt.join("Documents")));
+        let (w, g) = held();
+        link(&wt);
+        assert_eq!(away(&w, &g, &at, |t| if read_to_string(t.join("f")).unwrap().contains("/wt/") { Ok(()) } else { Err("x".into()) }, |_| true), Ok(()));
+        assert!(fine() && !wt.with_extension("aside").join("Documents").exists());
+        unlink(&wt);
+        // the repo's, while the worktree is looked at
+        (mk(&wt.join("Documents")), mk(&gt.join("Documents")));
+        let (w, g) = held();
+        let ok = |_: &Path| {
+            link(&gt);
+            Ok(())
+        };
+        assert_eq!(away(&w, &g, &at, ok, |t| read_to_string(t.join("f")).unwrap().contains("/git/")), Ok(()));
+        assert!(fine() && !gt.with_extension("aside").join("Documents").exists());
+        unlink(&gt);
+        // and the way back
+        (mk(&wt.join("Documents")), mk(&gt.join("Documents")));
+        let (w, g) = held();
+        let no = |_: &Path| {
+            link(&wt);
+            Err("not clean".to_string())
+        };
+        assert_eq!(away(&w, &g, &at, no, |_| true), Err("not clean".into()));
+        assert!(fine() && wt.with_extension("aside").join("Documents/f").exists() && gt.join("Documents/f").exists());
+        unlink(&wt);
+        // one from before not looked at stays, and nothing is done; one looked at goes
+        (mk(&kit.join("t1.moved")), mk(&kit.join("t1.gone")));
+        assert!(away(&w, &g, &at, |_| Ok(()), |_| true).is_err_and(|e| e.contains("t1.moved")) && kit.join("t1.moved/f").exists() && wt.join("Documents/f").exists());
+        rename(kit.join("t1.moved"), d.join("seen")).unwrap();
+        assert_eq!(away(&w, &g, &at, |_| Ok(()), |_| true), Ok(()));
+        assert_eq!(crate::nf::read_dir(&kit).unwrap().count(), 0);
+        crate::nf::remove_dir_all(&d).unwrap();
     }
     #[cfg(unix)]
     #[test]

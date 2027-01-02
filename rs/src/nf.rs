@@ -18,6 +18,22 @@ pub fn open_now(f: &std::path::Path) -> std::io::Result<std::fs::File> {
     File::open(f)
 }
 
+/// (Windows: nothing there is moved for a sandbox's cell)
+#[cfg(not(unix))]
+pub struct Held;
+#[cfg(not(unix))]
+impl Held {
+    pub fn of(_: &std::path::Path) -> std::io::Result<Held> {
+        Err(std::io::ErrorKind::Unsupported.into())
+    }
+    pub fn take(&self, _: &std::path::Path) -> std::io::Result<()> {
+        Err(std::io::ErrorKind::Unsupported.into())
+    }
+    pub fn back(&self, _: &std::path::Path) -> std::io::Result<()> {
+        Err(std::io::ErrorKind::Unsupported.into())
+    }
+}
+
 /// F's first N bytes, no more of it read; cut there, the letter it is cut in is left out whole
 pub fn read_some(f: impl AsRef<std::path::Path>, n: usize) -> std::io::Result<Vec<u8>> {
     let mut v = Vec::new();
@@ -38,7 +54,7 @@ mod unix {
     use std::io::{Error, ErrorKind, Read, Result, Write};
     use std::os::fd::{AsRawFd, FromRawFd};
     use std::os::unix::ffi::OsStrExt;
-    use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+    use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
     use std::path::{Component, Path, PathBuf};
     use std::{fs, sync::OnceLock};
 
@@ -340,6 +356,36 @@ mod unix {
         let fd = |d: &Option<fs::File>| d.as_ref().map_or(c::CWD, |d| d.as_raw_fd());
         said(unsafe { renameat(fd(&da), na.as_ptr(), fd(&db), nb.as_ptr()) })
     }
+    /// a folder as it was when it was looked at, to be taken away from where a cell writes: by the folder it lies in, opened from the
+    /// top with no link on the way, not by its path again (any name on that may be a link by then, to another of that name), and
+    /// only if it is that very folder (#1536)
+    pub struct Held {
+        up: fs::File,
+        name: CString,
+        it: (u64, u64),
+    }
+    impl Held {
+        pub fn of(d: &Path) -> Result<Held> {
+            let names: Vec<OsString> = d.strip_prefix("/").map_err(|_| ErrorKind::InvalidInput)?.components().map(|c| c.as_os_str().to_owned()).collect();
+            let (up, name) = way(Path::new("/"), &names, false)?;
+            let m = open_at(&up, &name, c::DIRECTORY, 0)?.metadata()?;
+            Ok(Held { up, name, it: (m.dev(), m.ino()) })
+        }
+        /// moved to TO, in a folder no cell writes. Another one under that name is put back where it was, and nothing is taken
+        pub fn take(&self, to: &Path) -> Result<()> {
+            let t = full(to)?;
+            said(unsafe { renameat(self.up.as_raw_fd(), self.name.as_ptr(), c::CWD, t.as_ptr()) })?;
+            if fs::symlink_metadata(to).is_ok_and(|m| (m.dev(), m.ino()) == self.it) {
+                return Ok(());
+            }
+            self.back(to)?;
+            Err(Error::other("它被換掉了"))
+        }
+        pub fn back(&self, from: &Path) -> Result<()> {
+            let t = full(from)?;
+            said(unsafe { renameat(c::CWD, t.as_ptr(), self.up.as_raw_fd(), self.name.as_ptr()) })
+        }
+    }
     /// taken out to a folder GPT cannot write in, then deleted there: no name on the way is GPT's any more. In the sandbox itself
     /// that folder is shut (nothing can be made in it), and what kit could reach by a link is no more than GPT could; out of it a
     /// folder that cannot be taken out stays
@@ -391,6 +437,35 @@ mod t {
         let mut bad = vec![];
         go(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), &mut bad);
         assert!(bad.is_empty(), "用 crate::nf 的（nf.rs 開頭寫了為什麼）：\n{}", bad.join("\n"));
+    }
+
+    /// (#1536) a name on the way made a link once it was looked at: what lies there is not touched
+    #[cfg(unix)]
+    #[test]
+    fn held_by_what_it_is_not_by_its_path() {
+        let d = std::fs::canonicalize(std::env::temp_dir()).unwrap().join(format!("kit-nf-held-{}", std::process::id()));
+        for x in ["wt/Documents", "other/Documents", "kit"] {
+            std::fs::create_dir_all(d.join(x)).unwrap();
+            std::fs::write(d.join(x).join("f"), x).unwrap();
+        }
+        let (w, to) = (d.join("wt/Documents"), d.join("kit/gone"));
+        let h = super::Held::of(&w).unwrap();
+        std::fs::rename(d.join("wt"), d.join("aside")).unwrap();
+        std::os::unix::fs::symlink(d.join("other"), d.join("wt")).unwrap();
+        assert!(super::Held::of(&w).is_err());
+        h.take(&to).unwrap();
+        assert_eq!(std::fs::read_to_string(to.join("f")).unwrap(), "wt/Documents");
+        assert!(d.join("other/Documents/f").exists());
+        h.back(&to).unwrap();
+        assert!(d.join("aside/Documents/f").exists() && !to.exists());
+        // another folder, or a link, under its very name
+        std::fs::rename(d.join("aside/Documents"), d.join("aside/was")).unwrap();
+        std::fs::create_dir(d.join("aside/Documents")).unwrap();
+        assert!(h.take(&to).is_err() && d.join("aside/Documents").is_dir() && !to.exists());
+        std::fs::remove_dir(d.join("aside/Documents")).unwrap();
+        std::os::unix::fs::symlink(d.join("other/Documents"), d.join("aside/Documents")).unwrap();
+        assert!(h.take(&to).is_err() && d.join("aside/Documents").is_symlink() && d.join("other/Documents/f").exists() && to.symlink_metadata().is_err());
+        std::fs::remove_dir_all(&d).unwrap();
     }
 
     #[test]

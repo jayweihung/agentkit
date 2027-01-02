@@ -3,7 +3,18 @@
 use crate::ctx::{Ctx, Out};
 
 const GH: &str = r##"#!/bin/sh
+# (run by kit mcp-out it has none of the cell's variables)
+[ -n "$GHD" ] || { GHD=$(dirname "$0"); FARWEB=$GHD/../far/web.git; echo "bare ${SOME_API_KEY-unset}" >> "$GHD/log"; }
 printf '%s\n' "$*" >> "$GHD/log"
+case "$*" in
+    *statusCheckRollup*) for h in "$@"; do [ "$l" = --head ] && break; l=$h; done; f=$(echo "$h" | tr / _); [ -f "$GHD/$f" ] || { echo '[]'; exit 0; }
+        b=; [ -f "$GHD/$f.held" ] && b='{"name":"do-not-auto-merge"}'; st=OPEN; [ -f "$GHD/$f.shut" ] && st=CLOSED
+        echo "[{\"state\":\"$st\",\"url\":\"https://x/pr/$f\",\"headRefOid\":\"$(git -C "$FARWEB" rev-parse "refs/heads/$h")\",\"isCrossRepository\":false,\"isDraft\":false,\"labels\":[$b],\"mergeStateStatus\":\"BLOCKED\",\"statusCheckRollup\":[{\"name\":\"fine\",\"conclusion\":\"SUCCESS\",\"status\":\"COMPLETED\"},{\"name\":\"slow\",\"conclusion\":\"\",\"status\":\"QUEUED\"},{\"name\":\"unit\",\"conclusion\":\"FAILURE\",\"detailsUrl\":\"https://x/actions/runs/1/job/77\"}]}]"; exit 0;;
+    "run view --job 77 --log-failed"*) printf 'unit\tstep\tassert 1 == 2\nunit\tstep\tkey qtk_a1B2c3D4a1B2c3D4a1B2c3D4\n'; exit 0;;
+    "pr close "*) touch "$GHD/$(basename "$3").shut"; exit 0;;
+    "pr edit "*--add-label*) touch "$GHD/$(basename "$3").held"; exit 0;;
+    "pr edit "*--remove-label*) mv "$GHD/$(basename "$3").held" "$GHD/was-held"; exit 0;;
+esac
 b=; h=; l=; for a in "$@"; do case "$l" in --head) h=$a;; --body-file) b=$a;; esac; l=$a; done
 f="$GHD/$(echo "$h" | tr / _)"
 case "$2" in
@@ -47,6 +58,14 @@ fn unix(t: &mut Ctx) {
     let git = t.run("sh", &["-c", "command -v git"]).text().trim().to_string();
     t.env("REALGIT", git);
     t.path_first(&[&fb]);
+    // (this test's own folder is in the one for temporary files, where GPT may write; kit mcp-out asks for the role's file)
+    let tmp = d.join("tmp");
+    std::fs::create_dir_all(&tmp).unwrap();
+    t.env("TMPDIR", &tmp);
+    for n in ["maker", "two"] {
+        t.w(std::path::Path::new(&team).join(format!("agents/{n}.md")), format!("---\nname: {n}\ntitle: {n}\ndescription: x\n---\nx\n"));
+    }
+    t.env("SOME_API_KEY", "LEAK");
     t.task_setup();
     t.hc_on();
     let conf = std::path::PathBuf::from(t.getenv("AGENTKIT_CONFIG").unwrap());
@@ -76,9 +95,9 @@ fn unix(t: &mut Ctx) {
     // c1: Claude's. g1: the same role with GPT in it, whose own tab.tsv says another. n1: a role with no line
     let sid = "01a2cd68-437d-76b3-b166-ab1624318131";
     for (x, role) in [("c1", "maker"), ("g1", "king"), ("n1", "other")] {
-        t.w(conf.join(format!("tabs/{x}/tab.tsv")), format!("agent\t{role}\ntool\tclaude\ndir\t{}\n", d.display()));
+        t.w(conf.join(format!("tabs/{x}/tab.tsv")), format!("agent\t{role}\ntool\tclaude\ndir\t{}\n", d.join("web").display()));
     }
-    t.w(conf.join("ctx/gpt-swap/g1"), format!("in\tclaude\tcodex\t{sid}\t1\tabc\tmaker\t{}\twhy\n", d.display()));
+    t.w(conf.join("ctx/gpt-swap/g1"), format!("in\tclaude\tcodex\t{sid}\t1\tabc\tmaker\t{}\twhy\n", d.join("web").display()));
     let commit = |t: &Ctx, n: &str, x: &str| {
         t.w(d.join(n).join("a"), format!("{x}\n"));
         t.git(&d.join(n), &["add", "."]);
@@ -134,6 +153,33 @@ fn unix(t: &mut Ctx) {
             v.iter().all(|o| o.0 == 1) && v[0].1.contains("不在裡面") && v[1].1.contains("只能經 PR") && v[4].1.contains("web nook/…"), &[&format!("{v:#?}")]);
         same.push(format!("{v:?}"));
     }
+    // (#1536) looked at, held and closed by kit mcp-out: what this cell sent, no other's
+    let call = |t: &Ctx, x: &str, n: &str, b: &str| t.kit_in(&format!("{{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{{\"name\":\"pr_{n}\",\"arguments\":{{\"repo\":\"web\",\"branch\":\"{b}\"}}}}}}\n"), &["mcp-out", x]).text().to_string();
+    let b = |x: &str| format!("nook/{x}-a-change-of-many-words-too-long-for-a-key");
+    let none = call(t, "g1", "status", &b("g1"));
+    let was = t.read(conf.join("office.conf"));
+    t.w(conf.join("office.conf"), format!("{was}out.maker=pr\n"));
+    let seen = ["c1", "g1"].map(|x| call(t, x, "status", &b("g1")));
+    t.check("mcp-out pr: how it is, its checks, the end of what the red one said with the key out; the same with Claude; gh with none of the cell's variables",
+        none.contains("isError") && seen[0] == seen[1] && ["OPEN https://x/pr/", "1 個過或略過，1 個在跑，1 個沒過", "在跑：slow", "沒過：unit（FAILURE）", "assert 1 == 2"].iter().all(|w| seen[0].contains(w)) && !seen[0].contains("qtk_") && t.read(fb.join("log")).contains("bare unset") && !t.read(fb.join("log")).contains("LEAK"), &[&none, &seen[0], &seen[1]]);
+    let not = [call(t, "c1", "close", &b("g1")), call(t, "c1", "hold", &b("g1")), call(t, "g1", "close", "t1d/a"), call(t, "g1", "close", "nook/none"), call(t, "g1", "unhold", &b("g1"))];
+    let f = fb.join(b("g1").replace('/', "_"));
+    let (held, shut) = (f.with_extension("held"), f.with_extension("shut"));
+    t.check("mcp-out pr: another cell's, a branch not its role's, no PR, no label there: nothing done", not.iter().all(|o| o.contains("isError")) && not[0].contains("不是這格") && not[2].contains("不在裡面") && !held.exists() && !shut.exists(), &[&format!("{not:#?}")]);
+    // (the label there from before is another's)
+    t.w(&held, "");
+    let (no, no2) = (call(t, "g1", "hold", &b("g1")), call(t, "g1", "unhold", &b("g1")));
+    let stays = held.exists();
+    std::fs::remove_file(&held).unwrap();
+    let on = call(t, "g1", "hold", &b("g1"));
+    let there_ = held.exists();
+    let off = call(t, "g1", "unhold", &b("g1"));
+    t.check("mcp-out pr: only a label it put there itself is taken off", no.contains("不是這次貼的") && no2.contains("要貼的人") && stays && on.contains("貼上") && there_ && off.contains("拿掉") && !held.exists(), &[&no, &no2, &on, &off]);
+    let o = call(t, "g1", "close", &b("g1"));
+    let again = call(t, "g1", "close", &b("g1"));
+    t.check("mcp-out pr: its own closed, once", o.contains("關掉了") && shut.exists() && again.contains("不是開著的"), &[&o, &again]);
+    std::fs::remove_file(&shut).unwrap();
+    t.w(conf.join("office.conf"), was);
     t.check("pr: the same answers with Claude in the cell as with GPT", same[0] == same[1], &[&same[0], &same[1]]);
     let o = kit(t, "n1", &web, &["--to", "web", "--branch", "nook/n", "--title", "t"]);
     t.check("pr: a role with no line in office.conf: nothing", o.rc == 1 && o.has("還沒有設定") && !conf.join("tabs/n1/cache/pr").exists(), &[&o]);

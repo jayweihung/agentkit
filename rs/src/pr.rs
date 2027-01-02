@@ -460,6 +460,7 @@ fn send(sh: &Sh, id: &[u8], a: &Ask, as_: &Right, f: &Path) -> Result<String, St
         return Ok(format!("推上 {} 的 {} 了（{}）", r.name, a.branch, &a.sha[..8]));
     }
     if let Some(u) = open(was_open).map_err(|e| format!("分支推上去了，PR 的狀況不明（沒有開新的）：{e}"))? {
+        kept(sh, &mark, &u, id, &as_.role);
         return Ok(format!("分支在 {}，PR 是原本那個：{u}", &a.sha[..8]));
     }
     if there().ok().as_deref() != Some(&a.sha) {
@@ -482,10 +483,126 @@ fn send(sh: &Sh, id: &[u8], a: &Ask, as_: &Right, f: &Path) -> Result<String, St
     match open(false) {
         Ok(Some(u)) => {
             clear()?;
+            kept(sh, &mark, &u, id, &as_.role);
             Ok(format!("PR 開好了：{u}（{}，{}）", a.branch, &a.sha[..8]))
         }
         x => Err(format!("分支推上去了，PR 沒看到開成（{}）。再跑一次同一個 kit pr 只會去查；上網看過確定沒有，這格在同一個 commit 加 --again 才會再開", e.or(x.err()).unwrap_or_else(|| "查不到".into()))),
     }
+}
+
+// ---------- a PR it sent, looked at, closed or held (kit mcp-out's, #1536) ----------
+/// the label that keeps a PR from being merged by itself
+const HOLD: &str = "do-not-auto-merge";
+/// whose a PR is, as kit sent it: the first cell that did (every PR there has one author, kit's login)
+fn kept(sh: &Sh, mark: &str, url: &str, id: &[u8], role: &str) {
+    let d = home(sh).join("sent");
+    if line(&d, mark).is_none_or(|l| l[0] != url) && crate::nf::create_dir_all(&d).is_ok() {
+        crate::provider::write_record(&d, mark, format!("{url}\t{}\t{role}\n", s(id)).as_bytes());
+    }
+}
+/// such a record: (the PR's address, the cell, its role)
+fn line(d: &Path, mark: &str) -> Option<[String; 3]> {
+    let t = crate::nf::read_to_string(d.join(mark)).ok()?;
+    t.trim_end_matches('\n').split('\t').map(String::from).collect::<Vec<_>>().try_into().ok()
+}
+/// gh with A for the repo at AT: from where no cell writes, with none of this cell's variables
+fn gh(sh: &Sh, at: &str, a: &[&str]) -> Result<B, String> {
+    let no = crate::fence::gpt_writes(sh);
+    let here = std::env::var_os("PATH").unwrap_or_default();
+    let f = std::env::split_paths(&here).filter_map(|d| std::fs::canonicalize(d.join("gh")).ok()).find(|f| f.is_file() && !no.iter().any(|d| f.starts_with(d))).ok_or("這台沒有 gh")?;
+    let mut c = Command::new(f);
+    c.args(a).args(["--repo", at]);
+    let (ok, o) = crate::mcp_out::go(c, &[("GH_PROMPT_DISABLED", b"1".to_vec()), ("NO_COLOR", b"1".to_vec())], 120)?;
+    if ok { Ok(o) } else { Err(why(&o)) }
+}
+/// WHAT (status, close, hold, unhold) done to the PR of BRANCH in REPO, for cell ID of ROLE
+pub(crate) fn act(sh: &Sh, id: &[u8], role: &str, what: &str, repo: &str, branch: &str) -> Result<String, String> {
+    use crate::json::Doc;
+    use crate::mcp_task::{raw, unstr};
+    let r = may(sh, role, &Ask { repo: repo.into(), branch: branch.into(), sha: "0".repeat(40), role: role.into(), task: String::new(), title: "x".into(), again: false, body: String::new() })?;
+    if !r.pr {
+        return Err(format!("{repo} 不走 PR"));
+    }
+    let at = r.url.trim_end_matches(".git").trim_start_matches("https://").to_string();
+    let word = |d: &Doc, k: &str| raw(d, k.as_bytes()).and_then(|v| unstr(&v)).unwrap_or_default();
+    let look = || -> Result<Vec<Doc>, String> {
+        let o = gh(sh, &at, &["pr", "list", "--head", branch, "--base", &r.main, "--state", "all", "--limit", "100", "--json", "state,url,headRefOid,isCrossRepository,isDraft,labels,mergeStateStatus,statusCheckRollup"])?;
+        let all = Doc::parse(&[b"{\"l\":", &o[..], b"}"].concat()).ok().and_then(|d| d.items(b"l", b".")).ok_or("看不懂 gh 回的")?;
+        Ok(all.iter().filter_map(|x| Doc::parse(x).ok()).filter(|d| raw(d, b"isCrossRepository").is_some_and(|v| v == b"false")).collect())
+    };
+    let all = look()?;
+    let d = all.iter().find(|d| word(d, "state") == "OPEN").or(all.first()).ok_or_else(|| format!("{branch} 沒有 PR"))?;
+    let (state, url) = (word(d, "state"), word(d, "url"));
+    let held = |d: &Doc| d.items(b"labels", b".").unwrap_or_default().iter().filter_map(|l| Doc::parse(l).ok()).any(|l| word(&l, "name") == HOLD);
+    if what == "status" {
+        return Ok(told_of(sh, &at, d, held(d)));
+    }
+    let (mark, kept) = (format!("{repo}-{}", branch.replace('/', "..")), home(sh).join("held"));
+    let mine = |l: Option<[String; 3]>| l.is_some_and(|l| l[0] == url && l[1] == s(id) && l[2] == role);
+    if state != "OPEN" {
+        return Err(format!("那個 PR 不是開著的（{state}）：{url}"));
+    }
+    if !mine(line(&home(sh).join("sent"), &mark)) {
+        return Err(format!("{url} 不是這格用 kit pr 開的"));
+    }
+    match what {
+        "close" => {
+            gh(sh, &at, &["pr", "close", &url])?;
+            // (asked of the other side, whatever it said)
+            if look()?.iter().any(|d| word(d, "url") == url && word(d, "state") == "OPEN") { Err("沒關成，還開著".into()) } else { Ok(format!("關掉了：{url}（分支還在）")) }
+        }
+        "hold" if held(d) => Err(format!("已經貼著 {HOLD} 了，不是這次貼的")),
+        "hold" => {
+            if crate::nf::create_dir_all(&kept).is_err() || !crate::provider::write_record(&kept, &mark, format!("{url}\t{}\t{role}\n", s(id)).as_bytes()) {
+                return Err("記不下是誰貼的，沒貼".into());
+            }
+            gh(sh, &at, &["pr", "edit", &url, "--add-label", HOLD])?;
+            Ok(format!("貼上 {HOLD}，不會自己合併：{url}"))
+        }
+        "unhold" if !held(d) => Err(format!("沒有貼 {HOLD}")),
+        "unhold" if !mine(line(&kept, &mark)) => Err(format!("{HOLD} 不是這格用這支工具貼的，要貼的人（審查、資安）拿掉")),
+        "unhold" => {
+            gh(sh, &at, &["pr", "edit", &url, "--remove-label", HOLD])?;
+            let _ = crate::nf::remove_file(kept.join(&mark));
+            Ok(format!("拿掉 {HOLD} 了：{url}"))
+        }
+        _ => Err("沒有這個動作".into()),
+    }
+}
+/// how PR D is: itself, its checks, and the end of what the first red one said
+fn told_of(sh: &Sh, at: &str, d: &crate::json::Doc, held: bool) -> String {
+    use crate::mcp_task::{raw, unstr};
+    let word = |d: &crate::json::Doc, k: &str| raw(d, k.as_bytes()).and_then(|v| unstr(&v)).unwrap_or_default();
+    let (mut ok, mut going, mut red, mut job) = (0, Vec::new(), Vec::new(), None);
+    for c in d.items(b"statusCheckRollup", b".").unwrap_or_default().iter().filter_map(|c| crate::json::Doc::parse(c).ok()) {
+        let n = [word(&c, "name"), word(&c, "context")].concat();
+        match [word(&c, "conclusion"), word(&c, "state")].concat().as_str() {
+            "SUCCESS" | "SKIPPED" | "NEUTRAL" => ok += 1,
+            "" | "PENDING" | "EXPECTED" => going.push(n),
+            x => {
+                let j = word(&c, "detailsUrl").rsplit_once("/job/").map(|x| x.1.to_string()).filter(|j| !j.is_empty() && j.bytes().all(|c| c.is_ascii_digit()));
+                job = job.or(j.map(|j| (n.clone(), j)));
+                red.push(format!("{n}（{x}）"));
+            }
+        }
+    }
+    let mut o = format!("{} {}（{}）{}{}\n合併狀態：{}\n檢查：{ok} 個過或略過，{} 個在跑，{} 個沒過", word(d, "state"), word(d, "url"), word(d, "headRefOid").chars().take(8).collect::<String>(), if raw(d, b"isDraft").is_some_and(|v| v == b"true") { "，草稿" } else { "" }, if held { format!("，貼著 {HOLD}") } else { String::new() }, word(d, "mergeStateStatus"), going.len(), red.len());
+    for (w, v) in [("在跑", going), ("沒過", red)] {
+        v.iter().take(15).for_each(|n| o += &format!("\n{w}：{n}"));
+    }
+    if let Some((n, j)) = job {
+        o += &format!("\n\n{n} 最後說的：");
+        match gh(sh, at, &["run", "view", "--job", &j, "--log-failed"]) {
+            // (each line whole when a key is looked for in it; its first two columns are the job and the step)
+            Ok(l) => {
+                let l = s(&l);
+                let l: Vec<&str> = l.lines().collect();
+                l[l.len().saturating_sub(60)..].iter().for_each(|x| o += &format!("\n{}", crate::redact::redact(x.splitn(3, '\t').last().unwrap_or_default()).chars().take(300).collect::<String>()));
+            }
+            Err(e) => o += &format!("拿不到（{e}）"),
+        }
+    }
+    o
 }
 /// of the PRs ALL (how each is, its commit, its address) the one at commit H, if there is one; and what was decided there, if it is not open
 fn over(all: &[(String, String, String)], h: &str) -> Option<Option<String>> {

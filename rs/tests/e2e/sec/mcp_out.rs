@@ -129,6 +129,29 @@ fn unix(t: &mut Ctx) {
     t.w(w.join("target/o"), "x\n");
     let o = end(t, "g1", &w);
     t.check("mcp-out: a worktree with changes, a file not followed, one only ignored: kept, each named; not what a build makes", keeps(t, &w, &o, " M a") && o.contains("?? new") && o.contains("!! my.env") && !o.contains("target"), &[&o]);
+    let w = tree(t, "k8");
+    let ask = |t: &Ctx, a: &[&str], x: &str| {
+        t.git(&w, a);
+        t.w(w.join("a"), x);
+        let o = end(t, "g1", &w);
+        t.w(w.join("a"), "1\n");
+        o
+    };
+    let o = [ask(t, &["update-index", "--skip-worktree", "a"], "mine\n"), { t.git(&w, &["update-index", "--no-skip-worktree", "a"]); ask(t, &["update-index", "--assume-unchanged", "a"], "mine\n") }];
+    t.git(&w, &["update-index", "--no-assume-unchanged", "a"]);
+    t.check("mcp-out: a changed file git was told not to look at: kept", o.iter().all(|o| keeps(t, &w, o, "a（git 被設成不看")), &[&format!("{o:#?}")]);
+    t.w(app.join(".git/info/exclude"), "local.properties\n");
+    t.w(w.join("local.properties"), "sdk.dir=/x\nstorePassword=x\n");
+    let o = end(t, "g1", &w);
+    t.check("mcp-out: a local.properties with more in it than where the SDK is: kept", keeps(t, &w, &o, "!! local.properties"), &[&o]);
+    t.w(w.join("local.properties"), "# made\nsdk.dir=/x\n");
+    // (a cell that is shut, to be taken up again there)
+    t.w(conf.join("tabs/z1/tab.tsv"), format!("agent\tother\ntool\tclaude\ndir\t{}\n", w.join("lib").display()));
+    let o = end(t, "g1", &w);
+    t.check("mcp-out: another cell's folder is in it: kept, said whose", keeps(t, &w, &o, "z1 那格開在裡面"), &[&o]);
+    t.w(conf.join("tabs/z1/tab.tsv"), format!("agent\tother\ntool\tclaude\ndir\t{}\n", own("n1").display()));
+    let o = end(t, "g1", &w);
+    t.check("mcp-out: ... and with neither, taken away", o.contains("收掉了") && !w.exists(), &[&o]);
     let w = tree(t, "k2");
     t.w(w.join("a"), "2\n");
     save(t, &w, "two");
