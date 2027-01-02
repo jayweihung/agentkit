@@ -1936,6 +1936,17 @@ fn own_dir(d: &[u8]) -> Result<bool, B> {
         Err(e) => Err(cat(&["沒辦法建 ".as_bytes(), d, b": ", e.to_string().as_bytes()])),
     }
 }
+/// A and B are the same to the letter: a file, a link, a folder with all in it. One that cannot be read is not
+fn same_tree(a: &Path, b: &Path) -> bool {
+    let kind = |x: &Path| std::fs::symlink_metadata(x).map(|m| m.file_type());
+    let names = |x: &Path| -> std::io::Result<std::collections::BTreeSet<std::ffi::OsString>> { crate::nf::read_dir(x)?.map(|e| e.map(|e| e.file_name())).collect() };
+    match (kind(a), kind(b)) {
+        (Ok(x), Ok(y)) if x.is_file() && y.is_file() => matches!((crate::nf::read(a), crate::nf::read(b)), (Ok(x), Ok(y)) if x == y),
+        (Ok(x), Ok(y)) if x.is_symlink() && y.is_symlink() => matches!((std::fs::read_link(a), std::fs::read_link(b)), (Ok(x), Ok(y)) if x == y),
+        (Ok(x), Ok(y)) if x.is_dir() && y.is_dir() => matches!((names(a), names(b)), (Ok(x), Ok(y)) if x == y && x.iter().all(|n| same_tree(&a.join(n), &b.join(n)))),
+        _ => false,
+    }
+}
 /// (#1536) the conversation Claude is sent back to by its id (REST) is in TO's too, as it was in HERE's: a copy, the first left. Made aside,
 /// put there when whole and only where nothing is. Err: not there, why
 fn talk_to(here: &[u8], to: &[u8], rest: &[B]) -> Result<(), String> {
@@ -1945,32 +1956,41 @@ fn talk_to(here: &[u8], to: &[u8], rest: &[B]) -> Result<(), String> {
     let (from, to) = (at(here), at(to));
     own_dir(&to).map_err(|e| crate::sh::s(&e))?;
     let (from, to, file) = (p(&from), p(&to), crate::sh::s(id) + ".jsonl");
-    let kind = |f: &Path| std::fs::symlink_metadata(f).ok().map(|m| m.file_type());
+    // (not there is said by the system in so many words; anything else is not known)
+    let kind = |f: &Path| match std::fs::symlink_metadata(f) {
+        Ok(m) => Ok(Some(m.file_type())),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(format!("看不到 {}：{e}", f.display())),
+    };
     let (side, talk) = (&p(id), from.join(&file));
-    if !kind(&talk).is_some_and(|k| k.is_file()) {
+    if !kind(&talk)?.is_some_and(|k| k.is_file()) {
         return Err(format!("找不到那段對話的檔 {}", talk.display()));
     }
-    let has = kind(&from.join(side));
+    let has = kind(&from.join(side))?;
     if has.is_some_and(|k| !k.is_dir()) {
         return Err(format!("{} 不是資料夾", from.join(side).display()));
     }
     // (there already: kit ended just before it said so in tab.tsv. The same to the letter, or it is somebody else's)
-    match kind(&to.join(&file)) {
+    let beside = kind(&to.join(side))?;
+    match kind(&to.join(&file))? {
         None => {}
-        Some(k) if k.is_file() && crate::nf::read(to.join(&file)).ok() == crate::nf::read(&talk).ok() && kind(&to.join(side)).map(|k| k.is_dir()) == has.map(|_| true) => return Ok(()),
-        Some(_) => return Err(format!("{} 已經有了，跟原本的不一樣", to.join(&file).display())),
+        Some(_) if same_tree(&talk, &to.join(&file)) && if has.is_some() { same_tree(&from.join(side), &to.join(side)) } else { beside.is_none() } => return Ok(()),
+        Some(_) => return Err(format!("{} 已經有了，它或它的附件跟原本的不一樣", to.join(&file).display())),
     }
-    if kind(&to.join(side)).is_some() {
+    if beside.is_some() {
         return Err(format!("{} 已經有了，不知道是不是完整的", to.join(side).display()));
     }
     let aside = to.join(format!(".move-{}-{}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos())));
     crate::nf::create_dir(&aside).map_err(|e| format!("建不了 {}：{e}", aside.display()))?;
     let go = || -> std::io::Result<()> {
         crate::nf::copy(&talk, aside.join(&file))?;
+        if !same_tree(&talk, &aside.join(&file)) {
+            return Err(std::io::Error::other("跟原本的不一樣"));
+        }
         if has.is_some() {
             // (its sub-agents and long outputs)
-            if !crate::os::cp_r(&from.join(side), &aside.join(side)) {
-                return Err(std::io::Error::other("複製不完"));
+            if !crate::os::cp_r(&from.join(side), &aside.join(side)) || !same_tree(&from.join(side), &aside.join(side)) {
+                return Err(std::io::Error::other("附件複製不完"));
             }
             crate::nf::rename(aside.join(side), to.join(side))?;
         }
@@ -2294,6 +2314,35 @@ mod t {
         assert_eq!(f("# kit\nmodel_post_turn_compact_threshold_percent = 37\n[tui]\n"), Some(45));
         assert_eq!(f("model_post_turn_compact_threshold_percent=99\n"), Some(90));
         assert_eq!(f("model = \"x\"\n[a]\nmodel_post_turn_compact_threshold_percent = 37\n"), None);
+    }
+    #[test]
+    fn the_same_to_the_letter() {
+        let d = crate::os::mktemp_d("kit-same").unwrap();
+        let mk = |x: &str| {
+            crate::nf::create_dir_all(d.join(x).join("s/t")).unwrap();
+            crate::nf::write(d.join(x).join("s/t/f"), "one").unwrap();
+            d.join(x)
+        };
+        let (a, b) = (mk("a"), mk("b"));
+        assert!(same_tree(&a, &b));
+        crate::nf::write(b.join("s/t/f"), "two").unwrap();
+        assert!(!same_tree(&a, &b), "a file's words");
+        crate::nf::remove_file(b.join("s/t/f")).unwrap();
+        assert!(!same_tree(&a, &b) && !same_tree(&b, &a), "an empty folder in its place");
+        assert!(!same_tree(&d.join("no"), &d.join("no")), "neither there");
+        #[cfg(unix)]
+        {
+            let b = mk("b");
+            let shut = |m| std::fs::set_permissions(b.join("s/t/f"), std::os::unix::fs::PermissionsExt::from_mode(m)).unwrap();
+            shut(0o000);
+            // (root reads it all the same)
+            assert!(crate::nf::read(b.join("s/t/f")).is_ok() || !same_tree(&b, &b), "one that cannot be read");
+            shut(0o600);
+            crate::nf::remove_file(b.join("s/t/f")).unwrap();
+            std::os::unix::fs::symlink(a.join("s/t/f"), b.join("s/t/f")).unwrap();
+            assert!(!same_tree(&a, &b), "a link to it");
+        }
+        let _ = crate::nf::remove_dir_all(&d);
     }
     #[test]
     fn once_refused() {

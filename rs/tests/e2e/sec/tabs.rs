@@ -966,11 +966,16 @@ fn home_dir(t: &mut Ctx, tb: &Path, src: &Path, p: &str) {
     let (talk, side) = (to.join(format!("{sid}.jsonl")), to.join(sid));
     let mut stays: Vec<Out> = Vec::new();
     let mut kept_dir = true;
-    for k in 0..3 {
+    for k in 0..4 {
         match k {
             0 => t.w(&talk, "another\n"),
             #[cfg(unix)]
             1 => std::os::unix::fs::symlink(pd(&real).join(format!("{sid}.jsonl")), &talk).unwrap(),
+            // (the conversation whole, what is beside it an empty folder)
+            3 => {
+                t.w(&talk, "said before\n");
+                std::fs::create_dir_all(side.join("subagents")).unwrap();
+            }
             _ => t.w(&side.join("half"), ""),
         }
         stays.push(dry(t, &["open", "claude", "--tab", "rv1", "--", "--resume", sid]));
@@ -980,7 +985,7 @@ fn home_dir(t: &mut Ctx, tb: &Path, src: &Path, p: &str) {
     t.check(
         &format!("{p}a reviewer's cell where reviews are kept (#1536): another conversation, a link or a half one where its own would go: it stays, told why, neither touched"),
         kept_dir && stays.iter().all(|o| o.rc == 0 && o.has("這次沒有搬")),
-        &[&stays[0], &stays[1], &stays[2]],
+        &[&stays[0], &stays[1], &stays[2], &stays[3]],
     );
     t.w(&to.join(".move-1-1").join(sid).join("half"), "");
     let r1 = dry(t, &["open", "claude", "--tab", "rv1", "--", "--resume", sid]);
