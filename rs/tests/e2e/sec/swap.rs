@@ -5,7 +5,7 @@
 use crate::ctx::{Ctx, Val};
 use std::process::{Child, Command, Stdio};
 
-// runs until /exit is typed (quit-TAB); what it was opened with goes into its conversation, as Claude's first message does
+// runs until /exit is typed (quit-TAB), or the test is over and its folder gone; what it was opened with goes into its conversation, as Claude's first message does
 const CLAUDE: &str = r##"#!/bin/sh
 [ "$1" = --version ] && { echo "2.1.358 (Claude Code)"; exit 0; }
 case "$*" in *--settings*) ;; *) exit 0;; esac
@@ -14,7 +14,7 @@ printf '%s\n' "$@" > "$FB/cl-$KIT_TAB.args"; echo x >> "$FB/cl-$KIT_TAB.n"
 sid=; last=; say=; for a in "$@"; do [ "$last" = --resume ] && sid=$a; case "$a" in *交接單*) say=$a;; --fork-session) sid=$sid-fork;; esac; last=$a; done
 [ -n "$sid" ] && printf '{"type":"user","message":{"role":"user","content":"%s"}}\n' "$say" >> "$HOME/.claude/projects/p/$sid.jsonl"
 [ -z "$sid" ] && [ -n "$say" ] && printf '{"type":"user","message":{"role":"user","content":"%s"}}\n' "$say" >> "$HOME/.claude/projects/p/new-$KIT_TAB.jsonl"
-while [ ! -f "$FB/quit-$KIT_TAB" ]; do sleep 0.1; done
+while [ -d "$FB" ] && [ ! -f "$FB/quit-$KIT_TAB" ]; do sleep 0.1; done
 exit 0
 "##;
 const CODEX: &str = r##"#!/bin/sh
@@ -96,7 +96,7 @@ n=3; for i in $(cat "$FB/talk-$KIT_TAB" 2>/dev/null); do
     [ -f "$f" ] || echo "{\"type\":\"session_meta\",\"payload\":{\"id\":\"${i#sub:}\"$x}}" > "$f"; eval "exec $n>>\"\$f\""
 done
 trap 'exit 0' TERM
-while :; do sleep 0.1; done
+while [ -d "$FB" ]; do sleep 0.1; done
 "##;
 // a tab named s… has a shell of its own; any other runs kit open itself. The program in front: tab.tsv's pid while it runs
 const HC: &str = r##"#!/bin/sh
