@@ -87,7 +87,7 @@ pub(crate) const HOOKS: [(&str, &str, &str, Option<&str>); 10] = [
     ("PostToolUse", "task stopcheck --mid", "10", None), // (#454: what came in a long turn)
     // (#831) a page a site kept back, when the tool itself failed (curl -f, no answer in time); (#1150) a source an MCP tool did not reach
     ("PostToolUseFailure", "task stopcheck --mid", "10", Some("WebFetch|Bash|mcp__.*")),
-    ("PreToolUse", "task sendcheck --hook", "10", Some("Bash")),
+    ("PreToolUse", "task sendcheck --hook", "10", Some("Bash|Read|Write|Edit|MultiEdit|NotebookEdit")),
     ("SubagentStop", "subagent-hook", "10", None),
     ("PreCompact", "compact-hook", "5", None), // (#1432: how to write the summary)
     ("StopFailure", "claude-token hit --hook", "10", None), // (#601: at the usage limit, the switch at once)

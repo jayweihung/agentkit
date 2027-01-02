@@ -36,11 +36,10 @@ pub(crate) fn boxed(open: &std::path::Path, shut: &std::path::Path) -> Result<Ve
     // SAFETY: plain questions about a pid; the strings outlive the calls. 1: SANDBOX_FILTER_PATH, one path follows
     let may = |pid: i32, x: &std::ffi::CStr| unsafe { sandbox_check(pid, op.as_ptr(), 1 | SANDBOX_CHECK_NO_REPORT, x.as_ptr()) } == 0;
     let me = unsafe { getuid() };
-    let name = |i: &Info| { let n: &[u8] = if i.name[0] == 0 { &i.comm } else { &i.name }; String::from_utf8_lossy(n.split(|&c| c == 0).next().unwrap_or_default()).into_owned() };
     Ok(pids().into_iter().filter(|&x| x > 1).filter_map(|x| info(x).filter(|i| i.uid == me).map(|i| (x, i)))
         // SAFETY: as above, no path follows
         .filter(|&(x, _)| unsafe { sandbox_check(x, std::ptr::null(), 0) } == 1 && may(x, &open) && !may(x, &shut))
-        .map(|(x, i)| (x, name(&i))).collect())
+        .map(|(x, i)| (x, name_of(&i))).collect())
 }
 
 /// struct proc_bsdinfo (sys/proc_info.h)
@@ -67,6 +66,25 @@ fn info(pid: i32) -> Option<Info> {
     let n = std::mem::size_of::<Info>() as c_int;
     // SAFETY: flavor 3 is PROC_PIDTBSDINFO: at most n bytes into i, all of them plain numbers
     (unsafe { proc_pidinfo(pid, 3, 0, i.as_mut_ptr().cast(), n) } == n).then(|| unsafe { i.assume_init() })
+}
+/// this account's processes: pid, what started it, when, its name
+pub(crate) fn mine() -> Vec<(i32, i32, i64, String)> {
+    // SAFETY: no argument
+    let me = unsafe { getuid() };
+    pids().into_iter().filter(|&x| x > 1).filter_map(|x| info(x).filter(|i| i.uid == me).map(|i| (x, i.ppid as i32, i.start as i64, name_of(&i)))).collect()
+}
+fn name_of(i: &Info) -> String {
+    let n: &[u8] = if i.name[0] == 0 { &i.comm } else { &i.name };
+    String::from_utf8_lossy(n.split(|&c| c == 0).next().unwrap_or_default()).into_owned()
+}
+/// the folder PID is in
+pub(crate) fn cwd(pid: i32) -> Option<std::path::PathBuf> {
+    // struct proc_vnodepathinfo: two of a vnode_info (152 bytes) and a path (1024), the folder's first
+    let mut b = [0u8; 2 * (152 + 1024)];
+    // SAFETY: flavor 9 is PROC_PIDVNODEPATHINFO: at most that many bytes into b
+    let n = unsafe { proc_pidinfo(pid, 9, 0, b.as_mut_ptr().cast(), b.len() as c_int) };
+    let d = b[152..152 + 1024].split(|&c| c == 0).next()?;
+    (n as usize == b.len() && !d.is_empty()).then(|| crate::sh::p(d).to_path_buf())
 }
 /// A Mac sandbox can deny kill(pid, 0) even for the caller's own live tab (#693).
 pub(crate) fn tab_live(pid: &[u8], signal_ok: bool) -> bool {

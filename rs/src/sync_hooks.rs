@@ -24,6 +24,38 @@ const OWN: [(&str, &str, &str, Option<&str>); 6] = [
     ("PostToolUse", "task stopcheck --mid", "10", None),
     ("SubagentStop", "subagent-hook", "10", None),
 ];
+/// those, as kit sync writes them (LIB: kit's folder of templates)
+fn own_want(lib: &std::path::Path) -> Vec<Want> {
+    OWN.iter().map(|&(ev, a, secs, matcher)| Want { ev, matcher, cmd: hook_cmd(lib, a.as_bytes()), secs }).collect()
+}
+/// Codex's answer A (hooks/list) has kit's own on, trusted, as this kit writes them: ALL, or the one before a command
+pub(crate) fn own_on(a: &[u8], all: bool) -> bool {
+    let (mut want, f) = (own_want(&crate::run::lib()), crate::sh::pb(&crate::rest::codex_home().join("hooks.json")));
+    want.retain(|w| all || w.ev == "PreToolUse");
+    let r = hook_trust::rows(a, &want, &f, cfg!(windows));
+    !want.is_empty() && r.len() == want.len() && r.iter().all(|x| x.on && x.trust == Trust::Yes)
+}
+/// the one before a command, run as Codex runs it on a command no cell may run: it says no (a hook that is not there, breaks or is
+/// late lets the command through)
+#[cfg(unix)]
+pub(crate) fn guard_says_no() -> bool {
+    let Some(w) = own_want(&crate::run::lib()).into_iter().find(|w| w.ev == "PreToolUse") else { return false };
+    let Ok(mut c) = Command::new("sh").arg("-c").arg(bp(&w.cmd)).env(crate::fence::BOXED, "1").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn() else { return false };
+    let _ = c.stdin.take().map(|mut i| i.write_all(br#"{"hook_event_name":"PreToolUse","cwd":"/","tool_name":"Bash","tool_input":{"command":"nmap localhost"}}"#));
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(w.secs.parse().unwrap_or(10));
+    while !matches!(c.try_wait(), Ok(Some(_))) {
+        if std::time::Instant::now() > end {
+            let _ = (c.kill(), c.wait());
+            return false;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    c.wait_with_output().is_ok_and(|o| crate::hook::json_unq(&crate::hook::json_at(&o.stdout, &[b"hookSpecificOutput", b"permissionDecision"])) == b"deny")
+}
+#[cfg(not(unix))]
+pub(crate) fn guard_says_no() -> bool {
+    false
+}
 /// Claude's that Codex is without, each with why: one more in Claude goes into OWN, or here
 #[cfg(test)]
 const LACKS: [(&str, &str, &str); 5] = [
@@ -227,7 +259,7 @@ fn run() -> R<()> {
         // codex_own_trust: Codex trusts them all -> nothing to do; else (new or changed, or no answer) once: /hooks in Codex
         if !changed.is_empty() || st.get(b"told", b"codex-guard") == b"ask" {
             // (#1382) on an account that says so, kit trusts its own: what it wrote, compared field by field (hook_trust.rs)
-            let want: Vec<Want> = OWN.iter().map(|&(ev, a, secs, matcher)| Want { ev, matcher, cmd: hook_cmd(&lib, a.as_bytes()), secs }).collect();
+            let want = own_want(&lib);
             let rows = |a: &[u8]| hook_trust::rows(a, &want, &hf, cfg!(windows));
             let may = hook_trust::allowed(&p.conf, &p.home, &lib, &hf);
             let did = std::cell::RefCell::new(Vec::new());

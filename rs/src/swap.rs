@@ -90,6 +90,12 @@ pub(crate) fn pid_own(sh: &Sh, id: &[u8]) -> Option<B> {
     let (pid, kit) = l.trim().split_once(' ')?;
     (crate::relaunch::parent(pid.parse().ok()?)? == kit.parse::<i64>().ok()?).then(|| pid.as_bytes().to_vec())
 }
+/// tab A's GPT, process PID, ended
+fn end_gpt(sh: &Sh, a: &[u8], pid: &[u8]) {
+    #[cfg(unix)]
+    crate::left::note(sh, a, pid);
+    crate::relaunch::end_proc(pid);
+}
 /// (#1504) the GPTs a cell can be given by hand, and what the panel calls them
 pub(crate) const GPTS: [(&str, &str); 2] = [("gpt-6.3-astra", "GPT-6.3 Astra"), ("gpt-6.2-sol", "GPT-6.2 Sol")];
 /// what was picked for a cell by hand: TO's until the other is picked (Codex: also while Claude has room), MODEL one of GPTS or empty
@@ -438,6 +444,7 @@ fn handoff(sh: &Sh, a: &[u8], m: &Mark, old: Option<&Path>) -> String {
         "re" => (&m.to, &m.to),
         _ => (&m.from, &m.to),
     };
+    let free = crate::fence::unboxed(sh, a, m.role.as_bytes());
     let name = |x: &str| Llm::of(x.as_bytes()).map_or("", Llm::title);
     format!(
         "# 交接單 {token}\n\n這格（{a}，{role}）剛從 {f} 換成 {t}{other}。原因：{why}。\n\n\
@@ -447,11 +454,13 @@ fn handoff(sh: &Sh, a: &[u8], m: &Mark, old: Option<&Path>) -> String {
 ## 工作資料夾\n{dir}\n分支：{branch}\n沒 commit 的檔：\n{ch}\n\n{SAID}{me}\n\n## 它最後收到的\n{them}\n",
         other = if m.step == "re" { "的另一個型號" } else { "" },
         token = m.token, a = s(a), role = if m.role.is_empty() { "沒有角色".into() } else { format!("角色 {}", m.role) }, f = name(f), t = name(t), why = word(&m.why),
-        ssh = if m.step == "back" { String::from("5. target、node_modules、.build、Pods 這類資料夾和 12 層以下，GPT 有沒有另外開 repo 沒有找過：先不要在那裡面跑 git。\n") } else {
+        ssh = if free {
+            String::from("5. 這格不關沙箱，ssh、gh、`hc` 照常用，跟換家前一樣。金鑰和登入檔不能自己讀（掛鉤會擋，哪一家都一樣），要用它的程式直接跑；被擋就不要換寫法。\n")
+        } else if m.step == "back" { String::from("5. target、node_modules、.build、Pods 這類資料夾和 12 層以下，GPT 有沒有另外開 repo 沒有找過：先不要在那裡面跑 git。\n") } else {
             let send = crate::pr::told(sh, &m.role).map_or_else(|| "這個角色還沒有設定能送哪些 repo：推送寫成卡上的行動，交給管那個 repo 的格".into(), |w| format!("推分支、開 PR 用 `kit pr`（在要送的 repo 裡跑，由 kit 送出；能送：{w}）"));
             format!("5. {send}。這格現在不能用 ssh。讀不到的金鑰檔、開不了的外掛是故意擋的，不要繞。也不能裝工具、不能改全域的 git 設定、不能跑 `kit sync`：那些檔只准讀。別格和別台用 `kit task`、`hc send` 交代，`hc run`、`hc exec` 這類不能用。\n")
         },
-        repos = if m.step == "back" || sh.office_get("fence.repos").is_empty() { String::new() } else {
+        repos = if free || m.step == "back" || sh.office_get("fence.repos").is_empty() { String::new() } else {
             let w = s(&sh.office_get(&format!("fence.work.{}", m.role)));
             format!("6. {} 只准讀，裡面只有{}寫得進去（裡面兩天沒動的工作樹也只准讀，要接著做就從那個分支另開一個）。要開新的工作樹，開在那以外的資料夾（例如 ~/agents/{}）。要改別的 repo，在卡上交給管那個 repo 的格。\n", s(&sh.office_get("fence.repos")), if w.is_empty() { "現在這個工作資料夾的 repo ".into() } else { format!(" {w} 和現在這個工作資料夾的 repo ") }, s(a))
         },
@@ -618,6 +627,21 @@ pub(crate) fn opening(sh: &Sh, id: &[u8], tool: Llm) -> Result<Option<Vec<B>>, S
             log(sh, id, &format!("GPT 留下的程式結束了：{}", l.join("、")));
         }
     }
+    // (#1536: of one in no sandbox: known another way, and what others may be using is not ended)
+    #[cfg(unix)]
+    {
+        let (was, kept) = crate::left::end(sh, id).map_err(|e| { log(sh, id, &e); format!("{e}。先結束它們，再開一次（兩個程式同時在會互相改到）") })?;
+        if !was.is_empty() {
+            log(sh, id, &format!("GPT 留下的程式結束了：{}", was.join("、")));
+        }
+        if !kept.is_empty() {
+            let (f, x) = (t.join("handoff.md"), kept.join("、"));
+            let mut h = crate::nf::read(&f).unwrap_or_default();
+            h.extend_from_slice(format!("\n## 還開著、沒有停的程式\n上一個程式開的，別格可能也在用，kit 沒有動：{x}。不用了就自己停。\n").as_bytes());
+            crate::provider::write_record(&t, "handoff.md", &h);
+            log(sh, id, &format!("GPT 開的、別格可能也在用，沒有停：{x}"));
+        }
+    }
     // (its git runs in no sandbox: a repo GPT put inside this one is put aside first, whatever became of the mark, GPT's to write)
     if tool == Llm::DEFAULT {
         // (#1508: GPT is gone: what it reviewed is put with the reviews before a Claude is there)
@@ -679,9 +703,15 @@ pub(crate) fn opening(sh: &Sh, id: &[u8], tool: Llm) -> Result<Option<Vec<B>>, S
             may(sh, id, tool)?;
             let dir = std::env::current_dir().map_err(|e| format!("讀不到現在的資料夾：{e}"))?;
             // (not at re, again: a repo GPT made meanwhile would be taken for one that was there before it)
-            if m.step == "go" {
+            if m.step == "go" && !crate::fence::unboxed(sh, id, m.role.as_bytes()) {
                 crate::fence::keep_inner(sh, id, m.role.as_bytes(), &dir).map_err(|e| format!("記不了寫得到的資料夾裡有哪些 repo：{e}"))?;
             }
+            let open = crate::fence::unboxed(sh, id, m.role.as_bytes());
+            #[cfg(unix)]
+            if !crate::left::opened(sh, id, open) {
+                return Err("記不下這格關不關沙箱，不開".into());
+            }
+            log(sh, id, if open { "這次的 GPT 不關沙箱（office.conf 的 fence.open）" } else { "這次的 GPT 關在沙箱裡" });
             let f = crate::fence::here(sh, id, m.role.as_bytes(), &dir)?;
             if let Some(x) = f.loose.first() {
                 return Err(format!("{} 不見了，GPT 可以自己放一個，不開", x.display()));
@@ -761,6 +791,15 @@ pub(crate) fn closed(sh: &Sh, id: &[u8]) {
     if let Err(e) = crate::fence::end_left(sh, id) {
         log(sh, id, &format!("分頁關了，{e}"));
         eprintln!("kit: {e}");
+    }
+    #[cfg(unix)]
+    match crate::left::end(sh, id) {
+        Ok((was, _)) if was.is_empty() => {}
+        Ok((was, _)) => log(sh, id, &format!("分頁關了，GPT 留下的程式結束了：{}", was.join("、"))),
+        Err(e) => {
+            log(sh, id, &format!("分頁關了，{e}"));
+            eprintln!("kit: {e}");
+        }
     }
     if let Some(m) = mark(&sh.tab_dir(id)) {
         crate::gpt_review::collect(sh, id, &m, true);
@@ -888,7 +927,7 @@ fn again(sh: &Sh, a: &[u8], m: &Mark, to: Llm, why: &str, busy: bool) -> Result<
         put(&t, m);
         return Err(no_handover(busy));
     }
-    crate::relaunch::end_proc(&pid);
+    end_gpt(sh, a, &pid);
     seen(sh, a, to, &pid)
 }
 /// the conversation tab A's Claude is in, and its file: what it is gone back to
@@ -1065,7 +1104,7 @@ fn go(sh: &Sh, a: &[u8], to: Llm, why: &str, now: bool) -> Result<String, String
         if !put_back(sh, a, &m, why) || now && !cut_in(sh, a, &m.role, busy, &kids, &late) {
             return Err(no_handover(busy));
         }
-        r::end_proc(&pid);
+        end_gpt(sh, a, &pid);
         return seen(sh, a, to, &pid);
     }
     if from != Llm::DEFAULT || !to.usage_from_cli() {
@@ -1205,7 +1244,7 @@ fn seen(sh: &Sh, a: &[u8], to: Llm, was: &[u8]) -> Result<String, String> {
     let Some(m) = mark(&t) else { return Err("換到一半，記號不見了".into()) };
     if matches!(m.step.as_str(), "go" | "again") {
         if let Some(pid) = pid_own(sh, a).filter(|pid| pid != was) {
-            crate::relaunch::end_proc(&pid); // (after() does the rest)
+            end_gpt(sh, a, &pid); // (after() does the rest)
             return Err(format!("{} 90 秒內沒讀到交接單，用原本的對話開回來", to.said()));
         }
         return undo(sh, a, &m, "90 秒內沒有起來");

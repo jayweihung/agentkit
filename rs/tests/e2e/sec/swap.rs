@@ -61,7 +61,7 @@ case "$1" in
                 n=$(printf '%s\n' "$i" | sed -n 's/^{"id":\([0-9]*\),.*/\1/p')
                 case "$i" in
                     *config/read*) printf '{"id":%s,"result":{"config":{"mcp_servers":{%s},"features":{"plugins":%s,"apps":%s}},"layers":[{"name":{"type":"user"},"config":{"mcp_servers":{"files":{"command":"x"}}}}%s]}}\n' $n "$m" $f $f "$l";;
-                    *hooks/list*) printf '{"id":%s,"result":{"data":[{"cwd":"x","hooks":[%s],"warnings":[],"errors":[]}]}}\n' $n "$h";;
+                    *hooks/list*) printf '{"id":%s,"result":{"data":[{"cwd":"x","hooks":[%s],"warnings":[],"errors":[]}]}}\n' $n "$h$(cat "$FB/own-hooks" 2>/dev/null)";;
                 esac
             done; exit 0
         fi
@@ -84,9 +84,10 @@ case "$1" in
         [ -f "$FB/fence-makes" ] && echo x > "$9"
         echo ok > "$7"; echo end; exit 0;;
 esac
-printf '%s\n' "$@" > "$FB/cx-$KIT_TAB.args"; echo "${SOME_API_KEY-unset} $GIT_SSH_COMMAND" > "$FB/cx-$KIT_TAB.env"; printf '%s\n' "$GIT_CONFIG_GLOBAL" "$KIT_NO_PIDS" > "$FB/cx-$KIT_TAB.git"; printf '%s\n' "$CARGO_HOME" "$GRADLE_USER_HOME" "$ANDROID_USER_HOME" "$npm_config_cache" "$XDG_CACHE_HOME" > "$FB/cx-$KIT_TAB.build"
+printf '%s\n' "$@" > "$FB/cx-$KIT_TAB.args"; echo "${SOME_API_KEY-unset} $GIT_SSH_COMMAND" > "$FB/cx-$KIT_TAB.env"; echo "boxed=$KIT_BOXED $PATH" > "$FB/cx-$KIT_TAB.box"; printf '%s\n' "$GIT_CONFIG_GLOBAL" "$KIT_NO_PIDS" > "$FB/cx-$KIT_TAB.git"; printf '%s\n' "$CARGO_HOME" "$GRADLE_USER_HOME" "$ANDROID_USER_HOME" "$npm_config_cache" "$XDG_CACHE_HOME" > "$FB/cx-$KIT_TAB.build"
 { bash -c "ssh -V"; bash -c "hc run x"; bash -c "hc ls"; bash -c "hc send a --force b"; bash -c "hc send --force a b"; bash -c "hc file read x"; bash -c "hc newword"; AGENTKIT_CONFIG="$FB/c2" kit task say 1 hi; } > "$FB/gate-$KIT_TAB" 2>&1
 [ -f "$FB/cx-dead" ] && exit 1
+[ -f "$FB/leaves" ] && { nohup sleep 300 </dev/null >/dev/null 2>&1 & echo $! > "$FB/left"; }
 for a in "$@"; do last=$a; done
 mkdir -p "$CODEX_HOME/sessions/2026/12/30"
 printf '{"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"%s"}]}}\n{"type":"response_item","payload":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"CX-DID-THIS"}]}}\n' "$last" > "$CODEX_HOME/sessions/2026/12/30/rollout-$KIT_TAB.jsonl"
@@ -228,6 +229,7 @@ pub fn role(t: &mut Ctx) {
         only(t, conf, fb);
         open_role(t, conf, fb);
         out_role(t, conf, fb);
+        unboxed(t, conf, fb);
         #[cfg(unix)]
         judge(t, conf, fb);
     });
@@ -296,6 +298,7 @@ fn with(t: &mut Ctx, f: impl Fn(&mut Ctx, &std::path::Path, &std::path::Path, &s
         t.path_first(&[&bin, &fb, &kitbin]);
     }
     t.kit(&["init", &team]);
+    t.w(fb.join("own-hooks"), own_hooks(t));
     let my = t.read(conf.join("machine.yaml"));
     t.w(conf.join("machine.yaml"), format!("name: hm\n{}", my.lines().filter(|l| !l.starts_with("name:")).map(|l| format!("{l}\n")).collect::<String>()));
     t.w(conf.join("office.conf"), "machine=hm\nfence.deny=~/.keys, ~/Library/Application Support/x/key\n");
@@ -558,6 +561,91 @@ fn out_role(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
     let mj = t.read(conf.join("tabs/p1/run/mcp.json"));
     t.w(&oc, was);
     t.check("swap: ... opened with it, and Claude after it too", g.rc == 0 && ga.contains("args=[\"mcp-out\", \"p1\"]") && b.rc == 0 && mj.contains("\"kit-out\"") && mj.contains("[\"mcp-out\", \"p1\"]"), &[&g, &ga, &b, &mj]);
+}
+/// Codex's answer of the hooks kit sync wrote, each trusted
+fn own_hooks(t: &Ctx) -> String {
+    let py = r#"import json, re, sys
+f = sys.argv[1]
+for ev, l in json.load(open(f))["hooks"].items():
+    for i, e in enumerate(l):
+        for j, h in enumerate(e["hooks"]):
+            print("," + json.dumps({"key": "%s:%s:%d:%d" % (f, re.sub("(?<!^)([A-Z])", r"_\1", ev).lower(), i, j), "eventName": ev[0].lower() + ev[1:], "handlerType": "command", "matcher": e.get("matcher"), "command": h["command"], "timeoutSec": h["timeout"], "async": False, "sourcePath": f, "source": "user", "pluginId": None, "isManaged": False, "enabled": True, "currentHash": "sha256:" + "7" * 64, "trustStatus": "trusted"}), end="")
+"#;
+    let o = Command::new("python3").args(["-c", py]).arg(t.dir().join("cx/hooks.json")).output().unwrap();
+    String::from_utf8_lossy(&o.stdout).to_string()
+}
+/// (#1536) office.conf's fence.open: the GPT of such a role is in no sandbox, as its Claude is, and only with each of kit's own
+/// hooks trusted; never one with tool limits, a reviewer's, one with no role
+fn unboxed(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
+    let args = |t: &Ctx, x: &str| t.read(fb.join(format!("{x}.args")));
+    let oc = conf.join("office.conf");
+    let was = t.read(&oc);
+    let (own, all) = (fb.join("own-hooks"), own_hooks(t));
+    let go = |t: &mut Ctx, x: &str| t.kit(&["tab", "use", x, "codex"]);
+    let back = |t: &mut Ctx, x: &str| t.kit(&["tab", "use", x, "claude"]);
+    let free = |a: &str| a.contains("sandbox_mode=\"danger-full-access\"") && !a.contains("default_permissions") && !a.contains("permissions.");
+    std::fs::remove_file(&own).unwrap();
+    let boxed = go(t, "w1");
+    t.check("swap: one in the sandbox neither, without kit's hook before a command (#1536)", boxed.rc == 1 && boxed.has("kit 自己的掛鉤") && key(t, "w1", "tool") == "claude", &[&boxed]);
+    t.w(&oc, format!("{was}\nfence.open=*\n"));
+    let none = go(t, "w1");
+    t.w(&own, all.replacen("\"trustStatus\": \"trusted\"", "\"trustStatus\": \"modified\"", 1));
+    let part = go(t, "w1");
+    t.check("swap: a role that is in no sandbox with GPT: not changed while Codex has not all of kit's own hooks trusted (#1536)",
+        all.matches("trusted").count() == 6 && [&none, &part].iter().all(|x| x.rc == 1 && x.has("kit 自己的掛鉤")) && key(t, "w1", "tool") == "claude", &[&all, &none, &part]);
+    t.w(&own, &all);
+    // (it leaves a program running, let go of)
+    t.w(fb.join("leaves"), "");
+    let o = go(t, "w1");
+    std::fs::remove_file(fb.join("leaves")).unwrap();
+    let left = t.read(fb.join("left"));
+    let up = |p: &str| Command::new("kill").args(["-0", p.trim()]).stderr(Stdio::null()).status().is_ok_and(|s| s.success());
+    let (was_up, list) = (up(&left), t.kit(&["tab", "list"]));
+    let (a, e) = (args(t, "cx-w1"), t.read(fb.join("cx-w1.box")));
+    let (h, m) = (t.read(fb.join("cx-w1.env")), t.read(conf.join("tabs/w1/handoff.md")));
+    let b = back(t, "w1");
+    t.check("swap: ... with them: no sandbox, no stand-ins for ssh and hc, git's ssh its own, the keys of the environment taken out all the same; told so",
+        o.rc == 0 && free(&a) && a.contains("approval_policy=\"never\"") && a.contains("features.plugins=false") && m.contains("這格不關沙箱") && e.starts_with("boxed=0 ") && !e.contains("/gate") && h.trim() == "unset" && b.rc == 0 && key(t, "w1", "tool") == "claude", &[&o, &a, &e, &h, &m, &b]);
+    let sl = t.read(conf.join("swap.log"));
+    t.check("swap: ... what it left running is ended before Claude is there; the list and the log say it was in none", was_up && !up(&left) && sl.contains("GPT 留下的程式結束了：sleep") && sl.contains("這次的 GPT 不關沙箱") && list.lines().any(|l| l.starts_with("w1\t") && l.contains("不關沙箱")), &[&left, &was_up, &sl, &list]);
+    // (one with limits, a reviewer's, one with no role: asked as ever)
+    let _ = std::fs::remove_file(fb.join("fence.args"));
+    let l = t.kit(&["tab", "use", "l1", "codex", "--check"]);
+    let la = t.read(fb.join("fence.args"));
+    let _ = std::fs::remove_file(fb.join("fence.args"));
+    let n = t.kit(&["tab", "use", "n0", "codex", "--check"]);
+    let na = t.read(fb.join("fence.args"));
+    let _ = std::fs::remove_file(fb.join("fence.args"));
+    t.w(&oc, format!("{was}\nfence.open=*\nswap.review=j1\n"));
+    let rv = t.home().join("reviewer");
+    std::fs::create_dir_all(&rv).unwrap();
+    let j = t.kit(&["tab", "use", "j1", "codex", "--check"]);
+    let ja = t.read(fb.join("fence.args"));
+    let _ = std::fs::remove_dir(&rv);
+    t.check("swap: ... never one with tool limits, a reviewer, one with no role: in the sandbox as before",
+        [&l, &n, &j].iter().all(|x| x.rc == 0) && [&la, &na, &ja].iter().all(|x| x.contains("permissions")), &[&l, &la, &n, &na, &j, &ja]);
+    t.w(&oc, format!("{was}\nfence.open=other\n"));
+    let o = go(t, "w1");
+    let (a, e) = (args(t, "cx-w1"), t.read(fb.join("cx-w1.box")));
+    let b = back(t, "w1");
+    t.check("swap: ... nor one fence.open does not name", o.rc == 0 && !free(&a) && a.contains("default_permissions") && e.starts_with("boxed=1 ") && b.rc == 0, &[&o, &a, &e, &b]);
+    // (the hook before a command: kit's words outside are refused in the sandbox only)
+    let note = conf.join("ctx/gpt-swap/.open/w1");
+    t.env("KIT_TAB", "w1");
+    for (x, noted, no) in [("1", true, true), ("0", true, false), ("0", false, true), ("", true, true)] {
+        let _ = std::fs::remove_file(&note);
+        if noted {
+            t.w(&note, "1\n");
+        }
+        t.env("KIT_BOXED", x);
+        let g = t.kit_in(r#"{"tool_name":"Bash","cwd":"/","tool_input":{"command":"cd / && bash -c 'ssh -V'"}}"#, &["codex-guard"]);
+        let k = t.kit_in(r#"{"tool_name":"apply_patch","cwd":"/","tool_input":{"command":"*** Begin Patch\n*** Update File: ~/.ssh/a\n"}}"#, &["codex-guard"]);
+        t.check(&format!("codex-guard: KIT_BOXED={x}, kit's own note {noted}: ssh {}, a key's file never", if no { "refused" } else { "runs" }), g.has("這格在沙箱裡") == no && k.has("不能讀也不能改"), &[&g, &k]);
+    }
+    t.unenv("KIT_BOXED");
+    t.unenv("KIT_TAB");
+    let _ = std::fs::remove_file(note);
+    t.w(&oc, was);
 }
 /// (#1508) a role with nothing but MCP tools: Codex's own are off, its servers all go by way of kit mcp-gate, a program's too
 fn only(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
@@ -1177,7 +1265,13 @@ fn refused(t: &mut Ctx, conf: &std::path::Path, fb: &std::path::Path) {
         t.w(conf.join("office.conf"), format!("{was_conf}\nfence.repos={0}\nfence.work.free={0}/{work}\n", src.display()));
         let was = t.getenv("KIT_RS_LIB").map(|v| v.to_os_string()).unwrap_or_default();
         t.env("KIT_RS_LIB", &lib);
+        // (its hooks as that kit's sync has them)
+        let hooks = t.read(fb.join("own-hooks"));
+        let gone = hooks.split("sh '").nth(1).and_then(|x| x.split('\'').next()).unwrap_or_default().to_string();
+        std::fs::copy(&gone, lib.join("kit-gone.sh")).unwrap();
+        t.w(fb.join("own-hooks"), hooks.replace(&gone, &lib.join("kit-gone.sh").display().to_string()));
         let o = t.kit(&["tab", "use", "w1", "codex", "--check"]);
+        t.w(fb.join("own-hooks"), hooks);
         t.env("KIT_RS_LIB", was);
         o
     };

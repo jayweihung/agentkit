@@ -2082,9 +2082,20 @@ pub fn codex_guard_main() -> i32 {
         why = codex_guard_says(&tool, &cmd, &o, &d);
     }
     let sh = Sh::new(kit.conf.clone());
+    // (in kit's sandbox unless both say it is not: what it was started with, and kit's own note. A Codex the person opened himself,
+    // no cell of kit's: hc is his, the rest as the team's list ever had it)
+    let cell = env("KIT_TAB");
+    #[cfg(unix)]
+    let open = env(crate::fence::BOXED) == b"0" && crate::left::is_open(&sh, &cell);
+    #[cfg(not(unix))]
+    let open = false;
+    let his = cell.is_empty() && env(crate::fence::BOXED).is_empty();
+    if let Some(x) = crate::fence::outside(&cmd).filter(|x| why.is_empty() && tool == b"Bash" && !open && !(his && x.starts_with("hc "))) {
+        why = format!("kit: 這格在沙箱裡，不能跑：{x}（要用就寫成卡上的行動，交給管那件事的格；推分支、開 PR 用 kit pr）").into_bytes();
+    }
     // (a command: sendcheck asks the same, Claude's too)
     if why.is_empty() && tool == b"apply_patch" {
-        why = crate::shut::says(&sh, &tool, &cmd, &crate::shut::cwd_of(&inp)).unwrap_or_default();
+        why = crate::shut::says(&sh, true, &tool, &inp).unwrap_or_default();
     }
     if why.is_empty() {
         put(false, &crate::hook::sendcheck(&kit, &sh, false, &inp));

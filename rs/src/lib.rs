@@ -49,6 +49,8 @@ pub mod redact;
 pub mod rest;
 pub mod fence;
 mod gpt_tools;
+#[cfg(unix)]
+mod left;
 pub mod gpt_review;
 mod provider;
 #[cfg(target_os = "macos")]

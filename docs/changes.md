@@ -6,6 +6,16 @@
 
 ## 下一版
 
+- **一般的 GPT 格可以不關沙箱，能做的事跟 Claude 格一樣（#1536）**：office.conf 寫 `fence.open=*`（或列角色），那些角色換成 GPT 時直接用 `ssh`、`gh`、`hc`、git，不再關在沙箱裡。沒寫就照舊關著。審查、資安、root、有工具限制的、沒有角色的、讀不到角色檔的，寫 `*` 也照舊關著。
+  - 沒有沙箱之後靠掛鉤擋，所以掛鉤沒收好就不換：每次開之前問 Codex kit 的掛鉤是不是都在、都信任，並真的餵一條該擋的指令，沒擋就不開。關著的格也一樣要有「指令之前」那個。這些是防誤用，不是牆：寫成腳本就繞得過。GPT 讀到的檔會送到 OpenAI。
+  - 從 GPT 換回 Claude（或重開）時，它留下的程式照樣先收掉。Linux 認這格的名字；Mac 認沒有上層、開在這格資料夾裡、換過去之後才開的（去了別的資料夾的認不出來）。別格可能也在用的（adb、模擬器、ssh、hc）不停，寫進交接單。
+  - 每次開都記在 `swap.log`（關不關沙箱），`kit tab list` 也看得到。
+- **哪一家都一樣的指令檢查（#1536）**：每條指令、Claude 讀寫檔、Codex 改檔之前都問同一份：
+  - 金鑰和登入檔不能直接讀或改：共用禁止清單，加上 kit 的金鑰、各家登入、office.conf 的 `shut.deny=`（一格自己的資料夾列進去時，只有它自己讀得到）。用到金鑰的程式（`ssh -F`、git、kubectl）照常跑。新加的這幾條，GPT 馬上擋；Claude 先只記在 `shut.log`，寫 `shut.claude=deny` 才擋。
+  - `~/reviewer` 只有審查、資安的格能寫，別格的「審查」夾和 `decisions.log` 不准手改；GPT 不准手改掛鉤、規則、設定。
+  - 直接寫 IP 或 22 埠的 `ssh`、`scp`、`sftp`、`rsync`、`nc`、`telnet`，和 `nmap`，一律擋：我們伺服器的 22 埠是陷阱。用別名的照常。
+  - `bash -c`、`env`、`nohup`、`xargs`、`hc exec … --`、`ssh <主機> '…'` 裡面的指令也看。
+  - 更新後每台跑 `kit sync`（Claude 的掛鉤多看讀寫檔）；已經開著的格重開才有。
 - **新開的格用那個角色上次選的那一家（#1536）**：在小卡（`kit tab use <分頁> claude|codex [--model …]`）選了哪一家、哪個型號，也照角色記一份。`kit open --agent <角色> --tab <分頁>`（或 `--tab-env <變數>`）不寫哪一家，就開上次選的那一家；沒選過、或現在開不了（額度用完、沙箱守不住、這個角色還不能換），開 Claude 並說原因。選的是 GPT 時，從第一秒就在沙箱裡，跟換過去的一樣；不用先開 Claude 再換。`kit open codex --agent <角色>` 在 Herdr 的終端機裡、這台有設辦公室（office.conf 的 `machine=`）時也走同一條，以前這樣開的 Codex 沒有沙箱；後面只准接 `--no-daemon`，守不住就不開。沒帶 `--tab`／`--tab-env` 的、`kit run <角色> --tool codex` 都不開，會說怎麼開。誰選的哪一家記一行在 `swap.log`。沒有角色的、不在 Herdr 裡的照舊。Windows 還沒有沙箱：不寫哪一家時開 Claude，`kit open codex --agent` 照舊沒有沙箱。`kit api` 1.78。
 - **推分支、開 PR 用 `kit pr`，Claude、GPT 一樣（#1532）**：以前換成 GPT 的格碰不到登入，只能做到 commit，推送要等換回 Claude。現在每一格都用同一個指令：在要送的 repo 裡跑 `kit pr --to <repo> --branch <分支> --task <卡號> --title "…" --body-file <檔>`，由這台的 kit（巡邏，幾分鐘內）推上去、開 PR，結果送回那一格。能送哪些只看角色，寫在 office.conf：
   - `send.repo.<名字>=pr <git 位址> <主線>`（走 PR 的，用 `gh` 開；主線不能直接推）或 `send.repo.<名字>=push <git 位址> <主線>`（沒有 PR 的；推主線要那張卡上這個 commit 審過）。

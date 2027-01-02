@@ -1087,7 +1087,7 @@ pub(crate) fn tools_beyond_here(sh: &crate::sh::Sh, alive: impl Fn(&[u8]) -> boo
     v
 }
 /// kit's lib (status::kit_lib: Windows' kit.cmd sets no KIT_RS_LIB, kit-rs.exe's own folder then)
-fn lib() -> PathBuf {
+pub(crate) fn lib() -> PathBuf {
     crate::status::kit_lib()
 }
 /// a tool on PATH
@@ -1611,7 +1611,9 @@ fn open_tab(k: &crate::Kit, tool: Llm, last: bool, agent: &[u8], id: &[u8], rest
     let mk = if ag.is_empty() { None } else { marker(conf, &ag) };
     let Some(tp) = tp else { return no_tool(tool) };
     let mut c = tool_cmd(&tp, &args);
-    c.env("KIT_TAB", os(id)).env(crate::fence::BOXED, if gpt { "1" } else { "0" });
+    // (#1536: not one office.conf lets be as its Claude is)
+    let boxed = gpt && !crate::swap::role_now(&sh, id).is_ok_and(|r| crate::fence::unboxed(&sh, id, &r));
+    c.env("KIT_TAB", os(id)).env(crate::fence::BOXED, if boxed { "1" } else { "0" });
     if tool.account_by_kit() {
         crate::claude_token::give(&mut c, conf, Some((&sh, id))); // (#601)
     }
@@ -1620,6 +1622,8 @@ fn open_tab(k: &crate::Kit, tool: Llm, last: bool, agent: &[u8], id: &[u8], rest
         for (k, _) in std::env::vars_os().filter(|(k, _)| k.to_str().is_none_or(crate::fence::secret_env)) {
             c.env_remove(k);
         }
+    }
+    if boxed {
         let path = std::env::var_os("PATH").unwrap_or_default();
         let path = std::iter::once(crate::fence::gate(&crate::sh::Sh::new(conf.clone()))).chain(std::env::split_paths(&path));
         c.env("PATH", std::env::join_paths(path).unwrap_or_default());

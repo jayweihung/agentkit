@@ -87,8 +87,13 @@ pub fn list_main(a: &[&str]) -> i32 {
             out.extend_from_slice(format!(", \"live\": {live}, \"items\": {n}}}").as_bytes());
         } else {
             let ag = get(&d, b"agent");
+            // (#1536: which GPTs are in no sandbox)
+            #[cfg(unix)]
+            let open = crate::left::is_open(&crate::sh::Sh::new(k.conf.clone()), &id);
+            #[cfg(not(unix))]
+            let open = false;
             o.extend_from_slice(&[&id[..], b"\t", &get(&d, b"tool"), b"\t", if ag.is_empty() { b"-" } else { &ag }, b"\t", &get(&d, b"dir"), b"\t"].concat());
-            o.extend_from_slice(format!("{n} 項{}\n", if live { "" } else { "（沒在跑）" }).as_bytes());
+            o.extend_from_slice(format!("{n} 項{}{}\n", if live { "" } else { "（沒在跑）" }, if open { "（GPT，不關沙箱）" } else { "" }).as_bytes());
         }
     }
     if json {

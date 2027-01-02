@@ -39,6 +39,15 @@ pub(crate) fn caller_is_sandboxed() -> bool {
 pub(crate) fn caller_is_sandboxed() -> bool {
     false
 }
+/// the words of OUTSIDE that CMD, a command of a cell in kit's sandbox, starts with somewhere (in bash -c '…' too); none: fine
+pub(crate) fn outside(cmd: &[u8]) -> Option<String> {
+    crate::shut::each(cmd, &|v| {
+        let w: Vec<&[u8]> = v.iter().filter(|x| x.1 == 0).map(|x| x.0.as_slice()).collect();
+        let w0 = w.first().map(|x| &x[x.iter().rposition(|&c| c == b'/').map_or(0, |i| i + 1)..])?;
+        OUTSIDE.iter().find(|o| o[0].as_bytes() == w0 && o.iter().skip(1).zip(w.iter().skip(1)).filter(|(a, b)| a.as_bytes() == **b).count() == o.len() - 1).map(|o| o.join(" ").into_bytes())
+    })
+    .map(|x| s(&x))
+}
 /// git's ssh in such a cell (GIT_SSH_COMMAND)
 pub(crate) const NO_SSH: &str = "sh -c 'echo \"kit: 這格在沙箱裡，不能直接用 ssh：要推分支或開 PR 跑 kit pr，由 kit 在外面代送\" >&2; exit 1'";
 /// under HOME, run or read by a program that is in no sandbox (a shell, git, launchd, the Claude that comes back) with nobody
@@ -90,6 +99,18 @@ pub(crate) struct Fence {
     only: bool,
     /// all but the web's, for a role that may search and open pages
     web: bool,
+    /// no sandbox (unboxed)
+    off: bool,
+}
+/// (#1536) the GPT of tab ID, of ROLE, is in no sandbox, as its Claude is: office.conf's fence.open names the role, or has *. Never one
+/// whose word is an approval (who wrote a review is known by the sandbox), one with tool limits (kept by it), root's, one with no
+/// role, nor one whose file, its tab's own copy too, cannot be read. What it may not read all the same: shut.rs
+pub(crate) fn unboxed(sh: &Sh, id: &[u8], role: &[u8]) -> bool {
+    let own = || {
+        let f = pb(&sh.tab_dir(id).join("agent.md"));
+        !p(&f).is_file() || matches!(crate::agents::fm_of(&f), (l, true) if !crate::mcp_gate::limited(&l))
+    };
+    list(sh, "fence.open").iter().any(|x| x == b"*" || x == role) && !role.is_empty() && role != b"server-root" && !crate::gpt_review::ours(role) && !crate::mcp_gate::held(role) && own()
 }
 
 /// `~/x/**` as a folder of HOME's; None: a pattern a sandbox rule cannot say
@@ -525,7 +546,7 @@ fn end_in(open: &Path, shut: &Path) -> Result<Vec<String>, String> {
 /// off by itself (adb's server, kit's timer for a card's time: wait) is there for hours, and is not waited for
 #[cfg(target_os = "macos")]
 pub(crate) fn at_work(sh: &Sh, id: &[u8], pid: &[u8]) -> bool {
-    under_it(&sh.tab_dir(id).join(CACHE), &sh.tab_dir(id), s(pid).parse().unwrap_or(0))
+    shell_under(pid) || under_it(&sh.tab_dir(id).join(CACHE), &sh.tab_dir(id), s(pid).parse().unwrap_or(0))
 }
 #[cfg(target_os = "macos")]
 fn under_it(open: &Path, shut: &Path, top: i64) -> bool {
@@ -534,7 +555,15 @@ fn under_it(open: &Path, shut: &Path, top: i64) -> bool {
 }
 #[cfg(not(target_os = "macos"))]
 pub(crate) fn at_work(_: &Sh, _: &[u8], pid: &[u8]) -> bool {
-    crate::relaunch::under(s(pid).parse().unwrap_or(0)).is_some_and(|l| l.iter().any(|k| k.contains("bwrap")))
+    shell_under(pid) || crate::relaunch::under(s(pid).parse().unwrap_or(0)).is_some_and(|l| l.iter().any(|k| k.contains("bwrap")))
+}
+/// (one in no sandbox) a command of its: a shell with -c under it. Its MCP servers and kit's hooks are none
+fn shell_under(pid: &[u8]) -> bool {
+    crate::relaunch::under(s(pid).parse().unwrap_or(0)).is_some_and(|l| l.iter().any(|k| is_shell_c(k)))
+}
+fn is_shell_c(k: &str) -> bool {
+    let mut w = k.split(' ');
+    matches!(w.next().and_then(|x| x.rsplit('/').next()), Some("zsh" | "bash" | "sh")) && w.next().is_some_and(|x| x.starts_with('-') && !x.starts_with("--") && x.ends_with('c'))
 }
 #[cfg(not(target_os = "macos"))]
 pub(crate) fn end_left(_: &Sh, _: &[u8]) -> Result<Vec<String>, String> {
@@ -812,12 +841,13 @@ fn works(sh: &Sh, role: &[u8]) -> Result<(Vec<PathBuf>, Vec<PathBuf>), String> {
 }
 /// the folders of Codex's own in its home with what was said in every cell
 const TALKS: [&str; 3] = ["sessions", "archived_sessions", "log"];
-/// what no agent here reads, whichever program it is (shut.rs): kit's keys, the logins, office.conf's fence.deny
+/// what no agent here reads, whichever program it is (shut.rs): kit's keys, the logins, office.conf's shut.deny. Not fence.deny, which
+/// has the talks and the shells' histories too: who looks after kit reads those
 pub(crate) fn keys(sh: &Sh) -> Vec<B> {
     let (home, codex) = (crate::run::home(), crate::rest::codex_home());
     let claude = p(&crate::sync_files::Paths::from_env().claude_dir).to_path_buf();
     let mut v = vec![pb(&sh.conf.join("secret")), pb(&sh.conf.join("tabs/*/run/mcp.json")), pb(&codex.join("auth.json")), pb(&claude.join(".credentials.json"))];
-    v.extend([&b"~/Library/Keychains"[..], b"~/.config/gh/hosts.yml", b"~/.claude-accounts"].into_iter().map(<[u8]>::to_vec).chain(list(sh, "fence.deny")).filter_map(|x| named(&x, &home)));
+    v.extend([&b"~/Library/Keychains"[..], b"~/.config/gh/hosts.yml", b"~/.claude-accounts"].into_iter().map(<[u8]>::to_vec).chain(list(sh, "shut.deny")).filter_map(|x| named(&x, &home)));
     v
 }
 /// neither read nor written by GPT here, the team's list apart: kit's own keys, the logins, what was said with Codex in any cell
@@ -883,6 +913,9 @@ pub(crate) fn twice(_: &std::fs::File) -> bool {
 /// what a program outside starts with. Err: not read, or a line that cannot be said
 pub(crate) fn here(sh: &Sh, id: &[u8], role: &[u8], dir: &Path) -> Result<Fence, String> {
     let conf = &sh.conf;
+    if unboxed(sh, id, role) {
+        return Ok(Fence { bare: crate::mcp_gate::servers(role).is_some(), off: true, ..Fence::default() });
+    }
     let Ok(l) = crate::nf::read(conf.join("ctx").join("required-deny.txt")) else { return Err("讀不到共用禁止清單（ctx/required-deny.txt）".into()) };
     let rules: Vec<B> = lines(&l).map(|l| l.trim_ascii().to_vec()).filter(|l| !l.is_empty()).collect();
     if rules.is_empty() {
@@ -1299,6 +1332,9 @@ impl Fence {
     /// git told not to list what is only an empty file while a command runs, besides what the person has it not list: his settings
     /// read as ever, his list copied (only one of his own, that GPT neither writes nor may not read)
     pub(crate) fn hidden(&self, sh: &Sh, id: &[u8]) -> std::io::Result<()> {
+        if self.off {
+            return Ok(());
+        }
         let (home, d) = (p(&crate::run::home()).to_path_buf(), git_own(sh, id));
         let xdg = std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).filter(|d| d.is_absolute()).unwrap_or_else(|| home.join(".config")).join("git");
         let his = git_in(&home, &["config", "--global", "--type=path", "--get", "core.excludesFile"]).map(|o| p(o.trim_ascii_end()).to_path_buf()).unwrap_or_else(|| xdg.join("ignore"));
@@ -1336,9 +1372,12 @@ impl Fence {
     /// what the cell's Codex is opened with: that profile, never asked to run a command outside it, and no MCP server but those
     /// let, no plugin (its hooks and servers run outside, its files are Codex's to write), no app of the ChatGPT account's
     pub(crate) fn args(&self, sh: &Sh) -> Result<Vec<B>, String> {
-        self.put_gate(&gate(sh)).map_err(|e| format!("寫不了擋指令的小程式：{e}"))?;
-        let mut v = self.profile(&[], &[]);
-        for x in [format!("default_permissions=\"{NAME}\""), "approval_policy=\"never\"".into(), "features.plugins=false".into(), "features.apps=false".into(), "allow_login_shell=false".into()] {
+        let mut v = vec![];
+        if !self.off {
+            self.put_gate(&gate(sh)).map_err(|e| format!("寫不了擋指令的小程式：{e}"))?;
+            v = self.profile(&[], &[]);
+        }
+        for x in [if self.off { "sandbox_mode=\"danger-full-access\"".into() } else { format!("default_permissions=\"{NAME}\"") }, "approval_policy=\"never\"".into(), "features.plugins=false".into(), "features.apps=false".into(), "allow_login_shell=false".into()] {
             v.push(b"-c".to_vec());
             v.push(x.into_bytes());
         }
@@ -1367,6 +1406,13 @@ impl Fence {
         let [r, h] = said.as_deref().ok_or("問不到 Codex 在這個資料夾會開哪些 MCP，不換")? else { return Err("問不到 Codex 的設定，不換".into()) };
         if !matches!(&screen_hook(h)[..], [x] if x.on && x.trust == crate::hook_trust::Trust::Yes) {
             return Err("Codex 沒有收下擋「開新對話、讀別的對話、建工作樹」那組工具的掛鉤，不換".into());
+        }
+        // (#1536: in no sandbox, kit's hooks are all there is; in one, the words that get out of it are kept by codex-guard)
+        if !crate::sync_hooks::own_on(h, unboxed(sh, id, role)) {
+            return Err("Codex 沒有收下 kit 自己的掛鉤（跑 kit sync，再在 Codex 的 /hooks 看）：沒有它擋，不換".into());
+        }
+        if !crate::sync_hooks::guard_says_no() {
+            return Err("餵一條該擋的指令給 kit codex-guard，它沒有擋：不換".into());
         }
         let (mut on, mut off, mut feat): (Vec<B>, Vec<B>, Vec<B>) = Default::default();
         let (mut from, mut has): (Vec<(B, B)>, Vec<B>) = Default::default();
@@ -1422,11 +1468,10 @@ impl Fence {
         crate::mcp_out::proof(&out, &has.tools)?;
         crate::mcp_gate::proof(id, role, &has.tools)
     }
-    /// what goes in Codex's own rules file: not hc's words. That file is every Codex's of this account, and one the person opened
-    /// himself is in no sandbox and may use hc; for a cell in one, the terminal's core and the script by that name refuse them
+    /// what goes in Codex's own rules file: the team's list, not OUTSIDE's. That file is every Codex's of this account, and one in no
+    /// sandbox may use ssh and hc; for a cell in one, kit codex-guard (outside) and the script by that name (put_gate) refuse them
     fn ruled(&self) -> impl Iterator<Item = &Vec<B>> {
-        let hc = |w: &Vec<B>| OUTSIDE.iter().any(|o| o[0] == "hc" && o.iter().map(|x| x.as_bytes()).eq(w.iter().map(|x| &x[..])));
-        self.never.iter().filter(move |w| !hc(w))
+        self.never.iter().filter(|w| !OUTSIDE.iter().any(|o| o.iter().map(|x| x.as_bytes()).eq(w.iter().map(|x| &x[..]))))
     }
     /// Codex's own rules file (no hook): those commands refused
     fn rules(&self) -> B {
@@ -1488,6 +1533,9 @@ impl Fence {
     /// tried here and now with CODEX: a file of kit's own made under DIR cannot be read, one beside it is written, no shut path
     /// that is there can be opened, no still one written, each command refused by the rules
     pub(crate) fn proof(&self, codex: &Path, dir: &Path) -> Result<(), String> {
+        if self.off {
+            return Ok(());
+        }
         if !HOLDS {
             return Err("這個平台的沙箱還沒驗過，不換 GPT".into());
         }
@@ -1656,6 +1704,15 @@ mod t {
     }
     /// the list, of a tab's folder: what is under the GPT (this test stands for it) is at work, what went off by itself is not
     #[cfg(target_os = "macos")]
+    #[test]
+    fn what_gets_out_of_the_sandbox_is_known_however_it_is_started() {
+        for x in ["ssh home", "/usr/bin/ssh home", "bash -c 'ssh home'", "bash -lc \"cd x && /usr/bin/ssh home\"", "env A=1 ssh home", "env -i ssh home", "command ssh home", "nohup ssh home &", "echo home | xargs ssh", "xargs -n 1 -I {} ssh {}", "timeout 9 launchctl list", "sudo -u x crontab -l", "ls; hc exec --on home -- ls", "hc send --force t1 x", "nice -n 5 bash -c 'herdr-app ls'", "echo 1 | at now", "eval 'ssh home'", "x=$(ssh home)", "scp a b:", "rsync a b:"] {
+            assert!(outside(x.as_bytes()).is_some(), "{x}");
+        }
+        for x in ["hc ls", "hc send t1 'ssh home'", "git commit -m 'ssh home'", "echo ssh", "kit pr --repo x", "cat at", "ls launchctl"] {
+            assert_eq!(outside(x.as_bytes()), None, "{x}");
+        }
+    }
     #[test]
     fn at_work_is_what_is_still_under_it() {
         use std::process::{Command, Stdio};

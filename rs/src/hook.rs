@@ -1003,8 +1003,9 @@ pub fn sendcheck_main(args: &[B]) -> i32 {
 }
 
 pub(crate) fn sendcheck(kit: &Kit, sh: &Sh, claude: bool, hin: &[u8]) -> B {
-    if str_of(b"tool_name", hin) != b"Bash" {
-        return B::new();
+    let tool = str_of(b"tool_name", hin);
+    if tool != b"Bash" {
+        return crate::shut::says(sh, !claude, &tool, hin).map_or_else(B::new, |x| deny(&x));
     }
     let cmd = chomp(json_unq(&json_at(hin, &[b"tool_input", b"command"])));
     if grep_lines(&cmd, &plugin_core) {
@@ -1013,7 +1014,7 @@ pub(crate) fn sendcheck(kit: &Kit, sh: &Sh, claude: bool, hin: &[u8]) -> B {
     if let Some(x) = env_dump(&cmd) {
         return deny(&cat(&["這個指令會把整個環境變數（或 kit 的 secret/）印進對話紀錄：Claude 格的環境裡有登入 token（CLAUDE_CODE_OAUTH_TOKEN），印出來就外洩了（#601）。要看某個變數用 echo \"$名字\"，看有沒有設用 [ -n \"$名字\" ] && echo 有；看有哪些名字、有幾個用 bash -c 'compgen -e'（只印名字）；token 本身用 kit claude-token status 看（只印 sha256 前 8 碼）。擋下的是這段：「".as_bytes(), &x, "」。只是要寫進檔案的文字，用 cat > 檔 <<'E'（E 要加引號；檔名 .md、.txt、.html 或 .csv），那個檔名在同一個指令裡不要再用到".as_bytes()]));
     }
-    if let Some(x) = crate::shut::says(sh, b"Bash", &cmd, &crate::shut::cwd_of(hin)) {
+    if let Some(x) = crate::shut::says(sh, !claude, &tool, hin) {
         return deny(&x);
     }
     if let Some(x) = takes_work(&cmd).filter(|_| in_subagent(hin)) {
