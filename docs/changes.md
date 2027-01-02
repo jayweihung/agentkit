@@ -20,6 +20,7 @@
   - 直接寫 IP 或 22 埠的 `ssh`、`scp`、`sftp`、`rsync`、`nc`、`telnet`，和 `nmap`，一律擋：我們伺服器的 22 埠是陷阱。Tailscale 的 IP 也要改用別名。用別名的照常。
   - `bash -c`、`env`、`nohup`、`xargs`、`find -exec`、`hc exec … --`、`ssh <主機> '…'` 裡面的指令也看。
   - **這一條更新完、跑了 `kit sync` 就對每一格（Claude 也是）生效，不用開 `fence.open`。** 每台跑 `kit sync`（Claude 的掛鉤多看讀寫檔）；已經開著的格重開才有。
+- **審查的格不開在放審查紀錄的資料夾（#1536）**：審查、資安的格開在 `~/reviewer` 時，下次開會改到 `~/agents/<分頁>`，同一段對話一起帶過去（原本那份留著），之後才能選 GPT（GPT 只准寫自己的資料夾，不能改到別人的紀錄）。紀錄照舊寫到 `~/reviewer`，要寫完整路徑。用 `-c` 接的、別的角色照舊。
 - **新開的格用那個角色上次選的那一家（#1536）**：在小卡（`kit tab use <分頁> claude|codex [--model …]`）選了哪一家、哪個型號，也照角色記一份。`kit open --agent <角色> --tab <分頁>`（或 `--tab-env <變數>`）不寫哪一家，就開上次選的那一家；沒選過、或現在開不了（額度用完、沙箱守不住、這個角色還不能換），開 Claude 並說原因。選的是 GPT 時，從第一秒就在沙箱裡，跟換過去的一樣；不用先開 Claude 再換。`kit open codex --agent <角色>` 在 Herdr 的終端機裡、這台有設辦公室（office.conf 的 `machine=`）時也走同一條，以前這樣開的 Codex 沒有沙箱；後面只准接 `--no-daemon`，守不住就不開。沒帶 `--tab`／`--tab-env` 的、`kit run <角色> --tool codex` 都不開，會說怎麼開。誰選的哪一家記一行在 `swap.log`。沒有角色的、不在 Herdr 裡的照舊。Windows 還沒有沙箱：不寫哪一家時開 Claude，`kit open codex --agent` 照舊沒有沙箱。`kit api` 1.78。
 - **推分支、開 PR 用 `kit pr`，Claude、GPT 一樣（#1532）**：以前換成 GPT 的格碰不到登入，只能做到 commit，推送要等換回 Claude。現在每一格都用同一個指令：在要送的 repo 裡跑 `kit pr --to <repo> --branch <分支> --task <卡號> --title "…" --body-file <檔>`，由這台的 kit（巡邏，幾分鐘內）推上去、開 PR，結果送回那一格。能送哪些只看角色，寫在 office.conf：
   - `send.repo.<名字>=pr <git 位址> <主線>`（走 PR 的，用 `gh` 開；主線不能直接推）或 `send.repo.<名字>=push <git 位址> <主線>`（沒有 PR 的；推主線要那張卡上這個 commit 審過）。

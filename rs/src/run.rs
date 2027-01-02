@@ -1393,7 +1393,8 @@ fn open_tab(k: &crate::Kit, tool: Llm, last: bool, agent: &[u8], id: &[u8], rest
     // (#921) a role with `folder: shared` works on one folder with others (a Wiki's curator, checker and teacher): never moved
     let shared = || agent_of(&mut Ck::from_env(), &if new { agent.to_vec() } else { sh.tab_get(id, b"agent") }).flatten().is_some_and(|a| fm_val(&a.fm, b"folder") == [b"shared".to_vec()]);
     let taken = if crate::ctx_detail::under(&here, &crate::sh::join(&home(), b"agents")) { taken_by(&sh, id, &here).filter(|_| !shared()) } else { None };
-    match home_move(tool, id, &here, &sh.tab_get(id, b"dir"), rest, taken.as_deref()) {
+    let judge = same_dir(&here, &pb(&crate::gpt_review::hold())) && crate::gpt_review::ours(&if new { agent.to_vec() } else { sh.tab_get(id, b"agent") });
+    match home_move(tool, id, &here, &sh.tab_get(id, b"dir"), rest, taken.as_deref(), judge) {
         Err(m) => return die(&m),
         Ok(None) => {}
         Ok(Some((d, m))) => {
@@ -1935,6 +1936,21 @@ fn own_dir(d: &[u8]) -> Result<bool, B> {
         Err(e) => Err(cat(&["沒辦法建 ".as_bytes(), d, b": ", e.to_string().as_bytes()])),
     }
 }
+/// (#1536) the conversation Claude is sent back to by its id (REST) is in TO's too, as it was in HERE's: a copy, the first left. False: none
+/// named by its id, or not copied
+fn talk_to(here: &[u8], to: &[u8], rest: &[B]) -> bool {
+    let id = rest.iter().enumerate().find_map(|(i, x)| x.strip_prefix(b"--resume=").or_else(|| matches!(&x[..], b"-r" | b"--resume").then(|| rest.get(i + 1).map(Vec::as_slice)).flatten()));
+    let Some(id) = id.filter(|x| x.len() == 36 && x.iter().all(|c| c.is_ascii_hexdigit() || *c == b'-')) else { return false };
+    let at = |d: &[u8]| p(&crate::sync_files::Paths::from_env().claude_dir).join("projects").join(p(&crate::hooks::claude_mangle(d)));
+    let (from, to, file) = (at(here), at(to), crate::sh::s(id) + ".jsonl");
+    let (talk, part) = (to.join(&file), to.join(format!(".{file}.part")));
+    if talk.is_file() {
+        return true;
+    }
+    // (its sub-agents and long outputs beside it; the conversation last: there means whole)
+    let side = from.join(p(id));
+    crate::nf::create_dir_all(&to).is_ok() && (!side.is_dir() || to.join(p(id)).is_dir() || crate::os::cp_r(&side, &to.join(p(id)))) && crate::nf::copy(from.join(&file), &part).is_ok() && crate::nf::rename(part, talk).is_ok()
+}
 /// (#296) kit open --tab ID in the home folder: Claude reads all of it as it starts (on macOS other apps' data too: "wants to
 /// access data from other apps") and never keeps its trust there. A fresh start goes to ~/agents/ID (made 0700; a link there:
 /// refused, Err the words). Going back to a conversation (resumes) stays where it was had (Claude keeps them by folder): KEPT,
@@ -1952,7 +1968,7 @@ fn taken_by(sh: &crate::sh::Sh, id: &[u8], here: &[u8]) -> Option<B> {
         same_dir(&sh.tab_get(x, b"dir"), here) && crate::agents::tab_alive(&d)
     })
 }
-fn home_move(tool: Llm, id: &[u8], here: &[u8], kept: &[u8], rest: &[B], taken: Option<&[u8]>) -> Result<Option<(B, B)>, B> {
+fn home_move(tool: Llm, id: &[u8], here: &[u8], kept: &[u8], rest: &[B], taken: Option<&[u8]>, judge: bool) -> Result<Option<(B, B)>, B> {
     let home = home();
     let cwd = p(here);
     let root = cwd.is_absolute() && cwd.parent().is_none();
@@ -1963,17 +1979,22 @@ fn home_move(tool: Llm, id: &[u8], here: &[u8], kept: &[u8], rest: &[B], taken: 
     if root && !p(&home).is_absolute() {
         return Err("kit：沒有家目錄，不能在根目錄開分頁".as_bytes().to_vec());
     }
-    if !root && !same_dir(here, &home) && taken.is_none() {
+    if !root && !same_dir(here, &home) && taken.is_none() && !judge {
         return Ok(None);
     }
     let top = crate::sh::join(&home, b"agents");
     let d = crate::sh::join(&top, id);
     if !root && resumes(tool, rest) {
-        if !same_dir(kept, &d) {
+        let first = !same_dir(kept, &d);
+        if first && !(judge && tool == Llm::DEFAULT && talk_to(here, &d, rest)) {
             return Ok(None);
         }
-        let made = own_dir(&d)?; // (there: same_dir found it; a link refused)
+        own_dir(&top)?;
+        let made = own_dir(&d)?;
         trust_cell(&d, made);
+        if first {
+            return Ok(Some((d.clone(), cat(&["kit：審查的格不開在放審查紀錄的資料夾（".as_bytes(), here, "），改在 ".as_bytes(), &d, " 接回同一段對話。紀錄照舊寫到 ".as_bytes(), here, "，要寫完整路徑".as_bytes()]))));
+        }
         return Ok(Some((d.clone(), cat(&["kit：接回對話：回到這一格上次開的資料夾 ".as_bytes(), &d]))));
     }
     own_dir(&top)?;
@@ -1981,6 +2002,9 @@ fn home_move(tool: Llm, id: &[u8], here: &[u8], kept: &[u8], rest: &[B], taken: 
     trust_cell(&d, made);
     if root {
         return Ok(Some((d.clone(), cat(&["kit：這一格開在根目錄（".as_bytes(), here, "），改在 ".as_bytes(), &d, " 開".as_bytes()]))));
+    }
+    if judge {
+        return Ok(Some((d.clone(), cat(&["kit：審查的格不開在放審查紀錄的資料夾（".as_bytes(), here, "），改在 ".as_bytes(), &d, " 開。紀錄照舊寫到 ".as_bytes(), here, "，要寫完整路徑".as_bytes()]))));
     }
     if let Some(o) = taken {
         return Ok(Some((d.clone(), cat(&["kit：這個資料夾（".as_bytes(), here, "）是另一格（".as_bytes(), o, "）還在用的，改在 ".as_bytes(), &d, " 開：兩格開在同一個資料夾，Claude 的對話紀錄、接續和進度會混在一起".as_bytes()]))));

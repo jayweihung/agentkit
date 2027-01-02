@@ -945,6 +945,40 @@ fn home_dir(t: &mut Ctx, tb: &Path, src: &Path, p: &str) {
         &[&s1, &s2, &s3, &tt(t, "hm9"), &tt(t, "hm11"), &tt(t, "hm13")],
     );
     t.kit(&["tab", "rm", "hm8", "hm9", "hm10", "hm11", "hm12", "hm13"]);
+    // (#1536) a reviewer's cell in ~/reviewer: a fresh start in its own folder; sent back to a conversation by its id: that one is
+    // in its own folder's too, and the next time the shell of the cell, still in ~/reviewer, goes there; with -c it stays
+    let rv = h.join("reviewer");
+    std::fs::create_dir_all(&rv).unwrap();
+    for x in ["reviewer", "other"] {
+        t.w(&src.join(format!("agents/{x}.md")), format!("---\nname: {x}\ndescription: w\n---\nYou are {x}.\n"));
+    }
+    let pd = |d: &Path| h.join(".claude/projects").join(d.to_string_lossy().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect::<String>());
+    let sid = "0a1b2c3d-0000-4000-8000-00000000000a";
+    let real = std::fs::canonicalize(&rv).unwrap();
+    t.w(&pd(&real).join(format!("{sid}.jsonl")), "said before\n");
+    t.w(&pd(&real).join(sid).join("subagents/a.jsonl"), "x\n");
+    for (x, role) in [("rv1", "reviewer"), ("rv2", "other"), ("rv3", "reviewer")] {
+        t.w(&tb.join(x).join("tab.tsv"), format!("agent\t{role}\nmade\t1\ntool\tclaude\ndir\t{}\n", rv.display()));
+    }
+    t.cd(&rv);
+    let r1 = dry(t, &["open", "claude", "--tab", "rv1", "--", "--resume", sid]);
+    let again = dry(t, &["open", "claude", "--tab", "rv1", "--", "--resume", sid]);
+    let r2 = dry(t, &["open", "claude", "--tab", "rv2", "--", "--resume", sid]);
+    let r3 = dry(t, &["open", "claude", "--tab", "rv3", "--", "-c"]);
+    let r4 = dry(t, &["open", "claude", "--agent", "reviewer", "--tab", "rv4"]);
+    t.cd(&h);
+    let to = pd(&std::fs::canonicalize(ag.join("rv1")).unwrap_or_default());
+    t.check(
+        &format!("{p}a reviewer's cell where reviews are kept (#1536): its own folder from then on, the same conversation there, the first copy left; another role's, and -c: stay"),
+        [&r1, &again, &r2, &r3, &r4].iter().all(|o| o.rc == 0) && r1.has("不開在放審查紀錄的資料夾") && again.has("接回對話") && dir_of(&tt(t, "rv1")) == sl(&ag.join("rv1"))
+            && t.read(to.join(format!("{sid}.jsonl"))) == "said before\n" && to.join(sid).join("subagents/a.jsonl").is_file() && pd(&real).join(format!("{sid}.jsonl")).is_file()
+            && dir_of(&tt(t, "rv2")) == sl(&rv) && dir_of(&tt(t, "rv3")) == sl(&rv) && dir_of(&tt(t, "rv4")) == sl(&ag.join("rv4")),
+        &[&r1, &again, &r2, &r3, &r4, &tt(t, "rv1"), &tt(t, "rv3"), &tt(t, "rv4")],
+    );
+    t.kit(&["tab", "rm", "rv1", "rv2", "rv3", "rv4"]);
+    for x in ["reviewer", "other"] {
+        let _ = std::fs::remove_file(src.join(format!("agents/{x}.md")));
+    }
     let el = t.dir().join("elsewhere-hm");
     let _ = std::fs::create_dir_all(&el);
     if !link_dir(t, &el, &ag.join("hm4")) {
