@@ -530,13 +530,29 @@ impl Sh {
                 .filter(|x| x.0 != x.1 && (x.2 || self.ended(&x.0)))
                 .map(|x| (x.0, x.1))
                 .collect();
-            v.extend(self.was().into_iter().filter_map(|(t, a)| Some((t, to(&a, Some(true)).or_else(|| to(&a, None))?))).filter(|x| x.0 != x.1));
-            // (#385) another machine's, on that machine
+            // #693: for a retired address prefer the only live cell on the card host.
+            // A duplicate started later on the old machine still owns its own address.
             let far = self.far();
+            let host = self.office_get("tasks");
+            let primary = |a: &[u8]| {
+                if self.held(a).is_some() || self.listed(a).is_some() {
+                    return None;
+                }
+                if host.is_empty() {
+                    let mut live = tabs.iter().filter(|x| x.1 == a && x.2 == Some(true));
+                    let first = live.next()?;
+                    return live.next().is_none().then(|| first.0.clone());
+                }
+                let mut live = far.iter().filter(|x| x.1 == a && x.2 == b"run" && x.0.split(|&c| c == b'/').next() == Some(&host[..]));
+                let first = live.next()?;
+                live.next().is_none().then(|| first.0.clone())
+            };
+            v.extend(self.was().into_iter().filter_map(|(t, a)| Some((t, primary(&a).or_else(|| to(&a, Some(true))).or_else(|| to(&a, None))?))).filter(|x| x.0 != x.1));
             v.extend(far.iter().filter(|x| x.2 != b"run").filter_map(|x| {
                 let i = x.0.iter().position(|&c| c == b'/')?;
                 let l = self.listed(&x.1);
-                let n = l.clone().or_else(|| self.held(&x.1).is_none().then(|| Self::far_of(&far, &cat(&[&x.0[..=i], &x.1]))).flatten())
+                let n = l.clone().or_else(|| (x.2 == b"gone").then(|| primary(&x.1)).flatten())
+                    .or_else(|| self.held(&x.1).is_none().then(|| Self::far_of(&far, &cat(&[&x.0[..=i], &x.1]))).flatten())
                     // (#961) its agent moved here: no tab of it left there, one runs here
                     .or_else(|| (x.2 == b"gone").then(|| to(&x.1, Some(true))).flatten())?;
                 // (#693) on the list: there, whether or not its tab shows running (root's, started by sudo, never does)
@@ -1580,6 +1596,20 @@ pub fn is_root() -> bool {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn retired_address_prefers_card_host() {
+        let d = std::env::temp_dir().join(format!("kit-retired-tab-{}", std::process::id()));
+        crate::nf::create_dir_all(d.join("tabs/t2")).unwrap();
+        crate::nf::write(d.join("office.conf"), "machine=desk\ntasks=office\n").unwrap();
+        crate::nf::write(d.join("tabs/t2/tab.tsv"), format!("agent\twriter\npid\t{}\n", std::process::id())).unwrap();
+        crate::nf::write(d.join("tabs/.was"), "t1\twriter\n").unwrap();
+        crate::nf::write(d.join("tabs/.far"), "office/t3\twriter\trun\n").unwrap();
+        let sh = super::Sh::new(d.clone());
+        assert_eq!(sh.now_tab(b"t1"), b"office/t3");
+        assert_eq!(sh.now_tab(b"t2"), b"t2");
+        crate::nf::remove_dir_all(d).unwrap();
+    }
+
     /// (#648, t1h) the limit list's box/t2 is not this machine's t2: each machine has a t2
     #[test]
     fn at_limit_same_name_on_another_machine() {

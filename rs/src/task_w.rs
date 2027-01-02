@@ -6693,6 +6693,16 @@ impl<'a> Run<'a> {
         } else {
             // (#1061) as an action it gives itself; not one already on the card, or given work there by someone else
             let far = if self.at_card() { B::new() } else { self.me_far("還沒接")? };
+            // #693: legacy cards used the retired address as both role and tab.
+            // Only its actual successor can release that alias, before taking the card.
+            let raw = crate::nf::read(&self.tf).unwrap_or_default();
+            if let Some((_, seats)) = Card::from_bytes(&tn, &raw).tabs() {
+                for (old, name) in seats {
+                    if old == name && far_tab(&old) && self.sh.addr_here(&old) != ht && self.sh.now_tab(&old) == ht {
+                        self.add(b"off", b"", b"", Some((&name, &old)), b"")?;
+                    }
+                }
+            }
             // (#492) the same agent's tabs that had it and are closed: off (before the take: takers counts by agent)
             for t in self.closed_takers() {
                 let ag = self.hagent.clone();

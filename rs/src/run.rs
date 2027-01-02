@@ -1886,12 +1886,21 @@ fn taken_by(sh: &crate::sh::Sh, id: &[u8], here: &[u8]) -> Option<B> {
 }
 fn home_move(tool: Llm, id: &[u8], here: &[u8], kept: &[u8], rest: &[B], taken: Option<&[u8]>) -> Result<Option<(B, B)>, B> {
     let home = home();
-    if !same_dir(here, &home) && taken.is_none() {
+    let cwd = p(here);
+    let root = cwd.is_absolute() && cwd.parent().is_none();
+    // A pre-existing conversation is indexed under the root it started in (#693).
+    if root && resumes(tool, rest) && same_dir(kept, here) {
+        return Ok(None);
+    }
+    if root && !p(&home).is_absolute() {
+        return Err("kit：沒有家目錄，不能在根目錄開分頁".as_bytes().to_vec());
+    }
+    if !root && !same_dir(here, &home) && taken.is_none() {
         return Ok(None);
     }
     let top = crate::sh::join(&home, b"agents");
     let d = crate::sh::join(&top, id);
-    if resumes(tool, rest) {
+    if !root && resumes(tool, rest) {
         if !same_dir(kept, &d) {
             return Ok(None);
         }
@@ -1902,6 +1911,9 @@ fn home_move(tool: Llm, id: &[u8], here: &[u8], kept: &[u8], rest: &[B], taken: 
     own_dir(&top)?;
     let made = own_dir(&d)?;
     trust_cell(&d, made);
+    if root {
+        return Ok(Some((d.clone(), cat(&["kit：這一格開在根目錄（".as_bytes(), here, "），改在 ".as_bytes(), &d, " 開".as_bytes()]))));
+    }
     if let Some(o) = taken {
         return Ok(Some((d.clone(), cat(&["kit：這個資料夾（".as_bytes(), here, "）是另一格（".as_bytes(), o, "）還在用的，改在 ".as_bytes(), &d, " 開：兩格開在同一個資料夾，Claude 的對話紀錄、接續和進度會混在一起".as_bytes()]))));
     }

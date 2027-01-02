@@ -814,6 +814,25 @@ fn home_dir(t: &mut Ctx, tb: &Path, src: &Path, p: &str) {
         let k = d.display().to_string().replace('\\', "/");
         kit_rs::json::Doc::parse(t.read(&cj).as_bytes()).ok().and_then(|x| x.get(format!("projects\t{k}\thasTrustDialogAccepted").as_bytes(), b"\t")).is_some_and(|v| v == b"true\n")
     };
+    let root = h.ancestors().last().unwrap();
+    t.cd(root);
+    let from_root = dry(t, &["open", "claude", "--tab", "hmroot"]);
+    t.w(&tb.join("hmold/tab.tsv"), format!("agent\t\nmade\t1\ntool\tclaude\ndir\t{}\n", root.display()));
+    let resume = dry(t, &["open", "claude", "--tab", "hmold", "--", "--resume", "s1"]);
+    let unknown = dry(t, &["open", "claude", "--tab", "hmnew", "--", "--resume", "s2"]);
+    t.cd(&h);
+    t.check(
+        &format!("{p}open (#693): only an existing tab kept at this root resumes there, without granting trust"),
+        resume.rc == 0 && dir_of(&tt(t, "hmold")) == sl(root) && !ag.join("hmold").exists()
+            && unknown.rc == 0 && dir_of(&tt(t, "hmnew")) == sl(&ag.join("hmnew")) && !trusted(t, root),
+        &[&resume, &unknown],
+    );
+    t.check(
+        &format!("{p}open (#693): a fresh tab is relocated from the filesystem root"),
+        from_root.rc == 0 && dir_of(&tt(t, "hmroot")) == sl(&ag.join("hmroot")) && !trusted(t, root),
+        &[&from_root],
+    );
+    t.kit(&["tab", "rm", "hmroot", "hmold", "hmnew"]);
     let o1 = dry(t, &["open", "claude", "--tab", "hm1"]);
     t.check(
         &format!("{p}home folder (#425): ~/agents/<tab> kit made: Claude trusts it; the home folder not"),

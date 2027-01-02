@@ -1257,6 +1257,21 @@ pub fn run(t: &mut Ctx) {
         !k0.contains("far/t9 不在了") && k1.contains("巡邏：far/t9 不在了，同一個 agent 現在在 t62") && to(&s8, "t62", "給搬來這台的") && !s8.contains(" far/t9 "),
         &[&q3, &q4, &o8, &s8, &k1],
     );
+    // #693: another cell of the same role later starts on the old machine.
+    let later = list(t, "t99");
+    let old = kt(t, "t30", &["task", "say", "1", "給舊格", "--to", "far/t9"]);
+    let live = kt(t, "t30", &["task", "say", "1", "給新格", "--to", "far/t99"]);
+    let log = sends(t);
+    t.check("#693: a later remote duplicate cannot capture the old address; its own address still works",
+        to(&log, "t62", "給舊格") && !to(&log, "far/t99", "給舊格") && to(&log, "far/t99", "給新格"),
+        &[&later, &old, &live, &log]);
+    let before_take = t.read(&cp);
+    t.w(&cp, format!("{before_take}1796000000\ttake\tfar/t9\tfar/t9\t\t\n"));
+    let take = kt(t, "t62", &["task", "take", "1"]);
+    let after = t.read(&cp);
+    t.check("#693: taking the card retires the old address used as a role",
+        take.rc == 0 && after.contains("\toff\tfar/t9\tfar/t9\t"), &[&take, &after]);
+    t.w(&cp, before_take);
     let _ = std::fs::remove_dir_all(c6.join("tabs").join("t62"));
     // #1362: the tool Kit tracked exited. A manually started replacement in the
     // same terminal does not make the listed management address a live successor.
