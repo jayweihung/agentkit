@@ -4918,10 +4918,13 @@ impl<'a> Run<'a> {
         }).collect();
         let sub = o.iter().find(|x| x.2 == rk && !x.1.is_empty()).or_else(|| o.iter().find(|x| ran.contains(&x.0) && !x.1.is_empty())).map(|x| x.1.clone()).or_else(|| {
             // (#1467) no role and not one of the card's: a program wrote it (the CI, as home/<user>), and no cell is there to do
-            // these: the card's first tab still there does (#282: its first had ended weeks before)
+            // these: the one waiting for the CI of K does (#1556), else the card's first tab still there (#282: its first had ended
+            // weeks before)
             let ours = self.tabs().1;
             let first = || ours.iter().find(|c| c.0.is_empty() || !self.sh.ended(&c.0)).or(ours.first());
+            let waits = self.ci_waiter(k, o);
             o.iter().filter(|x| review_ask(&x.3) && names(&x.3)).find_map(|x| by.get((x.0 - 1) as usize).map(|(a, t)| match first() {
+                _ if a.is_empty() && !crate::card::is_tab(t) && waits.is_some() => waits.clone().unwrap_or_default(),
                 Some(c) if a.is_empty() && !ours.iter().any(|y| y.0 == *t) => if c.0.is_empty() { c.1.clone() } else { c.0.clone() },
                 _ if t.is_empty() => a.clone(),
                 _ => t.clone(),
@@ -4959,6 +4962,17 @@ impl<'a> Run<'a> {
         // (t1h on f0e03527 ②) no one waits for it and no 審 action names it: said, so they are given to someone
         let to = if sub.is_empty() { bb!("，還沒派給誰（卡上沒有行動在等這個審查）：kit task act ", self.tn, " <行動> --agent <送審的格>") } else { bb!("，派給 ", sub) };
         Ok(bb!("\n沒驗的 ", n(ks.len() as i64), " 項記成行動 ", r, to, "：做完（或說明為什麼不用）才收得了卡", was))
+    }
+    /// (#1556) the owner of the action (of O, not done) that waits, or did, for the CI of commit K: who sent it, when it is a program
+    /// that asks for its review. Not the one speaking (the reviewer)
+    fn ci_waiter(&self, k: &[u8], o: &[(i64, B, B, B)]) -> Option<B> {
+        let (k, me, d) = (k.to_ascii_lowercase(), self.sh.addr_here(&self.htab), self.data());
+        let js: Vec<i64> = lines(&d).filter_map(|l| {
+            let (f, ok) = fields(l);
+            let x = f.get(4)?.strip_prefix(b"ci:")?.to_ascii_lowercase();
+            (ok && f[1] == b"wait" && x.len() >= 7 && crate::awk::sha_hit(b"ci", &x, &k)).then(|| k0(pbar(fd(&f, 5), 1))).flatten()
+        }).collect();
+        o.iter().find(|x| js.contains(&x.0) && !x.1.is_empty() && !self.owns(&x.1, &me)).map(|x| x.1.clone())
     }
     /// (#275) the file sent for review K (its sent line's <machine>:<path>, this machine's) is not K now: why its 給過 is refused;
     /// none: the same, not kept, another machine's, or gone (nothing to read it by: K itself stands)

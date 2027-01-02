@@ -1174,6 +1174,22 @@ pub fn run(t: &mut Ctx) {
     as_(t, "KIT_TAB", "home/jay", &["task", "act", "1", &format!("審 qt-app {kc}（試跑綠了，還沒審過）"), "--agent", "t6"]);
     let uc = both(t, "t6", &["task", "say", "1", "看過了", "--pass", &kc, "--unverified", "沒看實機"]);
     t.check("--unverified where the review was asked by a program, not a cell: for the card's own tab (#1467)", uc.contains("派給 t3") && !uc.contains("jay"), &[&uc]);
+    // (#1556) two on the card: for the one waiting for that commit's CI, not the first; told of a 要改 too
+    as_(t, "KIT_TAB", "t3", &["task", "new", "PR 1556", "--to", "t3"]);
+    as_(t, "KIT_TAB", "t5", &["task", "take", "2"]);
+    let mut uw = vec![];
+    for (k, res) in [("2468ace1", "--pass"), ("3579bdf1", "--fail")] {
+        let k = k.repeat(5);
+        as_(t, "KIT_TAB", "t5", &["task", "act", "2", "看 CI", "--agent", "t5", "--wait", &format!("ci:{k}")]);
+        as_(t, "KIT_TAB", "home/jay", &["task", "act", "2", &format!("審 qt-app {k}（試跑綠了，還沒審過）"), "--agent", "t6"]);
+        uw.push(both(t, "t6", &["task", "say", "2", "看過了", res, &k, "--unverified", &format!("沒看手機 {res}")]));
+    }
+    let c2 = t.read(rv.join("conf/notes/tasks/2.tsv"));
+    t.check(
+        "a program's 審, two on the card: what is not verified, and a 要改, go to the one waiting for that commit's CI (#1556)",
+        uw.iter().all(|x| x.contains("派給 t5")) && c2.contains("叫醒 t5：review 3579bdf 紅") && !c2.contains("叫醒 home/jay：review 3579bdf"),
+        &[&uw.join("\n"), &c2],
+    );
     // (#282) its first tab ended: the next one there; one that waited for this commit's own run, met by now: that one
     #[cfg(unix)]
     {
@@ -1183,16 +1199,16 @@ pub fn run(t: &mut Ctx) {
         std::fs::set_permissions(hb.join("hc"), std::fs::Permissions::from_mode(0o755)).unwrap();
         t.path_first(&[&hb]);
         as_(t, "KIT_TAB", "t3", &["task", "new", "PR 282"]);
-        as_(t, "KIT_TAB", "t3", &["task", "take", "2"]);
-        as_(t, "KIT_TAB", "t4", &["task", "take", "2"]);
+        as_(t, "KIT_TAB", "t3", &["task", "take", "3"]);
+        as_(t, "KIT_TAB", "t4", &["task", "take", "3"]);
         let ke = "5cbe1357".repeat(5);
-        as_(t, "KIT_TAB", "home/jay", &["task", "act", "2", &format!("審 qt-app {ke}（試跑綠了，還沒審過）"), "--agent", "t6"]);
-        let ub = both(t, "t6", &["task", "say", "2", "看過了", "--pass", &ke, "--unverified", "沒看手機"]);
+        as_(t, "KIT_TAB", "home/jay", &["task", "act", "3", &format!("審 qt-app {ke}（試跑綠了，還沒審過）"), "--agent", "t6"]);
+        let ub = both(t, "t6", &["task", "say", "3", "看過了", "--pass", &ke, "--unverified", "沒看手機"]);
         let kd = "7bde1357".repeat(5);
-        as_(t, "KIT_TAB", "t5", &["task", "act", "2", "等試跑", "--agent", "t5", "--wait", &format!("scratch:{kd}")]);
+        as_(t, "KIT_TAB", "t5", &["task", "act", "3", "等試跑", "--agent", "t5", "--wait", &format!("scratch:{kd}")]);
         t.kit(&["event", "scratch", &kd, "ok"]);
-        as_(t, "KIT_TAB", "home/jay", &["task", "act", "2", &format!("審 qt-app {kd}（試跑綠了，還沒審過）"), "--agent", "t6"]);
-        let ud = both(t, "t6", &["task", "say", "2", "看過了", "--pass", &kd, "--unverified", "沒看網站"]);
+        as_(t, "KIT_TAB", "home/jay", &["task", "act", "3", &format!("審 qt-app {kd}（試跑綠了，還沒審過）"), "--agent", "t6"]);
+        let ud = both(t, "t6", &["task", "say", "3", "看過了", "--pass", &kd, "--unverified", "沒看網站"]);
         t.path_reset();
         t.check("--unverified of a program's 審: not for a tab that ended; for who waited for that commit's run (#282)", ub.contains("派給 t4") && ud.contains("派給 t5"), &[&ub, &ud]);
     }

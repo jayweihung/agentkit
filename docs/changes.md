@@ -389,6 +389,7 @@
 - **只准用少數工具的格，多拿到工具會開卡給資安（#570）**：角色檔有 `tools.only` 的 Claude 格，每台的 `kit office patrol` 讀它對話紀錄裡 Claude 實際送出去的工具清單，多出角色檔允許的（`tools.only`、角色檔的 MCP、Claude Code 自己的 EndConversation 這類）就在 #security 開一張卡給 security，寫是哪一格、多了哪些。同一格同一組只開一次。不靠 kit 照名字擋：Claude Code 以後新加的工具也抓得到。
 
 - **Herdr 版面用到沒裝的 mod，巡邏會開卡（#492）**：每台的 `kit office patrol` 看 Herdr 的 `layouts/*.json`，有一塊用到的 mod 在 `mods/` 裡找不到（拿掉了或沒裝），就在 #herdr 開一張卡給 herdr-kit-architecture，寫是哪個版面、哪個 mod。同一組只開一次；修好後又壞會再開。起因：熱門 mod 拿掉後，站長在用的另一個版面還掛著它好幾個小時。
+- CI 代送的審查（行動是 CI 寫的，不是哪一格），審查說「沒驗」的項目以前派給卡上第一格，常常派錯；現在派給卡上正在等那個 commit 的 CI 的那一格，說「要改」時也通知它。沒有人在等才照舊派給第一格（#1556）。
 
 ## 0.32.57（2026-12-17）
 

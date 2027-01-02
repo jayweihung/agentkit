@@ -502,6 +502,7 @@ impl<'a> Run<'a> {
 
     /// (#1149) who asked for the review of K on this card, (tab, agent) each: the writers of the actions that name K, given to another
     /// cell, that ask for a review or are the reviewer's (here_tab: who gave the verdict RS, in the words NOTE). None: no one did.
+    /// (#1556) A program asked (the CI, as home/<user>): on 要改, the cell waiting for the CI of K, which will not run now.
     /// Left out: those the reviewer itself told this verdict in the last 5 minutes (another cell's words, or its 「K 開始看」, are not it)
     fn review_askers(&self, k: &[u8], rs: &[u8], note: &[u8]) -> Option<Vec<(B, B)>> {
         let k = k.to_ascii_lowercase();
@@ -522,6 +523,16 @@ impl<'a> Run<'a> {
         if o.is_empty() {
             return None;
         }
+        if rs == b"fail" {
+            if let Some(w) = self.ci_waiter(&k, &self.task_open()) {
+                let w = if crate::card::is_tab(&w) { (w, B::new()) } else { (B::new(), w) };
+                let n = o.len();
+                o.retain(|x| !x.1.is_empty() || crate::card::is_tab(&x.0));
+                if o.len() < n && !o.contains(&w) {
+                    o.push(w);
+                }
+            }
+        }
         let since = (self.sh.now() - 300) as f64;
         let same = |x: &[u8]| match rs {
             b"ok" => super::explicit_ok(x, &k) || super::head_is(x, &k, "給過"),
@@ -538,7 +549,7 @@ impl<'a> Run<'a> {
 
     /// (#308) does OWNER (an action's: its agent, else who wrote it) name CELL (an address here, addr_here'd): the same address,
     /// the tab OWNER moved to, or CELL's tab here bound to that agent
-    fn owns(&self, owner: &[u8], cell: &[u8]) -> bool {
+    pub(super) fn owns(&self, owner: &[u8], cell: &[u8]) -> bool {
         let o = self.sh.addr_here(owner);
         !o.is_empty() && (o == cell || self.sh.now_tab(&o) == cell || (!far_tab(cell) && self.sh.tab_get(cell, b"agent") == o))
     }
