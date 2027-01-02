@@ -129,6 +129,23 @@ fn unix(t: &mut Ctx) {
     t.w(w.join("target/o"), "x\n");
     let o = end(t, "g1", &w);
     t.check("mcp-out: a worktree with changes, a file not followed, one only ignored: kept, each named; not what a build makes", keeps(t, &w, &o, " M a") && o.contains("?? new") && o.contains("!! my.env") && !o.contains("target"), &[&o]);
+    // (a file changed in the very second git wrote it, to as many letters: the same time and size to git)
+    let now = || std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap();
+    let mut quick = None;
+    for n in ["q1", "q2", "q3", "q4", "q5"] {
+        std::thread::sleep(std::time::Duration::from_millis(1005 - u64::from(now().subsec_millis())));
+        let (w, s) = (src.join("wt").join(n), now().as_secs());
+        t.git(&app, &["worktree", "add", "-q", "-b", n, &w.display().to_string(), "ci/main"]);
+        t.w(w.join("a"), "7\n");
+        if now().as_secs() == s {
+            quick = Some(w);
+            break;
+        }
+    }
+    let w = quick.unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(1100));
+    let o = end(t, "g1", &w);
+    t.check("mcp-out: a file changed in the second it was written in, as long as it was: kept", keeps(t, &w, &o, " M a"), &[&o]);
     let w = tree(t, "k8");
     let ask = |t: &Ctx, a: &[&str], x: &str| {
         t.git(&w, a);

@@ -15,7 +15,7 @@ pub(crate) const BOX: &str = "審查";
 pub(crate) const NOT_ONE: &str = "上一段是 GPT 審的。下面的紀錄寫了「給過」的 commit 算正式核准；安裝檔和沒寫給過的不算，你要寫給過就自己從頭看過。";
 const MOST: u64 = 256 * 1024;
 
-fn hold() -> PathBuf {
+pub(crate) fn hold() -> PathBuf {
     p(&crate::run::home()).join("reviewer")
 }
 /// where reviews are kept, those of them this machine has: no GPT of any role writes there

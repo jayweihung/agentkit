@@ -568,12 +568,35 @@ pub(crate) fn act(sh: &Sh, id: &[u8], role: &str, what: &str, repo: &str, branch
         "unhold" if !held(d) => Err(format!("沒有貼 {HOLD}")),
         "unhold" if !mine(line(&kept, &mark)) => Err(format!("{HOLD} 不是這格用這支工具貼的，要貼的人（審查、資安）拿掉")),
         "unhold" => {
+            // (one who reviews it and sees the label there puts on no second: what was said of this commit holds as much)
+            let h = word(d, "headRefOid");
+            if let Some(f) = turned_down(&h)? {
+                return Err(format!("{} 退回了這一版（{f}）：改好、送新的 commit 再拿掉", &h[..h.len().min(8)]));
+            }
             gh(sh, &at, &["pr", "edit", &url, "--remove-label", HOLD])?;
             let _ = crate::nf::remove_file(kept.join(&mark));
             Ok(format!("拿掉 {HOLD} 了：{url}"))
         }
         _ => Err("沒有這個動作".into()),
     }
+}
+/// the review that says commit H is to be changed, or takes back a pass of it, in its first line. Err: they cannot be looked through
+fn turned_down(h: &str) -> Result<Option<String>, String> {
+    let no = |e: std::io::Error| format!("看不了審查紀錄（~/reviewer）：{e}，沒拿掉");
+    for f in crate::nf::read_dir(crate::gpt_review::hold()).map_err(no)? {
+        let f = f.map_err(no)?;
+        let n = f.file_name().to_string_lossy().into_owned();
+        if !n.ends_with(".txt") || !f.path().is_file() {
+            continue;
+        }
+        let t = crate::nf::read_some(f.path(), 1000).map_err(no)?;
+        let t = s(&t);
+        let l = t.trim_start_matches('\u{feff}').lines().next().unwrap_or_default().trim_start();
+        if ["要改", "收回"].iter().any(|w| l.starts_with(w)) && !h.is_empty() && l.contains(h) {
+            return Ok(Some(n));
+        }
+    }
+    Ok(None)
 }
 /// how PR D is: itself, its checks, and the end of what the first red one said
 fn told_of(sh: &Sh, at: &str, d: &crate::json::Doc, held: bool) -> String {

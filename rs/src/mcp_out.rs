@@ -325,7 +325,12 @@ fn plain(part: &Part, d: &Path) -> Result<PathBuf, String> {
     crate::nf::write(d.join("config"), "[core]\n\trepositoryformatversion = 0\n\tbare = false\n").map_err(e)?;
     crate::nf::write(d.join("HEAD"), format!("{}\n", part.head)).map_err(e)?;
     crate::nf::write(d.join("objects/info/alternates"), cat(&[&pb(&part.common.join("objects")), b"\n"])).map_err(e)?;
-    crate::nf::write(d.join("index"), crate::nf::read(part.git.join("index")).map_err(|_| "讀不到它的 index")?).map_err(e)?;
+    // (as old as the one it is of: git compares a file as old as its index by what is in it, one older only by its time in whole
+    // seconds and its size. With a time of its own, a file changed in the second it was written in would be taken for unchanged)
+    let of = part.git.join("index");
+    let old = of.symlink_metadata().and_then(|m| m.modified()).map_err(|_| "讀不到它的 index")?;
+    crate::nf::write(d.join("index"), crate::nf::read(&of).map_err(|_| "讀不到它的 index")?).map_err(e)?;
+    crate::nf::File::options().write(true).open(d.join("index")).and_then(|f| f.set_modified(old)).map_err(e)?;
     crate::nf::write(d.join("info/exclude"), crate::nf::read(part.common.join("info/exclude")).unwrap_or_default()).map_err(e)?;
     Ok(d.to_path_buf())
 }

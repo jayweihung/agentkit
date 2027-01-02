@@ -180,6 +180,15 @@ fn unix(t: &mut Ctx) {
     std::fs::remove_file(&held).unwrap();
     let on = call(t, "g1", "hold", &b("g1"));
     let there_ = held.exists();
+    let blind = call(t, "g1", "unhold", &b("g1"));
+    let h = there(t, "web", &b("g1"));
+    let said = t.home().join("reviewer");
+    t.w(said.join("kit-a.txt"), format!("要改 {h}（第 2 點）\nx\n"));
+    t.w(said.join("kit-b.txt"), format!("給過 {h}\n"));
+    let turned = call(t, "g1", "unhold", &b("g1"));
+    let still = held.exists();
+    t.w(said.join("kit-a.txt"), format!("要改 {}\n要改 {h} 是舊的\n", "1".repeat(40)));
+    t.check("mcp-out pr: the label stays while a review turned that commit down, or none can be looked through", blind.contains("看不了審查紀錄") && turned.contains("退回了這一版（kit-a.txt）") && still, &[&blind, &turned]);
     let off = call(t, "g1", "unhold", &b("g1"));
     t.check("mcp-out pr: only a label it put there itself is taken off", no.contains("不是這次貼的") && no2.contains("要貼的人") && stays && on.contains("貼上") && there_ && off.contains("拿掉") && !held.exists(), &[&no, &no2, &on, &off]);
     t.w(fb.join("no-label"), "");
